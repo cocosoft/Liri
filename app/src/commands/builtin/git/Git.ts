@@ -45,6 +45,92 @@ interface ParsedGitArgs {
   positionals: string[];
 }
 
+/** issue #1933：支持的无值 long 选项（不吞后续位置参数） */
+const BOOLEAN_LONG_OPTIONS = new Set([
+  'a',
+  'add',
+  'all',
+  'apply',
+  'cached',
+  'd',
+  'delete',
+  'drop',
+  'graph',
+  'init',
+  'prune',
+  'r',
+  'remotes',
+  'remove',
+  'rename',
+  's',
+  'short',
+  'staged',
+  'stat',
+  'sync',
+  'tag',
+  'update',
+  'v',
+  'verbose',
+  'pop',
+  'force',
+  'f',
+  'help',
+  'h',
+  'list',
+  'detached',
+  'merged',
+  'no-merged',
+  'contains',
+  'points-at',
+  'left-right',
+  'color',
+  'no-color',
+  'quiet',
+  'q',
+  'recursive',
+  'recurse-submodules',
+  'untracked',
+  'ignored',
+  'porcelain',
+  'no-verify',
+  'dry-run',
+  'oneline',
+  'decorate',
+]);
+const VALUE_LONG_OPTIONS = new Set([
+  'file',
+  'format',
+  'limit',
+  'n',
+  'save',
+  'message',
+  'name',
+  'branch',
+  'pattern',
+  'path',
+  'remote',
+  'email',
+  'date',
+  'author',
+  'sort',
+  'count',
+  'depth',
+  'm',
+]);
+const BOOLEAN_SHORT_OPTIONS = new Set([
+  'a',
+  'd',
+  'r',
+  's',
+  'v',
+  'f',
+  'h',
+  'l',
+  'p',
+  'q',
+]);
+const VALUE_SHORT_OPTIONS = new Set(['n', 'm']);
+
 function findGitRoot(startPath: string): string | null {
   let current = resolve(startPath);
   while (true) {
@@ -206,40 +292,73 @@ export class GitCommand {
       if (token.startsWith('--')) {
         const eq = token.indexOf('=');
         if (eq !== -1) {
-          options[token.slice(2, eq)] = token.slice(eq + 1);
+          const key = token.slice(2, eq);
+          if (!VALUE_LONG_OPTIONS.has(key) && !BOOLEAN_LONG_OPTIONS.has(key)) {
+            throw new Error(`未知选项: --${key}`);
+          }
+          options[key] = token.slice(eq + 1);
           continue;
         }
         const key = token.slice(2);
-        const next = tokens[i + 1];
-        if (next !== undefined && !next.startsWith('-')) {
-          options[key] = next;
-          i++;
-        } else {
-          options[key] = 'true';
+        if (VALUE_LONG_OPTIONS.has(key)) {
+          const next = tokens[i + 1];
+          if (next !== undefined && !next.startsWith('-')) {
+            options[key] = next;
+            i++;
+          } else {
+            options[key] = 'true';
+          }
+          continue;
         }
-        continue;
+        if (BOOLEAN_LONG_OPTIONS.has(key)) {
+          options[key] = 'true';
+          continue;
+        }
+        throw new Error(`未知选项: --${key}`);
       }
       if (token.startsWith('-') && token.length > 1) {
         const body = token.slice(1);
         const eq = body.indexOf('=');
         if (eq !== -1) {
-          options[body.slice(0, eq)] = body.slice(eq + 1);
+          const key = body.slice(0, eq);
+          if (
+            !VALUE_SHORT_OPTIONS.has(key) &&
+            !BOOLEAN_SHORT_OPTIONS.has(key)
+          ) {
+            throw new Error(`未知选项: -${key}`);
+          }
+          options[key] = body.slice(eq + 1);
+          continue;
+        }
+        // 贴写短选项值（-n20）
+        if (body.length > 1 && VALUE_SHORT_OPTIONS.has(body[0]!)) {
+          options[body[0]!] = body.slice(1);
           continue;
         }
         if (body.length > 1 && /^[a-zA-Z]+$/.test(body)) {
           for (const char of body) {
+            if (!BOOLEAN_SHORT_OPTIONS.has(char)) {
+              throw new Error(`未知选项: -${char}`);
+            }
             options[char] = 'true';
           }
           continue;
         }
-        const next = tokens[i + 1];
-        if (next !== undefined && !next.startsWith('-')) {
-          options[body] = next;
-          i++;
-        } else {
-          options[body] = 'true';
+        if (body.length === 1 && VALUE_SHORT_OPTIONS.has(body)) {
+          const next = tokens[i + 1];
+          if (next !== undefined && !next.startsWith('-')) {
+            options[body] = next;
+            i++;
+          } else {
+            options[body] = 'true';
+          }
+          continue;
         }
-        continue;
+        if (body.length === 1 && BOOLEAN_SHORT_OPTIONS.has(body)) {
+          options[body] = 'true';
+          continue;
+        }
+        throw new Error(`未知选项: -${body}`);
       }
       positionals.push(token);
     }

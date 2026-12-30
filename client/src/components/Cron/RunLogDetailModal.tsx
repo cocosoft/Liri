@@ -199,14 +199,19 @@ function RunLogDetailModal({
           </div>
         )}
 
-        {/* 摘要 */}
+        {/* 摘要（issue #2108：按语言渲染并兼容旧中文 summary） */}
         {entry.summary && (
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
               {t("cron.summaryLabel", "Summary")}
             </label>
             <p className="text-sm text-gray-900 dark:text-gray-100">
-              {entry.summary}
+              {entry.summary === "执行成功" || entry.summary === "ok"
+                ? t("cron.historyCompleted", "Completed")
+                : entry.summary.startsWith("执行失败") ||
+                    entry.summary === "failed"
+                  ? `${t("cron.statusFailed", "Failed")}${entry.error ? `: ${entry.error}` : ""}`
+                  : entry.summary}
             </p>
           </div>
         )}

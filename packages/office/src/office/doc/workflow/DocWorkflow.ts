@@ -113,6 +113,8 @@ export interface BuildOutlineInput {
 export interface FillContentOptions {
   /** 内容填充并发度（默认 1，串行） */
   concurrency?: number;
+  /** issue #1913：阶段内取消信号 */
+  signal?: AbortSignal;
 }
 
 export interface GenerateImagesOptions {
@@ -120,6 +122,8 @@ export interface GenerateImagesOptions {
   concurrency?: number;
   /** 图片生成回调（由调用方注入 ImageGenerateTool 执行逻辑） */
   generateImage: (prompt: string) => Promise<string>;
+  /** issue #1913：阶段内取消信号 */
+  signal?: AbortSignal;
 }
 
 export interface ComposeResult {
@@ -198,18 +202,31 @@ export async function fillContent(
   const imageCache = new Map<string, string>();
   const failedNodes: string[] = [];
 
-  // 串行或并发填充
+  // 串行或并发填充（issue #1913：每节点/每批检查取消信号）
   if (concurrency <= 1) {
     for (const node of outline.nodes) {
-      await fillSingleNode(node, fillNodeCallback, imageCache, failedNodes);
+      if (opts?.signal?.aborted) break;
+      await fillSingleNode(
+        node,
+        fillNodeCallback,
+        imageCache,
+        failedNodes,
+        opts?.signal
+      );
     }
   } else {
-    // 并发填充：分批处理
     const batches = chunkArray(outline.nodes, concurrency);
     for (const batch of batches) {
+      if (opts?.signal?.aborted) break;
       await Promise.all(
         batch.map((node) =>
-          fillSingleNode(node, fillNodeCallback, imageCache, failedNodes)
+          fillSingleNode(
+            node,
+            fillNodeCallback,
+            imageCache,
+            failedNodes,
+            opts?.signal
+          )
         )
       );
     }
@@ -236,10 +253,13 @@ async function fillSingleNode(
   node: DocOutlineNode,
   fillNodeCallback: (node: DocOutlineNode) => Promise<string>,
   imageCache: Map<string, string>,
-  failedNodes: string[]
+  failedNodes: string[],
+  signal?: AbortSignal
 ): Promise<void> {
+  if (signal?.aborted) return;
   try {
     const content = await fillNodeCallback(node);
+    if (signal?.aborted) return;
     node.content = content;
 
     // 解析内容中的占位符，预注册到 imageCache（值为空，待 generateImages 填充）
@@ -299,8 +319,10 @@ export async function generateImages(
   let generatedCount = 0;
 
   for (const batch of batches) {
+    if (opts.signal?.aborted) break;
     await Promise.all(
       batch.map(async (id) => {
+        if (opts.signal?.aborted) return;
         try {
           // 查找该 id 对应的 prompt（从节点内容中解析）
           const prompt = findPromptById(filled.nodes, id);

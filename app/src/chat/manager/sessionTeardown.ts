@@ -37,6 +37,7 @@ import {
 } from '@openliri/infra/security/identity';
 import type { SessionGateway } from '@modules/session';
 import { resolveSessionModuleType } from '@modules/session/types/sessionModuleType';
+import { clearModelCompactionRequest } from '@modules/compaction';
 import { abortSessionPlans } from '../planAbortRegistry.js';
 import { deleteNegotiationState } from '../services/NegotiationState';
 import type { SessionLifecycleManager } from '../services/SessionLifecycleManager.js';
@@ -77,6 +78,8 @@ export class ChatSessionTeardown {
 
   /** P1-5（2026-12-22）：单删/批清除共用的完整级联清理（避免批清漏清审批/缓存/TAOR 检查点）。 */
   private cleanupSessionCascade(sessionId: string): void {
+    // issue #2050：删除/清空会话时清理未消费的模型主动压缩请求
+    clearModelCompactionRequest(sessionId);
     // 4.2-5 共同前置（2026-09-05，审计 §9.8 ①）：删会话 PDCA 收口——
     // 活跃 PDL abort + 该会话任务 checkpoint 置 abort 终态（幂等，不阻塞删除主流程）
     this.closeSessionPdca(sessionId);

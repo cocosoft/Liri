@@ -204,6 +204,12 @@ export async function handleReorderSessionInputs(
       });
       return;
     }
+    // issue #2179：记录原顺序，任一条落盘失败时回滚已写入项，避免部分重排
+    const originalOrder = new Map<string, number>();
+    plan.items.forEach((item, index) => {
+      originalOrder.set(item.inputId, item.order ?? index);
+    });
+    const applied: Array<{ inputId: string; order: number }> = [];
     for (const update of plan.updates) {
       const item = plan.items.find((i) => i.inputId === update.inputId)!;
       const ok = await appendQueueEvent(coreAPI, sessionId, {
@@ -218,6 +224,33 @@ export async function handleReorderSessionInputs(
         ...(item.idempotencyKey ? { idempotencyKey: item.idempotencyKey } : {}),
       });
       if (!ok) {
+        for (const prev of applied.reverse()) {
+          const prevItem = plan.items.find((i) => i.inputId === prev.inputId)!;
+          try {
+            await appendQueueEvent(coreAPI, sessionId, {
+              message: prevItem.text,
+              text: prevItem.text,
+              source: prevItem.source,
+              inputId: prevItem.inputId,
+              status: SESSION_INPUT_STATUS.queued,
+              operation: 'reorder',
+              createdAt: prevItem.createdAt,
+              order: originalOrder.get(prev.inputId) ?? 0,
+              ...(prevItem.idempotencyKey
+                ? { idempotencyKey: prevItem.idempotencyKey }
+                : {}),
+            });
+          } catch (rollbackError) {
+            logger.warn('重排回滚失败', {
+              sessionId,
+              inputId: prev.inputId,
+              error:
+                rollbackError instanceof Error
+                  ? rollbackError.message
+                  : String(rollbackError),
+            });
+          }
+        }
         sendApiError(res, {
           status: 500,
           code: 'session_persist_failed',
@@ -225,6 +258,7 @@ export async function handleReorderSessionInputs(
         });
         return;
       }
+      applied.push(update);
     }
     sendJsonPayload(
       req,

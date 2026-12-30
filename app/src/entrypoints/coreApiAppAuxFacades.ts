@@ -18,19 +18,21 @@ export function createPluginAdminPortFacade(): () => Promise<PluginAdminPort> {
      */
     const declaredCapabilitiesOf = async (
       pluginId: string
-    ): Promise<unknown> => {
+    ): Promise<{ found: boolean; capabilities: unknown }> => {
       const loaded = pluginSystem.getPlugin(pluginId);
-      const inMemory = loaded?.manifest?.capabilities;
-      if (inMemory !== undefined) return inMemory;
+      if (loaded) {
+        // 已加载插件即使未声明 capabilities 也属于旧清单，保留 legacy 默认语义
+        return { found: true, capabilities: loaded.manifest?.capabilities };
+      }
 
       const { readFileSync } = await import('node:fs');
       const { resolveInstalledPluginManifestPath } =
         await import('@openliri/plugins/utils/pluginManifestLookup');
       const manifestPath = resolveInstalledPluginManifestPath(
         pluginId,
-        loaded?.path
+        undefined
       );
-      if (!manifestPath) return undefined;
+      if (!manifestPath) return { found: false, capabilities: undefined };
       try {
         const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf-8'));
         const base =
@@ -40,10 +42,10 @@ export function createPluginAdminPortFacade(): () => Promise<PluginAdminPort> {
           (parsed as { plugin?: unknown }).plugin !== null
             ? (parsed as { plugin: Record<string, unknown> }).plugin
             : (parsed as Record<string, unknown>);
-        return base?.['capabilities'];
+        return { found: true, capabilities: base?.['capabilities'] };
       } catch {
-        // @ignore-catch — 清单损坏 ⇒ 交给判定层按"未声明"处理（不在这里造默认值）
-        return undefined;
+        // @ignore-catch — 清单损坏 ⇒ 视为缺失，不臆造 legacy tools 声明
+        return { found: false, capabilities: undefined };
       }
     };
 
@@ -54,9 +56,15 @@ export function createPluginAdminPortFacade(): () => Promise<PluginAdminPort> {
         readMergedCapabilityGrants,
         PLUGIN_CAPABILITIES_IMPLEMENTED,
       } = await import('@openliri/plugins/utils/pluginCapabilities');
-      const declared = await declaredCapabilitiesOf(pluginId);
-      const decision = resolvePluginCapabilities(pluginId, declared);
-      const grantedSet = readMergedCapabilityGrants(pluginId);
+      // #2343：未安装/清单缺失时 declared 为空（不臆造 legacy tools），也不授予能力
+      const declaredInfo = await declaredCapabilitiesOf(pluginId);
+      const decision = resolvePluginCapabilities(
+        pluginId,
+        declaredInfo.found ? declaredInfo.capabilities : []
+      );
+      const grantedSet = declaredInfo.found
+        ? readMergedCapabilityGrants(pluginId)
+        : new Set<string>();
       const available = [...PLUGIN_CAPABILITIES_IMPLEMENTED] as string[];
       const displayOrder = [...new Set([...decision.declared, ...available])];
       return {

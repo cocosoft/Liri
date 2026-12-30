@@ -254,8 +254,10 @@ export class SchemaLoader {
       }
 
       for (const item of doc.entities as Array<Record<string, unknown>>) {
-        if (item.kind) {
-          map.set(item.kind as string, item as unknown as EntitySchema);
+        // issue #2246：数组含 null/非对象/缺 kind 时跳过单条，不丢失整个文件
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        if (typeof item.kind === 'string' && item.kind) {
+          map.set(item.kind, item as unknown as EntitySchema);
         }
       }
       logger.info(`已加载 ${map.size} 个实体类型定义`);
@@ -360,8 +362,13 @@ export class SchemaLoader {
         return [];
       }
 
-      logger.info(`已加载 ${(doc.xref as unknown[]).length} 个链接契约`);
-      return doc.xref as unknown as XrefRule[];
+      // issue #2246：过滤 null/非对象条目，避免后续校验崩溃
+      const xref = (doc.xref as unknown[]).filter(
+        (item): item is XrefRule =>
+          !!item && typeof item === 'object' && !Array.isArray(item)
+      );
+      logger.info(`已加载 ${xref.length} 个链接契约`);
+      return xref;
     } catch (err) {
       await handleError(err, {
         module: 'knowledge:schema',
@@ -397,6 +404,8 @@ export class SchemaLoader {
       }
 
       for (const item of doc.records as Array<Record<string, unknown>>) {
+        // issue #2246：跳过 null/非对象条目
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
         const type = item.type as string | undefined;
         const primaryKey = item.primaryKey as string | undefined;
         const fields = item.fields as Record<string, FieldDef> | undefined;
@@ -447,6 +456,8 @@ export class SchemaLoader {
       }
 
       for (const item of doc.rules as Array<Record<string, unknown>>) {
+        // issue #2246：跳过 null/非对象条目
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
         const kind = item.kind as string | undefined;
         const strengthsRaw = Array.isArray(item.strengths)
           ? (item.strengths as unknown[])

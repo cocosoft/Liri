@@ -16,6 +16,7 @@ import { sseService } from "@/services/sseService";
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/sessionStore";
 import { toastError } from "@/stores/toastStore";
+import { handleClientError } from "@/utils/handleError";
 import { DirectoryPickerModal } from "@/components/common/DirectoryPickerModal";
 import { listProjectWorktrees } from "@/services/projectService";
 import {
@@ -61,11 +62,22 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
     useState<WorkspaceWorktreeKind | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const refresh = useCallback(async (id: string) => {
-    const next = await sessionService.getWorkspaceInfo(id);
-    // 会话可能已切走：落地前复核（避免把 A 的目录显示在 B 上）
-    if (useSessionStore.getState().currentSession?.id !== id) return;
-    setInfo(next);
+  const refresh = useCallback(async (id: string): Promise<boolean> => {
+    try {
+      const next = await sessionService.getWorkspaceInfo(id);
+      // 会话可能已切走：落地前复核（避免把 A 的目录显示在 B 上）
+      if (useSessionStore.getState().currentSession?.id !== id) return true;
+      setInfo(next);
+      return true;
+    } catch (err) {
+      // issue #2450：刷新的 rejection 必须被捕获，避免 unhandled rejection
+      handleClientError(err, {
+        module: "ui:workspace-chip",
+        action: "refreshWorkspaceInfo",
+        meta: { sessionId: id },
+      });
+      return false;
+    }
   }, []);
 
   useEffect(() => {
@@ -73,10 +85,20 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
     setOpen(false);
     if (!sessionId) return;
     let cancelled = false;
-    void sessionService.getWorkspaceInfo(sessionId).then((next) => {
-      if (cancelled) return;
-      setInfo(next);
-    });
+    void sessionService.getWorkspaceInfo(sessionId).then(
+      (next) => {
+        if (cancelled) return;
+        setInfo(next);
+      },
+      (err) => {
+        if (cancelled) return;
+        handleClientError(err, {
+          module: "ui:workspace-chip",
+          action: "loadWorkspaceInfo",
+          meta: { sessionId },
+        });
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -92,9 +114,7 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
     listProjectWorktrees(projectId)
       .then((result) => {
         if (cancelled) return;
-        setWorktreeKind(
-          resolveWorkspaceWorktreeKind(cwd, result.worktrees),
-        );
+        setWorktreeKind(resolveWorkspaceWorktreeKind(cwd, result.worktrees));
       })
       .catch(() => {
         // @ignore-catch — 工作树标识查询失败不阻塞目录 chip 展示
@@ -163,6 +183,7 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
         toastError(new Error(t("chat.workspaceChip.changeFailed")));
         return;
       }
+      // 后端已更新成功：刷新失败不应误报 changeFailed
       await refresh(sessionId);
       setOpen(false);
     } catch {
@@ -192,11 +213,19 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
     if (selected) await applyWorkspace(selected);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!info) return;
-    void navigator.clipboard?.writeText(info.effectiveCwd);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(info.effectiveCwd);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (err) {
+      toastError(new Error(t("chat.toastCopyFailed")));
+      handleClientError(err, {
+        module: "ui:workspace-chip",
+        action: "copyWorkspacePath",
+      });
+    }
   };
 
   const tone = locked

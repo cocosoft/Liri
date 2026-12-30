@@ -105,7 +105,9 @@ function SessionHistorySidebar({
   );
   const activeSessionId = currentSession?.id;
   const activeIsStreaming = activeSessionId
-    ? Boolean(streamControllers[activeSessionId] || pausedStreams[activeSessionId])
+    ? Boolean(
+        streamControllers[activeSessionId] || pausedStreams[activeSessionId],
+      )
     : false;
   const activeIsTemporary = activeSessionId
     ? useRootStore.getState().currentTempSession?.id === activeSessionId
@@ -1338,9 +1340,19 @@ function SessionHistorySidebar({
     setShowClearConfirm(true);
   };
 
-  const handleConfirmClearAll = () => {
-    clearAllSessions();
+  const handleConfirmClearAll = async () => {
     setShowClearConfirm(false);
+    await clearAllSessions();
+    // issue #2436：整体删除失败在非空列表下也要给可见提示
+    const clearError = useSessionStore.getState().error;
+    if (clearError) {
+      const message = clearError.replace(/^Error:\s*/, "");
+      toastError(new Error(message));
+      handleClientError(new Error(clearError), {
+        module: "ui:session-sidebar",
+        action: "clearAllSessions",
+      });
+    }
   };
 
   const handleCancelClearAll = () => {
@@ -1621,9 +1633,7 @@ function SessionHistorySidebar({
               {archivedError}
             </p>
             <button
-              onClick={() =>
-                setArchivedRefreshNonce((value) => value + 1)
-              }
+              onClick={() => setArchivedRefreshNonce((value) => value + 1)}
               className="mt-3 px-3 py-1 text-xs text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 border border-blue-300 dark:border-blue-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20"
             >
               {t("common.retry")}
@@ -1894,7 +1904,7 @@ function SessionHistorySidebar({
         onConfirmClearEmpty={() => void handleConfirmClearEmpty()}
         onCancelClearEmpty={() => setShowClearEmptyConfirm(false)}
         showClearConfirm={showClearConfirm}
-        onConfirmClearAll={handleConfirmClearAll}
+        onConfirmClearAll={() => void handleConfirmClearAll()}
         onCancelClearAll={handleCancelClearAll}
         confirmBatchDelete={confirmBatchDelete}
         selectedCount={selectedIds.size}

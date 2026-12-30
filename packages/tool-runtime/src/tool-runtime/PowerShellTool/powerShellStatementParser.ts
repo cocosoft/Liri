@@ -201,6 +201,20 @@ export function isReadOnlyArithmeticExpression(statement: string): boolean {
   return /^-?\d+(?:\.\d+)?(?:\s*[-+*/%]\s*-?\d+(?:\.\d+)?)+$/.test(trimmed);
 }
 
+/**
+ * issue #2620：纯属性/索引访问表达式（如 `$env:NAME.Length`、`$obj.Prop[0]`）
+ * 只读放行；含赋值/重定向/管道/命令替换一律拒绝。
+ */
+export function isReadOnlyPropertyAccessExpression(statement: string): boolean {
+  const trimmed = statement.trim();
+  if (!trimmed) return false;
+  if (trimmed.includes('$(') || trimmed.includes('`')) return false;
+  if (/[=<>|&;{}]/.test(trimmed)) return false;
+  return /^(?:\$[A-Za-z_][\w]*(?::[A-Za-z_][\w]*)?|\([^()]+\))(?:(?:\.[A-Za-z_]\w*(?:\([^()]*\))?)|(?:\[[^\[\]]+\]))+$/.test(
+    trimmed
+  );
+}
+
 export function isReadOnlyFormatExpression(statement: string): boolean {
   const trimmed = statement.trim();
   const quote = trimmed[0];

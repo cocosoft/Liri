@@ -137,6 +137,8 @@ export const ALLOWED_COMMANDS = new Set([
   'pnpm',
   // 版本控制
   'git',
+  // issue #2613：GitHub CLI（只读子命令由只读策略进一步约束）
+  'gh',
   // 文件查看（只读）
   'dir',
   'ls',

@@ -98,6 +98,8 @@ export type {
 
 export class ModelRouter extends ModelRouterBase {
   private static instance: ModelRouter;
+  /** issue #2611：同一 taskType 解析失败仅 warn 一次，避免每次调用刷日志 */
+  private warnedResolveFailureTasks = new Set<TaskType>();
 
   static getInstance(options?: ModelRouterOptions): ModelRouter {
     if (!ModelRouter.instance) {
@@ -118,6 +120,7 @@ export class ModelRouter extends ModelRouterBase {
     try {
       const result = this.resolve(taskType);
       if (result) {
+        this.warnedResolveFailureTasks.delete(taskType);
         logger.debug(
           `ModelRouter.resolveAsync: resolve() 直接命中 task=${taskType} → model=${result}（未走 DB 兜底）`
         );
@@ -190,14 +193,17 @@ export class ModelRouter extends ModelRouterBase {
       }
 
       const finalResult = current || this.defaultModel;
-      logger.warning(
-        `ModelRouter.resolveAsync: 所有路径均未解析到有效模型，返回兜底=${finalResult || '(空)'}`,
-        {
-          taskType,
-          current,
-          defaultModel: this.defaultModel,
-        }
-      );
+      if (!this.warnedResolveFailureTasks.has(taskType)) {
+        this.warnedResolveFailureTasks.add(taskType);
+        logger.warning(
+          `ModelRouter.resolveAsync: 所有路径均未解析到有效模型，返回兜底=${finalResult || '(空)'}`,
+          {
+            taskType,
+            current,
+            defaultModel: this.defaultModel,
+          }
+        );
+      }
       otel.endSpanSafe(span, SpanStatusCode.ERROR, 'all paths exhausted');
       return finalResult;
     } catch (err) {

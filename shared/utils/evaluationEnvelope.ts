@@ -114,29 +114,42 @@ export function parseEvaluationEnvelope(
   }
   const trimmed = text.trim();
   const candidates: string[] = [];
-  const fenced = trimmed.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/i);
-  if (fenced?.[1]?.trim()) candidates.push(fenced[1].trim());
-  const balanced = extractFirstJsonObject(trimmed);
-  if (balanced) candidates.push(balanced);
-  if (trimmed.startsWith('{')) candidates.push(trimmed);
+  // 收集所有代码围栏内容（issue #2366：首个围栏为数组时继续尝试后续候选）
+  const fencedRegex = /```(?:[A-Za-z0-9_-]+)?\s*\n?([\s\S]*?)\n?```/g;
+  for (const match of trimmed.matchAll(fencedRegex)) {
+    const content = match[1]?.trim();
+    if (content) candidates.push(content);
+  }
+  // issue #2447：尝试文本中所有平衡 JSON 对象候选，而非仅首个
+  candidates.push(...extractJsonObjectCandidates(trimmed));
+  if (trimmed.startsWith('{')) {
+    candidates.push(trimmed);
+  }
 
   let sawJsonCandidate = false;
+  let sawInvalidJson = false;
+  let sawNonObject = false;
   for (const candidate of [...new Set(candidates)]) {
     if (!candidate) continue;
     sawJsonCandidate = true;
     try {
       const parsed: unknown = JSON.parse(candidate);
-      if (Array.isArray(parsed)) {
-        return { ok: false, reason: 'not-object' };
-      }
-      if (!parsed || typeof parsed !== 'object') {
-        return { ok: false, reason: 'not-object' };
+      if (Array.isArray(parsed) || !parsed || typeof parsed !== 'object') {
+        sawNonObject = true;
+        continue;
       }
       return { ok: true, value: parsed as Record<string, unknown> };
     } catch {
-      // @ignore-catch — 候选解析失败继续尝试其它候选，最终返回 invalid-json
+      // @ignore-catch — 候选解析失败继续尝试其它候选
+      sawInvalidJson = true;
       continue;
     }
+  }
+  if (sawInvalidJson) {
+    return { ok: false, reason: 'invalid-json' };
+  }
+  if (sawNonObject) {
+    return { ok: false, reason: 'not-object' };
   }
   return {
     ok: false,

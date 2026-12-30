@@ -114,6 +114,13 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
           );
           return;
         }
+        // issue #2330：total=0 时越界 offset 归零并显示空页，避免后续新日志被跳过
+        if (offset > 0 && total === 0) {
+          setOffset(0);
+          setEntries([]);
+          setPageMeta({ total: 0, limit: pageLimit, hasMore: false });
+          return;
+        }
         setEntries(nextEntries);
         setPageMeta({
           total,

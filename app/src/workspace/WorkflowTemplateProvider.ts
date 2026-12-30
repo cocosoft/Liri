@@ -469,7 +469,8 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
           const usage = extractWorkflowStepUsage(retried);
           return { output: retried, ...(usage ? { usage } : {}) };
         }
-        throw new Error(
+        // issue #2568：审批通过后重试失败不得被调度器重复调用工具/重复等待审批
+        throw nonRetryableError(
           `工具 ${effectiveTool} 审批已通过但重试仍失败: ${retryFailure.message}${retryFailure.reason}`
         );
       }

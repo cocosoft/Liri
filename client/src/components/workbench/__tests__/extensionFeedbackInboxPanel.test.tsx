@@ -16,6 +16,21 @@ describe("ExtensionFeedbackInboxPanel（W6）", () => {
       if (url === "/v1/extensions/feedback/ef_1" && init?.method === "DELETE") {
         return { ok: true, json: async () => ({ deleted: true }) };
       }
+      if (
+        url === "/v1/extensions/feedback/ef_1/candidate" &&
+        init?.method === "POST"
+      ) {
+        return {
+          ok: true,
+          json: async () => ({
+            candidate: {
+              ok: true,
+              id: "extension-feedback-ef_1",
+              result: "created",
+            },
+          }),
+        };
+      }
       if (url === "/v1/extensions/feedback") {
         return {
           ok: true,
@@ -75,6 +90,11 @@ describe("ExtensionFeedbackInboxPanel（W6）", () => {
     fireEvent.click(screen.getByRole("button", { name: "下载反馈 JSON" }));
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:replay");
+
+    fireEvent.click(screen.getByRole("button", { name: "转为 Badcase 候选" }));
+    expect(
+      await screen.findByTestId("feedback-candidate-status"),
+    ).toHaveTextContent("extension-feedback-ef_1（created）");
 
     fireEvent.click(screen.getByRole("button", { name: "删除反馈 ef_1" }));
     await waitFor(() =>

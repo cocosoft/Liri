@@ -156,6 +156,7 @@ export const LESSON_MISTAKE_BY_CATEGORY: Record<BadcaseCategory, string> = {
   verifier_reject: '输出被复核驳回后仍按原结论交付',
   repeated_question: '同一回答被用户重复追问，说明未解决用户真正的问题',
   low_value_answer: '回答价值偏低，未解决用户的核心诉求',
+  user_feedback: '用户主动反馈的问题，需人工复核并确认归因',
 };
 
 /** 教训 id：会话 + 轮次 + 类别**确定性哈希**（重复扫描幂等，与候选 id 同源） */

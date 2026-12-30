@@ -124,6 +124,12 @@ export interface WorkbenchExtensionAdminPort {
     id: string
   ): Promise<{ id: string; json: string } | null>;
   deleteExtensionFeedback(id: string): Promise<boolean>;
+  createFeedbackCandidate(id: string): Promise<{
+    ok: boolean;
+    id?: string;
+    result?: 'created' | 'existing';
+    errors?: string[];
+  }>;
   readOfficialUiAsset(
     id: string,
     assetPath: string

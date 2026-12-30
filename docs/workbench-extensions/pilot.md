@@ -28,7 +28,8 @@
   命中数均为 0；结果保存在 `.trae/architecture/office-media-pack-trim-baseline.json`
   （inputCount 4866）。`tool-workspace`/`tool-code`/`tasks` 通过动态按需加载或共享
   `@openliri/notebook`、`@openliri/infra` 纯函数解除静态依赖。
-- `lint:arch` 已清零 ERROR（拆分 3 个 >2000 行文件、登记 office 子包状态枚举），
-  当前仅剩仓库既有 WARNING；`lint:infra` 通过（R1–R47 无未登记违规）。
+- `lint:arch` 已全绿（0 ERROR / 0 WARNING）：拆分超长文件、登记 office 子包状态枚举、
+  迁移领域错误类到 AppError、skills/sessionAgentOps 改经端口注入并清零动态跨层基线；
+  `lint:infra` 通过（R1–R47 无未登记违规）。
 - 第三方 Workbench UI 首期仅开放 `iframe`（sandbox 无 `allow-same-origin`）与
   `declarative`；受信任 React SDK 仍留待后续受审核通道。

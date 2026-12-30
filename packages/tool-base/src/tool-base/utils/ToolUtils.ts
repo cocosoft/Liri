@@ -729,12 +729,12 @@ export function buildMissingSegmentCandidateHint(
     scored.push({ rel: `./${dir}`, score: nameScore(dir), depth: 1 });
   }
   // 有界递归搜索：只在最近存在祖先以下找同名/高相似目录，跳过噪声目录
-  const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next']);
+  const ANCESTOR_SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next']);
   let scanned = 0;
   const MAX_SCANNED = 2000;
-  const MAX_DEPTH = 4;
+  const ANCESTOR_MAX_DEPTH = 4;
   const walk = (dir: string, relParts: string[], depth: number): void => {
-    if (depth > MAX_DEPTH || scanned >= MAX_SCANNED) return;
+    if (depth > ANCESTOR_MAX_DEPTH || scanned >= MAX_SCANNED) return;
     let children: import('node:fs').Dirent[];
     try {
       children = fs.readdirSync(dir, { withFileTypes: true });
@@ -742,7 +742,7 @@ export function buildMissingSegmentCandidateHint(
       return;
     }
     for (const child of children) {
-      if (!child.isDirectory() || SKIP_DIRS.has(child.name)) continue;
+      if (!child.isDirectory() || ANCESTOR_SKIP_DIRS.has(child.name)) continue;
       scanned += 1;
       if (scanned > MAX_SCANNED) return;
       const nextParts = [...relParts, child.name];

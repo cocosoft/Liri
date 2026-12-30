@@ -17,6 +17,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/shallow";
 import { useRootStore } from "@/stores/root-store";
 import { selectEnabledModules } from "@/stores/selectors";
+import { toastWarning } from "@/stores/toastStore";
 import {
   toEnabledModuleIds,
   workbenchGroups,
@@ -210,11 +211,13 @@ export default function WorkbenchDirectoryPage() {
         );
         if (!response.ok) {
           logger.warn("扩展启停失败", { id, action, status: response.status });
+          toastWarning(`扩展${enable ? "启用" : "禁用"}失败`);
           return;
         }
         await refreshInstalledExtensions();
       } catch (err) {
         logger.warn("扩展启停请求失败", { id, action, error: String(err) });
+        toastWarning(`扩展${enable ? "启用" : "禁用"}请求失败`);
       }
     },
     [refreshInstalledExtensions],
@@ -233,11 +236,13 @@ export default function WorkbenchDirectoryPage() {
         );
         if (!response.ok) {
           logger.warn("扩展卸载失败", { id, status: response.status });
+          toastWarning("扩展卸载失败");
           return;
         }
         await refreshInstalledExtensions();
       } catch (err) {
         logger.warn("扩展卸载请求失败", { id, error: String(err) });
+        toastWarning("扩展卸载请求失败");
       }
     },
     [refreshInstalledExtensions],
@@ -260,6 +265,11 @@ export default function WorkbenchDirectoryPage() {
             status: response.status,
             message: body?.error?.message,
           });
+          toastWarning(
+            `扩展${action === "update" ? "更新" : "回滚"}失败：${
+              body?.error?.message ?? `HTTP ${response.status}`
+            }`,
+          );
           return;
         }
         await refreshInstalledExtensions();
@@ -269,6 +279,7 @@ export default function WorkbenchDirectoryPage() {
           action,
           error: String(err),
         });
+        toastWarning(`扩展${action === "update" ? "更新" : "回滚"}请求失败`);
       }
     },
     [refreshInstalledExtensions],

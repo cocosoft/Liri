@@ -1,6 +1,6 @@
 # 工作台其余模块 MCP 化与扩展化方案
 
-> **状态**：🚧 执行中（W0–W4 已落地；W5–W6 待续；见文末执行记录）
+> **状态**：🚧 执行中（W0–W4 已落地；W5/W6 已完成首批低耦合交付；见文末执行记录）
 > **日期**：2026-12-30
 > **输入**：[dev_docs/20261230/google建议.md](../../dev_docs/20261230/google建议.md)
 > **基线**：办公/媒体已完成 T0–T10（`office-mcp` / `media-mcp` / 能力包生命周期 / `DROP_OFFICE`/`DROP_MEDIA` / Workbench Extension SDK R1）；本方案把同一套分层向工作台其余模块推广，但**不把所有模块都硬塞进 MCP**。
@@ -293,6 +293,6 @@ Distribution & Experience
 | W2 `.liri-pack` 与作用域存储 | ✅ 已落地 | `df31550f5`：`@openliri/workbench-pack`（布局校验/摘要/`liri-pack.yaml` 解析）、`ExtensionStorage`（路径隔离/purge）、`ExtensionMarketplace.installPack` + `app/tests/extension/workbenchPack.test.ts`（7 pass） |
 | W3 wb-evals 官方 UI 扩展试点 | ✅ 已落地 | `4cfc3afdc`：`extensions/wb-evals/{workbench.manifest.json,ui/index.html}` + `app/tests/extension/wbEvalsExtensionPilot.test.ts`（3 pass；保留内置入口回退，默认切换待灰度） |
 | W4 mail-calendar-mcp | ✅ 已落地 | `3716bcd9a`：`packages/mail-calendar-mcp/`（tools/resources/prompts/stdio server）、`app/src/tools/packs/mailCalendarMcpBridge.ts`（MCP 优先→内置 fallback）+ `app/tests/mcp/mailCalendarMcpPack.test.ts`（3 pass；真实 SMTP/IMAP/CalDAV 适配器注入为后续） |
-| W5 Office/Media/Voice UI 扩展化 | ⏳ 待执行 | 依赖 W3 试点灰度结果 |
-| W6 分发与开发者工具 | ⏳ 待执行 | 依赖 W2/W3/W4 稳定 |
+| W5 Office/Media/Voice UI 扩展化 | 🚧 首批已落地 | `0e8dc17b7`：`extensions/wb-tts`、`extensions/wb-image` 官方低耦合 UI 包 + `OfficialPackCatalog` 未安装引导元数据 + `officialMediaPacks.test.ts`（5 pass）；`wb-office`/`wb-media`/`wb-voice-test` 重型页面迁移待后续 |
+| W6 分发与开发者工具 | 🚧 部分已落地 | `0e8dc17b7`：`parsePackSource`（github/local 解析）+ `readPackDirectory`（拒绝符号链接）+ `ExtensionMarketplace.installPackFromDirectory`；GitHub 实际拉取/签名中心/`bun create liri-extension` 脚手架与诊断反馈闭环待后续 |
 

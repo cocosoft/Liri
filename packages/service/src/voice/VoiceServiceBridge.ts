@@ -75,6 +75,7 @@ import {
   getActiveVoiceSessionCount,
   closeAllVoiceSessions,
   setVoiceIntegrationContext,
+  setVoiceSessionFactory,
 } from './VoiceGatewayBridge';
 import { VoiceChannelIntegration } from './VoiceChannelIntegration';
 import type { VoiceChannelConfig } from './VoiceChannelIntegration';
@@ -496,6 +497,8 @@ export class VoiceServiceBridge {
       });
     };
 
+    // #2111：让 /voice 升级入口共用受约束的 sessionFactory
+    setVoiceSessionFactory(sessionCreator);
     this.realtime = {
       createSession: sessionCreator,
       handleUpgrade: handleVoiceUpgrade,

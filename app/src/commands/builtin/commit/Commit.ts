@@ -108,31 +108,23 @@ export class CommitCommand {
     };
 
     let remainingArgs = trimmedArgs;
+    // issue #1955：仅剥离独立选项 token，避免误删消息中的 "-a"/"--all" 子串
+    const stripOption = (flag: string): boolean => {
+      const re = new RegExp(`(^|\\s)${flag}(?=\\s|$)`, 'g');
+      if (!re.test(remainingArgs)) return false;
+      remainingArgs = remainingArgs
+        .replace(new RegExp(`(^|\\s)${flag}(?=\\s|$)`, 'g'), ' ')
+        .trim();
+      return true;
+    };
 
-    if (remainingArgs.includes('--all') || remainingArgs.includes('-a')) {
+    if (stripOption('--all') || stripOption('-a')) {
       options.all = true;
-      remainingArgs = remainingArgs.replace(/--all|-a/g, '').trim();
     }
-
-    if (remainingArgs.includes('--no-verify')) {
-      options.noVerify = true;
-      remainingArgs = remainingArgs.replace('--no-verify', '').trim();
-    }
-
-    if (remainingArgs.includes('--amend')) {
-      options.amend = true;
-      remainingArgs = remainingArgs.replace('--amend', '').trim();
-    }
-
-    if (remainingArgs.includes('--dry-run')) {
-      options.dryRun = true;
-      remainingArgs = remainingArgs.replace('--dry-run', '').trim();
-    }
-
-    if (remainingArgs.includes('--status')) {
-      options.status = true;
-      remainingArgs = remainingArgs.replace('--status', '').trim();
-    }
+    if (stripOption('--no-verify')) options.noVerify = true;
+    if (stripOption('--amend')) options.amend = true;
+    if (stripOption('--dry-run')) options.dryRun = true;
+    if (stripOption('--status')) options.status = true;
 
     const messageMatch = remainingArgs.match(/^["'](.+)["']$/);
     if (messageMatch) {

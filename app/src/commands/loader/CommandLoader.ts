@@ -466,7 +466,9 @@ export class SkillCommandLoader implements CommandLoader {
         commands.push(command);
       }
     } catch (error) {
+      // issue #1992：加载失败向上抛出，由 CommandLoaderRegistry 记录失败状态
       logger.error('Failed to load skill commands:', { error });
+      throw error;
     }
 
     return commands;

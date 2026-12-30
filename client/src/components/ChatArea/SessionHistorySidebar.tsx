@@ -1058,11 +1058,13 @@ function SessionHistorySidebar({
     if (ids.length === 0 || batchBusy) return;
     setBatchBusy(true);
     let failed = 0;
+    const failedIds = new Set<string>();
     for (const id of ids) {
       try {
         await deleteSession(id);
       } catch (e) {
         failed += 1;
+        failedIds.add(id);
         handleClientError(
           e,
           { module: "ui:session-sidebar", action: "batchDelete" },
@@ -1071,7 +1073,10 @@ function SessionHistorySidebar({
       }
     }
     setBatchBusy(false);
-    setSelectedIds(new Set());
+    // issue #1979：仅移除删除成功的选中项，失败项保持勾选可见
+    setSelectedIds(
+      (prev) => new Set([...prev].filter((id) => failedIds.has(id))),
+    );
     if (failed > 0) {
       toastError(new Error(t("chat.batchDeletePartial", { count: failed })));
     } else {
@@ -1348,6 +1353,7 @@ function SessionHistorySidebar({
       }
     }
     setClearingEmpty(false);
+    // issue #1979：失败项保留在列表中（sessions 仅成功删除项被移除）
     if (failed > 0) {
       toastError(
         new Error(t("chat.clearEmptySessionsFailed", { count: failed })),

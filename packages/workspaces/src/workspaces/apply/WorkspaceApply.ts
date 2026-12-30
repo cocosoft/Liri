@@ -45,6 +45,8 @@ export interface WorkspaceDiff {
   diff: string;
   fileCount: number;
   truncated: boolean;
+  /** issue #1962：git 执行失败时给出明确错误，避免与“无改动”混淆 */
+  error?: string;
 }
 
 /** 回灌结果 */
@@ -114,7 +116,12 @@ export async function generateWorkspaceDiff(
       worktreePath,
       stderr: addAll.stderr.slice(0, 500),
     });
-    return { diff: '', fileCount: 0, truncated: false };
+    return {
+      diff: '',
+      fileCount: 0,
+      truncated: false,
+      error: `git add -A -N 失败: ${addAll.stderr.trim().slice(0, 500)}`,
+    };
   }
 
   const statResult = await runProcess(gitBin, [
@@ -124,10 +131,19 @@ export async function generateWorkspaceDiff(
     'HEAD',
     '--stat',
   ]);
-  const fileCount =
-    statResult.exitCode === 0
-      ? (statResult.stdout.match(/\n/g) || []).length - 1
-      : 0;
+  if (statResult.exitCode !== 0) {
+    return {
+      diff: '',
+      fileCount: 0,
+      truncated: false,
+      error: `git diff --stat 失败: ${statResult.stderr.trim().slice(0, 500)}`,
+    };
+  }
+  const statLines = statResult.stdout
+    .trim()
+    .split('\n')
+    .filter((line) => line.trim().length > 0);
+  const fileCount = statLines.length > 0 ? statLines.length - 1 : 0;
 
   const diffResult = await runProcess(gitBin, [
     '-C',
@@ -136,7 +152,15 @@ export async function generateWorkspaceDiff(
     'HEAD',
     '--binary',
   ]);
-  if (diffResult.exitCode !== 0 || !diffResult.stdout.trim()) {
+  if (diffResult.exitCode !== 0) {
+    return {
+      diff: '',
+      fileCount: Math.max(fileCount, 0),
+      truncated: false,
+      error: `git diff 失败: ${diffResult.stderr.trim().slice(0, 500)}`,
+    };
+  }
+  if (!diffResult.stdout.trim()) {
     return { diff: '', fileCount: Math.max(fileCount, 0), truncated: false };
   }
 

@@ -215,6 +215,15 @@ export class TeammateManager {
     message: Message,
     excludeTeammateId: string
   ): Promise<void> {
+    // issue #2015：与 broadcastMessage 同口径受 enableMessageBroadcast 约束并通知全局处理器
+    if (!this.config.enableMessageBroadcast) {
+      throw new AppError(
+        'Message broadcast is disabled',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
     const promises = Array.from(this.activeTeammates.values())
       .filter((handle) => handle.id !== excludeTeammateId)
       .map((handle) =>
@@ -233,6 +242,7 @@ export class TeammateManager {
       );
 
     await Promise.allSettled(promises);
+    this.globalMessageHandlers.forEach((handler) => handler(message));
   }
 
   async terminateAll(): Promise<void> {

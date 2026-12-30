@@ -35,6 +35,7 @@ import {
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { createWorkspaceSnapshot } from './apply/WorkspaceSnapshot';
+import { runGitSerialized } from './gitWriteLock';
 import type { WorktreeInfo } from './types';
 
 const logger = getLogger('workspaces:git');
@@ -51,11 +52,26 @@ async function runGit(
   args: string[],
   cwd: string
 ): Promise<{ stdout: string; stderr: string }> {
-  const { stdout, stderr } = await execFileAsync('git', args, {
-    cwd,
-    windowsHide: true,
+  // #2623：共享 .git 的 git 操作串行化，避免 FETCH_HEAD/index.lock 并发争用
+  return runGitSerialized(cwd, async () => {
+    const { stdout, stderr } = await execFileAsync('git', args, {
+      cwd,
+      windowsHide: true,
+    });
+    return { stdout: String(stdout), stderr: String(stderr) };
   });
-  return { stdout: String(stdout), stderr: String(stderr) };
+}
+
+/** #2623：从全局 safe.directory 清理已移除 worktree 路径 */
+async function clearSafeDirectory(worktreePath: string): Promise<void> {
+  try {
+    await runGit(
+      ['config', '--global', '--unset-all', 'safe.directory', worktreePath],
+      process.cwd()
+    );
+  } catch {
+    // 条目不存在或配置不可写时忽略
+  }
 }
 
 /**
@@ -229,6 +245,7 @@ export class WorkspaceGit {
         ['worktree', 'remove', '--', worktreeInfo.worktreePath],
         worktreeInfo.gitRoot
       );
+      await clearSafeDirectory(worktreeInfo.worktreePath);
       this.worktrees.delete(sessionId);
     } catch (error) {
       // @ignore-catch — 保留工作树与映射：清理失败不丢数据，记录错误后可重试/人工处理

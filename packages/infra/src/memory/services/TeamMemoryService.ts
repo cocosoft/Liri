@@ -798,7 +798,12 @@ export class TeamMemoryService {
    * @returns 同步记录列表
    */
   getSyncRecords(limit: number = 10): TeamMemorySyncRecord[] {
-    return this.syncRecords.slice(-limit).reverse();
+    // #2299：limit 边界归一化，0/负数返回空数组，非有限回退默认 10
+    const normalized = Number.isFinite(limit)
+      ? Math.max(0, Math.floor(limit))
+      : 10;
+    if (normalized <= 0) return [];
+    return this.syncRecords.slice(-normalized).reverse();
   }
 
   /**

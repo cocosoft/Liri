@@ -181,15 +181,24 @@ export async function updateMemoryIndex(
     // No memory file yet
   }
 
+  // #2159：标题/钩子压成单行并限制长度，防止换行注入伪造索引条目
+  const sanitizeIndexText = (text: string): string =>
+    text
+      .replace(/[\r\n\u0000-\u001f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200);
+  const safeTitle = sanitizeIndexText(title);
+  const safeHook = sanitizeIndexText(hook);
   // Create new entry
-  const newEntry = `- [${title}](${filename}) — ${hook}`;
+  const newEntry = `- [${safeTitle}](${filename}) — ${safeHook}`;
 
   // Check if entry already exists
-  if (existingContent.includes(`[${title}](${filename})`)) {
+  if (existingContent.includes(`[${safeTitle}](${filename})`)) {
     // Update existing entry
     const updatedContent = existingContent.replace(
       new RegExp(
-        `- \\[${escapeRegExp(title)}\\]\\(${escapeRegExp(filename)}\\)(?: — .*)?`
+        `- \\[${escapeRegExp(safeTitle)}\\]\\(${escapeRegExp(filename)}\\)(?: — .*)?`
       ),
       () => newEntry
     );

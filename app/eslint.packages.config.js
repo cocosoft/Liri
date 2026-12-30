@@ -71,6 +71,7 @@ import cfg_office_mail from './eslint.office-mail.config.js';
 import cfg_office_mcp from './eslint.office-mcp.config.js';
 import cfg_workbench_ext_evals from './eslint.workbench-ext-evals.config.js';
 import cfg_workbench_sdk from './eslint.workbench-sdk.config.js';
+import cfg_workbench_pack from './eslint.workbench-pack.config.js';
 
 export default [
   ...cfg_agent,
@@ -126,5 +127,7 @@ export default [
   ...cfg_office_mcp,
   ...cfg_workbench_ext_evals,
   ...cfg_workbench_sdk,
+  ...cfg_workbench_pack,
 ];
+
 

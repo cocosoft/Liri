@@ -10,6 +10,10 @@ import {
   validateWorkbenchExtensionManifest,
   type WorkbenchExtensionManifest,
 } from '@openliri/workbench-sdk';
+import {
+  validateLiriPackLayout,
+  type LiriPackFileContent,
+} from '@openliri/workbench-pack';
 import { WorkbenchExtensionHost } from './WorkbenchExtensionHost';
 
 export interface ExtensionMarketplaceAuditEvent {
@@ -80,6 +84,37 @@ export class ExtensionMarketplace {
     }
     this.record('review', manifest.id, manifest.version);
     return { approved: true, manifest, errors: [] };
+  }
+
+  installPack(
+    files: Record<string, LiriPackFileContent>,
+    options: { requireSignature?: boolean } = {}
+  ): { ok: boolean; id?: string; errors?: string[] } {
+    const validated = validateLiriPackLayout(files, {
+      requireSignature:
+        options.requireSignature ?? this.options.requireSignature ?? true,
+    });
+    if (!validated.ok || !validated.manifest) {
+      const rawId = validated.manifest?.id ?? '<unknown>';
+      this.record(
+        'reject',
+        rawId,
+        validated.manifest?.version,
+        validated.errors.join('; ')
+      );
+      return {
+        ok: false,
+        ...(validated.manifest?.id ? { id: validated.manifest.id } : {}),
+        errors: validated.errors,
+      };
+    }
+    this.record(
+      'review',
+      validated.manifest.id,
+      validated.manifest.version,
+      `pack ${validated.digest ?? ''}`.trim()
+    );
+    return this.install(validated.manifest);
   }
 
   install(raw: unknown): { ok: boolean; id?: string; errors?: string[] } {

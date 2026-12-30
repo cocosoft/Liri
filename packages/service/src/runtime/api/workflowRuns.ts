@@ -98,7 +98,11 @@ function parseRootCauseCandidates(
     if (
       !nodeId ||
       typeof record.score !== 'number' ||
+      !Number.isFinite(record.score) ||
+      record.score < 0 ||
       typeof record.distance !== 'number' ||
+      !Number.isFinite(record.distance) ||
+      record.distance < 0 ||
       refs.length === 0
     ) {
       continue;
@@ -134,7 +138,11 @@ export function deriveWorkflowRuns(
       const workflow = asString(data.workflow);
       if (!workflow) continue;
       const startedAt =
-        typeof data.startedAt === 'number' ? data.startedAt : undefined;
+        typeof data.startedAt === 'number' &&
+        Number.isFinite(data.startedAt) &&
+        data.startedAt >= 0
+          ? data.startedAt
+          : undefined;
       if (startedAt === undefined) continue;
       runs.set(runId, {
         runId,
@@ -173,10 +181,14 @@ export function deriveWorkflowRuns(
         tool: asString(data.tool) ?? pending.tool,
         ...(description ? { description } : {}),
         outcome,
-        ...(typeof data.durationMs === 'number'
+        ...(typeof data.durationMs === 'number' &&
+        Number.isFinite(data.durationMs) &&
+        data.durationMs >= 0
           ? { durationMs: data.durationMs }
           : {}),
-        ...(typeof data.attempts === 'number' && data.attempts > 0
+        ...(typeof data.attempts === 'number' &&
+        Number.isInteger(data.attempts) &&
+        data.attempts > 0
           ? { attempts: data.attempts }
           : {}),
         ...(data.synthesized === true ? { synthesized: true } : {}),
@@ -196,7 +208,11 @@ export function deriveWorkflowRuns(
           : undefined;
       if (!stopReason) continue;
       prev.stopReason = stopReason;
-      if (typeof data.durationMs === 'number') {
+      if (
+        typeof data.durationMs === 'number' &&
+        Number.isFinite(data.durationMs) &&
+        data.durationMs >= 0
+      ) {
         prev.durationMs = data.durationMs;
       }
       prev.completedSteps = Array.isArray(data.completedSteps)

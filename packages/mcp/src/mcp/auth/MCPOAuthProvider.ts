@@ -59,8 +59,13 @@ function normalizeTokenResponse(
 export class MCPOAuthProvider implements OAuthProvider {
   id: string;
   name: string;
-  config: OAuthProviderConfig;
+  private readonly _config: OAuthProviderConfig;
   private client: OAuthClient;
+
+  /** #2028：公开 config 返回副本，防止调用方篡改内部端点/scopes */
+  get config(): OAuthProviderConfig {
+    return { ...this._config, scopes: [...this._config.scopes] };
+  }
 
   /**
    * 创建MCP OAuth提供者
@@ -70,15 +75,15 @@ export class MCPOAuthProvider implements OAuthProvider {
   constructor(serverId: string, config: OAuthProviderConfig) {
     this.id = `mcp:${serverId}`;
     this.name = `MCP Server ${serverId}`;
-    this.config = config;
+    this._config = { ...config, scopes: [...config.scopes] };
     this.client = new OAuthClient({
-      authorizeUrl: config.authorizeUrl,
-      tokenUrl: config.tokenUrl,
-      profileUrl: config.profileUrl || '',
-      clientId: config.clientId,
-      clientSecret: config.clientSecret,
-      scopes: config.scopes,
-      redirectUri: config.redirectUri,
+      authorizeUrl: this._config.authorizeUrl,
+      tokenUrl: this._config.tokenUrl,
+      profileUrl: this._config.profileUrl || '',
+      clientId: this._config.clientId,
+      clientSecret: this._config.clientSecret,
+      scopes: [...this._config.scopes],
+      redirectUri: this._config.redirectUri,
     });
   }
 
@@ -89,10 +94,10 @@ export class MCPOAuthProvider implements OAuthProvider {
     const result = await this.client.exchangeCodeForToken({
       code: options.code,
       codeVerifier: options.codeVerifier,
-      redirectUri: options.redirectUri || this.config.redirectUri,
+      redirectUri: options.redirectUri || this._config.redirectUri,
     });
 
-    return normalizeTokenResponse(result, '', this.config.scopes);
+    return normalizeTokenResponse(result, '', this._config.scopes);
   }
 
   /**
@@ -101,7 +106,7 @@ export class MCPOAuthProvider implements OAuthProvider {
   async refreshToken(refreshToken: string): Promise<OAuthToken> {
     const result = await this.client.refreshToken({ refreshToken });
 
-    return normalizeTokenResponse(result, refreshToken, this.config.scopes);
+    return normalizeTokenResponse(result, refreshToken, this._config.scopes);
   }
 
   /**
@@ -129,7 +134,7 @@ export class MCPOAuthProvider implements OAuthProvider {
    * 获取用户信息
    */
   async getUserInfo(accessToken: string): Promise<UserInfo> {
-    if (!this.config.profileUrl) {
+    if (!this._config.profileUrl) {
       return {
         id: '',
         name: '',

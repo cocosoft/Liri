@@ -1178,7 +1178,9 @@ function ensureCurrent(
 ): void {
   const dataMsgId = (event.data as { messageId?: string }).messageId;
   if (state.current) {
-    if (dataMsgId && state.current.id !== dataMsgId) {
+    // #2612：流式占位 assistantMessageId 优先于事件 data.messageId；
+    // 否则切换消息 id 会使 flushSet 定向替换失败，长工具轮末尾正文不渲染
+    if (!assistantMessageId && dataMsgId && state.current.id !== dataMsgId) {
       flushCurrent(state);
       state.current = {
         id: dataMsgId,

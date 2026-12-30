@@ -76,6 +76,8 @@ export function getRemoteSessionUrl(
 export const GITHUB_OWNER = 'cocosoft';
 export const GITHUB_REPO = 'Liri';
 export const GITHUB_API_BASE = 'https://api.github.com';
+/** GitHub Web 仓库基址（扩展/仓库直连拉取；唯一事实源） */
+export const GITHUB_WEB_BASE = 'https://github.com';
 /** GitHub raw 文件基址（技能/脚本分发；U-20/B5-2-102） */
 export const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com';
 export const GITHUB_RELEASES_URL = `${GITHUB_API_BASE}/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases`;

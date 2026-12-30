@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { GITHUB_WEB_BASE } from '@openliri/infra/constants';
 import {
   parsePackSource,
   type LiriPackFileContent,
@@ -84,7 +85,7 @@ export async function fetchGithubPackWithGit(
   );
   try {
     const clone = runner.clone({
-      url: `https://github.com/${parsed.owner}/${parsed.repo}.git`,
+      url: `${GITHUB_WEB_BASE}/${parsed.owner}/${parsed.repo}.git`,
       ...(parsed.ref ? { ref: parsed.ref } : {}),
       dir,
     });

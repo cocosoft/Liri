@@ -30,8 +30,9 @@ export class MemoryDataValidator {
   private static readonly DANGEROUS_PATTERNS = [
     /<script[\s\S]*?<\/script>/gi,
     /javascript:/gi,
-    /on\w+\s*=/gi,
-    /data:/gi,
+    // #2069：限定 HTML 事件属性与 data URI 形态，避免误判 one = 1 / metadata:
+    /on(?:click|dblclick|mousedown|mouseup|mousemove|mouseover|mouseout|mouseenter|mouseleave|keydown|keyup|keypress|load|unload|error|focus|blur|submit|reset|change|input|scroll|wheel|touchstart|touchend|touchmove|drag|dragstart|dragend|drop|contextmenu)\s*=/gi,
+    /data:\s*[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=.-]+)*[,;]/gi,
     /<iframe/gi,
   ];
 

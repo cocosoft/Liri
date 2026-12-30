@@ -648,8 +648,9 @@ export async function handleGetTasks(
       const cfg = await appModelConfigService.getConfig(taskType);
       sources[taskType] = cfg?.source === 'user' ? 'user' : 'seed';
     }
+    const fallbacks = modelRouter.getFallbacks();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ tasks, modelNames, sources }));
+    res.end(JSON.stringify({ tasks, modelNames, sources, fallbacks }));
   } catch (err) {
     await handleError(err, {
       module: 'ai:modelManagement',

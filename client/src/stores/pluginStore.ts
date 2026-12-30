@@ -112,6 +112,18 @@ const configLoadTokens = new Map<string, number>();
 let saveConfigSeq = 0;
 const saveConfigTokens = new Map<string, number>();
 
+/** issue #2105：安装/卸载后使该插件在途能力/配置请求失效 */
+function invalidatePluginOperations(pluginId: string): void {
+  capabilityOpSeq += 1;
+  capabilityOpTokens.delete(pluginId);
+  configOpSeq += 1;
+  configOpTokens.delete(pluginId);
+  configLoadSeq += 1;
+  configLoadTokens.delete(pluginId);
+  saveConfigSeq += 1;
+  saveConfigTokens.delete(pluginId);
+}
+
 export const usePluginStore = create<PluginStoreState>((set, get) => ({
   searchResults: [],
   total: 0,
@@ -220,7 +232,14 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       await get().loadInstalled();
       await get().loadPending();
       await get().searchMarket(get().query);
+      invalidatePluginOperations(pluginId);
       set((prev) => ({
+        capabilityLoadingId:
+          prev.capabilityLoadingId === pluginId
+            ? null
+            : prev.capabilityLoadingId,
+        configLoadingId:
+          prev.configLoadingId === pluginId ? null : prev.configLoadingId,
         capabilityStates: withoutPluginKey(prev.capabilityStates, pluginId),
         capabilityErrors: withoutPluginKey(prev.capabilityErrors, pluginId),
         configStates: withoutPluginKey(prev.configStates, pluginId),
@@ -254,8 +273,15 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       await get().loadInstalled();
       await get().loadPending();
       await get().searchMarket(get().query);
+      invalidatePluginOperations(pluginId);
       set((prev) => ({
         confirmUninstallId: null,
+        capabilityLoadingId:
+          prev.capabilityLoadingId === pluginId
+            ? null
+            : prev.capabilityLoadingId,
+        configLoadingId:
+          prev.configLoadingId === pluginId ? null : prev.configLoadingId,
         capabilityStates: withoutPluginKey(prev.capabilityStates, pluginId),
         capabilityErrors: withoutPluginKey(prev.capabilityErrors, pluginId),
         configStates: withoutPluginKey(prev.configStates, pluginId),

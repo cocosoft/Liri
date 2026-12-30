@@ -29,7 +29,15 @@ export class SessionToolQuota {
   private readonly maxCalls: number;
 
   constructor(maxCalls: number = resolveMaxCalls()) {
-    this.maxCalls = maxCalls;
+    // issue #2064：NaN/Infinity/0/负数归一回默认上限，避免绕过或全拒绝
+    const normalized =
+      typeof maxCalls === 'number' && Number.isFinite(maxCalls) && maxCalls > 0
+        ? Math.floor(maxCalls)
+        : NaN;
+    this.maxCalls =
+      Number.isInteger(normalized) && normalized > 0
+        ? normalized
+        : resolveMaxCalls();
   }
 
   /** 上限（供降级提示展示） */

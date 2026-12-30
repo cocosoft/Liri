@@ -319,9 +319,7 @@ export class LocalHTTPService {
             return;
           }
           if (url === '/wake') {
-            socket.once('close', () => {
-              void stopWakeListening();
-            });
+            // issue #2086：单客户端 socket 关闭不得停止全局唤醒监听
             handleWakeUpgrade(req, fakeRes);
             return;
           }

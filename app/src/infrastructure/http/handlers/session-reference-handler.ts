@@ -6,6 +6,7 @@ import {
   buildSessionReferenceContext,
   isArchivedGlobalSearchSession,
 } from '@modules/session';
+import { resolveSessionModuleType } from '@modules/session/types/sessionModuleType';
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
@@ -191,8 +192,8 @@ export async function handleResolveSessionReferences(
             : {}),
         ...(metadata ? { metadata } : {}),
       });
-      const moduleType =
-        typeof metadata?.moduleType === 'string' ? metadata.moduleType : 'chat';
+      // issue #2053：复用统一 moduleType 推导（legacy 项目会话识别为 project）
+      const moduleType = resolveSessionModuleType(metadata);
       return {
         sessionId,
         exists: true,

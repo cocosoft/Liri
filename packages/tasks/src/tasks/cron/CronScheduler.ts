@@ -172,6 +172,12 @@ export class CronScheduler implements SchedulerLifecycle {
    */
   private readonly tickSource: SchedulerTick = getGlobalSchedulerTick();
 
+  /** issue #2109：任务删除/清理后释放告警冷却状态 */
+  forgetAlert(jobId: string): void {
+    this.alertService?.resetCooldown(jobId);
+    this.alertService?.forget(jobId);
+  }
+
   /** 状态变更时通知日历模块 */
   private emitCalendarStateChange(jobId: string, newState: string): void {
     try {
@@ -433,6 +439,8 @@ export class CronScheduler implements SchedulerLifecycle {
           if (job.state !== 'scheduled') {
             if (job.nextRunAt) {
               await this.store.updateNextRun(job.id, null);
+              // issue #2110：await 期间 stop 后不再继续改写/触发事件
+              if (!this.running) return;
             }
             continue;
           }
@@ -450,7 +458,9 @@ export class CronScheduler implements SchedulerLifecycle {
             } else {
               // 超宽限期，标记完成；issue #2079 同步递增 repeat.completed
               await this.store.incrementRepeatCompleted(job.id);
+              if (!this.running) return;
               await this.store.updateJobState(job.id, 'completed');
+              if (!this.running) return;
               this.emitCalendarStateChange(job.id, 'completed');
               logger.info('[CronScheduler] 一次性作业已过期，标记完成', {
                 jobId: job.id,
@@ -1484,6 +1494,10 @@ export class CronScheduler implements SchedulerLifecycle {
     // 连续失败自动禁用已原子收敛 paused，不再按 running 收尾覆盖。
     if (!autoDisabled && !pausedDuringRun) {
       await this.finalizeRunState(job.id, nextState);
+    }
+    // issue #2106：completed 会清空 nextRunAt，落库日志不得再记录未来退避时间
+    if (nextState === 'completed') {
+      nextRunAt = null;
     }
     return nextRunAt;
   }

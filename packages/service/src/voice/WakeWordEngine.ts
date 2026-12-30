@@ -113,6 +113,25 @@ export class WakeWordEngine {
     const minSpeechDurationMs = config.minSpeechDurationMs ?? 200;
     const maxSpeechDurationMs = config.maxSpeechDurationMs ?? 8000;
     this.sampleRate = config.sampleRate ?? 16000;
+    // issue #2062：非法时长/采样率会导致语音段永远无法进入识别
+    if (!Number.isFinite(this.sampleRate) || this.sampleRate <= 0) {
+      throw new RangeError('sampleRate must be a positive number');
+    }
+    if (
+      !Number.isFinite(minSpeechDurationMs) ||
+      minSpeechDurationMs <= 0 ||
+      !Number.isFinite(maxSpeechDurationMs) ||
+      maxSpeechDurationMs <= 0
+    ) {
+      throw new RangeError(
+        'speech duration limits must be positive finite numbers'
+      );
+    }
+    if (maxSpeechDurationMs < minSpeechDurationMs) {
+      throw new RangeError(
+        'maxSpeechDurationMs must be greater than or equal to minSpeechDurationMs'
+      );
+    }
     this.language = config.language ?? DEFAULT_LOCALE;
     this.triggers = normalizeTriggers(
       config.triggers ?? ['小鸟小鸟', 'Hi Liri']

@@ -533,6 +533,8 @@ export type {
 // 2026-08-30 R03-002 收敛：工具子路径统一出口（T1：领域值导出改走惰性门面/不再静态拖入）
 // 2026-12-06：生图模型 maxPixels 读取器的应用层接线（插件路径也从本模块出口引用）
 export { installImagePixelLimitResolver } from './factories/imagePixelLimitResolver';
+// T1：doc 模块经 barrel 取惰性领域生命周期加载器（避免跨子目录直连）
+export { getOfficeDocLifecycleModule } from './factories/domainToolModule';
 export { CuratorReviewScope, curatorReviewScope } from '@openliri/tool-agent';
 export type {
   ExtendedReviewResult,

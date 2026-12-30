@@ -14,6 +14,7 @@ import {
   validateLiriPackLayout,
   type LiriPackFileContent,
 } from '@openliri/workbench-pack';
+import { readPackDirectory } from './PackDirectoryLoader';
 import { WorkbenchExtensionHost } from './WorkbenchExtensionHost';
 
 export interface ExtensionMarketplaceAuditEvent {
@@ -115,6 +116,19 @@ export class ExtensionMarketplace {
       `pack ${validated.digest ?? ''}`.trim()
     );
     return this.install(validated.manifest);
+  }
+
+  installPackFromDirectory(
+    dir: string,
+    options: { requireSignature?: boolean } = {}
+  ): { ok: boolean; id?: string; errors?: string[] } {
+    try {
+      return this.installPack(readPackDirectory(dir), options);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.record('reject', '<unknown>', undefined, message);
+      return { ok: false, errors: [message] };
+    }
   }
 
   install(raw: unknown): { ok: boolean; id?: string; errors?: string[] } {

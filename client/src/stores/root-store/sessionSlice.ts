@@ -147,10 +147,7 @@ async function restoreMessagesToCurrentSession(
           );
         useChatStore
           .getState()
-          .setHistoryPaging(
-            nextCursor ?? null,
-            projectionRevision ?? null,
-          );
+          .setHistoryPaging(nextCursor ?? null, projectionRevision ?? null);
       }
     } else {
       await chatCoordinator.clearMessages().catch(() => {});
@@ -251,7 +248,10 @@ export interface SessionSlice {
   /** P2-4：加载剩余全部会话（全文搜索需要覆盖未加载历史时使用） */
   loadAllChatSessions: () => Promise<void>;
   /** 创建新会话（调用 sessionService.create，联动 chatStore） */
-  createChatSession: (title: string, opts?: { temporary?: boolean; workMode?: "plan" | "do" }) => Promise<Session>;
+  createChatSession: (
+    title: string,
+    opts?: { temporary?: boolean; workMode?: "plan" | "do" },
+  ) => Promise<Session>;
   /** 切换会话（停止流、flush、加载消息、恢复模型、联动工作空间） */
   switchChatSession: (id: string) => Promise<void>;
   /** 删除会话 */
@@ -950,7 +950,10 @@ export const createSessionSlice: StateCreator<
     }
   },
 
-  createChatSession: (title: string, opts?: { temporary?: boolean; workMode?: "plan" | "do" }) => {
+  createChatSession: (
+    title: string,
+    opts?: { temporary?: boolean; workMode?: "plan" | "do" },
+  ) => {
     // G2 竞态修复：复用进行中的创建——快速双击"新建"时第二次调用返回同一 Promise，
     // 不并发创建两个会话（原实现无防护，接口 Promise<Session> 保持不变）。
     if (_pendingCreate) {
@@ -1444,10 +1447,13 @@ export const createSessionSlice: StateCreator<
           // 后端 switch 已成功且返回会话 ⇒ upsert 收录后继续切换。
           if (session) {
             get().upsertChatSession(session);
-            logger.info("switchChatSession:目标不在已加载分页，已 upsert 后继续切换", {
-              sessionId: id,
-              seq,
-            });
+            logger.info(
+              "switchChatSession:目标不在已加载分页，已 upsert 后继续切换",
+              {
+                sessionId: id,
+                seq,
+              },
+            );
           } else {
             logger.info("switchChatSession:目标会话无法从后端取得，丢弃切换", {
               sessionId: id,
@@ -1823,6 +1829,8 @@ export const createSessionSlice: StateCreator<
         "warn",
       );
       set({ error: String(error), isLoading: false });
+      // issue #1979：删除失败向上抛出，调用方可按真实失败计数/保留选中项
+      throw error;
     }
   },
 

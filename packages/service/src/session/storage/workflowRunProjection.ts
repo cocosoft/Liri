@@ -100,7 +100,8 @@ export function projectWorkflowRunEvents(
     const stepRunId = asString(stepStart?.runId);
     const tool = asString(stepStart?.tool);
     const description = asString(stepStart?.description);
-    if (!stepId || !stepRunId || !tool || !description) {
+    // issue #1969：description 允许空字符串，仅缺少 string 字段时才跳过
+    if (!stepId || !stepRunId || !tool || description === undefined) {
       logger.warn('workflowRun.steps[].start 字段不完整，跳过该步骤', {
         sessionId: ctx.sessionId,
         stepId,

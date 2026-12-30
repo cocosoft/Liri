@@ -385,6 +385,8 @@ export default function SessionOrganizationPanel({
         await useSessionStore.getState().switchSession(sessionId);
       }
       await useSessionStore.getState().loadSessions();
+      // issue #1978：回退后刷新面板自身读状态/血缘/统计/时间线等派生数据
+      setReloadKey((value) => value + 1);
     } catch (refreshErr) {
       handleClientError(
         refreshErr,

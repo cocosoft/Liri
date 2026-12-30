@@ -147,7 +147,21 @@ export class SubAgentManager {
       );
     }
 
-    await subAgent.start();
+    try {
+      await subAgent.start();
+    } catch (startError) {
+      // issue #2017：重新 start 失败时移除失败实例并尝试 stop 回收资源
+      try {
+        await subAgent.stop?.();
+      } catch (stopError) {
+        logger.warn('SubAgent 启动失败后的 stop 清理失败', {
+          id,
+          error: String(stopError),
+        });
+      }
+      this.subAgents.delete(id);
+      throw startError;
+    }
   }
 
   /**

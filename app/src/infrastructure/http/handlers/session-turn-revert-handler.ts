@@ -114,6 +114,8 @@ export async function handleRevertSessionTurn(
     if (typeof chatManager.ensureDurabilityBarrier === 'function') {
       await chatManager.ensureDurabilityBarrier(sessionId, 'before_next_step');
     }
+    // issue #1977：回退落盘后广播刷新事件，让其他窗口刷新历史消息
+    ctx.broadcastEvent('session:compacted', { id: sessionId });
     const observation = await coreAPI.getSessionObservation(sessionId);
     sendJsonPayload(
       req,

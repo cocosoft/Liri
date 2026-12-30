@@ -115,6 +115,7 @@ export class WorkspaceGit {
     // 分支与目录同源命名（`prefix/<id>`）；此前为 `bridge/bridge-<id>`（重复前缀，已统一）
     const worktreeBranch = `${this.namePrefix}/${safeId}`;
 
+    let worktreeAdded = false;
     try {
       // G2（2026-08-31）：改用 node mkdirSync（跨平台）——原 execSync('mkdir -p')
       // 为 Unix 命令，在 Windows 的 execSync 环境失败，导致 worktree 创建不可用。
@@ -124,6 +125,7 @@ export class WorkspaceGit {
         ['worktree', 'add', '--detach', '--', worktreePath],
         gitRoot
       );
+      worktreeAdded = true;
       await runGit(['checkout', '-b', worktreeBranch], worktreePath);
 
       const worktreeInfo: WorktreeInfo = {
@@ -142,6 +144,25 @@ export class WorkspaceGit {
         { module: 'workspaces:git', action: 'createWorktree' }
       );
       this.removeWorktree(sessionId);
+      // issue #1960：worktree 已创建但后续 checkout 失败时，清理已注册工作树
+      if (worktreeAdded) {
+        try {
+          await runGit(
+            ['worktree', 'remove', '--force', '--', worktreePath],
+            gitRoot
+          );
+          await runGit(['branch', '-D', worktreeBranch], gitRoot);
+        } catch (cleanupError) {
+          logger.warn('createWorktree 失败后清理 worktree 失败', {
+            sessionId,
+            worktreePath,
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          });
+        }
+      }
       throw error;
     }
   }

@@ -693,6 +693,7 @@ const zhBase = {
     filterRunning: "运行中",
     filterPending: "待审批",
     filterAbnormal: "异常",
+    filterArchived: "已归档",
     /** 2026-12-07（P2-3）：批量管理 */
     manageSessions: "管理会话",
     exitManage: "完成",

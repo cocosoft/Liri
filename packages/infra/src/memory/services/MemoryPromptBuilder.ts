@@ -214,7 +214,11 @@ export function readMemoryIndexEntries(opts?: {
   /** 最多返回多少条（默认索引注入行上限；≤0 ⇒ 空数组） */
   limit?: number;
 }): MemoryIndexEntry[] {
-  const limit = opts?.limit ?? MAX_ENTRYPOINT_LINES;
+  const rawLimit = opts?.limit ?? MAX_ENTRYPOINT_LINES;
+  // #2102：NaN/非有限值回退默认上限并向下取整
+  const limit = Number.isFinite(rawLimit)
+    ? Math.floor(rawLimit)
+    : MAX_ENTRYPOINT_LINES;
   if (limit <= 0) return [];
 
   const root = opts?.memoryDir ?? resolveMemoryDir();

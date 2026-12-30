@@ -221,21 +221,23 @@ export async function deleteMemoryFile(
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
 
-  // Remove from index
+  // Remove from index（#2088：仅忽略索引读取 ENOENT，其它读写失败上抛）
+  let existingContent: string;
   try {
-    const existingContent = fs.readFileSync(entrypoint, { encoding: 'utf-8' });
-    // GitHub #1123：仅删除链接目标为 filename 的索引条目，避免钩子提及误删其它条目
-    const entryPattern = new RegExp(
-      `^\\s*-\\s*\\[.*\\]\\(${escapeRegExp(filename)}\\)(?:\\s+—.*)?\\s*$`
-    );
-    const updatedContent = existingContent
-      .split('\n')
-      .filter((line) => !entryPattern.test(line))
-      .join('\n');
-    await writeFileAtomic(entrypoint, updatedContent);
+    existingContent = fs.readFileSync(entrypoint, { encoding: 'utf-8' });
   } catch (err) {
-    // Index file doesn't exist
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
   }
+  // GitHub #1123：仅删除链接目标为 filename 的索引条目，避免钩子提及误删其它条目
+  const entryPattern = new RegExp(
+    `^\\s*-\\s*\\[.*\\]\\(${escapeRegExp(filename)}\\)(?:\\s+—.*)?\\s*$`
+  );
+  const updatedContent = existingContent
+    .split('\n')
+    .filter((line) => !entryPattern.test(line))
+    .join('\n');
+  await writeFileAtomic(entrypoint, updatedContent);
 }
 
 /**

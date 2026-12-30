@@ -1483,7 +1483,8 @@ export class MemoryStoreImpl implements MemoryStore {
         }
       }
     } catch (err) {
-      // global/ 目录为空，忽略
+      // #2197：仅 ENOENT 视为目录为空，其他读取错误上抛
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
 
     try {
@@ -1503,11 +1504,18 @@ export class MemoryStoreImpl implements MemoryStore {
             }
           }
         } catch (err) {
-          // 子目录读取失败，跳过
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            storeLogger.warn('读取会话记忆子目录失败', {
+              dirPath,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            throw err;
+          }
         }
       }
     } catch (err) {
-      // sessions/ 目录为空，忽略
+      // #2197：仅 sessions/ 不存在（ENOENT）时忽略
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
 
     return [...memoryIds];

@@ -31,6 +31,11 @@ import InstalledExtensionsPanel, {
   type InstalledExtensionItem,
 } from "./InstalledExtensionsPanel";
 import OfficialPacksPanel from "./OfficialPacksPanel";
+import {
+  syncInstalledExtensionModules,
+  syncInstalledExtensionNavEntries,
+  type InstalledExtensionNavInfo,
+} from "@/config/installedExtensionNav";
 import ExtensionDiagnosticsPanel, {
   type ExtensionDiagnosticsSnapshot,
 } from "./ExtensionDiagnosticsPanel";
@@ -113,6 +118,38 @@ function matchesQuery(
   return tokens.every((token) => haystack.includes(token));
 }
 
+function mapInstalledExtensions(
+  rawExtensions: unknown[],
+): InstalledExtensionItem[] {
+  return rawExtensions
+    .filter(
+      (raw): raw is Record<string, unknown> =>
+        Boolean(raw) && typeof raw === "object",
+    )
+    .map((raw) => {
+      const source: InstalledExtensionItem["source"] =
+        raw.source === "marketplace"
+          ? "marketplace"
+          : raw.source === "builtin"
+            ? "builtin"
+            : "local";
+      return {
+        id: String(raw.id ?? ""),
+        name: String(raw.name ?? raw.id ?? ""),
+        version: String(raw.version ?? ""),
+        source,
+        enabled: raw.enabled === true,
+        capabilities: Array.isArray(raw.capabilities)
+          ? raw.capabilities.map(String)
+          : [],
+        permissions: Array.isArray(raw.permissions)
+          ? raw.permissions.map(String)
+          : [],
+      };
+    })
+    .filter((item) => item.id);
+}
+
 export default function WorkbenchDirectoryPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -140,6 +177,21 @@ export default function WorkbenchDirectoryPage() {
   const [extensionDiagnostics, setExtensionDiagnostics] =
     useState<ExtensionDiagnosticsSnapshot | null>(null);
 
+  const refreshInstalledExtensions = useCallback(async (): Promise<void> => {
+    try {
+      const response = await fetch("/v1/app/info");
+      if (!response.ok) return;
+      const info = (await response.json()) as { extensions?: unknown[] };
+      if (!Array.isArray(info.extensions)) return;
+      setInstalledExtensions(mapInstalledExtensions(info.extensions));
+      const extensions = info.extensions as InstalledExtensionNavInfo[];
+      syncInstalledExtensionNavEntries(extensions);
+      syncInstalledExtensionModules(extensions, useRootStore.getState());
+    } catch (err) {
+      logger.warn("扩展列表刷新失败", { error: String(err) });
+    }
+  }, []);
+
   const toggleInstalledExtension = useCallback(
     async (id: string, enable: boolean): Promise<void> => {
       const action = enable ? "enable" : "disable";
@@ -152,16 +204,12 @@ export default function WorkbenchDirectoryPage() {
           logger.warn("扩展启停失败", { id, action, status: response.status });
           return;
         }
-        setInstalledExtensions((prev) =>
-          prev.map((ext) =>
-            ext.id === id ? { ...ext, enabled: enable } : ext,
-          ),
-        );
+        await refreshInstalledExtensions();
       } catch (err) {
         logger.warn("扩展启停请求失败", { id, action, error: String(err) });
       }
     },
-    [],
+    [refreshInstalledExtensions],
   );
 
   const uninstallInstalledExtension = useCallback(
@@ -179,12 +227,12 @@ export default function WorkbenchDirectoryPage() {
           logger.warn("扩展卸载失败", { id, status: response.status });
           return;
         }
-        setInstalledExtensions((prev) => prev.filter((ext) => ext.id !== id));
+        await refreshInstalledExtensions();
       } catch (err) {
         logger.warn("扩展卸载请求失败", { id, error: String(err) });
       }
     },
-    [],
+    [refreshInstalledExtensions],
   );
 
   const installOfficialPack = useCallback(
@@ -202,9 +250,10 @@ export default function WorkbenchDirectoryPage() {
           };
         }
       }
+      await refreshInstalledExtensions();
       return { ok: true };
     },
-    [],
+    [refreshInstalledExtensions],
   );
 
   useEffect(() => {
@@ -222,34 +271,7 @@ export default function WorkbenchDirectoryPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((info: { extensions?: unknown[] } | null) => {
         if (cancelled || !Array.isArray(info?.extensions)) return;
-        const items: InstalledExtensionItem[] = info.extensions
-          .filter(
-            (raw): raw is Record<string, unknown> =>
-              Boolean(raw) && typeof raw === "object",
-          )
-          .map((raw) => {
-            const source: InstalledExtensionItem["source"] =
-              raw.source === "marketplace"
-                ? "marketplace"
-                : raw.source === "builtin"
-                  ? "builtin"
-                  : "local";
-            return {
-              id: String(raw.id ?? ""),
-              name: String(raw.name ?? raw.id ?? ""),
-              version: String(raw.version ?? ""),
-              source,
-              enabled: raw.enabled === true,
-              capabilities: Array.isArray(raw.capabilities)
-                ? raw.capabilities.map(String)
-                : [],
-              permissions: Array.isArray(raw.permissions)
-                ? raw.permissions.map(String)
-                : [],
-            };
-          })
-          .filter((item) => item.id);
-        setInstalledExtensions(items);
+        setInstalledExtensions(mapInstalledExtensions(info.extensions));
       })
       .catch((err) => {
         logger.warn("已安装扩展列表读取失败（按空处理）", {
@@ -403,6 +425,7 @@ export default function WorkbenchDirectoryPage() {
           extensions={installedExtensions}
           onEnable={(id) => void toggleInstalledExtension(id, true)}
           onDisable={(id) => void toggleInstalledExtension(id, false)}
+          onOpen={(id) => navigate(`/extensions/${encodeURIComponent(id)}`)}
           onUninstall={(id, options) =>
             void uninstallInstalledExtension(id, options?.purgeData === true)
           }

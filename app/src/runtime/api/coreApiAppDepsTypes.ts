@@ -93,6 +93,16 @@ export interface WorkbenchExtensionAdminPort {
     note?: string;
     maxEvents?: number;
   }): Promise<unknown> | unknown;
+  readOfficialUiAsset(
+    id: string,
+    assetPath: string
+  ):
+    | Promise<
+        | { ok: true; text: string; contentType: string }
+        | { ok: false; errors: string[] }
+      >
+    | { ok: true; text: string; contentType: string }
+    | { ok: false; errors: string[] };
 }
 
 export interface CoreApiAppDeps {

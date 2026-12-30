@@ -267,14 +267,16 @@ export class ToolUtils {
       case 'string':
         return typeof value === 'string';
       case 'number':
-        return typeof value === 'number' && !isNaN(value);
+        // #2381：拒绝 NaN 与 Infinity/-Infinity
+        return typeof value === 'number' && Number.isFinite(value);
       case 'integer':
       case 'int':
         return typeof value === 'number' && Number.isInteger(value);
       case 'boolean':
         return typeof value === 'boolean';
       case 'object':
-        return typeof value === 'object' && value !== null;
+        // #2381：数组不是普通 object
+        return typeof value === 'object' && value !== null && !Array.isArray(value);
       case 'array':
         return Array.isArray(value);
       case 'any':

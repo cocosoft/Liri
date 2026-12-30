@@ -108,6 +108,27 @@ export class ImageGenerationRouter {
       providers: this.providers.map((p) => p.name),
     });
 
+    // #2402：安全过滤必须在缓存读取之前执行，策略收紧后旧缓存不得绕过
+    const safetyFilter = getImageSafetyFilter();
+    const safetyCheck = safetyFilter.beforeGenerate(params.prompt);
+    if (!safetyCheck.passed) {
+      logger.warn('ImageGenerationRouter · 安全过滤拦截', {
+        reason: safetyCheck.reason,
+        keywords: safetyCheck.blockedKeywords,
+      });
+      return {
+        result: {
+          success: false,
+          data: [],
+          error: safetyCheck.reason || 'Content safety check failed',
+          durationMs: 0,
+        },
+        costBreakdown: [],
+        totalCostUsd: 0,
+        usedProvider: 'none',
+      };
+    }
+
     // 检查缓存（自动补足时必须绕过，否则会命中同一批图）
     if (this.config.cache.enabled && !options?.skipCache) {
       const cached = this.cache.get(params);
@@ -129,27 +150,6 @@ export class ImageGenerationRouter {
           usedProvider: 'cache',
         };
       }
-    }
-
-    // 内容安全检查（生成前）
-    const safetyFilter = getImageSafetyFilter();
-    const safetyCheck = safetyFilter.beforeGenerate(params.prompt);
-    if (!safetyCheck.passed) {
-      logger.warn('ImageGenerationRouter · 安全过滤拦截', {
-        reason: safetyCheck.reason,
-        keywords: safetyCheck.blockedKeywords,
-      });
-      return {
-        result: {
-          success: false,
-          data: [],
-          error: safetyCheck.reason || 'Content safety check failed',
-          durationMs: 0,
-        },
-        costBreakdown: [],
-        totalCostUsd: 0,
-        usedProvider: 'none',
-      };
     }
 
     // 通过统一模型路由解析模型名，匹配对应 Provider

@@ -163,7 +163,11 @@ export class FAQService {
       typeof params !== 'object' ||
       typeof params.knowledgeBaseName !== 'string' ||
       typeof params.question !== 'string' ||
-      typeof params.answer !== 'string'
+      typeof params.answer !== 'string' ||
+      // issue #2529：空白字符串也视为缺失必填字段
+      params.knowledgeBaseName.trim().length === 0 ||
+      params.question.trim().length === 0 ||
+      params.answer.trim().length === 0
     ) {
       throw new Error('knowledgeBaseName, question and answer are required');
     }
@@ -274,6 +278,14 @@ export class FAQService {
     );
     if (!existing) return null;
 
+    // issue #2529：显式提交空白 question/answer 拒绝更新
+    if (
+      (typeof params.question === 'string' &&
+        params.question.trim().length === 0) ||
+      (typeof params.answer === 'string' && params.answer.trim().length === 0)
+    ) {
+      throw new Error('knowledgeBaseName, question and answer are required');
+    }
     const question =
       typeof params.question === 'string'
         ? params.question
@@ -500,7 +512,12 @@ export class FAQService {
         continue;
       }
       try {
-        if (typeof r.question !== 'string' || typeof r.answer !== 'string') {
+        if (
+          typeof r.question !== 'string' ||
+          typeof r.answer !== 'string' ||
+          r.question.trim().length === 0 ||
+          r.answer.trim().length === 0
+        ) {
           throw new Error('question and answer are required');
         }
         await this.create({

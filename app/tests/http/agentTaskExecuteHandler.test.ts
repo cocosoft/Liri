@@ -94,6 +94,19 @@ describe('parseAgentTaskExecuteRequest（issue #135）', () => {
     }
   });
 
+  test('同时提交 name 与 description ⇒ 显式 description 优先（issue #2520）', () => {
+    const parsed = parseAgentTaskExecuteRequest({
+      name: '修复登录',
+      description: '详细描述：修复 token 刷新逻辑',
+      prompt: '执行修复',
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.description).toBe('详细描述：修复 token 刷新逻辑');
+      expect(parsed.value.prompt).toBe('执行修复');
+    }
+  });
+
   test('完整字段映射：subagentType/type、model、runInBackground、priority、metadata', () => {
     const parsed = parseAgentTaskExecuteRequest({
       name: '巡检',

@@ -167,4 +167,17 @@ describe('workflow-template HTTP handlers', () => {
     expect(out.read().status).toBe(200);
     expect(runCalls).toEqual([['user_1', { x: 1 }, 's-1']]);
   });
+
+  test('run：params 为数组 ⇒ 400 且不执行（issue #2519）', async () => {
+    runCalls.length = 0;
+    const out = makeRes();
+    await handleRunWorkflowTemplate(
+      makeCtx({ params: [] }),
+      makeReq(),
+      out.res,
+      'user_1'
+    );
+    expect(out.read().status).toBe(400);
+    expect(runCalls).toHaveLength(0);
+  });
 });

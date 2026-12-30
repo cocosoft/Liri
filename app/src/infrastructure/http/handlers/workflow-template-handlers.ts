@@ -816,7 +816,15 @@ export async function handleRunWorkflowTemplate(
         params?: Record<string, unknown>;
         sessionId?: unknown;
       };
-      if (data.params && typeof data.params === 'object') {
+      if (data.params !== undefined) {
+        if (
+          !data.params ||
+          typeof data.params !== 'object' ||
+          Array.isArray(data.params)
+        ) {
+          sendWorkflowBadBody(res, '字段 params 必须是 JSON 对象');
+          return;
+        }
         params = data.params;
       }
       if (typeof data.sessionId === 'string' && data.sessionId.trim() !== '') {

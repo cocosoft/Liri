@@ -65,6 +65,22 @@ function toToolParamSchema(param: ToolParam): Record<string, unknown> {
       if (param.items.description) {
         itemsSchema.description = param.items.description;
       }
+      // #2395：标量数组元素约束透传
+      if (Array.isArray(param.items.enum) && param.items.enum.length > 0) {
+        itemsSchema.enum = param.items.enum;
+      }
+      if (typeof param.items.minimum === 'number') {
+        itemsSchema.minimum = param.items.minimum;
+      }
+      if (typeof param.items.maximum === 'number') {
+        itemsSchema.maximum = param.items.maximum;
+      }
+      if (typeof param.items.minLength === 'number') {
+        itemsSchema.minLength = param.items.minLength;
+      }
+      if (typeof param.items.maxLength === 'number') {
+        itemsSchema.maxLength = param.items.maxLength;
+      }
       if (
         param.items.properties &&
         Object.keys(param.items.properties).length > 0
@@ -85,6 +101,12 @@ function toToolParamSchema(param: ToolParam): Record<string, unknown> {
           if (typeof subParam.maximum === 'number') {
             subSchema.maximum = subParam.maximum;
           }
+          if (typeof subParam.minLength === 'number') {
+            subSchema.minLength = subParam.minLength;
+          }
+          if (typeof subParam.maxLength === 'number') {
+            subSchema.maxLength = subParam.maxLength;
+          }
           properties[key] = subSchema;
           if (subParam.required) required.push(key);
         }
@@ -93,11 +115,12 @@ function toToolParamSchema(param: ToolParam): Record<string, unknown> {
       }
       schema.items = itemsSchema;
     }
+    // #2395：数组长度使用 JSON Schema 的 minItems/maxItems
     if (typeof param.minLength === 'number') {
-      schema.minLength = param.minLength;
+      schema.minItems = param.minLength;
     }
     if (typeof param.maxLength === 'number') {
-      schema.maxLength = param.maxLength;
+      schema.maxItems = param.maxLength;
     }
   }
   return schema;

@@ -311,8 +311,17 @@ export function createWorkflowTemplateTool(
         );
       }
 
+      if (input.params !== undefined) {
+        if (
+          !input.params ||
+          typeof input.params !== 'object' ||
+          Array.isArray(input.params)
+        ) {
+          return fail('params 必须是 JSON 对象', 'tool_error');
+        }
+      }
       const params =
-        input.params && typeof input.params === 'object'
+        input.params !== undefined
           ? (input.params as Record<string, unknown>)
           : {};
 

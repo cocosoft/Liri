@@ -80,6 +80,19 @@ const voiceInputOutputFields = {
     )
     .optional()
     .describe('分段识别结果（含起止时间，单位秒）'),
+  partial: z
+    .boolean()
+    .optional()
+    .describe('分段转写是否部分失败（issue #2533）'),
+  failedSegments: z
+    .array(
+      z.object({
+        start: z.number(),
+        end: z.number(),
+      })
+    )
+    .optional()
+    .describe('识别失败的分段时间段（起止时间，单位秒）'),
   remediation: z
     .array(
       z.object({
@@ -163,6 +176,21 @@ export const VOICE_INPUT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
           start: { type: 'number' },
           end: { type: 'number' },
           text: { type: 'string' },
+        },
+      },
+    },
+    partial: {
+      type: 'boolean',
+      description: '分段转写是否部分失败',
+    },
+    failedSegments: {
+      type: 'array',
+      description: '识别失败的分段时间段（起止时间，单位秒）',
+      items: {
+        type: 'object',
+        properties: {
+          start: { type: 'number' },
+          end: { type: 'number' },
         },
       },
     },

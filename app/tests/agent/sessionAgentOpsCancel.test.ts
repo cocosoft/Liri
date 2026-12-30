@@ -204,6 +204,44 @@ describe('SessionAgentOps cancel/progress（issue #136）', () => {
     expect(state?.status).toBe(TaskStatus.KILLED);
   });
 
+  test('取消不存在/非 Agent/终态任务不得调用 coordinator.stopTask（issue #2518）', async () => {
+    let stopCalls = 0;
+    const fakeCoordinator = {
+      stopTask: () => {
+        stopCalls++;
+        return true;
+      },
+      getTaskStatus: () => undefined,
+    } as unknown as Coordinator;
+    const ops = makeOps(fakeCoordinator);
+    const store = await getSharedSqliteTaskStore();
+
+    expect(await ops.cancelAgentTask(`missing-stop-${seq}`)).toBe(false);
+    expect(stopCalls).toBe(0);
+
+    const nonAgentId = `task-non-agent-stop-${seq}`;
+    await store.saveTaskState({
+      id: nonAgentId,
+      type: TaskType.NOTE,
+      status: TaskStatus.PENDING,
+      description: '非 Agent 任务',
+      startTime: Date.now(),
+      toolUseCount: 0,
+      tokenCount: 0,
+      outputFile: '',
+      outputOffset: 0,
+      notified: false,
+      metadata: {},
+    });
+    expect(await ops.cancelAgentTask(nonAgentId)).toBe(false);
+    expect(stopCalls).toBe(0);
+
+    const doneId = `task-terminal-stop-${seq}`;
+    await saveTask(doneId, TaskStatus.COMPLETED);
+    expect(await ops.cancelAgentTask(doneId)).toBe(false);
+    expect(stopCalls).toBe(0);
+  });
+
   test('后台任务结果缺项时收敛为 FAILED 而非永久 RUNNING', async () => {
     const taskId = `task-bg-missing-${seq}`;
     const fakeCoordinator = {

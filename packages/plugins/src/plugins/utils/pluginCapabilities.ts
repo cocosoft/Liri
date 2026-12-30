@@ -23,6 +23,92 @@ import { readCapabilityGrants } from './pluginCapabilityGrantsStore';
 /** 能力闭合集合（新增能力必须同时落到 P1 的提供面，否则只声明不兑现） */
 export const PLUGIN_CAPABILITIES = ['tools', 'config', 'events'] as const;
 
+/**
+ * T9：Workbench 扩展能力词汇表（与第三方插件历史能力面分开演进；
+ * 覆盖至少 workbench.ui / mcp.client / tools / config / network）。
+ */
+export const WORKBENCH_EXTENSION_CAPABILITIES = [
+  'tools',
+  'config',
+  'workbench.ui',
+  'mcp.client',
+  'network',
+] as const;
+
+export type WorkbenchExtensionCapability =
+  (typeof WORKBENCH_EXTENSION_CAPABILITIES)[number];
+
+export interface WorkbenchExtensionCapabilityDecision {
+  allowed: boolean;
+  declared: WorkbenchExtensionCapability[];
+  granted: WorkbenchExtensionCapability[];
+  missing: WorkbenchExtensionCapability[];
+  unknown: string[];
+  malformed: boolean;
+  enforced: boolean;
+}
+
+/** T9：扩展能力判定（fail-closed；默认启用门控） */
+export function decideWorkbenchExtensionCapabilities(input: {
+  declared: unknown;
+  granted: readonly string[];
+  enforce?: boolean;
+}): WorkbenchExtensionCapabilityDecision {
+  const enforced = input.enforce !== false;
+  if (input.declared === undefined || input.declared === null) {
+    return {
+      allowed: true,
+      declared: [],
+      granted: [],
+      missing: [],
+      unknown: [],
+      malformed: false,
+      enforced,
+    };
+  }
+  if (
+    !Array.isArray(input.declared) ||
+    input.declared.some((item) => typeof item !== 'string')
+  ) {
+    return {
+      allowed: false,
+      declared: [],
+      granted: [],
+      missing: [],
+      unknown: [],
+      malformed: true,
+      enforced,
+    };
+  }
+  const declared: WorkbenchExtensionCapability[] = [];
+  const unknown: string[] = [];
+  for (const raw of input.declared) {
+    const item = raw as string;
+    if (
+      (WORKBENCH_EXTENSION_CAPABILITIES as readonly string[]).includes(item)
+    ) {
+      const cap = item as WorkbenchExtensionCapability;
+      if (!declared.includes(cap)) declared.push(cap);
+    } else if (!unknown.includes(item)) {
+      unknown.push(item);
+    }
+  }
+  const grantedSet = new Set(input.granted);
+  const granted = declared.filter((cap) => grantedSet.has(cap));
+  const missing = declared.filter((cap) => !grantedSet.has(cap));
+  return {
+    allowed:
+      unknown.length === 0 &&
+      (!enforced || missing.length === 0),
+    declared,
+    granted,
+    missing,
+    unknown,
+    malformed: false,
+    enforced,
+  };
+}
+
 export type PluginCapability = (typeof PLUGIN_CAPABILITIES)[number];
 
 /**

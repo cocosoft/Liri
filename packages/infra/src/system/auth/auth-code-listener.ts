@@ -219,8 +219,9 @@ export class AuthCodeListener {
   }
 
   private handleError(err: Error): void {
-    this.close();
+    // #2030：先以真实错误 reject，再清理资源；避免 close() 的固定错误抢先 settle
     this.reject(err);
+    this.close();
   }
 
   private resolve(authorizationCode: string): void {

@@ -113,6 +113,9 @@ export class MCPAuthManager {
             accessToken: tokenData.accessToken,
             refreshToken: tokenData.refreshToken,
             expiresAt: tokenData.expiresAt,
+            ...(tokenData.tokenType
+              ? { tokenType: tokenData.tokenType }
+              : {}),
             scopes: tokenData.scopes ?? [],
           });
           logger.debug(`Loaded persisted token for server: ${serverKey}`);

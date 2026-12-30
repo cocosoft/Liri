@@ -100,19 +100,60 @@ export async function acquireMemoryWriteLock(
         metrics.immediateAcquisitions += 1;
       }
       let released = false;
+      // #2347：长持锁心跳续期，避免超过 staleMs 被其他进程抢占
+      const heartbeatMs = Math.max(10, Math.floor(staleMs / 2));
+      let heartbeatBusy = false;
+      const heartbeat = setInterval(() => {
+        if (released || heartbeatBusy) return;
+        heartbeatBusy = true;
+        void (async () => {
+          try {
+            const raw = await fs.readFile(lockPath, 'utf8');
+            const parsed = JSON.parse(raw) as { token?: string };
+            if (parsed.token !== token) {
+              clearInterval(heartbeat);
+              return;
+            }
+            const now = new Date();
+            await fs.utimes(lockPath, now, now);
+          } catch {
+            // 锁已不存在：停止心跳
+            clearInterval(heartbeat);
+          } finally {
+            heartbeatBusy = false;
+          }
+        })();
+      }, heartbeatMs);
+      heartbeat.unref?.();
       return {
         lockPath,
         async release(): Promise<void> {
           if (released) return;
           released = true;
+          clearInterval(heartbeat);
+          // #2347：先 rename 到唯一临时路径再校验 token，避免按路径误删并发新锁
+          const releasePath = `${lockPath}.release-${process.pid}-${randomUUID()}`;
           try {
-            const raw = await fs.readFile(lockPath, 'utf8');
+            await fs.rename(lockPath, releasePath);
+          } catch {
+            // 锁已不存在：视为已释放
+            return;
+          }
+          try {
+            const raw = await fs.readFile(releasePath, 'utf8');
             const parsed = JSON.parse(raw) as { token?: string };
             if (parsed.token === token) {
-              await fs.rm(lockPath, { force: true });
+              await fs.rm(releasePath, { force: true });
+            } else {
+              // 移走的是并发新锁：尽力原样放回，不删除
+              try {
+                await fs.rename(releasePath, lockPath);
+              } catch {
+                await fs.rm(releasePath, { force: true });
+              }
             }
           } catch {
-            // 锁已不存在或不可读：视为已释放
+            await fs.rm(releasePath, { force: true });
           }
         },
       };

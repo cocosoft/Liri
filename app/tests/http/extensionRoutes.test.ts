@@ -68,6 +68,10 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         calls.push(`rollback:${id}`);
         return { ok: true };
       },
+      installFromSource: async (source: string) => {
+        calls.push(`source:${source}`);
+        return { ok: true, id: 'openliri.wb-tts' };
+      },
       enable: async (id: string) => {
         calls.push(`enable:${id}`);
         return { ok: true };
@@ -326,6 +330,25 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       )
     ).toBe(true);
     expect(inboxDeleteRes.payload).toEqual({ deleted: true });
+    const sourceReq = Object.assign(
+      Readable.from([
+        Buffer.from(JSON.stringify({ source: 'file:extensions/wb-tts' })),
+      ]),
+      { method: 'POST', headers: {} }
+    ) as unknown as http.IncomingMessage;
+    const sourceRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        sourceReq,
+        sourceRes,
+        '/v1/extensions/install-source',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(sourceRes.payload).toEqual({
+      result: { ok: true, id: 'openliri.wb-tts' },
+    });
     const candidateRes = fakeResponse();
     expect(
       await dispatchExtensionRoutes(

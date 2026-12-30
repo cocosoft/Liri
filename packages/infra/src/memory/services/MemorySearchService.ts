@@ -186,8 +186,20 @@ async function resolveTeamMemorySource(): Promise<TeamMemorySource> {
 
 /** 条目内容压成单行摘要（≤160 字符） */
 function transcriptSnippet(content: unknown): string {
-  const text =
-    typeof content === 'string' ? content : JSON.stringify(content ?? '');
+  // #2125：空/null/空数组/空对象内容返回空串，避免生成 '""' 虚假命中
+  if (content === undefined || content === null) return '';
+  let text: string;
+  if (typeof content === 'string') {
+    text = content;
+  } else if (Array.isArray(content)) {
+    if (content.length === 0) return '';
+    text = JSON.stringify(content) ?? '';
+  } else if (typeof content === 'object') {
+    if (Object.keys(content as Record<string, unknown>).length === 0) return '';
+    text = JSON.stringify(content) ?? '';
+  } else {
+    text = String(content);
+  }
   const oneLine = text.replace(/\s+/g, ' ').trim();
   return oneLine.length > 160 ? `${oneLine.slice(0, 160)}…` : oneLine;
 }
@@ -384,12 +396,20 @@ export async function searchMemory(
           if (typeof entry.role !== 'string') continue;
           const snippet = transcriptSnippet(entry.content);
           if (!snippet) continue;
+          // #2127：非法/越界 timestamp 回退空串，不中断整轮兜底
+          let timestamp = '';
+          if (
+            typeof entry.timestamp === 'number' &&
+            Number.isFinite(entry.timestamp)
+          ) {
+            const tsDate = new Date(entry.timestamp);
+            if (!Number.isNaN(tsDate.getTime())) {
+              timestamp = tsDate.toISOString();
+            }
+          }
           hits.push({
             content: snippet,
-            timestamp:
-              typeof entry.timestamp === 'number'
-                ? new Date(entry.timestamp).toISOString()
-                : '',
+            timestamp,
             source: 'transcript',
             role: entry.role,
             ...(typeof entry.lastEventSeq === 'number'

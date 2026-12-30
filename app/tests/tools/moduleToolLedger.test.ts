@@ -19,6 +19,7 @@ import { CalendarModule } from '../../src/modules/calendar/CalendarModule';
 import { MailModule } from '../../src/modules/mail/MailModule';
 import { globalToolManager } from '../../src/tools/core/ToolManager';
 import { MediaModule } from '../../src/tools/media/MediaModule';
+import { capabilityPackRegistry } from '../../src/tools/packs/CapabilityPackRegistry';
 import {
   CALENDAR_TOOL_GOVERNANCE,
   CALENDAR_TOOL_NAMES,
@@ -75,18 +76,25 @@ async function collectRegistered(
 }
 
 describe('模块工具注册台账（U-03）', () => {
-  it('media 模块注册面与台账逐一相等，运行期元数据随注册/销毁成对', async () => {
+  it('media 能力包按 enabled pack 注册，运行期元数据随加载/卸载成对', async () => {
+    // T4：MediaModule 不再一次性注册 17 个工具；test 显式启用三个 media 子包 + office-doc
+    // （doc_inspect / media_pdf_extract / document_render 归 office-doc）。
+    for (const id of ['media-image', 'media-video', 'office-doc']) {
+      capabilityPackRegistry.install(id);
+      capabilityPackRegistry.enable(id);
+    }
     const module = new MediaModule();
-    expect(await collectRegistered(module)).toEqual(
-      [...MODULE_TOOL_LEDGER.media].sort()
-    );
-    // 2026-11-28（§7.5）：声明广播到运行期元数据 ⇒ 可见性报表不再把 media 记为 unknown
+    await module.onReady();
+    await capabilityPackRegistry.load('office-doc');
     for (const gov of MEDIA_TOOL_GOVERNANCE) {
+      expect(globalToolManager.getTool(gov.name)).toBeDefined();
       expect(getRuntimeToolMeta(gov.name)?.riskClass).toBe(gov.riskClass);
     }
     await module.onDestroy();
+    await capabilityPackRegistry.unload('office-doc');
     for (const gov of MEDIA_TOOL_GOVERNANCE) {
       expect(getRuntimeToolMeta(gov.name)).toBeUndefined();
+      expect(globalToolManager.getTool(gov.name)).toBeUndefined();
     }
   });
 

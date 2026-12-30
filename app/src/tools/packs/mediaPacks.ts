@@ -87,125 +87,25 @@ export const MEDIA_PACK_MANIFESTS: readonly CapabilityPackManifest[] = [
 ];
 
 const loadMediaImagePack: CapabilityPackLoader = async () => {
-  const [
-    { ImageTool },
-    { ImageAnalysisTool },
-    { ImageSvgTool },
-    { ImageDisplayTool },
-    { ImageGenerateTool },
-    { createImageConvertTool },
-    { createImageResizeTool },
-    { createImageCropTool },
-    { createImageRotateTool },
-    { createImageWatermarkTool },
-    { createImageAdjustTool },
-    { createMediaInfoTool },
-    { createQRGenerateTool },
-    { createQRDecodeTool },
-    { createMediaDeleteTool },
-    { createMediaDeleteBatchTool },
-  ] = await Promise.all([
-    import('@openliri/tool-media/ImageTool'),
-    import('@openliri/tool-media/ImageAnalysisTool'),
-    import('@openliri/tool-media/ImageSvgTool'),
-    import('@openliri/tool-media/ImageDisplayTool'),
-    import('@openliri/tool-media/ImageGenerateTool/ImageGenerateTool'),
-    import('@openliri/tool-media/ImageConvertTool'),
-    import('@openliri/tool-media/ImageResizeTool'),
-    import('@openliri/tool-media/ImageCropTool'),
-    import('@openliri/tool-media/ImageRotateTool'),
-    import('@openliri/tool-media/ImageWatermarkTool'),
-    import('@openliri/tool-media/ImageAdjustTool'),
-    import('@openliri/tool-media/MediaInfoTool'),
-    import('@openliri/tool-media/QRGenerateTool'),
-    import('@openliri/tool-media/QRDecodeTool'),
-    import('@openliri/tool-media/MediaDeleteTool'),
-    import('@openliri/tool-media/MediaDeleteBatchTool'),
-  ]);
-
+  const { createMediaImagePackTools, ImageGenerateTool } = await import(
+    '@openliri/tool-media/mediaImagePackTools'
+  );
   installImagePixelLimitResolverFor(ImageGenerateTool);
-
-  return {
-    tools: [
-      new ImageTool(),
-      new ImageGenerateTool(),
-      new ImageAnalysisTool(),
-      new ImageSvgTool(),
-      new ImageDisplayTool(),
-      createImageConvertTool(),
-      createImageResizeTool(),
-      createImageCropTool(),
-      createImageRotateTool(),
-      createImageWatermarkTool(),
-      createImageAdjustTool(),
-      createMediaInfoTool(),
-      createQRGenerateTool(),
-      createQRDecodeTool(),
-      createMediaDeleteTool(),
-      createMediaDeleteBatchTool(),
-    ],
-  };
+  return { tools: createMediaImagePackTools() };
 };
 
 const loadMediaVideoPack: CapabilityPackLoader = async () => {
-  const [
-    { VideoTool },
-    { VideoAnalysisTool },
-    { VideoDisplayTool },
-    { VideoGenerateTool },
-    { CameraTool },
-    { createVideoCompressTool },
-    { createVideoExtractAudioTool },
-    { createVideoExtractThumbnailTool },
-  ] = await Promise.all([
-    import('@openliri/tool-media/VideoTool'),
-    import('@openliri/tool-media/VideoAnalysisTool'),
-    import('@openliri/tool-media/VideoDisplayTool'),
-    import('@openliri/tool-media/VideoGenerateTool/VideoGenerateTool'),
-    import('@openliri/tool-media/CameraTool/CameraTool'),
-    import('@openliri/tool-media/VideoCompressTool'),
-    import('@openliri/tool-media/VideoExtractAudioTool'),
-    import('@openliri/tool-media/VideoExtractThumbnailTool'),
-  ]);
-
-  return {
-    tools: [
-      new VideoTool(),
-      new VideoAnalysisTool(),
-      new VideoDisplayTool(),
-      new VideoGenerateTool(),
-      new CameraTool(),
-      createVideoCompressTool(),
-      createVideoExtractAudioTool(),
-      createVideoExtractThumbnailTool(),
-    ],
-  };
+  const { createMediaVideoPackTools } = await import(
+    '@openliri/tool-media/mediaVideoPackTools'
+  );
+  return { tools: createMediaVideoPackTools() };
 };
 
 const loadMediaAudioPack: CapabilityPackLoader = async () => {
-  const [
-    { AudioPlayTool },
-    { MusicTool },
-    { createMusicGenerateTool },
-    { createTTSTool },
-    { VoiceInputTool },
-  ] = await Promise.all([
-    import('@openliri/tool-media/AudioPlayTool'),
-    import('@openliri/tool-media/MusicTool'),
-    import('@openliri/tool-media/MusicGenerateTool'),
-    import('@openliri/tool-media/TTSTool'),
-    import('@openliri/tool-media/VoiceInputTool/VoiceInputTool'),
-  ]);
-
-  return {
-    tools: [
-      new AudioPlayTool(),
-      new MusicTool(),
-      createMusicGenerateTool(),
-      createTTSTool(),
-      new VoiceInputTool(),
-    ],
-  };
+  const { createMediaAudioPackTools } = await import(
+    '@openliri/tool-media/mediaAudioPackTools'
+  );
+  return { tools: createMediaAudioPackTools() };
 };
 
 export const MEDIA_PACK_LOADERS: Readonly<

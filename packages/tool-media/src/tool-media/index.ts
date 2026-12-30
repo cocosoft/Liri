@@ -16,6 +16,13 @@
 
 // A6-1-1：media 模块运行期工具清单（app MediaModule 薄适配调用）
 export { createMediaModuleTools } from './mediaModuleTools';
+// T4：按 image/video/audio 子域拆分的独立动态 loader 工厂（各自只加载本域）
+export {
+  createMediaImagePackTools,
+  ImageGenerateTool as MediaImageGenerateTool,
+} from './mediaImagePackTools';
+export { createMediaVideoPackTools } from './mediaVideoPackTools';
+export { createMediaAudioPackTools } from './mediaAudioPackTools';
 export { createImageConvertTool } from './ImageConvertTool';
 export { createImageResizeTool } from './ImageResizeTool';
 export { createImageCropTool } from './ImageCropTool';

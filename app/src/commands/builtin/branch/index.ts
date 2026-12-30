@@ -50,9 +50,12 @@ const branchCommand: Command = {
   isEnabled: async () => {
     // 检查是否在Git仓库中（阻塞源收敛 2026-10-04：改异步，`isEnabled` 契约已放宽为 boolean | Promise<boolean>）
     try {
-      const { exec } = require('child_process');
+      const { execFile } = require('child_process');
       const { promisify } = require('util');
-      await promisify(exec)('git rev-parse --is-inside-work-tree');
+      await promisify(execFile)('git', ['rev-parse', '--is-inside-work-tree'], {
+        windowsHide: true,
+        timeout: 10_000,
+      });
       return true;
     } catch {
       return false;

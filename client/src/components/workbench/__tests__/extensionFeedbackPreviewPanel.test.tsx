@@ -69,6 +69,26 @@ describe("ExtensionFeedbackPreviewPanel（W6）", () => {
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:feedback");
   });
 
+  it("可将已预览的脱敏反馈保存到本机反馈箱", async () => {
+    const requestPreview = vi.fn().mockResolvedValue('{"eventCount":1}');
+    const requestSave = vi.fn().mockResolvedValue({ id: "ef_1" });
+    render(
+      <ExtensionFeedbackPreviewPanel
+        events={[{ seq: 1 }]}
+        requestPreview={requestPreview}
+        requestSave={requestSave}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "生成脱敏反馈预览" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "保存到本机反馈箱" }),
+    );
+    expect(requestSave).toHaveBeenCalledWith({ events: [{ seq: 1 }] });
+    expect(await screen.findByTestId("feedback-save-status")).toHaveTextContent(
+      "ef_1",
+    );
+  });
+
   it("提供 sessionId 时请求宿主读取当前会话尾部事件", async () => {
     const requestPreview = vi.fn().mockResolvedValue('{"events":[{"seq":1}]}');
     render(

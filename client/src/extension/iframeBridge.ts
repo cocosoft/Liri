@@ -63,8 +63,31 @@ export function createSandboxedIframeProps(entry: string): {
   return {
     src: entry,
     // 第三方默认不允许 allow-same-origin / allow-top-navigation，防止访问宿主 DOM/store
-    sandbox: "allow-scripts allow-forms",
+    sandbox: "allow-scripts",
     referrerPolicy: "no-referrer",
     allow: "clipboard-write",
   };
+}
+
+/**
+ * 扩展页面 CSP 响应头模板（宿主/扩展静态服务器下发；只允许自身 origin，
+ * 禁止 connect/frame 到未声明域，第三方 JS 不得加载宿主资源）。
+ */
+export function buildExtensionCspHeader(allowedOrigin: string): string {
+  const origin = allowedOrigin.replace(/\/+$/u, "");
+  if (!/^https?:\/\/[^/\s]+$/u.test(origin)) {
+    throw new Error(`Invalid extension origin: ${allowedOrigin}`);
+  }
+  return [
+    "default-src 'none'",
+    `script-src ${origin}`,
+    `style-src ${origin} 'unsafe-inline'`,
+    `img-src ${origin} data: blob:`,
+    `font-src ${origin}`,
+    `connect-src ${origin}`,
+    `frame-src ${origin}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
 }

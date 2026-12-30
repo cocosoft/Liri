@@ -1,6 +1,7 @@
 /**
  * PluginAdmin/Tools 组合根门面（P2 切片 51 / issue #1806 自 coreApiAppDepsFacades.ts 抽出）
  */
+import { feature as buildFeature } from 'bun:bundle';
 import type { ToolsPort } from '@openliri/service/runtime/api/toolsPorts';
 import type { PluginAdminPort } from '@openliri/service/runtime/api/pluginAdminPorts';
 
@@ -296,9 +297,13 @@ export function createToolsPortFacade(): () => Promise<ToolsPort> {
         aspectRatio?: unknown;
         model?: unknown;
       }) => {
-        const { createVideoGenerateTool } =
-          await import('@openliri/tool-media');
-        const tool = createVideoGenerateTool();
+        const mediaModule = buildFeature('DROP_MEDIA')
+          ? null
+          : await import('@openliri/tool-media');
+        if (!mediaModule) {
+          throw new Error('media pack is not included in this build');
+        }
+        const tool = mediaModule.createVideoGenerateTool();
         // 保持原 handler 行为：`async: true` + 空 ctx（原为 `{} as unknown as ToolUseContext`）
         return tool.execute(
           { ...args, async: true },
@@ -306,8 +311,11 @@ export function createToolsPortFacade(): () => Promise<ToolsPort> {
         );
       },
       cancelVideoTask: async (taskId: string) => {
-        const { VideoGenerateTool } = await import('@openliri/tool-media');
-        VideoGenerateTool.cancelTask(taskId);
+        const mediaModule = buildFeature('DROP_MEDIA')
+          ? null
+          : await import('@openliri/tool-media');
+        if (!mediaModule) return;
+        mediaModule.VideoGenerateTool.cancelTask(taskId);
       },
     };
   };

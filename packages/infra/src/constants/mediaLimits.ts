@@ -124,6 +124,13 @@ export const MAX_TOOL_RESULT_TOTAL_IMAGE_BYTES = 8 * 1024 * 1024;
 export const VISION_IMAGE_MAX_SIDE = 2048;
 
 /**
+ * 默认 Vision API 单图最大字节数（20MB）；核心 chat 投递策略与 media 输入路由共用。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const DEFAULT_MAX_VISION_BYTES = 20 * 1024 * 1024;
+
+/**
  * P1-3：视觉输入总像素上限（2048×2048，与 DSH `DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET` 同口径）。
  *
  * @kind A（产品判据常数，非 env 可覆盖）

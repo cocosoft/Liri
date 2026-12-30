@@ -126,7 +126,8 @@ export class MemoryProviderEngine {
         logger.warn('MemoryProvider 初始化失败（不阻断主流程）', {
           providerId: providers[i]?.id,
           sessionId,
-          error: r.reason instanceof Error ? r.reason.message : String(r.reason),
+          error:
+            r.reason instanceof Error ? r.reason.message : String(r.reason),
         });
       }
     }
@@ -190,10 +191,7 @@ export class MemoryProviderEngine {
     try {
       await Promise.allSettled(
         [...this.providers.values()].map((p) =>
-          withTimeout(
-            p.onSessionEnd?.(sessionId) ?? Promise.resolve(),
-            5_000
-          )
+          withTimeout(p.onSessionEnd?.(sessionId) ?? Promise.resolve(), 5_000)
         )
       );
     } finally {

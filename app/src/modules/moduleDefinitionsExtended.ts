@@ -6,6 +6,7 @@ import {
   DynamicLoadMode,
   ModuleLoadPriority,
 } from '@openliri/kernel/LazyModuleStrategy';
+import { feature as buildFeature } from 'bun:bundle';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 
 const logger = getLogger('modules:ModuleDefinitions');
@@ -506,7 +507,12 @@ export const MODULE_DEFINITIONS_EXTENDED: Record<string, ModuleDefinition> = {
     // 钩子只负责在后台触发，幂等/并发单飞由 DocLifecycleService.onReady 兜底；
     // HTTP 懒触发（officeHandlers）保留作访问兜底。
     onReady: () => {
-      void import('./doc/DocModule')
+      // T6：DROP_OFFICE 构建不包含 doc 模块实现（动态 import 必须位于三元分支才能 DCE）
+      const docModule = buildFeature('DROP_OFFICE')
+        ? null
+        : import('./doc/DocModule');
+      if (!docModule) return Promise.resolve();
+      void docModule
         .then(({ DocModule }) => DocModule.getInstance().onReady())
         .catch((error) => {
           logger.warning('doc 模块后台 onReady 失败（已隔离，不阻断启动）', {
@@ -516,8 +522,11 @@ export const MODULE_DEFINITIONS_EXTENDED: Record<string, ModuleDefinition> = {
       return Promise.resolve();
     },
     onDestroy: async () => {
-      const { DocModule } = await import('./doc/DocModule');
-      await DocModule.getInstance().onDestroy();
+      const docModule = buildFeature('DROP_OFFICE')
+        ? null
+        : await import('./doc/DocModule');
+      if (!docModule) return;
+      await docModule.DocModule.getInstance().onDestroy();
     },
   },
 
@@ -538,12 +547,18 @@ export const MODULE_DEFINITIONS_EXTENDED: Record<string, ModuleDefinition> = {
     optionalDependencies: ['monitoring', 'mcp', 'doc'],
     // A4-0（声明式生命周期）：由 ModuleRegistry 在初始化后统一驱动 onReady
     onReady: async () => {
-      const { MailModule } = await import('./mail/MailModule');
-      await MailModule.getInstance().onReady();
+      const mailModule = buildFeature('DROP_OFFICE')
+        ? null
+        : await import('./mail/MailModule');
+      if (!mailModule) return;
+      await mailModule.MailModule.getInstance().onReady();
     },
     onDestroy: async () => {
-      const { MailModule } = await import('./mail/MailModule');
-      await MailModule.getInstance().onDestroy();
+      const mailModule = buildFeature('DROP_OFFICE')
+        ? null
+        : await import('./mail/MailModule');
+      if (!mailModule) return;
+      await mailModule.MailModule.getInstance().onDestroy();
     },
   },
 
@@ -563,12 +578,18 @@ export const MODULE_DEFINITIONS_EXTENDED: Record<string, ModuleDefinition> = {
     optionalDependencies: ['monitoring', 'doc', 'mail'],
     // A4-0（声明式生命周期）：由 ModuleRegistry 在初始化后统一驱动 onReady
     onReady: async () => {
-      const { CalendarModule } = await import('./calendar/CalendarModule');
-      await CalendarModule.getInstance().onReady();
+      const calendarModule = buildFeature('DROP_OFFICE')
+        ? null
+        : await import('./calendar/CalendarModule');
+      if (!calendarModule) return;
+      await calendarModule.CalendarModule.getInstance().onReady();
     },
     onDestroy: async () => {
-      const { CalendarModule } = await import('./calendar/CalendarModule');
-      await CalendarModule.getInstance().onDestroy();
+      const calendarModule = buildFeature('DROP_OFFICE')
+        ? null
+        : await import('./calendar/CalendarModule');
+      if (!calendarModule) return;
+      await calendarModule.CalendarModule.getInstance().onDestroy();
     },
   },
 };

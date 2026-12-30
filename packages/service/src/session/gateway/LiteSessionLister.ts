@@ -193,10 +193,7 @@ export async function listLiteSessions(
   }
 
   const results = [...resultMap.entries()]
-    .filter(
-      ([, meta]) =>
-        meta.temporary !== 'true' && meta.temporary !== true
-    )
+    .filter(([, meta]) => meta.temporary !== 'true' && meta.temporary !== true)
     .map(([id, meta]) => ({
       id,
       ...meta,

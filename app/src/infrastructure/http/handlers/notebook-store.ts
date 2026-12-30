@@ -39,7 +39,7 @@ import {
   normalizeNoteSourceValue,
   normalizeNoteTagValues,
 } from '@openliri/tool-code';
-import type { MarkdownCell, Notebook } from '@openliri/tool-office';
+import type { MarkdownCell, Notebook } from '@openliri/notebook';
 
 export const NOTE_METADATA_KEY = 'liriNote';
 export const MARKDOWN_ID_PREFIX = 'md:';

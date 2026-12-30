@@ -12,6 +12,7 @@
  * 禁止原型链相关段名；非法输入一律抛 `ConditionEvaluationError`，由调用方按 fail-closed 处理（继承规则行为）。
  */
 import type { PermissionContext } from './Permission.js';
+import { AppError, ErrorCategory, ErrorSeverity } from '../error';
 
 export type ConditionOperator =
   | 'eq'
@@ -33,9 +34,14 @@ export interface DeclarativeCondition {
   negate?: boolean;
 }
 
-export class ConditionEvaluationError extends Error {
+export class ConditionEvaluationError extends AppError {
   constructor(message: string) {
-    super(message);
+    super(
+      message,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.LOW,
+      'CONDITION_EVALUATION_ERROR'
+    );
     this.name = 'ConditionEvaluationError';
   }
 }

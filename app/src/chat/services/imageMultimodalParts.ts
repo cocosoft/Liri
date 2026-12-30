@@ -8,15 +8,13 @@
  * 任一条件不满足即回落今天的 `formatAttachedImagesBlock` + `image_analysis` 路径。
  */
 
+import { feature as buildFeature } from 'bun:bundle';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
 import { normalizeVisionImage } from '@openliri/infra/media/image/visionImageNormalizer';
-import {
-  DEFAULT_MAX_VISION_BYTES,
-  ImageInputRouter,
-} from '@openliri/tool-media';
+import { DEFAULT_MAX_VISION_BYTES } from '@openliri/infra/constants/mediaLimits';
 import { modelPricingService, providerRegistry } from '@modules/ai';
 import { ModelCapability, imageToContentPart } from '../../ai/models/types';
 import { getModelImageLimits } from '../../ai/models/modelImageLimits';
@@ -145,7 +143,22 @@ export async function buildImageMultimodalParts(
     return { kind: 'fallback', reason };
   }
 
-  const router = new ImageInputRouter();
+  // T6：默认构建裁剪媒体领域实现；仍可降级到工具链，不把 media 代码带入核心 bundle。
+  const routerModule = buildFeature('DROP_MEDIA')
+    ? null
+    : await import('@openliri/tool-media/ImageGenerateTool/ImageInputRouter');
+  if (!routerModule) {
+    logDelivery({
+      mode: 'fallback',
+      modelId,
+      imageCount: existing.length,
+      totalBytes: 0,
+      shrunkCount: 0,
+      reason: 'media_pack_unavailable',
+    });
+    return { kind: 'fallback', reason: 'media_pack_unavailable' };
+  }
+  const router = new routerModule.ImageInputRouter();
   const imageParts: ContentPart[] = [];
   let totalBytes = 0;
   let shrunkCount = 0;

@@ -100,6 +100,8 @@
       "@openliri/tool-media": ["../../packages/tool-media/src/tool-media/index.ts"],
       "@openliri/tool-media/*": ["../../packages/tool-media/src/tool-media/*"],
       "@openliri/office": ["../../packages/office/src/office/index.ts"],
+      "@openliri/notebook": ["../../packages/notebook/src/notebook/index.ts"],
+      "@openliri/notebook/*": ["../../packages/notebook/src/notebook/*"],
       "@openliri/office-doc": ["../../packages/office-doc/src/office-doc/index.ts"],
       "@openliri/office-doc/*": ["../../packages/office-doc/src/office-doc/*"],
       "@openliri/office-mail": ["../../packages/office-mail/src/office-mail/index.ts"],

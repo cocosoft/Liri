@@ -10,6 +10,7 @@ import type { IAgentToolPort } from '@openliri/kernel/spi';
 import { TaskStatus } from '@openliri/kernel/taskStatus';
 import { TaskType } from '../../src/tasks/types';
 import { SessionAgentOps } from '../../src/runtime/api/sessionAgentOps';
+import { createTaskOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
 import { getSharedSqliteTaskStore } from '../../src/tasks/db/sharedTaskStore';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'agent-progress-progress-'));
@@ -45,6 +46,7 @@ describe('Agent 任务 progress 口径一致（issue #2521）', () => {
       await import('../../src/infrastructure/http/handlers/agent1-handlers');
     const ops = new SessionAgentOps({
       getCoordinator: () => new Coordinator({ checkIntervalMs: 1 }, fakeTool()),
+      getTaskOps: createTaskOpsFacade(),
     } as never);
     const store = await getSharedSqliteTaskStore();
 

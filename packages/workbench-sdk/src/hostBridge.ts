@@ -1,8 +1,9 @@
 /**
- * T8：版本化 HostBridge RPC 协议（iframe/webview ↔ 宿主）。
+ * T8/R1：版本化 HostBridge RPC 协议（iframe/webview ↔ 宿主）。
  *
  * 第三方 UI 默认不可信：只暴露最小 API（listTools/callTool/getScopedConfig/
- * openArtifact/navigate），版本不匹配/未知方法返回结构化错误，不抛宿主内部异常。
+ * openArtifact/navigate），版本不匹配/未知方法/越权 token 返回结构化错误，
+ * 不抛宿主内部异常。
  */
 
 export const HOST_BRIDGE_API_VERSION = 1;
@@ -14,13 +15,44 @@ export type HostBridgeMethod =
   | 'openArtifact'
   | 'navigate';
 
+export interface HostBridgeCapabilityToken {
+  id: string;
+  extensionId: string;
+  sessionId: string;
+  /** 最小 scope 集合（如 tools/config/workbench.ui） */
+  scopes: string[];
+  issuedAt: number;
+  expiresAt: number;
+  revoked?: boolean;
+}
+
+const METHOD_REQUIRED_SCOPES: Record<HostBridgeMethod, readonly string[]> = {
+  listTools: ['tools', 'mcp.client'],
+  callTool: ['tools', 'mcp.client'],
+  getScopedConfig: ['config'],
+  openArtifact: ['tools', 'workbench.ui'],
+  navigate: ['workbench.ui'],
+};
+
 export interface HostBridgeRequest {
   kind: 'liri-host-bridge-request';
   version: number;
   id: string;
   method: HostBridgeMethod;
   params?: Record<string, unknown>;
+  token?: HostBridgeCapabilityToken;
 }
+
+export type HostBridgeErrorCode =
+  | 'invalid_request'
+  | 'version_mismatch'
+  | 'unknown_method'
+  | 'forbidden'
+  | 'token_invalid'
+  | 'token_expired'
+  | 'token_scope'
+  | 'execution_failed'
+  | 'timeout';
 
 export interface HostBridgeResponse {
   kind: 'liri-host-bridge-response';
@@ -29,13 +61,7 @@ export interface HostBridgeResponse {
   ok: boolean;
   result?: unknown;
   error?: {
-    code:
-      | 'invalid_request'
-      | 'version_mismatch'
-      | 'unknown_method'
-      | 'forbidden'
-      | 'execution_failed'
-      | 'timeout';
+    code: HostBridgeErrorCode;
     message: string;
   };
 }
@@ -46,12 +72,8 @@ export interface HostBridgeImplementation {
     name: string;
     arguments?: Record<string, unknown>;
   }) => Promise<unknown> | unknown;
-  getScopedConfig?: (params: {
-    key: string;
-  }) => Promise<unknown> | unknown;
-  openArtifact?: (params: {
-    path: string;
-  }) => Promise<unknown> | unknown;
+  getScopedConfig?: (params: { key: string }) => Promise<unknown> | unknown;
+  openArtifact?: (params: { path: string }) => Promise<unknown> | unknown;
   navigate?: (params: { path: string }) => Promise<unknown> | unknown;
 }
 
@@ -63,7 +85,95 @@ const METHODS: readonly HostBridgeMethod[] = [
   'navigate',
 ];
 
-export function isHostBridgeRequest(value: unknown): value is HostBridgeRequest {
+export function mintHostBridgeToken(params: {
+  extensionId: string;
+  sessionId: string;
+  scopes: readonly string[];
+  ttlMs?: number;
+  now?: number;
+}): HostBridgeCapabilityToken {
+  const issuedAt = params.now ?? Date.now();
+  const ttlMs = params.ttlMs ?? 5 * 60 * 1000;
+  const random =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${issuedAt}-${Math.random().toString(36).slice(2)}`;
+  return {
+    id: `hb-${random}`,
+    extensionId: params.extensionId,
+    sessionId: params.sessionId,
+    scopes: [...new Set(params.scopes)],
+    issuedAt,
+    expiresAt: issuedAt + ttlMs,
+  };
+}
+
+export function isHostBridgeTokenValid(
+  token: HostBridgeCapabilityToken | undefined,
+  params: {
+    method: HostBridgeMethod;
+    extensionId?: string;
+    sessionId?: string;
+    now?: number;
+  }
+): { valid: boolean; code?: HostBridgeErrorCode; message?: string } {
+  if (!token || typeof token !== 'object') {
+    return {
+      valid: false,
+      code: 'token_invalid',
+      message: 'Missing capability token',
+    };
+  }
+  if (token.revoked) {
+    return {
+      valid: false,
+      code: 'token_invalid',
+      message: 'Capability token revoked',
+    };
+  }
+  if (params.extensionId && token.extensionId !== params.extensionId) {
+    return {
+      valid: false,
+      code: 'token_invalid',
+      message: 'Token extension mismatch',
+    };
+  }
+  if (params.sessionId && token.sessionId !== params.sessionId) {
+    return {
+      valid: false,
+      code: 'token_invalid',
+      message: 'Token session mismatch',
+    };
+  }
+  const now = params.now ?? Date.now();
+  if (token.expiresAt <= now) {
+    return {
+      valid: false,
+      code: 'token_expired',
+      message: 'Capability token expired',
+    };
+  }
+  if (token.issuedAt > now + 60_000) {
+    return {
+      valid: false,
+      code: 'token_invalid',
+      message: 'Token issuedAt is in the future',
+    };
+  }
+  const required = METHOD_REQUIRED_SCOPES[params.method];
+  if (!required.some((scope) => token.scopes.includes(scope))) {
+    return {
+      valid: false,
+      code: 'token_scope',
+      message: `Token lacks required scope for ${params.method}`,
+    };
+  }
+  return { valid: true };
+}
+
+export function isHostBridgeRequest(
+  value: unknown
+): value is HostBridgeRequest {
   if (!value || typeof value !== 'object') return false;
   const req = value as Partial<HostBridgeRequest>;
   return (
@@ -75,11 +185,7 @@ export function isHostBridgeRequest(value: unknown): value is HostBridgeRequest 
 
 export function errorResponse(
   id: string,
-  code: HostBridgeResponse['error'] extends infer E
-    ? E extends { code: infer C }
-      ? C
-      : never
-    : never,
+  code: HostBridgeErrorCode,
   message: string,
   version: number = HOST_BRIDGE_API_VERSION
 ): HostBridgeResponse {
@@ -108,18 +214,33 @@ export function okResponse(
 
 /**
  * 处理一条来自 iframe 的 RPC 消息。`allowedOrigin` 由宿主按 manifest 配置传入；
- * 未匹配 origin 一律 `forbidden`（fail-closed）。
+ * 未匹配 origin 一律 `forbidden`（fail-closed）。提供 token 时按能力 scope 校验；
+ * `requireToken=true` 时缺失 token 也拒绝。
  */
 export async function handleHostBridgeMessage(
   raw: unknown,
   impl: HostBridgeImplementation,
-  options: { allowedOrigin: string; origin?: string; version?: number } = {
+  options: {
+    allowedOrigin: string;
+    origin?: string;
+    version?: number;
+    token?: HostBridgeCapabilityToken;
+    requireToken?: boolean;
+    extensionId?: string;
+    sessionId?: string;
+    now?: number;
+  } = {
     allowedOrigin: '',
   }
 ): Promise<HostBridgeResponse> {
   const version = options.version ?? HOST_BRIDGE_API_VERSION;
   if (!isHostBridgeRequest(raw)) {
-    return errorResponse('unknown', 'invalid_request', 'Invalid host bridge request', version);
+    return errorResponse(
+      'unknown',
+      'invalid_request',
+      'Invalid host bridge request',
+      version
+    );
   }
   const req = raw;
   if (req.version !== version) {
@@ -134,7 +255,29 @@ export async function handleHostBridgeMessage(
     return errorResponse(req.id, 'forbidden', 'Origin is not allowed', version);
   }
   if (!METHODS.includes(req.method)) {
-    return errorResponse(req.id, 'unknown_method', `Unknown method: ${req.method}`, version);
+    return errorResponse(
+      req.id,
+      'unknown_method',
+      `Unknown method: ${req.method}`,
+      version
+    );
+  }
+  if (options.requireToken || options.token || req.token) {
+    const token = options.token ?? req.token;
+    const validation = isHostBridgeTokenValid(token, {
+      method: req.method,
+      extensionId: options.extensionId,
+      sessionId: options.sessionId,
+      now: options.now,
+    });
+    if (!validation.valid) {
+      return errorResponse(
+        req.id,
+        validation.code ?? 'token_invalid',
+        validation.message ?? 'Invalid capability token',
+        version
+      );
+    }
   }
   try {
     const params = req.params ?? {};
@@ -146,7 +289,12 @@ export async function handleHostBridgeMessage(
       case 'callTool': {
         const name = params.name;
         if (typeof name !== 'string' || !name) {
-          return errorResponse(req.id, 'invalid_request', 'callTool requires name', version);
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'callTool requires name',
+            version
+          );
         }
         const args =
           params.arguments && typeof params.arguments === 'object'
@@ -158,7 +306,12 @@ export async function handleHostBridgeMessage(
       case 'getScopedConfig': {
         const key = params.key;
         if (typeof key !== 'string' || !key) {
-          return errorResponse(req.id, 'invalid_request', 'getScopedConfig requires key', version);
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'getScopedConfig requires key',
+            version
+          );
         }
         result = await impl.getScopedConfig?.({ key });
         break;
@@ -166,7 +319,12 @@ export async function handleHostBridgeMessage(
       case 'openArtifact': {
         const path = params.path;
         if (typeof path !== 'string' || !path) {
-          return errorResponse(req.id, 'invalid_request', 'openArtifact requires path', version);
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'openArtifact requires path',
+            version
+          );
         }
         result = await impl.openArtifact?.({ path });
         break;
@@ -174,7 +332,12 @@ export async function handleHostBridgeMessage(
       case 'navigate': {
         const path = params.path;
         if (typeof path !== 'string' || !path) {
-          return errorResponse(req.id, 'invalid_request', 'navigate requires path', version);
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'navigate requires path',
+            version
+          );
         }
         result = await impl.navigate?.({ path });
         break;
@@ -196,6 +359,7 @@ export interface IframeBridgeClientOptions {
   targetOrigin: string;
   timeoutMs?: number;
   version?: number;
+  capabilityToken?: HostBridgeCapabilityToken;
 }
 
 /**
@@ -205,7 +369,11 @@ export class IframeHostBridgeClient {
   private seq = 0;
   private readonly pending = new Map<
     string,
-    { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+    {
+      resolve: (value: unknown) => void;
+      reject: (error: Error) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
   >();
 
   constructor(private readonly options: IframeBridgeClientOptions) {}
@@ -229,6 +397,9 @@ export class IframeHostBridgeClient {
         id,
         method,
         ...(params ? { params } : {}),
+        ...(this.options.capabilityToken
+          ? { token: this.options.capabilityToken }
+          : {}),
       };
       this.options.targetWindow.postMessage(request, this.options.targetOrigin);
     });
@@ -244,6 +415,7 @@ export class IframeHostBridgeClient {
     clearTimeout(pending.timer);
     this.pending.delete(response.id);
     if (response.ok) pending.resolve(response.result);
-    else pending.reject(new Error(response.error?.message ?? 'Host bridge error'));
+    else
+      pending.reject(new Error(response.error?.message ?? 'Host bridge error'));
   }
 }

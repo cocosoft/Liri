@@ -280,7 +280,8 @@ export async function appendTeamSyncHistory(
   }
   const line = `${JSON.stringify({ at: new Date().toISOString(), ...record })}\n`;
   // #2318：maxLines 边界归一化，0/负数表示不保留历史
-  const keep = Number.isFinite(maxLines) && maxLines > 0 ? Math.floor(maxLines) : 0;
+  const keep =
+    Number.isFinite(maxLines) && maxLines > 0 ? Math.floor(maxLines) : 0;
   const lines = (existing + line).split('\n').filter((l) => l.trim());
   const kept = keep === 0 ? [] : lines.slice(-keep);
   await writeFileAtomic(file, kept.length > 0 ? kept.join('\n') + '\n' : '');

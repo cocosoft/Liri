@@ -10,6 +10,8 @@
       "@modules/plugin-sdk/*": ["./src/plugin-sdk/*"],
       "@openliri/kernel": ["../kernel/src/index.ts"],
       "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/workbench-sdk": ["../workbench-sdk/src/index.ts"],
+      "@openliri/workbench-sdk/*": ["../workbench-sdk/src/*"],
       "@openliri/infra/*": ["../infra/src/*"],
       "@shared/*": ["../../shared/*"]
     }

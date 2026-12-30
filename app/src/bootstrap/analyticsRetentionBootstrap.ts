@@ -55,10 +55,22 @@ export async function runAnalyticsRetentionCleanup(
 
 export function startAnalyticsRetentionSchedule(
   timers: ReturnType<typeof setInterval>[],
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options: { initialDelayMs?: number } = {}
 ): ReturnType<typeof setInterval> {
   const retentionDays = resolveAnalyticsRetentionDays(env);
-  void runAnalyticsRetentionCleanup(Date.now(), retentionDays);
+  // #2681：启动后的首次大表清理延后到初始化完成后（默认 15s），避免与 DIContainer/HTTP
+  // 就绪竞争；实际删除由 store 内部分批 + setImmediate 让出事件循环。
+  const initialDelayMs = Math.max(0, options.initialDelayMs ?? 15_000);
+  const initialTimer = setTimeout(() => {
+    void runAnalyticsRetentionCleanup(Date.now(), retentionDays);
+  }, initialDelayMs);
+  if (typeof initialTimer.unref === 'function') initialTimer.unref();
+  if (initialDelayMs > 0) {
+    timers.push(initialTimer as unknown as ReturnType<typeof setInterval>);
+  } else {
+    void runAnalyticsRetentionCleanup(Date.now(), retentionDays);
+  }
   const timer = setInterval(() => {
     void runAnalyticsRetentionCleanup(Date.now(), retentionDays);
   }, RETENTION_INTERVAL_MS);

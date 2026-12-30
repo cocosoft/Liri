@@ -273,8 +273,7 @@ export class LocalSkillStore<
             updatedAt: Date.now(),
             enabled,
             files: [],
-            sourceUrl:
-              typeof meta.sourceUrl === 'string' ? meta.sourceUrl : '',
+            sourceUrl: typeof meta.sourceUrl === 'string' ? meta.sourceUrl : '',
           } as unknown as InstalledThirdPartySkill;
         }
       }

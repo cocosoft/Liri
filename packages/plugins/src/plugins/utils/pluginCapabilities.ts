@@ -97,9 +97,7 @@ export function decideWorkbenchExtensionCapabilities(input: {
   const granted = declared.filter((cap) => grantedSet.has(cap));
   const missing = declared.filter((cap) => !grantedSet.has(cap));
   return {
-    allowed:
-      unknown.length === 0 &&
-      (!enforced || missing.length === 0),
+    allowed: unknown.length === 0 && (!enforced || missing.length === 0),
     declared,
     granted,
     missing,

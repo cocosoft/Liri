@@ -63,6 +63,14 @@ import cfg_tool from './eslint.tool.config.js';
 import cfg_vfs from './eslint.vfs.config.js';
 import cfg_workflow from './eslint.workflow.config.js';
 import cfg_workspaces from './eslint.workspaces.config.js';
+import cfg_media_mcp from './eslint.media-mcp.config.js';
+import cfg_notebook from './eslint.notebook.config.js';
+import cfg_office_calendar from './eslint.office-calendar.config.js';
+import cfg_office_doc from './eslint.office-doc.config.js';
+import cfg_office_mail from './eslint.office-mail.config.js';
+import cfg_office_mcp from './eslint.office-mcp.config.js';
+import cfg_workbench_ext_evals from './eslint.workbench-ext-evals.config.js';
+import cfg_workbench_sdk from './eslint.workbench-sdk.config.js';
 
 export default [
   ...cfg_agent,
@@ -110,4 +118,13 @@ export default [
   ...cfg_vfs,
   ...cfg_workflow,
   ...cfg_workspaces,
+  ...cfg_media_mcp,
+  ...cfg_notebook,
+  ...cfg_office_calendar,
+  ...cfg_office_doc,
+  ...cfg_office_mail,
+  ...cfg_office_mcp,
+  ...cfg_workbench_ext_evals,
+  ...cfg_workbench_sdk,
 ];
+

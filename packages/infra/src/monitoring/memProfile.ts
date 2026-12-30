@@ -135,6 +135,31 @@ export function evaluateRssBaseline(
   };
 }
 
+export interface RssAlertPayload {
+  currentMb: number;
+  baselineMb: number | null;
+  ratio: number;
+  deltaMb: number;
+}
+
+/**
+ * 构造 RSS 基线告警 payload（纯函数，#2680）。
+ * 调用方必须在判定时刻快照 `baselineMb/ratio/deltaMb`，不得在异步回调里读模块级可变状态。
+ */
+export function buildRssAlertPayload(input: {
+  currentMb: number;
+  baselineMb: number | null;
+  ratio?: number;
+  deltaMb?: number;
+}): RssAlertPayload {
+  return {
+    currentMb: input.currentMb,
+    baselineMb: input.baselineMb,
+    ratio: +(input.ratio ?? 0).toFixed(2),
+    deltaMb: +(input.deltaMb ?? 0).toFixed(1),
+  };
+}
+
 /** 运行期基线状态（模块级；每进程一份） */
 let rssBaselineState: RssBaselineState = {
   baselineMb: null,
@@ -178,23 +203,24 @@ function checkRssBaseline(now: number): boolean {
       graceMs: RSS_BASELINE_THRESHOLDS.graceMs,
     });
   } else if (verdict.action === 'alert') {
+    // #2680：在判定时刻快照 payload（避免异步回调读取后续被替换/复位的模块级状态）
+    const alertPayload = buildRssAlertPayload({
+      currentMb: cur.rssMb,
+      baselineMb: verdict.next.baselineMb,
+      ratio: verdict.ratio,
+      deltaMb: verdict.deltaMb,
+    });
     // #2642：告警附带轻量内存归因（process/V8 heap spaces/受管 temp/已注册组件 provider）
     void collectMemoryAttribution()
       .then((attribution) => {
         logger.warn('memProfile:rss_above_baseline — RSS 显著高于启动基线', {
-          currentMb: cur.rssMb,
-          baselineMb: rssBaselineState.baselineMb,
-          ratio: +(verdict.ratio ?? 0).toFixed(2),
-          deltaMb: +(verdict.deltaMb ?? 0).toFixed(1),
+          ...alertPayload,
           attribution,
         });
       })
       .catch(() => {
         logger.warn('memProfile:rss_above_baseline — RSS 显著高于启动基线', {
-          currentMb: cur.rssMb,
-          baselineMb: rssBaselineState.baselineMb,
-          ratio: +(verdict.ratio ?? 0).toFixed(2),
-          deltaMb: +(verdict.deltaMb ?? 0).toFixed(1),
+          ...alertPayload,
         });
       });
   }

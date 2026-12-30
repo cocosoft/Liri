@@ -11,7 +11,7 @@
  * 数据来源：`@/config/navRegistry`（与侧栏/首页/移动端底栏共用同一份定义，单一事实来源）。
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/shallow";
@@ -27,6 +27,9 @@ import { createLogger } from "@/utils/logger";
 import { useHighFrequencyNavStore } from "@/stores/highFrequencyNavStore";
 import { PreviewBadge } from "../common/PreviewBadge";
 import HighFrequencyCustomizer from "./HighFrequencyCustomizer";
+import InstalledExtensionsPanel, {
+  type InstalledExtensionItem,
+} from "./InstalledExtensionsPanel";
 
 const logger = createLogger("components:workbench:directory");
 
@@ -123,6 +126,54 @@ export default function WorkbenchDirectoryPage() {
   const [query, setQuery] = useState("");
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecent());
+  const [installedExtensions, setInstalledExtensions] = useState<
+    InstalledExtensionItem[]
+  >([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/v1/app/info")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((info: { extensions?: unknown[] } | null) => {
+        if (cancelled || !Array.isArray(info?.extensions)) return;
+        const items: InstalledExtensionItem[] = info.extensions
+          .filter(
+            (raw): raw is Record<string, unknown> =>
+              Boolean(raw) && typeof raw === "object",
+          )
+          .map((raw) => {
+            const source: InstalledExtensionItem["source"] =
+              raw.source === "marketplace"
+                ? "marketplace"
+                : raw.source === "builtin"
+                  ? "builtin"
+                  : "local";
+            return {
+              id: String(raw.id ?? ""),
+              name: String(raw.name ?? raw.id ?? ""),
+              version: String(raw.version ?? ""),
+              source,
+              enabled: raw.enabled === true,
+              capabilities: Array.isArray(raw.capabilities)
+                ? raw.capabilities.map(String)
+                : [],
+              permissions: Array.isArray(raw.permissions)
+                ? raw.permissions.map(String)
+                : [],
+            };
+          })
+          .filter((item) => item.id);
+        setInstalledExtensions(items);
+      })
+      .catch((err) => {
+        logger.warn("已安装扩展列表读取失败（按空处理）", {
+          error: String(err),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const selectedHighFrequencyIds = useHighFrequencyNavStore(
     (s) => s.selectedIds,
   );
@@ -261,6 +312,8 @@ export default function WorkbenchDirectoryPage() {
             {t("workbench.customizeHighFreq")}
           </button>
         </div>
+
+        <InstalledExtensionsPanel extensions={installedExtensions} />
 
         {recentEntries.length > 0 && tokens.length === 0 && (
           <section className="mb-6">

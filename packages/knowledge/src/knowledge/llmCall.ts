@@ -2,6 +2,7 @@
  * 知识库 LLM 统一调用入口：预算检查 + token 记账 + 超时 AbortSignal。
  */
 import { configManager } from '@openliri/infra/config';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { KNOWLEDGE_LLM_CALL_TIMEOUT_MS } from './defaults';
 import {
@@ -10,9 +11,14 @@ import {
 } from './KnowledgeLLMBudget';
 
 /** 知识库 LLM 预算耗尽（批次级错误：调用方应快速中止当前批次） */
-export class KnowledgeLlmBudgetExceededError extends Error {
+export class KnowledgeLlmBudgetExceededError extends AppError {
   constructor(message = '知识库 LLM 预算已耗尽，已跳过本次调用') {
-    super(message);
+    super(
+      message,
+      ErrorCategory.RESOURCE,
+      ErrorSeverity.MEDIUM,
+      'KNOWLEDGE_LLM_BUDGET_EXCEEDED'
+    );
     this.name = 'KnowledgeLlmBudgetExceededError';
   }
 }

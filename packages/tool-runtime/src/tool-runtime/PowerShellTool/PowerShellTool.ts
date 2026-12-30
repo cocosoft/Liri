@@ -364,6 +364,40 @@ function isApprovableAskWhitelistMiss(
 }
 
 /**
+ * #2711：受限只读 foreach 判定（`foreach ($x in <只读表达式>) { <只读语句> }`）。
+ * 仅放行循环头/循环体都由只读 cmdlet 构成、无写重定向/脚本块/命令替换/外部程序的简单循环；
+ * 写操作、未知动词、嵌套控制流或脚本块一律回退原 fail-closed 控制流拒绝。
+ */
+const READONLY_FOREACH_VERB_RE =
+  /^(?:get-|test-|select-|where-|foreach-|format-|measure-|group-|sort-|convertto-|convertfrom-|write-output$|write-host$|out-string$|out-null$|compare-object$|join-string$|split-)/i;
+
+function isAllowedReadOnlyPowerShellForeach(statement: string): boolean {
+  const text = statement.trim();
+  const m = /^foreach\s*\(\s*\$[A-Za-z_]\w*\s+in\s+([\s\S]*?)\)\s*\{([\s\S]*)\}\s*$/i.exec(
+    text
+  );
+  if (!m) return false;
+  const expr = (m[1] ?? '').trim();
+  const body = (m[2] ?? '').trim();
+  if (!expr || !body) return false;
+  // 脚本块/子表达式/调用运算符/写重定向一律拒绝（保守）
+  const unsafe =
+    /\$\(|`|\b(?:Invoke-Expression|iex|Start-Process|Stop-Process|Set-Content|Add-Content|Out-File|Set-Item|Remove-Item|New-Item|Copy-Item|Move-Item|Rename-Item|Set-Variable|Remove-Variable|New-Object)\b|(?:^|[^<])>(?!&1)/i;
+  if (unsafe.test(expr) || unsafe.test(body)) return false;
+  if (/[{}]/.test(body)) return false;
+  const masked = maskPowerShellQuotedLiterals(`${expr}\n${body}`);
+  const tokens = [
+    ...masked.matchAll(/(?:^|[|;&\n])\s*([A-Za-z][\w-]*)/g),
+  ].map((mm) => mm[1]!.toLowerCase());
+  if (tokens.length === 0) return false;
+  for (const verb of tokens) {
+    if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) return false;
+    if (!READONLY_FOREACH_VERB_RE.test(verb)) return false;
+  }
+  return true;
+}
+
+/**
  * P0（2026-11-03，cwd 方案 §六.1）：控制流拒绝的**单条等价写法**提示。
  *
  * 口径：每条提示自身必须过本白名单（否则模型照抄又被拒——真机已实测这类死循环）。
@@ -379,7 +413,11 @@ function controlFlowSingleCommandHint(verb: string): string {
     verb === 'while' ||
     verb === 'do'
   ) {
-    return '等价单条写法：用一条管道投影代替循环，如「Get-ChildItem <目录> | Select-Object -ExpandProperty Name」；确需逐条处理请拆成多次工具调用（每次一条命令）';
+    return (
+      '管道投影可处理简单筛选（如「Get-ChildItem <目录> | Select-Object -ExpandProperty Name」）；' +
+      '多条件统计/聚合请改用 ForEach-Object 管道，复杂循环可改用 node/python 脚本工具或拆成多条命令' +
+      '（循环并非都能用单条管道等价改写）'
+    );
   }
   if (
     verb === 'if' ||
@@ -476,10 +514,22 @@ export function explainPowerShellNotAllowed(
     const verb = verbs[i];
     if (verb === null) continue;
     if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) {
+      // #2711：只读 foreach 允许通过；写操作/未知动词/复杂循环仍 fail-closed
+      if (
+        verb === 'foreach' &&
+        isAllowedReadOnlyPowerShellForeach(statements[i] ?? '')
+      ) {
+        continue;
+      }
+      const foreachHint =
+        verb === 'foreach'
+          ? '｜仅支持受限只读 foreach（循环头/循环体必须全部是 Get-/Select-/Where-/Measure- 等只读 cmdlet，无写操作/脚本块/外部命令）'
+          : '';
       return {
         kind: 'control',
         reason:
-          `控制流「${verb}」不在支持范围（安全门只判定单条命令）；请改用管道 / Where-Object，或拆成多次工具调用` +
+          `控制流「${verb}」不在支持范围（安全门只判定单条命令/受限只读 foreach）；请改用管道 / Where-Object，或拆成多次工具调用` +
+          foreachHint +
           `｜${controlFlowSingleCommandHint(verb)}`,
         statement: statements[i].trim().slice(0, 120),
         verb,

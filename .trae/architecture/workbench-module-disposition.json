@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "note": "工作台模块处置台账（W0）：每个 CORE_NAV_ENTRIES 入口必须登记处置；coreLocked 与 CORE_LOCKED_NAV_IDS 一一对应。schema: disposition=coreLocked|hostOptional|domainMcp|uiExtension。",
+  "updatedAt": "2026-12-30",
+  "entries": {
+    "home": {
+      "disposition": "coreLocked",
+      "reason": "首页/全局入口，首屏壳层"
+    },
+    "chat": {
+      "disposition": "coreLocked",
+      "reason": "主对话/审批停靠栏是受控执行核心"
+    },
+    "projects": {
+      "disposition": "coreLocked",
+      "reason": "项目/工作区边界与 PathGuard 属于内核"
+    },
+    "notebook-notes": {
+      "disposition": "uiExtension",
+      "extensionSlot": "modules",
+      "targetPack": "official-notebook-notes",
+      "stage": "pilot-2",
+      "reason": "已有可扩展槽；笔记 UI 适合独立扩展包，Notes 工具面后续评估 MCP"
+    },
+    "knowledge": {
+      "disposition": "hostOptional",
+      "stage": "host-optional",
+      "reason": "RAG/索引/图谱/上下文注入强耦合宿主，不外包执行事实源"
+    },
+    "wb-agent": {
+      "disposition": "coreLocked",
+      "reason": "Agent 循环/策略/审批在宿主执行"
+    },
+    "wb-council": {
+      "disposition": "coreLocked",
+      "reason": "专家角色/理事会编排属于内核控制面"
+    },
+    "wb-agent-advanced": {
+      "disposition": "coreLocked",
+      "reason": "Agent 高级控制面"
+    },
+    "wb-evals": {
+      "disposition": "uiExtension",
+      "extensionSlot": "modules",
+      "targetPack": "official-wb-evals",
+      "stage": "pilot-1",
+      "reason": "风险低、已有 extensionSlot，作为首个官方 UI 扩展试点"
+    },
+    "wb-cron": {
+      "disposition": "coreLocked",
+      "reason": "调度需跨重启且与宿主任务存储/审批绑定"
+    },
+    "wb-workflows": {
+      "disposition": "hostOptional",
+      "extensionSlot": "modules",
+      "stage": "host-optional",
+      "reason": "执行/恢复/审批留宿主；UI 后续可作为扩展"
+    },
+    "wb-task-board": {
+      "disposition": "hostOptional",
+      "extensionSlot": "modules",
+      "stage": "host-optional",
+      "reason": "任务事实源/并发在宿主；页面可后续扩展"
+    },
+    "wb-autoreply": {
+      "disposition": "hostOptional",
+      "extensionSlot": "connector",
+      "stage": "host-optional",
+      "reason": "渠道预处理留宿主；连接器 UI 可后续扩展"
+    },
+    "wb-models": {
+      "disposition": "coreLocked",
+      "reason": "模型/供应商/路由控制面"
+    },
+    "wb-skills": {
+      "disposition": "coreLocked",
+      "reason": "技能注册/注入控制面"
+    },
+    "wb-mcp": {
+      "disposition": "coreLocked",
+      "reason": "MCP/扩展宿主控制面"
+    },
+    "wb-plugins": {
+      "disposition": "coreLocked",
+      "reason": "插件/扩展宿主控制面"
+    },
+    "wb-terminal": {
+      "disposition": "coreLocked",
+      "reason": "shell/沙箱/审批安全边界"
+    },
+    "wb-browser": {
+      "disposition": "domainMcp",
+      "extensionSlot": "modules",
+      "targetPack": "official-browser",
+      "mcpServer": "browser-mcp",
+      "stage": "planned-mcp",
+      "reason": "浏览器驱动适合独立 sidecar；窗口/权限/审批仍留宿主"
+    },
+    "wb-channels": {
+      "disposition": "coreLocked",
+      "reason": "渠道框架/连接器授权属于内核"
+    },
+    "wb-permissions": {
+      "disposition": "coreLocked",
+      "reason": "权限控制面"
+    },
+    "wb-apikeys": {
+      "disposition": "coreLocked",
+      "reason": "凭据控制面"
+    },
+    "wb-oauth": {
+      "disposition": "coreLocked",
+      "reason": "OAuth 控制面"
+    },
+    "wb-office": {
+      "disposition": "domainMcp",
+      "extensionSlot": "modules",
+      "targetPack": "office-doc",
+      "mcpServer": "office-mcp",
+      "stage": "backend-done-ui-later",
+      "reason": "后端 office-mcp + 能力包已落地；UI 待扩展包试点稳定后外置"
+    },
+    "wb-media": {
+      "disposition": "domainMcp",
+      "extensionSlot": "modules",
+      "targetPack": "media-image",
+      "mcpServer": "media-mcp",
+      "stage": "backend-done-ui-later",
+      "reason": "后端 media-mcp + 能力包已落地；UI 待扩展包试点稳定后外置"
+    },
+    "wb-files": {
+      "disposition": "coreLocked",
+      "reason": "文件/路径/工作区权限在宿主"
+    },
+    "wb-voice-test": {
+      "disposition": "domainMcp",
+      "extensionSlot": "modules",
+      "targetPack": "media-audio",
+      "mcpServer": "media-mcp",
+      "stage": "backend-done-ui-later",
+      "reason": "语音能力归 media-audio 能力包；页面后续可选扩展化"
+    },
+    "wb-tts": {
+      "disposition": "domainMcp",
+      "extensionSlot": "modules",
+      "targetPack": "media-audio",
+      "mcpServer": "media-mcp",
+      "stage": "backend-done-ui-later",
+      "reason": "TTS 工具面归媒体音频包；页面后续扩展化"
+    },
+    "wb-image": {
+      "disposition": "domainMcp",
+      "extensionSlot": "modules",
+      "targetPack": "media-image",
+      "mcpServer": "media-mcp",
+      "stage": "backend-done-ui-later",
+      "reason": "图像工具面归媒体图像包；页面后续扩展化"
+    },
+    "wb-dashboard": {
+      "disposition": "coreLocked",
+      "reason": "观测/审计核心页"
+    },
+    "wb-usage": {
+      "disposition": "coreLocked",
+      "reason": "用量/成本核心页"
+    },
+    "wb-logs": {
+      "disposition": "coreLocked",
+      "reason": "日志/审计核心页"
+    },
+    "wb-sandbox": {
+      "disposition": "coreLocked",
+      "reason": "沙箱控制面"
+    },
+    "wb-security": {
+      "disposition": "coreLocked",
+      "reason": "安全控制面"
+    },
+    "wb-bg": {
+      "disposition": "coreLocked",
+      "reason": "后台任务状态核心页"
+    },
+    "wb-user": {
+      "disposition": "coreLocked",
+      "reason": "账号壳"
+    },
+    "wb-help": {
+      "disposition": "coreLocked",
+      "reason": "帮助壳"
+    },
+    "wb-liri": {
+      "disposition": "uiExtension",
+      "extensionSlot": "personal",
+      "targetPack": "official-liri",
+      "stage": "later",
+      "reason": "个人助手 UI 可扩展，不触碰控制面"
+    },
+    "wb-buddy": {
+      "disposition": "uiExtension",
+      "extensionSlot": "personal",
+      "targetPack": "official-buddy",
+      "stage": "later",
+      "reason": "陪伴/梦境 UI 可扩展，不触碰控制面"
+    },
+    "settings": {
+      "disposition": "coreLocked",
+      "reason": "全局设置壳"
+    },
+    "notifications": {
+      "disposition": "coreLocked",
+      "reason": "全局通知中心"
+    },
+    "workbench": {
+      "disposition": "coreLocked",
+      "reason": "工作台导航壳"
+    }
+  }
+}

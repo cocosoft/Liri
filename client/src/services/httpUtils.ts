@@ -85,6 +85,43 @@ export function buildHeaders(
   return headers;
 }
 
+/**
+ * 从 ApiError / 兼容对象 / 字符串统一提取可展示错误信息（issue #2729）。
+ * 优先 error.message，其次 payload.error.message / payload.error / payload，最后 fallback。
+ */
+export function extractApiErrorMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  if (typeof error === "string" && error.trim()) return error;
+  if (error && typeof error === "object") {
+    const rec = error as {
+      message?: unknown;
+      payload?: unknown;
+      error?: unknown;
+    };
+    if (typeof rec.message === "string" && rec.message.trim()) {
+      return rec.message;
+    }
+    if (typeof rec.error === "string" && rec.error.trim()) return rec.error;
+    const payload = rec.payload;
+    if (payload && typeof payload === "object") {
+      const payloadError = (payload as { error?: unknown }).error;
+      if (typeof payloadError === "string" && payloadError.trim()) {
+        return payloadError;
+      }
+      if (payloadError && typeof payloadError === "object") {
+        const payloadMessage = (payloadError as { message?: unknown }).message;
+        if (typeof payloadMessage === "string" && payloadMessage.trim()) {
+          return payloadMessage;
+        }
+      }
+    }
+    if (typeof payload === "string" && payload.trim()) return payload;
+  }
+  return fallback;
+}
+
 export function formatError(status: number, body?: string): ApiError {
   let message = `HTTP ${status}`;
   let payload: unknown;

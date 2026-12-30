@@ -30,6 +30,7 @@
 
 import type { LiriEvent, LiriEventType } from "../types";
 import { http as apiHttp } from "./httpClient";
+import { extractApiErrorMessage } from "./httpUtils";
 import { getBackendBaseUrl } from "./backendUrl";
 import { createLogger } from "../utils/logger";
 import { handleClientError } from "../utils/handleError";
@@ -136,10 +137,10 @@ export const trajectoryService = {
           ENDPOINTS.session.observation(sessionId),
         );
         if (res.ok && res.data) return res.data;
-        const msg =
-          typeof res.error === "string" && res.error
-            ? res.error
-            : "获取会话 observation 失败";
+        const msg = extractApiErrorMessage(
+          res.error,
+          "获取会话 observation 失败",
+        );
         throw new Error(msg);
       },
     );
@@ -157,10 +158,7 @@ export const trajectoryService = {
           ENDPOINTS.session.eventTrace(sessionId, seq),
         );
         if (res.ok && res.data) return res.data;
-        const msg =
-          typeof res.error === "string" && res.error
-            ? res.error
-            : "获取事件关系失败";
+        const msg = extractApiErrorMessage(res.error, "获取事件关系失败");
         throw new Error(msg);
       },
     );
@@ -196,10 +194,7 @@ export const trajectoryService = {
           if (res.ok && res.data) {
             return res.data;
           }
-          const msg =
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "获取会话事件流失败";
+          const msg = extractApiErrorMessage(res.error, "获取会话事件流失败");
           logger.warn("获取会话事件流失败", { sessionId, error: msg });
           throw new Error(msg);
         } catch (e) {
@@ -225,10 +220,7 @@ export const trajectoryService = {
           if (res.ok && res.data) {
             return res.data;
           }
-          const msg =
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "获取会话统计失败";
+          const msg = extractApiErrorMessage(res.error, "获取会话统计失败");
           logger.warn("获取会话统计失败", { sessionId, error: msg });
           throw new Error(msg);
         } catch (e) {

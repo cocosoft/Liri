@@ -286,7 +286,22 @@ export class PluginLoader extends EventEmitter {
           ? base.main
           : undefined;
 
+    // #2325：tags/category 类型归一化，防止畸形 plugin.json 污染 API/搜索
+    const rawTags = base.tags;
+    const tags = Array.isArray(rawTags)
+      ? rawTags
+          .filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+          .map((t) => t.trim())
+      : typeof rawTags === 'string' && rawTags.trim() !== ''
+        ? [rawTags.trim()]
+        : [];
+    const category =
+      typeof base.category === 'string' && base.category.trim() !== ''
+        ? base.category.trim()
+        : 'uncategorized';
+
     return {
+      ...base,
       id: typeof base.id === 'string' ? base.id : '',
       name: typeof base.name === 'string' ? base.name : '',
       version: typeof base.version === 'string' ? base.version : '',
@@ -302,8 +317,9 @@ export class PluginLoader extends EventEmitter {
           : PluginType.TOOL,
       main: typeof base.main === 'string' ? base.main : undefined,
       entryPoint,
-      ...base,
-    };
+      tags,
+      category,
+    } as PluginMetadata;
   }
 
   /**
@@ -440,10 +456,10 @@ export class PluginLoader extends EventEmitter {
         error: plugin.error,
       };
     }
-    plugin.manifest = {
-      ...(plugin.manifest ?? {}),
-      ...manifest,
-    } as unknown as NonNullable<LoadedPlugin['manifest']>;
+    // #2303：使用最新 manifest 完整替换，已删除字段不再从旧缓存残留
+    plugin.manifest = manifest as unknown as NonNullable<
+      LoadedPlugin['manifest']
+    >;
 
     // ── T25-08 P0（2026-10-25 用户裁定「默认拒绝 + 白名单」）──
     // 本加载器只处理**文件 / 安装型**插件（第一方 bundled 走 `BundledPluginManager`）⇒

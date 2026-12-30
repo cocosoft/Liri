@@ -143,6 +143,39 @@ const DEFAULT_CONFIG: VerifierAgentConfig = {
   timeoutMs: 60_000,
 };
 
+/** issue #2464：数值/布尔配置 fail-loud 校验 */
+function validateVerifierConfig(partial: Partial<VerifierAgentConfig>): void {
+  if (partial.enabled !== undefined && typeof partial.enabled !== 'boolean') {
+    throw new RangeError('VerifierAgent.enabled 必须是布尔值');
+  }
+  if (
+    partial.failClosed !== undefined &&
+    typeof partial.failClosed !== 'boolean'
+  ) {
+    throw new RangeError('VerifierAgent.failClosed 必须是布尔值');
+  }
+  if (
+    partial.maxCycles !== undefined &&
+    (!Number.isInteger(partial.maxCycles) || partial.maxCycles < 1)
+  ) {
+    throw new RangeError('VerifierAgent.maxCycles 必须是 >=1 的有限整数');
+  }
+  if (
+    partial.timeoutMs !== undefined &&
+    (!Number.isInteger(partial.timeoutMs) || partial.timeoutMs <= 0)
+  ) {
+    throw new RangeError('VerifierAgent.timeoutMs 必须是 >0 的有限整数');
+  }
+  if (partial.confidenceThreshold !== undefined) {
+    const v = partial.confidenceThreshold;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) {
+      throw new RangeError(
+        'VerifierAgent.confidenceThreshold 必须是 [0,1] 有限数字'
+      );
+    }
+  }
+}
+
 // ─── 验证提示词模板 ────────────────────────────────────
 
 /**
@@ -172,11 +205,18 @@ function buildVerificationPrompt(input: VerificationInput): string {
       if (tr.error) {
         return `- ${tr.toolName}(${tr.toolCallId}): ❌ 失败 — ${tr.error}`;
       }
-      const resultStr =
-        typeof tr.result === 'string'
-          ? tr.result.slice(0, resultCap)
-          : JSON.stringify(tr.result).slice(0, resultCap);
-      return `- ${tr.toolName}(${tr.toolCallId}): ${resultStr}`;
+      let resultStr: string;
+      if (typeof tr.result === 'string') {
+        resultStr = tr.result;
+      } else {
+        try {
+          const serialized = JSON.stringify(tr.result);
+          resultStr = serialized === undefined ? String(tr.result) : serialized;
+        } catch {
+          resultStr = String(tr.result);
+        }
+      }
+      return `- ${tr.toolName}(${tr.toolCallId}): ${resultStr.slice(0, resultCap)}`;
     })
     .join('\n');
 
@@ -295,6 +335,7 @@ export class VerifierAgent {
     | null = null;
 
   constructor(config?: Partial<VerifierAgentConfig>) {
+    if (config) validateVerifierConfig(config);
     this.initialConfig = { ...DEFAULT_CONFIG, ...config };
     this.config = { ...this.initialConfig };
   }
@@ -315,6 +356,7 @@ export class VerifierAgent {
    * 与 `reset()` 正交：不重置 `cycleCount`；未提供的字段保持原值。
    */
   configure(partial: Partial<VerifierAgentConfig>): void {
+    if (partial) validateVerifierConfig(partial);
     this.config = { ...this.config, ...partial };
   }
 

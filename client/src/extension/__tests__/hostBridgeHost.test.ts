@@ -90,6 +90,58 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
     });
   });
 
+  it("storage.* 绑定扩展身份与安全 key，支持读写删列", async () => {
+    const storage = new Map<string, unknown>([["theme", "dark"]]);
+    const storageTransport = {
+      listTools: transport.listTools,
+      callTool: transport.callTool,
+      getStorage: vi.fn(
+        async (_id: string, key: string) => storage.get(key) ?? null,
+      ),
+      setStorage: vi.fn(async (_id: string, key: string, value: unknown) => {
+        storage.set(key, value);
+      }),
+      deleteStorage: vi.fn(async (_id: string, key: string) =>
+        storage.delete(key),
+      ),
+      listStorage: vi.fn(async () => [...storage.keys()]),
+    };
+    await expect(
+      handleHostBridgeRequest(
+        request("storage.get", { key: "theme" }),
+        storageTransport,
+        { extensionId: "openliri.wb-tts" },
+      ),
+    ).resolves.toMatchObject({ ok: true, result: "dark" });
+    await handleHostBridgeRequest(
+      request("storage.set", { key: "lang", value: "zh" }),
+      storageTransport,
+      { extensionId: "openliri.wb-tts" },
+    );
+    expect(storage.get("lang")).toBe("zh");
+    await expect(
+      handleHostBridgeRequest(request("storage.list"), storageTransport, {
+        extensionId: "openliri.wb-tts",
+      }),
+    ).resolves.toMatchObject({ ok: true, result: ["theme", "lang"] });
+    await expect(
+      handleHostBridgeRequest(
+        request("storage.get", { key: "../escape" }),
+        storageTransport,
+        { extensionId: "openliri.wb-tts" },
+      ),
+    ).resolves.toMatchObject({ ok: false, error: { code: "invalid_request" } });
+    await expect(
+      handleHostBridgeRequest(
+        request("storage.get", { key: "theme" }),
+        storageTransport,
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "extension_required" },
+    });
+  });
+
   it("拒绝未知方法、错误版本与非 request 消息", async () => {
     expect(
       await handleHostBridgeRequest(request("storage.dump"), transport),

@@ -43,7 +43,8 @@ function resolveDomain(raw: string | undefined): MediaMcpDomain {
 }
 
 export function createMediaMcpServer(options: MediaMcpServerOptions = {}) {
-  const domain = options.domain ?? resolveDomain(process.env['MEDIA_MCP_DOMAIN']);
+  const domain =
+    options.domain ?? resolveDomain(process.env['MEDIA_MCP_DOMAIN']);
   const workspaceRoot =
     options.workspaceRoot ??
     process.env['MEDIA_MCP_WORKSPACE_ROOT'] ??
@@ -76,7 +77,8 @@ export function createMediaMcpServer(options: MediaMcpServerOptions = {}) {
 
   server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
     const text = readMediaResource(request.params.uri);
-    if (text === null) throw new Error(`Resource not found: ${request.params.uri}`);
+    if (text === null)
+      throw new Error(`Resource not found: ${request.params.uri}`);
     return {
       contents: [
         { uri: request.params.uri, mimeType: 'application/json', text },
@@ -94,11 +96,11 @@ export function createMediaMcpServer(options: MediaMcpServerOptions = {}) {
       string | undefined
     >;
     const text = buildMediaPrompt(request.params.name, args);
-    if (text === null) throw new Error(`Prompt not found: ${request.params.name}`);
+    if (text === null)
+      throw new Error(`Prompt not found: ${request.params.name}`);
     return {
-      description: MEDIA_MCP_PROMPTS.find(
-        (p) => p.name === request.params.name
-      )?.description,
+      description: MEDIA_MCP_PROMPTS.find((p) => p.name === request.params.name)
+        ?.description,
       messages: [
         { role: 'user' as const, content: { type: 'text' as const, text } },
       ],

@@ -9,7 +9,10 @@
  */
 
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
-import type { OfficeCLIInfo, OfficeCLIVersionConstraint } from '@openliri/office-doc/types';
+import type {
+  OfficeCLIInfo,
+  OfficeCLIVersionConstraint,
+} from '@openliri/office-doc/types';
 
 // ── 调度（app 的 CronJobStore + computeNextCronRunMs） ──────────────
 

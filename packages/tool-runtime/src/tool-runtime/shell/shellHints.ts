@@ -33,7 +33,7 @@ export const POSIX_ON_CMD_EQUIVALENTS: Readonly<Record<string, string>> = {
   tee: '… | Tee-Object -FilePath <file>（在 powershell 工具中执行）',
 };
 
-const POWERSHELL_CMDLET_RE =
+const SHELL_HINTS_POWERSHELL_CMDLET_RE =
   /^(?:Get|Set|New|Remove|Add|Select|Where|ForEach|Sort|Group|Measure|Format|Out|Write|Start|Stop|Test|Invoke|ConvertTo|ConvertFrom|Import|Export|Copy|Move|Rename|Clear|Join|Split|Tee|Read|Resolve|Update|Wait|Watch|Show|Hide|Enable|Disable|Register|Unregister|Restart|Resume|Suspend|Enter|Exit|Push|Pop|Debug|Trace|Compare|Expand|Compress|Find|Search)-[A-Za-z][\w-]*$/i;
 
 function splitSegments(command: string): string[] {
@@ -83,7 +83,7 @@ function firstToken(segment: string): string {
 export function findPowerShellCmdletToken(command: string): string | null {
   for (const segment of splitSegments(command)) {
     const token = firstToken(segment);
-    if (POWERSHELL_CMDLET_RE.test(token)) return token;
+    if (SHELL_HINTS_POWERSHELL_CMDLET_RE.test(token)) return token;
   }
   return null;
 }

@@ -525,7 +525,8 @@ export async function handleMediaSubtitleGenerate(
         audioData,
         language === 'auto' ? {} : { language }
       );
-      const fallbackLanguage = language === 'auto' ? 'zh' : language;
+      // issue #2528：auto 模式不猜测中文，无法检测时保留 auto 交给下游语言检测
+      const fallbackLanguage = language === 'auto' ? 'auto' : language;
 
       // 全部 Provider 失败时返回空结果（provider 为空）；Provider 内部失败以
       // result.error 表达。两种情况都必须显式失败，不能当成功空字幕返回。

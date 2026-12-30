@@ -20,8 +20,10 @@ export function parseDshowDevices(output: string): DshowDevice[] {
     const kind: DshowDevice['kind'] = /video|视频/i.test(kindToken)
       ? 'video'
       : 'audio';
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
+    // #2399：按 kind+name 去重，允许同名 video/audio 设备共存
+    const key = `${kind}:${name}`;
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
     devices.push({ name, kind });
   }
   return devices;

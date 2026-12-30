@@ -166,6 +166,12 @@ export function defaultWorkflowTemplateToolDeps(): WorkflowTemplateToolDeps {
           }
         );
         return { result, workflowRun };
+      } catch (error) {
+        // issue #2549：异常前已产生的 run 记录随错误透出，供工具 metadata 保留
+        if (error && typeof error === 'object') {
+          (error as { workflowRun?: unknown }).workflowRun = workflowRun;
+        }
+        throw error;
       } finally {
         await drain();
       }
@@ -362,7 +368,15 @@ export function createWorkflowTemplateTool(
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         logger.warn('工作流模板工具执行异常', { templateId, error: message });
-        return fail(`模板 ${templateId} 执行异常：${message}`);
+        const workflowRun =
+          error && typeof error === 'object'
+            ? (error as { workflowRun?: unknown }).workflowRun
+            : undefined;
+        return fail(
+          `模板 ${templateId} 执行异常：${message}`,
+          'tool_error',
+          workflowRun !== undefined ? { workflowRun } : undefined
+        );
       }
     },
 

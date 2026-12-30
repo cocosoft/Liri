@@ -21,6 +21,8 @@ export interface IgnoreRule {
   isDirectory: boolean;
   anchored: boolean;
   source: string;
+  /** 规则来源目录（issue #2575：匹配时相对该目录计算路径） */
+  baseDir?: string;
 }
 
 const GLOBAL_GITIGNORE_BASE =
@@ -54,9 +56,12 @@ export function normalizePattern(pattern: string): string {
 }
 
 export async function parseGitignoreFile(
-  filePath: string
+  filePath: string,
+  baseDir?: string | null
 ): Promise<{ rules: IgnoreRule[]; source: string }> {
   const rules: IgnoreRule[] = [];
+  const resolvedBaseDir =
+    baseDir === null ? undefined : (baseDir ?? dirname(filePath));
   try {
     const content = await readFile(filePath, 'utf-8');
     for (const rawLine of content.split('\n')) {
@@ -77,15 +82,18 @@ export async function parseGitignoreFile(
         isDirectory,
         anchored,
         source: filePath,
+        ...(resolvedBaseDir ? { baseDir: resolvedBaseDir } : {}),
       });
     }
   } catch (err) {
-    // file doesn't exist, return empty rules
-
-    handleError(err, {
-      module: 'utils:git:GitignoreParser',
-      action: 'fileNotExist',
-    });
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    // issue #2575：ignore 文件不存在属于正常情况，不产生错误日志噪音
+    if (code !== 'ENOENT') {
+      handleError(err, {
+        module: 'utils:git:GitignoreParser',
+        action: 'fileNotExist',
+      });
+    }
   }
 
   return { rules, source: filePath };
@@ -135,32 +143,35 @@ export function patternToRegex(pattern: string): RegExp {
   return new RegExp(`^${regexStr}$`);
 }
 
+function matchesIgnoreRule(
+  rule: IgnoreRule,
+  filePath: string,
+  fallbackBaseDir: string
+): boolean {
+  const baseDir = rule.baseDir ?? fallbackBaseDir;
+  const relPath = relative(baseDir, normalize(filePath)).replace(/\\/g, '/');
+  const { pattern, negation, anchored } = rule;
+  const cleanPattern = negation ? pattern.slice(1) : pattern;
+
+  const regex = anchored
+    ? patternToRegex(cleanPattern)
+    : new RegExp(
+        `(^|/)${cleanPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+      );
+  return regex.test(relPath);
+}
+
 export function isPathIgnored(
   filePath: string,
   rules: IgnoreRule[],
   cwd: string
 ): boolean {
   let ignored = false;
-  const relPath = relative(cwd, normalize(filePath)).replace(/\\/g, '/');
-
   for (const rule of rules) {
-    const { pattern, negation, anchored } = rule;
-    const cleanPattern = negation ? pattern.slice(1) : pattern;
-
-    let regex: RegExp;
-    if (anchored) {
-      regex = patternToRegex(cleanPattern);
-    } else {
-      regex = new RegExp(
-        `(^|/)${cleanPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
-      );
-    }
-
-    if (regex.test(relPath) || regex.test(filePath.replace(/\\/g, '/'))) {
-      ignored = !negation;
+    if (matchesIgnoreRule(rule, filePath, cwd)) {
+      ignored = !rule.negation;
     }
   }
-
   return ignored;
 }
 
@@ -169,26 +180,29 @@ export async function loadAllGitignoreRules(
 ): Promise<IgnoreRule[]> {
   const allRules: IgnoreRule[] = [];
 
-  // Load global gitignore
+  // Load global gitignore（全局规则保持按调用方 cwd 相对匹配）
   const globalPath = getGlobalGitignorePath();
-  const { rules: globalRules } = await parseGitignoreFile(globalPath);
+  const { rules: globalRules } = await parseGitignoreFile(globalPath, null);
   allRules.push(...globalRules);
 
   // Walk up from cwd to git root collecting .gitignore files
   const gitDir = await resolveGitDir(cwd);
   if (!gitDir) return allRules;
 
-  // Load .git/info/exclude
+  // Load .git/info/exclude（规则相对仓库根）
+  const gitRoot = dirname(gitDir);
   const excludePath = join(gitDir, 'info', 'exclude');
-  const { rules: excludeRules } = await parseGitignoreFile(excludePath);
+  const { rules: excludeRules } = await parseGitignoreFile(
+    excludePath,
+    gitRoot
+  );
   allRules.push(...excludeRules);
 
   // Walk directory tree collecting .gitignore
-  const gitRoot = dirname(gitDir);
   let current = normalize(cwd);
   while (current.startsWith(gitRoot) && current !== gitRoot) {
     const ignoreFile = join(current, '.gitignore');
-    const { rules } = await parseGitignoreFile(ignoreFile);
+    const { rules } = await parseGitignoreFile(ignoreFile, current);
     allRules.push(...rules);
     const parent = dirname(current);
     if (parent === current) break;
@@ -197,7 +211,7 @@ export async function loadAllGitignoreRules(
 
   // Root .gitignore
   const rootIgnore = join(gitRoot, '.gitignore');
-  const { rules: rootRules } = await parseGitignoreFile(rootIgnore);
+  const { rules: rootRules } = await parseGitignoreFile(rootIgnore, gitRoot);
   allRules.push(...rootRules);
 
   return allRules;
@@ -252,26 +266,13 @@ export async function checkGitignoreStatus(
   globalIgnoreExists: boolean;
 }> {
   const rules = await loadAllGitignoreRules(cwd);
-  const relPath = relative(cwd, normalize(filePath)).replace(/\\/g, '/');
 
   const matchingRules: string[] = [];
   let isIgnored = false;
 
   for (const rule of rules) {
-    const { pattern, negation, anchored } = rule;
-    const cleanPattern = negation ? pattern.slice(1) : pattern;
-
-    let regex: RegExp;
-    if (anchored) {
-      regex = patternToRegex(cleanPattern);
-    } else {
-      regex = new RegExp(
-        `(^|/)${cleanPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
-      );
-    }
-
-    if (regex.test(relPath)) {
-      if (negation) {
+    if (matchesIgnoreRule(rule, filePath, cwd)) {
+      if (rule.negation) {
         isIgnored = false;
       } else {
         isIgnored = true;

@@ -56,6 +56,12 @@ function normPath(p: string): string {
   return p.replace(/\\/g, '/');
 }
 
+/** 比较键：Windows 大小写不敏感（issue #2570），POSIX 保持原样 */
+function pathCompareKey(p: string): string {
+  const normalized = normPath(p);
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
 /**
  * 清理指定 git 仓库的失效注册，并列出**未注册目录**（Phase 1.5：不静默删除）。
  *
@@ -81,7 +87,7 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
     );
     for (const line of list.split('\n')) {
       if (line.startsWith('worktree ')) {
-        registered.add(normPath(line.slice('worktree '.length).trim()));
+        registered.add(pathCompareKey(line.slice('worktree '.length).trim()));
       }
     }
   } catch {
@@ -99,7 +105,7 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       const p = join(worktreesDir, entry.name);
-      if (registered.has(normPath(p))) continue;
+      if (registered.has(pathCompareKey(p))) continue;
       retained.push(p);
       logger.warn(
         'pruneOrphanWorktrees: 发现未注册目录，保留待确认（不自动删除）',
@@ -163,7 +169,7 @@ export function selectNamespaceWorktrees(
   worktreesDir: string,
   prefix: string
 ): NamespaceWorktree[] {
-  const dir = normPath(worktreesDir).replace(/\/+$/, '');
+  const dirKey = pathCompareKey(worktreesDir).replace(/\/+$/, '');
   const namePrefix = `${prefix}-`;
   const selected: NamespaceWorktree[] = [];
 
@@ -180,10 +186,12 @@ export function selectNamespaceWorktrees(
           : ref;
       }
     }
-    if (!path || !path.startsWith(`${dir}/`)) continue;
-    const base = path.slice(dir.length + 1);
-    if (base.includes('/')) continue;
-    if (!base.startsWith(namePrefix)) continue;
+    if (!path) continue;
+    const pathKey = pathCompareKey(path);
+    if (!pathKey.startsWith(`${dirKey}/`)) continue;
+    const baseKey = pathKey.slice(dirKey.length + 1);
+    if (baseKey.includes('/')) continue;
+    if (!baseKey.startsWith(namePrefix)) continue;
     selected.push(branch ? { path, branch } : { path });
   }
   return selected;

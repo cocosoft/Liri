@@ -131,7 +131,52 @@ const GIT_GLOBAL_OPTS_WITH_VALUE = new Set([
   '--git-dir',
   '--work-tree',
   '--namespace',
+  // #2511：`--attr-source <rev>` / `--super-prefix <p>` / `--shallow-file <f>` 同样带值
+  '--attr-source',
+  '--super-prefix',
+  '--shallow-file',
 ]);
+
+/** 开关形态判定（与 `commandApprovalSignature` 同口径） */
+const isSwitchToken = (t: string): boolean =>
+  t.startsWith('-') || /^\/[A-Za-z]{1,3}(:|$)/.test(t);
+
+/** 去引号 */
+const stripQuotes = (t: string): string => t.replace(/^["']|["']$/g, '');
+
+/**
+ * git 的**真实子命令**与其后的位置参数（#2511 / #2558）。
+ *
+ * 跳过全局选项（含带值选项的值），避免 `git -C repo push …` 把 `repo` 当子命令；
+ * 位置参数参与审批签名，使 `git push origin main` 与 `git push origin feature` 不再同签名。
+ */
+function gitSubcommandAndArgs(tokens: string[]): {
+  sub: string;
+  args: string[];
+} {
+  for (let i = 1; i < tokens.length; i++) {
+    const bare = stripQuotes(tokens[i] ?? '');
+    if (!bare) continue;
+    if (
+      GIT_UNSAFE_GLOBAL_FLAGS.has(bare) ||
+      bare.startsWith('--config-env=') ||
+      bare.startsWith('--exec-path=')
+    ) {
+      continue;
+    }
+    if (GIT_GLOBAL_OPTS_WITH_VALUE.has(bare)) {
+      i += 1; // 跳过后面的路径/值
+      continue;
+    }
+    if (bare.startsWith('-')) continue; // --no-pager / --version 等开关
+    const args = tokens
+      .slice(i + 1)
+      .map(stripQuotes)
+      .filter((t) => t && !isSwitchToken(t));
+    return { sub: bare, args };
+  }
+  return { sub: '', args: [] };
+}
 
 /** git 危险全局选项：可注入 pager / 别名 / 外部程序 ⇒ 不给前缀 */
 const GIT_UNSAFE_GLOBAL_FLAGS = new Set(['-c', '--config-env', '--exec-path']);
@@ -479,7 +524,7 @@ export function getBaseCommand(command: string): string {
  *
  * 背景：命令名级放行只看首个 token ⇒ 批准 `git status` 会连带放行 `git push --force`
  * （两者 baseCommand 都是 `git`）。本函数把放行维度收紧为：
- * `基命令 | 子命令 | 高危选项集合（排序） | 目标路径（排序）`。
+ * `基命令 | 子命令 | 高危选项集合（排序） | 目标路径（排序） | git 位置参数（排序）`。
  *
  * 取向：**只收紧不放宽** —— 多一个维度只会多弹一次审批，不会多放行；
  * 且 `DANGEROUS_BASE_NAMES` 的命令本就不走本通道（见 `isCommandNameApproved`）。
@@ -489,17 +534,19 @@ export function commandApprovalSignature(command: string): string {
   if (!normalized) return '';
   const tokens = normalized.split(/\s+/).filter(Boolean);
   const base = tokens[0] ?? '';
-  const isSwitch = (t: string): boolean =>
-    t.startsWith('-') || /^\/[A-Za-z]{1,3}(:|$)/.test(t);
   // 子命令：**仅**对"基命令 + 子命令"型 CLI 取值（`git status` ⇒ status）。
   // 其余命令（`dir`、`cat`…）的第二个 token 多是目标路径/参数，不当作子命令
   // ⇒ 保持既有"同名放行"语义（零行为变更），避免把只读命令的重复调用全部打断。
-  const sub = SUBCOMMAND_BASES.has(base)
-    ? (tokens.slice(1).find((t) => !isSwitch(t)) ?? '')
-    : '';
+  // #2511：git 先跳过全局选项，`git -C repo push …` 的子命令是 `push` 而不是 `repo`。
+  const gitParts = base === 'git' ? gitSubcommandAndArgs(tokens) : null;
+  const sub = gitParts
+    ? gitParts.sub
+    : SUBCOMMAND_BASES.has(base)
+      ? (tokens.slice(1).find((t) => !isSwitchToken(t)) ?? '')
+      : '';
   // 高危选项：顺序无关 ⇒ 排序后拼接
   const risky = tokens
-    .filter((t) => isSwitch(t))
+    .filter((t) => isSwitchToken(t))
     .map((t) => t.replace(/^--?/, '').toLowerCase().split('=')[0])
     .filter((t) => HIGH_RISK_FLAGS.has(t))
     .sort();
@@ -507,14 +554,23 @@ export function commandApprovalSignature(command: string): string {
   const paths = tokens
     .filter(
       (t) =>
-        !isSwitch(t) &&
+        !isSwitchToken(t) &&
         (/^[A-Za-z]:[\\/]/.test(t) ||
           /^\.{0,2}\//.test(t) ||
           /^\\/.test(t) ||
           (!t.startsWith('"') && t.includes('/')))
     )
     .sort();
-  return [base, sub, risky.join(','), paths.join(',')].join('|');
+  // 位置参数（仅 git，#2558）：`git push origin main` 与 `git push origin feature`
+  // 此前同签名 ⇒ 批准过一条即可放行另一条；纳入后只收紧不放宽。
+  const positionals = gitParts ? [...new Set(gitParts.args)].sort() : [];
+  return [
+    base,
+    sub,
+    risky.join(','),
+    paths.join(','),
+    positionals.join(','),
+  ].join('|');
 }
 
 /**
@@ -528,6 +584,11 @@ const HIGH_RISK_FLAGS = new Set([
   'recursive',
   'recurse',
   'force',
+  // #2558：强推变体同样改变远端历史，且此前与普通 push 同签名
+  'force-with-lease',
+  'force-if-includes',
+  // #2558：`-D`（branch/tag 删除）标准化为 `d`；`--delete` 单独在列
+  'd',
   'hard',
   'delete',
   'purge',
@@ -538,6 +599,8 @@ const HIGH_RISK_FLAGS = new Set([
   'command',
   'encodedcommand',
   'eval',
+  // #2511：`--attr-source` 可改变属性来源 ⇒ 视为高危开关
+  'attr-source',
 ]);
 
 /** "基命令 + 子命令"型 CLI（第二个非开关 token 视为子命令，参与审批签名） */
@@ -744,6 +807,11 @@ export class ApprovedCommandRegistry {
     if (!sessionId || !command) return false;
     const base = getBaseCommand(command);
     if (!base || DANGEROUS_BASE_NAMES.has(base)) return false;
+    // #2558：危险命令（`git push …` / `git reset --hard` …）不得走命令名级放行 ——
+    // `DANGEROUS_BASE_NAMES` 不含 `git`，其危险性由 `isDangerousApprovalCommand` 判定，
+    // 漏判会让"批准过 `git branch --list`"放大成"放行 `git push --force`"。
+    // 危险命令只认精确 hash（`isApproved`）。
+    if (isDangerousApprovalCommand(command)) return false;
     // B3（2026-10-30，issue #37）：除命令名外还要求**审批签名**一致 ——
     // 批准 `git status` 不得连带放行 `git push --force`（子命令 / 高危选项 / 目标路径任一不同即不命中）。
     const signature = commandApprovalSignature(command);

@@ -844,18 +844,29 @@ function handleEvent(
       const prev = idx !== -1 ? blocks[idx].workflowData : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
       const stepId = String(data.stepId ?? "");
-      const tool = String(data.tool ?? stepId);
-      const description = String(data.description ?? "");
+      const toolRaw = typeof data.tool === "string" ? data.tool : "";
+      const description =
+        typeof data.description === "string" ? data.description : "";
       const found = prev.steps.some((s) => s.stepId === stepId);
       const steps = found
         ? prev.steps.map((s) =>
             s.stepId === stepId
-              ? { ...s, tool, description, status: "running" as const }
+              ? {
+                  ...s,
+                  ...(toolRaw ? { tool: toolRaw } : {}),
+                  ...(description ? { description } : {}),
+                  status: "running" as const,
+                }
               : s,
           )
         : [
             ...prev.steps,
-            { stepId, tool, description, status: "running" as const },
+            {
+              stepId,
+              tool: toolRaw || stepId,
+              description,
+              status: "running" as const,
+            },
           ];
       blocks[idx] = { ...blocks[idx], workflowData: { ...prev, steps } };
       break;
@@ -900,12 +911,13 @@ function handleEvent(
       const prev = idx !== -1 ? blocks[idx].workflowData : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
       const stepId = String(data.stepId ?? "");
-      const tool = String(data.tool ?? stepId);
-      const description = String(data.description ?? "");
+      const toolRaw = typeof data.tool === "string" ? data.tool : "";
+      const description =
+        typeof data.description === "string" ? data.description : "";
       const status = toStepStatus(data.outcome);
       const patch: Partial<WorkflowRunStepData> = {
-        tool,
-        description,
+        ...(toolRaw ? { tool: toolRaw } : {}),
+        ...(description ? { description } : {}),
         ...(status ? { status } : {}),
         ...(typeof data.durationMs === "number"
           ? { durationMs: data.durationMs }
@@ -926,7 +938,7 @@ function handleEvent(
             ...prev.steps,
             {
               stepId,
-              tool,
+              tool: toolRaw || stepId,
               description,
               status: status ?? ("running" as const),
               ...patch,

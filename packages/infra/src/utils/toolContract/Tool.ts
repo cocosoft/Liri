@@ -1043,9 +1043,13 @@ export function buildTool<
   Output = unknown,
   P extends ToolProgressData = ToolProgressData,
 >(def: ToolDef<Input, Output, P>): Tool<Input, Output, P> {
+  // issue #2090：显式 undefined 字段不得覆盖默认实现
+  const definedDef = Object.fromEntries(
+    Object.entries(def).filter(([, value]) => value !== undefined)
+  ) as typeof def;
   const tool = {
     ...TOOL_DEFAULTS,
-    ...def,
+    ...definedDef,
     getInfo(): ToolInfo {
       return {
         name: this.name,

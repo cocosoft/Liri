@@ -34,7 +34,9 @@ export default function SessionTrashModal({
       const res = await sessionService.listTrashSessions();
       setItems(res.items ?? []);
     } catch (err) {
-      setError(t("chat.sessionTrashListFailed"));
+      const detail =
+        err instanceof Error && err.message ? `: ${err.message}` : "";
+      setError(`${t("chat.sessionTrashListFailed")}${detail}`);
       handleClientError(
         err,
         { module: "ui:session-trash", action: "list" },
@@ -59,7 +61,9 @@ export default function SessionTrashModal({
       await useSessionStore.getState().loadSessions();
       await load();
     } catch (err) {
-      setError(t("chat.sessionTrashRestoreFailed"));
+      const detail =
+        err instanceof Error && err.message ? `: ${err.message}` : "";
+      setError(`${t("chat.sessionTrashRestoreFailed")}${detail}`);
       handleClientError(
         err,
         { module: "ui:session-trash", action: "restore" },
@@ -100,9 +104,7 @@ export default function SessionTrashModal({
               {t("chat.sessionTrashLoading")}
             </div>
           )}
-          {error && (
-            <div className="mb-2 text-xs text-red-500">{error}</div>
-          )}
+          {error && <div className="mb-2 text-xs text-red-500">{error}</div>}
           {!loading && items.length === 0 && !error && (
             <div className="text-xs text-gray-400">
               {t("chat.sessionTrashEmpty")}
@@ -118,8 +120,7 @@ export default function SessionTrashModal({
                   {item.title || item.sessionId}
                 </div>
                 <div className="text-[10px] text-gray-400">
-                  {item.sessionId} ·{" "}
-                  {new Date(item.deletedAt).toLocaleString()}
+                  {item.sessionId} · {new Date(item.deletedAt).toLocaleString()}
                   {item.messageCount !== undefined
                     ? ` · ${t("chat.sessionTrashMessages", {
                         count: item.messageCount,

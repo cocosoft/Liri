@@ -348,7 +348,10 @@ export default function GlobalSearchModal({
         // 已被新请求取代，不触发回退同步搜索
       } else {
         try {
-          const fallback = await sessionService.searchAllEvents({ q, limit: 5 });
+          const fallback = await sessionService.searchAllEvents({
+            q,
+            limit: 5,
+          });
           if (seq === searchSeqRef.current) {
             setEventResults(fallback.hits ?? []);
             setEventSearchMeta({
@@ -416,7 +419,13 @@ export default function GlobalSearchModal({
         event,
       })),
     ],
-    [sessionResults, fileResults, knowledgeResults, messageResults, eventResults],
+    [
+      sessionResults,
+      fileResults,
+      knowledgeResults,
+      messageResults,
+      eventResults,
+    ],
   );
 
   // M4 修复：查询/结果变化时重置选中项
@@ -480,6 +489,8 @@ export default function GlobalSearchModal({
           });
 
         span?.setAttribute("status", "error");
+        // issue #2132：切换失败必须给用户可见提示
+        toastError(error instanceof Error ? error : new Error(String(error)));
         handleClientError(error, {
           module: "components:chat:GlobalSearchModal",
           action: "handleSessionClick",
@@ -542,32 +553,46 @@ export default function GlobalSearchModal({
         handleFileClick();
         return;
       }
-      await handleSessionClick({
-        id: message.sessionId,
-        title: message.title,
-        createdAt: new Date(message.timestamp).toISOString(),
-        updatedAt: new Date(message.timestamp).toISOString(),
-        messageCount: 0,
-        roundCount: 0,
-      } as SearchResultSession);
+      // issue #2126：优先复用会话真实 workspaceId/moduleType，避免落到 chat 页面
+      const knownSession = allSessions.find(
+        (s) => s.id === message.sessionId,
+      ) as SearchResultSession | undefined;
+      await handleSessionClick(
+        knownSession ??
+          ({
+            id: message.sessionId,
+            title: message.title,
+            createdAt: new Date(message.timestamp).toISOString(),
+            updatedAt: new Date(message.timestamp).toISOString(),
+            messageCount: 0,
+            roundCount: 0,
+          } as SearchResultSession),
+      );
       // FTS 文档 id 形如 `msg_<messageId>`；优先用后端返回的裸 id，回退剥离前缀
       const messageId = message.messageId ?? message.id.replace(/^msg_/, "");
       locateLoadedMessage(messageId);
     },
-    [handleFileClick, handleSessionClick, locateLoadedMessage],
+    [allSessions, handleFileClick, handleSessionClick, locateLoadedMessage],
   );
 
   /** 2026-12-25：点击跨会话事件命中，切换会话后按 messageId 或最近消息锚点定位 */
   const handleEventClick = useCallback(
     async (event: EventSearchResult) => {
-      await handleSessionClick({
-        id: event.sessionId,
-        title: event.sessionTitle ?? event.sessionId,
-        createdAt: new Date(event.time).toISOString(),
-        updatedAt: new Date(event.time).toISOString(),
-        messageCount: 0,
-        roundCount: 0,
-      } as SearchResultSession);
+      // issue #2126：事件命中同样复用真实会话归属信息
+      const knownEventSession = allSessions.find(
+        (s) => s.id === event.sessionId,
+      ) as SearchResultSession | undefined;
+      await handleSessionClick(
+        knownEventSession ??
+          ({
+            id: event.sessionId,
+            title: event.sessionTitle ?? event.sessionId,
+            createdAt: new Date(event.time).toISOString(),
+            updatedAt: new Date(event.time).toISOString(),
+            messageCount: 0,
+            roundCount: 0,
+          } as SearchResultSession),
+      );
       let targetId = event.messageId;
       if (!targetId) {
         const messages = useChatStore.getState().messages as Array<{
@@ -584,7 +609,7 @@ export default function GlobalSearchModal({
       }
       locateLoadedMessage(targetId);
     },
-    [handleSessionClick, locateLoadedMessage],
+    [allSessions, handleSessionClick, locateLoadedMessage],
   );
 
   /** M4 修复：Escape 关闭 + ↑↓ 导航 + Enter 打开（此前提示存在但未实现） */
@@ -651,7 +676,8 @@ export default function GlobalSearchModal({
       } catch (streamErr) {
         if (seq !== searchSeqRef.current) return;
         logger.warn("search:loadMoreStreamFallback", {
-          error: streamErr instanceof Error ? streamErr.message : String(streamErr),
+          error:
+            streamErr instanceof Error ? streamErr.message : String(streamErr),
         });
         next = await sessionService.searchAllEvents({
           q,
@@ -671,9 +697,7 @@ export default function GlobalSearchModal({
         );
         return;
       }
-      setEventResults((prev) =>
-        appendEventSearchHits(prev, next.hits ?? []),
-      );
+      setEventResults((prev) => appendEventSearchHits(prev, next.hits ?? []));
       setEventSearchMeta({
         total: next.total,
         nextCursor: next.nextCursor,
@@ -940,10 +964,14 @@ export default function GlobalSearchModal({
                   <div className="px-4 pb-2 flex items-center gap-2 text-[10px] text-gray-400">
                     {typeof eventSearchMeta?.total === "number" && (
                       <span data-testid="event-result-count">
-                        {t("chat.eventsShownCount", "已显示 {{shown}} / {{total}}", {
-                          shown: eventResults.length,
-                          total: eventSearchMeta.total,
-                        })}
+                        {t(
+                          "chat.eventsShownCount",
+                          "已显示 {{shown}} / {{total}}",
+                          {
+                            shown: eventResults.length,
+                            total: eventSearchMeta.total,
+                          },
+                        )}
                       </span>
                     )}
                     {eventSearchMeta?.nextCursor && (

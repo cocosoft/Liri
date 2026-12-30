@@ -1,4 +1,4 @@
-import { join } from 'path';
+import { join, resolve, sep } from 'path';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -6,6 +6,24 @@ import { handleError } from '@openliri/infra/error';
 import { CONTINUATION_TEMPLATES } from '@openliri/infra/constants/goalTemplates';
 
 const logger = getLogger('tools:AgentTool:resumeAgent');
+
+/** #2369：严格校验 agentId 并确保解析后路径位于 agents 根内 */
+function resolveAgentDir(agentId: string): string | null {
+  if (
+    typeof agentId !== 'string' ||
+    agentId.trim().length === 0 ||
+    agentId === '.' ||
+    agentId === '..' ||
+    /[\\/\0]/.test(agentId) ||
+    agentId.includes('..')
+  ) {
+    return null;
+  }
+  const agentsRoot = resolve(resolvePyappHome(), 'agents');
+  const dir = resolve(agentsRoot, agentId);
+  if (dir !== agentsRoot && !dir.startsWith(agentsRoot + sep)) return null;
+  return dir;
+}
 
 export type ResumeAgentInput = {
   agentId: string;
@@ -31,13 +49,10 @@ async function readAgentTranscript(
   agentId: string
 ): Promise<Array<{ role: string; content: string }> | null> {
   try {
+    const agentDir = resolveAgentDir(agentId);
+    if (!agentDir) return null;
     const { existsSync, readFileSync } = await import('fs');
-    const transcriptPath = join(
-      resolvePyappHome(),
-      'agents',
-      agentId,
-      'conversation.json'
-    );
+    const transcriptPath = join(agentDir, 'conversation.json');
     if (!existsSync(transcriptPath)) {
       return null;
     }
@@ -56,8 +71,10 @@ async function readAgentMetadata(
   agentId: string
 ): Promise<Record<string, unknown> | null> {
   try {
+    const agentDir = resolveAgentDir(agentId);
+    if (!agentDir) return null;
     const { existsSync, readFileSync } = await import('fs');
-    const metaPath = join(resolvePyappHome(), 'agents', agentId, 'meta.json');
+    const metaPath = join(agentDir, 'meta.json');
     if (!existsSync(metaPath)) {
       return null;
     }

@@ -357,6 +357,16 @@ export class ProjectStore {
           `项目 sandboxPath 已存在但不是目录: ${sandboxPath}（请换一个路径或先移走该文件）`
         );
       }
+      // #2357：显式 id 已存在时不得静默覆盖；同规范路径幂等返回，不同路径明确冲突
+      const existingById = this.get(id);
+      if (existingById) {
+        if (resolve(existingById.sandboxPath) === resolve(sandboxPath)) {
+          return existingById;
+        }
+        throw new Error(
+          `项目 id "${id}" 已存在且绑定其他路径: ${existingById.sandboxPath}`
+        );
+      }
       if (!params.delaySandbox && !existsSync(sandboxPath)) {
         mkdirSync(sandboxPath, { recursive: true });
       }

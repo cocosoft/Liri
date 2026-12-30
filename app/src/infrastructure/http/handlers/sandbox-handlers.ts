@@ -101,6 +101,16 @@ export async function handleRepairSandboxIntegrity(
         );
         return;
       }
+      // #2117：校验 JSON body 必须为普通对象，null/数组/基础类型返回 400
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: { message: '请求体必须是 JSON 对象' },
+          })
+        );
+        return;
+      }
       if (
         parsed.includeProjectRoot !== undefined &&
         typeof parsed.includeProjectRoot !== 'boolean'

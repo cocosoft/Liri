@@ -1284,7 +1284,7 @@ export class MemoryManagerImpl
       // 统计最近创建的记忆（7天内）
       const daysSinceCreation =
         (now.getTime() - memory.createdAt.getTime()) / (1000 * 60 * 60 * 24);
-      if (daysSinceCreation <= 7) {
+      if (daysSinceCreation >= 0 && daysSinceCreation <= 7) {
         recent++;
       }
     }

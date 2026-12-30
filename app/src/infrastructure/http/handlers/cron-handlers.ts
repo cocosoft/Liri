@@ -755,6 +755,7 @@ export async function handleCronStatus(
       let pausedJobs = 0;
       let completedJobs = 0;
       let failedJobs = 0;
+      let queuedJobs = 0;
       const nowMs = Date.now();
       let nextWakeAt: number | undefined;
       for (const job of jobs) {
@@ -772,9 +773,10 @@ export async function handleCronStatus(
           continue;
         }
         const ms = new Date(job.nextRunAt).getTime();
-        if (
+        if (Number.isFinite(ms) && ms <= nowMs) {
+          queuedJobs++;
+        } else if (
           Number.isFinite(ms) &&
-          ms > nowMs &&
           (nextWakeAt === undefined || ms < nextWakeAt)
         ) {
           nextWakeAt = ms;
@@ -797,7 +799,7 @@ export async function handleCronStatus(
           pausedJobs,
           completedJobs,
           failedJobs,
-          queuedJobs: 0,
+          queuedJobs,
           deliveryLimits:
             runtime?.deliveryLimits ?? DEFAULT_CRON_DELIVERY_LIMITS,
           ...(runtime?.tick !== undefined ? { tick: runtime.tick } : {}),

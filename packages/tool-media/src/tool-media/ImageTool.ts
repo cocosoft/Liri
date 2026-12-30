@@ -729,7 +729,10 @@ export class ImageTool extends BaseTool {
    * #2410：读写守卫拒绝的统一失败出口（`failureKind` 沿用 `TOOL_FAILURE_KINDS`
    * 中 PathGuard 归口 `safety_blocked`，与 `mediaApprovalPreview` 同口径）。
    */
-  private pathBlocked(error: string | undefined, inputPath: string): ToolResult {
+  private pathBlocked(
+    error: string | undefined,
+    inputPath: string
+  ): ToolResult {
     logger.warn('ImageTool · 路径被媒体路径守卫拒绝', { inputPath, error });
     return {
       success: false,

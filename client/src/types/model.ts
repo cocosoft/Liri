@@ -53,6 +53,10 @@ export interface ProviderInfo {
   apiKey?: string;
   /** P0 凭据迁移：真实凭据是否已配置（安全判断用，替代 apiKey truthy） */
   hasKey?: boolean;
+  /** issue #557：是否配置了自定义 headers（值不回显） */
+  hasHeaders?: boolean;
+  /** issue #557：已配置的 header 键名（不含值） */
+  headerKeys?: string[];
   modelsUrl?: string;
   isActive: boolean;
   sortIndex: number;
@@ -76,6 +80,8 @@ export interface ProviderFormData {
    */
   apiKey: string | null;
   modelsUrl: string;
+  /** issue #557：自定义请求头；undefined=保持原值，{} 清空 */
+  headers?: Record<string, string>;
   notes: string;
   requiresAuth: boolean;
   icon?: string;

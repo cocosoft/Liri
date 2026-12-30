@@ -1531,7 +1531,7 @@ export class MemoryStoreImpl implements MemoryStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return '';
       }
-      logger.warn('读取记忆索引失败', {
+      storeLogger.warn('读取记忆索引失败', {
         path: indexPath,
         error: error instanceof Error ? error.message : String(error),
       });

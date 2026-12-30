@@ -28,7 +28,8 @@ bun run packages/office-mcp/src/server.ts
   - 云 provider / 凭据由宿主部署环境提供，不进入 tool schema。
 - MCP 协议面：tools/resources/prompts 均提供，独立 client 可做 `initialize → tools/list → tools/call`。
 - 工具（JSON Schema，单工具描述 ≤ 800 字符）：
-  - `doc_generate`、`office_edit`、`pdf`、`file_convert`、`document_render`
+  - `doc_generate`、`office_edit`、`pdf`、`file_convert`、`document_render`、
+    `doc_inspect`、`media_pdf_extract`
   - 旧 wire 名兼容：宿主侧把 `office_edit` 映射回 `office:edit` / `office_edit`；
     Liri 的 `officeMcpBridge` 已做别名适配。
 - Resources：`office://schema/document`、`office://templates/builtin`、

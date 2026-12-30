@@ -1723,8 +1723,18 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
             storedCount: msgs.length,
           });
         } else {
-          // 仍找不到：记录日志避免静默丢失（消息可能尚未在 storage 中创建）
-          logger.warn('updateMessage: 未找到目标消息，更新被丢弃', {
+          // issue #2652：活跃会话中 assistant 消息可能在首次 update 时尚未落盘
+          // （add 与 update 时序竞争）⇒ 不再静默丢弃，补写为 upsert 行并同步计数。
+          const upsertMessage = { ...message };
+          msgs.push(upsertMessage);
+          this.messages.set(sessionId, msgs);
+          this.messageCounts.set(
+            sessionId,
+            (this.messageCounts.get(sessionId) ?? msgs.length - 1) + 1
+          );
+          await this.persistMessageAppend(sessionId, upsertMessage);
+          await this.syncConversationCounts(sessionId);
+          logger.warn('updateMessage: 目标消息尚未落盘，已补写', {
             sessionId,
             messageId,
             fallbackId: message.id,

@@ -240,3 +240,29 @@ export function mapDocExportFailureToHttp(
     message: outcome.message,
   };
 }
+
+/** issue #2645：统一构造合法的 Content-Disposition（ASCII 回退 + RFC 5987 UTF-8 文件名） */
+export function buildContentDispositionHeader(
+  fileName: string,
+  inline = false
+): string {
+  const disposition = inline ? 'inline' : 'attachment';
+  const extension = /\.[A-Za-z0-9]{1,10}$/.exec(fileName)?.[0] ?? '';
+  let asciiFallback = fileName
+    .normalize('NFKD')
+    .replace(/[^\x20-\x7E]/g, '_')
+    .replace(/["\\;\r\n]/g, '_')
+    .trim();
+  const core = asciiFallback.slice(
+    0,
+    extension ? asciiFallback.length - extension.length : undefined
+  );
+  if (!core || /^[_.\-\s]+$/.test(core)) {
+    asciiFallback = `export${extension}`;
+  }
+  const encoded = encodeURIComponent(fileName).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}

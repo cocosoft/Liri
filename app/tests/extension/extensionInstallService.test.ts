@@ -53,6 +53,9 @@ describe('ExtensionInstallService（W5/W6）', () => {
     expect(service.enable('openliri.wb-tts').ok).toBe(true);
     expect((await service.load('openliri.wb-tts')).ok).toBe(true);
     expect(service.getDiagnostics().loaded).toContain('openliri.wb-tts');
+    const audit = service.getDiagnostics().marketplaceAudit;
+    expect(audit.some((event) => event.action === 'review')).toBe(true);
+    expect(audit.some((event) => event.action === 'install')).toBe(true);
     expect((await service.disable('openliri.wb-tts')).ok).toBe(true);
     expect(host.getState('openliri.wb-tts')).toBe('installed');
     expect(service.getDiagnostics().loaded).not.toContain('openliri.wb-tts');

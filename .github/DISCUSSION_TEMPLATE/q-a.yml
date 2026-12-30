@@ -1,0 +1,29 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎来到 Liri Q&A！提问前建议先看一下 [使用文档](https://openliri.com/docs)，并搜索是否有相同讨论。
+  - type: textarea
+    id: question
+    attributes:
+      label: 你的问题
+      description: 清楚描述你想解决或想了解什么
+      placeholder: 例如：如何通过飞书渠道接入本地模型？
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已尝试过什么
+      description: 查过哪些文档、试过哪些配置或命令、结果如何
+  - type: input
+    id: environment
+    attributes:
+      label: Liri 版本与运行环境
+      placeholder: 例如：v0.4.0 / Windows 11 / Bun 1.4 / 终端模式
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志或截图（可选）
+      description: 请先去掉 API Key、Token 与个人隐私信息
+      render: shell

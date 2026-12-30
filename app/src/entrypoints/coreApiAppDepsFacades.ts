@@ -779,6 +779,26 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
       getDiagnostics: () => service.getDiagnostics(),
       readOfficialUiAsset: (id, assetPath) =>
         service.readUiAsset(id, assetPath),
+      getExtensionStorage: async (id, key) => {
+        const { ExtensionStorage } =
+          await import('../extension/ExtensionStorage');
+        return new ExtensionStorage(storageBaseDir, id).get(key);
+      },
+      setExtensionStorage: async (id, key, value) => {
+        const { ExtensionStorage } =
+          await import('../extension/ExtensionStorage');
+        await new ExtensionStorage(storageBaseDir, id).set(key, value);
+      },
+      deleteExtensionStorage: async (id, key) => {
+        const { ExtensionStorage } =
+          await import('../extension/ExtensionStorage');
+        return new ExtensionStorage(storageBaseDir, id).delete(key);
+      },
+      listExtensionStorage: async (id) => {
+        const { ExtensionStorage } =
+          await import('../extension/ExtensionStorage');
+        return new ExtensionStorage(storageBaseDir, id).list();
+      },
       buildFeedbackPreview: async (input) => {
         const { buildExtensionFeedbackBundle } =
           await import('../extension/ExtensionFeedback');

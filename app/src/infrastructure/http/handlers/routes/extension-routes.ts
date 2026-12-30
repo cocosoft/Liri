@@ -3,6 +3,8 @@
  *
  * GET  /v1/extensions/official                    官方包目录 + 安装状态
  * GET  /v1/extensions/diagnostics                 扩展诊断快照（admin 读）
+ * GET/PUT/DELETE /v1/extensions/storage/:id/:key   扩展作用域 KV 存储
+ * GET  /v1/extensions/storage/:id                扩展作用域 key 列表
  * POST /v1/extensions/official/:id/install        安装官方包
  * POST /v1/extensions/official/:id/approve        显式授权
  * POST /v1/extensions/official/:id/enable         启用
@@ -21,6 +23,8 @@ const EXT_ACTION_RE =
   /^\/v1\/extensions\/official\/([^/]+)\/(install|approve|enable|disable)$/u;
 const EXT_UNINSTALL_RE = /^\/v1\/extensions\/official\/([^/]+)\/uninstall$/u;
 const EXT_UI_ASSET_RE = /^\/v1\/extensions\/official\/([^/]+)\/ui\/(.+)$/u;
+const EXT_STORAGE_KEY_RE = /^\/v1\/extensions\/storage\/([^/]+)\/([^/]+)$/u;
+const EXT_STORAGE_LIST_RE = /^\/v1\/extensions\/storage\/([^/]+)$/u;
 
 async function readPurgeFlag(
   req: http.IncomingMessage
@@ -134,6 +138,50 @@ export async function dispatchExtensionRoutes(
           : {}),
       });
       json(res, 200, { feedback });
+      return true;
+    }
+
+    const storageKeyMatch = url.match(EXT_STORAGE_KEY_RE);
+    if (storageKeyMatch) {
+      const id = decodeURIComponent(storageKeyMatch[1]!);
+      const key = decodeURIComponent(storageKeyMatch[2]!);
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      if (method === 'GET') {
+        json(res, 200, { value: await admin.getExtensionStorage(id, key) });
+        return true;
+      }
+      if (method === 'DELETE') {
+        json(res, 200, {
+          deleted: await admin.deleteExtensionStorage(id, key),
+        });
+        return true;
+      }
+      if (method === 'PUT' || method === 'POST') {
+        const raw = await readBody(req);
+        let body: { value?: unknown; hasValue?: unknown };
+        try {
+          body = raw.trim() ? (JSON.parse(raw) as { value?: unknown }) : {};
+        } catch {
+          // @ignore-catch — 非法 JSON 返回 400
+          json(res, 400, { error: { message: 'invalid JSON body' } });
+          return true;
+        }
+        if (!('value' in body)) {
+          json(res, 400, {
+            error: { message: 'storage set requires value' },
+          });
+          return true;
+        }
+        await admin.setExtensionStorage(id, key, body.value);
+        json(res, 200, { ok: true });
+        return true;
+      }
+    }
+    const storageListMatch = url.match(EXT_STORAGE_LIST_RE);
+    if (method === 'GET' && storageListMatch) {
+      const id = decodeURIComponent(storageListMatch[1]!);
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      json(res, 200, { keys: await admin.listExtensionStorage(id) });
       return true;
     }
 

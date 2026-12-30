@@ -5,6 +5,7 @@ import type {
   SessionWorkspaceInfo,
 } from "../types";
 import { http as apiHttp } from "./httpClient";
+import { extractApiErrorMessage } from "./httpUtils";
 import { normalizeMessageList } from "./sessionNormalize";
 import { tryTauri, createMemorySessionService } from "./sessionTauriFallback";
 import { ENDPOINTS } from "./endpoints";
@@ -392,9 +393,10 @@ export const sessionService = {
         );
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : i18n.t("chat.sessionObservationFailed"),
+            extractApiErrorMessage(
+              res.error,
+              i18n.t("chat.sessionObservationFailed"),
+            ),
           );
         }
         return res.data;
@@ -459,9 +461,10 @@ export const sessionService = {
         }>(ENDPOINTS.session.turnOutline(sessionId), { params });
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : i18n.t("chat.sessionTurnOutlineFailed"),
+            extractApiErrorMessage(
+              res.error,
+              i18n.t("chat.sessionTurnOutlineFailed"),
+            ),
           );
         }
         return res.data;
@@ -523,9 +526,10 @@ export const sessionService = {
         }>(ENDPOINTS.session.eventsSearch(sessionId), { params });
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : i18n.t("chat.sessionEventSearchFailed"),
+            extractApiErrorMessage(
+              res.error,
+              i18n.t("chat.sessionEventSearchFailed"),
+            ),
           );
         }
         return res.data;
@@ -938,9 +942,7 @@ export const sessionService = {
         );
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "导出会话转录失败",
+            extractApiErrorMessage(res.error, "导出会话转录失败"),
           );
         }
         return res.data;
@@ -962,9 +964,7 @@ export const sessionService = {
         }>(ENDPOINTS.session.sessionProjections(sessionId));
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "读取会话投影列表失败",
+            extractApiErrorMessage(res.error, "读取会话投影列表失败"),
           );
         }
         return res.data;
@@ -993,9 +993,7 @@ export const sessionService = {
         }>(ENDPOINTS.session.sessionProjection(sessionId, key));
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "派生会话投影失败",
+            extractApiErrorMessage(res.error, "派生会话投影失败"),
           );
         }
         return res.data;
@@ -1056,9 +1054,7 @@ export const sessionService = {
         }>(ENDPOINTS.session.sessionReferenceContext, { params });
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "构建会话引用上下文失败",
+            extractApiErrorMessage(res.error, "构建会话引用上下文失败"),
           );
         }
         return res.data;
@@ -1156,9 +1152,7 @@ export const sessionService = {
         });
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "解析会话引用失败",
+            extractApiErrorMessage(res.error, "解析会话引用失败"),
           );
         }
         return res.data;
@@ -1256,9 +1250,7 @@ export const sessionService = {
         }>(ENDPOINTS.session.stats(sessionId));
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "获取会话统计失败",
+            extractApiErrorMessage(res.error, "获取会话统计失败"),
           );
         }
         return res.data;
@@ -1291,9 +1283,7 @@ export const sessionService = {
         }>(ENDPOINTS.session.exportTranscript(sessionId), { params });
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "导出会话转录失败",
+            extractApiErrorMessage(res.error, "导出会话转录失败"),
           );
         }
         return res.data;
@@ -1323,9 +1313,10 @@ export const sessionService = {
         }>(ENDPOINTS.session.readState(sessionId));
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : i18n.t("chat.sessionReadStateGetFailed"),
+            extractApiErrorMessage(
+              res.error,
+              i18n.t("chat.sessionReadStateGetFailed"),
+            ),
           );
         }
         return res.data;
@@ -1355,9 +1346,10 @@ export const sessionService = {
       }>(ENDPOINTS.session.readState(sessionId), body);
       if (!res.ok || !res.data) {
         throw new Error(
-          typeof res.error === "string" && res.error
-            ? res.error
-            : i18n.t("chat.sessionReadStateUpdateFailed"),
+          extractApiErrorMessage(
+            res.error,
+            i18n.t("chat.sessionReadStateUpdateFailed"),
+          ),
         );
       }
       return res.data;
@@ -1373,9 +1365,10 @@ export const sessionService = {
       );
       if (!res.ok)
         throw new Error(
-          typeof res.error === "string" && res.error
-            ? res.error
-            : i18n.t("chat.sessionArchiveFailed"),
+          extractApiErrorMessage(
+            res.error,
+            i18n.t("chat.sessionArchiveFailed"),
+          ),
         );
       return res.data ?? { ok: true };
     });
@@ -1391,9 +1384,10 @@ export const sessionService = {
         );
         if (!res.ok)
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : i18n.t("chat.sessionUnarchiveFailed"),
+            extractApiErrorMessage(
+              res.error,
+              i18n.t("chat.sessionUnarchiveFailed"),
+            ),
           );
         return res.data ?? { ok: true };
       },
@@ -1419,9 +1413,10 @@ export const sessionService = {
       }>(ENDPOINTS.session.lineage(sessionId));
       if (!res.ok || !res.data) {
         throw new Error(
-          typeof res.error === "string" && res.error
-            ? res.error
-            : i18n.t("chat.sessionLineageFailed"),
+          extractApiErrorMessage(
+            res.error,
+            i18n.t("chat.sessionLineageFailed"),
+          ),
         );
       }
       return res.data;

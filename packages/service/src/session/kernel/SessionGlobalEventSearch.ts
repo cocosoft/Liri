@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { SessionEventLogSearchHit } from './SessionEventLogSearchIndex';
+import { resolveSessionModuleType } from '../types/sessionModuleType';
 
 export interface GlobalSessionEventHit extends SessionEventLogSearchHit {
   sessionId: string;
@@ -59,9 +60,8 @@ export function filterGlobalSearchSessions<T extends GlobalSearchSessionLike>(
       continue;
     }
     if (options.moduleType) {
-      const metadata = session.metadata ?? {};
-      const moduleType =
-        typeof metadata.moduleType === 'string' ? metadata.moduleType : 'chat';
+      // issue #2128：统一推导 legacy 项目会话为 project，不再误按 chat 排除
+      const moduleType = resolveSessionModuleType(session.metadata ?? {});
       if (moduleType !== options.moduleType) {
         moduleFiltered += 1;
         continue;

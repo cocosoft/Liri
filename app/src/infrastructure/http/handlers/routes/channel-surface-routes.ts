@@ -92,6 +92,9 @@ async function dispatchChannelSurfaceRoutesInner(
   if (await dispatchMobileRoutes(args)) return true;
   if (await dispatchChannelObservabilityRoutes(args)) return true;
 
+  // #2161：渠道插件精确路由必须先于 /v1/channels/(.+) 通用 CRUD 通配
+  if (await dispatchChannelPluginRoutes(args)) return true;
+
   // ---- 通道 CRUD（通配在前，精确 apply 在后：与原顺序一致）----
   const byId = url.match(/^\/v1\/channels\/(.+)$/);
   if (method === 'GET' && byId) {
@@ -121,8 +124,6 @@ async function dispatchChannelSurfaceRoutesInner(
     await handleApplyChannelConfig(req, res);
     return true;
   }
-
-  if (await dispatchChannelPluginRoutes(args)) return true;
 
   // ---- WeChat CLI Status ----
   if (method === 'GET' && url === '/v1/wechat/cli-status') {

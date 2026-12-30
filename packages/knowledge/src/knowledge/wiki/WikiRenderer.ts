@@ -273,27 +273,29 @@ export class WikiRenderer {
    * 将字段值格式化为 frontmatter YAML 行
    */
   private formatFrontmatterValue(key: string, value: unknown): string {
+    // issue #2091：字段名含换行/非法字符时使用 YAML 双引号安全编码
+    const safeKey = /^[A-Za-z0-9_.-]+$/.test(key) ? key : JSON.stringify(key);
     if (typeof value === 'string') {
       // 统一 YAML 双引号安全序列化（处理换行/特殊标量/引号/反斜杠）
-      return `${key}: ${JSON.stringify(value)}`;
+      return `${safeKey}: ${JSON.stringify(value)}`;
     }
 
     if (typeof value === 'number') {
-      return `${key}: ${Number.isFinite(value) ? value : 'null'}`;
+      return `${safeKey}: ${Number.isFinite(value) ? value : 'null'}`;
     }
 
     if (typeof value === 'boolean') {
-      return `${key}: ${value}`;
+      return `${safeKey}: ${value}`;
     }
 
     if (Array.isArray(value)) {
       const items = value
         .map((v) => JSON.stringify(this.safeStringValue(v)))
         .join(', ');
-      return `${key}: [${items}]`;
+      return `${safeKey}: [${items}]`;
     }
 
-    return `${key}: ${this.safeStringifyScalar(value)}`;
+    return `${safeKey}: ${this.safeStringifyScalar(value)}`;
   }
 
   private safeStringValue(value: unknown): string {

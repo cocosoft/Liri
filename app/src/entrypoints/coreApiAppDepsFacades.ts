@@ -770,6 +770,7 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
       installOfficial: (id) => service.installOfficial(id),
       approve: (id) => service.approve(id),
       enable: (id) => service.enable(id),
+      disable: (id) => service.disable(id),
       uninstall: (id, options) =>
         service.uninstall(id, {
           purgeData: options?.purgeData === true,

@@ -61,6 +61,10 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         calls.push(`enable:${id}`);
         return { ok: true };
       },
+      disable: async (id: string) => {
+        calls.push(`disable:${id}`);
+        return { ok: true };
+      },
       uninstall: async () => true,
       getDiagnostics: async () => ({ extensionCount: 0 }),
     };
@@ -85,7 +89,7 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       catalog: [{ id: 'openliri.wb-tts', installed: false }],
     });
 
-    for (const action of ['install', 'approve', 'enable']) {
+    for (const action of ['install', 'approve', 'enable', 'disable']) {
       const res = fakeResponse();
       expect(
         await dispatchExtensionRoutes(
@@ -102,6 +106,7 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       'install:openliri.wb-tts',
       'approve:openliri.wb-tts',
       'enable:openliri.wb-tts',
+      'disable:openliri.wb-tts',
     ]);
 
     const diag = fakeResponse();

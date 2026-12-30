@@ -184,6 +184,11 @@ export interface MessageSlice {
   setEditTarget: (message: Message | null) => void;
   /** 取消当前流式请求 */
   stopMessage: () => void;
+  /**
+   * #2684：切换会话时解除本地流订阅（不视为用户停止）。
+   * 后端经断连宽限继续；切回时自动 attach 追平。
+   */
+  detachStream: (sessionId?: string) => void;
   flushPendingSaves: () => Promise<void>;
   /** 删除单条消息（乐观更新） */
   deleteMessage: (messageId: string) => Promise<void>;

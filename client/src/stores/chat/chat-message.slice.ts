@@ -50,6 +50,7 @@ import {
   dismissRecoveryImpl,
   resumeRecoveryImpl,
   attachStreamImpl,
+  detachStreamImpl,
   continueGenerationImpl,
   loadOlderMessagesImpl,
 } from "./chat-message-actions";
@@ -567,6 +568,10 @@ export const createMessageSlice: StateCreator<
 
     stopMessage: () => {
       stopMessageImpl(messageSet, messageGet);
+    },
+
+    detachStream: (sessionId?: string) => {
+      detachStreamImpl(messageSet, messageGet, sessionId);
     },
 
     flushPendingSaves: async () => {

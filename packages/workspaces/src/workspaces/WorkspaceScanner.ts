@@ -25,6 +25,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { workspacePathKey } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPromptInjectionDetector } from '@openliri/infra/security';
@@ -221,13 +222,17 @@ export function scanContextContent(content: string, source: string): string {
 function resolveInstructionDirs(cwd: string, workspaceRoot?: string): string[] {
   if (!workspaceRoot) return [cwd];
   const root = path.resolve(workspaceRoot);
+  const rootKey = workspacePathKey(root);
   let current = path.resolve(cwd);
   const rel = path.relative(root, current);
   if (rel.startsWith('..') || path.isAbsolute(rel)) return [cwd];
   const dirs: string[] = [];
   while (true) {
     dirs.unshift(current);
-    if (current === root) break;
+    // P0（issue #2597）：Windows 上 `path.relative` 大小写不敏感，而字符串相等敏感 ——
+    // 大小写变体的工作区根会越过根继续向上，读到工作区外的祖先 AGENTS.md / TOOLS.md。
+    // 统一用 `workspacePathKey`（canonical + Windows 小写）判「已到根」。
+    if (workspacePathKey(current) === rootKey) break;
     const parent = path.dirname(current);
     if (parent === current) break;
     current = parent;

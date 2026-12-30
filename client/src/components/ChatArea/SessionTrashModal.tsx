@@ -51,6 +51,20 @@ export default function SessionTrashModal({
     if (open) void load();
   }, [open, load]);
 
+  // #2730：支持 Esc 关闭（捕获阶段阻止背景快捷键误触发）
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleRestore = async (item: TrashItem) => {

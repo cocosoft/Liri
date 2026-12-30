@@ -72,6 +72,7 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 // T3（2026-11-17）：本地查询工具（get_tool_result / session_lookup / list_tool_calls）短路
 import { tryHandleLocalQueryTool } from './localQueryTools';
 import { isPendingApprovalPayload } from './approvalSuspension';
+import { invalidateGrepSearchCache } from '@openliri/tool-workspace';
 // T3 stage 2（2026-11-17）：入口预检守卫（渠道来源 Taint / 用户「拒绝」终态）
 import { evaluateToolPreflight } from './toolPreflight';
 // T3 stage 3（2026-11-17）：权限闸门（注入断言 / authorizeToolCall / ask·deny 四出口）
@@ -725,6 +726,21 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
         inputBytes: inputJson.length,
         estimatedTokens: estimateTokens(inputJson),
       });
+      // #2747：shell/写入类工具成功可能改盘，清空 Grep 重复搜索缓存，避免返回旧结果。
+      if (
+        toolStatus === 'success' &&
+        [
+          'bash',
+          'BashTool',
+          'powershell',
+          'PowerShellTool',
+          'code_run',
+          'file_write',
+          'file_edit',
+        ].includes(toolCall.name)
+      ) {
+        invalidateGrepSearchCache();
+      }
       if (toolStatus !== 'success') {
         logger.warn('tools:invocation.end', {
           toolName: toolCall.name,

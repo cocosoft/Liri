@@ -43,8 +43,10 @@ import {
 // INV-EC-O3（2026-12-11）：输出内容完整性（编码损坏 / 截断）检测与归因（与 bash 同一实现）
 import { composeShellOutputWithIntegrity } from '../outputIntegrity';
 import {
+  POWERSHELL_CONTROL_KEYWORDS,
   expandPowerShellTryBlocks,
   extractPowerShellStatementVerb,
+  isAllowedReadOnlyPowerShellForeach,
   isReadOnlyArithmeticExpression,
   isReadOnlyFormatExpression,
   isReadOnlyPropertyAccessExpression,
@@ -294,24 +296,7 @@ function findDisallowedMethodCall(command: string): string | null {
  * 此前报文写成「命令「foreach」不在允许列表」—— 把语法结构说成命令，模型改不动
  * （真机实测 2 次）。现单独识别并给出可执行的改写建议。
  */
-const POWERSHELL_CONTROL_KEYWORDS = new Set([
-  'if',
-  'elseif',
-  'else',
-  'foreach',
-  'for',
-  'while',
-  'do',
-  'switch',
-  'try',
-  'catch',
-  'finally',
-  'function',
-  'param',
-  'begin',
-  'process',
-  'end',
-]);
+// 控制流关键字与只读 foreach 判定已下沉到 powerShellStatementParser（Task 4 单一来源）
 
 /** 单个动词是否命中白名单（`get-` 为前缀族，其余精确匹配） */
 function isAllowedPowerShellVerb(verb: string): boolean {
@@ -361,40 +346,6 @@ function isApprovableAskWhitelistMiss(
       continue;
     }
     return false;
-  }
-  return true;
-}
-
-/**
- * #2711：受限只读 foreach 判定（`foreach ($x in <只读表达式>) { <只读语句> }`）。
- * 仅放行循环头/循环体都由只读 cmdlet 构成、无写重定向/脚本块/命令替换/外部程序的简单循环；
- * 写操作、未知动词、嵌套控制流或脚本块一律回退原 fail-closed 控制流拒绝。
- */
-const READONLY_FOREACH_VERB_RE =
-  /^(?:get-|test-|select-|where-|foreach-|format-|measure-|group-|sort-|convertto-|convertfrom-|write-output$|write-host$|out-string$|out-null$|compare-object$|join-string$|split-)/i;
-
-function isAllowedReadOnlyPowerShellForeach(statement: string): boolean {
-  const text = statement.trim();
-  const m = /^foreach\s*\(\s*\$[A-Za-z_]\w*\s+in\s+([\s\S]*?)\)\s*\{([\s\S]*)\}\s*$/i.exec(
-    text
-  );
-  if (!m) return false;
-  const expr = (m[1] ?? '').trim();
-  const body = (m[2] ?? '').trim();
-  if (!expr || !body) return false;
-  // 脚本块/子表达式/调用运算符/写重定向一律拒绝（保守）
-  const unsafe =
-    /\$\(|`|\b(?:Invoke-Expression|iex|Start-Process|Stop-Process|Set-Content|Add-Content|Out-File|Set-Item|Remove-Item|New-Item|Copy-Item|Move-Item|Rename-Item|Set-Variable|Remove-Variable|New-Object)\b|(?:^|[^<])>(?!&1)/i;
-  if (unsafe.test(expr) || unsafe.test(body)) return false;
-  if (/[{}]/.test(body)) return false;
-  const masked = maskPowerShellQuotedLiterals(`${expr}\n${body}`);
-  const tokens = [
-    ...masked.matchAll(/(?:^|[|;&\n])\s*([A-Za-z][\w-]*)/g),
-  ].map((mm) => mm[1]!.toLowerCase());
-  if (tokens.length === 0) return false;
-  for (const verb of tokens) {
-    if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) return false;
-    if (!READONLY_FOREACH_VERB_RE.test(verb)) return false;
   }
   return true;
 }
@@ -524,6 +475,12 @@ export function explainPowerShellNotAllowed(
       verb === 'icacls' || verb === 'takeown'
         ? '｜完整性标签修复只能由用户在 Medium/High 终端执行；助手侧不要重试该命令'
         : '';
+    const officeHint =
+      verb === 'officecli' ||
+      verb.startsWith('officecli__') ||
+      verb === 'office:edit'
+        ? '｜officecli 不放在 shell allowlist：请使用 office/MCP 工具（如 office:edit / mcp_tool）或专用文件工具'
+        : '';
     return {
       kind: 'verb',
       // FIX-6（2026-10-27）：报文补**允许摘要** —— 真机 65 次白名单拒绝中模型只能靠试错
@@ -533,7 +490,8 @@ export function explainPowerShellNotAllowed(
         `执行器：node/npm/bun/git/python；文件：New-Item/Copy-Item/Move-Item/Rename-Item/Expand-Archive；导航：cd/Set-Location` +
         `｜写文件用 file_write / file_edit（不要用 Set-Content / Out-File）` +
         `｜等价单条写法示例：列目录「Get-ChildItem <目录>」；搜文本「Select-String -Path <文件> -Pattern '<词>'」` +
-        integrityHint,
+        integrityHint +
+        officeHint,
       statement: statements[i].trim().slice(0, 120),
       verb,
     };

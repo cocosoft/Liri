@@ -590,9 +590,14 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
       toolCall.name,
       toolCall.arguments
     );
-    const runTool = () =>
+    const runTool = (signal?: AbortSignal) =>
       runWithActiveSpan(toolSpan, () =>
-        this._executeInternal(toolCall, progressTap, opts?.visibleToolNames)
+        this._executeInternal(
+          toolCall,
+          progressTap,
+          opts?.visibleToolNames,
+          signal
+        )
       );
     const startedAt = Date.now();
     // #5（2026-09-24）：留存本次结果，供 finally 的耗时构成分解读取（工具自报规模/耗时）

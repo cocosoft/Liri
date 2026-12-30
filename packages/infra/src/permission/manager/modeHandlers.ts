@@ -711,6 +711,7 @@ export async function handleDefault(
     const highRisk =
       risk === RiskClass.SHELL ||
       risk === RiskClass.EXTERNAL ||
+      risk === RiskClass.WRITE_LOCAL ||
       risk === RiskClass.UNDECLARED ||
       isRuntimeRiskDestructive(toolName);
     if (highRisk && declaration.sandboxCoversAsk?.(input) !== true) {

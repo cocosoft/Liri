@@ -25,6 +25,7 @@ const EXT_UNINSTALL_RE = /^\/v1\/extensions\/official\/([^/]+)\/uninstall$/u;
 const EXT_UI_ASSET_RE = /^\/v1\/extensions\/official\/([^/]+)\/ui\/(.+)$/u;
 const EXT_STORAGE_KEY_RE = /^\/v1\/extensions\/storage\/([^/]+)\/([^/]+)$/u;
 const EXT_STORAGE_LIST_RE = /^\/v1\/extensions\/storage\/([^/]+)$/u;
+const EXT_FEEDBACK_READ_RE = /^\/v1\/extensions\/feedback\/([^/]+)$/u;
 
 async function readPurgeFlag(
   req: http.IncomingMessage
@@ -59,6 +60,32 @@ export async function dispatchExtensionRoutes(
     if (method === 'GET' && url === '/v1/extensions/diagnostics') {
       const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
       json(res, 200, { diagnostics: await admin.getDiagnostics() });
+      return true;
+    }
+    if (method === 'GET' && url === '/v1/extensions/feedback') {
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      json(res, 200, { items: await admin.listExtensionFeedback() });
+      return true;
+    }
+    const feedbackReadMatch =
+      method === 'GET' ? url.match(EXT_FEEDBACK_READ_RE) : null;
+    if (
+      feedbackReadMatch &&
+      feedbackReadMatch[1] !== 'preview' &&
+      feedbackReadMatch[1] !== 'save'
+    ) {
+      const id = decodeURIComponent(feedbackReadMatch[1]!);
+      if (!/^[A-Za-z0-9_-]{1,128}$/u.test(id)) {
+        json(res, 400, { error: { message: 'invalid feedback id' } });
+        return true;
+      }
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const item = await admin.readExtensionFeedback(id);
+      if (!item) {
+        json(res, 404, { error: { message: 'feedback not found' } });
+        return true;
+      }
+      json(res, 200, { item });
       return true;
     }
     const assetMatch = method === 'GET' ? url.match(EXT_UI_ASSET_RE) : null;

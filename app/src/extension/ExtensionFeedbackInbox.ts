@@ -3,7 +3,7 @@
  *
  * 仅持久化已脱敏 JSON 到宿主数据目录；不上传、不执行、不覆盖既有文件。
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 
@@ -29,6 +29,40 @@ export class ExtensionFeedbackInbox {
     }
     await writeFile(target, redactedJson, 'utf8');
     return { id, savedAt: new Date().toISOString(), path: target };
+  }
+
+  async list(): Promise<
+    Array<{ id: string; size: number; modifiedAt: string }>
+  > {
+    try {
+      const entries = await readdir(this.root, { withFileTypes: true });
+      const items: Array<{ id: string; size: number; modifiedAt: string }> = [];
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        const id = entry.name.slice(0, -'.json'.length);
+        if (!/^[A-Za-z0-9_-]+$/u.test(id)) continue;
+        const info = await stat(join(this.root, entry.name));
+        items.push({
+          id,
+          size: info.size,
+          modifiedAt: info.mtime.toISOString(),
+        });
+      }
+      return items.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+    } catch {
+      // @ignore-catch — 收件箱目录不存在时视为空列表
+      return [];
+    }
+  }
+
+  async read(id: string): Promise<string | null> {
+    const target = feedbackInboxFilePath(this.root, id);
+    try {
+      return await readFile(target, 'utf8');
+    } catch {
+      // @ignore-catch — 文件不存在返回 null 由路由层转 404
+      return null;
+    }
   }
 
   resolveRoot(): string {

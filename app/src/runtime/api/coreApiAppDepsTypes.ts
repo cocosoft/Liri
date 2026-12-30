@@ -104,6 +104,12 @@ export interface WorkbenchExtensionAdminPort {
     eventCount: number;
     hit: boolean;
   }>;
+  listExtensionFeedback(): Promise<
+    Array<{ id: string; size: number; modifiedAt: string }>
+  >;
+  readExtensionFeedback(
+    id: string
+  ): Promise<{ id: string; json: string } | null>;
   readOfficialUiAsset(
     id: string,
     assetPath: string

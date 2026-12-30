@@ -811,6 +811,23 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
             : {}),
         });
       },
+      listExtensionFeedback: async () => {
+        const { ExtensionFeedbackInbox } =
+          await import('../extension/ExtensionFeedbackInbox');
+        const inbox = new ExtensionFeedbackInbox(
+          join(resolvePyappHome(), 'extension-feedback')
+        );
+        return inbox.list();
+      },
+      readExtensionFeedback: async (id) => {
+        const { ExtensionFeedbackInbox } =
+          await import('../extension/ExtensionFeedbackInbox');
+        const inbox = new ExtensionFeedbackInbox(
+          join(resolvePyappHome(), 'extension-feedback')
+        );
+        const json = await inbox.read(id);
+        return json === null ? null : { id, json };
+      },
       saveExtensionFeedback: async (input) => {
         const [{ buildExtensionFeedbackBundle }, { ExtensionFeedbackInbox }] =
           await Promise.all([

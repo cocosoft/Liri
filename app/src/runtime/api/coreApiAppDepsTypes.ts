@@ -110,6 +110,7 @@ export interface WorkbenchExtensionAdminPort {
   readExtensionFeedback(
     id: string
   ): Promise<{ id: string; json: string } | null>;
+  deleteExtensionFeedback(id: string): Promise<boolean>;
   readOfficialUiAsset(
     id: string,
     assetPath: string

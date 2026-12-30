@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions & Discussion / 提问与讨论
+    url: https://github.com/cocosoft/Liri/discussions
+    about: 使用问题、想法交流与经验分享，请去 Discussions（Q&A / Ideas / Show and tell）
   - name: Documentation / 使用文档
     url: https://openliri.com/docs
     about: 安装、配置、渠道接入与命令参考

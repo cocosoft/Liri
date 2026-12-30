@@ -828,6 +828,14 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
         const json = await inbox.read(id);
         return json === null ? null : { id, json };
       },
+      deleteExtensionFeedback: async (id) => {
+        const { ExtensionFeedbackInbox } =
+          await import('../extension/ExtensionFeedbackInbox');
+        const inbox = new ExtensionFeedbackInbox(
+          join(resolvePyappHome(), 'extension-feedback')
+        );
+        return inbox.delete(id);
+      },
       saveExtensionFeedback: async (input) => {
         const [{ buildExtensionFeedbackBundle }, { ExtensionFeedbackInbox }] =
           await Promise.all([

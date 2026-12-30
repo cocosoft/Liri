@@ -96,6 +96,7 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       ],
       readExtensionFeedback: async (id: string) =>
         id === 'ef_test' ? { id, json: '{"eventCount":1}' } : null,
+      deleteExtensionFeedback: async (id: string) => id === 'ef_test',
     };
     setCoreApiAppDeps(
       minimalCoreApiAppDeps({
@@ -277,6 +278,17 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       )
     ).toBe(true);
     expect(inboxMissingRes.statusCode).toBe(404);
+    const inboxDeleteRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('DELETE'),
+        inboxDeleteRes,
+        '/v1/extensions/feedback/ef_test',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(inboxDeleteRes.payload).toEqual({ deleted: true });
 
     const api = getCoreAPI();
     const originalGetSessionEvents = api.getSessionEvents;

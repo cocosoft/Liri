@@ -487,6 +487,7 @@ export class QueryLogStore {
       );
     }
 
+    // #2744：一次 GROUP BY 扫描同时得出 TopN 与 totals，避免同请求两轮全表聚合。
     const rows = await new Promise<Array<Record<string, unknown>>>(
       (resolve, reject) => {
         this.db?.all(
@@ -494,12 +495,10 @@ export class QueryLogStore {
                   COUNT(*) AS cnt,
                   SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS ok
            FROM ${QUERY_LOG_TABLE}
-           WHERE type = 'tool_call' AND tool_name IS NOT NULL AND tool_name != ''
-             AND owner_key = ?
+           WHERE type = 'tool_call' AND owner_key = ?
            GROUP BY tool_name
-           ORDER BY cnt DESC
-           LIMIT ?`,
-          [getRequestPrincipalKey(), limit],
+           ORDER BY cnt DESC`,
+          [getRequestPrincipalKey()],
           (err: Error | null, rows: unknown[]) => {
             if (err) reject(err);
             else resolve((rows || []) as Array<Record<string, unknown>>);
@@ -508,37 +507,36 @@ export class QueryLogStore {
       }
     );
 
-    const topTools = rows.map((r) => ({
-      name: r.tool_name as string,
-      count: Number(r.cnt || 0),
-      successCount: Number(r.ok || 0),
-      errorCount: Number(r.cnt || 0) - Number(r.ok || 0),
-    }));
-
-    const totals = await new Promise<Record<string, number>>(
-      (resolve, reject) => {
-        this.db?.get(
-          `SELECT COUNT(*) AS cnt,
-                  COUNT(DISTINCT tool_name) AS uniq,
-                  SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS errs
-           FROM ${QUERY_LOG_TABLE}
-           WHERE type = 'tool_call' AND owner_key = ?`,
-          [getRequestPrincipalKey()],
-          (err: Error | null, row: unknown) => {
-            if (err) reject(err);
-            else
-              resolve(
-                (row || { cnt: 0, uniq: 0, errs: 0 }) as Record<string, number>
-              );
-          }
-        );
+    let totalToolCalls = 0;
+    let toolErrorCount = 0;
+    const namedToolNames = new Set<string>();
+    const namedRows: Array<Record<string, unknown>> = [];
+    for (const row of rows) {
+      const cnt = Number(row.cnt || 0);
+      const ok = Number(row.ok || 0);
+      totalToolCalls += cnt;
+      toolErrorCount += cnt - ok;
+      const name = row.tool_name;
+      if (typeof name === 'string' && name.length > 0) {
+        namedToolNames.add(name);
+        namedRows.push(row);
       }
-    );
+    }
+    const topTools = namedRows.slice(0, limit).map((r) => {
+      const cnt = Number(r.cnt || 0);
+      const ok = Number(r.ok || 0);
+      return {
+        name: r.tool_name as string,
+        count: cnt,
+        successCount: ok,
+        errorCount: cnt - ok,
+      };
+    });
 
     return {
-      totalToolCalls: Number(totals.cnt || 0),
-      uniqueToolsUsed: Number(totals.uniq || 0),
-      toolErrorCount: Number(totals.errs || 0),
+      totalToolCalls,
+      uniqueToolsUsed: namedToolNames.size,
+      toolErrorCount,
       topTools,
     };
   }

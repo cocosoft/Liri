@@ -622,47 +622,39 @@ export class FileRegistry {
       new Date(new Date().toISOString().slice(0, 10)).getTime() / 1000
     );
 
-    // 总文件数和总大小
-    const allRow = await this.getAsync<{ count: number; size: number }>(
-      `SELECT COUNT(*) as count, COALESCE(SUM(size), 0) as size FROM ${FILES_TABLE} WHERE is_deleted = 0`,
-      []
-    );
-
-    // 今日入站
-    const todayRow = await this.getAsync<{ count: number }>(
-      `SELECT COUNT(*) as count FROM ${FILES_TABLE} WHERE is_deleted = 0 AND created_at >= ?`,
+    // #2744：5 条全表统计合并为单条条件聚合，避免同步 SQLite 多次扫描阻塞事件循环。
+    const statsRow = await this.getAsync<{
+      totalFiles: number;
+      totalSize: number;
+      todayCount: number;
+      dedupSaved: number;
+      dedupSavedSize: number;
+      archiveCount: number;
+      mediaCount: number;
+      mediaSize: number;
+    }>(
+      `SELECT COUNT(*) AS totalFiles,
+              COALESCE(SUM(size), 0) AS totalSize,
+              COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) AS todayCount,
+              COALESCE(SUM(CASE WHEN ref_count > 1 THEN ref_count - 1 ELSE 0 END), 0) AS dedupSaved,
+              COALESCE(SUM(CASE WHEN ref_count > 1 THEN (ref_count - 1) * size ELSE 0 END), 0) AS dedupSavedSize,
+              COALESCE(SUM(CASE WHEN is_archive = 1 THEN 1 ELSE 0 END), 0) AS archiveCount,
+              COALESCE(SUM(CASE WHEN store_zone = 'media' THEN 1 ELSE 0 END), 0) AS mediaCount,
+              COALESCE(SUM(CASE WHEN store_zone = 'media' THEN size ELSE 0 END), 0) AS mediaSize
+       FROM ${FILES_TABLE}
+       WHERE is_deleted = 0`,
       [todayStart]
     );
 
-    // 去重节省（L3，2026-09-07：改 DB 持久化口径，跨重启稳定）：
-    // 同内容第 2..N 次注册仅 ref_count++ 不重复落盘 → 每行节余 (ref_count-1) × size
-    const dedupRow = await this.getAsync<{ count: number; size: number }>(
-      `SELECT COALESCE(SUM(ref_count - 1), 0) as count, COALESCE(SUM((ref_count - 1) * size), 0) as size
-       FROM ${FILES_TABLE} WHERE is_deleted = 0 AND ref_count > 1`,
-      []
-    );
-
-    // 压缩包数量
-    const archiveRow = await this.getAsync<{ count: number }>(
-      `SELECT COUNT(*) as count FROM ${FILES_TABLE} WHERE is_deleted = 0 AND is_archive = 1`,
-      []
-    );
-
-    // 媒体文件统计
-    const mediaRow = await this.getAsync<{ count: number; size: number }>(
-      `SELECT COUNT(*) as count, COALESCE(SUM(size), 0) as size FROM ${FILES_TABLE} WHERE is_deleted = 0 AND store_zone = 'media'`,
-      []
-    );
-
     return {
-      totalFiles: allRow?.count ?? 0,
-      totalSize: allRow?.size ?? 0,
-      todayCount: todayRow?.count ?? 0,
-      dedupSaved: dedupRow?.count ?? 0,
-      dedupSavedSize: dedupRow?.size ?? 0,
-      archiveCount: archiveRow?.count ?? 0,
-      mediaCount: mediaRow?.count ?? 0,
-      mediaSize: mediaRow?.size ?? 0,
+      totalFiles: Number(statsRow?.totalFiles ?? 0),
+      totalSize: Number(statsRow?.totalSize ?? 0),
+      todayCount: Number(statsRow?.todayCount ?? 0),
+      dedupSaved: Number(statsRow?.dedupSaved ?? 0),
+      dedupSavedSize: Number(statsRow?.dedupSavedSize ?? 0),
+      archiveCount: Number(statsRow?.archiveCount ?? 0),
+      mediaCount: Number(statsRow?.mediaCount ?? 0),
+      mediaSize: Number(statsRow?.mediaSize ?? 0),
     };
   }
 

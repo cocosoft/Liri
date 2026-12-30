@@ -978,7 +978,8 @@ export class ComputerUseTool extends BaseTool {
     return {
       success: true,
       data: geometry,
-      output: `Display: ${geometry.width}x${geometry.height}, scale: ${geometry.scaleFactor}`,
+      // #2619：明确为主屏几何及原点；鼠标坐标为跨屏全局坐标
+      output: `Primary display: ${geometry.width}x${geometry.height} at (${geometry.x ?? 0}, ${geometry.y ?? 0}), scale: ${geometry.scaleFactor} (mouse coordinates are global across all displays)`,
     };
   }
 

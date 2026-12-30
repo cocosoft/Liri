@@ -7,6 +7,7 @@
 
 import { feature as buildFeature } from 'bun:bundle';
 import { installImagePixelLimitResolverFor } from '../factories/imagePixelLimitResolver';
+import { tryLoadMediaMcpTools } from './mediaMcpBridge';
 import type { CapabilityPackLoader, CapabilityPackManifest } from './types';
 
 export const MEDIA_IMAGE_PACK: CapabilityPackManifest = {
@@ -83,6 +84,10 @@ export const MEDIA_PACK_MANIFESTS: readonly CapabilityPackManifest[] = [
 
 const loadMediaImagePack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_MEDIA')) return { tools: [] };
+  const mcp = await tryLoadMediaMcpTools('image');
+  if (mcp && mcp.tools.length > 0) {
+    return { tools: mcp.tools, cleanup: mcp.cleanup };
+  }
   const mod = buildFeature('DROP_MEDIA')
     ? null
     : await import('@openliri/tool-media/mediaImagePackTools');
@@ -93,6 +98,10 @@ const loadMediaImagePack: CapabilityPackLoader = async () => {
 
 const loadMediaVideoPack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_MEDIA')) return { tools: [] };
+  const mcp = await tryLoadMediaMcpTools('video');
+  if (mcp && mcp.tools.length > 0) {
+    return { tools: mcp.tools, cleanup: mcp.cleanup };
+  }
   const mod = buildFeature('DROP_MEDIA')
     ? null
     : await import('@openliri/tool-media/mediaVideoPackTools');
@@ -102,6 +111,10 @@ const loadMediaVideoPack: CapabilityPackLoader = async () => {
 
 const loadMediaAudioPack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_MEDIA')) return { tools: [] };
+  const mcp = await tryLoadMediaMcpTools('audio');
+  if (mcp && mcp.tools.length > 0) {
+    return { tools: mcp.tools, cleanup: mcp.cleanup };
+  }
   const mod = buildFeature('DROP_MEDIA')
     ? null
     : await import('@openliri/tool-media/mediaAudioPackTools');

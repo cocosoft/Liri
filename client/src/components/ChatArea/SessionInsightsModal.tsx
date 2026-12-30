@@ -12,6 +12,8 @@ export interface SessionInsightsReport {
   sessionId: string;
   stats: {
     totalMessages: number;
+    /** #2724：与详情/列表一致的可见消息数（user+assistant，排除 tool/任务分区） */
+    visibleMessageCount?: number;
     byRole: { user: number; assistant: number; system: number; tool: number };
     firstAt?: string;
     lastAt?: string;
@@ -76,6 +78,9 @@ function ReportBody({ report }: { report: SessionInsightsReport }) {
       <p className="text-xs text-gray-500 dark:text-gray-400">
         {t("chat.insightsStats", {
           total: stats.totalMessages,
+          visible:
+            stats.visibleMessageCount ??
+            stats.byRole.user + stats.byRole.assistant,
           user: stats.byRole.user,
           assistant: stats.byRole.assistant,
           tool: stats.byRole.tool,

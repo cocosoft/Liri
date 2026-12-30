@@ -18,7 +18,7 @@ import {
   rmSync,
   renameSync,
 } from 'fs';
-import { isAbsolute, join } from 'path';
+import { isAbsolute, join, resolve } from 'path';
 import type {
   Project,
   ProjectBoard,

@@ -384,6 +384,16 @@ export class CronRunLog {
       if (opts.jobIds.length === 0) {
         return { entries: [], total: 0, offset, limit, hasMore: false };
       }
+      // #2080：jobIds 超过 SQLite 变量安全阈值时分块查询并合并全局排序/分页
+      if (opts.jobIds.length > 400) {
+        return this.queryPageChunked(
+          opts.jobId,
+          opts.jobIds,
+          opts.status,
+          limit,
+          offset
+        );
+      }
       conditions.push(`job_id IN (${opts.jobIds.map(() => '?').join(',')})`);
       params.push(...opts.jobIds);
     }
@@ -436,6 +446,66 @@ export class CronRunLog {
         }
       );
     });
+  }
+
+  /** #2080：大 jobIds 列表分块查询，全局聚合 total + ts DESC 后分页 */
+  private async queryPageChunked(
+    jobId: string | undefined,
+    jobIds: string[],
+    status: CronRunStatus | undefined,
+    limit: number,
+    offset: number
+  ): Promise<CronRunLogPage> {
+    const db = this.ensureDb();
+    const uniqueIds = [...new Set(jobIds)];
+    const CHUNK = 400;
+    const baseConditions: string[] = [];
+    const baseParams: unknown[] = [];
+    if (jobId) {
+      baseConditions.push('job_id = ?');
+      baseParams.push(jobId);
+    }
+    if (status) {
+      baseConditions.push('status = ?');
+      baseParams.push(status);
+    }
+    let total = 0;
+    const allRows: any[] = [];
+    const runGet = (sql: string, params: unknown[]): Promise<any> =>
+      new Promise((resolve, reject) => {
+        db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)));
+      });
+    const runAll = (sql: string, params: unknown[]): Promise<any[]> =>
+      new Promise((resolve, reject) => {
+        db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows ?? [])));
+      });
+    for (let i = 0; i < uniqueIds.length; i += CHUNK) {
+      const chunk = uniqueIds.slice(i, i + CHUNK);
+      const conditions = [
+        ...baseConditions,
+        `job_id IN (${chunk.map(() => '?').join(',')})`,
+      ];
+      const params = [...baseParams, ...chunk];
+      const where = `WHERE ${conditions.join(' AND ')}`;
+      const countRow = await runGet(
+        `SELECT COUNT(*) as total FROM ${TABLE_CRON_RUN_LOGS} ${where}`,
+        params
+      );
+      total += Number(countRow?.total ?? 0);
+      const rows = await runAll(
+        `SELECT * FROM ${TABLE_CRON_RUN_LOGS} ${where} ORDER BY ts DESC`,
+        params
+      );
+      allRows.push(...rows);
+    }
+    allRows.sort((a, b) => Number(b.ts) - Number(a.ts));
+    return {
+      entries: allRows.slice(offset, offset + limit).map(rowToEntry),
+      total,
+      offset,
+      limit,
+      hasMore: offset + limit < total,
+    };
   }
 
   /** 获取作业总数 */

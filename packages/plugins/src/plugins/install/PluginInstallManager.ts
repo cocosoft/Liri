@@ -198,6 +198,8 @@ export class PluginInstallManager {
           break;
       }
     } catch (err) {
+      // #2337：复制/clone/npm 等中途失败时回滚本次新建的目标目录
+      this.discardInstalledDir(targetPath, targetExistedBefore);
       return {
         success: false,
         pluginName: options.sourcePath,
@@ -212,6 +214,8 @@ export class PluginInstallManager {
     // PY-6：Python 插件安装依赖（venv）+ 生成 plugin.json 桥接清单（已定案 b）
     const pythonInstall = await this.installPythonIfNeeded(targetPath);
     if (pythonInstall && !pythonInstall.success) {
+      // #2337：Python 依赖安装失败同样回滚本次新建目标目录
+      this.discardInstalledDir(targetPath, targetExistedBefore);
       return {
         success: false,
         pluginName: options.sourcePath,

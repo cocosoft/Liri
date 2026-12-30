@@ -5,7 +5,13 @@
  */
 import type { ShellPolicyDecision, ShellRequest } from './shellContract';
 import { buildShellHint, buildWrongShellHint } from './shellHints';
-import { isBaseCommandAllowed as isBashBaseCommandAllowed } from '../bash/bashCommandPolicy';
+import { shellDisplayName } from './shellCapabilities';
+import {
+  DANGEROUS_COMMANDS,
+  DANGEROUS_PATTERNS,
+  isBaseCommandAllowed as isBashBaseCommandAllowed,
+} from '../bash/bashCommandPolicy';
+import { AUTO_MODE_GH_READONLY_SUBCOMMANDS } from '@openliri/infra/security';
 import {
   POWERSHELL_CONTROL_KEYWORDS,
   extractPowerShellStatementVerb,
@@ -73,6 +79,100 @@ function isDedicatedToolCommand(command: string): boolean {
   });
 }
 
+function splitShellSegments(command: string): string[] {
+  const out: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!;
+    if (quote) {
+      current += ch;
+      if (ch === '\\' && i + 1 < command.length) {
+        current += command[++i];
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === '|' || ch === ';' || ch === '&' || ch === '\n') {
+      if ((ch === '|' || ch === '&') && command[i + 1] === ch) i++;
+      out.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  out.push(current);
+  return out.map((s) => s.trim()).filter(Boolean);
+}
+
+function isDangerousShellCommand(command: string): boolean {
+  for (const segment of splitShellSegments(command)) {
+    const lower = segment.toLowerCase();
+    for (const danger of DANGEROUS_COMMANDS) {
+      if (lower === danger || lower.startsWith(`${danger} `)) return true;
+    }
+    for (const pattern of DANGEROUS_PATTERNS) {
+      if (pattern.test(segment)) return true;
+    }
+  }
+  return false;
+}
+
+function isMutatingGhCommand(command: string): boolean {
+  for (const segment of splitShellSegments(command)) {
+    const tokens = segment
+      .match(/"[^"]*"|'[^']*'|\S+/g)
+      ?.map((t) => t.replace(/^["']|["']$/g, '').toLowerCase());
+    if (!tokens || tokens[0] !== 'gh') continue;
+    const rest = tokens.slice(1).filter((t) => !t.startsWith('-'));
+    if (rest.length === 0) continue;
+    const two = rest.slice(0, 2).join(' ');
+    if (
+      AUTO_MODE_GH_READONLY_SUBCOMMANDS.has(rest[0]!) ||
+      AUTO_MODE_GH_READONLY_SUBCOMMANDS.has(two)
+    ) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+const POWERSHELL_WRITE_VERB_RE =
+  /^(?:set-content|add-content|clear-content|out-file|remove-item|ri|del|erase|rd|rmdir|move-item|rename-item|invoke-webrequest|iwr|invoke-restmethod|irm|start-process|saps|stop-process|spps|invoke-expression|iex|invoke-command|icm|new-object|add-type|format-volume|clear-disk|stop-service|set-service|restart-service|new-service|register-scheduledtask|set-item|remove-itemproperty|set-variable|remove-variable)$/i;
+
+function findPowerShellWriteVerb(command: string): string | null {
+  for (const segment of splitShellSegments(command)) {
+    const token = firstCommandToken(segment).replace(/\.exe$/i, '');
+    if (POWERSHELL_WRITE_VERB_RE.test(token)) return token;
+  }
+  return null;
+}
+
+function findDisallowedBashBaseCommand(
+  shell: 'posix-bash' | 'windows-cmd',
+  command: string
+): string | null {
+  for (const segment of splitShellSegments(command)) {
+    let text = segment.trim();
+    // 跳过 `FOO=bar cmd` 环境变量前缀
+    while (/^[A-Za-z_][\w]*=\S*\s+/.test(text)) {
+      text = text.replace(/^[A-Za-z_][\w]*=\S*\s+/, '');
+    }
+    const base = firstCommandToken(text).replace(/\.exe$/i, '');
+    if (!base) continue;
+    if (base === 'powershell' || base === 'pwsh') return base;
+    if (!isBaseCommandAllowed(base)) return base;
+  }
+  return null;
+}
+
 /** Bash / PowerShell 共用的执行策略判定（纯函数、无 I/O） */
 export function evaluateShellPolicy(
   request: ShellRequest
@@ -126,6 +226,23 @@ export function evaluateShellPolicy(
     };
   }
 
+  if (
+    (request.shell === 'posix-bash' || request.shell === 'windows-cmd') &&
+    isDangerousShellCommand(command)
+  ) {
+    return {
+      allowed: false,
+      failureKind: 'safety_blocked',
+      code: 'dangerous_command',
+      message: buildShellHint({
+        shell: request.shell,
+        code: 'safety_blocked',
+        command,
+        detail: '检测到危险命令模式',
+      }),
+    };
+  }
+
   if (request.shell === 'powershell' || request.shell === 'pwsh') {
     for (const statement of splitPowerShellStatements(command)) {
       const verb = extractPowerShellStatementVerb(statement);
@@ -143,6 +260,55 @@ export function evaluateShellPolicy(
           code: 'ps_control_flow',
           command,
           detail: verb,
+        }),
+      };
+    }
+    const writeVerb = findPowerShellWriteVerb(command);
+    if (writeVerb) {
+      return {
+        allowed: false,
+        failureKind: 'safety_blocked',
+        code: 'ps_write_denied',
+        replacementTool: 'file_write',
+        message:
+          `当前 shell 是 ${shellDisplayName(request.shell)}，写/网络/进程控制命令「${writeVerb}」被拒绝。` +
+          '请改用 file_write/file_edit 写文件，用专用/审批工具处理网络与进程操作。',
+      };
+    }
+  }
+
+  if (request.shell === 'posix-bash' || request.shell === 'windows-cmd') {
+    const base = findDisallowedBashBaseCommand(request.shell, command);
+    if (base === 'powershell' || base === 'pwsh') {
+      return {
+        allowed: false,
+        failureKind: 'tool_error',
+        code: 'wrong_shell',
+        replacementTool: 'powershell',
+        message: `当前 shell 是 ${shellDisplayName(request.shell)}，请直接使用 powershell 工具执行 PowerShell 命令，不要在 shell 中包裹 powershell -Command。`,
+      };
+    }
+    if (isMutatingGhCommand(command)) {
+      return {
+        allowed: false,
+        failureKind: 'permission_denied',
+        code: 'command_not_allowed',
+        message:
+          `当前 shell 是 ${shellDisplayName(request.shell)}，gh 写操作不在只读 allowlist。` +
+          '请走审批流程或使用专用工具；只读查询用 gh issue list / gh pr view 等。',
+      };
+    }
+    if (base) {
+      return {
+        allowed: false,
+        failureKind: 'permission_denied',
+        code: 'command_not_allowed',
+        replacementTool: 'file_write',
+        message: buildShellHint({
+          shell: request.shell,
+          code: 'safety_blocked',
+          command,
+          detail: `命令「${base}」不在 shell allowlist`,
         }),
       };
     }

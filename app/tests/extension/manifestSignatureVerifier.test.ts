@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'bun:test';
 import { generateKeyPairSync, sign } from 'node:crypto';
 
-import { canonicalizeWorkbenchManifest } from '@openliri/workbench-sdk';
+import { canonicalizeWorkbenchManifestForSignature } from '@openliri/workbench-sdk';
 import { createEd25519SignatureVerifier } from '../../src/extension/ManifestSignatureVerifier';
 
 function fixture() {
@@ -33,7 +33,7 @@ function fixture() {
       signature: '',
     },
   };
-  const canonical = canonicalizeWorkbenchManifest(manifest);
+  const canonical = canonicalizeWorkbenchManifestForSignature(manifest);
   const signature = sign(null, Buffer.from(canonical), privateKey).toString(
     'base64'
   );
@@ -58,9 +58,10 @@ describe('manifest Ed25519 签名校验（W6）', () => {
       verify(
         {
           ...manifest,
+          name: 'Tampered',
           integrity: { publisher: 'openliri', signature },
         },
-        `${canonical} `
+        canonical
       )
     ).toBe(false);
     expect(
@@ -89,7 +90,7 @@ describe('manifest Ed25519 签名校验（W6）', () => {
       .export({ type: 'spki', format: 'der' })
       .toString('base64');
     const manifest = fixture().manifest;
-    const canonical = canonicalizeWorkbenchManifest(manifest);
+    const canonical = canonicalizeWorkbenchManifestForSignature(manifest);
     const signature = sign(null, Buffer.from(canonical), privateKey).toString(
       'hex'
     );

@@ -7,7 +7,7 @@
  */
 
 import {
-  canonicalizeWorkbenchManifest,
+  canonicalizeWorkbenchManifestForSignature,
   validateWorkbenchExtensionManifest,
   type WorkbenchExtensionManifest,
 } from '@openliri/workbench-sdk';
@@ -16,6 +16,7 @@ import {
   validateLiriPackLayout,
   type LiriPackFileContent,
 } from '@openliri/workbench-pack';
+import { createEd25519SignatureVerifier } from './ManifestSignatureVerifier';
 import { readPackDirectory } from './PackDirectoryLoader';
 import { WorkbenchExtensionHost } from './WorkbenchExtensionHost';
 
@@ -34,6 +35,8 @@ export interface ExtensionMarketplaceOptions {
     manifest: WorkbenchExtensionManifest,
     canonical: string
   ) => boolean;
+  /** 发布者 → Ed25519 公钥（PEM / SPKI DER base64）；未提供 verifySignature 时启用内置校验 */
+  publisherPublicKeys?: Readonly<Record<string, string>>;
 }
 
 export interface InstallPackSourceOptions {
@@ -52,10 +55,24 @@ export class ExtensionMarketplace {
     WorkbenchExtensionManifest
   >();
 
+  private readonly signatureVerifier?: (
+    manifest: WorkbenchExtensionManifest,
+    canonical: string
+  ) => boolean;
+
   constructor(
     private readonly host: WorkbenchExtensionHost,
     private readonly options: ExtensionMarketplaceOptions = {}
-  ) {}
+  ) {
+    if (options.verifySignature) {
+      this.signatureVerifier = options.verifySignature;
+    } else if (options.publisherPublicKeys) {
+      this.signatureVerifier = createEd25519SignatureVerifier({
+        resolvePublicKey: (publisher) =>
+          options.publisherPublicKeys?.[publisher],
+      });
+    }
+  }
 
   private record(
     action: ExtensionMarketplaceAuditEvent['action'],
@@ -99,9 +116,9 @@ export class ExtensionMarketplace {
       this.record('reject', manifest.id, manifest.version, errors[0]);
       return { approved: false, manifest, errors };
     }
-    if (this.options.verifySignature) {
-      const canonical = canonicalizeWorkbenchManifest(manifest);
-      if (!this.options.verifySignature(manifest, canonical)) {
+    if (this.signatureVerifier) {
+      const canonical = canonicalizeWorkbenchManifestForSignature(manifest);
+      if (!this.signatureVerifier(manifest, canonical)) {
         const errors = ['integrity signature verification failed'];
         this.record('reject', manifest.id, manifest.version, errors[0]);
         return { approved: false, manifest, errors };

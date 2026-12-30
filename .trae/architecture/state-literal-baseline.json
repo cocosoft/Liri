@@ -9,6 +9,7 @@
       "app/src/chat/orchestrator/chatOrchestratorCommandBase.ts",
       "app/src/chat/reactEventsToChunks.ts",
       "app/src/chat/services/ChatHelper.ts",
+      "app/src/chat/services/messageServiceToolResult.ts",
       "app/src/chat/services/toolFailureText.ts",
       "app/src/chat/services/turnRuntime.ts",
       "app/src/chat/terminationOutput.ts",
@@ -46,6 +47,7 @@
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
       "packages/evals/src/evals/online/types.ts",
       "packages/infra/src/system/loopFacets.ts",
+      "packages/infra/src/utils/toolContract/toolResultStatus.ts",
       "packages/kernel/src/core/abortReason.ts",
       "packages/kernel/src/core/data-models.ts",
       "packages/notebook/src/notebook/types/index.ts",
@@ -57,6 +59,7 @@
       "packages/query/src/query/StopHooks.ts",
       "packages/query/src/query/taor/helpers.ts",
       "packages/query/src/query/taor/stopHooks.ts",
+      "packages/query/src/query/taor/toolMessages.ts",
       "packages/query/src/query/TAORLoop.ts",
       "packages/query/src/query/terminationReason.ts",
       "packages/query/src/query/TrackedTool.ts",
@@ -2901,8 +2904,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "并行合并与 compaction outcome 常量下沉后新增状态字面量（aborted/error/unknown）",
-  "generatedAt": "2026-12-30T15:18:06.525Z",
+  "reason": "tool result status aborted added by concurrent task (#2701)",
+  "generatedAt": "2026-12-30T22:41:17.745Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

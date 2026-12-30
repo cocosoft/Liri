@@ -98,3 +98,8 @@
 ## 安全问题
 
 发现安全漏洞请**不要**开公开 issue —— 按 [SECURITY.md](./SECURITY.md) 的私密渠道报告，说明版本、复现步骤与影响面。
+
+## 交流与行为准则
+
+- 提问、想法与经验分享请走 [GitHub Discussions](https://github.com/cocosoft/Liri/discussions)；其他入口见 [SUPPORT.md](./SUPPORT.md)
+- 参与本项目即表示同意遵守 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)

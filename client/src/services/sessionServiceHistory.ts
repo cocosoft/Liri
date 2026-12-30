@@ -3,6 +3,7 @@
  */
 import { getOTelTracing } from "../monitoring/otel";
 import { http as apiHttp } from "./httpClient";
+import { extractApiErrorMessage } from "./httpUtils";
 import { ENDPOINTS } from "./endpoints";
 import i18n from "../i18n";
 
@@ -42,9 +43,7 @@ export const sessionServiceHistoryMethods = {
       }>(ENDPOINTS.session.timeline(sessionId), { params });
       if (!res.ok || !res.data) {
         throw new Error(
-          typeof res.error === "string" && res.error
-            ? res.error
-            : "读取会话历史时点失败",
+          extractApiErrorMessage(res.error, "读取会话历史时点失败"),
         );
       }
       return res.data;
@@ -371,9 +370,7 @@ export const sessionServiceHistoryMethods = {
         }>(ENDPOINTS.session.allEventsSearch, { params });
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : "跨会话事件搜索失败",
+            extractApiErrorMessage(res.error, "跨会话事件搜索失败"),
           );
         }
         return res.data;

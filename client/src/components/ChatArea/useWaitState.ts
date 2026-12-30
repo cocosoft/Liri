@@ -31,6 +31,7 @@ import {
 import { handleClientError } from "../../utils/handleError";
 import { isRequiresAction } from "../../utils/sessionStatus";
 import type { SessionStatus } from "../../types";
+import { SESSION_STATUS } from "@shared/types/status-types";
 
 /** 等待期轮询间隔（ms）—— 4s：足够"看起来在动"，又不至于压垮后端 */
 export const WAIT_POLL_MS = 4000;
@@ -170,7 +171,11 @@ export function useWaitState(
         // 2026-11-18：后台运行中（本页未接入）也要继续观察，直到后端自己停下。
         // 2026-12-02：`requires_action` 同样继续观察 —— 审批处理后状态会回到
         // running/active，浮动栏据此自动收起（不依赖前端消息是否已刷新）。
-        const remoteRunning = s.streaming === true && !isStreaming;
+        // #2727：paused 状态由暂停条/恢复入口接管，不再当后台运行轮询
+        const remoteRunning =
+          s.streaming === true &&
+          !isStreaming &&
+          s.sessionStatus !== SESSION_STATUS.PAUSED;
         if (
           (d.waiting && !d.unresolved) ||
           remoteRunning ||
@@ -198,7 +203,11 @@ export function useWaitState(
   const derived = deriveWaitState(status, isStreaming);
   // 后端在跑、本页未接入（deriveWaitState 的等待态与它互斥：前者要求本地不在流式中，
   // 且后端 streaming=false —— 故此处仅以后端 streaming 为准，不重复判断 waiting）
-  const remoteStreaming = status?.streaming === true && !isStreaming;
+  // #2727：sessionStatus=paused 时即使 streaming=true 也由暂停态优先，不显示“后台运行/停止”矛盾条
+  const remoteStreaming =
+    status?.streaming === true &&
+    !isStreaming &&
+    status?.sessionStatus !== SESSION_STATUS.PAUSED;
 
   // 进入/离开等待态 ⇒ 记录起点（不落 store）
   useEffect(() => {

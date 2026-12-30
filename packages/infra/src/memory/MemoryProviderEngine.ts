@@ -158,7 +158,11 @@ export class MemoryProviderEngine {
     if (!this.activeSession) return;
     await Promise.allSettled(
       [...this.providers.values()].map((p) =>
-        p.captureTurn(this.activeSession!, userMessage, assistantMessage)
+        // #2304：单 provider 挂起不得永久阻塞会话同步/清理
+        withTimeout(
+          p.captureTurn(this.activeSession!, userMessage, assistantMessage),
+          5_000
+        )
       )
     );
   }
@@ -169,7 +173,12 @@ export class MemoryProviderEngine {
     if (!sessionId) return;
     try {
       await Promise.allSettled(
-        [...this.providers.values()].map((p) => p.onSessionEnd?.(sessionId))
+        [...this.providers.values()].map((p) =>
+          withTimeout(
+            p.onSessionEnd?.(sessionId) ?? Promise.resolve(),
+            5_000
+          )
+        )
       );
     } finally {
       if (this.activeSession === sessionId) this.activeSession = null;

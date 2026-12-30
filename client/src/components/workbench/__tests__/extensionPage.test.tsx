@@ -1,0 +1,93 @@
+/**
+ * W5：已安装扩展页面容器（app info manifest → iframe sandbox / 未启用错误）。
+ */
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import ExtensionPage from "../ExtensionPage";
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/extensions/:extensionId" element={<ExtensionPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("ExtensionPage（W5）", () => {
+  it("已启用 iframe 扩展重写宿主 UI 路径并施加 sandbox allow-scripts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          extensions: [
+            {
+              id: "openliri.wb-tts",
+              name: "语音合成",
+              moduleId: "ext.openliri.wb-tts",
+              enabled: true,
+              state: "enabled",
+              workbench: {
+                group: "modules",
+                nav: { label: { default: "语音合成" } },
+                ui: {
+                  mode: "iframe",
+                  entry: "/ui/index.html",
+                  apiVersion: 1,
+                },
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    renderAt("/extensions/openliri.wb-tts");
+    const iframe = await screen.findByTitle("openliri.wb-tts");
+    expect(iframe.getAttribute("src")).toBe(
+      "/v1/extensions/official/openliri.wb-tts/ui/index.html",
+    );
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
+  });
+
+  it("未安装或未启用扩展展示错误，不渲染 iframe", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          extensions: [
+            {
+              id: "openliri.wb-tts",
+              moduleId: "ext.openliri.wb-tts",
+              enabled: false,
+              state: "installed",
+              workbench: {
+                group: "modules",
+                nav: { label: { default: "语音合成" } },
+                ui: {
+                  mode: "iframe",
+                  entry: "/ui/index.html",
+                  apiVersion: 1,
+                },
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    renderAt("/extensions/openliri.wb-tts");
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("扩展未启用"),
+    );
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+});

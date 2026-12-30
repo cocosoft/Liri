@@ -777,6 +777,8 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
           storageBaseDir,
         }),
       getDiagnostics: () => service.getDiagnostics(),
+      readOfficialUiAsset: (id, assetPath) =>
+        service.readUiAsset(id, assetPath),
       buildFeedbackPreview: async (input) => {
         const { buildExtensionFeedbackBundle } =
           await import('../extension/ExtensionFeedback');

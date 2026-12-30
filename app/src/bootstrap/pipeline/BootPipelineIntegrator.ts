@@ -144,6 +144,11 @@ export async function registerCoreApiAppDeps(): Promise<void> {
         enabled: record.state === 'enabled' || record.state === 'loaded',
         capabilities: [...(record.manifest.capabilities ?? [])],
         permissions: [...(record.manifest.permissions ?? [])],
+        workbench: {
+          group: record.manifest.workbench.group,
+          nav: record.manifest.workbench.nav,
+          ui: record.manifest.workbench.ui,
+        },
         source: 'local',
       }));
     },

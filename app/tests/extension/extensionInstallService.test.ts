@@ -60,6 +60,23 @@ describe('ExtensionInstallService（W5/W6）', () => {
     expect(host.getState('openliri.wb-tts')).toBe('enabled');
   });
 
+  it('读取官方 UI 静态资源并拒绝路径穿越', () => {
+    const { service } = createService();
+    const html = service.readUiAsset('openliri.wb-tts', 'index.html');
+    expect(html.ok).toBe(true);
+    if (html.ok) {
+      expect(html.contentType).toContain('text/html');
+      expect(html.text).toContain('window.parent.postMessage');
+    }
+    expect(
+      service.readUiAsset('openliri.wb-tts', '../workbench.manifest.json').ok
+    ).toBe(false);
+    expect(service.readUiAsset('openliri.wb-tts', 'missing.html').ok).toBe(
+      false
+    );
+    expect(service.readUiAsset('missing.pack', 'index.html').ok).toBe(false);
+  });
+
   it('未知官方包安装返回结构化错误；卸载可按选项清理作用域数据', async () => {
     const { host, service } = createService();
     expect(service.installOfficial('missing.pack').ok).toBe(false);

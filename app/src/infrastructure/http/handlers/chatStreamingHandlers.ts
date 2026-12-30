@@ -237,7 +237,8 @@ export async function handleStreamingChat(
    *
    * - 未 detached：写 `res` + flush（旁路帧始终 publish 给 attach hub）；
    * - detached：只 publish，不碰已关闭的 res，循环**继续**推进生成器；
-   * - `graceMs=0`（默认）：永远不会进入 detached，断开即中止（既有语义）。
+   * - `graceMs=0`（显式关闭 `LIRI_CLIENT_DISCONNECT_GRACE_MS=0`）：永远不会进入 detached，断开即中止；
+   *   默认 30s（#2690）：断开后进入后台继续，宽限期内等 attach 接管。
    */
   const graceMs = CLIENT_DISCONNECT_GRACE_MS;
   const detachCtl = request.session_id

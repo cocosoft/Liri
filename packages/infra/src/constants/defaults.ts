@@ -55,8 +55,8 @@ export interface RuntimeDefaults {
   /**
    * 客户端断开后给 attach 接管的宽限期（毫秒）。
    *
-   * `0`（默认）= 断开立即中止本轮（既有语义）；`>0` = 断开后继续推进生成器、
-   * 帧只进 attach hub，宽限内无人接入才中止。Spec：`.trae/specs/stream-attach-grace.md`。
+   * 默认 `30_000`：SSE 短暂断开/刷新/切会话时进入后台继续，宽限期等 attach 接管，
+   * 无人接入才中止（#2690）；显式 `LIRI_CLIENT_DISCONNECT_GRACE_MS=0` 可回滚为断开即中止。
    */
   clientDisconnectGraceMs: number;
   maxLogFileSizeBytes: number;
@@ -175,8 +175,11 @@ export function getRuntimeDefaults(): RuntimeDefaults {
     shutdownHookTimeoutMs: envInt('LIRI_SHUTDOWN_HOOK_TIMEOUT_MS', 8 * 1000),
     shutdownDrainMs: envInt('LIRI_SHUTDOWN_DRAIN_MS', 30 * 1000),
     codeRunnerExitWatchdogMs: envInt('LIRI_CODE_RUNNER_EXIT_WATCHDOG_MS', 250),
-    // Spec `.trae/specs/stream-attach-grace.md` §4：默认 0 = 断开即中止（零行为变化）
-    clientDisconnectGraceMs: envInt('LIRI_CLIENT_DISCONNECT_GRACE_MS', 0),
+    // #2690（2026-12-30）：默认给 30s 有限宽限（后台继续/等重连），显式设 0 可关闭
+    clientDisconnectGraceMs: envInt(
+      'LIRI_CLIENT_DISCONNECT_GRACE_MS',
+      30 * 1000
+    ),
     maxLogFileSizeBytes: envInt('LIRI_MAX_LOG_FILE_SIZE', 10 * 1024 * 1024),
     maxCacheSizeBytes: envInt('LIRI_MAX_CACHE_SIZE_BYTES', 100 * 1024 * 1024),
     cacheExpiryMs: envInt('LIRI_CACHE_EXPIRY_MS', 24 * 60 * 60 * 1000),

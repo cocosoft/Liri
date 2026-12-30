@@ -196,36 +196,67 @@ export class SkillParser {
    */
   private parseYamlFrontmatter(yamlText: string): SkillFrontmatter {
     const frontmatter: SkillFrontmatter = {};
-    const lines = yamlText.split('\n').filter((line) => line.trim());
+    const lines = yamlText.split(/\r?\n/u).filter((line) => line.trim());
+    const arrayKeys = new Set(['allowed-tools', 'arguments', 'aliases', 'paths']);
 
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i]!;
       const match = line.match(SkillParser.YAML_REGEX);
-      if (match) {
-        const key = match[1].trim();
-        const value = match[2].trim();
+      if (!match) continue;
+      const key = match[1].trim();
+      const value = match[2].trim();
 
-        // 处理不同类型的值
-        switch (key) {
-          case 'allowed-tools':
-          case 'arguments':
-          case 'aliases':
-          case 'paths':
-            frontmatter[key] = this.parseArrayValue(value);
-            break;
-
-          case 'disable-model-invocation':
-          case 'user-invocable':
-          case 'shell':
-            frontmatter[key] = this.parseBooleanValue(value);
-            break;
-
-          case 'effort':
-            frontmatter[key] = this.parseNumberValue(value);
-            break;
-
-          default:
-            (frontmatter as unknown as Record<string, unknown>)[key] = value;
+      // #2668：支持 YAML 块列表（如 allowed-tools:\n  - Read）与 metadata 嵌套键
+      if (arrayKeys.has(key) && value === '') {
+        const items: string[] = [];
+        while (i + 1 < lines.length) {
+          const next = lines[i + 1]!;
+          const item = next.match(/^\s*-\s+(.+)$/u);
+          if (!item) break;
+          items.push(item[1]!.trim().replace(/^['"]|['"]$/g, ''));
+          i += 1;
         }
+        frontmatter[key as 'allowed-tools' | 'arguments' | 'aliases' | 'paths'] =
+          items;
+        continue;
+      }
+      if (key === 'metadata' && value === '') {
+        const meta: Record<string, string> = {};
+        while (i + 1 < lines.length) {
+          const next = lines[i + 1]!;
+          if (!/^\s+/u.test(next)) break;
+          const nested = next.match(/^\s+([^:\s]+)\s*:\s*(.*)$/u);
+          if (nested) {
+            meta[nested[1]!.trim()] = nested[2]!.trim().replace(/^['"]|['"]$/g, '');
+          }
+          i += 1;
+        }
+        (frontmatter as unknown as Record<string, unknown>).metadata = meta;
+        continue;
+      }
+      if (value === '') continue;
+
+      // 处理不同类型的值
+      switch (key) {
+        case 'allowed-tools':
+        case 'arguments':
+        case 'aliases':
+        case 'paths':
+          frontmatter[key] = this.parseArrayValue(value);
+          break;
+
+        case 'disable-model-invocation':
+        case 'user-invocable':
+        case 'shell':
+          frontmatter[key] = this.parseBooleanValue(value);
+          break;
+
+        case 'effort':
+          frontmatter[key] = this.parseNumberValue(value);
+          break;
+
+        default:
+          (frontmatter as unknown as Record<string, unknown>)[key] = value;
       }
     }
 
@@ -440,11 +471,41 @@ export function parseSkillFrontmatter(content: string): {
   return { frontmatter, content: skillContent };
 }
 
+const SKILL_TOOL_ALIASES: Record<string, string> = {
+  Read: 'file_read',
+  Write: 'file_write',
+  Edit: 'file_edit',
+  AskUserQuestion: 'ask_user_question',
+  Bash: 'bash',
+  Glob: 'glob',
+  Grep: 'grep',
+  WebFetch: 'web_fetch',
+  WebSearch: 'web_search',
+  TodoWrite: 'todo_write',
+};
+
+function normalizeSkillAllowedTools(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const mapped = raw
+    .filter((value): value is string => typeof value === 'string')
+    .map((tool) => SKILL_TOOL_ALIASES[tool] ?? tool)
+    .filter((tool) => tool.trim().length > 0);
+  return mapped.length > 0 ? [...new Set(mapped)] : undefined;
+}
+
 export function createSkillCommand(options: CreateSkillCommandOptions): Skill {
   const { skillName, frontmatter: fm, content, source, loadedFrom } = options;
   const fm_ = fm as Record<string, unknown>;
   // S2-2：aliases 取独立字段（原错误地把参数列表当别名）
   const aliases = (fm_['aliases'] as string[] | undefined) ?? [];
+  const metadataRaw = fm_.metadata;
+  const trigger =
+    metadataRaw &&
+    typeof metadataRaw === 'object' &&
+    typeof (metadataRaw as Record<string, unknown>).trigger === 'string'
+      ? ((metadataRaw as Record<string, unknown>).trigger as string).trim()
+      : undefined;
+  const allowedTools = normalizeSkillAllowedTools(fm_['allowed-tools']);
   const skill: Skill = {
     name: skillName,
     description: (fm_.description as string) || '',
@@ -452,9 +513,15 @@ export function createSkillCommand(options: CreateSkillCommandOptions): Skill {
     loadMethod: SkillLoadMethod.FILE_SYSTEM,
     loadedFrom,
     aliases,
+    ...(allowedTools ? { allowedTools } : {}),
     argumentHint: fm_['argument-hint'] as string | undefined,
     // S2-2：whenToUse 读连字符字段（原误读下划线 when_to_use）
-    whenToUse: fm_['when-to-use'] as string | undefined,
+    whenToUse:
+      (fm_['when-to-use'] as string | undefined) ??
+      trigger ??
+      (typeof fm_.description === 'string' && fm_.description.trim()
+        ? fm_.description.trim()
+        : undefined),
     version: fm_.version as string | undefined,
     model: fm_.model as string | undefined,
     disableModelInvocation: !!(fm_['disable-model-invocation'] as

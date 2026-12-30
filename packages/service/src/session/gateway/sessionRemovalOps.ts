@@ -68,17 +68,23 @@ export async function deleteSessionFromGateway(
   logger.debug('deleteSession:入口，新链存储', { sessionId });
 
   const store = await host.store();
-  // 2026-12-26（Phase 34）：删除前仅取 messageIds 供 FTS 清理；空会话缺 messages.jsonl
-  // 属预期态，不落 loadMessages 告警/不触发 K-6 自愈。
-  const messages = await store.getMessages(sessionId, {
-    skipMissingReconciliation: true,
-  });
-  // BUG-3 修复：删除前记录 messageIds，供 FTS5 索引清理使用——
-  // 原实现监听器在删除后重新 getMessages 得到空数组，导致索引残留（幽灵数据）。
-  const messageIds = messages.map((m) => m.id);
-  logger.debug('deleteSession:已读取消息（删除前）', {
+  // #2693：优先走轻量 getMessageIds（流式只取 id），不再为删除/FTS 清理全量加载 messages.jsonl。
+  // 不支持该能力的旧/内存存储回退原 getMessages（保留 skipMissingReconciliation 语义）。
+  let messageIds: string[];
+  let messageCount: number;
+  if (typeof store.getMessageIds === 'function') {
+    messageIds = await store.getMessageIds(sessionId);
+    messageCount = messageIds.length;
+  } else {
+    const messages = await store.getMessages(sessionId, {
+      skipMissingReconciliation: true,
+    });
+    messageIds = messages.map((m) => m.id);
+    messageCount = messages.length;
+  }
+  logger.debug('deleteSession:已读取消息 ID（删除前）', {
     sessionId,
-    messageCount: messages.length,
+    messageCount,
     messageIds,
   });
 
@@ -108,23 +114,23 @@ export async function deleteSessionFromGateway(
   host.eventBus?.emit(
     createSessionLifecycleEvent('messages:deleted', sessionId, {
       sessionKey: sessionId,
-      metadata: { messageIds, messageCount: messages.length },
+      metadata: { messageIds, messageCount },
     })
   );
   logger.debug('deleteSession:已 emit messages:deleted 事件', {
     sessionId,
-    messageCount: messages.length,
+    messageCount,
   });
 
   host.eventBus?.emit(
     createSessionLifecycleEvent('session:deleted', sessionId, {
       sessionKey: sessionId,
-      metadata: { messageIds, messageCount: messages.length },
+      metadata: { messageIds, messageCount },
     })
   );
   logger.debug('deleteSession:已 emit session:deleted 事件', {
     sessionId,
-    messageCount: messages.length,
+    messageCount,
   });
 
   const remoteSession = host.remoteSessions.get(sessionId);

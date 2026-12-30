@@ -178,6 +178,10 @@ describe('office/media 静态边界（T0）', () => {
       expect(toolOfficePkg.dependencies?.[dep]).toBeUndefined();
     }
     expect(officePkg.dependencies?.['@openliri/office']).toBeUndefined();
-    expect(toolOfficePkg.dependencies?.['@openliri/office']).toBeDefined();
+    // T1 拆包后 tool-office 依赖 office-doc 子包（兼容尚未拆分的旧树仍指向 office）
+    const docPackageDep =
+      toolOfficePkg.dependencies?.['@openliri/office-doc'] ??
+      toolOfficePkg.dependencies?.['@openliri/office'];
+    expect(docPackageDep).toBeDefined();
   });
 });

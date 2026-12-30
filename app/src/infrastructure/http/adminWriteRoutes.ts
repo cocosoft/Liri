@@ -200,7 +200,10 @@ export function isAdminReadRoute(method: string, pathname: string): boolean {
   if (!ADMIN_READ_METHODS.has(method.toUpperCase())) return false;
   return (
     ADMIN_READ_EXACT_PATHS.has(pathname) ||
-    ADMIN_READ_PATHS.some((path) => matchesSegmentPrefix(pathname, path))
+    ADMIN_READ_PATHS.some((path) => matchesSegmentPrefix(pathname, path)) ||
+    // #2422：插件市场配置读取可能含 API Key/凭据，与写接口一致要求 admin
+    (pathname.startsWith(PLUGIN_MARKETPLACE_PREFIX) &&
+      pathname.endsWith('/config'))
   );
 }
 

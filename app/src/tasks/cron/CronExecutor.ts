@@ -105,32 +105,50 @@ export function createCronExecutor(
       jobId: job.id,
     });
 
-    // 动态读取模型配置（通过 ModelRouter 统一路由）
-    const model =
-      job.model ||
-      cfg.model ||
-      (await resolveModelRoute(RouteKey.SCHEDULED)) ||
-      '';
-
-    const messages: ChatMessage[] = [
-      { role: 'system', content: cfg.systemPrompt! },
-      { role: 'user', content: job.prompt || `执行定时任务：${job.name}` },
-    ];
-
-    logger.info('[CronExecutor] 开始执行作业', {
-      jobId: job.id,
-      name: job.name,
-      model,
-      promptLength: job.prompt?.length ?? 0,
-    });
-
-    // 创建带超时的执行
+    // #2295：模型路由解析/provider.chat 前置操作纳入异常处理，失败返回结构化结果
+    let model = '';
+    let chatPromise: ReturnType<AIProvider['chat']>;
     const cronTrackStart = Date.now();
-    const chatPromise = provider.chat(messages, {
-      model,
-      max_tokens: cfg.maxTokens!,
-      temperature: 0.3, // 定时任务用较低温度提高一致性
-    } as ChatOptions);
+    try {
+      // 动态读取模型配置（通过 ModelRouter 统一路由）
+      model =
+        job.model ||
+        cfg.model ||
+        (await resolveModelRoute(RouteKey.SCHEDULED)) ||
+        '';
+
+      const messages: ChatMessage[] = [
+        { role: 'system', content: cfg.systemPrompt! },
+        { role: 'user', content: job.prompt || `执行定时任务：${job.name}` },
+      ];
+
+      logger.info('[CronExecutor] 开始执行作业', {
+        jobId: job.id,
+        name: job.name,
+        model,
+        promptLength: job.prompt?.length ?? 0,
+      });
+
+      // 创建带超时的执行
+      chatPromise = provider.chat(messages, {
+        model,
+        max_tokens: cfg.maxTokens!,
+        temperature: 0.3, // 定时任务用较低温度提高一致性
+      } as ChatOptions);
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      await handleError(err, {
+        module: 'tasks:cron:executor',
+        action: '轻量任务前置准备失败',
+      });
+      return {
+        success: false,
+        output: '',
+        finalResponse: '',
+        error: errorMsg,
+        durationMs: Date.now() - startTime,
+      };
+    }
 
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {

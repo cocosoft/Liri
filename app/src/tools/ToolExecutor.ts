@@ -63,13 +63,28 @@ export class ToolExecutor extends ToolExecutorExecutionBase {
     input: Record<string, unknown>,
     context: ToolUseContext
   ): Promise<{ valid: boolean; error: string | null }> {
-    if (tool.validateInput) {
+    // issue #2120：优先调用带上下文的 validateInputWithContext
+    const contextValidator = (
+      tool as unknown as {
+        validateInputWithContext?: (
+          input: Record<string, unknown>,
+          context?: ToolUseContext
+        ) =>
+          | { result: boolean; message?: string }
+          | Promise<{ result: boolean; message?: string }>;
+      }
+    ).validateInputWithContext;
+    if (typeof contextValidator === 'function' || tool.validateInput) {
       try {
-        const validationResult = tool.validateInput(input);
+        const validationResult = await (typeof contextValidator === 'function'
+          ? contextValidator.call(tool, input, context)
+          : tool.validateInput!(input));
         if (!validationResult.result) {
           return {
             valid: false,
-            error: validationResult.message || 'Input validation failed',
+            error:
+              ('message' in validationResult && validationResult.message) ||
+              'Input validation failed',
           };
         }
       } catch (error) {
@@ -518,25 +533,35 @@ export class ToolExecutor extends ToolExecutorExecutionBase {
     toolName?: string
   ): ToolExecutionStats | Map<string, ToolExecutionStats> {
     if (toolName) {
-      return (
-        this.executionStats.get(toolName) || {
-          executionCount: 0,
-          averageExecutionTime: 0,
-          successRate: 0,
-          totalExecutionTime: 0,
-          successfulExecutions: 0,
-          failedExecutions: 0,
-        }
-      );
+      const stats = this.executionStats.get(toolName);
+      // issue #2136：返回副本，防止调用方修改内部统计
+      return stats
+        ? { ...stats }
+        : {
+            executionCount: 0,
+            averageExecutionTime: 0,
+            successRate: 0,
+            totalExecutionTime: 0,
+            successfulExecutions: 0,
+            failedExecutions: 0,
+          };
     }
-    return new Map(this.executionStats);
+    return new Map(
+      Array.from(this.executionStats.entries()).map(([key, stats]) => [
+        key,
+        { ...stats },
+      ])
+    );
   }
 
   /**
    * 获取执行日志
    */
   getExecutionLogs(executionId: string): ToolExecutionLog[] {
-    return this.executionLogs.get(executionId) || [];
+    // issue #2136：返回深拷贝日志，外部修改不得污染执行日志
+    return (this.executionLogs.get(executionId) || []).map((log) =>
+      structuredClone(log)
+    );
   }
 
   /**

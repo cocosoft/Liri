@@ -184,6 +184,15 @@ class STTStreamSession {
         this.config.providerId
       );
 
+      // issue #2095：失败结果必须回传 error，不能伪装为空 final 成功
+      if (result.error) {
+        this.conn.send({
+          type: 'error',
+          code: result.error.code || 'TRANSCRIBE_FAILED',
+          message: result.error.message || '转录失败',
+        });
+        return;
+      }
       if (kind === 'final' || (result.text && result.text.trim())) {
         this.conn.send({
           type: kind,

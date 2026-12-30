@@ -60,7 +60,13 @@ function cloneDigest(doc: DocDigest): DocDigest {
 function isValidDigestCache(value: unknown): value is DigestCache {
   if (!value || typeof value !== 'object') return false;
   const cache = value as Record<string, unknown>;
-  if (cache.version !== DIGEST_VERSION || !Array.isArray(cache.docs)) {
+  if (
+    cache.version !== DIGEST_VERSION ||
+    !Array.isArray(cache.docs) ||
+    // issue #2121：updatedAt 必须是非空字符串
+    typeof cache.updatedAt !== 'string' ||
+    cache.updatedAt.length === 0
+  ) {
     return false;
   }
   return cache.docs.every((item) => {
@@ -292,7 +298,11 @@ export class KnowledgeDigestService {
     }
 
     await walk(this.knowledgeRoot);
-    return files;
+    // issue #2081：根目录 index.md / log.md 是导航与日志，不作为知识文档生成摘要
+    return files.filter((filePath) => {
+      const rel = relative(this.knowledgeRoot, filePath).replace(/\\/g, '/');
+      return rel !== 'index.md' && rel !== 'log.md';
+    });
   }
 
   /**

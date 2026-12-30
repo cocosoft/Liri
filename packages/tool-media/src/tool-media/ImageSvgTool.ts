@@ -379,14 +379,12 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
 
         // 对文件名部分做清理（保留目录结构）
         const parsedPath = path.parse(resolvedPath);
-        const safeName = sanitizeFileName(parsedPath.name);
-        // Issue #1369：扩展名比较大小写不敏感，.SVG/.Svg 归一化为单小写 .svg
-        const extLower = parsedPath.ext.toLowerCase();
-        const safeExt = extLower === '.svg' ? '.svg' : parsedPath.ext || '.svg';
-        filePath = path.join(parsedPath.dir, safeName + safeExt);
-        if (!filePath.toLowerCase().endsWith('.svg')) {
-          filePath = filePath + '.svg';
-        }
+        // #2298：剥离非 svg 扩展名后统一补 .svg，避免 icon.png.svg 双扩展名
+        const safeName = sanitizeFileName(parsedPath.name).replace(
+          /\.(png|jpe?g|webp|gif|bmp|ico|svg)$/i,
+          ''
+        );
+        filePath = path.join(parsedPath.dir, safeName + '.svg');
 
         const dir = path.dirname(filePath);
         if (!fs.existsSync(dir)) {

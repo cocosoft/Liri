@@ -35,6 +35,8 @@ export const MEDIA_INFO_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     format: { type: 'string', description: 'MIME 类型（如 image/png）' },
     fileSize: { type: 'number', description: '文件大小（字节）' },
     createdAt: { type: 'number', description: '创建时间（毫秒时间戳）' },
+    // #2310：音视频时长（秒），由 ffprobe 探测
+    duration: { type: 'number', description: '音视频时长（秒；仅音视频文件可探测时返回）' },
     dimensions: {
       type: 'object',
       description: '图片尺寸（仅图片文件可探测时返回）',

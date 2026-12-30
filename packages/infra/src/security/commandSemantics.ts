@@ -268,17 +268,12 @@ export class CommandSemanticsAnalyzer {
       args: tokens
         .slice(1)
         .filter(
-          (t) =>
-            !t.startsWith('-') &&
-            t !== '|' &&
-            (!isGit || t !== subCommand)
+          (t) => !t.startsWith('-') && t !== '|' && (!isGit || t !== subCommand)
         ),
       flags,
       redirects,
       pipes,
-      isDestructive: isGit
-        ? !isReadOnly
-        : semantic?.isDestructive || false,
+      isDestructive: isGit ? !isReadOnly : semantic?.isDestructive || false,
       isReadOnly,
       affectsFilesystem: semantic?.affectsFilesystem || hasRedirectOutput,
       affectsNetwork: semantic?.affectsNetwork || false,

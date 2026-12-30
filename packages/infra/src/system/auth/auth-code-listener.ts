@@ -34,7 +34,10 @@ export class AuthCodeListener {
   private preferredPort?: number;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private redirectListener:
-    | ((req: import('http').IncomingMessage, res: import('http').ServerResponse) => void)
+    | ((
+        req: import('http').IncomingMessage,
+        res: import('http').ServerResponse
+      ) => void)
     | null = null;
   private errorListener: ((err: Error) => void) | null = null;
 

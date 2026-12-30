@@ -248,7 +248,9 @@ export class TokenManager {
         accessToken: token.accessToken,
         refreshToken: token.refreshToken,
         expiresAt: token.expiresAt,
-        ...(token.tokenType !== undefined ? { tokenType: token.tokenType } : {}),
+        ...(token.tokenType !== undefined
+          ? { tokenType: token.tokenType }
+          : {}),
         scopes: token.scopes || [],
         subscriptionType: token.subscriptionType,
         rateLimitTier: token.rateLimitTier,
@@ -594,11 +596,7 @@ export class TokenManager {
       async () => {
         const latest = this.tokenCache.get(serverKey);
         try {
-          await this.refreshShared(
-            serverKey,
-            latest ?? token,
-            refreshFn
-          );
+          await this.refreshShared(serverKey, latest ?? token, refreshFn);
           logger.debug(`Auto-refreshed token for ${serverKey}`);
         } catch (error) {
           const e = error instanceof Error ? error : new Error(String(error));

@@ -35,7 +35,10 @@ import {
   resolveTempDir,
 } from '@openliri/infra/environment/paths';
 import { isDangerousFile, isInDangerousDirectory } from '../filesystem';
-import { PATH_ARG_KEYS, collectPathArgValues } from '../../utils/toolContract/pathArgs';
+import {
+  PATH_ARG_KEYS,
+  collectPathArgValues,
+} from '../../utils/toolContract/pathArgs';
 import {
   getReadProtectionReason,
   getWriteProtectionReason,
@@ -233,10 +236,7 @@ export function evaluateDangerousFileWrite(
         reason: `受保护文件不可写入: ${basename(absolute)}（危险文件名）`,
       };
     }
-    if (
-      isInDangerousDirectory(absolute) ||
-      isInDangerousDirectory(canonical)
-    ) {
+    if (isInDangerousDirectory(absolute) || isInDangerousDirectory(canonical)) {
       return {
         path: canonical,
         reason: `受保护目录不可写入: ${canonical}（危险目录）`,

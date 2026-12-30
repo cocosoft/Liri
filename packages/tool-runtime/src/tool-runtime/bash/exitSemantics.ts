@@ -34,8 +34,7 @@ const EVIDENCE_COMMAND_PATTERNS: readonly RegExp[] = [
 ];
 
 /** #1893：`git merge-base --is-ancestor` 仅退出码 1 表示「不是祖先」事实；128 等仍按错误 */
-const GIT_IS_ANCESTOR_PATTERN =
-  /^git\s+merge-base\b[\s\S]*--is-ancestor\b/i;
+const GIT_IS_ANCESTOR_PATTERN = /^git\s+merge-base\b[\s\S]*--is-ancestor\b/i;
 /** `git diff --no-index` 仅退出码 1 表示「有差异」；2+ 是路径/参数错误 */
 const GIT_DIFF_NO_INDEX_PATTERN = /^git\s+diff\b[\s\S]*--no-index\b/i;
 

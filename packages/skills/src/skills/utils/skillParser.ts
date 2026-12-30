@@ -197,7 +197,12 @@ export class SkillParser {
   private parseYamlFrontmatter(yamlText: string): SkillFrontmatter {
     const frontmatter: SkillFrontmatter = {};
     const lines = yamlText.split(/\r?\n/u).filter((line) => line.trim());
-    const arrayKeys = new Set(['allowed-tools', 'arguments', 'aliases', 'paths']);
+    const arrayKeys = new Set([
+      'allowed-tools',
+      'arguments',
+      'aliases',
+      'paths',
+    ]);
 
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i]!;
@@ -216,8 +221,9 @@ export class SkillParser {
           items.push(item[1]!.trim().replace(/^['"]|['"]$/g, ''));
           i += 1;
         }
-        frontmatter[key as 'allowed-tools' | 'arguments' | 'aliases' | 'paths'] =
-          items;
+        frontmatter[
+          key as 'allowed-tools' | 'arguments' | 'aliases' | 'paths'
+        ] = items;
         continue;
       }
       if (key === 'metadata' && value === '') {
@@ -227,7 +233,9 @@ export class SkillParser {
           if (!/^\s+/u.test(next)) break;
           const nested = next.match(/^\s+([^:\s]+)\s*:\s*(.*)$/u);
           if (nested) {
-            meta[nested[1]!.trim()] = nested[2]!.trim().replace(/^['"]|['"]$/g, '');
+            meta[nested[1]!.trim()] = nested[2]!
+              .trim()
+              .replace(/^['"]|['"]$/g, '');
           }
           i += 1;
         }

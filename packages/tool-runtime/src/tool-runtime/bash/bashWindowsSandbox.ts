@@ -1985,5 +1985,7 @@ export function buildWindowsBashInvocation(input: {
   };
 }
 
-
-export { isWindowsAccessDenied, isWriteDeniedWithZeroExit } from './bashWindowsDenial';
+export {
+  isWindowsAccessDenied,
+  isWriteDeniedWithZeroExit,
+} from './bashWindowsDenial';

@@ -3,12 +3,12 @@
  * 不得让默认输出路径等于输入而原地覆盖原视频。
  */
 import { describe, it, expect } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VideoTool } from '../../../packages/tool-media/src/tool-media/VideoTool';
 import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
 import { ffmpegWrapper } from '@openliri/infra/media/ffmpeg/FFmpegWrapper';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 type ConvertFn = typeof videoProcessor.convert;
 type ProbeFn = typeof ffmpegWrapper.probe;
@@ -40,7 +40,9 @@ async function withStubbedConvert(
 
 describe('VideoTool convert 同格式不覆盖输入（Issue #1616）', () => {
   it('in.mp4 转 mp4 默认输出 in_converted.mp4 且输入不变', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'video-convert-same-'));
+    // #2410：输出走受管目录白名单 ⇒ 夹具落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('video-convert-same-');
     try {
       const input = join(dir, 'in.mp4');
       writeFileSync(input, 'original');
@@ -57,12 +59,13 @@ describe('VideoTool convert 同格式不覆盖输入（Issue #1616）', () => {
         expect((r.data as { outputPath?: string }).outputPath).toBe(expected);
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 
   it('in.MP4 转 mp4（大小写不同）同样加 _converted', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'video-convert-case-'));
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('video-convert-case-');
     try {
       const input = join(dir, 'in.MP4');
       writeFileSync(input, 'original');
@@ -76,12 +79,13 @@ describe('VideoTool convert 同格式不覆盖输入（Issue #1616）', () => {
         expect(readFileSync(input, 'utf-8')).toBe('original');
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 
   it('负向对照：不同格式仍替换扩展名，显式 outputPath 原样传递', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'video-convert-diff-'));
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('video-convert-diff-');
     try {
       const input = join(dir, 'in.mp4');
       writeFileSync(input, 'original');
@@ -109,7 +113,7 @@ describe('VideoTool convert 同格式不覆盖输入（Issue #1616）', () => {
         expect(calls[1]!.output).toBe(custom);
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 });

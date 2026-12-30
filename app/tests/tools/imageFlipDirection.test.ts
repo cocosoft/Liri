@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { imageProcessor } from '../../../packages/infra/src/media/image/ImageProcessor';
 import { ImageTool } from '../../../packages/tool-media/src/tool-media/ImageTool';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -35,7 +36,9 @@ describe('ImageProcessor.flip 方向校验（Issue #1384）', () => {
   });
 
   it('ImageTool flip 非法 direction 返回 tool_error 且不写盘', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'img-flip-tool-'));
+    // #2410：ImageTool 输出走受管目录白名单 ⇒ 夹具落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('img-flip-tool-');
     try {
       const input = join(dir, 'in.png');
       const output = join(dir, 'out.png');
@@ -54,7 +57,7 @@ describe('ImageProcessor.flip 方向校验（Issue #1384）', () => {
       expect(String(result.error)).toContain('Unsupported direction');
       expect(existsSync(output)).toBe(false);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 

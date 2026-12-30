@@ -3,11 +3,11 @@
  * 不得向 sharp.modulate 传入 undefined 字段导致失败。
  */
 import { describe, it, expect } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { imageProcessor } from '../../../packages/infra/src/media/image/ImageProcessor';
 import { ImageTool } from '../../../packages/tool-media/src/tool-media/ImageTool';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -18,13 +18,15 @@ function withTempDir(
   run: (dir: string, input: string) => Promise<void>
 ): Promise<void> {
   return (async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'img-adjust-'));
+    // #2410：ImageTool 输出走受管目录白名单 ⇒ 夹具落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('img-adjust-');
     const input = join(dir, 'in.png');
     writeFileSync(input, TINY_PNG);
     try {
       await run(dir, input);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   })();
 }

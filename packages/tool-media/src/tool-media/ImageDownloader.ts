@@ -361,8 +361,7 @@ export class ImageDownloader {
         currentPreResolve = nextResolve;
       }
 
-      clearTimeout(timeout);
-
+      // #2378：保留超时计时器直到响应体读取完成（finally 中统一清理）
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }

@@ -64,6 +64,7 @@ function splitPowerShellReadOnlySegments(command: string): string[] {
   for (const statement of splitPowerShellStatements(command)) {
     let current = '';
     let quote: '"' | "'" | null = null;
+    let braceDepth = 0;
     for (let i = 0; i < statement.length; i++) {
       const ch = statement[i];
       if (quote) {
@@ -76,12 +77,23 @@ function splitPowerShellReadOnlySegments(command: string): string[] {
         current += ch;
         continue;
       }
+      if (ch === '{') {
+        braceDepth += 1;
+        current += ch;
+        continue;
+      }
+      if (ch === '}') {
+        braceDepth = Math.max(0, braceDepth - 1);
+        current += ch;
+        continue;
+      }
       // `2>&1` / `>&2` 里的 `&` 是重定向的一部分，不是段边界
       if (ch === '&' && statement[i - 1] === '>') {
         current += ch;
         continue;
       }
-      if (ch === '|' || ch === '&') {
+      // 脚本块内部的管道属于该语句（如只读 foreach 体），交给整体 AST/只读判定
+      if (braceDepth === 0 && (ch === '|' || ch === '&')) {
         segments.push(current);
         current = '';
         continue;

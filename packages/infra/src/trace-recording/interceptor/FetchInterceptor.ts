@@ -21,6 +21,16 @@ import { handleError } from '@openliri/infra/error';
 import { currentOwnerKey } from '@openliri/kernel/identity/requestScope.js';
 const logger = getLogger('trace-recording:interceptor:FetchInterceptor');
 
+/** 预期中止识别（流式/非流式共用口径，含 liri:system-abort）。 */
+function isAbortLikeError(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    (err.name === 'AbortError' ||
+      err.name === 'TimeoutError' ||
+      /aborted|abort|interrupt/i.test(err.message ?? ''))
+  );
+}
+
 /** 拦截器回调 - 当有流量被录制时触发 */
 export type InterceptorCallback = (record: TraceRecord) => void | Promise<void>;
 
@@ -291,6 +301,7 @@ export class FetchInterceptor {
         void (async (): Promise<void> => {
           const reassembler = new SSEReassembler();
           let backgroundError: string | undefined;
+          let canceled = false;
           try {
             const clonedBody = clonedResponse.body;
             if (!clonedBody) return;
@@ -309,11 +320,24 @@ export class FetchInterceptor {
             }
           } catch (err) {
             // 流读取异常时使用已有数据，不中断主响应（原语义保持不变）
-            backgroundError = err instanceof Error ? err.message : String(err);
-            logger.warn('trace:fetchInterceptor SSE reader error', {
-              error: backgroundError,
-              url,
-            });
+            if (isAbortLikeError(err)) {
+              // #2742：预期中止（liri:system-abort/AbortError）不是读取异常，
+              // 不刷 warn；trace 明确标 canceled 以区分真实读取失败。
+              canceled = true;
+              backgroundError =
+                err instanceof Error ? err.message : String(err);
+              logger.debug('trace:fetchInterceptor SSE reader canceled', {
+                error: backgroundError,
+                url,
+              });
+            } else {
+              backgroundError =
+                err instanceof Error ? err.message : String(err);
+              logger.warn('trace:fetchInterceptor SSE reader error', {
+                error: backgroundError,
+                url,
+              });
+            }
           }
 
           const sseEvents = reassembler.getEvents();
@@ -336,13 +360,16 @@ export class FetchInterceptor {
               totalMs,
               sseEvents,
               extractModelName(reqBody || {}),
-              backgroundError
+              backgroundError,
+              'completed',
+              canceled
             )
           );
         })();
         return response;
       } else {
         // 非流式响应：先克隆再读body
+        let bodyCanceled = false;
         if (response.body) {
           const clonedResponse = response.clone();
           try {
@@ -357,12 +384,13 @@ export class FetchInterceptor {
             // 2026-09-19 修复：AbortController 中止（如 compaction tier3 60s 超时、
             // 流请求取消）会在此抛 "The operation was aborted"，属预期行为，
             // 此前走 handleError 误报 UNHANDLED_ERROR 噪音；中止时跳过错误上报。
-            const isAbortError =
-              err instanceof Error &&
-              (err.name === 'AbortError' ||
-                err.name === 'TimeoutError' ||
-                /aborted|abort|interrupt/i.test(err.message ?? ''));
-            if (!isAbortError) {
+            if (isAbortLikeError(err)) {
+              bodyCanceled = true;
+              logger.debug('trace:fetchInterceptor response body canceled', {
+                error: err instanceof Error ? err.message : String(err),
+                url,
+              });
+            } else {
               handleError(err, {
                 module: 'trace-recording:interceptor',
                 action: 'readResponseBody',
@@ -388,7 +416,10 @@ export class FetchInterceptor {
           respBody,
           durationMs,
           undefined,
-          extractModelName(reqBody || {})
+          extractModelName(reqBody || {}),
+          undefined,
+          'completed',
+          bodyCanceled
         );
 
         this.emitRecord(record);
@@ -484,7 +515,8 @@ export class FetchInterceptor {
     sseEvents?: SSERawEvent[],
     model?: string,
     error?: string,
-    phase: 'pending' | 'completed' = 'completed'
+    phase: 'pending' | 'completed' = 'completed',
+    canceled = false
   ): TraceRecord {
     const record: TraceRecord = {
       id: reqId,
@@ -514,6 +546,9 @@ export class FetchInterceptor {
 
     if (error) {
       record.error = error;
+    }
+    if (canceled) {
+      record.canceled = true;
     }
 
     // 多租户 P3：远端身份才打归属（本地身份 ⇒ 不写字段，落盘内容与改造前一致）

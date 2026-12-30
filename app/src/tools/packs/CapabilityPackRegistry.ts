@@ -25,6 +25,11 @@ import { getProfileDefaultPackIds } from '../toolSurfaceProfile';
 import type { ToolPackProfile } from '../utils/toolCategoryData';
 import { MEDIA_PACK_LOADERS, MEDIA_PACK_MANIFESTS } from './mediaPacks';
 import { OFFICE_PACK_LOADERS, OFFICE_PACK_MANIFESTS } from './officePacks';
+import {
+  createFileCapabilityPackStateStore,
+  type CapabilityPackStateStore,
+  type PersistedCapabilityPackState,
+} from './CapabilityPackPersistence';
 import type {
   CapabilityPackLoader,
   CapabilityPackLoadContribution,
@@ -61,6 +66,8 @@ interface LoadedEntry {
   toolNames: string[];
   disposers: Array<() => void>;
   cleanup?: () => void | Promise<void>;
+  backend?: 'mcp' | 'builtin';
+  degradedReason?: string;
   activeCalls: number;
   unloading: boolean;
   unloadPromise?: Promise<void>;
@@ -85,7 +92,32 @@ function wrapToolForPack(
           }
           entry.activeCalls += 1;
           try {
-            return await originalExecute(...args);
+            const result = await originalExecute(...args);
+            if (
+              !entry.backend ||
+              !result ||
+              typeof result !== 'object' ||
+              Array.isArray(result)
+            ) {
+              return result;
+            }
+            const record = result as { metadata?: unknown };
+            const existing =
+              record.metadata &&
+              typeof record.metadata === 'object' &&
+              !Array.isArray(record.metadata)
+                ? (record.metadata as Record<string, unknown>)
+                : {};
+            return {
+              ...record,
+              metadata: {
+                ...existing,
+                backend: entry.backend,
+                ...(entry.degradedReason
+                  ? { degradedReason: entry.degradedReason }
+                  : {}),
+              },
+            };
           } finally {
             entry.activeCalls = Math.max(0, entry.activeCalls - 1);
             if (entry.activeCalls === 0 && entry.drainWaiters.length > 0) {
@@ -106,6 +138,8 @@ export interface CapabilityPackRegistryOptions {
   flagRules?: Readonly<Record<string, FlagRule>>;
   /** 卸载等待在飞调用 drain 的最长时间（毫秒），超时后继续清理（默认 5000） */
   unloadDrainTimeoutMs?: number;
+  /** 可选 installed/enabled 状态持久化（全局单例注入文件存储） */
+  stateStore?: CapabilityPackStateStore;
 }
 
 export class CapabilityPackRegistry {
@@ -116,11 +150,17 @@ export class CapabilityPackRegistry {
   private readonly loaders = new Map<string, CapabilityPackLoader>();
   private readonly flagRules = new Map<string, FlagRule>();
   private readonly states = new Map<string, CapabilityPackState>();
+  private readonly desiredStates = new Map<
+    string,
+    PersistedCapabilityPackState
+  >();
   private readonly loaded = new Map<string, LoadedEntry>();
+  private readonly stateStore?: CapabilityPackStateStore;
   private readonly unloadDrainTimeoutMs: number;
 
   constructor(options: CapabilityPackRegistryOptions = {}) {
     this.unloadDrainTimeoutMs = options.unloadDrainTimeoutMs ?? 5000;
+    this.stateStore = options.stateStore;
     const manifests = options.manifests ?? DEFAULT_MANIFESTS;
     for (const manifest of manifests) {
       this.manifests.set(manifest.id, manifest);
@@ -146,6 +186,32 @@ export class CapabilityPackRegistry {
     )) {
       if (this.manifests.has(id)) this.flagRules.set(id, rule);
     }
+    this.restorePersistedStates();
+  }
+
+  private restorePersistedStates(): void {
+    if (!this.stateStore) return;
+    const persisted = this.stateStore.load();
+    for (const [id, persistedState] of Object.entries(persisted)) {
+      if (!this.manifests.has(id)) continue;
+      if (persistedState === 'enabled' && this.isFlagAllowed(id)) {
+        this.states.set(id, 'enabled');
+        this.desiredStates.set(id, 'enabled');
+      } else if (persistedState === 'installed') {
+        this.states.set(id, 'installed');
+        this.desiredStates.set(id, 'installed');
+      }
+    }
+  }
+
+  private persistDesiredState(
+    id: string,
+    state: PersistedCapabilityPackState
+  ): void {
+    if (this.desiredStates.get(id) === state) return;
+    this.desiredStates.set(id, state);
+    if (!this.stateStore) return;
+    this.stateStore.save(Object.fromEntries(this.desiredStates));
   }
 
   private requireManifest(id: string): CapabilityPackManifest {
@@ -240,6 +306,7 @@ export class CapabilityPackRegistry {
         this.install(dep);
       }
       this.states.set(id, 'installed');
+      this.persistDesiredState(id, 'installed');
     }
   }
 
@@ -247,9 +314,13 @@ export class CapabilityPackRegistry {
     this.requireManifest(id);
     if (!this.isFlagAllowed(id)) return false;
     const state = this.states.get(id) ?? 'unloaded';
-    if (state === 'loaded' || state === 'enabled') return true;
+    if (state === 'loaded' || state === 'enabled') {
+      this.persistDesiredState(id, 'enabled');
+      return true;
+    }
     if (state === 'unloaded') this.install(id);
     this.states.set(id, 'enabled');
+    this.persistDesiredState(id, 'enabled');
     return true;
   }
 
@@ -275,6 +346,7 @@ export class CapabilityPackRegistry {
       if (loader) contribution = await loader(manifest);
     } catch (error) {
       this.states.set(id, 'enabled');
+      this.persistDesiredState(id, 'enabled');
       throw error;
     }
 
@@ -284,6 +356,8 @@ export class CapabilityPackRegistry {
       toolNames: [],
       disposers: [],
       cleanup: contribution.cleanup,
+      backend: contribution.backend,
+      degradedReason: contribution.degradedReason,
       activeCalls: 0,
       unloading: false,
       drainWaiters: [],
@@ -371,7 +445,9 @@ export class CapabilityPackRegistry {
 }
 
 /** 全局单例（app 运行时 / ToolManagerUtils / ToolSearch 共用） */
-export const capabilityPackRegistry = new CapabilityPackRegistry();
+export const capabilityPackRegistry = new CapabilityPackRegistry({
+  stateStore: createFileCapabilityPackStateStore(),
+});
 
 /** 获取全局实例（与直接 import 单例等价） */
 export function getCapabilityPackRegistry(): CapabilityPackRegistry {

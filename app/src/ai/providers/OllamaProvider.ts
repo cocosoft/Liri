@@ -262,7 +262,9 @@ export class OllamaProvider extends BaseAIProvider {
     return yield* BaseAIProvider.wrapChatStreamMeasure(
       this.providerLabel,
       // P1-1：传工厂，首包前连接重置时可重建一条流重试一次
-      () => this.chatStreamInternal(messages, options)
+      () => this.chatStreamInternal(messages, options),
+      1,
+      options?.signal
     );
   }
 

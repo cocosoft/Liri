@@ -21,6 +21,15 @@ export type CapabilityPackState =
   | 'loaded'
   | 'unloaded';
 
+/** 可跨重启持久化的状态子集（loaded/unloaded 仅运行期） */
+export const PERSISTED_CAPABILITY_PACK_STATES = [
+  'installed',
+  'enabled',
+] as const;
+
+export type PersistedCapabilityPackState =
+  (typeof PERSISTED_CAPABILITY_PACK_STATES)[number];
+
 export interface CapabilityPackManifest {
   id: string;
   tools: readonly string[];
@@ -39,6 +48,9 @@ export interface CapabilityPackManifest {
 export interface CapabilityPackLoadContribution {
   tools: readonly Tool[];
   cleanup?: () => void | Promise<void>;
+  /** 执行后端：MCP 主路径或内置 fallback（结果 metadata 透传，避免静默降级） */
+  backend?: 'mcp' | 'builtin';
+  degradedReason?: string;
 }
 
 export type CapabilityPackLoader = (

@@ -15,6 +15,7 @@ import type {
   ScopedMcpServerConfig,
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
+import type { MailCalendarAdapter } from '@openliri/mail-calendar-mcp/tools';
 
 export const MAIL_CALENDAR_MCP_SERVER_NAME = 'mail-calendar-mcp';
 
@@ -123,6 +124,117 @@ function createCanonicalAdapter(
   return adapted as unknown as Tool;
 }
 
+async function createLocalMailCalendarAdapter(): Promise<MailCalendarAdapter> {
+  const [{ EmailTool }, { CalendarTool }] = await Promise.all([
+    import('@openliri/office-mail'),
+    import('@openliri/office-calendar'),
+  ]);
+  const email = new EmailTool();
+  const calendar = new CalendarTool();
+  return {
+    async sendMail(args) {
+      return email.send({
+        to: args.to,
+        subject: args.subject,
+        body: args.body,
+        ...(args.cc ? { cc: args.cc } : {}),
+        ...(args.attachments && args.attachments.length > 0
+          ? {
+              attachments: args.attachments.map((path) => ({ path })),
+            }
+          : {}),
+      });
+    },
+    async addEvent(event) {
+      return calendar.add({
+        summary: event.summary,
+        start: event.start,
+        end: event.end,
+        ...(event.description ? { description: event.description } : {}),
+        ...(event.location ? { location: event.location } : {}),
+        ...(event.attendees ? { attendees: event.attendees } : {}),
+      });
+    },
+    async listEvents(input = {}) {
+      const events = await calendar.list();
+      return events.filter(
+        (event) =>
+          (!input.start || event.start >= input.start) &&
+          (!input.end || event.end <= input.end)
+      );
+    },
+    async updateEvent(event) {
+      if (!event.id) throw new Error('calendar event id is required');
+      await calendar.update(event.id, {
+        summary: event.summary,
+        start: event.start,
+        end: event.end,
+        ...(event.description !== undefined
+          ? { description: event.description }
+          : {}),
+        ...(event.location !== undefined ? { location: event.location } : {}),
+        ...(event.attendees !== undefined
+          ? { attendees: event.attendees }
+          : {}),
+      });
+      return { ...event, id: event.id };
+    },
+    async deleteEvent(id) {
+      await calendar.delete(id);
+      return { deleted: true, id };
+    },
+  };
+}
+
+async function tryLoadInProcessMailCalendarMcpTools(): Promise<MailCalendarMcpBridgeResult | null> {
+  const [{ Client }, { InMemoryTransport }, { createMailCalendarMcpServer }] =
+    await Promise.all([
+      import('@modelcontextprotocol/sdk/client/index.js'),
+      import('@modelcontextprotocol/sdk/inMemory.js'),
+      import('@openliri/mail-calendar-mcp/server'),
+    ]);
+  const adapter = await createLocalMailCalendarAdapter();
+  const server = createMailCalendarMcpServer({
+    adapter,
+    workspaceRoot:
+      process.env['MAIL_CALENDAR_MCP_WORKSPACE_ROOT'] ?? process.cwd(),
+  });
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  const client = new Client({
+    name: 'liri-host-mail-calendar',
+    version: '1.0.0',
+  });
+  await client.connect(clientTransport);
+  try {
+    const listed = await client.listTools();
+    if (listed.tools.length === 0) {
+      await client.close();
+      await server.close();
+      return null;
+    }
+    const tools = listed.tools.map((toolData) =>
+      createCanonicalAdapter(
+        toolData as unknown as SerializedTool,
+        () => client
+      )
+    );
+    return {
+      tools,
+      cleanup: async () => {
+        await client.close();
+        await server.close();
+      },
+    };
+  } catch {
+    // @ignore-catch — 进程内 MCP 初始化失败返回 null 由调用方降级
+    await client.close().catch(() => undefined);
+    await server.close().catch(() => undefined);
+    return null;
+  }
+}
+
 /**
  * 尝试以 MCP 方式加载 mail/calendar 工具；不可用/失败返回 null 由调用方降级。
  */
@@ -140,7 +252,12 @@ export async function tryLoadMailCalendarMcpTools(): Promise<MailCalendarMcpBrid
     const config: ScopedMcpServerConfig | null =
       (configured as ScopedMcpServerConfig | undefined) ??
       defaultMailCalendarMcpConfig();
-    if (!config) return null;
+    if (!config) {
+      if (process.env['LIRI_MAIL_CALENDAR_MCP_INPROCESS'] === 'true') {
+        return await tryLoadInProcessMailCalendarMcpTools();
+      }
+      return null;
+    }
 
     let client = mcpConnectionManager.getSdkClient(
       MAIL_CALENDAR_MCP_SERVER_NAME

@@ -22,7 +22,8 @@ English | [简体中文](README.zh-CN.md)
 [What you can do](#-what-you-can-do) •
 [Secure by default](#-secure-by-default) •
 [Known limitations](#-known-limitations) •
-[Documentation](#-documentation)
+[Documentation](#-documentation) •
+[Community](#-community)
 
 </div>
 
@@ -375,6 +376,20 @@ Full documentation lives in `app/docs/`:
 | [💻 Developer guide](app/docs/开发指南/index.md) | Secondary development |
 | [🏗 Architecture design](app/docs/概念与架构/architecture.md) | System architecture |
 | [🔐 Privacy Policy](app/docs/法律/privacy-policy.md) | Data handling, storage, sharing, and user rights |
+
+---
+
+## 💬 Community
+
+Questions, ideas and usage showcases are welcome in [GitHub Discussions](https://github.com/cocosoft/Liri/discussions). See [SUPPORT.md](SUPPORT.md) for which channel fits what.
+
+| Where | Use it for |
+|------|------|
+| [GitHub Discussions](https://github.com/cocosoft/Liri/discussions) | Q&A, ideas, show and tell |
+| [Issues](https://github.com/cocosoft/Liri/issues) | Reproducible bugs and feature requests |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution guide and local gates |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community code of conduct |
+| [SECURITY.md](SECURITY.md) | Private vulnerability reporting |
 
 ---
 

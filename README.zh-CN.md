@@ -22,7 +22,8 @@
 [能做什么](#-你能用它做什么) •
 [默认安全](#-默认安全) •
 [已知限制](#-已知限制) •
-[文档](#-文档)
+[文档](#-文档) •
+[社区](#-社区)
 
 </div>
 
@@ -374,6 +375,20 @@ bun run service:dev       # 开发模式（无需编译，直接 bun run）
 | [🧩 插件开发](app/docs/插件系统/index.md) | 插件 SDK 与市场 |
 | [💻 开发指南](app/docs/开发指南/index.md) | 二次开发 |
 | [🏗 架构设计](app/docs/概念与架构/architecture.md) | 系统架构 |
+
+---
+
+## 💬 社区
+
+提问、想法与用法分享欢迎来 [GitHub Discussions](https://github.com/cocosoft/Liri/discussions)；不同诉求该走哪个入口见 [SUPPORT.md](SUPPORT.md)。
+
+| 入口 | 用来做什么 |
+|------|------|
+| [GitHub Discussions](https://github.com/cocosoft/Liri/discussions) | 提问（Q&A）、想法、晒用法 |
+| [Issues](https://github.com/cocosoft/Liri/issues) | 可复现的 bug 与功能请求 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南与本地门禁 |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则 |
+| [SECURITY.md](SECURITY.md) | 私密报告安全漏洞 |
 
 ---
 

@@ -36,6 +36,18 @@ function getQueueChatManager(
   return coreAPI.getChatManager() as unknown as QueueChatManager;
 }
 
+/** issue #1983：队列变更后广播 SSE，跨窗口实时刷新（轮询仅作兜底） */
+function notifyInputQueueUpdated(
+  ctx: HandlerCtx | undefined,
+  sessionId: string
+): void {
+  try {
+    ctx?.broadcastEvent?.('session:input_queue_updated', { sessionId });
+  } catch {
+    // 广播失败不影响已落盘的队列变更
+  }
+}
+
 async function appendQueueEvent(
   coreAPI: ReturnType<typeof getCoreAPI>,
   sessionId: string,
@@ -147,6 +159,7 @@ export async function handleUpdateSessionInput(
       });
       return;
     }
+    notifyInputQueueUpdated(ctx, sessionId);
     sendJsonPayload(
       req,
       res,
@@ -260,6 +273,7 @@ export async function handleReorderSessionInputs(
       }
       applied.push(update);
     }
+    notifyInputQueueUpdated(ctx, sessionId);
     sendJsonPayload(
       req,
       res,
@@ -284,7 +298,7 @@ export async function handleReorderSessionInputs(
 }
 
 export async function handleStartSessionInput(
-  _ctx: HandlerCtx,
+  ctx: HandlerCtx,
   req: http.IncomingMessage,
   res: http.ServerResponse,
   sessionId: string,
@@ -338,6 +352,7 @@ export async function handleStartSessionInput(
         });
         return;
       }
+      notifyInputQueueUpdated(ctx, sessionId);
       sendJsonPayload(
         req,
         res,
@@ -425,6 +440,7 @@ export async function handleStartSessionInput(
       }
       started = true;
     }
+    notifyInputQueueUpdated(ctx, sessionId);
     sendJsonPayload(
       req,
       res,
@@ -456,8 +472,8 @@ export async function handleStartSessionInput(
 }
 
 export async function handleCancelSessionInput(
-  _ctx: HandlerCtx,
-  _req: http.IncomingMessage,
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
   res: http.ServerResponse,
   sessionId: string,
   inputId: string
@@ -526,7 +542,8 @@ export async function handleCancelSessionInput(
     if (typeof chatManager.ensureDurabilityBarrier === 'function') {
       await chatManager.ensureDurabilityBarrier(sessionId, 'before_next_step');
     }
-    sendJsonPayload(_req, res, { ok: true, sessionId, inputId }, 200);
+    notifyInputQueueUpdated(ctx, sessionId);
+    sendJsonPayload(req, res, { ok: true, sessionId, inputId }, 200);
   } catch (err) {
     logger.warn('取消会话输入失败', {
       sessionId,

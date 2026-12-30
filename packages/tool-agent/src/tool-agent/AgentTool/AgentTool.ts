@@ -1784,6 +1784,18 @@ export class AgentTool implements Tool {
         const roleAgentId = agentInput.subagent_type.trim().toLowerCase();
         if (roleAgentId) {
           this._ledger.setRoleAgentId(agentId, roleAgentId);
+          // issue #2027：原始角色键落盘，供 resume_agent 恢复 DB 角色身份
+          try {
+            const store = getAgentRunStore();
+            if (typeof store.setRoleAgentId === 'function') {
+              await store.setRoleAgentId(agentId, roleAgentId);
+            }
+          } catch (rolePersistError) {
+            logger.warn('AgentTool 角色键落盘失败', {
+              agentId,
+              error: String(rolePersistError),
+            });
+          }
         }
       }
 
@@ -2450,7 +2462,29 @@ export class AgentTool implements Tool {
         reason: `未找到活跃子代理信箱: ${agentId}`,
       };
     }
-    return deliverToMailbox(this.activeMailboxes, activeRuns, agentId, content);
+    const direct = deliverToMailbox(
+      this.activeMailboxes,
+      activeRuns,
+      agentId,
+      content
+    );
+    if (direct.delivered) return direct;
+    // issue #2077：活跃批次父行按批次级广播投递到名下全部 worker 信箱
+    const workerMailboxes: AgentMailbox[] = [];
+    for (const [key, mailbox] of this.activeMailboxes) {
+      if (key.startsWith(`${agentId}::`)) workerMailboxes.push(mailbox);
+    }
+    if (workerMailboxes.length > 0) {
+      const text = content.trim();
+      if (!text) {
+        return { delivered: false, queued: false, reason: '消息内容不能为空' };
+      }
+      for (const mailbox of workerMailboxes) {
+        mailbox.push({ role: 'user', content: text });
+      }
+      return { delivered: true, queued: true };
+    }
+    return direct;
   }
 
   /**

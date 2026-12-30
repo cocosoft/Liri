@@ -65,33 +65,42 @@ export class PluginLoader extends EventEmitter {
   /**
    * 初始化插件加载器
    */
+  private _initPromise: Promise<void> | null = null;
+
   async initialize(): Promise<void> {
     if (this.isInitialized) {
       return;
     }
+    if (this._initPromise) return this._initPromise;
+    const promise = (async () => {
+      this.emit('initializing');
+      try {
+        // 创建插件目录
+        await this.createPluginDirectories();
 
-    this.emit('initializing');
+        // 发现插件
+        await this.discoverPlugins();
 
-    try {
-      // 创建插件目录
-      await this.createPluginDirectories();
+        // 自动加载插件
+        if (this.options.autoLoad) {
+          await this.loadAllPlugins();
+        }
 
-      // 发现插件
-      await this.discoverPlugins();
-
-      // 自动加载插件
-      if (this.options.autoLoad) {
-        await this.loadAllPlugins();
+        this.isInitialized = true;
+        this.emit('initialized');
+      } catch (error) {
+        this.emitError({
+          type: 'initialization',
+          error: error instanceof Error ? error : new Error(String(error)),
+        });
+        throw error;
       }
-
-      this.isInitialized = true;
-      this.emit('initialized');
-    } catch (error) {
-      this.emitError({
-        type: 'initialization',
-        error: error instanceof Error ? error : new Error(String(error)),
-      });
-      throw error;
+    })();
+    this._initPromise = promise;
+    try {
+      await promise;
+    } finally {
+      if (this._initPromise === promise) this._initPromise = null;
     }
   }
 

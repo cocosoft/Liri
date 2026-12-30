@@ -80,6 +80,9 @@ export class LocalEmbeddingProvider extends EmbeddingBase {
   readonly dimensions: number;
 
   private config: Required<LocalEmbeddingConfig>;
+  /** issue #2631：Ollama 不可用冷却与日志一次性标记，避免每次写入刷 error */
+  private ollamaUnavailableUntil = 0;
+  private ollamaFailureReported = false;
 
   constructor(config: LocalEmbeddingConfig = {}) {
     super();
@@ -145,9 +148,19 @@ export class LocalEmbeddingProvider extends EmbeddingBase {
       const models = (json.models ?? [])
         .map((m) => m.name)
         .filter((n): n is string => typeof n === 'string');
+      this.ollamaUnavailableUntil = 0;
+      this.ollamaFailureReported = false;
       return { ok: true, models };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      this.ollamaUnavailableUntil = Date.now() + 300_000;
+      if (!this.ollamaFailureReported) {
+        this.ollamaFailureReported = true;
+        logger.warn('Ollama 未连接，语义搜索将暂时跳过', {
+          baseUrl: this.config.baseUrl,
+          error: msg,
+        });
+      }
       return { ok: false, models: [], error: msg };
     }
   }
@@ -157,6 +170,11 @@ export class LocalEmbeddingProvider extends EmbeddingBase {
   // ---------------------------------------------------------------------------
 
   private async embedOllama(texts: string[]): Promise<EmbeddingResult> {
+    if (Date.now() < this.ollamaUnavailableUntil) {
+      throw new Error(
+        `本地嵌入暂不可用（Ollama ${this.config.baseUrl} 未连接，已跳过重复请求）`
+      );
+    }
     const embeddings: number[][] = [];
     let totalTokens = 0;
 
@@ -184,20 +202,25 @@ export class LocalEmbeddingProvider extends EmbeddingBase {
         }
         embeddings.push(json.embedding);
         totalTokens += json.embedding.length;
+        this.ollamaUnavailableUntil = 0;
+        this.ollamaFailureReported = false;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        await handleError(err, {
-          module: 'ai:embedding',
-          action: 'embedOllama_fetch',
-        });
-        // KB-SEM-FIX（2026-08-28）：不再注入零向量占位——Ollama 不可用时原实现
-        // 静默建出全零索引（搜索全无结果且无任何提示），改为抛错让上层（builder
-        // 熔断机制）显式中止，与 OpenAI 远端路径行为一致
-        logger.error('本地嵌入(Ollama)调用失败，中止当前批次', {
-          baseUrl: this.config.baseUrl,
-          model: this.config.model,
-          error: msg,
-        });
+        this.ollamaUnavailableUntil = Date.now() + 300_000;
+        if (!this.ollamaFailureReported) {
+          this.ollamaFailureReported = true;
+          await handleError(err, {
+            module: 'ai:embedding',
+            action: 'embedOllama_fetch',
+          });
+          // KB-SEM-FIX（2026-08-28）：不注入零向量占位，抛错让上层熔断可见；
+          // issue #2631：不可用期间只记录一次错误并短路后续请求
+          logger.error('本地嵌入(Ollama)调用失败，中止当前批次', {
+            baseUrl: this.config.baseUrl,
+            model: this.config.model,
+            error: msg,
+          });
+        }
         throw new Error(
           `本地嵌入失败（Ollama ${this.config.baseUrl}, model=${this.config.model}）: ${msg}`
         );

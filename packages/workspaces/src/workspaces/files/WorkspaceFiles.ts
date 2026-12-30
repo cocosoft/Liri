@@ -22,6 +22,7 @@ import { constants as fsConstants, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
+  loadAllGitignoreRules,
   parseGitignoreFile,
   patternToRegex,
 } from '@openliri/infra/utils/git/GitignoreParser';
@@ -502,11 +503,16 @@ export async function searchWorkspaceFiles(
   let scanned = 0;
   let truncated = false;
   const respectGitignore = request.respectGitignore !== false;
+  // issue #2047：解析真实 gitdir（worktree/submodule）与祖先 .gitignore；
+  // 后续 walk 继续加载各目录 .gitignore（根规则重复但幂等）
   const initialRules: ScopedIgnoreRule[] = respectGitignore
-    ? await loadScopedIgnoreRules(
-        rootReal,
-        join(rootReal, '.git', 'info', 'exclude')
-      )
+    ? (await loadAllGitignoreRules(rootReal)).map((rule) => ({
+        baseDir: rule.baseDir ?? rootReal,
+        pattern: rule.pattern,
+        negation: rule.negation,
+        isDirectory: rule.isDirectory,
+        anchored: rule.anchored,
+      }))
     : [];
 
   const walk = async (

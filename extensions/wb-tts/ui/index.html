@@ -18,7 +18,10 @@
       <h1>语音合成</h1>
       <p>官方 UI 扩展：工具调用经 HostBridge（listTools / callTool），不直接访问宿主 Store 或凭据。</p>
       <textarea id="text" aria-label="待合成文本" placeholder="输入要合成的文本…"></textarea>
-      <button id="discover" type="button">发现语音工具</button>
+      <div style="display: flex; gap: 8px; margin-top: 8px">
+        <button id="speak" type="button">合成语音</button>
+        <button id="discover" type="button">发现语音工具</button>
+      </div>
       <pre id="output" aria-live="polite">等待操作…</pre>
     </main>
     <script>
@@ -39,6 +42,14 @@
       });
       document.getElementById("discover")?.addEventListener("click", () => {
         requestHost("listTools");
+      });
+      document.getElementById("speak")?.addEventListener("click", () => {
+        const text = document.getElementById("text")?.value ?? "";
+        if (!text.trim()) return;
+        requestHost("callTool", {
+          name: "tts",
+          arguments: { action: "speak", text },
+        });
       });
       requestHost("listTools");
     </script>

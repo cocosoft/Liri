@@ -16,7 +16,11 @@
     <main>
       <h1>图像工坊</h1>
       <p>官方 UI 扩展：通过 HostBridge 发现图像工具并请求宿主打开产物；不直接访问宿主 DOM/Store。</p>
-      <button id="discover" type="button">发现图像工具</button>
+      <textarea id="prompt" aria-label="图像提示词" placeholder="输入图像描述…"></textarea>
+      <div style="display: flex; gap: 8px; margin-top: 8px">
+        <button id="generate" type="button">生成图像</button>
+        <button id="discover" type="button">发现图像工具</button>
+      </div>
       <pre id="output" aria-live="polite">等待操作…</pre>
     </main>
     <script>
@@ -37,6 +41,14 @@
       });
       document.getElementById("discover")?.addEventListener("click", () => {
         requestHost("listTools");
+      });
+      document.getElementById("generate")?.addEventListener("click", () => {
+        const prompt = document.getElementById("prompt")?.value ?? "";
+        if (!prompt.trim()) return;
+        requestHost("callTool", {
+          name: "image_generate",
+          arguments: { prompt },
+        });
       });
       requestHost("listTools");
     </script>

@@ -1440,6 +1440,8 @@ export class MemoryManagerImpl
           try {
             if (await this.store.archiveMemory(id)) {
               this.retriever.removeFromIndex(id);
+              // #2063：归档成功同步移除关系图节点/边，避免归档 id 残留在图中
+              memoryRelationGraph.removeMemory(id);
               archivedIds.add(id);
               archived += 1;
             }

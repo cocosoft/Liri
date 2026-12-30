@@ -334,12 +334,44 @@ export class LocalHTTPService {
       })();
     });
 
-    // P3-2: 超时事件监听 — 审计用。虽 server.timeout=0，但 socket 层仍可能触发
+    // #2741：记录 socket 最近请求摘要，供空闲超时归因（区分普通 keep-alive/SSE 等）
+    type TrackedSocket = import('node:net').Socket & {
+      __liriLastRequest?: {
+        method?: string;
+        path?: string;
+        at: number;
+      };
+    };
+    this.server.on('request', (req) => {
+      const sock = req.socket as TrackedSocket;
+      sock.__liriLastRequest = {
+        method: req.method,
+        path: (req.url ?? '').split('?')[0],
+        at: Date.now(),
+      };
+    });
+
+    // P3-2: 超时事件监听 — 审计用。虽 server.timeout=0，但 socket 层仍可能触发；
+    // #2741：正常 keep-alive 空闲超时降级为 debug，并补充最近请求/空闲时长便于区分异常长连接
     this.server.on('timeout', (socket) => {
-      logger.warn('HTTP socket 超时事件触发', {
+      const sock = socket as TrackedSocket;
+      const last = sock.__liriLastRequest;
+      const idleMs = last ? Date.now() - last.at : undefined;
+      const path = last?.path ?? '';
+      const connectionKind =
+        path.startsWith('/v1/chat') || path.includes('/stream')
+          ? 'stream'
+          : path.startsWith('/v1/voice') || path.startsWith('/v1/wake')
+            ? 'websocket'
+            : 'http';
+      logger.debug('HTTP socket 空闲超时（正常 keep-alive 回收）', {
         remoteAddress: socket.remoteAddress,
         remotePort: socket.remotePort,
         localPort: (socket as unknown as { localPort?: number }).localPort,
+        kind: connectionKind,
+        ...(last?.method ? { method: last.method } : {}),
+        ...(path ? { path } : {}),
+        ...(idleMs !== undefined ? { idleMs } : {}),
       });
       // 不销毁 socket — timeout=0 时不应用，但监听可防止默认销毁行为
     });

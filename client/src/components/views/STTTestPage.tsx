@@ -8,6 +8,7 @@ import {
 } from "../../services/voiceService";
 import { getSupportedMimeType } from "../../utils/audioMime";
 import { startPcmCollector } from "../../utils/pcmCollector";
+import { isVideoUploadForTranscribe } from "../../utils/videoUpload";
 import { createLogger } from "@/utils/logger";
 import { http as apiHttp } from "../../services/httpClient";
 import { translateSubtitleText } from "../../services/translateService";
@@ -331,7 +332,7 @@ function STTTestPage() {
     }, 1000);
 
     // 视频文件使用 media/subtitle 端点（含音频提取 + 转录 + 字幕生成）
-    const isVideo = audioFile.type.startsWith("video/");
+    const isVideo = isVideoUploadForTranscribe(audioFile);
 
     try {
       const parsedKeyterms = keyterms

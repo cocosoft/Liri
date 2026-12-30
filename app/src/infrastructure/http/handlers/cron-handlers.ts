@@ -94,6 +94,8 @@ interface CronTaskResponse {
   provider: unknown;
   /** P2-1：按 Agent 角色执行（缺省 = 纯模型） */
   agentId?: string | undefined;
+  /** #2349：投递方式 local | origin，编辑回填不得丢失 */
+  deliver?: string | undefined;
   status: 'running' | 'error' | 'idle';
   /** Phase 2-2：编辑回填所需完整字段 */
   schedule?: unknown;
@@ -131,6 +133,7 @@ function jobToCronTask(job: CronJobRecord): CronTaskResponse {
     model: job.model,
     provider: job.provider,
     agentId: (job.agentId as string | undefined) ?? undefined,
+    deliver: (job.deliver as string | undefined) ?? 'local',
     schedule: schedule,
     target: job.target,
     executionMode: job.executionMode as string | undefined,

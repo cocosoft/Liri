@@ -183,6 +183,43 @@ export class VideoProcessor {
     outputPath: string,
     options?: VideoProcessOptions
   ): Promise<boolean> {
+    // issue #2302：数值参数运行期校验，非法值不调用 ffmpeg
+    const isValidNum = (v: unknown): v is number =>
+      typeof v === 'number' && Number.isFinite(v);
+    if (options?.quality !== undefined) {
+      if (
+        !isValidNum(options.quality) ||
+        options.quality < 0 ||
+        options.quality > 100
+      ) {
+        logger.warn('视频压缩参数非法：quality', {
+          quality: options.quality,
+        });
+        return false;
+      }
+    }
+    for (const [key, value] of [
+      ['maxWidth', options?.maxWidth],
+      ['maxHeight', options?.maxHeight],
+    ] as const) {
+      if (value !== undefined) {
+        if (!isValidNum(value) || value <= 0 || !Number.isInteger(value)) {
+          logger.warn(`视频压缩参数非法：${key}`, { [key]: value });
+          return false;
+        }
+      }
+    }
+    for (const [key, value] of [
+      ['startTime', options?.startTime],
+      ['duration', options?.duration],
+    ] as const) {
+      if (value !== undefined) {
+        if (!isValidNum(value) || value < 0) {
+          logger.warn(`视频压缩参数非法：${key}`, { [key]: value });
+          return false;
+        }
+      }
+    }
     try {
       const args: string[] = [];
 

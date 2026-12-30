@@ -130,6 +130,35 @@ describe("CronExecutionHistory（真实 runs + Task 2-2 分页）", () => {
     expect(getJobHistory).toHaveBeenCalledTimes(1);
   });
 
+  it("total=0 时越界 offset 归零并从第一页重新加载（issue #2330）", async () => {
+    getRuns
+      .mockResolvedValueOnce(page({ total: 45, hasMore: true }))
+      .mockResolvedValueOnce(
+        page({ entries: [], total: 0, offset: 20, hasMore: false }),
+      )
+      .mockResolvedValueOnce(page({ total: 1, offset: 0 }));
+
+    render(<CronExecutionHistory tasks={[task]} />);
+    await waitFor(() =>
+      expect(getRuns).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 20, offset: 0 }),
+      ),
+    );
+
+    fireEvent.click(screen.getByText("cron.nextPage"));
+    await waitFor(() =>
+      expect(getRuns).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 20, offset: 20 }),
+      ),
+    );
+    await waitFor(() =>
+      expect(getRuns).toHaveBeenLastCalledWith(
+        expect.objectContaining({ limit: 20, offset: 0 }),
+      ),
+    );
+    expect(await screen.findByText("boom")).toBeInTheDocument();
+  });
+
   it("加载失败保留筛选控件并可重试", async () => {
     getRuns
       .mockRejectedValueOnce(new Error("network down"))

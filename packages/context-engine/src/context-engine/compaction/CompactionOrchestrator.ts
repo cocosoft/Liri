@@ -61,9 +61,12 @@ import {
 import { runTier3WithTimeout } from './tier3Timeout';
 // 2026-11-08：结果/失败归因类型下沉为纯类型 leaf（避免 ↔ tier3Timeout 循环）
 import {
+  COMPACTION_REQUEST_OUTCOME,
   isCompactionReduction,
   type CompactionFailure,
   type CompactionOutcome,
+  type CompactionRequestOutcome,
+  type CompactionRequestReporter,
   type CompactionSummaryEnvelope,
 } from './compactionOutcome';
 import { compactionLockStore } from './CompactionLockStore';
@@ -252,51 +255,15 @@ export interface CompactionOrchestratorOptions {
   requestReporter?: CompactionRequestReporter;
 }
 
-/**
- * P2-2：compaction 请求边界上报（由宿主 ChatManager 实现/注入）。
- *
- * - `start`：请求发出前调用，返回该请求标识（= `request/start` 事件的 seq）；失败 ⇒ `undefined`
- * - `finish`：请求结束后调用（用量/延迟，**能拿才传**；两个字段都拿不到则宿主不产事件）
- */
-/** P0-2 / B17（2026-12-15）：compaction 请求结局归因（宿主映射到 request/end.outcome） */
-export const COMPACTION_REQUEST_OUTCOME = {
-  success: 'success',
-  error: 'error',
-  aborted: 'aborted',
-} as const;
-export type CompactionRequestOutcome =
-  (typeof COMPACTION_REQUEST_OUTCOME)[keyof typeof COMPACTION_REQUEST_OUTCOME];
-
-export interface CompactionRequestReporter {
-  start(
-    sessionId: string,
-    info: { model?: string }
-  ): Promise<number | undefined>;
-  finish(
-    sessionId: string,
-    requestId: number | undefined,
-    info: {
-      usage?: unknown;
-      durationMs?: number;
-      /** P0-2 / B17：结局归因（必写；host 落 request/end） */
-      outcome: CompactionRequestOutcome;
-    }
-  ): Promise<void>;
-}
-
-/**
- * B3-3（2026-09-23）：压缩**失败**的结构化归因（定义见 `./compactionOutcome`）。
- *
- * 本结构让失败**可被上层感知**（返回值）+ **可归因**（`probePhase` 与 loopProbe 的
- * `compaction:orchestrate` 相位打通）；**兜底行为不变**（仍返回 `applied:false`，调用方
- * 照旧走截断）。
- */
-
-/**
- * INV-EC-B2（S4/B2，2026-11-30）：**采纳判据** —— 压缩"生效"必须真的变小。
- * 定义已下沉 `./compactionOutcome`，此处 re-export 保持公开面不变。
- */
-export { isCompactionReduction } from './compactionOutcome';
+/** 请求边界/失败归因/采纳判据定义下沉 `./compactionOutcome`；re-export 保持公开面不变 */
+export {
+  COMPACTION_REQUEST_OUTCOME,
+  isCompactionReduction,
+} from './compactionOutcome';
+export type {
+  CompactionRequestOutcome,
+  CompactionRequestReporter,
+} from './compactionOutcome';
 
 export class CompactionOrchestrator {
   /** C7 收敛：评估统一走 UnifiedTokenTracker.checkBeforeRequest（含校准因子/反抖动/消息数兜底） */

@@ -87,16 +87,22 @@ export class SessionSupervisor {
     // #2691：加载跨重启告警去重状态（损坏文件忽略并按空集合继续）
     try {
       this.warnedStateFilePath =
-        this.config.warnedStateFilePath ?? join(resolveDataDir(), 'session-supervisor-idle-warned.json');
+        this.config.warnedStateFilePath ??
+        join(resolveDataDir(), 'session-supervisor-idle-warned.json');
       if (existsSync(this.warnedStateFilePath)) {
-        const raw = JSON.parse(readFileSync(this.warnedStateFilePath, 'utf-8')) as unknown;
+        const raw = JSON.parse(
+          readFileSync(this.warnedStateFilePath, 'utf-8')
+        ) as unknown;
         const ids = Array.isArray(raw)
           ? raw
-          : raw && typeof raw === 'object' && Array.isArray((raw as { ids?: unknown }).ids)
+          : raw &&
+              typeof raw === 'object' &&
+              Array.isArray((raw as { ids?: unknown }).ids)
             ? (raw as { ids: unknown[] }).ids
             : [];
         for (const id of ids) {
-          if (typeof id === 'string' && id.length > 0) this.warnedIdleSessionIds.add(id);
+          if (typeof id === 'string' && id.length > 0)
+            this.warnedIdleSessionIds.add(id);
         }
       }
     } catch {

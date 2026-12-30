@@ -3,6 +3,7 @@
  */
 export type MailErrorCode =
   | 'INVALID_UID'
+  | 'INVALID_ATTACHMENT'
   | 'NOT_CONFIGURED'
   | 'AUTH_FAILED'
   | 'SEND_FAILED';

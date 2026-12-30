@@ -17,6 +17,13 @@
       "note": "F25：懒加载包装器把 execute 委托给真身；本身不构成独立入口。"
     },
     {
+      "file": "src/tools/ToolManager.ts",
+      "status": "centralized",
+      "authorizedBy": "ToolManager.toToolRegistration → 外层 ToolRegistry/ToolManager 统一授权链",
+      "occurrences": 1,
+      "note": "issue #2165：适配 CC ToolRegistration 时委托真实 tool.execute（替代固定假成功）；授权由外层执行链完成。"
+    },
+    {
       "file": "../packages/tool/src/tool/ToolRegistry.ts",
       "status": "centralized",
       "authorizedBy": "ToolRegistry.executeTool（策略管道 + 调用方权限闸）",

@@ -13,5 +13,8 @@
   },
   "scripts": {
     "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@openliri/workbench-sdk": "file:../workbench-sdk"
   }
 }

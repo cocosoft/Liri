@@ -4,6 +4,7 @@ import { APP_EVENTS } from "@/constants/events";
 import { useChatStore } from "../stores/chat";
 import { useSessionStore } from "../stores/sessionStore";
 import { useNavigationStore } from "../stores/navigationStore";
+import { buildNewSessionTitle } from "../components/ChatArea/sessionHistorySidebarModel";
 // G8（2026-11-14）：全局悬浮窗（Tauri WebviewWindow；浏览器环境 no-op）
 import { openFloatingWindow } from "@/lib/floatingWindow";
 
@@ -77,7 +78,10 @@ export function useKeyboard() {
         // W1 修复：createChatSession 失败已在其内部 toast + 记录，
         // 这里无需重复处理，仅防止未 await 产生 unhandledRejection
         createSession(
-          i18n.t("chat.newSessionTitle", { n: sessions.length + 1 }),
+          buildNewSessionTitle(
+            (key, options) => i18n.t(key, options),
+            (sessions as Array<{ title?: string }>).map((s) => s.title),
+          ),
         ).catch(() => {});
         setActivePage("chat");
         return;

@@ -9,10 +9,10 @@
   },
   "targetMet": false,
   "totalToolCount": 83,
-  "disclosureCount": 16,
-  "structuralTokens": 4066,
-  "providerSurfaceTokens": 2060,
-  "sourceDescriptionChars": 5312,
+  "disclosureCount": 17,
+  "structuralTokens": 4151,
+  "providerSurfaceTokens": 2118,
+  "sourceDescriptionChars": 5465,
   "disclosureNames": [
     "agent",
     "ask_user_question",
@@ -20,6 +20,7 @@
     "file_edit",
     "file_read",
     "file_write",
+    "glob",
     "grep",
     "mcp_tool",
     "powershell",
@@ -33,8 +34,8 @@
   ],
   "perTask": {
     "default": {
-      "disclosureCount": 16,
-      "providerSurfaceTokens": 2060,
+      "disclosureCount": 17,
+      "providerSurfaceTokens": 2118,
       "disclosureNames": [
         "agent",
         "ask_user_question",
@@ -42,6 +43,7 @@
         "file_edit",
         "file_read",
         "file_write",
+        "glob",
         "grep",
         "mcp_tool",
         "powershell",

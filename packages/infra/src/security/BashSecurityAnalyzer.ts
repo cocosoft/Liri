@@ -192,8 +192,12 @@ import {
 // P0（2026-11-22）：只读命令的「参数级禁区」同一来源（主链 / 复合 / auto 档共用）
 import {
   BASH_QUICK_READ_ONLY_COMMANDS,
+  BASH_QUICK_READ_ONLY_STRICT_COMMANDS,
+  VERSION_ONLY_QUERY_PATTERN,
   findReadonlyArgViolation,
+  isGitReadOnlyCommand,
 } from './readOnlyCommands';
+import { tokenizeShellCommand } from './shellTokenize';
 import { parseCommand, type IParsedCommand } from './bash/ParsedCommand';
 import { analyzeBashCommand, type BashAnalysisResult } from './bash/BashAST';
 import {
@@ -1289,10 +1293,48 @@ export class BashSecurityAnalyzer {
 
   /**
    * 快速安全检查（用于只读命令）
+   *
+   * P0（issue #2591）：旧实现只按**基命令**查白名单，而该集合含 `git` / `npm` / `node` /
+   * `python` 等可执行任意子命令或代码的基命令 ⇒ `git push --force`、`node -e '…'` 被判只读，
+   * `BashTool.isReadOnly` 因而在 Plan Mode（`permission/planModeGate`）放行写操作。
+   *
+   * 现口径（fail-closed）：
+   * - 含壳操作符 / 命令替换 ⇒ 非只读（复合命令由 `checkCompoundReadOnly` 另判）；
+   * - 跳过前导环境变量赋值再取真实命令（`A=1 ls` 是 `ls`，`A=git rm x` 是 `rm`）；
+   * - 基命令不在白名单 ⇒ 非只读；
+   * - 命中只读参数级禁区（`find -exec` / `rg --pre` 等）⇒ 非只读；
+   * - `git` ⇒ 统一只读判据 `isGitReadOnlyCommand`；解释器 / 包管理器 ⇒ 仅版本查询。
    */
   isReadOnlyCommand(command: string): boolean {
-    const baseCommand = this.extractBaseCommand(command);
-    return BASH_QUICK_READ_ONLY_COMMANDS.has(baseCommand);
+    const raw = (command ?? '').trim();
+    if (!raw || SHELL_OPERATOR_PROBE.test(raw)) return false;
+    const tokens = tokenizeShellCommand(raw);
+    if (!tokens || tokens.length === 0) return false;
+
+    let headIndex = 0;
+    while (
+      headIndex < tokens.length &&
+      /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[headIndex]!)
+    ) {
+      headIndex += 1;
+    }
+    if (headIndex >= tokens.length) return false;
+
+    const baseCommand = (tokens[headIndex] ?? '')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .toLowerCase();
+    if (!BASH_QUICK_READ_ONLY_COMMANDS.has(baseCommand)) return false;
+
+    const realCommand = tokens.slice(headIndex).join(' ');
+    if (findReadonlyArgViolation(realCommand)) return false;
+    if (!BASH_QUICK_READ_ONLY_STRICT_COMMANDS.has(baseCommand)) return true;
+    if (baseCommand === 'git') {
+      return (
+        VERSION_ONLY_QUERY_PATTERN.test(realCommand) ||
+        isGitReadOnlyCommand(realCommand)
+      );
+    }
+    return VERSION_ONLY_QUERY_PATTERN.test(realCommand);
   }
 
   /**

@@ -5,6 +5,7 @@ import { useSessionTabsStore } from "../../stores/sessionTabsStore";
 import { sessionService } from "../../services/sessionService";
 import { sseService } from "../../services/sseService";
 import { handleClientError } from "../../utils/handleError";
+import { toastError } from "../../stores/toastStore";
 
 /**
  * 2026-12-27（Phase 38 / Issue #55）：sidechat 独立标签条。
@@ -63,9 +64,7 @@ export default function SessionTabBar() {
     // 2026-12-28 Issue #1693（对标 DSH 归档关闭已打开 tab）：归档广播移除对应标签；
     // 当前 sidechat 归档时回退父会话。取消归档（archivedAt=null）与其它元数据广播忽略。
     const onArchived = (data: unknown): void => {
-      const payload = data as
-        | { id?: unknown; archivedAt?: unknown }
-        | null;
+      const payload = data as { id?: unknown; archivedAt?: unknown } | null;
       const id = payload?.id;
       const archivedAt = payload?.archivedAt;
       if (
@@ -79,9 +78,7 @@ export default function SessionTabBar() {
       const state = useSessionTabsStore.getState();
       const closing = state.tabs.find((tab) => tab.sessionId === id);
       if (!closing) return;
-      state.setTabs(
-        state.tabs.filter((tab) => tab.sessionId !== id)
-      );
+      state.setTabs(state.tabs.filter((tab) => tab.sessionId !== id));
       if (closing.kind === "sidechat" && closing.parentSessionId) {
         const sessionStore = useSessionStore.getState();
         if (sessionStore.currentSession?.id === id) {
@@ -141,7 +138,7 @@ export default function SessionTabBar() {
               onClick={(event) => {
                 event.stopPropagation();
                 const closingTab = tabs.find(
-                  (item) => item.sessionId === tab.sessionId
+                  (item) => item.sessionId === tab.sessionId,
                 );
                 const next = closeTab(tab.sessionId, currentId);
                 // 2026-12-27 Issue #388（对标 DSH archiveUnused）：关闭未使用空白
@@ -155,13 +152,17 @@ export default function SessionTabBar() {
                       }
                     })
                     .catch((err) => {
+                      // issue #2056：归档失败必须给用户可见提示
+                      toastError(
+                        err instanceof Error ? err : new Error(String(err)),
+                      );
                       handleClientError(
                         err,
                         {
                           module: "components:session-tab-bar",
                           action: "archiveUnusedSideChat",
                         },
-                        "warn"
+                        "warn",
                       );
                     });
                 }

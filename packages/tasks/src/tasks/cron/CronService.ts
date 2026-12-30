@@ -1368,11 +1368,21 @@ export class CronService {
     return scheduler.runJobNow(job.id);
   }
 
+  private async forgetAlertJob(id: string): Promise<void> {
+    try {
+      const { getGlobalCronScheduler } = await import('./GlobalCronScheduler');
+      getGlobalCronScheduler()?.forgetAlert(id);
+    } catch {
+      // @ignore-catch — 调度器未启动时无需清理告警状态
+    }
+  }
+
   async delete(id: string): Promise<boolean> {
     return serializeManagementWrite(this.store, async () => {
       const existing = await this.store.getJob(id);
       if (!existing) return false;
       await this.store.deleteJob(id);
+      await this.forgetAlertJob(id);
       this.wake();
       this.emitChange(existing, 'delete');
       return true;
@@ -1389,6 +1399,7 @@ export class CronService {
       if (!existing || existing.state !== 'completed') return false;
       const deleted = await this.store.deleteJobIfState(id, 'completed');
       if (!deleted) return false;
+      await this.forgetAlertJob(id);
       this.wake();
       this.emitChange(existing, 'delete');
       return true;

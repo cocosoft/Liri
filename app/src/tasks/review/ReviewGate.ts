@@ -339,17 +339,22 @@ export class DefaultReviewGate implements ReviewGate {
 
         const { passed, confidence, verdict } = verifyResult;
         if (!passed) {
-          if (verdict === 'REJECT') {
-            review.pass = false;
-            review.issues.push({
-              severity: 'major',
-              description: `VerifierAgent REJECT: confidence=${confidence.toFixed(2)}`,
-            });
-          } else if (verdict === 'ESCALATE') {
-            review.pass = false;
+          // #2465：无论 verdict 是否为 REJECT/APPROVE，passed=false 均不得放行
+          review.pass = false;
+          if (verdict === 'ESCALATE') {
             review.issues.push({
               severity: 'critical',
               description: `VerifierAgent ESCALATE: confidence=${confidence.toFixed(2)}，需人工介入。反馈：${verifyResult.feedback || '无'}`,
+            });
+          } else if (verdict === 'REJECT' || verdict === 'APPROVE') {
+            review.issues.push({
+              severity: 'major',
+              description: `VerifierAgent 未通过(${verdict}): confidence=${confidence.toFixed(2)}。反馈：${verifyResult.feedback || '无'}`,
+            });
+          } else {
+            review.issues.push({
+              severity: 'major',
+              description: `VerifierAgent 未通过: confidence=${confidence.toFixed(2)}。反馈：${verifyResult.feedback || '无'}`,
             });
           }
         }

@@ -24,8 +24,13 @@ try {
 
 const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
 process.env[KEY] = tempHome;
+// #2703：同时显式隔离 LIRI_DATA_DIR（锁/快照/事件日志等默认数据根），
+// 避免 Windows 写隔离/Low IL 下测试落盘到真实 ~/.pyapp/data/locks|snapshots 触发 EPERM。
+const tempDataDir = join(tempHome, 'data');
+process.env.LIRI_DATA_DIR = tempDataDir;
 // 供隔离接线用例核对 preload 原始根（不受用例临时改写 LIRI_HOME 影响）。
 process.env.LIRI_TEST_PRELOAD_HOME = tempHome;
+process.env.LIRI_TEST_PRELOAD_DATA_DIR = tempDataDir;
 
 process.on('exit', () => {
   try {

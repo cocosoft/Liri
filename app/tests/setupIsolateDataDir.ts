@@ -91,6 +91,9 @@ const tempHome =
   process.env.LIRI_TEST_PRELOAD_HOME?.trim() ||
   mkdtempSync(join(tmpdir(), PREFIX));
 process.env.LIRI_TEST_PRELOAD_HOME = tempHome;
+const tempDataDir =
+  process.env.LIRI_TEST_PRELOAD_DATA_DIR?.trim() ||
+  join(tempHome, 'data');
 
 // 2026-12-08 修复隔离失效：不再"已设则尊重"。
 // 真机 `session_mxene16h360a2fef4b`：开发机 `LIRI_HOME=C:\Users\csdnc\.pyapp`
@@ -111,6 +114,11 @@ beforeEach(() => {
   resetRealOverride();
   if (!process.env[KEY]?.trim()) {
     process.env[KEY] = tempHome;
+  }
+  // #2703：LIRI_DATA_DIR 缺失或指向真实用户根时恢复进程级临时数据目录
+  const currentDataDir = process.env.LIRI_DATA_DIR?.trim();
+  if (!currentDataDir || isRealHomePath(currentDataDir)) {
+    process.env.LIRI_DATA_DIR = tempDataDir;
   }
 });
 

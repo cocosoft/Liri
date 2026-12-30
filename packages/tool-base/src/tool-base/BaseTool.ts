@@ -287,7 +287,7 @@ export abstract class BaseTool<
       alwaysLoad: this.alwaysLoad || false,
       interruptBehavior: this.interruptBehavior?.() || 'block',
       maxResultSizeChars: this.maxResultSizeChars,
-      tags: this.tags,
+      tags: structuredClone(this.tags),
       // PR-0（2026-10-23）：风险类别（声明式派生；供设置页分组与 /v1/tools）
       riskClass: deriveToolRiskClass(this, {}),
       // U-03（2026-10-19）：能力声明位透出，供懒加载包装器在未解包时判定执行类

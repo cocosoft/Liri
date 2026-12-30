@@ -3,7 +3,7 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**504** ｜ 后端路径：**576**
+> 客户端端点：**504** ｜ 后端路径：**577**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
 ## 客户端端点（504）
@@ -515,7 +515,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（576）
+## 后端路由（577）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -625,7 +625,8 @@
 | `/v1/extensions/feedback` | `GET` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
 | `/v1/extensions/feedback/preview` | `POST` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
 | `/v1/extensions/feedback/save` | `POST` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
-| `/v1/extensions/install-source` | `POST` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
+| `/v1/extensions/inspect-source` | — | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
+| `/v1/extensions/install-source` | — | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
 | `/v1/extensions/official` | `GET` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
 | `/v1/files/convert` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/files/detect` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
@@ -1098,7 +1099,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（126）：
+- 仅后端有、客户端未匹配路径（127）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1131,6 +1132,7 @@
 - `/v1/extensions/feedback`
 - `/v1/extensions/feedback/preview`
 - `/v1/extensions/feedback/save`
+- `/v1/extensions/inspect-source`
 - `/v1/extensions/install-source`
 - `/v1/extensions/official`
 - `/v1/files/health`

@@ -7,7 +7,13 @@
 
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
+import {
+  parsePackSource,
+  validateLiriPackLayout,
+} from '@openliri/workbench-pack';
 import { ExtensionMarketplace } from './ExtensionMarketplace';
+import { fetchGithubPackWithGit } from './GithubPackFetcher';
+import { readPackDirectory } from './PackDirectoryLoader';
 import { ExtensionStorage } from './ExtensionStorage';
 import { getOfficialPackCatalog } from './OfficialPackCatalog';
 import { WorkbenchExtensionHost } from './WorkbenchExtensionHost';
@@ -31,6 +37,20 @@ export interface InstalledCatalogItem {
   signature?: 'present' | 'missing';
   /** 目录包实际磁盘大小（字节；安装提示展示用，非伪造） */
   sizeBytes?: number;
+}
+
+export interface ExtensionSourceInspection {
+  ok: boolean;
+  errors?: string[];
+  id?: string;
+  name?: string;
+  version?: string;
+  moduleId?: string;
+  capabilities?: string[];
+  permissions?: string[];
+  publisher?: string;
+  signature?: 'present' | 'missing';
+  digest?: string;
 }
 
 export interface ExtensionUninstallOptions {
@@ -172,10 +192,52 @@ export class ExtensionInstallService {
     return this.marketplace.rollback(id);
   }
 
+  async inspectSource(source: string): Promise<ExtensionSourceInspection> {
+    try {
+      const parsed = parsePackSource(source);
+      const files =
+        parsed.kind === 'local'
+          ? readPackDirectory(parsed.path)
+          : await fetchGithubPackWithGit(parsed);
+      const validated = validateLiriPackLayout(files, {
+        requireSignature: false,
+      });
+      if (!validated.ok || !validated.manifest) {
+        return { ok: false, errors: validated.errors };
+      }
+      const manifest = validated.manifest;
+      const publisher =
+        typeof manifest.integrity?.publisher === 'string'
+          ? manifest.integrity.publisher
+          : undefined;
+      const signature =
+        typeof manifest.integrity?.signature === 'string' &&
+        manifest.integrity.signature.length > 0
+          ? 'present'
+          : 'missing';
+      return {
+        ok: true,
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        moduleId: manifest.moduleId,
+        capabilities: [...(manifest.capabilities ?? [])],
+        permissions: [...(manifest.permissions ?? [])],
+        ...(publisher ? { publisher } : {}),
+        signature,
+        ...(validated.digest ? { digest: validated.digest } : {}),
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [error instanceof Error ? error.message : String(error)],
+      };
+    }
+  }
+
   async installFromSource(
     source: string
   ): Promise<{ ok: boolean; id?: string; errors?: string[] }> {
-    const { fetchGithubPackWithGit } = await import('./GithubPackFetcher');
     return this.marketplace.installPackFromSource(source, {
       requireSignature: this.options.requireSignature ?? true,
       fetchGithubPack: (githubSource) => fetchGithubPackWithGit(githubSource),

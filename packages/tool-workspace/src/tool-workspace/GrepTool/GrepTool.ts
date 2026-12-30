@@ -59,8 +59,22 @@ const GREP_DUP_WINDOW_MS = 60_000;
 const GREP_DUP_CACHE_MAX = 200;
 const grepRecentSearches = new Map<
   string,
-  { at: number; output: GrepOutputType; summary: string }
+  {
+    at: number;
+    output: GrepOutputType;
+    summary: string;
+    statSignature: string;
+  }
 >();
+
+function pathStatSignature(targetPath: string): string {
+  try {
+    const st = fs.statSync(targetPath);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return 'missing';
+  }
+}
 
 /**
  * 写失效（2026-10-31）：`file_write` / `file_edit` 成功后清空短路缓存。
@@ -86,8 +100,10 @@ function grepSearchKey(input: {
   offset?: number;
   headLimit?: number;
   contextAround?: number;
+  sessionId?: string;
 }): string {
   return [
+    input.sessionId ?? '',
     input.searchPath,
     input.pattern,
     input.include ?? '',
@@ -291,13 +307,18 @@ export class GrepTool extends BaseTool {
         offset: validated.offset,
         headLimit: validated.headLimit,
         contextAround: validated.contextAround,
+        sessionId: (context as { sessionId?: string }).sessionId,
       });
       const dupNow = Date.now();
+      const todayStat = pathStatSignature(searchPath);
       const prev = grepRecentSearches.get(searchKey);
-      if (prev && dupNow - prev.at < GREP_DUP_WINDOW_MS) {
+      if (
+        prev &&
+        dupNow - prev.at < GREP_DUP_WINDOW_MS &&
+        prev.statSignature === todayStat
+      ) {
         const elapsedSinceLastMs = dupNow - prev.at;
-        // 仅刷新窗口（持续空转仍被持续抑制），并回 **上次的真实结果** —— 不再伪造空结果
-        prev.at = dupNow;
+        // #2747：命中不刷新窗口（避免连续调用无限延长缓存寿命）；仍回上次真实结果
         logger.warn('grep:repeat_shorted', {
           searchPath,
           pattern: validated.pattern,
@@ -392,6 +413,7 @@ export class GrepTool extends BaseTool {
         at: Date.now(),
         output,
         summary,
+        statSignature: pathStatSignature(searchPath),
       });
 
       return createSuccessResult(output, {

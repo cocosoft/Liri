@@ -3,18 +3,12 @@
  * 无扩展名不前置错位、同格式不覆盖输入、相对输出路径可正常创建目录。
  */
 import { describe, it, expect } from 'bun:test';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MusicTool } from '../../../packages/tool-media/src/tool-media/MusicTool';
 import * as musicToolModule from '../../../packages/tool-media/src/tool-media/MusicTool';
 import { ffmpegWrapper } from '@openliri/infra/media/ffmpeg/FFmpegWrapper';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 const buildMusicOutputPath = (
   musicToolModule as unknown as {
@@ -47,7 +41,9 @@ async function withStubbedRun(
 }
 
 async function withTempCwd(run: () => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'music-default-out-'));
+  // #2410：输出走受管目录白名单 ⇒ 临时 cwd 落在受管 media 根下
+  const managed = createManagedMediaTempDir();
+  const dir = managed.mediaRoot;
   const originalCwd = process.cwd();
   process.chdir(dir);
   writeFileSync('clip', 'audio-placeholder');
@@ -57,7 +53,7 @@ async function withTempCwd(run: () => Promise<void>): Promise<void> {
     await run();
   } finally {
     process.chdir(originalCwd);
-    rmSync(dir, { recursive: true, force: true });
+    managed.dispose();
   }
 }
 

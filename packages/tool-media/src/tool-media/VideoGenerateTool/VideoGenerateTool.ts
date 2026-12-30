@@ -1,4 +1,4 @@
-import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
+import { TOOL_NAME_CONSTANTS, buildUserAgent } from '@openliri/infra/constants';
 /**
  * VideoGenerateTool
  * AI 视频生成工具 — 模型管理驱动（照搬 ImageGenerateTool 模式）
@@ -35,10 +35,51 @@ import { getVideoTaskPersistence } from './VideoTaskPersistence';
 import { getImageSafetyFilter } from '../ImageGenerateTool/ImageSafetyFilter';
 // 2026-11-21（C5 媒体实现统一）：临时文件改走 infra TempMediaManager（不再手写 mkdir/write）
 import { tempMediaManager } from '@openliri/infra/media/temp/TempMediaManager';
+import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
 import { checkSsrf } from '@openliri/tool-web';
-import { imageDownloader } from '../ImageDownloader';
 
 const logger = getLogger('tools:videoGenerate');
+
+/**
+ * #2371：本机地址白名单（按 `URL.hostname` **精确**匹配）。
+ *
+ * 旧实现用 `imageUrl.includes('localhost')` / `includes('127.0.0.1')` 的子串判断区分
+ * 「外网 https 交给 Provider」与「本机下载」，导致 `https://example.com/?localhost=1`
+ * 这类 URL 被误判成本机而进入下载分支。
+ */
+const LOCAL_IMAGE_HOSTNAMES = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '[::1]',
+]);
+
+/**
+ * #2371：单次响应允许的最大字节数。
+ *
+ * 与 `ImageDownloader` 的上限**同源同默认值**（环境变量 `IMAGE_DOWNLOAD_MAX_SIZE_MB`，默认 50MB）；
+ * 该常量未从 `ImageDownloader` 导出（#2338 刚改动该文件，本修复不动它），故按同一环境变量
+ * 对齐口径，避免出现第二份互不相关的硬编码上限。
+ */
+const VIDEO_SOURCE_IMAGE_MAX_BYTES =
+  (Number.parseInt(process.env.IMAGE_DOWNLOAD_MAX_SIZE_MB ?? '', 10) || 50) *
+  1024 *
+  1024;
+
+/** #2371：手动跟随重定向的最大跳数（与 `ImageDownloader` 的 `MAX_REDIRECTS` 同口径） */
+const VIDEO_SOURCE_MAX_REDIRECTS = 5;
+
+/** #2371：需要手动跟随的重定向状态码 */
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
+
+/** #2371：魔数检测结果 → 临时文件扩展名 */
+const IMAGE_EXTENSION_BY_FORMAT: Record<string, string> = {
+  png: '.png',
+  jpeg: '.jpg',
+  webp: '.webp',
+  gif: '.gif',
+  bmp: '.bmp',
+};
 
 export interface VideoGenerateParams {
   prompt: string;
@@ -736,51 +777,48 @@ export class VideoGenerateTool extends BaseTool {
   // ================================================================
 
   /**
-   * 将 imageUrl（可能是 localhost 或 /v1 路径）下载到本地临时文件
+   * 将 imageUrl（本机图片服务）下载到本地临时文件
    *
    * 外部 Provider 无法访问本地 URL，需要先下载到文件，再由 Provider 上传。
+   * 外网 URL 直接返回 null（交给 Provider 用自己的 URL）。
    */
   private async normalizeImageUrlToPath(
     imageUrl: string
   ): Promise<string | null> {
-    // #2371：先做 SSRF 校验（内网/元数据/环回地址直接拒绝，不发起请求）
+    let parsed: URL;
     try {
-      const ssrf = await checkSsrf(imageUrl);
-      if (ssrf.blocked) {
-        logger.warn('VideoGenerateTool . imageUrl 被 SSRF 拦截', {
-          url: imageUrl.slice(0, 120),
-          reason: ssrf.reason,
-        });
-        return null;
-      }
+      parsed = new URL(imageUrl);
     } catch {
-      logger.warn('VideoGenerateTool . imageUrl SSRF 校验失败', {
+      logger.warn('VideoGenerateTool . imageUrl 不是合法 URL', {
         url: imageUrl.slice(0, 120),
       });
       return null;
     }
-    // 如果是外部可访问的 URL（非 localhost/127.0.0.1），不需要下载
-    if (
-      imageUrl.startsWith('https://') &&
-      !imageUrl.includes('localhost') &&
-      !imageUrl.includes('127.0.0.1')
-    ) {
+
+    const protocol = parsed.protocol.toLowerCase();
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      logger.warn('VideoGenerateTool . imageUrl 协议不被支持', {
+        url: imageUrl.slice(0, 120),
+        protocol,
+      });
+      return null;
+    }
+
+    // #2371：按 hostname 精确判定本机（禁止子串判断，见 LOCAL_IMAGE_HOSTNAMES）
+    if (!LOCAL_IMAGE_HOSTNAMES.has(parsed.hostname.toLowerCase())) {
+      logger.info('VideoGenerateTool . 外部 imageUrl 交给 Provider 直接使用', {
+        url: imageUrl.slice(0, 120),
+        hostname: parsed.hostname,
+      });
       return null; // 外部可访问，Provider 可直接用
     }
 
-    logger.info('VideoGenerateTool . 下载本地 imageUrl', {
+    logger.info('VideoGenerateTool . 下载本机 imageUrl', {
       url: imageUrl.slice(0, 120),
     });
 
     try {
-      // #2371：复用 ImageDownloader（逐跳重定向 SSRF/DNS 校验 + 大小上限 + 图片魔数校验）
-      const downloaded = await imageDownloader.download(imageUrl);
-      logger.info('VideoGenerateTool . imageUrl 下载完成', {
-        path: downloaded.localPath,
-        size: downloaded.size,
-        mimeType: downloaded.mimeType,
-      });
-      return downloaded.localPath;
+      return await this.downloadLocalImageToTemp(parsed);
     } catch (e) {
       logger.warn('VideoGenerateTool . imageUrl 下载异常', {
         error: String(e),
@@ -792,6 +830,149 @@ export class VideoGenerateTool extends BaseTool {
       });
       return null;
     }
+  }
+
+  /**
+   * #2371：下载本机图片到临时文件（逐跳安全校验）。
+   *
+   * 首跳的 host 已由 `normalizeImageUrlToPath` 按白名单确认为**本机地址**（产品语义：本机图片
+   * 服务需要先落盘再交给 Provider），故首跳不套 `checkSsrf`（该判据把回环/内网一律判 blocked）。
+   * 从第二跳起，重定向目标是服务端可控的、不再受调用方意图约束 ⇒ **每一跳发请求前**先
+   * `checkSsrf`，被拦即失败且不发出请求。
+   *
+   * 协议 / 重定向 / 大小 / content-type / 图片魔数全部校验通过**之后**才落盘 ⇒
+   * 失败路径不会留下已写的临时文件。
+   */
+  private async downloadLocalImageToTemp(startUrl: URL): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+      let currentUrl = startUrl;
+
+      for (let hop = 0; ; hop += 1) {
+        if (hop > 0) {
+          const ssrf = await checkSsrf(currentUrl.toString());
+          if (ssrf.blocked) {
+            throw new Error(
+              `重定向目标被 SSRF 拦截：${ssrf.reason ?? 'blocked'}`
+            );
+          }
+        }
+
+        const response = await fetch(currentUrl.toString(), {
+          signal: controller.signal,
+          redirect: 'manual', // 禁止自动 follow：每一跳都要先过 checkSsrf
+          headers: {
+            Accept: 'image/*',
+            'User-Agent': buildUserAgent('VideoGenerateTool'),
+          },
+        });
+
+        if (REDIRECT_STATUS_CODES.has(response.status)) {
+          if (hop >= VIDEO_SOURCE_MAX_REDIRECTS) {
+            throw new Error(
+              `重定向次数过多（超过 ${VIDEO_SOURCE_MAX_REDIRECTS} 跳）`
+            );
+          }
+          const location = response.headers.get('location');
+          if (!location) {
+            throw new Error('重定向响应缺少 Location');
+          }
+          // Location 允许相对路径 ⇒ 以当前 URL 为基准解析
+          const nextUrl = new URL(location, currentUrl);
+          if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+            throw new Error(`重定向目标协议不被允许：${nextUrl.protocol}`);
+          }
+          currentUrl = nextUrl;
+          continue;
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            `HTTP ${response.status}：${currentUrl.toString().slice(0, 120)}`
+          );
+        }
+
+        const contentType = (response.headers.get('content-type') ?? '')
+          .split(';')[0]!
+          .trim()
+          .toLowerCase();
+        if (!contentType.startsWith('image/')) {
+          throw new Error(
+            `响应 content-type 不是图片：${contentType || '(缺失)'}`
+          );
+        }
+
+        const declaredLength = Number.parseInt(
+          response.headers.get('content-length') ?? '',
+          10
+        );
+        if (
+          Number.isFinite(declaredLength) &&
+          declaredLength > VIDEO_SOURCE_IMAGE_MAX_BYTES
+        ) {
+          throw new Error(
+            `图片过大（声明 ${declaredLength} 字节），上限 ${VIDEO_SOURCE_IMAGE_MAX_BYTES} 字节`
+          );
+        }
+
+        const buffer = await this.readImageBodyWithLimit(response);
+
+        // 图片魔数校验（不信任 content-type / 扩展名）
+        const format = imageFormatDetector.detectFormat(buffer);
+        if (!format) {
+          throw new Error('下载内容不是有效的图片格式（魔数校验失败）');
+        }
+
+        const tempPath = tempMediaManager.writeFile(
+          'video-src',
+          IMAGE_EXTENSION_BY_FORMAT[format.format] ?? '.img',
+          buffer
+        );
+        if (!tempPath) {
+          throw new Error('临时文件写入失败');
+        }
+        return tempPath;
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * #2371：读取响应体，超过 `VIDEO_SOURCE_IMAGE_MAX_BYTES` 立即中止（不把超限内容读进内存）。
+   */
+  private async readImageBodyWithLimit(response: Response): Promise<Buffer> {
+    const limit = VIDEO_SOURCE_IMAGE_MAX_BYTES;
+
+    if (!response.body) {
+      const fallback = Buffer.from(await response.arrayBuffer());
+      if (fallback.length > limit) {
+        throw new Error(
+          `图片过大（超过 ${Math.floor(limit / 1024 / 1024)}MB）`
+        );
+      }
+      return fallback;
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > limit) {
+        // 主动断开下载流；取消失败不影响「超限拒绝」的结论
+        await reader.cancel().catch(() => undefined);
+        throw new Error(
+          `图片过大（超过 ${Math.floor(limit / 1024 / 1024)}MB），下载已中止`
+        );
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks);
   }
 
   // ================================================================

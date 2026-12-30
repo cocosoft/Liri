@@ -12,6 +12,7 @@ import { VideoTool } from '../../../packages/tool-media/src/tool-media/VideoTool
 import { createVideoExtractThumbnailTool } from '../../../packages/tool-media/src/tool-media/VideoExtractThumbnailTool';
 import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
 import { ffmpegWrapper } from '@openliri/infra/media/ffmpeg/FFmpegWrapper';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 type TrimFn = typeof videoProcessor.trim;
 type ExtractThumbnailFn = typeof videoProcessor.extractThumbnail;
@@ -128,11 +129,13 @@ describe('视频时间参数校验（Issue #1650）', () => {
   });
 
   it('负向对照：合法 trim 与缺省/time=0 的 thumbnail 仍成功', async () => {
-    const inputDir = mkdtempSync(join(tmpdir(), 'video-time-ok-in-'));
+    // #2410：trim 的默认输出由输入同目录拼出 ⇒ 输入夹具落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const inputDir = managed.makeDir('video-time-ok-in-');
     const input = join(inputDir, 'in.mp4');
     writeFileSync(input, 'video-placeholder');
     const outputRoot = join(
-      resolveOutputDir(),
+      managed.mediaRoot,
       `issue1650-ok-${Date.now()}-${Math.random().toString(36).slice(2)}`
     );
     mkdirSync(outputRoot, { recursive: true });
@@ -169,8 +172,7 @@ describe('视频时间参数校验（Issue #1650）', () => {
         expect(calls.thumb[1]!.time).toBe(0);
       });
     } finally {
-      rmSync(inputDir, { recursive: true, force: true });
-      rmSync(outputRoot, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 });

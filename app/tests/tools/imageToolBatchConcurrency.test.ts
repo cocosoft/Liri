@@ -3,11 +3,11 @@
  * 避免 0/负数/字符串导致无限循环、NaN 导致 0 操作却谎报成功。
  */
 import { describe, it, expect } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ImageTool } from '../../../packages/tool-media/src/tool-media/ImageTool';
 import * as imageToolModule from '../../../packages/tool-media/src/tool-media/ImageTool';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -38,7 +38,9 @@ describe('ImageTool batch concurrency 归一化（Issue #1359）', () => {
       expect(typeof normalizeBatchConcurrency).toBe('function');
       return;
     }
-    const dir = mkdtempSync(join(tmpdir(), 'img-batch-conc-'));
+    // #2410：ImageTool 输出走受管目录白名单 ⇒ 夹具落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('img-batch-conc-');
     try {
       const input = join(dir, 'in.png');
       const output = join(dir, 'out.png');
@@ -57,7 +59,7 @@ describe('ImageTool batch concurrency 归一化（Issue #1359）', () => {
       expect(data.batchResults?.length).toBe(1);
       expect(existsSync(output)).toBe(true);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 
@@ -66,7 +68,8 @@ describe('ImageTool batch concurrency 归一化（Issue #1359）', () => {
       expect(typeof normalizeBatchConcurrency).toBe('function');
       return;
     }
-    const dir = mkdtempSync(join(tmpdir(), 'img-batch-conc-nan-'));
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('img-batch-conc-nan-');
     try {
       const input = join(dir, 'in.png');
       const output = join(dir, 'out.png');
@@ -85,7 +88,7 @@ describe('ImageTool batch concurrency 归一化（Issue #1359）', () => {
       expect(data.batchResults?.length).toBe(1);
       expect(existsSync(output)).toBe(true);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 });

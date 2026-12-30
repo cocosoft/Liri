@@ -3,11 +3,11 @@
  * 且无扩展名输入不得因 replace('', '.mp3') 造成路径错位。
  */
 import { describe, it, expect } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VideoTool } from '../../../packages/tool-media/src/tool-media/VideoTool';
 import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 type ExtractAudioFn = typeof videoProcessor.extractAudio;
 
@@ -34,7 +34,9 @@ async function withStubbedExtractAudio<T>(
 
 describe('VideoTool 提取音频默认扩展名（Issue #1413）', () => {
   it('输入 clip.mp4 未传 outputPath 时默认输出 clip.wav', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'video-audio-default-'));
+    // #2410：输出走受管目录白名单 ⇒ 夹具落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('video-audio-default-');
     try {
       const input = join(dir, 'clip.mp4');
       writeFileSync(input, 'video-placeholder');
@@ -47,12 +49,13 @@ describe('VideoTool 提取音频默认扩展名（Issue #1413）', () => {
         expect(captured).toEqual([join(dir, 'clip.wav')]);
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 
   it('无扩展名输入 clip 默认输出同目录 clip.wav，不产生 .mp3 前缀', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'video-audio-noext-'));
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('video-audio-noext-');
     const originalCwd = process.cwd();
     try {
       process.chdir(dir);
@@ -67,12 +70,13 @@ describe('VideoTool 提取音频默认扩展名（Issue #1413）', () => {
       });
     } finally {
       process.chdir(originalCwd);
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 
   it('显式 outputPath 时保持原样', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'video-audio-custom-'));
+    const managed = createManagedMediaTempDir();
+    const dir = managed.makeDir('video-audio-custom-');
     try {
       const input = join(dir, 'clip.mp4');
       const customOutput = join(dir, 'custom.m4a');
@@ -90,7 +94,7 @@ describe('VideoTool 提取音频默认扩展名（Issue #1413）', () => {
         expect(captured).toEqual([customOutput]);
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 });

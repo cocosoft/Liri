@@ -1,8 +1,8 @@
 /**
  * W6：扩展诊断摘要面板（脱敏状态/授权/MCP/审计计数）。
  */
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import ExtensionDiagnosticsPanel from "../ExtensionDiagnosticsPanel";
 
@@ -25,7 +25,7 @@ describe("ExtensionDiagnosticsPanel（W6）", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("展示扩展数量、已加载列表、审计计数与各扩展状态/授权/MCP", () => {
+  it("展示扩展数量、已加载列表、审计计数与各扩展状态/授权/MCP", async () => {
     render(
       <ExtensionDiagnosticsPanel
         diagnostics={{
@@ -54,5 +54,29 @@ describe("ExtensionDiagnosticsPanel（W6）", () => {
     expect(screen.getAllByText(/openliri\.wb-tts/).length).toBeGreaterThan(0);
     expect(screen.getByText(/loaded/)).toBeInTheDocument();
     expect(screen.getByText(/授权：tools、workbench\.ui/)).toBeInTheDocument();
+
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const createObjectURL = vi.fn(() => "blob:diag");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "复制诊断 JSON" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "已复制诊断 JSON",
+    );
+    expect(writeText).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "下载诊断 JSON" }));
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:diag");
   });
 });

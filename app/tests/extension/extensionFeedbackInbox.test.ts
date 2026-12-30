@@ -26,6 +26,7 @@ describe('ExtensionFeedbackInbox（W6）', () => {
       expect(second.id).not.toBe(saved.id);
       const items = await inbox.list();
       expect(items.map((item) => item.id)).toContain(saved.id);
+      expect(items.find((item) => item.id === saved.id)?.eventCount).toBe(1);
       expect(await inbox.read(saved.id)).toBe('{"eventCount":1}');
       expect(await inbox.read('missing')).toBeNull();
       await expect(inbox.read('../escape')).rejects.toThrow();

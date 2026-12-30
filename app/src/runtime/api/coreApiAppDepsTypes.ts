@@ -105,7 +105,13 @@ export interface WorkbenchExtensionAdminPort {
     hit: boolean;
   }>;
   listExtensionFeedback(): Promise<
-    Array<{ id: string; size: number; modifiedAt: string }>
+    Array<{
+      id: string;
+      size: number;
+      modifiedAt: string;
+      eventCount?: number;
+      note?: string;
+    }>
   >;
   readExtensionFeedback(
     id: string

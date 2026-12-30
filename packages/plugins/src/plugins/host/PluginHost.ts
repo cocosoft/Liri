@@ -900,14 +900,23 @@ export class PluginHost {
         ((p.manifest as Record<string, unknown> | undefined)?.author as
           | string
           | undefined) || 'Unknown',
-      tags:
-        ((p.manifest as Record<string, unknown> | undefined)?.tags as
-          | string[]
-          | undefined) || [],
-      category:
-        ((p.manifest as Record<string, unknown> | undefined)?.category as
-          | string
-          | undefined) || 'uncategorized',
+      // #2325：返回前再次归一化，兼容旧/外部注入的畸形 manifest
+      tags: (() => {
+        const raw = (p.manifest as Record<string, unknown> | undefined)?.tags;
+        if (Array.isArray(raw)) {
+          return raw.filter(
+            (t): t is string => typeof t === 'string' && t.trim() !== ''
+          );
+        }
+        return typeof raw === 'string' && raw.trim() !== '' ? [raw.trim()] : [];
+      })(),
+      category: (() => {
+        const raw = (p.manifest as Record<string, unknown> | undefined)
+          ?.category;
+        return typeof raw === 'string' && raw.trim() !== ''
+          ? raw.trim()
+          : 'uncategorized';
+      })(),
       installed: true,
       enabled: p.enabled,
       path: p.path,

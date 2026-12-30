@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { ConfigSection, ConfigItem, ToggleConfig } from "./ConfigComponents";
 import { DEFAULT_LOCALE, DEFAULT_TIMEZONE } from "../../constants/locale";
+import { useAvatarPreferencesStore } from "../../stores/avatarPreferencesStore";
 
 interface AppearancePanelProps {
   isDark: boolean;
@@ -33,6 +34,8 @@ function AppearancePanel({
   collapsible,
 }: AppearancePanelProps) {
   const { t, i18n } = useTranslation();
+  const avatarEnabled = useAvatarPreferencesStore((s) => s.enabled);
+  const setAvatarEnabled = useAvatarPreferencesStore((s) => s.setEnabled);
 
   const language =
     (config.language as string) || navigator.language || DEFAULT_LOCALE;
@@ -122,6 +125,18 @@ function AppearancePanel({
             </option>
           ))}
         </select>
+      </ConfigItem>
+      <ConfigItem
+        label={t("settings.showAvatar")}
+        description={t("settings.showAvatarDesc")}
+        isDark={isDark}
+      >
+        <ToggleConfig
+          isDark={isDark}
+          checked={avatarEnabled}
+          onChange={setAvatarEnabled}
+          ariaLabel={t("settings.showAvatar")}
+        />
       </ConfigItem>
     </ConfigSection>
   );

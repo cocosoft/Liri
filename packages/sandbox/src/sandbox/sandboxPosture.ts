@@ -167,7 +167,19 @@ export function describeSandboxPosture(
   const openRisks: string[] = [];
   const openRiskCodes: SandboxRiskCode[] = [];
   if (mode === 'none') {
-    openRisks.push('当前进程无隔离证据（mode=none）：本次执行不受内核级约束');
+    // #2689：Windows 无 Landlock，但 shellWriteIsolation=windows-low-il 已对非只读命令做写隔离；
+    // 如实说明覆盖范围，避免把“无内核级沙箱”笼统播报成完全无约束。
+    if (
+      platform === 'win32' &&
+      shellWriteIsolated &&
+      shellWriteIsolation === 'windows-low-il'
+    ) {
+      openRisks.push(
+        'Landlock 不可用（mode=none）：当前非只读命令由 Windows-low-IL 写隔离约束（覆盖范围：写；不覆盖进程/网络/读）'
+      );
+    } else {
+      openRisks.push('当前进程无隔离证据（mode=none）：本次执行不受内核级约束');
+    }
     openRiskCodes.push('mode-none');
   }
   if (!landlock.failClosed) {

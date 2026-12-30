@@ -11,7 +11,9 @@
  */
 
 import type { Tool } from '../types/Tool';
-import type { ToolPackProfile } from '../utils/toolCategoryData';
+
+/** 工具面 profile（包元数据声明维度；与 toolCategoryData 共享，避免目录循环依赖） */
+export type ToolPackProfile = 'minimal' | 'standard' | 'full';
 
 export type CapabilityPackState =
   | 'installed'

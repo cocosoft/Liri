@@ -615,9 +615,10 @@ export class ProviderManager {
     // 路径共用 `ModelRouter.cleanupTaskRef`（单一实现）。
     const purgedRefs: string[] = [];
     try {
-      const { modelRouter } = await import('../modelRouter.js');
+      const { cleanupModelTaskRefs } =
+        await import('../models/modelConfigRefs.js');
       for (const m of boundModels) {
-        const purged = await modelRouter.cleanupTaskRef(m.id);
+        const purged = await cleanupModelTaskRefs(m.id);
         for (const appType of purged)
           purgedRefs.push(`${appType}←${m.modelId}`);
       }

@@ -33,6 +33,10 @@ import type {
   ModelRouterOptions,
 } from './modelRouterSupport';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  cleanupModelTaskRefs,
+  onModelRefsCleaned,
+} from './models/modelConfigRefs.js';
 
 const logger = getLogger('ai:model-router');
 
@@ -75,6 +79,9 @@ export abstract class ModelRouterBase {
 
   protected constructor(options?: ModelRouterOptions) {
     this.defaultModel = options?.defaultModel || '';
+    onModelRefsCleaned((modelId, purged) => {
+      this.applyPurgedTaskRefs(modelId, purged);
+    });
   }
 
   // ============================================================
@@ -204,40 +211,7 @@ export abstract class ModelRouterBase {
    */
   async cleanupTaskRef(modelId: string): Promise<string[]> {
     try {
-      const { appModelConfigService } =
-        await import('./models/AppModelConfigService.js');
-      await appModelConfigService.initialize();
-      const { purgeModelRefs } = await import('./models/modelConfigRefs.js');
-
-      const purged = await purgeModelRefs(modelId, appModelConfigService, [
-        ...ALL_TASK_TYPES,
-        'current',
-        ...PHASE_KEYS.map((phase) => `phase_${phase}`),
-      ]);
-
-      for (const appType of purged) {
-        if (appType === 'current') {
-          this._currentModel = '';
-          // T2.2: current 模型删除 → default 依赖 withdraw（若 default 也引用该模型）
-          dependencyRegistry.withdraw(`model:default`);
-          logger.info('ModelRouter: 级联清理当前模型引用', { modelId });
-          continue;
-        }
-        if (appType.startsWith('phase_')) {
-          const phase = appType.slice('phase_'.length);
-          delete (this._phaseMapping as Record<string, string>)[phase];
-          logger.info('ModelRouter: 级联清理阶段引用', { phase, modelId });
-          continue;
-        }
-        this._taskCache.delete(appType as TaskType);
-        // T2.2: 模型删除 → 该任务依赖被 withdraw（订阅方按预停用处理）
-        dependencyRegistry.withdraw(`model:${appType}`);
-        logger.info('ModelRouter: 级联清理任务引用', {
-          taskType: appType,
-          modelId,
-        });
-      }
-      return purged;
+      return await cleanupModelTaskRefs(modelId);
     } catch (err) {
       void handleError(err, {
         module: 'ai:model-router',
@@ -245,6 +219,32 @@ export abstract class ModelRouterBase {
         context: { modelId },
       });
       return [];
+    }
+  }
+
+  /** 应用 DB 清理结果到路由内存缓存（cleanupTaskRef 与供应商删除共用） */
+  private applyPurgedTaskRefs(modelId: string, purged: string[]): void {
+    for (const appType of purged) {
+      if (appType === 'current') {
+        this._currentModel = '';
+        // T2.2: current 模型删除 → default 依赖 withdraw（若 default 也引用该模型）
+        dependencyRegistry.withdraw(`model:default`);
+        logger.info('ModelRouter: 级联清理当前模型引用', { modelId });
+        continue;
+      }
+      if (appType.startsWith('phase_')) {
+        const phase = appType.slice('phase_'.length);
+        delete (this._phaseMapping as Record<string, string>)[phase];
+        logger.info('ModelRouter: 级联清理阶段引用', { phase, modelId });
+        continue;
+      }
+      this._taskCache.delete(appType as TaskType);
+      // T2.2: 模型删除 → 该任务依赖被 withdraw（订阅方按预停用处理）
+      dependencyRegistry.withdraw(`model:${appType}`);
+      logger.info('ModelRouter: 级联清理任务引用', {
+        taskType: appType,
+        modelId,
+      });
     }
   }
 

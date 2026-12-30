@@ -62,6 +62,26 @@ export interface IndexStats {
   }>;
 }
 
+/** 由 render() 统一输出的 frontmatter 保留键，实体 fields 不得覆盖 */
+const RESERVED_FRONTMATTER_KEYS = new Set([
+  'id',
+  'kind',
+  'title',
+  'created_at',
+  'updated_at',
+  'inbound_edges',
+  'outbound_edges',
+  'content',
+]);
+
+/** issue #2538：Markdown 表格单元格转义（竖线/换行/反斜杠） */
+function escapeMarkdownTableCell(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\r\n|\r|\n/g, ' ');
+}
+
 /**
  * Wiki 渲染器
  * 将结构化实体数据渲染为带 frontmatter 的 Markdown 文件
@@ -109,9 +129,9 @@ export class WikiRenderer {
     lines.push(`created_at: ${now}`);
     lines.push(`updated_at: ${now}`);
 
-    // 将字段写入 frontmatter
+    // 将字段写入 frontmatter（issue #2525：保留键跳过，避免覆盖实体元数据）
     for (const [key, value] of Object.entries(fields)) {
-      if (key === 'title' || key === 'content') continue;
+      if (RESERVED_FRONTMATTER_KEYS.has(key)) continue;
       if (value === undefined || value === null) continue;
       lines.push(this.formatFrontmatterValue(key, value));
     }
@@ -217,7 +237,9 @@ export class WikiRenderer {
     lines.push('|------|:----:|');
 
     for (const [kind, count] of Object.entries(byKind)) {
-      lines.push(`| ${kind} | ${count} |`);
+      lines.push(
+        `| ${escapeMarkdownTableCell(kind)} | ${escapeMarkdownTableCell(String(count))} |`
+      );
     }
 
     if (recentEdits.length > 0) {
@@ -237,7 +259,9 @@ export class WikiRenderer {
         const date = Number.isNaN(d.getTime())
           ? ''
           : d.toISOString().slice(0, 10);
-        lines.push(`| [[${edit?.id}]] | ${date} |`);
+        lines.push(
+          `| [[${escapeMarkdownTableCell(String(edit?.id ?? ''))}]] | ${escapeMarkdownTableCell(date)} |`
+        );
       }
     }
 
@@ -332,7 +356,9 @@ export class WikiRenderer {
       const required = def.required ? '是' : '否';
       const desc = typeof def.description === 'string' ? def.description : '';
       const type = typeof def.type === 'string' ? def.type : '';
-      lines.push(`| ${name} | ${type} | ${required} | ${desc} |`);
+      lines.push(
+        `| ${escapeMarkdownTableCell(name)} | ${escapeMarkdownTableCell(type)} | ${escapeMarkdownTableCell(required)} | ${escapeMarkdownTableCell(desc)} |`
+      );
     }
 
     lines.push('');

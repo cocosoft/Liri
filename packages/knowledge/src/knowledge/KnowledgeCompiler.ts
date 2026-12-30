@@ -1270,7 +1270,12 @@ summary: 概念简介
       try {
         const maxOutputTokens =
           await getKnowledgeRuntime().getMaxOutputTokens(model);
-        if (typeof maxOutputTokens === 'number') {
+        // issue #2535：仅接受正有限数，0/负数/NaN 视为脏值回退默认预算
+        if (
+          typeof maxOutputTokens === 'number' &&
+          Number.isFinite(maxOutputTokens) &&
+          maxOutputTokens > 0
+        ) {
           budget = maxOutputTokens;
         }
       } catch (err) {
@@ -1289,7 +1294,9 @@ summary: 概念简介
    * 从 frontmatter 块中提取指定字段值
    */
   private extractFrontmatterField(block: string, field: string): string | null {
-    const match = block.match(/^---\n([\s\S]*?)\n---/);
+    // issue #2526：统一 CRLF/CR 后再解析，避免 Windows 换行丢失 id/kind
+    const normalized = block.replace(/\r\n?/g, '\n');
+    const match = normalized.match(/^---\n([\s\S]*?)\n---/);
     if (!match) return null;
     const fm = match[1];
     const lineMatch = fm.match(new RegExp(`^${field}:\\s*(.+)`, 'm'));

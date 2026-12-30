@@ -25,6 +25,7 @@ import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { AgentTaskParams } from '@modules/runtime/api/CoreAPI';
 import { handleError } from '@openliri/infra/error';
+import { agentTaskProgressPercent } from '@modules/runtime/api/AgentTaskProgress';
 
 // ========== Agent1 Handlers ==========
 
@@ -118,8 +119,9 @@ export function parseAgentTaskExecuteRequest(
     metadata = input.metadata as Record<string, unknown>;
   }
 
+  // issue #2520：显式 description 优先，name 仅在缺省时回退
   const description =
-    parsedStrings.name || parsedStrings.description || parsedStrings.prompt;
+    parsedStrings.description || parsedStrings.name || parsedStrings.prompt;
   const prompt =
     parsedStrings.prompt || parsedStrings.description || parsedStrings.name;
   if (!description || !prompt) {
@@ -178,8 +180,8 @@ export function mapAgentTaskState(state: {
     name: state.description || state.id,
     status: state.status,
     priority: (state.metadata?.priority as string) || 'medium',
-    progress:
-      state.status === 'completed' ? 100 : state.status === 'running' ? 50 : 0,
+    // issue #2521：与进度接口共用同一状态→progress 单一事实源
+    progress: agentTaskProgressPercent(state.status),
     result,
     error: state.error,
     created_at: state.startTime,

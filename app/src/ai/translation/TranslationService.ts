@@ -568,17 +568,9 @@ export class TranslationService {
       return { alternatives: [] };
     }
 
-    let parsed: Array<{
-      translation: string;
-      pos?: string;
-      score: number;
-    }>;
+    let parsed: unknown;
     try {
-      parsed = JSON.parse(jsonMatch[0]) as Array<{
-        translation: string;
-        pos?: string;
-        score: number;
-      }>;
+      parsed = JSON.parse(jsonMatch[0]);
     } catch (parseErr) {
       logger.warning('备选翻译响应 JSON 解析失败', {
         rawOutput: rawOutput.slice(0, 200),
@@ -587,12 +579,30 @@ export class TranslationService {
       return { alternatives: [] };
     }
 
-    const alternatives = parsed
-      .filter((a) => a.translation && typeof a.translation === 'string')
+    if (!Array.isArray(parsed)) {
+      logger.warning('备选翻译响应不是 JSON 数组', {
+        rawOutput: rawOutput.slice(0, 200),
+      });
+      return { alternatives: [] };
+    }
+
+    // issue #2540：数组可能含 null/原始值/非对象元素，逐一校验后再取值
+    const validItems = parsed.filter(
+      (a): a is { translation: string; pos?: unknown; score?: unknown } =>
+        !!a &&
+        typeof a === 'object' &&
+        !Array.isArray(a) &&
+        typeof (a as { translation?: unknown }).translation === 'string' &&
+        (a as { translation: string }).translation.length > 0
+    );
+    const alternatives = validItems
       .map((a) => ({
         translation: a.translation,
-        pos: a.pos,
-        score: typeof a.score === 'number' ? a.score : 0.5,
+        pos: typeof a.pos === 'string' ? a.pos : undefined,
+        score:
+          typeof a.score === 'number' && Number.isFinite(a.score)
+            ? a.score
+            : 0.5,
       }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 5);

@@ -131,6 +131,19 @@ export class CommandHistoryManager {
    * @param success 是否成功
    */
   addHistory(command: string, args: string, success: boolean = true): void {
+    // issue #2508：写入侧与 loadHistory 同口径，非法条目拒绝写入内存/文件
+    if (
+      typeof command !== 'string' ||
+      typeof args !== 'string' ||
+      typeof success !== 'boolean'
+    ) {
+      logger.warning('Ignore invalid command history item', {
+        commandType: typeof command,
+        argsType: typeof args,
+        successType: typeof success,
+      });
+      return;
+    }
     const item: CommandHistoryItem = {
       command,
       args,

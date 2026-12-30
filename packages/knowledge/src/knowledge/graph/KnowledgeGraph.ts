@@ -409,19 +409,26 @@ export class KnowledgeGraph {
     const typeFilter = typeof filters.type === 'string' ? filters.type : '';
     const domainFilter =
       typeof filters.domain === 'string' ? filters.domain : '';
+    // issue #2532：direction 白名单归一（大小写不敏感；非法值按默认 outgoing）
+    const rawDirection =
+      typeof filters.direction === 'string'
+        ? filters.direction.trim().toLowerCase()
+        : '';
+    const normalizedDirection: 'outgoing' | 'incoming' | 'both' =
+      rawDirection === 'incoming' || rawDirection === 'both'
+        ? rawDirection
+        : 'outgoing';
 
-    // 按实体 ID + 方向过滤
+    // 按实体 ID + 方向过滤（both 必须是 OR，不能与自身同时 AND）
     if (entityId) {
-      if (
-        filters.direction === 'outgoing' ||
-        !filters.direction ||
-        filters.direction === 'both'
-      ) {
-        conditions.push('from_id = ?');
-        params.push(entityId);
-      }
-      if (filters.direction === 'incoming' || filters.direction === 'both') {
+      if (normalizedDirection === 'both') {
+        conditions.push('(from_id = ? OR to_id = ?)');
+        params.push(entityId, entityId);
+      } else if (normalizedDirection === 'incoming') {
         conditions.push('to_id = ?');
+        params.push(entityId);
+      } else {
+        conditions.push('from_id = ?');
         params.push(entityId);
       }
     }
@@ -436,10 +443,10 @@ export class KnowledgeGraph {
       const fromMatch =
         "(lower(from_id) = ? OR lower(from_id) LIKE ? ESCAPE '\\')";
       const toMatch = "(lower(to_id) = ? OR lower(to_id) LIKE ? ESCAPE '\\')";
-      if (filters.direction === 'outgoing') {
+      if (rawDirection === 'outgoing') {
         conditions.push(fromMatch);
         params.push(suffix, `%:${escaped}`);
-      } else if (filters.direction === 'incoming') {
+      } else if (rawDirection === 'incoming') {
         conditions.push(toMatch);
         params.push(suffix, `%:${escaped}`);
       } else {

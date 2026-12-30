@@ -62,6 +62,15 @@ MEDIA_MCP_DOMAIN=image bun run packages/media-mcp/src/server.ts
 - 产物落工作区 `artifacts/` 或宿主批准路径；禁止 base64 内联；云端 provider 凭据留在
   宿主/Server 凭据存储。
 
+### mail-calendar-mcp
+
+- 独立 stdio：`bun run packages/mail-calendar-mcp/src/server.ts`（需宿主注入 `MailCalendarAdapter`，
+  否则工具返回结构化 `env_unavailable`）。
+- Liri 桥接：可连接宿主配置的 `mail-calendar-mcp`（`LIRI_MAIL_CALENDAR_MCP_COMMAND` /
+  `LIRI_MAIL_CALENDAR_MCP_AUTOSTART`），也可设置 `LIRI_MAIL_CALENDAR_MCP_INPROCESS=true`
+  在宿主进程内启动 MCP server 并注入本地 `EmailTool` / `CalendarTool` 适配器；未启用/
+  失败时由 `office-mail-calendar` pack 降级内置实现。
+
 ## 3. 宿主安全与权限
 
 - MCP Server 自报 `annotations.readOnlyHint` **不能**直接决定宿主放行；Liri 仍走

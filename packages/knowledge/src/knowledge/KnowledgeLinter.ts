@@ -9,7 +9,7 @@
  *   F. 关联性 — 孤立文档（无入链）
  */
 import { readdir, readFile, stat } from 'fs/promises';
-import { dirname, join, relative } from 'path';
+import { dirname, join, normalize, relative } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { AIService } from '@openliri/infra/utils/aiContract';
 import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
@@ -357,8 +357,24 @@ export class KnowledgeLinter {
           const target = link.endsWith('.md')
             ? link.toLowerCase()
             : `${link}.md`.toLowerCase();
-          if (selfRel === target || selfRel.endsWith(`/${target}`)) continue;
+          // issue #2083：解析 ./ 与 ../ 相对链接为相对知识根目录的规范路径
+          const resolvedRel = relative(
+            this.knowledgeRoot,
+            normalize(join(dirname(filePath), target))
+          )
+            .replace(/\\/g, '/')
+            .toLowerCase();
+          if (
+            selfRel === target ||
+            selfRel.endsWith(`/${target}`) ||
+            selfRel === resolvedRel
+          ) {
+            continue;
+          }
           inboundLinks.add(target);
+          if (resolvedRel && !resolvedRel.startsWith('../')) {
+            inboundLinks.add(resolvedRel);
+          }
         }
       } catch (_err) {
         // 忽略无法读取的文件

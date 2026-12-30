@@ -531,6 +531,18 @@ export class PluginHost {
         .getAllPlugins()
         .find((reg) => reg.id === plugin.id);
       if (existingRegistration) {
+        // issue #2104：依赖集合变化时同步 PluginRegistry 依赖图（dependents 双向一致）
+        const previousDeps = [...(existingRegistration.dependencies ?? [])];
+        for (const dep of previousDeps) {
+          if (!rawDeps.includes(dep)) {
+            registry.removeDependency(plugin.id, dep);
+          }
+        }
+        for (const dep of rawDeps) {
+          if (!previousDeps.includes(dep)) {
+            registry.addDependency(plugin.id, dep);
+          }
+        }
         existingRegistration.name = plugin.name;
         existingRegistration.version = plugin.version;
         existingRegistration.path = plugin.path;
@@ -705,7 +717,14 @@ export class PluginHost {
     const result = await this.loader.unloadPlugin(pluginId);
 
     if (result.success) {
-      this.registry.unregisterPlugin(pluginId);
+      // issue #2101：有依赖方时 registry 抛错不得跳过其余清理
+      try {
+        this.registry.unregisterPlugin(pluginId);
+      } catch (error) {
+        logger.warn(`Plugin registry unregister skipped for ${pluginId}`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
       this.lifecycleManager.unregisterPlugin(pluginId);
       this.dependencyManager.removePlugin(result.plugin?.name ?? pluginId);
     }
@@ -1155,9 +1174,12 @@ export class PluginHost {
       try {
         await this.sdkAdapter.runLifecycle('destroy', plugin, context);
       } catch (destroyError) {
-        logger.warn(`SDK plugin ${plugin.id} destroy after tool registration failure failed`, {
-          error: destroyError,
-        });
+        logger.warn(
+          `SDK plugin ${plugin.id} destroy after tool registration failure failed`,
+          {
+            error: destroyError,
+          }
+        );
       }
       try {
         this.sdkAdapter.unregisterTools(plugin);

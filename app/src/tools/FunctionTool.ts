@@ -114,12 +114,37 @@ export class FunctionTool<
     context?: ToolUseContext,
     _onProgress?: ToolCallProgress<ToolProgressData>
   ): Promise<ToolResult<O>> {
-    const output = await this.fn(input, context);
-
-    return {
-      content: typeof output === 'string' ? output : JSON.stringify(output),
-      data: output,
-    } as unknown as ToolResult<O>;
+    // issue #2084：函数异常/序列化边界统一归因并保证 content 始终为字符串
+    try {
+      const output = await this.fn(input, context);
+      let content: string;
+      if (typeof output === 'string') {
+        content = output;
+      } else if (output === undefined) {
+        content = '';
+      } else {
+        try {
+          const serialized = JSON.stringify(output);
+          content = serialized === undefined ? '' : serialized;
+        } catch {
+          content = String(output);
+        }
+      }
+      return {
+        content,
+        data: output,
+        success: true,
+      } as unknown as ToolResult<O>;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        content: `Error: ${message}`,
+        data: undefined,
+        success: false,
+        failureKind: 'tool_error',
+        error: message,
+      } as unknown as ToolResult<O>;
+    }
   }
 
   /**

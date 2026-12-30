@@ -16,6 +16,8 @@ import type {
 
 /** Gemini Live API 基础 URL */
 const GEMINI_WS_BASE = 'wss://generativelanguage.googleapis.com/ws';
+/** issue #2112：客户端未传 model 时的默认 Live 模型 */
+const DEFAULT_GEMINI_LIVE_MODEL = 'models/gemini-2.0-flash-live-001';
 
 /** 重连延迟基数（毫秒） */
 const GEMINI_RECONNECT_BASE_DELAY = 1000;
@@ -68,7 +70,7 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
   constructor(apiKey: string) {
     this.config = {
       apiKey,
-      model: '',
+      model: DEFAULT_GEMINI_LIVE_MODEL,
       voiceName: DEFAULT_VOICE_NAME,
     };
   }
@@ -90,10 +92,12 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
     this.intentionalDisconnect = false;
     this.turnActive = false;
 
-    // 合并配置
+    // 合并配置：每次 connect 缺省显式回退默认模型，避免复用旧值/空字符串
     this.config.model = config.model
-      ? `models/${config.model}`
-      : this.config.model;
+      ? config.model.startsWith('models/')
+        ? config.model
+        : `models/${config.model}`
+      : DEFAULT_GEMINI_LIVE_MODEL;
     this.config.voiceName = config.voice ?? DEFAULT_VOICE_NAME;
     if (options?.tools) {
       this.config.tools = options.tools;

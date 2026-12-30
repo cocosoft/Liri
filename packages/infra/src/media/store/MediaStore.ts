@@ -52,7 +52,25 @@ export class MediaStore {
   /**
    * 获取存储路径
    */
+  /** #2438：category/fileName 必须是单个安全路径段，禁止穿越/绝对路径 */
+  private assertSafeSegment(value: string, label: string): void {
+    if (
+      typeof value !== 'string' ||
+      value.trim().length === 0 ||
+      value === '.' ||
+      value === '..' ||
+      value.includes('/') ||
+      value.includes('\\') ||
+      value.includes('\0') ||
+      path.isAbsolute(value)
+    ) {
+      throw new Error(`Invalid media ${label}: ${String(value)}`);
+    }
+  }
+
   getPath(category: string, fileName: string): string {
+    this.assertSafeSegment(category, 'category');
+    this.assertSafeSegment(fileName, 'fileName');
     let dir = this.getBasePath();
 
     if (this.config.organizeByDate) {

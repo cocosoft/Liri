@@ -30,7 +30,7 @@
  */
 
 import { Database } from '@openliri/infra/external';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { isSafePathSegment, resolveDataDir } from '@openliri/infra/environment';
 import { join } from 'path';
 import { ProjectContextService } from '@modules/project/ProjectContextService';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'fs';
@@ -244,6 +244,16 @@ export class ProjectItemStore {
   private dataDir: string;
 
   constructor(projectId: string, dataDir?: string) {
+    // P0（issue #2585）：projectId 直接参与 `join(dataDir, 'projects', projectId, …)` ⇒
+    // 必须是单一安全路径段，否则 `../../x` 可让 SQLite 在数据目录之外建库
+    if (!isSafePathSegment(projectId)) {
+      throw new AppError(
+        `projectId 非法（必须是单一安全路径段）：${projectId}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'PROJECT_ITEM_INVALID_PROJECT_ID'
+      );
+    }
     this.projectId = projectId;
     this.dataDir = dataDir ?? resolveDataDir();
     this.dbPath = join(this.dataDir, 'projects', projectId, 'items.db');
@@ -261,7 +271,8 @@ export class ProjectItemStore {
     const span = otel.startSpanSafe('ProjectItemStore.init');
     span?.setAttribute('projectId', this.projectId);
     try {
-      const dir = join(resolveDataDir(), 'projects', this.projectId);
+      // issue #2586：建目录必须与 `this.dbPath` 同一根（显式 dataDir 时不得再用全局解析结果）
+      const dir = join(this.dataDir, 'projects', this.projectId);
       if (!existsSync(dir)) {
         mkdirSync(dir, { recursive: true });
       }

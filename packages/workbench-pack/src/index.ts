@@ -143,6 +143,54 @@ export function validateLiriPackLayout(
   };
 }
 
+export type LiriPackSource =
+  | { kind: 'github'; owner: string; repo: string; ref?: string }
+  | { kind: 'local'; path: string };
+
+/**
+ * 解析扩展包来源：
+ * - `github:owner/repo` / `github:owner/repo#ref`
+ * - `file:<path>` / 本地目录路径
+ * 其他 scheme 一律拒绝（不默认信任外部 URL）。
+ */
+export function parsePackSource(source: string): LiriPackSource {
+  const raw = source.trim();
+  if (!raw) throw new Error('empty pack source');
+  if (raw.startsWith('github:')) {
+    const rest = raw.slice('github:'.length);
+    const [repoPart, ref, ...extra] = rest.split('#');
+    if (extra.length > 0) throw new Error('invalid github pack source');
+    const match = repoPart.match(
+      /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]+)$/u
+    );
+    if (!match) throw new Error('invalid github pack source');
+    if (match[2] === '.' || match[2] === '..' || match[2].includes('..')) {
+      throw new Error('invalid github pack source');
+    }
+    return {
+      kind: 'github',
+      owner: match[1]!,
+      repo: match[2]!,
+      ref: ref && ref.trim() ? ref.trim() : undefined,
+    };
+  }
+  if (raw.startsWith('file:')) {
+    const path = raw.slice('file:'.length).trim();
+    if (!path || path.includes('\0'))
+      throw new Error('invalid local pack source');
+    return { kind: 'local', path };
+  }
+  if (
+    raw.startsWith('/') ||
+    raw.startsWith('./') ||
+    raw.startsWith('../') ||
+    /^[A-Za-z]:[\\/]/u.test(raw)
+  ) {
+    return { kind: 'local', path: raw };
+  }
+  throw new Error('unsupported pack source');
+}
+
 export interface LiriPackMcpServer {
   name: string;
   command: string;

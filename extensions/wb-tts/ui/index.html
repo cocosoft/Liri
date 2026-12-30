@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>语音合成 · Liri Extension</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
+      main { max-width: 720px; margin: 0 auto; }
+      textarea { width: 100%; min-height: 96px; box-sizing: border-box; }
+      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+      pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>语音合成</h1>
+      <p>官方 UI 扩展：工具调用经 HostBridge（listTools / callTool），不直接访问宿主 Store 或凭据。</p>
+      <textarea id="text" aria-label="待合成文本" placeholder="输入要合成的文本…"></textarea>
+      <button id="discover" type="button">发现语音工具</button>
+      <pre id="output" aria-live="polite">等待操作…</pre>
+    </main>
+    <script>
+      let seq = 0;
+      function requestHost(method, params) {
+        const id = `wb-tts-${Date.now()}-${++seq}`;
+        window.parent.postMessage(
+          { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
+          "*",
+        );
+      }
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.kind !== "liri-host-bridge-response") return;
+        const output = document.getElementById("output");
+        if (!output) return;
+        output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
+      });
+      document.getElementById("discover")?.addEventListener("click", () => {
+        requestHost("listTools");
+      });
+      requestHost("listTools");
+    </script>
+  </body>
+</html>

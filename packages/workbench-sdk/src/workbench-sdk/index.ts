@@ -51,6 +51,8 @@ export const WORKBENCH_EXTENSION_CAPABILITIES = [
   'config',
   'events',
   'network',
+  'composer',
+  'storage',
 ] as const;
 export type WorkbenchExtensionCapability =
   (typeof WORKBENCH_EXTENSION_CAPABILITIES)[number];

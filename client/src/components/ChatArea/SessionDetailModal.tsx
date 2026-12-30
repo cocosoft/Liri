@@ -61,7 +61,7 @@ export default function SessionDetailModal({
               className="font-mono text-gray-800 dark:text-gray-200 max-w-[180px] truncate"
               title={session.id}
             >
-              {session.id.slice(0, 8)}...
+              {session.id}
             </span>
           </div>
           <div className="flex justify-between">

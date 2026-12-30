@@ -54,6 +54,26 @@
       "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机"
     },
     {
+      "file": "packages/office-calendar/src/office-calendar/types.ts",
+      "exportName": "EventStatus",
+      "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机（#2665 子包副本）"
+    },
+    {
+      "file": "packages/office-calendar/src/office-calendar/types.ts",
+      "exportName": "CalendarModuleStatus",
+      "reason": "功能模块自身的启停/健康态（模块本地生命周期，非 R09 编排状态机；#2665 子包副本）"
+    },
+    {
+      "file": "packages/office-doc/src/office-doc/types.ts",
+      "exportName": "DocModuleStatus",
+      "reason": "功能模块自身的启停/健康态（#2665 子包副本）"
+    },
+    {
+      "file": "packages/office-mail/src/office-mail/mail/types.ts",
+      "exportName": "MailModuleStatus",
+      "reason": "功能模块自身的启停/健康态（#2665 子包副本）"
+    },
+    {
       "file": "packages/office/src/office/calendar/types.ts",
       "exportName": "CalendarModuleStatus",
       "reason": "功能模块自身的启停/健康态（模块本地生命周期，对齐 R10 模块管理，非 R09 编排状态机）"

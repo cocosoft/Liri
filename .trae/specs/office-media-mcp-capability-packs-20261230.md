@@ -350,7 +350,7 @@ export interface CapabilityPackManifest {
 
 ## 9. 工作台模块分层（Kernel / Host optional / MCP / UI extension）
 
-> 当前工作台是 [`client/src/config/navRegistry.ts`](client/src/config/navRegistry.ts) 的编译期静态目录（按 8 组组织、约 30+ 个入口），[`client/src/config/builtinModules.ts`](client/src/config/builtinModules.ts) 仅有 5 个前端模块，绝大多数 workbench entry 没有 `moduleId` 门控。本节先锁定“哪些必须留在宿主、哪些可以外置”。
+> 当前工作台是 [`client/src/config/navRegistry.ts`](../../client/src/config/navRegistry.ts) 的编译期静态目录（按 8 组组织、约 30+ 个入口），[`client/src/config/builtinModules.ts`](../../client/src/config/builtinModules.ts) 仅有 5 个前端模块，绝大多数 workbench entry 没有 `moduleId` 门控。本节先锁定“哪些必须留在宿主、哪些可以外置”。
 
 ### 9.1 判定标准
 
@@ -473,9 +473,9 @@ export interface CapabilityPackManifest {
 
 | 现状 | 缺口 |
 |---|---|
-| [`navRegistry.ts`](client/src/config/navRegistry.ts) `NAV_ENTRIES` 是静态数组 | `coreLocked`/`extensionSlot`/`CORE_LOCKED_NAV_IDS` 元数据与分类测试已落地（`01881ef79`）；仍需拆 `CORE_NAV_ENTRIES` + 运行期 `extensionNavRegistry`，`WorkbenchDirectoryPage`/Sidebar 读取动态合并结果，第三方 URL/route 懒加载 |
-| [`builtinModules.ts`](client/src/config/builtinModules.ts) 只有 5 个编译期模块 | 需要动态 `moduleId` 注册表 + 后端 `/v1/app/info` 返回已安装扩展；workbench entry 必须有明确分类（`coreLocked` / `extensionSlot` / `moduleId`） |
-| [`packages/plugins/src/plugins/utils/pluginCapabilities.ts`](packages/plugins/src/plugins/utils/pluginCapabilities.ts) 只有 `tools/config/events` 能力 | 新增独立的 workbench extension host/能力，或不破坏现有插件协议地新增 `workbench` 扩展面；`packages/plugin-sdk` 增加 `WorkbenchExtension` 类型 |
+| [`navRegistry.ts`](../../client/src/config/navRegistry.ts) `NAV_ENTRIES` 是静态数组 | `coreLocked`/`extensionSlot`/`CORE_LOCKED_NAV_IDS` 元数据与分类测试已落地（`01881ef79`）；仍需拆 `CORE_NAV_ENTRIES` + 运行期 `extensionNavRegistry`，`WorkbenchDirectoryPage`/Sidebar 读取动态合并结果，第三方 URL/route 懒加载 |
+| [`builtinModules.ts`](../../client/src/config/builtinModules.ts) 只有 5 个编译期模块 | 需要动态 `moduleId` 注册表 + 后端 `/v1/app/info` 返回已安装扩展；workbench entry 必须有明确分类（`coreLocked` / `extensionSlot` / `moduleId`） |
+| [`packages/plugins/src/plugins/utils/pluginCapabilities.ts`](../../packages/plugins/src/plugins/utils/pluginCapabilities.ts) 只有 `tools/config/events` 能力 | 新增独立的 workbench extension host/能力，或不破坏现有插件协议地新增 `workbench` 扩展面；`packages/plugin-sdk` 增加 `WorkbenchExtension` 类型 |
 | `moduleDefinitionsCore/Extended` 是静态模块定义 | 区分 core locked 模块与可选扩展模块；扩展包声明自己的 `moduleId`/lifecycle/依赖/数据库/卸载 |
 | 工作台页面与 host store/API 深度耦合 | 需要 `HostBridge` 版本化协议（list/call tools、read scoped settings、navigate、artifact、notification）；禁止第三方 import 宿主内部模块 |
 | MCP/插件安装已有信任/授权/清理基础 | 复用并增强安装审批、签名、进程清理（#2636）、路径/权限隔离、审计；第三方不能绕过 TG01/TG02 |
@@ -601,4 +601,5 @@ export interface CapabilityPackManifest {
 | 版本/日期 | 变更 |
 |---|---|
 | R1 · 2026-12-30 | 评审修订：统一能力包四态模型与状态机（§3.2/§3.5/§5）；补 fallback 矩阵与双后端降级语义（§3.6）；明确 MCP 宿主侧投影、roots/artifact/取消/版本与跨宿主契约（§3.3/§3.4）；补第三方扩展本地化、moduleId 命名空间、进程信任模型/iframe/CSP/凭据/权限 taxonomy（§10.2/§10.4）；同步执行状态总表与 T7 现状（§1.3/§11）；新增量化验收与测试矩阵（§14）。 |
+
 

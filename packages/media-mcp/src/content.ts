@@ -44,13 +44,7 @@ export function readMediaResource(uri: string): string | null {
           'camera',
           'media_video_*',
         ],
-        audio: [
-          'audio_play',
-          'music',
-          'music_generate',
-          'tts',
-          'voice_input',
-        ],
+        audio: ['audio_play', 'music', 'music_generate', 'tts', 'voice_input'],
       },
       sidecars: ['sharp', 'ffmpeg', 'local ASR/TTS engines (optional)'],
       credentials:

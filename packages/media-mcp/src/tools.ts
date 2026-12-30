@@ -37,9 +37,24 @@ const SPECS: readonly MediaToolSpec[] = [
     description:
       'Edit an existing local image (resize/crop/rotate/convert/watermark/adjust) and write result to a workspace path.',
     params: [
-      { name: 'action', type: 'string', description: 'Operation', enum: ['resize', 'crop', 'rotate', 'convert', 'watermark', 'adjust'] },
-      { name: 'input', type: 'string', description: 'Input image path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'action',
+        type: 'string',
+        description: 'Operation',
+        enum: ['resize', 'crop', 'rotate', 'convert', 'watermark', 'adjust'],
+      },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input image path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
     ],
   },
   {
@@ -48,10 +63,27 @@ const SPECS: readonly MediaToolSpec[] = [
     description:
       'Generate an image from a prompt via configured provider and save it to a workspace path.',
     params: [
-      { name: 'prompt', type: 'string', description: 'Image generation prompt', required: true },
-      { name: 'size', type: 'string', description: 'Output size, e.g. 1024x1024' },
-      { name: 'model', type: 'string', description: 'Model ref (configured by host/DB)' },
-      { name: 'output', type: 'string', description: 'Output path or directory' },
+      {
+        name: 'prompt',
+        type: 'string',
+        description: 'Image generation prompt',
+        required: true,
+      },
+      {
+        name: 'size',
+        type: 'string',
+        description: 'Output size, e.g. 1024x1024',
+      },
+      {
+        name: 'model',
+        type: 'string',
+        description: 'Model ref (configured by host/DB)',
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output path or directory',
+      },
     ],
   },
   {
@@ -60,35 +92,63 @@ const SPECS: readonly MediaToolSpec[] = [
     description:
       'Analyze a local image or public image URL (vision/OCR). Prefer local file paths.',
     params: [
-      { name: 'inputPath', type: 'string', description: 'Local image path', required: true },
+      {
+        name: 'inputPath',
+        type: 'string',
+        description: 'Local image path',
+        required: true,
+      },
       { name: 'prompt', type: 'string', description: 'Analysis question' },
     ],
   },
   {
     name: 'image_svg_generate',
     domain: 'image',
-    description: 'Generate or convert an SVG image file into a workspace artifact path.',
+    description:
+      'Generate or convert an SVG image file into a workspace artifact path.',
     params: [
-      { name: 'prompt', type: 'string', description: 'SVG description', required: true },
+      {
+        name: 'prompt',
+        type: 'string',
+        description: 'SVG description',
+        required: true,
+      },
       { name: 'output', type: 'string', description: 'Output SVG path' },
     ],
   },
   {
     name: 'image_display',
     domain: 'image',
-    description: 'Display an image artifact by path (host renders it; no base64 inline).',
+    description:
+      'Display an image artifact by path (host renders it; no base64 inline).',
     params: [
-      { name: 'imagePath', type: 'string', description: 'Image path', required: true },
+      {
+        name: 'imagePath',
+        type: 'string',
+        description: 'Image path',
+        required: true,
+      },
       { name: 'caption', type: 'string', description: 'Optional caption' },
     ],
   },
   {
     name: 'media_image_convert',
     domain: 'image',
-    description: 'Convert image format (png/jpg/webp/svg/bmp) to a workspace output file.',
+    description:
+      'Convert image format (png/jpg/webp/svg/bmp) to a workspace output file.',
     params: [
-      { name: 'input', type: 'string', description: 'Input image path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input image path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
       { name: 'format', type: 'string', description: 'Target format' },
     ],
   },
@@ -97,8 +157,18 @@ const SPECS: readonly MediaToolSpec[] = [
     domain: 'image',
     description: 'Resize an image to target dimensions.',
     params: [
-      { name: 'input', type: 'string', description: 'Input image path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input image path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
       { name: 'width', type: 'number', description: 'Target width' },
       { name: 'height', type: 'number', description: 'Target height' },
     ],
@@ -108,8 +178,18 @@ const SPECS: readonly MediaToolSpec[] = [
     domain: 'image',
     description: 'Crop an image region to a workspace output file.',
     params: [
-      { name: 'input', type: 'string', description: 'Input image path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input image path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
       { name: 'x', type: 'number', description: 'Left offset' },
       { name: 'y', type: 'number', description: 'Top offset' },
       { name: 'width', type: 'number', description: 'Crop width' },
@@ -121,8 +201,18 @@ const SPECS: readonly MediaToolSpec[] = [
     domain: 'image',
     description: 'Rotate an image by degrees and save to workspace.',
     params: [
-      { name: 'input', type: 'string', description: 'Input image path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input image path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
       { name: 'angle', type: 'number', description: 'Rotation angle' },
     ],
   },
@@ -131,8 +221,18 @@ const SPECS: readonly MediaToolSpec[] = [
     domain: 'image',
     description: 'Add a text watermark to an image and save to workspace.',
     params: [
-      { name: 'input', type: 'string', description: 'Input image path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input image path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
       { name: 'text', type: 'string', description: 'Watermark text' },
     ],
   },
@@ -141,8 +241,18 @@ const SPECS: readonly MediaToolSpec[] = [
     domain: 'image',
     description: 'Adjust image brightness/contrast/saturation/gamma.',
     params: [
-      { name: 'input', type: 'string', description: 'Input image path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input image path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
       { name: 'brightness', type: 'number', description: 'Brightness delta' },
       { name: 'contrast', type: 'number', description: 'Contrast delta' },
       { name: 'saturation', type: 'number', description: 'Saturation delta' },
@@ -151,42 +261,88 @@ const SPECS: readonly MediaToolSpec[] = [
   {
     name: 'media_info',
     domain: 'image',
-    description: 'Read media metadata (dimensions/duration/format) from a workspace file.',
-    params: [{ name: 'filePath', type: 'string', description: 'Media path', required: true }],
+    description:
+      'Read media metadata (dimensions/duration/format) from a workspace file.',
+    params: [
+      {
+        name: 'filePath',
+        type: 'string',
+        description: 'Media path',
+        required: true,
+      },
+    ],
   },
   {
     name: 'media_qr_generate',
     domain: 'image',
     description: 'Generate a QR code image into a workspace path.',
     params: [
-      { name: 'content', type: 'string', description: 'QR content', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'content',
+        type: 'string',
+        description: 'QR content',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
     ],
   },
   {
     name: 'media_qr_decode',
     domain: 'image',
     description: 'Decode a QR code image from a workspace path.',
-    params: [{ name: 'input', type: 'string', description: 'QR image path', required: true }],
+    params: [
+      {
+        name: 'input',
+        type: 'string',
+        description: 'QR image path',
+        required: true,
+      },
+    ],
   },
   // video domain
   {
     name: 'video',
     domain: 'video',
-    description: 'Edit a video (trim/convert/rotate/watermark) into a workspace artifact path.',
+    description:
+      'Edit a video (trim/convert/rotate/watermark) into a workspace artifact path.',
     params: [
       { name: 'action', type: 'string', description: 'Operation' },
-      { name: 'input', type: 'string', description: 'Input video path', required: true },
-      { name: 'output', type: 'string', description: 'Output video path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input video path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output video path',
+        required: true,
+      },
     ],
   },
   {
     name: 'video_generate',
     domain: 'video',
-    description: 'Generate a video from prompt/image via configured provider, saving artifact to workspace.',
+    description:
+      'Generate a video from prompt/image via configured provider, saving artifact to workspace.',
     params: [
-      { name: 'prompt', type: 'string', description: 'Video prompt', required: true },
-      { name: 'imagePath', type: 'string', description: 'Optional source image path' },
+      {
+        name: 'prompt',
+        type: 'string',
+        description: 'Video prompt',
+        required: true,
+      },
+      {
+        name: 'imagePath',
+        type: 'string',
+        description: 'Optional source image path',
+      },
       { name: 'output', type: 'string', description: 'Output path' },
     ],
   },
@@ -195,7 +351,12 @@ const SPECS: readonly MediaToolSpec[] = [
     domain: 'video',
     description: 'Analyze a local video file (frames/transcript/scenes).',
     params: [
-      { name: 'inputPath', type: 'string', description: 'Video path', required: true },
+      {
+        name: 'inputPath',
+        type: 'string',
+        description: 'Video path',
+        required: true,
+      },
       { name: 'prompt', type: 'string', description: 'Analysis question' },
     ],
   },
@@ -203,21 +364,41 @@ const SPECS: readonly MediaToolSpec[] = [
     name: 'video_display',
     domain: 'video',
     description: 'Display a video artifact by path.',
-    params: [{ name: 'videoPath', type: 'string', description: 'Video path', required: true }],
+    params: [
+      {
+        name: 'videoPath',
+        type: 'string',
+        description: 'Video path',
+        required: true,
+      },
+    ],
   },
   {
     name: 'camera',
     domain: 'video',
-    description: 'Capture camera list/snapshot/record (host approval required).',
-    params: [{ name: 'action', type: 'string', description: 'list/snapshot/record' }],
+    description:
+      'Capture camera list/snapshot/record (host approval required).',
+    params: [
+      { name: 'action', type: 'string', description: 'list/snapshot/record' },
+    ],
   },
   {
     name: 'media_video_compress',
     domain: 'video',
     description: 'Compress a video file to workspace output with ffmpeg.',
     params: [
-      { name: 'input', type: 'string', description: 'Input video path', required: true },
-      { name: 'output', type: 'string', description: 'Output video path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input video path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output video path',
+        required: true,
+      },
     ],
   },
   {
@@ -225,17 +406,38 @@ const SPECS: readonly MediaToolSpec[] = [
     domain: 'video',
     description: 'Extract audio track from a video into a workspace artifact.',
     params: [
-      { name: 'input', type: 'string', description: 'Input video path', required: true },
-      { name: 'output', type: 'string', description: 'Output audio path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input video path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output audio path',
+        required: true,
+      },
     ],
   },
   {
     name: 'media_video_extract_thumbnail',
     domain: 'video',
-    description: 'Extract a thumbnail image from a video into a workspace artifact.',
+    description:
+      'Extract a thumbnail image from a video into a workspace artifact.',
     params: [
-      { name: 'input', type: 'string', description: 'Input video path', required: true },
-      { name: 'output', type: 'string', description: 'Output image path', required: true },
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input video path',
+        required: true,
+      },
+      {
+        name: 'output',
+        type: 'string',
+        description: 'Output image path',
+        required: true,
+      },
     ],
   },
   // audio domain
@@ -243,7 +445,14 @@ const SPECS: readonly MediaToolSpec[] = [
     name: 'audio_play',
     domain: 'audio',
     description: 'Play an audio artifact by path (host audio playback).',
-    params: [{ name: 'filePath', type: 'string', description: 'Audio path', required: true }],
+    params: [
+      {
+        name: 'filePath',
+        type: 'string',
+        description: 'Audio path',
+        required: true,
+      },
+    ],
   },
   {
     name: 'music',
@@ -257,18 +466,30 @@ const SPECS: readonly MediaToolSpec[] = [
   {
     name: 'music_generate',
     domain: 'audio',
-    description: 'Generate music from prompt and write an audio file to workspace.',
+    description:
+      'Generate music from prompt and write an audio file to workspace.',
     params: [
-      { name: 'prompt', type: 'string', description: 'Music prompt', required: true },
+      {
+        name: 'prompt',
+        type: 'string',
+        description: 'Music prompt',
+        required: true,
+      },
       { name: 'output', type: 'string', description: 'Output audio path' },
     ],
   },
   {
     name: 'tts',
     domain: 'audio',
-    description: 'Synthesize speech from text (voice/speed controls) into a workspace audio file.',
+    description:
+      'Synthesize speech from text (voice/speed controls) into a workspace audio file.',
     params: [
-      { name: 'text', type: 'string', description: 'Text to speak', required: true },
+      {
+        name: 'text',
+        type: 'string',
+        description: 'Text to speak',
+        required: true,
+      },
       { name: 'voice', type: 'string', description: 'Voice id' },
       { name: 'speed', type: 'number', description: 'Speech speed' },
       { name: 'output', type: 'string', description: 'Output audio path' },
@@ -278,7 +499,9 @@ const SPECS: readonly MediaToolSpec[] = [
     name: 'voice_input',
     domain: 'audio',
     description: 'Record/transcribe voice input; host permission required.',
-    params: [{ name: 'action', type: 'string', description: 'record/transcribe' }],
+    params: [
+      { name: 'action', type: 'string', description: 'record/transcribe' },
+    ],
   },
 ];
 
@@ -329,81 +552,68 @@ async function createLiriTool(name: string): Promise<LiriTool> {
       return new ImageTool() as unknown as LiriTool;
     }
     case 'image_generate': {
-      const { ImageGenerateTool } = await import(
-        '@openliri/tool-media/ImageGenerateTool/ImageGenerateTool'
-      );
+      const { ImageGenerateTool } =
+        await import('@openliri/tool-media/ImageGenerateTool/ImageGenerateTool');
       return new ImageGenerateTool() as unknown as LiriTool;
     }
     case 'image_analysis': {
-      const { ImageAnalysisTool } = await import(
-        '@openliri/tool-media/ImageAnalysisTool'
-      );
+      const { ImageAnalysisTool } =
+        await import('@openliri/tool-media/ImageAnalysisTool');
       return new ImageAnalysisTool() as unknown as LiriTool;
     }
     case 'image_svg_generate': {
-      const { ImageSvgTool } = await import(
-        '@openliri/tool-media/ImageSvgTool'
-      );
+      const { ImageSvgTool } =
+        await import('@openliri/tool-media/ImageSvgTool');
       return new ImageSvgTool() as unknown as LiriTool;
     }
     case 'image_display': {
-      const { ImageDisplayTool } = await import(
-        '@openliri/tool-media/ImageDisplayTool'
-      );
+      const { ImageDisplayTool } =
+        await import('@openliri/tool-media/ImageDisplayTool');
       return new ImageDisplayTool() as unknown as LiriTool;
     }
     case 'media_image_convert': {
-      const { createImageConvertTool } = await import(
-        '@openliri/tool-media/ImageConvertTool'
-      );
+      const { createImageConvertTool } =
+        await import('@openliri/tool-media/ImageConvertTool');
       return createImageConvertTool() as unknown as LiriTool;
     }
     case 'media_image_resize': {
-      const { createImageResizeTool } = await import(
-        '@openliri/tool-media/ImageResizeTool'
-      );
+      const { createImageResizeTool } =
+        await import('@openliri/tool-media/ImageResizeTool');
       return createImageResizeTool() as unknown as LiriTool;
     }
     case 'media_image_crop': {
-      const { createImageCropTool } = await import(
-        '@openliri/tool-media/ImageCropTool'
-      );
+      const { createImageCropTool } =
+        await import('@openliri/tool-media/ImageCropTool');
       return createImageCropTool() as unknown as LiriTool;
     }
     case 'media_image_rotate': {
-      const { createImageRotateTool } = await import(
-        '@openliri/tool-media/ImageRotateTool'
-      );
+      const { createImageRotateTool } =
+        await import('@openliri/tool-media/ImageRotateTool');
       return createImageRotateTool() as unknown as LiriTool;
     }
     case 'media_image_watermark': {
-      const { createImageWatermarkTool } = await import(
-        '@openliri/tool-media/ImageWatermarkTool'
-      );
+      const { createImageWatermarkTool } =
+        await import('@openliri/tool-media/ImageWatermarkTool');
       return createImageWatermarkTool() as unknown as LiriTool;
     }
     case 'media_image_adjust': {
-      const { createImageAdjustTool } = await import(
-        '@openliri/tool-media/ImageAdjustTool'
-      );
+      const { createImageAdjustTool } =
+        await import('@openliri/tool-media/ImageAdjustTool');
       return createImageAdjustTool() as unknown as LiriTool;
     }
     case 'media_info': {
-      const { createMediaInfoTool } = await import(
-        '@openliri/tool-media/MediaInfoTool'
-      );
+      const { createMediaInfoTool } =
+        await import('@openliri/tool-media/MediaInfoTool');
       return createMediaInfoTool() as unknown as LiriTool;
     }
     case 'media_qr_generate': {
-      const { createQRGenerateTool } = await import(
-        '@openliri/tool-media/QRGenerateTool'
-      );
+      const { createQRGenerateTool } =
+        await import('@openliri/tool-media/QRGenerateTool');
       return createQRGenerateTool() as unknown as LiriTool;
     }
     case 'media_qr_decode': {
-      const { createQRDecodeTool } = await import(
-        '@openliri/tool-media/QRDecodeTool'
-      );
+      const { createQRDecodeTool } =
+        await import('@openliri/tool-media/QRDecodeTool');
       return createQRDecodeTool() as unknown as LiriTool;
     }
     case 'video': {
@@ -411,51 +621,43 @@ async function createLiriTool(name: string): Promise<LiriTool> {
       return new VideoTool() as unknown as LiriTool;
     }
     case 'video_generate': {
-      const { VideoGenerateTool } = await import(
-        '@openliri/tool-media/VideoGenerateTool/VideoGenerateTool'
-      );
+      const { VideoGenerateTool } =
+        await import('@openliri/tool-media/VideoGenerateTool/VideoGenerateTool');
       return new VideoGenerateTool() as unknown as LiriTool;
     }
     case 'video_analysis': {
-      const { VideoAnalysisTool } = await import(
-        '@openliri/tool-media/VideoAnalysisTool'
-      );
+      const { VideoAnalysisTool } =
+        await import('@openliri/tool-media/VideoAnalysisTool');
       return new VideoAnalysisTool() as unknown as LiriTool;
     }
     case 'video_display': {
-      const { VideoDisplayTool } = await import(
-        '@openliri/tool-media/VideoDisplayTool'
-      );
+      const { VideoDisplayTool } =
+        await import('@openliri/tool-media/VideoDisplayTool');
       return new VideoDisplayTool() as unknown as LiriTool;
     }
     case 'camera': {
-      const { CameraTool } = await import(
-        '@openliri/tool-media/CameraTool/CameraTool'
-      );
+      const { CameraTool } =
+        await import('@openliri/tool-media/CameraTool/CameraTool');
       return new CameraTool() as unknown as LiriTool;
     }
     case 'media_video_compress': {
-      const { createVideoCompressTool } = await import(
-        '@openliri/tool-media/VideoCompressTool'
-      );
+      const { createVideoCompressTool } =
+        await import('@openliri/tool-media/VideoCompressTool');
       return createVideoCompressTool() as unknown as LiriTool;
     }
     case 'media_video_extract_audio': {
-      const { createVideoExtractAudioTool } = await import(
-        '@openliri/tool-media/VideoExtractAudioTool'
-      );
+      const { createVideoExtractAudioTool } =
+        await import('@openliri/tool-media/VideoExtractAudioTool');
       return createVideoExtractAudioTool() as unknown as LiriTool;
     }
     case 'media_video_extract_thumbnail': {
-      const { createVideoExtractThumbnailTool } = await import(
-        '@openliri/tool-media/VideoExtractThumbnailTool'
-      );
+      const { createVideoExtractThumbnailTool } =
+        await import('@openliri/tool-media/VideoExtractThumbnailTool');
       return createVideoExtractThumbnailTool() as unknown as LiriTool;
     }
     case 'audio_play': {
-      const { AudioPlayTool } = await import(
-        '@openliri/tool-media/AudioPlayTool'
-      );
+      const { AudioPlayTool } =
+        await import('@openliri/tool-media/AudioPlayTool');
       return new AudioPlayTool() as unknown as LiriTool;
     }
     case 'music': {
@@ -463,9 +665,8 @@ async function createLiriTool(name: string): Promise<LiriTool> {
       return new MusicTool() as unknown as LiriTool;
     }
     case 'music_generate': {
-      const { createMusicGenerateTool } = await import(
-        '@openliri/tool-media/MusicGenerateTool'
-      );
+      const { createMusicGenerateTool } =
+        await import('@openliri/tool-media/MusicGenerateTool');
       return createMusicGenerateTool() as unknown as LiriTool;
     }
     case 'tts': {
@@ -473,9 +674,8 @@ async function createLiriTool(name: string): Promise<LiriTool> {
       return createTTSTool() as unknown as LiriTool;
     }
     case 'voice_input': {
-      const { VoiceInputTool } = await import(
-        '@openliri/tool-media/VoiceInputTool/VoiceInputTool'
-      );
+      const { VoiceInputTool } =
+        await import('@openliri/tool-media/VoiceInputTool/VoiceInputTool');
       return new VoiceInputTool() as unknown as LiriTool;
     }
     default:
@@ -516,10 +716,10 @@ function stripBinary(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripBinary);
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(
-      value as Record<string, unknown>
-    )) {
-      if (/base64|imageData|audioData|image_data|audio_data|dataurl/iu.test(key))
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (
+        /base64|imageData|audioData|image_data|audio_data|dataurl/iu.test(key)
+      )
         continue;
       if (typeof val === 'string' && /^data:[^;]+;base64,/iu.test(val)) {
         out[key] = '<inline binary omitted>';

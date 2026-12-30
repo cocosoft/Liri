@@ -199,7 +199,9 @@ function checkUnknownKeys(
 }
 
 function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === 'string')
+  );
 }
 
 function validateLocalizedText(
@@ -261,8 +263,7 @@ export function validateWorkbenchExtensionManifest(
   if (!/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/u.test(version)) {
     errors.push('version: must be semver (e.g. 1.0.0)');
   }
-  const moduleId =
-    typeof raw.moduleId === 'string' ? raw.moduleId.trim() : '';
+  const moduleId = typeof raw.moduleId === 'string' ? raw.moduleId.trim() : '';
   if (!moduleId) errors.push('moduleId: required non-empty string');
   else if (RESERVED_CORE_MODULE_IDS.includes(moduleId)) {
     errors.push(`moduleId: reserved core module: ${moduleId}`);
@@ -341,7 +342,8 @@ export function validateWorkbenchExtensionManifest(
       }
       if (mode === 'iframe' || mode === 'webview') {
         const entry = typeof ui.entry === 'string' ? ui.entry.trim() : '';
-        if (!entry) errors.push('workbench.ui.entry: required for iframe/webview');
+        if (!entry)
+          errors.push('workbench.ui.entry: required for iframe/webview');
         else if (!validEntryUrl(entry)) {
           errors.push(`workbench.ui.entry: invalid URL: ${entry}`);
         }
@@ -386,7 +388,9 @@ export function validateWorkbenchExtensionManifest(
     } else {
       for (const permission of permissions) {
         if (!isValidExtensionPermission(permission)) {
-          errors.push(`permissions: unknown or malformed permission: ${permission}`);
+          errors.push(
+            `permissions: unknown or malformed permission: ${permission}`
+          );
         }
       }
     }

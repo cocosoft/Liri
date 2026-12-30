@@ -1549,6 +1549,29 @@ export class ConfigManager {
   }
 
   /**
+   * #2659：应用启动时原子自增 internal.numStartups 并持久化。
+   * 失败不抛错（调用方记录 warn），返回自增后的值或 null。
+   */
+  incrementNumStartups(): number | null {
+    try {
+      this.saveGlobalConfig((config) => {
+        const internal = structuredClone(config.internal ?? {});
+        const current =
+          typeof internal.numStartups === 'number' &&
+          Number.isFinite(internal.numStartups)
+            ? Math.max(0, Math.floor(internal.numStartups))
+            : 0;
+        internal.numStartups = current + 1;
+        return { ...config, internal };
+      });
+      const value = this.getGlobalConfig().internal?.numStartups;
+      return typeof value === 'number' ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * 获取配置统计
    * @returns 配置统计信息
    */

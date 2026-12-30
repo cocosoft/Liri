@@ -388,6 +388,20 @@ export async function launch(options: LaunchOptions): Promise<void> {
     // 清除加载提示行
     process.stdout.write('\x1b[K');
 
+    // #2659：配置系统启用后原子自增启动次数（失败只告警，不阻断启动）
+    try {
+      const startups = configManager.incrementNumStartups();
+      if (startups === null) {
+        logger.warn('internal.numStartups 自增失败（配置不可写或未启用）');
+      } else {
+        logger.debug('internal.numStartups 已更新', { numStartups: startups });
+      }
+    } catch (err) {
+      logger.warn('internal.numStartups 自增异常（忽略）', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     // 模块初始化失败汇总（启动末尾统一报告）
     // S1（2026-11-29）：步骤执行器与失败清单收敛到 `bootstrap/bootContext.ts` 的**唯一实现**
     // S4（2026-11-29）：`LIRI_BOOT_PIPELINE=1` ⇒ T1 改由启动管道调度（两轨共用同一组步骤函数）

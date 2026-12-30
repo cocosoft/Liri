@@ -42,6 +42,9 @@ const OA_EVENT = {
   RESPONSE_CREATED: 'response.created',
   RESPONSE_AUDIO_DELTA: 'response.audio.delta',
   RESPONSE_AUDIO_DONE: 'response.audio.done',
+  /** #2115：助手音频转写（字幕/历史） */
+  RESPONSE_AUDIO_TRANSCRIPT_DELTA: 'response.audio_transcript.delta',
+  RESPONSE_AUDIO_TRANSCRIPT_DONE: 'response.audio_transcript.done',
   RESPONSE_TEXT_DELTA: 'response.text.delta',
   RESPONSE_TEXT_DONE: 'response.text.done',
   RESPONSE_FUNCTION_CALL_DELTA: 'response.function_call_arguments.delta',
@@ -300,6 +303,7 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
         break;
       }
 
+      case OA_EVENT.RESPONSE_AUDIO_TRANSCRIPT_DELTA:
       case OA_EVENT.RESPONSE_TEXT_DELTA: {
         const delta = parsed.delta as string;
         if (delta) {
@@ -311,9 +315,12 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
         break;
       }
 
+      case OA_EVENT.RESPONSE_AUDIO_TRANSCRIPT_DONE:
       case OA_EVENT.RESPONSE_TEXT_DONE: {
         const text = parsed.text as string;
         if (text) {
+          // #2115：音频转写/文本完成均推送字幕并记录助手 transcript
+          this.transcript.push({ role: 'assistant', text });
           this.sendToClient?.({
             type: 'transcript.done',
             text,

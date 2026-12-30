@@ -739,7 +739,7 @@ export class PluginHost {
 
     // #2358：即使 lifecycle 状态为 LOADED 也通知 Python adapter 停用并注销工具
     const python = this._pythonPlugins.get(pluginId);
-    if (python) {
+    if (python && typeof python.deactivate === 'function') {
       await python.deactivate();
     }
     await this.lifecycleManager.stopPlugin(pluginId);
@@ -752,7 +752,9 @@ export class PluginHost {
     // #2358：重启 Python 插件时先停用注销工具，再重新激活
     const python = this._pythonPlugins.get(pluginId);
     if (python) {
-      await python.deactivate();
+      if (typeof python.deactivate === 'function') {
+        await python.deactivate();
+      }
       await python.activate();
     }
     await this.lifecycleManager.restartPlugin(pluginId);

@@ -129,7 +129,12 @@ export class AutoMemoryHeartbeat {
 
   /** 获取 case trace（可观测） */
   getTrace(limit = 50): HeartbeatEvent[] {
-    return this.trace.slice(-limit);
+    // #2284：limit 边界归一化，0/负数返回空数组，非有限回退默认 50
+    const normalized = Number.isFinite(limit)
+      ? Math.max(0, Math.floor(limit))
+      : 50;
+    if (normalized <= 0) return [];
+    return this.trace.slice(-normalized);
   }
 
   /** 获取统计 */

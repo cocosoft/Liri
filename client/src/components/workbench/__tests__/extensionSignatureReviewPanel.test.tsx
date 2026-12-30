@@ -24,6 +24,7 @@ describe("ExtensionSignatureReviewPanel（W6）", () => {
               installed: false,
               publisher: "openliri",
               signature: "present",
+              sizeBytes: 4096,
             },
             {
               id: "openliri.wb-office",
@@ -40,6 +41,7 @@ describe("ExtensionSignatureReviewPanel（W6）", () => {
     const panel = await screen.findByTestId("extension-signature-review-panel");
     expect(panel).toHaveTextContent("发布者：openliri");
     expect(panel).toHaveTextContent("已声明签名");
+    expect(panel).toHaveTextContent("4096 bytes");
     expect(panel).toHaveTextContent("缺少签名");
     expect(panel).toHaveTextContent("已安装（enabled）");
     await waitFor(() =>

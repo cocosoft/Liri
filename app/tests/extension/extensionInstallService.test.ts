@@ -39,6 +39,9 @@ describe('ExtensionInstallService（W5/W6）', () => {
     expect(
       catalog.find((item) => item.id === 'openliri.wb-tts')?.installed
     ).toBe(false);
+    expect(
+      catalog.find((item) => item.id === 'openliri.wb-tts')?.sizeBytes
+    ).toBeGreaterThan(0);
 
     const installed = service.installOfficial('openliri.wb-tts');
     expect(installed.ok).toBe(true);

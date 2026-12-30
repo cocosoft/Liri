@@ -8,14 +8,28 @@
  * 只能靠人翻日志。改为「每进程采纳一次启动稳态基线」，超过基线一定倍数与绝对增量
  * 才 warn（带冷却），避免在每台机器上钦定一个固定 MB 数。
  */
-import { describe, it, expect } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { afterEach, describe, it, expect } from 'bun:test';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  clearMemoryAttributionProvidersForTest,
+  collectMemoryAttribution,
   evaluateRssBaseline,
+  registerMemoryAttributionProvider,
   type RssBaselineState,
 } from '@openliri/infra/monitoring/memProfile';
+
+afterEach(() => {
+  clearMemoryAttributionProvidersForTest();
+});
 
 const THRESHOLDS = {
   graceMs: 1000,
@@ -130,5 +144,63 @@ describe('memProfile 接线 — 告警不依赖 MEM_PROFILE', () => {
     const gateAt = src.indexOf('if (!samplingActive()) return;');
     expect(checkAt).toBeGreaterThan(-1);
     expect(gateAt).toBeGreaterThan(checkAt);
+  });
+});
+
+describe('#2642 轻量内存归因（告警分项）', () => {
+  it('内置分项：process/V8 heapSpaces/tempDir 有界扫描', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mem-attr-'));
+    try {
+      mkdirSync(join(root, 'nested'), { recursive: true });
+      writeFileSync(join(root, 'a.bin'), Buffer.alloc(2048));
+      writeFileSync(join(root, 'nested', 'b.bin'), Buffer.alloc(1024));
+
+      const sample = await collectMemoryAttribution({ tempDir: root });
+      expect(sample.process.rssMb).toBeGreaterThan(0);
+      expect(sample.process.heapUsedMb).toBeGreaterThan(0);
+      expect(typeof sample.process.arrayBuffersMb).toBe('number');
+      expect(Array.isArray(sample.heapSpaces)).toBe(true);
+      expect(sample.components.tempDir).toEqual({
+        files: 2,
+        bytes: 3072,
+        truncated: false,
+      });
+
+      const noTemp = await collectMemoryAttribution({
+        tempDir: root,
+        includeTemp: false,
+      });
+      expect(noTemp.components.tempDir).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('可插拔 provider：正常贡献入库、抛错隔离为 error、可取消注册', async () => {
+    registerMemoryAttributionProvider({
+      name: 'demoCache',
+      collect: () => ({ entries: 12, bytes: 4096, note: 'demo' }),
+    });
+    registerMemoryAttributionProvider({
+      name: 'brokenCache',
+      collect: () => {
+        throw new Error('boom');
+      },
+    });
+    const sample = await collectMemoryAttribution({ includeTemp: false });
+    expect(sample.components.demoCache).toEqual({
+      entries: 12,
+      bytes: 4096,
+      note: 'demo',
+    });
+    expect(sample.components.brokenCache).toEqual({ error: 'boom' });
+
+    const unregister = registerMemoryAttributionProvider({
+      name: 'temporary',
+      collect: () => ({ entries: 1 }),
+    });
+    unregister();
+    const after = await collectMemoryAttribution({ includeTemp: false });
+    expect(after.components.temporary).toBeUndefined();
   });
 });

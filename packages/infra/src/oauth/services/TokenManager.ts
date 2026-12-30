@@ -76,6 +76,9 @@ export class TokenManager {
   /** 401 去重：防止同一 serverKey 多次 401 触发重复 OAuth 流程 */
   private pending401s = new Map<string, Promise<boolean>>();
 
+  /** #2041：按 serverKey 去重并发刷新 */
+  private refreshInFlight = new Map<string, Promise<string>>();
+
   private constructor(config?: Partial<TokenRefreshConfig>) {
     this.tokenCache = new Map();
     this.refreshScheduler = new RefreshScheduler();
@@ -119,13 +122,35 @@ export class TokenManager {
       return cached.accessToken;
     }
 
-    // Token即将过期或已过期，需要刷新
+    // Token即将过期或已过期，需要刷新（#2041：并发调用共享 in-flight 刷新）
     logger.info(`Token for ${serverKey} is expiring soon, refreshing...`);
-    return this.refreshTokenWithRetry(
+    return this.refreshShared(serverKey, cached, refreshFn);
+  }
+
+  /** #2041：同一 serverKey 共享刷新 Promise，避免并发重复刷新与误删新令牌 */
+  private refreshShared(
+    serverKey: string,
+    cached: CachedToken | undefined,
+    refreshFn: TokenRefreshFn
+  ): Promise<string> {
+    const existing = this.refreshInFlight.get(serverKey);
+    if (existing) return existing;
+    const expected = cached
+      ? { refreshToken: cached.refreshToken, accessToken: cached.accessToken }
+      : undefined;
+    const promise = this.refreshTokenWithRetry(
       serverKey,
       cached?.refreshToken || '',
-      refreshFn
-    );
+      refreshFn,
+      0,
+      expected
+    ).finally(() => {
+      if (this.refreshInFlight.get(serverKey) === promise) {
+        this.refreshInFlight.delete(serverKey);
+      }
+    });
+    this.refreshInFlight.set(serverKey, promise);
+    return promise;
   }
 
   /**
@@ -149,15 +174,30 @@ export class TokenManager {
    * 缓存Token
    */
   async cacheToken(serverKey: string, token: CachedToken): Promise<void> {
-    this.tokenCache.set(serverKey, token);
+    // #2057：深拷贝入参，隔离调用方后续修改对内部缓存/持久化/刷新的影响
+    const cloned: CachedToken = {
+      ...token,
+      ...(token.scopes !== undefined ? { scopes: [...token.scopes] } : {}),
+      ...(token.profile !== undefined ? { profile: { ...token.profile } } : {}),
+    };
+    this.tokenCache.set(serverKey, cloned);
 
-    // 持久化到安全存储
+    // 持久化到安全存储（#2003：保留 tokenType/subscriptionType/rateLimitTier 元数据）
     try {
       await this.storage.saveToken(serverKey, {
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken,
-        expiresAt: token.expiresAt,
-        scopes: token.scopes,
+        accessToken: cloned.accessToken,
+        refreshToken: cloned.refreshToken,
+        expiresAt: cloned.expiresAt,
+        ...(cloned.tokenType !== undefined
+          ? { tokenType: cloned.tokenType }
+          : {}),
+        ...(cloned.scopes !== undefined ? { scopes: cloned.scopes } : {}),
+        ...(cloned.subscriptionType !== undefined
+          ? { subscriptionType: cloned.subscriptionType }
+          : {}),
+        ...(cloned.rateLimitTier !== undefined
+          ? { rateLimitTier: cloned.rateLimitTier }
+          : {}),
       });
       logger.debug(`Token cached and persisted for ${serverKey}`);
     } catch (error) {
@@ -169,7 +209,7 @@ export class TokenManager {
     const refreshFn =
       this.refreshCallbacks.get(serverKey) ?? this.refreshCallbacks.get('*');
     if (refreshFn) {
-      this.scheduleAutoRefresh(serverKey, token, refreshFn);
+      this.scheduleAutoRefresh(serverKey, cloned, refreshFn);
     } else {
       logger.debug(
         `No refresh callback registered for ${serverKey}, skip auto refresh scheduling`
@@ -202,6 +242,7 @@ export class TokenManager {
         accessToken: token.accessToken,
         refreshToken: token.refreshToken,
         expiresAt: token.expiresAt,
+        ...(token.tokenType !== undefined ? { tokenType: token.tokenType } : {}),
         scopes: token.scopes || [],
         subscriptionType: token.subscriptionType,
         rateLimitTier: token.rateLimitTier,
@@ -255,6 +296,7 @@ export class TokenManager {
    */
   clearAllTokens(): void {
     this.tokenCache.clear();
+    this.refreshInFlight.clear();
     this.refreshScheduler.clearAll();
     logger.info('All token caches cleared');
   }
@@ -430,8 +472,7 @@ export class TokenManager {
     if (!refreshCb) return false;
 
     try {
-      const newToken = await refreshCb(token.refreshToken);
-      await this.cacheToken(serverKey, newToken);
+      await this.refreshShared(serverKey, token, refreshCb);
       logger.info(`401 handled: token refreshed for ${serverKey}`);
       return true;
     } catch (err) {
@@ -448,7 +489,8 @@ export class TokenManager {
     serverKey: string,
     refreshToken: string,
     refreshFn: TokenRefreshFn,
-    retryCount: number = 0
+    retryCount: number = 0,
+    expected?: { refreshToken: string; accessToken?: string }
   ): Promise<string> {
     try {
       const newToken = await refreshFn(refreshToken);
@@ -464,17 +506,31 @@ export class TokenManager {
       );
 
       if (attempt >= this.config.maxRetries) {
-        logger.error(
-          `Max refresh retries reached for ${serverKey}, clearing token`
-        );
-        this.clearToken(serverKey);
-        try {
-          await this.storage.deleteToken(serverKey);
-        } catch (err) {
+        // #2041：仅清理仍属于本次刷新旧令牌的缓存/持久化，避免删除并发成功的新令牌
+        const current = this.tokenCache.get(serverKey);
+        const stillOwnsOldToken =
+          !current ||
+          !expected ||
+          (current.refreshToken === expected.refreshToken &&
+            (!expected.accessToken ||
+              current.accessToken === expected.accessToken));
+        if (stillOwnsOldToken) {
+          logger.error(
+            `Max refresh retries reached for ${serverKey}, clearing token`
+          );
+          this.clearToken(serverKey);
+          try {
+            await this.storage.deleteToken(serverKey);
+          } catch (err) {
+            logger.warn(
+              `Failed to delete persisted token for ${serverKey}: ${
+                err instanceof Error ? err.message : String(err)
+              }`
+            );
+          }
+        } else {
           logger.warn(
-            `Failed to delete persisted token for ${serverKey}: ${
-              err instanceof Error ? err.message : String(err)
-            }`
+            `Refresh failed for ${serverKey} but token was updated concurrently; skip clearing`
           );
         }
         throw new AppError(
@@ -497,7 +553,8 @@ export class TokenManager {
         serverKey,
         refreshToken,
         refreshFn,
-        attempt
+        attempt,
+        expected
       );
     }
   }
@@ -529,9 +586,9 @@ export class TokenManager {
       async () => {
         const latest = this.tokenCache.get(serverKey);
         try {
-          await this.refreshTokenWithRetry(
+          await this.refreshShared(
             serverKey,
-            latest?.refreshToken ?? token.refreshToken,
+            latest ?? token,
             refreshFn
           );
           logger.debug(`Auto-refreshed token for ${serverKey}`);
@@ -564,6 +621,7 @@ export class TokenManager {
    */
   reset(): void {
     this.tokenCache.clear();
+    this.refreshInFlight.clear();
     this.refreshScheduler.clearAll();
     this.isRefreshing = false;
   }

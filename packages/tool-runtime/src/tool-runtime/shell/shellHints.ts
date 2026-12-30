@@ -1,7 +1,4 @@
-import {
-  getShellCapability,
-  shellDisplayName,
-} from './shellCapabilities';
+import { getShellCapability, shellDisplayName } from './shellCapabilities';
 import type {
   ShellFailureKind,
   ShellKind,
@@ -117,8 +114,7 @@ function makeWrongShell(
         '请改用 powershell 工具执行该命令；若只是想读/列/搜文件，优先用 file_read/glob/grep。',
     };
   }
-  const equivalent =
-    POSIX_ON_CMD_EQUIVALENTS[token] ?? '请使用对应平台工具';
+  const equivalent = POSIX_ON_CMD_EQUIVALENTS[token] ?? '请使用对应平台工具';
   return {
     allowed: false,
     failureKind: 'tool_error',
@@ -245,7 +241,11 @@ export function shellFailureKindForCode(code: string): ShellFailureKind {
   if (code.startsWith('wrong_shell') || code.startsWith('ps_')) {
     return 'tool_error';
   }
-  if (code.includes('redirect') || code.includes('safety') || code.includes('dangerous')) {
+  if (
+    code.includes('redirect') ||
+    code.includes('safety') ||
+    code.includes('dangerous')
+  ) {
     return 'safety_blocked';
   }
   if (code.includes('not_found')) return 'not_found';

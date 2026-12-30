@@ -19,8 +19,10 @@ import {
 } from '@openliri/infra/security';
 import {
   extractPowerShellStatementVerb,
+  isAllowedReadOnlyPowerShellForeach,
   isReadOnlyArithmeticExpression,
   isReadOnlyFormatExpression,
+  isReadOnlyPropertyAccessExpression,
   splitPowerShellStatements,
 } from './powerShellStatementParser';
 
@@ -133,6 +135,25 @@ function isBenignNonCommandSegment(segment: string): boolean {
   return isReadOnlyFormatExpression(s) || isReadOnlyArithmeticExpression(s);
 }
 
+/** ForEach-Object 的只读脚本块（仅允许 `$_` 属性投影/纯格式化表达式） */
+function isReadOnlyForEachObjectSegment(
+  segment: string,
+  lowerVerb: string
+): boolean {
+  if (lowerVerb !== 'foreach-object' && lowerVerb !== '%') return false;
+  const m = /^(?:foreach-object|%)\s*\{([^{}]*)\}\s*$/i.exec(segment.trim());
+  if (!m) return false;
+  const body = (m[1] ?? '').trim();
+  if (!body || body.includes('$(') || body.includes('`')) return false;
+  if (/[;|&]/.test(body)) return false;
+  if (isReadOnlyPropertyAccessExpression(body)) return true;
+  if (isReadOnlyFormatExpression(body)) return true;
+  return (
+    /^\$_?(?:\.[A-Za-z_]\w*(?:\[\d+\])?)*$/.test(body) ||
+    /^(?:'[^']*'|"[^"]*"|-?\d+(?:\.\d+)?)$/.test(body)
+  );
+}
+
 /** 单段是否只读（`verb` 为 `extractPowerShellStatementVerb` 的结果） */
 function isReadOnlyPowerShellSegment(
   segment: string,
@@ -140,6 +161,10 @@ function isReadOnlyPowerShellSegment(
 ): boolean {
   if (verb === null) return isBenignNonCommandSegment(segment);
   const lowerVerb = verb.toLowerCase();
+  if (lowerVerb === 'foreach') {
+    return isAllowedReadOnlyPowerShellForeach(segment);
+  }
+  if (isReadOnlyForEachObjectSegment(segment, lowerVerb)) return true;
   if (
     POWERSHELL_READ_ONLY_COMMAND_PATTERNS.some((pattern) =>
       pattern.test(lowerVerb)

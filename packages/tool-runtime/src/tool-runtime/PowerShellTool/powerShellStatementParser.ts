@@ -36,13 +36,12 @@ const READONLY_FOREACH_VERB_RE =
  * #2711：受限只读 foreach 判定（`foreach ($x in <只读表达式>) { <只读语句> }`）。
  * 仅放行循环头/循环体都由只读 cmdlet 构成、无写重定向/脚本块/命令替换/外部程序的简单循环。
  */
-export function isAllowedReadOnlyPowerShellForeach(
-  statement: string
-): boolean {
+export function isAllowedReadOnlyPowerShellForeach(statement: string): boolean {
   const text = statement.trim();
-  const m = /^foreach\s*\(\s*\$[A-Za-z_]\w*\s+in\s+([\s\S]*?)\)\s*\{([\s\S]*)\}\s*$/i.exec(
-    text
-  );
+  const m =
+    /^foreach\s*\(\s*\$[A-Za-z_]\w*\s+in\s+([\s\S]*?)\)\s*\{([\s\S]*)\}\s*$/i.exec(
+      text
+    );
   if (!m) return false;
   const expr = (m[1] ?? '').trim();
   const body = (m[2] ?? '').trim();
@@ -53,9 +52,9 @@ export function isAllowedReadOnlyPowerShellForeach(
   if (unsafe.test(expr) || unsafe.test(body)) return false;
   if (/[{}]/.test(body)) return false;
   const masked = maskPowerShellQuotedLiterals(`${expr}\n${body}`);
-  const tokens = [
-    ...masked.matchAll(/(?:^|[|;&\n])\s*([A-Za-z][\w-]*)/g),
-  ].map((mm) => mm[1]!.toLowerCase());
+  const tokens = [...masked.matchAll(/(?:^|[|;&\n])\s*([A-Za-z][\w-]*)/g)].map(
+    (mm) => mm[1]!.toLowerCase()
+  );
   if (tokens.length === 0) return false;
   for (const verb of tokens) {
     if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) return false;

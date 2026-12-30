@@ -142,11 +142,15 @@ export class MCPOAuthProvider implements OAuthProvider {
       };
     }
     const result = await this.client.getUserInfo(accessToken);
+    // #2444：先展开原始响应，再用规范化字段覆盖 id/name/email
     return {
-      id: (result.sub as string) || '',
-      name: (result.name as string) || '',
-      email: (result.email as string) || '',
       ...result,
+      id:
+        (typeof result.sub === 'string' && result.sub) ||
+        (typeof result.id === 'string' && result.id) ||
+        '',
+      name: typeof result.name === 'string' ? result.name : '',
+      email: typeof result.email === 'string' ? result.email : '',
     };
   }
 }

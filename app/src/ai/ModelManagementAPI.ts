@@ -79,6 +79,7 @@ import {
   handleSetDefaultModel,
 } from './api/ModelRuntimeAPI.js';
 import { handleGetModelDiagnostics } from './api/modelDiagnosticsHandlers.js';
+import { handleBulkModelOperations } from './api/modelBulkHandlers.js';
 import {
   handleListAppConfigs,
   handleGetAppConfig,
@@ -300,6 +301,12 @@ const ROUTES: RouteEntry[] = [
     method: 'GET',
     pattern: /^\/v1\/models\/diagnostics$/,
     handler: handleGetModelDiagnostics,
+  },
+  // #528：模型批量操作（逐项结果）
+  {
+    method: 'POST',
+    pattern: /^\/v1\/models\/bulk$/,
+    handler: handleBulkModelOperations,
   },
 
   // App Model Configs

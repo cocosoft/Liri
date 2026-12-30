@@ -8,11 +8,12 @@
  * 支持 JSON/CSV 导入导出，内存存储 + JSON 文件持久化。
  */
 
-import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs';
-import { dirname, join } from 'path';
+import { readFileSync, existsSync } from 'fs';
+import { join } from 'path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 
 const logger = getLogger('ai:glossary');
 const MAX_GLOSSARY_ENTRIES = 200;
@@ -275,8 +276,8 @@ export class GlossaryManager {
     try {
       const entries = this.getAllEntries();
       const filePath = this.getStoragePath();
-      mkdirSync(dirname(filePath), { recursive: true });
-      writeFileSync(filePath, JSON.stringify(entries, null, 2), 'utf-8');
+      // issue #2543：临时文件 + 原子重命名，写入失败保留旧术语表
+      await writeFileAtomic(filePath, JSON.stringify(entries, null, 2));
       logger.info(`术语表已保存: ${entries.length} 条`);
     } catch (err) {
       void handleError(err, {

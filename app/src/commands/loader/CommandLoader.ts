@@ -378,7 +378,13 @@ export class BuiltinCommandLoader implements CommandLoader {
   }
 
   getLoadedCommand(nameOrAlias: string): Command | undefined {
-    return this.loadedCommands.get(nameOrAlias);
+    const direct = this.loadedCommands.get(nameOrAlias);
+    if (direct) return direct;
+    // issue #2539：别名查询与 CommandRegistry 口径一致
+    for (const command of this.loadedCommands.values()) {
+      if (command.aliases?.includes(nameOrAlias)) return command;
+    }
+    return undefined;
   }
 
   getLoadStatus(): CommandLoadStatus {
@@ -392,7 +398,7 @@ export class BuiltinCommandLoader implements CommandLoader {
   }
 
   isCommandLoaded(name: string): boolean {
-    return this.loadedCommands.has(name);
+    return this.getLoadedCommand(name) !== undefined;
   }
 
   getLoadedCommands(): Command[] {

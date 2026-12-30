@@ -391,16 +391,21 @@ export class KnowledgeConfig {
       scheduler: mergeSection(this.data.scheduler, partial.scheduler),
       compiler: mergeSection(this.data.compiler, partial.compiler),
     };
-    if (partial.vectorStore !== undefined) {
-      if (
-        partial.vectorStore &&
-        typeof partial.vectorStore === 'object' &&
-        !Array.isArray(partial.vectorStore)
-      ) {
-        next.vectorStore = { ...partial.vectorStore };
-      } else if (!partial.vectorStore) {
+    const rawVectorStore = (partial as { vectorStore?: unknown }).vectorStore;
+    if (rawVectorStore !== undefined) {
+      if (rawVectorStore === null) {
+        // 仅 null 视为显式清除
         next.vectorStore = undefined;
+      } else if (
+        rawVectorStore &&
+        typeof rawVectorStore === 'object' &&
+        !Array.isArray(rawVectorStore)
+      ) {
+        next.vectorStore = {
+          ...(rawVectorStore as Partial<VectorStoreConfig>),
+        } as VectorStoreConfig;
       }
+      // issue #2523：false/0/'' 等其他非法类型忽略，保留当前有效配置
     }
     if (typeof partial.ocrEnabled === 'boolean') {
       next.ocrEnabled = partial.ocrEnabled;

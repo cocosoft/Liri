@@ -1092,9 +1092,14 @@ export class TTSRegistry {
    * 注册 TTS 提供者
    */
   static register(provider: TTSProvider, setAsDefault: boolean = false): void {
+    const replacing = TTSRegistry.providers.has(provider.name);
     TTSRegistry.providers.set(provider.name, provider);
     if (TTSRegistry.providers.size === 1 || setAsDefault) {
       TTSRegistry.defaultProviderName = provider.name;
+    }
+    // issue #2530：同名 Provider 替换后旧音频缓存不再可信
+    if (replacing) {
+      TTSRegistry.clearCache();
     }
   }
 

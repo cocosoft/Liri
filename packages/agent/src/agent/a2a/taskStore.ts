@@ -43,8 +43,10 @@ import {
 const MAX_RETAINED_TASKS = 200;
 
 export class A2ATaskStore {
-  /** taskId → Task（插入序即创建序，超限时淘汰最旧） */
+  /** taskId → Task（插入序即创建序；超限时只淘汰终态任务，活跃任务保留） */
   private tasks = new Map<string, A2ATask>();
+  /** #2700：已淘汰终态任务计数（观测用） */
+  private evictedCount = 0;
 
   /**
    * 任务事件订阅者（T4 批次 C）。
@@ -202,11 +204,36 @@ export class A2ATaskStore {
     this.listeners.clear();
   }
 
+  /** #2700：当前保留统计（供测试/观测） */
+  getRetentionStats(): { total: number; active: number; terminal: number; evicted: number } {
+    let active = 0;
+    let terminal = 0;
+    for (const task of this.tasks.values()) {
+      if (isTerminalState(task.status.state)) terminal++;
+      else active++;
+    }
+    return { total: this.tasks.size, active, terminal, evicted: this.evictedCount };
+  }
+
   private evictIfNeeded(): void {
-    while (this.tasks.size > MAX_RETAINED_TASKS) {
-      const oldest = this.tasks.keys().next().value;
-      if (oldest === undefined) return;
-      this.tasks.delete(oldest);
+    if (this.tasks.size <= MAX_RETAINED_TASKS) return;
+    // #2700：只淘汰终态任务（优先无订阅者、再按完成时间/插入序最旧），
+    // 绝不淘汰仍在飞任务；淘汰时同步清理 listeners，避免残留订阅记录。
+    const terminalCandidates = [...this.tasks.entries()]
+      .filter(([, task]) => isTerminalState(task.status.state))
+      .sort((a, b) => {
+        const aHasListeners = this.listeners.has(a[0]) ? 1 : 0;
+        const bHasListeners = this.listeners.has(b[0]) ? 1 : 0;
+        if (aHasListeners !== bHasListeners) return aHasListeners - bHasListeners;
+        const at = Date.parse(a[1].status.timestamp ?? '') || 0;
+        const bt = Date.parse(b[1].status.timestamp ?? '') || 0;
+        return at - bt;
+      });
+    for (const [taskId] of terminalCandidates) {
+      if (this.tasks.size <= MAX_RETAINED_TASKS) break;
+      this.tasks.delete(taskId);
+      this.listeners.delete(taskId);
+      this.evictedCount++;
     }
   }
 }

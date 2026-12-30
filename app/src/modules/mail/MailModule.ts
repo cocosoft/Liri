@@ -11,9 +11,8 @@ import {
   registerRuntimeToolMeta,
 } from '@modules/tools';
 
-import { MailModuleStatus as Status } from '@openliri/office/mail/types';
-import type { MailModuleStatus } from '@openliri/office/mail/types';
-import { createMailSendTool } from '@openliri/office/mail/tools/MailSendTool';
+import { MailModuleStatus as Status } from '@openliri/office-mail/mail/types';
+import type { MailModuleStatus } from '@openliri/office-mail/mail/types';
 
 const logger = getLogger('mail:lifecycle');
 
@@ -51,7 +50,10 @@ export class MailModule {
     }
 
     try {
-      const { EmailTool } = await import('@openliri/office/email/EmailTool');
+      const [{ EmailTool }, { createMailSendTool }] = await Promise.all([
+        import('@openliri/office-mail/email/EmailTool'),
+        import('@openliri/office-mail/mail/tools/MailSendTool'),
+      ]);
       this.emailTool = new EmailTool();
       await this.emailTool.configService.load();
 

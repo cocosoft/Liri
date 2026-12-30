@@ -2,7 +2,7 @@
  * doc 模块主类（app 薄 facade，A6-1-2c）
  *
  * 生命周期 / MCP 直连与降级 / 健康检查 / 重连 / 工具同步已迁至
- * `@openliri/office/doc/DocLifecycleService`；本文件只保留单例持有、
+ * `@openliri/office-doc/DocLifecycleService`；本文件只保留单例持有、
  * app 端口装配与既有公开方法的转发。
  *
  * T1：默认 core 静态图不得含 `@openliri/office` 运行时静态依赖 ⇒ 生命周期服务在
@@ -13,8 +13,8 @@ import { feature as buildFeature } from 'bun:bundle';
 import type {
   DocModuleStatus,
   DocCapabilityReport,
-} from '@openliri/office/doc/types';
-import type { DocLifecycleService } from '@openliri/office/doc/DocLifecycleService';
+} from '@openliri/office-doc/types';
+import type { DocLifecycleService } from '@openliri/office-doc/DocLifecycleService';
 import type { Tool } from '@modules/tools/types/Tool';
 import { getOfficeDocLifecycleModule } from '@modules/tools';
 import { createDocLifecyclePorts } from './docLifecyclePorts';
@@ -74,7 +74,7 @@ export class DocModule {
     if (!this.lifecycle) {
       const mod = buildFeature('DROP_OFFICE')
         ? null
-        : await import('@openliri/office/doc/DocLifecycleService');
+        : await import('@openliri/office-doc/DocLifecycleService');
       if (!mod) {
         throw new Error('office-doc pack is not included in this build');
       }

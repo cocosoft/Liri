@@ -46,10 +46,10 @@ function loadDefaultMarketplace(): Promise<TemplateMarketplaceLike | null> {
     defaultMarketplacePromise = (async () => {
       const engineModule = buildFeature('DROP_OFFICE')
         ? null
-        : await import('@openliri/office/doc/template/TemplateEngine');
+        : await import('@openliri/office-doc/template/TemplateEngine');
       const marketplaceModule = buildFeature('DROP_OFFICE')
         ? null
-        : await import('@openliri/office/doc/template/TemplateMarketplace');
+        : await import('@openliri/office-doc/template/TemplateMarketplace');
       if (!engineModule || !marketplaceModule) return null;
       return new marketplaceModule.TemplateMarketplace(
         new engineModule.TemplateEngine()

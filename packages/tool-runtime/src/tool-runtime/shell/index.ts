@@ -28,7 +28,35 @@ export {
   type ShellLocale,
   type ShellToolName,
 } from './shellGuide';
+export { evaluateShellPolicy, isBaseCommandAllowed } from './shellPolicy';
 export {
-  evaluateShellPolicy,
-  isBaseCommandAllowed,
-} from './shellPolicy';
+  decodeShellBuffer,
+  decodeShellOutput,
+  normalizeShellFailureKind,
+  runShellProcess,
+  truncateShellOutput,
+  type NormalizeShellFailureInput,
+  type TruncatedShellOutput,
+} from './shellExecutor';
+export {
+  getShellDiagnostics,
+  recordShellDiagnostic,
+  recordShellExecution,
+  resetShellDiagnostics,
+  resetShellDiagnosticsForTest,
+  toShellFailureKind,
+  type ShellDiagnosticEvent,
+  type ShellDiagnosticsSnapshot,
+} from './shellDiagnostics';
+export {
+  buildWindowsShellSandboxEnv,
+  classifyWindowsSandboxFailure,
+  resolveWindowsShellTempEnv,
+  type WindowsSandboxFailureClassification,
+} from './windowsShellSandbox';
+export {
+  buildWrongShellRoutingDecision,
+  buildWrongShellRoutingResult,
+  isWrongShellRoutingEnabled,
+  WRONG_SHELL_ROUTING_ENV_FLAG,
+} from './shellRouting';

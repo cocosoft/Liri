@@ -302,7 +302,8 @@ export function buildPosixOnCmdHint(
   if (platform !== 'win32') return '';
   if (!CMD_SHELL_NOT_FOUND_RE.test(options.message)) return '';
   const token =
-    findPosixOnCmdToken(command ?? '') ?? offendingToken(command, options.message);
+    findPosixOnCmdToken(command ?? '') ??
+    offendingToken(command, options.message);
   const equivalent = POSIX_ON_CMD_EQUIVALENTS[token];
   if (!equivalent) return '';
   const decision = buildWrongShellHint('windows-cmd', command ?? token);

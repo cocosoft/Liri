@@ -10,8 +10,7 @@ export const SHELL_TOOL_DESCRIPTIONS: Record<
   Record<ShellToolName, string>
 > = {
   'zh-CN': {
-    bash:
-      '执行 shell 命令。Windows 为 cmd.exe（非 bash；路径用 \\；受管 temp 见 ~/.pyapp/temp）；不要把 PowerShell cmdlet 写进 bash。仅单条或只读串联；if/for/foreach、> 重定向、$()/反引号被拒；输出自动截断，勿用 head/tail。需要 PowerShell 请用 powershell 工具；读/列/搜用 file_read/glob/grep，写文件用 file_write。',
+    bash: '执行 shell 命令。Windows 为 cmd.exe（非 bash；路径用 \\；受管 temp 见 ~/.pyapp/temp）；不要把 PowerShell cmdlet 写进 bash。仅单条或只读串联；if/for/foreach、> 重定向、$()/反引号被拒；输出自动截断，勿用 head/tail。需要 PowerShell 请用 powershell 工具；读/列/搜用 file_read/glob/grep，写文件用 file_write。',
     powershell:
       'Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/for/while/switch/try）被拒，仅支持受限只读 foreach（循环体仅只读 cmdlet）；> 重定向、$()/反引号被拒；输出自动截断，勿用 head/tail。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道；写文件用 file_write，复杂逻辑用 node/python 脚本工具。',
   },
@@ -32,9 +31,7 @@ export function getShellToolDescription(
   );
 }
 
-export function getShellSystemGuide(
-  locale: ShellLocale = 'zh-CN'
-): string {
+export function getShellSystemGuide(locale: ShellLocale = 'zh-CN'): string {
   if (locale === 'en-US') {
     return [
       '## Shell tool guidance',

@@ -219,13 +219,22 @@ export class DefaultReviewGate implements ReviewGate {
         try {
           const { verifyProject } =
             await import('@modules/query/verifyProject.js');
-          const result = await Promise.race([
-            verifyProject(),
-            new Promise<string>((_, reject) =>
-              setTimeout(() => reject(new Error('verify_timeout')), 30000)
-            ),
-          ]).catch((err) => `verify skipped: ${String(err)}`);
-          return typeof result === 'string' && result ? result : '';
+          // #2466：外层超时覆盖 verifyProject 内部 90s 预算（30s+60s）并在完成时清理定时器
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const result = await Promise.race([
+              verifyProject(),
+              new Promise<string>((_, reject) => {
+                timer = setTimeout(
+                  () => reject(new Error('verify_timeout')),
+                  120000
+                );
+              }),
+            ]);
+            return typeof result === 'string' && result ? result : '';
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
         } catch {
           // @ignore-catch: 机械验证失败不阻塞 Review（降级为仅语义审查）
           return '';

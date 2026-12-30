@@ -17,6 +17,8 @@ import {
   WORKSPACE_CONFIG_DIR_NAME,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+// #2577：脚本 spawn 环境与 BashTool 同口径 —— 敏感 env 单一事实源在 infra/security
+import { sanitizeCallerEnv, stripSensitiveEnv } from '@openliri/infra/security';
 
 const logger = getLogger('workspaces:environment');
 
@@ -483,6 +485,39 @@ export async function runWorktreeEnvironmentAction(options: {
   return result;
 }
 
+/**
+ * 构造 worktree 脚本的 spawn 环境（#2577）。
+ *
+ * `<workspace>/.liri/environments/worktree.json` 随仓库提交 ⇒ 其中的 `env` 与
+ * `process.env` 一样**不可信**：受信工作区不等于脚本可信。因此：
+ * - 父进程敏感键（`*_API_KEY` / `*TOKEN*` / `*SECRET*` / 云凭据 …）统一剥离；
+ * - 仓库配置的 `env` 再走 `sanitizeCallerEnv`（敏感键 + `PATH`/`NODE_OPTIONS` 等
+ *   执行控制键），避免"命令文本不变但执行语义被改"；
+ * - 最后注入脚本需要的 `LIRI_WORKTREE_*` 元数据。
+ *
+ * 与 BashTool 的 spawn 环境口径同源（`@openliri/infra/security` 单一事实源）。
+ * `stripped` 供调用方留痕，不静默丢弃（CS03-002）。
+ */
+export function buildWorktreeScriptEnv(params: {
+  worktreePath: string;
+  envPhase: string;
+  envAction?: string;
+  env?: NodeJS.ProcessEnv;
+  baseEnv?: NodeJS.ProcessEnv;
+}): { env: NodeJS.ProcessEnv; stripped: string[] } {
+  const { env: callerEnv, stripped } = sanitizeCallerEnv(params.env ?? {});
+  return {
+    env: {
+      ...stripSensitiveEnv(params.baseEnv ?? process.env),
+      ...callerEnv,
+      LIRI_WORKTREE_PATH: params.worktreePath,
+      LIRI_WORKTREE_PHASE: params.envPhase,
+      ...(params.envAction ? { LIRI_WORKTREE_ACTION: params.envAction } : {}),
+    },
+    stripped,
+  };
+}
+
 async function executeWorktreeScript(params: {
   workspaceRoot: string;
   worktreePath: string;
@@ -493,6 +528,15 @@ async function executeWorktreeScript(params: {
   env?: NodeJS.ProcessEnv;
 }): Promise<WorktreeEnvironmentRunResult> {
   const { script } = params;
+  const { env: scriptEnv, stripped } = buildWorktreeScriptEnv(params);
+  if (stripped.length > 0) {
+    // #2577：仓库配置里的受保护键被剥离时必须留痕
+    logger.warn('worktree 脚本 env 含受保护键，已剥离', {
+      phase: params.envPhase,
+      ...(params.envAction ? { action: params.envAction } : {}),
+      stripped,
+    });
+  }
   logger.info('执行 worktree 环境脚本', {
     workspaceRoot: params.workspaceRoot,
     worktreePath: params.worktreePath,
@@ -510,13 +554,7 @@ async function executeWorktreeScript(params: {
       shell: true,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        ...params.env,
-        LIRI_WORKTREE_PATH: params.worktreePath,
-        LIRI_WORKTREE_PHASE: params.envPhase,
-        ...(params.envAction ? { LIRI_WORKTREE_ACTION: params.envAction } : {}),
-      },
+      env: scriptEnv,
     });
     const finish = (result: WorktreeEnvironmentRunResult) => {
       if (settled) return;

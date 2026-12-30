@@ -9,6 +9,7 @@ import type {
   CapabilityPackLoader,
   CapabilityPackManifest,
 } from './types';
+import { tryLoadOfficeMcpTools } from './officeMcpBridge';
 
 export const OFFICE_DOC_PACK: CapabilityPackManifest = {
   id: 'office-doc',
@@ -55,6 +56,12 @@ export const OFFICE_PACK_MANIFESTS: readonly CapabilityPackManifest[] = [
 ];
 
 const loadOfficeDocPack: CapabilityPackLoader = async () => {
+  // T3：MCP 优先；MCP 未配置/启动失败/不可用 ⇒ 降级到内置 fallback。
+  const mcp = await tryLoadOfficeMcpTools();
+  if (mcp && mcp.tools.length > 0) {
+    return { tools: mcp.tools, cleanup: mcp.cleanup };
+  }
+
   const [
     { DocGenerateTool },
     { createPDFTool },

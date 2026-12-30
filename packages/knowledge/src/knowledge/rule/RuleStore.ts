@@ -247,6 +247,7 @@ export class RuleStore {
 
     await this.dbMutex.run<void>(() => {
       return new Promise((resolve, reject) => {
+        const owner = this.owner();
         const sql = `INSERT INTO ${KG_RULES_TABLE}
            (rule_id, owner_key, rule_kind, statement, triggers, strength, applies_to,
             conflict_of, evidence, domain, source_file, created_at, updated_at)
@@ -262,26 +263,42 @@ export class RuleStore {
            domain = excluded.domain,
            source_file = excluded.source_file,
            updated_at = excluded.updated_at`;
-        this.db!.run(
-          sql,
-          [
-            rule.id,
-            this.owner(),
-            rule.kind,
-            rule.statement,
-            JSON.stringify(rule.triggers),
-            rule.constraintStrength,
-            JSON.stringify(rule.appliesTo ?? []),
-            JSON.stringify(rule.conflictOf),
-            JSON.stringify(rule.evidence),
-            rule.domain,
-            rule.sourceFile,
-            rule.createdAt,
-            rule.updatedAt,
-          ],
-          (err: Error | null) => {
-            if (err) reject(err);
-            else resolve();
+        // issue #2485：更新既有行时返回持久化的原始 createdAt
+        this.db!.get(
+          `SELECT created_at FROM ${KG_RULES_TABLE} WHERE rule_id = ? AND owner_key = ?`,
+          [rule.id, owner],
+          (selErr: Error | null, row: { created_at?: number } | undefined) => {
+            if (selErr) {
+              reject(selErr);
+              return;
+            }
+            this.db!.run(
+              sql,
+              [
+                rule.id,
+                owner,
+                rule.kind,
+                rule.statement,
+                JSON.stringify(rule.triggers),
+                rule.constraintStrength,
+                JSON.stringify(rule.appliesTo ?? []),
+                JSON.stringify(rule.conflictOf),
+                JSON.stringify(rule.evidence),
+                rule.domain,
+                rule.sourceFile,
+                rule.createdAt,
+                rule.updatedAt,
+              ],
+              (err: Error | null) => {
+                if (err) reject(err);
+                else {
+                  if (typeof row?.created_at === 'number') {
+                    rule.createdAt = row.created_at;
+                  }
+                  resolve();
+                }
+              }
+            );
           }
         );
       });

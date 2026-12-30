@@ -21,6 +21,8 @@ import {
 import { homedir } from 'os';
 import { parseFrontmatter } from '@openliri/infra/utils/frontmatterParser';
 import { configManager } from '@openliri/infra/config';
+// #2548：`@include` 目标必须做真实路径包含校验（拒绝越出规则目录/工作区）
+import { resolveContainedRealPath } from '@openliri/infra/environment';
 
 const MAX_MEMORY_CHARACTER_COUNT = 40000;
 const MAX_INCLUDE_DEPTH = 5;
@@ -299,20 +301,25 @@ export class ProjectRulesLoaderImpl implements ProjectRulesLoader {
    * 从 cwd 向上遍历发现项目目录
    */
   private discoverProjectDirs(cwd: string): string[] {
-    const dirs: string[] = [];
     const normalized = normalize(cwd);
-    const parts = normalized.split(/[\\/]/).filter(Boolean);
-    const systemRoot = process.platform === 'win32' ? `${parts[0]}\\` : '/';
-
-    let current = normalize(cwd);
+    // #2571：只加载「cwd → 最近版本库根」这一段，不再逐级读到文件系统根 ——
+    // 否则临时目录 / 家目录父级 / 磁盘根上的 ProjectRules.md 都会被当成项目规则注入。
+    const chain: string[] = [];
+    let current = normalized;
+    let vcsRoot: string | null = null;
     while (true) {
-      dirs.push(current);
+      chain.push(current);
+      if (existsSync(join(current, '.git'))) {
+        vcsRoot = current;
+        break;
+      }
       const parent = dirname(current);
-      if (parent === current || parent === systemRoot) break;
+      if (parent === current) break;
       current = parent;
     }
-
-    return dirs.reverse();
+    // 不在任何版本库内 ⇒ 只认调用方给出的工作区根
+    if (!vcsRoot) return [normalized];
+    return chain.reverse();
   }
 
   /**
@@ -391,16 +398,21 @@ export class ProjectRulesLoaderImpl implements ProjectRulesLoader {
   private async expandIncludes(
     files: MemoryFileInfo[],
     processed: Set<string>,
-    depth: number
+    depth: number,
+    rootDir?: string
   ): Promise<MemoryFileInfo[]> {
     if (depth > MAX_INCLUDE_DEPTH) return files;
 
     const result: MemoryFileInfo[] = [];
 
     for (const file of files) {
+      // #2548：包含边界 = 顶层规则文件所在目录；嵌套 include 沿用同一边界，
+      // 使 `@../x`、绝对路径、`~/x` 无法把工作区外文件读进规则。
+      const includeRoot = rootDir ?? dirname(file.path);
       const includes = this.extractIncludePaths(
         file.content,
-        dirname(file.path)
+        dirname(file.path),
+        includeRoot
       );
 
       if (includes.length === 0) {
@@ -432,7 +444,8 @@ export class ProjectRulesLoaderImpl implements ProjectRulesLoader {
         const expanded = await this.expandIncludes(
           [nestedFile],
           processed,
-          depth + 1
+          depth + 1,
+          includeRoot
         );
         result.push(...expanded);
       }
@@ -446,7 +459,11 @@ export class ProjectRulesLoaderImpl implements ProjectRulesLoader {
   /**
    * 从内容中提取 @include 路径
    */
-  private extractIncludePaths(content: string, baseDir: string): string[] {
+  private extractIncludePaths(
+    content: string,
+    baseDir: string,
+    rootDir: string
+  ): string[] {
     const paths: string[] = [];
     const includeRegex = /^@(\S+)$/gm;
     let match: RegExpExecArray | null;
@@ -464,7 +481,10 @@ export class ProjectRulesLoaderImpl implements ProjectRulesLoader {
         resolvedPath = join(baseDir, rawPath);
       }
 
-      paths.push(resolve(resolvedPath));
+      // #2548：真实路径必须落在包含边界内（拒绝 `../` / 绝对路径 / `~/` 越界、
+      // 以及指向边界外的符号链接）；越界目标直接丢弃，不进入规则内容。
+      const contained = resolveContainedRealPath(rootDir, resolvedPath);
+      if (contained) paths.push(contained);
     }
 
     return paths;

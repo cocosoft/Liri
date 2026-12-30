@@ -323,6 +323,7 @@ export async function handleTranslateStream(
   res: http.ServerResponse,
   _match: RegExpMatchArray | null
 ): Promise<void> {
+  let errorFrameSent = false;
   try {
     const body = (await parseBody(req)) as {
       text?: string;
@@ -366,6 +367,13 @@ export async function handleTranslateStream(
 
     for await (const chunk of stream) {
       if (aborted) break;
+      if (
+        chunk &&
+        typeof chunk === 'object' &&
+        (chunk as { type?: unknown }).type === 'error'
+      ) {
+        errorFrameSent = true;
+      }
       res.write(`data: ${JSON.stringify(chunk)}\n\n`);
     }
 
@@ -385,7 +393,11 @@ export async function handleTranslateStream(
     } else {
       // 响应头已发送：补发 SSE error 帧，避免客户端把异常中断当成正常结束
       try {
-        if (typeof res.write === 'function' && !res.writableEnded) {
+        if (
+          !errorFrameSent &&
+          typeof res.write === 'function' &&
+          !res.writableEnded
+        ) {
           res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
         }
       } catch {

@@ -32,6 +32,23 @@ export interface CommandExecutorConfig {
 /**
  * 命令执行器类
  */
+/** issue #2490：含空白/引号/反斜杠或以 -- 开头的选项值加双引号转义 */
+function formatOptionValue(value: string): string {
+  if (
+    value.length > 0 &&
+    /^[^\s"'\\]+$/.test(value) &&
+    !value.startsWith('--')
+  ) {
+    return value;
+  }
+  const escaped = value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+  return `"${escaped}"`;
+}
+
 export class CommandExecutor {
   private commandManager = getCommandManager();
   private timeout: number;
@@ -163,8 +180,12 @@ export class CommandExecutor {
   private buildOptionParts(options: Record<string, unknown>): string[] {
     const optionParts: string[] = [];
     for (const [key, value] of Object.entries(options)) {
-      if (typeof value === 'string' || typeof value === 'number') {
-        optionParts.push(`--${key}`, String(value));
+      if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(key)) continue;
+      if (typeof value === 'number') {
+        if (!Number.isFinite(value)) continue;
+        optionParts.push(`--${key}`, formatOptionValue(String(value)));
+      } else if (typeof value === 'string') {
+        optionParts.push(`--${key}`, formatOptionValue(value));
       } else if (value === true) {
         optionParts.push(`--${key}`);
       }

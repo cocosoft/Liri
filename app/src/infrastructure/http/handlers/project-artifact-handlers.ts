@@ -907,10 +907,8 @@ export async function handleDeleteProjectFile(
     // realpath 校验：删除目标必须在项目沙箱内（防符号链接逃逸）
     const realSandbox = realpathSync(project.sandboxPath);
     const realTarget = realpathSync(targetPath);
-    if (
-      !realTarget.startsWith(realSandbox + '\\') &&
-      !realTarget.startsWith(realSandbox + '/')
-    ) {
+    // #2328：复用 isPathWithin 处理根路径尾分隔符与大小写/边界归一化
+    if (!isPathWithin(realSandbox, realTarget)) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '文件超出项目文件夹范围' });
       return;

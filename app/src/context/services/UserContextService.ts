@@ -11,6 +11,8 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { TTLCache } from '@openliri/infra/utils/cache';
 import { configManager } from '@openliri/infra/config';
+// #2546：上下文文件读取前做真实路径包含校验（拒绝符号链接/junction 越界）
+import { resolveContainedRealPath } from '@openliri/infra/environment';
 
 const logger = getLogger('context:userContext');
 
@@ -66,12 +68,20 @@ export class UserContextService {
    * @param filePath 文件路径
    * @returns 文件内容
    */
-  private async readFileContent(filePath: string): Promise<string | null> {
+  private async readFileContent(
+    filePath: string,
+    rootDir: string
+  ): Promise<string | null> {
     try {
-      if (!(await this.fileExists(filePath))) {
+      // #2546：真实路径必须落在工作区内，越界（符号链接/junction 指向根外）直接跳过
+      const real = resolveContainedRealPath(rootDir, filePath);
+      if (!real) {
         return null;
       }
-      const content = await readFile(filePath, 'utf-8');
+      if (!(await this.fileExists(real))) {
+        return null;
+      }
+      const content = await readFile(real, 'utf-8');
       return content.trim();
     } catch (error) {
       await handleError(error, { module: 'context:user', action: 'read_file' });
@@ -82,15 +92,16 @@ export class UserContextService {
   /**
    * 查找Liri.md文件
    * @param startDir 起始目录
-   * @returns Liri.md文件路径
+   * @returns Liri.md文件路径（真实路径，且必须位于 `startDir` 内）
    */
   private async findClaudeMd(startDir: string): Promise<string | null> {
     const claudeMdNames = ['Liri.md', 'liri.md', 'LIRI.md'];
 
     for (const name of claudeMdNames) {
-      const filePath = join(startDir, name);
-      if (await this.fileExists(filePath)) {
-        return filePath;
+      // #2546：只接受落在起始目录内的真实路径
+      const real = resolveContainedRealPath(startDir, join(startDir, name));
+      if (real && (await this.fileExists(real))) {
+        return real;
       }
     }
 
@@ -114,7 +125,7 @@ export class UserContextService {
       return null;
     }
 
-    return this.readFileContent(claudeMdPath);
+    return this.readFileContent(claudeMdPath, workingDir);
   }
 
   /**

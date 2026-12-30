@@ -197,6 +197,8 @@ async function readMultipartBody(req: http.IncomingMessage): Promise<{
     // P2-9 修复：上传体积上限（防大文件整包进内存 OOM）
     const contentLength = parseInt(req.headers['content-length'] || '0', 10);
     if (contentLength > MAX_HTTP_BODY_BYTES) {
+      // issue #2484：超限时清理请求流，避免连接悬挂
+      req.destroy();
       resolve(null);
       return;
     }

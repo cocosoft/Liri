@@ -181,6 +181,18 @@ export async function registerSandboxSpis(
               })();
         if (warnedOpenRisks.has(riskKey)) continue;
         warnedOpenRisks.add(riskKey);
+        if (
+          typeof risk === 'string' &&
+          risk.includes('Windows-low-IL') &&
+          posture.shellWriteIsolated
+        ) {
+          // #2689：Windows-low-IL 写隔离已生效时不再误报为完全 fail-open，改为如实说明覆盖边界
+          logger.info(
+            '沙箱姿态：Windows-low-IL 写隔离生效（覆盖非只读命令写操作，不覆盖进程/网络/读）',
+            { risk }
+          );
+          continue;
+        }
         logger.warn(
           '沙箱未受内核级约束 / fail-open（按当前配置如实播报，不阻断启动）',
           {

@@ -219,7 +219,7 @@ export class ReadProjectFileTool {
             ],
           });
         } finally {
-          span?.end();
+          getOTelTracing().endSpanSafe(span);
         }
       },
 

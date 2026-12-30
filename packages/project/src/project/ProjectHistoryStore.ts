@@ -197,7 +197,7 @@ export class ProjectHistoryStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       void handleError(e, { module: 'project:HistoryStore', action: 'append' });
     } finally {
-      span?.end();
+      getOTelTracing().endSpanSafe(span);
     }
   }
 

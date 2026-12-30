@@ -42,16 +42,22 @@ interface PluginStoreState {
   capabilityStates: Record<string, PluginCapabilityState>;
   /** 能力状态加载失败信息（按插件 id） */
   capabilityErrors: Record<string, string>;
-  /** 正在读写能力状态的插件 id */
+  /** 正在读写能力状态的插件 id（兼容字段；issue #2311 并发态看 capabilityLoadingIds） */
   capabilityLoadingId: string | null;
+  /** issue #2311：按插件独立的并发 loading 状态 */
+  capabilityLoadingIds: Record<string, boolean>;
   /** 已加载的插件配置视图（按插件 id 缓存） */
   configStates: Record<string, PluginConfigView>;
   /** 配置视图加载失败信息（按插件 id） */
   configErrors: Record<string, string>;
-  /** 正在读取配置的插件 id */
+  /** 正在读取配置的插件 id（兼容字段） */
   configLoadingId: string | null;
-  /** 正在保存配置的插件 id */
+  /** issue #2311：按插件独立的并发配置加载状态 */
+  configLoadingIds: Record<string, boolean>;
+  /** 正在保存配置的插件 id（兼容字段） */
   configSavingId: string | null;
+  /** issue #2311：按插件独立的并发配置保存状态 */
+  configSavingIds: Record<string, boolean>;
 
   searchMarket: (query?: string) => Promise<void>;
   loadInstalled: () => Promise<void>;
@@ -142,10 +148,13 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   capabilityStates: {},
   capabilityErrors: {},
   capabilityLoadingId: null,
+  capabilityLoadingIds: {},
   configStates: {},
   configErrors: {},
   configLoadingId: null,
+  configLoadingIds: {},
   configSavingId: null,
+  configSavingIds: {},
 
   searchMarket: async (query) => {
     const requestId = ++searchMarketRequestSeq;
@@ -331,6 +340,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     capabilityOpTokens.set(pluginId, token);
     set((prev) => ({
       capabilityLoadingId: pluginId,
+      capabilityLoadingIds: { ...prev.capabilityLoadingIds, [pluginId]: true },
       error: null,
       capabilityErrors: withoutPluginKey(prev.capabilityErrors, pluginId),
     }));
@@ -359,9 +369,16 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     } finally {
       if (capabilityOpTokens.get(pluginId) === token) {
         capabilityOpTokens.delete(pluginId);
-        if (get().capabilityLoadingId === pluginId) {
-          set({ capabilityLoadingId: null });
-        }
+        set((prev) => {
+          const next = { ...prev.capabilityLoadingIds };
+          delete next[pluginId];
+          return {
+            capabilityLoadingIds: next,
+            ...(prev.capabilityLoadingId === pluginId
+              ? { capabilityLoadingId: null }
+              : {}),
+          };
+        });
       }
     }
   },
@@ -369,7 +386,11 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   saveCapabilities: async (pluginId, granted) => {
     const token = ++capabilityOpSeq;
     capabilityOpTokens.set(pluginId, token);
-    set({ capabilityLoadingId: pluginId, error: null });
+    set((prev) => ({
+      capabilityLoadingId: pluginId,
+      capabilityLoadingIds: { ...prev.capabilityLoadingIds, [pluginId]: true },
+      error: null,
+    }));
     try {
       const state = await pluginMarketplaceService.setCapabilities(
         pluginId,
@@ -392,9 +413,16 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     } finally {
       if (capabilityOpTokens.get(pluginId) === token) {
         capabilityOpTokens.delete(pluginId);
-        if (get().capabilityLoadingId === pluginId) {
-          set({ capabilityLoadingId: null });
-        }
+        set((prev) => {
+          const next = { ...prev.capabilityLoadingIds };
+          delete next[pluginId];
+          return {
+            capabilityLoadingIds: next,
+            ...(prev.capabilityLoadingId === pluginId
+              ? { capabilityLoadingId: null }
+              : {}),
+          };
+        });
       }
     }
   },
@@ -406,6 +434,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     configOpTokens.set(pluginId, opToken);
     set((prev) => ({
       configLoadingId: pluginId,
+      configLoadingIds: { ...prev.configLoadingIds, [pluginId]: true },
       error: null,
       configErrors: withoutPluginKey(prev.configErrors, pluginId),
     }));
@@ -431,9 +460,16 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     } finally {
       if (configLoadTokens.get(pluginId) === loadToken) {
         configLoadTokens.delete(pluginId);
-        if (get().configLoadingId === pluginId) {
-          set({ configLoadingId: null });
-        }
+        set((prev) => {
+          const next = { ...prev.configLoadingIds };
+          delete next[pluginId];
+          return {
+            configLoadingIds: next,
+            ...(prev.configLoadingId === pluginId
+              ? { configLoadingId: null }
+              : {}),
+          };
+        });
       }
       if (configOpTokens.get(pluginId) === opToken) {
         configOpTokens.delete(pluginId);
@@ -446,7 +482,11 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     saveConfigTokens.set(pluginId, saveToken);
     const opToken = ++configOpSeq;
     configOpTokens.set(pluginId, opToken);
-    set({ configSavingId: pluginId, error: null });
+    set((prev) => ({
+      configSavingId: pluginId,
+      configSavingIds: { ...prev.configSavingIds, [pluginId]: true },
+      error: null,
+    }));
     try {
       const view = await pluginMarketplaceService.setConfig(pluginId, values);
       if (configOpTokens.get(pluginId) !== opToken) return false;
@@ -466,9 +506,16 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     } finally {
       if (saveConfigTokens.get(pluginId) === saveToken) {
         saveConfigTokens.delete(pluginId);
-        if (get().configSavingId === pluginId) {
-          set({ configSavingId: null });
-        }
+        set((prev) => {
+          const next = { ...prev.configSavingIds };
+          delete next[pluginId];
+          return {
+            configSavingIds: next,
+            ...(prev.configSavingId === pluginId
+              ? { configSavingId: null }
+              : {}),
+          };
+        });
       }
       if (configOpTokens.get(pluginId) === opToken) {
         configOpTokens.delete(pluginId);

@@ -644,7 +644,7 @@ export class ImplicitEngineHook {
         registeredRequirements: 0,
       };
     } finally {
-      span?.end();
+      getOTelTracing().endSpanSafe(span);
     }
   }
 }

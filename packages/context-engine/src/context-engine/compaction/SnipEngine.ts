@@ -137,13 +137,32 @@ function truncateOverlongMessages(messages: ChatMessage[]): ChatMessage[] {
 /**
  * 创建 snip 边界标记消息
  */
+function summarizeSnippedMessages(
+  messages: ChatMessage[],
+  maxItems = 4
+): string[] {
+  const snippets: string[] = [];
+  for (const msg of messages) {
+    if (snippets.length >= maxItems) break;
+    const content = typeof msg.content === 'string' ? msg.content : '';
+    const cleaned = content.replace(/\s+/g, ' ').trim();
+    if (!cleaned) continue;
+    const snippet =
+      cleaned.length > 100 ? `${cleaned.slice(0, 100)}…` : cleaned;
+    snippets.push(`  - [${msg.role}] ${snippet}`);
+  }
+  return snippets;
+}
+
 function createSnipBoundary(
   turnsSnipped: number,
   headTurns: number,
-  tailTurns: number
+  tailTurns: number,
+  snippets: string[] = []
 ): string {
   return `<snip-boundary>
   ${turnsSnipped} 轮对话被裁剪（保留前 ${headTurns} 轮 + 后 ${tailTurns} 轮）
+${snippets.length > 0 ? `\n被裁剪内容摘要：\n${snippets.join('\n')}` : ''}
 </snip-boundary>`;
 }
 
@@ -221,10 +240,12 @@ function splitByToolRounds(messages: ChatMessage[]): ChatMessage[][] {
 /** 工具轮裁剪的边界占位（含"可重查"指引，降低信息损失） */
 function createToolRoundBoundary(
   roundsSnipped: number,
-  opts: Required<SnipEngineOptions>
+  opts: Required<SnipEngineOptions>,
+  snippets: string[] = []
 ): string {
   return `<snip-boundary>
   为控制上下文体积，已裁剪中间的 ${roundsSnipped} 个工具调用轮次（保留最早 ${opts.keepHeadToolRounds} 轮 + 最近 ${opts.keepTailToolRounds} 轮）。
+${snippets.length > 0 ? `\n被裁剪工具轮次摘要：\n${snippets.join('\n')}\n` : ''}
   被裁剪部分是已完成的工具调用与其结果；若当前任务需要其中的内容，请重新读取相关文件或重新检索，不要凭记忆臆测。
 </snip-boundary>`;
 }
@@ -249,11 +270,13 @@ function snipByToolRounds(
   );
   const snipped = rounds - opts.keepHeadToolRounds - opts.keepTailToolRounds;
 
+  const snippedSegments = segments.slice(headEnd, tailStart).flat();
+  const boundarySnippets = summarizeSnippedMessages(snippedSegments);
   let result: ChatMessage[] = [
     ...segments.slice(0, headEnd).flat(),
     {
       role: 'user',
-      content: createToolRoundBoundary(snipped, opts),
+      content: createToolRoundBoundary(snipped, opts, boundarySnippets),
     } as unknown as ChatMessage,
     ...segments.slice(tailStart).flat(),
   ];
@@ -336,6 +359,11 @@ export function snipMessages(
   }
 
   const turnsSnipped = turns.length - opts.keepHeadTurns - opts.keepTailTurns;
+  const snippedTurnMessages = turns
+    .slice(opts.keepHeadTurns, tailStart)
+    .flat()
+    .map((idx) => prepared[idx]);
+  const snippedSnippets = summarizeSnippedMessages(snippedTurnMessages);
 
   // 插入边界标记在 head 和 tail 之间
   const headLastIdx =
@@ -358,7 +386,8 @@ export function snipMessages(
         content: createSnipBoundary(
           turnsSnipped,
           opts.keepHeadTurns,
-          opts.keepTailTurns
+          opts.keepTailTurns,
+          snippedSnippets
         ),
       } as unknown as ChatMessage);
     }

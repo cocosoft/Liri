@@ -1,0 +1,31 @@
+{
+  "name": "@openliri/office-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Host-neutral Office MCP Server (stdio) — wraps office/PDF/document tools and exposes tools/resources/prompts to Liri/DSH or any MCP client.",
+  "type": "module",
+  "bin": {
+    "office-mcp": "./src/server.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/server.ts",
+      "import": "./src/server.ts"
+    },
+    "./*": {
+      "types": "./src/*.ts",
+      "import": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "start": "bun run src/server.ts",
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@openliri/infra": "file:../infra",
+    "@openliri/office": "file:../office",
+    "@openliri/tool-media": "file:../tool-media",
+    "@openliri/tool-office": "file:../tool-office"
+  }
+}

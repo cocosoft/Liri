@@ -39,6 +39,9 @@ export interface CapabilityPackManifest {
 export interface CapabilityPackLoadContribution {
   tools: readonly Tool[];
   cleanup?: () => void | Promise<void>;
+  /** 执行后端：MCP 主路径或内置 fallback（结果 metadata 透传，避免静默降级） */
+  backend?: 'mcp' | 'builtin';
+  degradedReason?: string;
 }
 
 export type CapabilityPackLoader = (

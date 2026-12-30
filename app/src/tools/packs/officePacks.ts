@@ -75,7 +75,7 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
   // T3：MCP 优先；MCP 未配置/启动失败/不可用 ⇒ 降级到内置 fallback。
   const mcp = await tryLoadOfficeMcpTools();
   if (mcp && mcp.tools.length > 0) {
-    return { tools: mcp.tools, cleanup: mcp.cleanup };
+    return { tools: mcp.tools, cleanup: mcp.cleanup, backend: 'mcp' };
   }
 
   // ⚠️ bun:bundle 的 DCE 只清理三元/if 直接分支内的动态 import
@@ -123,6 +123,8 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
   }
 
   return {
+    backend: 'builtin',
+    degradedReason: 'mcp_unavailable',
     tools: [
       new docGenMod.DocGenerateTool(),
       pdfMod.createPDFTool(),
@@ -139,7 +141,7 @@ const loadOfficeMailCalendarPack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_OFFICE')) return { tools: [] };
   const mcp = await tryLoadMailCalendarMcpTools();
   if (mcp && mcp.tools.length > 0) {
-    return { tools: mcp.tools, cleanup: mcp.cleanup };
+    return { tools: mcp.tools, cleanup: mcp.cleanup, backend: 'mcp' };
   }
   const [mailMod, calendarMod] = await Promise.all([
     buildFeature('DROP_OFFICE')
@@ -151,6 +153,8 @@ const loadOfficeMailCalendarPack: CapabilityPackLoader = async () => {
   ]);
   if (!mailMod || !calendarMod) return { tools: [] };
   return {
+    backend: 'builtin',
+    degradedReason: 'mcp_unavailable',
     tools: [
       mailMod.createMailSendTool(),
       calendarMod.createCalendarAddTool(),

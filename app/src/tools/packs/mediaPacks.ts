@@ -86,40 +86,52 @@ const loadMediaImagePack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_MEDIA')) return { tools: [] };
   const mcp = await tryLoadMediaMcpTools('image');
   if (mcp && mcp.tools.length > 0) {
-    return { tools: mcp.tools, cleanup: mcp.cleanup };
+    return { tools: mcp.tools, cleanup: mcp.cleanup, backend: 'mcp' };
   }
   const mod = buildFeature('DROP_MEDIA')
     ? null
     : await import('@openliri/tool-media/mediaImagePackTools');
   if (!mod) return { tools: [] };
   installImagePixelLimitResolverFor(mod.ImageGenerateTool);
-  return { tools: mod.createMediaImagePackTools() };
+  return {
+    backend: 'builtin',
+    degradedReason: 'mcp_unavailable',
+    tools: mod.createMediaImagePackTools(),
+  };
 };
 
 const loadMediaVideoPack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_MEDIA')) return { tools: [] };
   const mcp = await tryLoadMediaMcpTools('video');
   if (mcp && mcp.tools.length > 0) {
-    return { tools: mcp.tools, cleanup: mcp.cleanup };
+    return { tools: mcp.tools, cleanup: mcp.cleanup, backend: 'mcp' };
   }
   const mod = buildFeature('DROP_MEDIA')
     ? null
     : await import('@openliri/tool-media/mediaVideoPackTools');
   if (!mod) return { tools: [] };
-  return { tools: mod.createMediaVideoPackTools() };
+  return {
+    backend: 'builtin',
+    degradedReason: 'mcp_unavailable',
+    tools: mod.createMediaVideoPackTools(),
+  };
 };
 
 const loadMediaAudioPack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_MEDIA')) return { tools: [] };
   const mcp = await tryLoadMediaMcpTools('audio');
   if (mcp && mcp.tools.length > 0) {
-    return { tools: mcp.tools, cleanup: mcp.cleanup };
+    return { tools: mcp.tools, cleanup: mcp.cleanup, backend: 'mcp' };
   }
   const mod = buildFeature('DROP_MEDIA')
     ? null
     : await import('@openliri/tool-media/mediaAudioPackTools');
   if (!mod) return { tools: [] };
-  return { tools: mod.createMediaAudioPackTools() };
+  return {
+    backend: 'builtin',
+    degradedReason: 'mcp_unavailable',
+    tools: mod.createMediaAudioPackTools(),
+  };
 };
 
 export const MEDIA_PACK_LOADERS: Readonly<

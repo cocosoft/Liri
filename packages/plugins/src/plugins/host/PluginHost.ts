@@ -1104,6 +1104,14 @@ export class PluginHost {
       // A2b：激活失败时回收已发布的服务与已登记的逆操作，避免半激活泄漏
       this.sdkAdapter.releaseProvidedServices(plugin.id);
       await this.sdkAdapter.releaseDisposers(plugin.id);
+      // #2335：initialize 成功但 activate 失败时执行 destroy 回收初始化资源
+      try {
+        await this.sdkAdapter.runLifecycle('destroy', plugin, context);
+      } catch (destroyError) {
+        logger.warn(`SDK plugin ${plugin.id} destroy after failed activation failed`, {
+          error: destroyError,
+        });
+      }
       try {
         this.registry.unregisterPlugin(plugin.id);
       } catch {

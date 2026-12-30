@@ -289,7 +289,15 @@ export class ImageInputRouter {
       logger.warn('ImageInputRouter · 使用极端压缩', {
         extremeSize: `${(extreme.length / 1024).toFixed(0)}KB`,
       });
-      return { buffer: extreme, shrunk: true };
+      // #2391：极端压缩后仍超过目标字节数时不得声称 shrunk:true
+      if (extreme.length <= maxBytes) {
+        return { buffer: extreme, shrunk: true };
+      }
+      logger.warn('ImageInputRouter · 极端压缩后仍超过 maxBytes', {
+        extremeSize: `${(extreme.length / 1024).toFixed(0)}KB`,
+        maxSize: `${(maxBytes / 1024).toFixed(0)}KB`,
+      });
+      return { buffer: image, shrunk: false };
     } catch (err) {
       await handleError(err, {
         module: 'tools:imageInput',

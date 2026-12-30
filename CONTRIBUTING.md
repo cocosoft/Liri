@@ -39,6 +39,14 @@
 
 > 数字（工具 / 通道 / 模块）**只在 [STATUS.md](./STATUS.md) 出现**，README 不写死；改了事实源务必 `cd app && bun run gen:status`。
 
+## 提交流程
+
+1. Fork 本仓库，从 `main` 切出分支，命名建议 `feat/<主题>`、`fix/<issue号>-<主题>`、`docs/<主题>`
+2. 小步提交，提交信息使用 `<type>(<scope>): <摘要>`（`feat` / `fix` / `docs` / `refactor` / `test` / `chore`），关联 issue 写在正文
+3. 按上一节跑完本地门禁（`git commit` 的 pre-commit 会自动执行），并在 PR 中勾选 [PR 模板](./.github/pull_request_template.md) 的验证项
+4. 一个 PR 只做一件事；界面改动附截图，行为变更补测试
+5. 维护者会在 PR 中回复；合并前请保持与 `main` 同步（rebase 或 merge 均可）
+
 ## 内部编号速查（读日志 / 提交信息时会遇到）
 
 代码、门禁输出与提交信息里大量使用内部编号；它们都是**可点开的事实源**，不要当成黑话跳过。

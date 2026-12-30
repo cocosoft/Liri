@@ -136,6 +136,15 @@ export default function ExtensionPage() {
         manifest={manifest}
         allowedOrigin={allowedOrigin}
         iframeRef={iframeRef}
+        onLoad={() => {
+          const message = buildArtifactContextMessage(
+            artifactId,
+            artifactPath,
+          );
+          if (message) {
+            iframeRef.current?.contentWindow?.postMessage(message, "*");
+          }
+        }}
       />
     </div>
   );

@@ -308,51 +308,61 @@ export class ImageDownloader {
     const timeout = setTimeout(() => controller.abort(), 30000);
 
     try {
-      const response = await fetch(url, {
-        signal: controller.signal,
-        redirect: 'follow',
-        headers: {
-          Accept: 'image/*',
-          'User-Agent': buildUserAgent('ImageDownloader'),
-        },
-      });
+      // #2338：手动逐跳跟随重定向，每一跳先做 SSRF/DNS 校验再发请求（禁止 fetch 自动 follow）
+      let currentUrl = url;
+      let currentPreResolve = preResolve;
+      const MAX_REDIRECTS = 5;
+      let response: Response;
+      for (let hop = 0; ; hop += 1) {
+        response = await fetch(currentUrl, {
+          signal: controller.signal,
+          redirect: 'manual',
+          headers: {
+            Accept: 'image/*',
+            'User-Agent': buildUserAgent('ImageDownloader'),
+          },
+        });
+        if (![301, 302, 303, 307, 308].includes(response.status)) break;
+        if (hop >= MAX_REDIRECTS) {
+          throw new Error(`重定向次数过多（超过 ${MAX_REDIRECTS} 跳）`);
+        }
+        const location = response.headers.get('location');
+        if (!location) {
+          throw new Error('重定向响应缺少 Location');
+        }
+        const nextUrl = new URL(location, currentUrl).toString();
+        if (!/^https?:/i.test(nextUrl)) {
+          throw new Error('重定向目标协议不被允许');
+        }
+        const nextSsrf = await checkSsrf(nextUrl);
+        if (nextSsrf.blocked) {
+          throw new Error(`重定向目标被 SSRF 拦截：${nextSsrf.reason}`);
+        }
+        const nextHostname = new URL(nextUrl).hostname;
+        const nextResolve = await this.resolveHostname(nextHostname);
+        if (
+          isDnsRebindingSuspected({
+            originalHostname: new URL(currentUrl).hostname,
+            originalIps: currentPreResolve,
+            finalHostname: nextHostname,
+            finalIps: nextResolve,
+          })
+        ) {
+          throw new Error('DNS 解析异常，下载被拦截（DNS rebinding 检测）');
+        }
+        logger.info('重定向跳 SSRF 检查通过', {
+          traceId,
+          fromUrl: currentUrl,
+          toUrl: nextUrl,
+        });
+        currentUrl = nextUrl;
+        currentPreResolve = nextResolve;
+      }
 
       clearTimeout(timeout);
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      // 重定向后 SSRF 检查（对标 Hermes _ssrf_redirect_guard()）
-      if (response.redirected) {
-        const finalUrl = response.url;
-        const finalHostname = new URL(finalUrl).hostname;
-
-        // DNS rebinding：同主机重定向才比较前后解析结果；跨主机由下方 checkSsrf 校验
-        const postResolve = await this.resolveHostname(finalHostname);
-        if (
-          isDnsRebindingSuspected({
-            originalHostname: new URL(url).hostname,
-            originalIps: preResolve,
-            finalHostname,
-            finalIps: postResolve,
-          })
-        ) {
-          throw new Error('DNS 解析异常，下载被拦截（DNS rebinding 检测）');
-        }
-
-        const redirectSsrfResult = await checkSsrf(finalUrl);
-        if (redirectSsrfResult.blocked) {
-          throw new Error(
-            `重定向目标被 SSRF 拦截：${redirectSsrfResult.reason}`
-          );
-        }
-
-        logger.info('重定向后 SSRF 检查通过', {
-          traceId,
-          originalUrl: url,
-          finalUrl,
-        });
       }
 
       // Content-Length 预检

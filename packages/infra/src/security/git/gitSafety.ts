@@ -32,7 +32,6 @@ export interface GitSafetyOptions {
   protectedBranches: string[];
   blockedRemoteHosts: string[];
   requireGpgSignature: boolean;
-  maxForcePushAgeMinutes: number;
   denySubcommands: string[];
   askSubcommands: string[];
 }
@@ -47,7 +46,6 @@ export const DEFAULT_GIT_OPTIONS: GitSafetyOptions = {
   protectedBranches: ['main', 'master', 'develop', 'production', 'release/*'],
   blockedRemoteHosts: [],
   requireGpgSignature: false,
-  maxForcePushAgeMinutes: 60,
   denySubcommands: [],
   askSubcommands: [],
 };
@@ -79,6 +77,7 @@ export type GitSafetyIssueType =
   | 'unknown-subcommand'
   | 'denied-subcommand'
   | 'explicit-ask'
+  | 'gpg-signature-required'
   | 'unsafe-invocation';
 
 export interface ParsedGitCommand {
@@ -713,8 +712,65 @@ export function validateGitCommand(
   if (subcommandInfo.category === 'network') {
     collectNetworkPolicyIssues(parsed, opts, issues);
   }
+  collectGpgSignatureIssues(parsed, opts, issues);
 
   return buildValidationResult(parsed, subcommandInfo, issues);
+}
+
+const COMMIT_CREATING_SUBCOMMANDS: ReadonlySet<string> = new Set([
+  'commit',
+  'tag',
+  'merge',
+  'cherry-pick',
+  'revert',
+  'am',
+  'rebase',
+]);
+
+const GPG_SIGN_FLAGS: ReadonlySet<string> = new Set([
+  '-S',
+  '--gpg-sign',
+  '-s',
+  '--sign',
+  '-u',
+  '--local-user',
+]);
+
+function hasGpgSignFlag(flags: readonly string[]): boolean {
+  return flags.some((flag) => {
+    if (GPG_SIGN_FLAGS.has(flag)) {
+      return true;
+    }
+    return (
+      flag.startsWith('-S') ||
+      flag.startsWith('--gpg-sign=') ||
+      flag.startsWith('--local-user=')
+    );
+  });
+}
+
+function collectGpgSignatureIssues(
+  parsed: ParsedGitCommand,
+  opts: GitSafetyOptions,
+  issues: GitSafetyIssue[]
+): void {
+  if (!opts.requireGpgSignature) {
+    return;
+  }
+  if (!COMMIT_CREATING_SUBCOMMANDS.has(parsed.subcommand)) {
+    return;
+  }
+  if (isGitSafeSubcommand(parsed.fullCommand)) {
+    return;
+  }
+  if (hasGpgSignFlag(parsed.flags)) {
+    return;
+  }
+  issues.push({
+    type: 'gpg-signature-required',
+    severity: 'high',
+    message: `Git subcommand '${parsed.subcommand}' must be GPG-signed (-S/--gpg-sign) by current policy`,
+  });
 }
 
 function collectPushPolicyIssues(
@@ -802,7 +858,8 @@ function collectResetPolicyIssues(
   const rawBranch = parsed.args[0];
   const normalizeResetBranch = (value: string): string => {
     let branch = value.replace(/^\+/, '');
-    if (branch.startsWith('refs/heads/')) branch = branch.slice('refs/heads/'.length);
+    if (branch.startsWith('refs/heads/'))
+      branch = branch.slice('refs/heads/'.length);
     if (branch.startsWith('refs/remotes/')) {
       const rest = branch.slice('refs/remotes/'.length);
       const slash = rest.indexOf('/');
@@ -921,6 +978,23 @@ const READ_ONLY_BRANCH_FLAGS: ReadonlySet<string> = new Set([
   '--show-current',
 ]);
 
+const READ_ONLY_TAG_FLAGS: ReadonlySet<string> = new Set([
+  '--list',
+  '-l',
+  '-n',
+  '--contains',
+  '--no-contains',
+  '--points-at',
+  '--merged',
+  '--no-merged',
+  '--sort',
+  '--format',
+  '--column',
+  '--no-column',
+  '-i',
+  '--ignore-case',
+]);
+
 const READ_ONLY_CONFIG_FLAGS: ReadonlySet<string> = new Set([
   '--get',
   '--get-all',
@@ -975,21 +1049,16 @@ export function isGitSafeSubcommand(command: string): boolean {
 
   switch (parsed.subcommand) {
     case 'branch':
-      if (parsed.flags.includes('--list')) {
-        return true;
+      // 只读白名单全满足才放过：混入 -d/-D/-m/-M/--delete 等写标志一律不安全
+      if (!parsed.flags.every((f) => READ_ONLY_BRANCH_FLAGS.has(f))) {
+        return false;
       }
-      if (parsed.flags.includes('--show-current')) {
-        return true;
-      }
-      return (
-        parsed.args.length === 0 &&
-        parsed.flags.every((f) => READ_ONLY_BRANCH_FLAGS.has(f))
-      );
+      return parsed.args.length === 0 || parsed.flags.includes('--list');
     case 'tag':
-      if (parsed.flags.includes('--list') || parsed.flags.includes('-l')) {
-        return true;
+      if (!parsed.flags.every((f) => READ_ONLY_TAG_FLAGS.has(f))) {
+        return false;
       }
-      return parsed.args.length === 0 && parsed.flags.length === 0;
+      return parsed.args.length === 0 || parsed.flags.includes('--list');
     case 'remote':
       if (parsed.args.length === 0) {
         return parsed.flags.every((f) => f === '-v' || f === '--verbose');
@@ -1027,8 +1096,9 @@ export function isProtectedBranch(
 ): boolean {
   for (const protectedBranch of protectedBranches) {
     if (protectedBranch.endsWith('/*')) {
+      // `release/*` 只匹配 `release/` 下的分支，不得把 `release-notes` 当受保护
       const prefix = protectedBranch.slice(0, -2);
-      if (branch.startsWith(prefix)) {
+      if (branch.startsWith(`${prefix}/`)) {
         return true;
       }
     } else if (branch === protectedBranch) {

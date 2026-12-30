@@ -191,6 +191,17 @@ export class LocalSkillStore<
           // 重建落盘失败不覆盖损坏原文件（若 saveIndex 失败则保留现场）
         }
       }
+    } else {
+      // #2672：index.json 缺失但 vendor 目录已有技能（旁路写入/索引丢失）⇒ 扫盘补登
+      const rebuilt = this.rebuildIndexFromDisk();
+      this.index = rebuilt;
+      if (Object.keys(rebuilt.skills).length > 0) {
+        try {
+          this.saveIndex();
+        } catch {
+          // 索引落盘失败不阻断读取（内存中已可见）
+        }
+      }
     }
   }
 

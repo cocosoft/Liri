@@ -11,7 +11,7 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { mkdirSync, statSync } from 'fs';
-import { dirname, join, resolve } from 'path';
+import { dirname, isAbsolute, join, resolve, sep } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolveOutputDir } from '@openliri/infra/environment';
@@ -379,11 +379,21 @@ export class CameraTool implements Tool {
     }
 
     const defaultName = `${action}-${this.now()}.${action === 'snapshot' ? 'jpg' : 'mp4'}`;
+    // #2401：输出路径白名单限制在媒体输出目录内，禁止越界/覆盖任意文件
+    const outputRoot = resolve(this.configuredOutputDir ?? resolveOutputDir());
     const rawOutput =
       typeof input.output === 'string' && input.output.trim()
         ? input.output.trim()
-        : join(this.configuredOutputDir ?? resolveOutputDir(), defaultName);
-    const output = resolve(rawOutput);
+        : defaultName;
+    const output = isAbsolute(rawOutput)
+      ? resolve(rawOutput)
+      : resolve(outputRoot, rawOutput);
+    if (output === outputRoot || !output.startsWith(outputRoot + sep)) {
+      return this.failResult(
+        `output 必须位于媒体输出目录内: ${outputRoot}`,
+        `输出路径越界: ${rawOutput}`
+      );
+    }
     mkdirSync(dirname(output), { recursive: true });
 
     const args = this.buildCaptureArgs(action, device, output, durationSecs);

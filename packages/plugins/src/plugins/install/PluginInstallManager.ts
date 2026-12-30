@@ -267,11 +267,33 @@ export class PluginInstallManager {
   /**
    * 卸载插件
    */
+  /** #2321：安装目标必须位于受管插件目录内（且不能等于根目录） */
+  private isManagedInstallPath(targetPath: string): boolean {
+    if (typeof targetPath !== 'string' || targetPath.trim() === '') return false;
+    const base = path.resolve(this.installPaths.getBasePath());
+    const target = path.resolve(targetPath);
+    const rel = path.relative(base, target);
+    return (
+      rel !== '' &&
+      !rel.startsWith('..') &&
+      !path.isAbsolute(rel) &&
+      target.startsWith(base + path.sep)
+    );
+  }
+
   uninstall(pluginName: string): boolean {
     const record = this.installHistory.get(pluginName);
     if (!record) return false;
 
     try {
+      // #2321：卸载前校验受管目录 containment，拒绝删除任意路径
+      if (!this.isManagedInstallPath(record.installPath)) {
+        logger.error('拒绝卸载：安装路径不在受管插件目录内', {
+          pluginName,
+          installPath: record.installPath,
+        });
+        return false;
+      }
       fs.rmSync(record.installPath, { recursive: true, force: true });
       this.installHistory.delete(pluginName);
       this.saveHistory();
@@ -584,12 +606,40 @@ export class PluginInstallManager {
         const data = JSON.parse(fs.readFileSync(this.historyFile, 'utf-8'));
         if (Array.isArray(data)) {
           for (const record of data) {
+            if (
+              !record ||
+              typeof record !== 'object' ||
+              typeof record.pluginName !== 'string' ||
+              record.pluginName.trim() === '' ||
+              typeof record.installPath !== 'string' ||
+              !this.isManagedInstallPath(record.installPath)
+            ) {
+              logger.warn('跳过非法/越界插件安装历史记录', {
+                pluginName: record?.pluginName,
+                installPath: record?.installPath,
+              });
+              continue;
+            }
             this.installHistory.set(record.pluginName, record);
           }
         }
       }
-    } catch {
-      // @ignore-catch — 安装历史持久化失败清空内存态（非关键路径）
+    } catch (error) {
+      // #2321：损坏历史先备份再清空，避免后续 saveHistory 永久覆盖原始数据
+      try {
+        if (fs.existsSync(this.historyFile)) {
+          const backupPath = `${this.historyFile}.corrupt.${Date.now()}`;
+          fs.copyFileSync(this.historyFile, backupPath);
+          logger.warn('插件安装历史损坏，已备份', { backupPath });
+        }
+      } catch (backupError) {
+        logger.warn('备份损坏插件安装历史失败', {
+          error: backupError instanceof Error ? backupError.message : String(backupError),
+        });
+      }
+      logger.warn('加载插件安装历史失败，内存态已清空', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       this.installHistory.clear();
     }
   }
@@ -601,11 +651,18 @@ export class PluginInstallManager {
     try {
       const data = Array.from(this.installHistory.values());
       fs.mkdirSync(path.dirname(this.historyFile), { recursive: true });
-      fs.writeFileSync(
-        this.historyFile,
-        JSON.stringify(data, null, 2),
-        'utf-8'
-      );
+      const tmpPath = `${this.historyFile}.${process.pid}.${Date.now()}.tmp`;
+      try {
+        fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+        fs.renameSync(tmpPath, this.historyFile);
+      } catch (writeError) {
+        try {
+          fs.rmSync(tmpPath, { force: true });
+        } catch {
+          // ignore cleanup failure
+        }
+        throw writeError;
+      }
     } catch (err) {
       // 忽略保存错误
 

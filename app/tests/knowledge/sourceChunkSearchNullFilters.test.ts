@@ -33,4 +33,22 @@ describe('SourceChunkStore.search 入参守卫（issue #2183）', () => {
       1
     );
   });
+
+  it('replaceForRaw 插入失败回滚，保留旧块（issue #2182）', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'source-chunk-tx-'));
+    dirs.push(dir);
+    const store = new SourceChunkStore(join(dir, 'chunks.db'));
+    stores.push(store);
+    await store.replaceForRaw('doc.txt', [
+      { rawPath: 'doc.txt', seq: 0, text: 'old chunk' },
+    ]);
+    await expect(
+      store.replaceForRaw('doc.txt', [
+        { rawPath: 'doc.txt', seq: 0, text: 'new ok' },
+        { rawPath: 'doc.txt', seq: 0, text: 'duplicate seq' },
+      ])
+    ).rejects.toThrow();
+    expect((await store.search('old', undefined)).length).toBeGreaterThan(0);
+    expect(await store.search('new ok', undefined)).toHaveLength(0);
+  });
 });

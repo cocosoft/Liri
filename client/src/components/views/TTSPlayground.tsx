@@ -146,8 +146,11 @@ function TTSPlayground({
         err instanceof Error ? err.message : t("tts.synthesisFailedShort"),
       );
     } finally {
-      setSynthesizing(false);
-      abortRef.current = null;
+      // issue #2168：旧请求结束时不得覆盖新请求状态/abortRef
+      if (abortRef.current === controller) {
+        setSynthesizing(false);
+        abortRef.current = null;
+      }
     }
   }, [
     text,
@@ -164,6 +167,7 @@ function TTSPlayground({
   // ── 停止合成 ──
   const handleStop = useCallback(() => {
     abortRef.current?.abort();
+    abortRef.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = "";
@@ -223,7 +227,7 @@ function TTSPlayground({
         <button
           onClick={handleSynthesize}
           disabled={
-            !text.trim() || synthesizing || text.length >= MAX_INPUT_CHARS
+            !text.trim() || synthesizing || text.length > MAX_INPUT_CHARS
           }
           className="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -253,7 +257,7 @@ function TTSPlayground({
       </div>
 
       {/* 超限提示 */}
-      {text.length >= MAX_INPUT_CHARS && (
+      {text.length > MAX_INPUT_CHARS && (
         <p className="text-amber-600 text-xs mb-3">
           {t("tts.textTooLong", { max: MAX_INPUT_CHARS })}
         </p>

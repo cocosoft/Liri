@@ -178,6 +178,8 @@ function createCronDispatchDelivery(): (
 let cronTriggerPipeline: Promise<CronTriggerPipeline | null> | null = null;
 function ensureCronTriggerPipeline(): Promise<CronTriggerPipeline | null> {
   cronTriggerPipeline ??= startCronTriggerPipeline().catch((err) => {
+    // #2148：失败不永久缓存 null，下次调用允许重试启动
+    cronTriggerPipeline = null;
     logger.warn('Cron Trigger→Ticket 流水线启动失败（旧轨继续）', {
       error: err instanceof Error ? err.message : String(err),
     });
@@ -275,10 +277,16 @@ export async function startCronEngine(): Promise<StartCronEngineResult> {
     // U-01：投递器与 AI Provider 解耦（同一工厂也用于“无 Provider / 启动失败”分支）
     const dispatchDelivery = createCronDispatchDelivery();
 
-    await ensureGlobalCronSchedulerStarted(
-      { executeJob: realExecutor, dispatchDelivery, ...triggerHooks },
-      deliveryQueue
-    );
+    try {
+      await ensureGlobalCronSchedulerStarted(
+        { executeJob: realExecutor, dispatchDelivery, ...triggerHooks },
+        deliveryQueue as never
+      );
+    } catch (startErr) {
+      // #2149：ensure 失败时关闭已初始化的投递队列，避免泄漏 SQLite 句柄
+      await deliveryQueue.close().catch(() => {});
+      throw startErr;
+    }
     logger.info('Cron 调度器已启动（AI 执行引擎就绪）', {
       providerName: cronModel,
     });

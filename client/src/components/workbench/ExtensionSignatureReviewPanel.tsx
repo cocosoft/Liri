@@ -13,6 +13,7 @@ export interface OfficialCatalogItem {
   state?: string;
   publisher?: string;
   signature?: "present" | "missing";
+  sizeBytes?: number;
 }
 
 export default function ExtensionSignatureReviewPanel() {
@@ -64,6 +65,9 @@ export default function ExtensionSignatureReviewPanel() {
               {item.installed
                 ? `已安装${item.state ? `（${item.state}）` : ""}`
                 : "未安装"}
+              {typeof item.sizeBytes === "number"
+                ? ` · ${item.sizeBytes} bytes`
+                : ""}
             </span>
           </li>
         ))}

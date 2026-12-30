@@ -80,6 +80,9 @@ export interface WorkbenchExtensionAdminPort {
     rollbackAvailable?: boolean;
   }>;
   rollbackOfficial(id: string): Promise<{ ok: boolean; errors?: string[] }>;
+  installFromSource(
+    source: string
+  ): Promise<{ ok: boolean; id?: string; errors?: string[] }>;
   enable(
     id: string
   ):

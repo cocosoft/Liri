@@ -181,7 +181,9 @@ export default {
           ? `- 构建提交: ${versionInfo.buildCommit}\n`
           : '') +
         `- Node.js版本: ${versionInfo.nodeVersion}\n` +
-        (versionInfo.bunVersion ? `- Bun版本: ${versionInfo.bunVersion}\n` : '') +
+        (versionInfo.bunVersion
+          ? `- Bun版本: ${versionInfo.bunVersion}\n`
+          : '') +
         `- 平台: ${versionInfo.platform} ${versionInfo.arch}`,
       data: versionInfo,
     };

@@ -36,6 +36,7 @@ import { EventEmitter } from 'events';
 import { existsSync, readFileSync, renameSync, rmSync } from 'fs';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
+import { resolveUserSkillsDir } from '@openliri/infra/environment';
 import { SkillSource, SkillLoadMethod } from '@modules/skills/types';
 import type { Skill } from '@modules/skills/types';
 import {
@@ -355,6 +356,29 @@ export abstract class BaseThirdPartyAdapter<
       try {
         const installed = await this.doInstall(skillId, sourceUrl);
 
+        // #2678：安装查重同时按展示名检查用户技能目录与 registry 冲突，避免
+        // github:owner/foo 的 meta.name=foo 与 user/foo 静默双装。
+        const displayName = installed.meta.name;
+        const userSkillDir = join(resolveUserSkillsDir(), displayName);
+        const existingByName = this.skillRegistry?.get(displayName, {
+          includeDisabled: true,
+        });
+        if (
+          existsSync(userSkillDir) ||
+          (existingByName && existingByName.source !== SkillSource.THIRD_PARTY)
+        ) {
+          try {
+            if (existsSync(installed.installPath)) {
+              rmSync(installed.installPath, { recursive: true, force: true });
+            }
+          } catch {
+            // ignore cleanup failure
+          }
+          throw new Error(
+            `技能名「${displayName}」已存在（用户技能或内置技能），拒绝重复安装`
+          );
+        }
+
         // 2026-12-08（P1-3）：敏感权限（command/file-write/host-access）默认禁用。
         // 安装成功 ≠ 可信：先落盘但不可见/不可执行，等用户在技能页显式启用。
         if (this.requiresApproval(installed)) {
@@ -466,9 +490,12 @@ export abstract class BaseThirdPartyAdapter<
 
         // 5. 同步 SkillRegistry（替换旧注册）
         const unifiedSkill = this.toSkill(updated);
+        const registryKey = unifiedSkill.name;
         if (this.skillRegistry) {
-          if (this.skillRegistry.has(skillId, { includeDisabled: true })) {
-            this.skillRegistry.unregister(skillId);
+          for (const candidate of new Set([skillId, existing.meta.name, registryKey])) {
+            if (this.skillRegistry.has(candidate, { includeDisabled: true })) {
+              this.skillRegistry.unregister(candidate);
+            }
           }
           this.skillRegistry.register(unifiedSkill);
         }
@@ -555,9 +582,13 @@ export abstract class BaseThirdPartyAdapter<
         this.emit('skill:uninstalled', { id: skillId });
         logger.info(`技能已卸载: ${skillId}`);
 
-        // 同步通知 SkillRegistry
+        // 同步通知 SkillRegistry（注册键为 name，卸载时同时清理 name/id 两种键）
         if (this.skillRegistry) {
-          this.skillRegistry.unregister(skillId);
+          for (const candidate of new Set([skill.meta.name, skillId])) {
+            if (this.skillRegistry.has(candidate, { includeDisabled: true })) {
+              this.skillRegistry.unregister(candidate);
+            }
+          }
         }
 
         // 3.7：删除级联清理 usage/curation/provenance 三表（动态 import 避免冷启动依赖；尽力而为）
@@ -633,10 +664,14 @@ export abstract class BaseThirdPartyAdapter<
    */
   async enableSkill(skillId: string): Promise<void> {
     const skill = await this.localStore.getSkill(skillId);
+    const registryKey = skill?.meta.name ?? skillId;
     await this.localStore.setEnabled(skillId, true);
     if (this.skillRegistry) {
-      this.skillRegistry.setEnabled(skillId, true);
-      this.persistBuiltinState(skillId, true);
+      this.skillRegistry.setEnabled(registryKey, true);
+      if (registryKey !== skillId) {
+        this.skillRegistry.setEnabled(skillId, true);
+      }
+      this.persistBuiltinState(registryKey, true);
     }
     this.emit('skill:enabled', { id: skillId });
 
@@ -651,10 +686,14 @@ export abstract class BaseThirdPartyAdapter<
    */
   async disableSkill(skillId: string): Promise<void> {
     const skill = await this.localStore.getSkill(skillId);
+    const registryKey = skill?.meta.name ?? skillId;
     await this.localStore.setEnabled(skillId, false);
     if (this.skillRegistry) {
-      this.skillRegistry.setEnabled(skillId, false);
-      this.persistBuiltinState(skillId, false);
+      this.skillRegistry.setEnabled(registryKey, false);
+      if (registryKey !== skillId) {
+        this.skillRegistry.setEnabled(skillId, false);
+      }
+      this.persistBuiltinState(registryKey, false);
     }
     this.emit('skill:disabled', { id: skillId });
 

@@ -49,8 +49,15 @@ export default function ExtensionFeedbackPreviewPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasInput = Boolean(sessionId) || events.length > 0;
   const submit = async (): Promise<void> => {
     if (busy) return;
+    // #2708：无当前会话且无 events 时明确阻止，不发送空数组制造 0 事件假成功
+    if (!hasInput) {
+      setError("当前没有可用会话或事件，无法生成反馈预览");
+      setPreview(null);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -94,12 +101,18 @@ export default function ExtensionFeedbackPreviewPanel({
       />
       <button
         type="button"
-        disabled={busy}
+        disabled={busy || !hasInput}
+        title={!hasInput ? "当前没有可用会话或事件" : undefined}
         onClick={() => void submit()}
         className="mt-2 rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-gray-700"
       >
         {busy ? "生成中…" : "生成脱敏反馈预览"}
       </button>
+      {!hasInput && (
+        <p className="mt-2 text-gray-500 dark:text-gray-400">
+          当前没有可用会话或事件，无法生成反馈预览。
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-red-600">
           {error}

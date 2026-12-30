@@ -1122,7 +1122,7 @@ skill-name/
     whenToUse:
       '用户要求修改既有 docx/xlsx/pptx 的局部内容/样式/结构，或补充批注、脚注、页眉页脚、图表、演讲者备注等复杂元素（而不是从 Markdown 重新生成）时使用。',
     argumentHint: '<文件路径> + 修改意图',
-    allowedTools: ['file_read', 'write_project_file'],
+    allowedTools: ['file_read', 'write_project_file', 'office:edit'],
     examples: [
       '把 ~/.pyapp/output/方案.docx 第一段标题改成 Q4 总结并另存',
       '修改这个表格 Sheet1 的 A1 单元格并另存为副本',

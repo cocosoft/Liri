@@ -337,6 +337,8 @@ export async function handleClearAllSessions(
           target.metadata,
           'detach'
         );
+        // #2454：清空会话同步清理持久投影缓存（含 __global__ 失效）
+        await clearSessionProjectionCache(target.id);
       }
     }
     if (clearError) throw clearError;

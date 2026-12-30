@@ -566,6 +566,10 @@ export async function handlePruneSession(
         if (metadata) {
           await updateWorkspaceSessionLedger(id, metadata, 'detach');
         }
+        // #2454：修剪删除会话后清理持久投影缓存
+        await (
+          await import('./session-log-projection-cache')
+        ).clearSessionProjectionCache(id);
       }
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });

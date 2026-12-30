@@ -178,7 +178,15 @@ export class CanvasInstance {
     this.canvasId = `canvas_${Date.now()}_${randomIdSuffix(6)}`;
     this.width = config.width;
     this.height = config.height;
-    this.backgroundColor = config.backgroundColor ?? '#ffffff';
+    const backgroundColor = config.backgroundColor ?? '#ffffff';
+    // issue #2345：构造期校验 hex，非法背景色不产生可导出实例
+    if (typeof backgroundColor !== 'string') {
+      throw new Error(
+        `Invalid backgroundColor: expected hex string (#rgb/#rgba/#rrggbb/#rrggbbaa)`
+      );
+    }
+    hexToRgba(backgroundColor);
+    this.backgroundColor = backgroundColor;
     this.elements = [];
     this.createdAt = Date.now();
     this.lastAccessedAt = Date.now();
@@ -354,25 +362,50 @@ export class CanvasInstance {
   }
 }
 
-/** 将 hex 颜色转为 RGBA 对象 */
-function hexToRgba(hex: string): {
+/**
+ * 将 hex 颜色转为 RGBA 对象（issue #2345：严格校验并支持 4/8 位 alpha）
+ */
+export function hexToRgba(hex: string): {
   r: number;
   g: number;
   b: number;
   alpha: number;
 } {
-  const clean = hex.replace('#', '');
-  if (clean.length === 3) {
-    const r = parseInt(clean[0] + clean[0], 16);
-    const g = parseInt(clean[1] + clean[1], 16);
-    const b = parseInt(clean[2] + clean[2], 16);
-    return { r, g, b, alpha: 1 };
+  if (typeof hex !== 'string') {
+    throw new Error(
+      `Invalid backgroundColor: expected hex string (#rgb/#rgba/#rrggbb/#rrggbbaa)`
+    );
   }
-  if (clean.length >= 6) {
-    const r = parseInt(clean.substring(0, 2), 16);
-    const g = parseInt(clean.substring(2, 4), 16);
-    const b = parseInt(clean.substring(4, 6), 16);
-    return { r, g, b, alpha: 1 };
+  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  if (
+    !/^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(
+      clean
+    )
+  ) {
+    throw new Error(
+      `Invalid backgroundColor "${hex}": expected #rgb/#rgba/#rrggbb/#rrggbbaa`
+    );
   }
-  return { r: 255, g: 255, b: 255, alpha: 1 };
+  let rHex: string;
+  let gHex: string;
+  let bHex: string;
+  let aHex: string | undefined;
+  if (clean.length === 3 || clean.length === 4) {
+    rHex = clean[0]! + clean[0]!;
+    gHex = clean[1]! + clean[1]!;
+    bHex = clean[2]! + clean[2]!;
+    aHex = clean.length === 4 ? clean[3]! + clean[3]! : undefined;
+  } else {
+    rHex = clean.slice(0, 2);
+    gHex = clean.slice(2, 4);
+    bHex = clean.slice(4, 6);
+    aHex = clean.length === 8 ? clean.slice(6, 8) : undefined;
+  }
+  const alpha = aHex !== undefined ? parseInt(aHex, 16) / 255 : 1;
+  return {
+    r: parseInt(rHex, 16),
+    g: parseInt(gHex, 16),
+    b: parseInt(bHex, 16),
+    alpha,
+  };
 }

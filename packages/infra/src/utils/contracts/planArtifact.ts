@@ -67,7 +67,28 @@ export function validatePlanArtifactMarkdown(
     };
   }
   const headings: string[] = [];
+  // issue #2268：跳过 fenced code blocks（``` / ~~~），代码内 # 行不算真实章节标题
+  let fenceChar: '`' | '~' | null = null;
+  let fenceLength = 0;
   for (const line of trimmed.split(/\r?\n/)) {
+    const fenceOpen = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fenceOpen) {
+      const marker = fenceOpen[1]!;
+      const char = marker[0] as '`' | '~';
+      if (!fenceChar) {
+        fenceChar = char;
+        fenceLength = marker.length;
+      } else if (
+        char === fenceChar &&
+        marker.length >= fenceLength &&
+        /^\s*(`{3,}|~{3,})\s*$/.test(line)
+      ) {
+        fenceChar = null;
+        fenceLength = 0;
+      }
+      continue;
+    }
+    if (fenceChar) continue;
     const m = /^#{1,6}\s+(.+?)\s*$/.exec(line);
     if (m?.[1]) headings.push(m[1]);
   }

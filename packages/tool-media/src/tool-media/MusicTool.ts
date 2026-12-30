@@ -375,6 +375,31 @@ export class MusicTool extends BaseTool {
           'At least one of startTime or duration is required for trim action',
       };
     }
+    // issue #2296：时间参数必须为有限非负数，非法值不传给 ffmpeg
+    if (
+      params.startTime !== undefined &&
+      (typeof params.startTime !== 'number' ||
+        !Number.isFinite(params.startTime) ||
+        params.startTime < 0)
+    ) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        error: 'startTime must be a finite number >= 0',
+      };
+    }
+    if (
+      params.duration !== undefined &&
+      (typeof params.duration !== 'number' ||
+        !Number.isFinite(params.duration) ||
+        params.duration <= 0)
+    ) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        error: 'duration must be a finite number > 0',
+      };
+    }
 
     const outputPath =
       params.outputPath || buildMusicOutputPath(params.inputPath, '_trimmed');
@@ -429,12 +454,17 @@ export class MusicTool extends BaseTool {
    * 调整音量
    */
   private async handleVolume(params: MusicEditInput): Promise<ToolResult> {
-    if (params.volume === undefined || params.volume < 0) {
+    if (
+      params.volume === undefined ||
+      typeof params.volume !== 'number' ||
+      !Number.isFinite(params.volume) ||
+      params.volume < 0
+    ) {
       return {
         failureKind: 'tool_error',
         success: false,
         error:
-          'Volume multiplier is required and must be >= 0 for volume action',
+          'Volume multiplier is required and must be a finite number >= 0 for volume action',
       };
     }
 

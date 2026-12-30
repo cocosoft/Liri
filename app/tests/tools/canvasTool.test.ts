@@ -360,7 +360,8 @@ describe('CanvasTool', () => {
      */
     it('SVG 导出转义属性，阻断 backgroundColor/fillColor/fontFamily 注入', async () => {
       const tool = new CanvasTool();
-      const createRes = await tool.execute(
+      // issue #2345：非法 backgroundColor 在创建阶段即拒绝
+      const rejected = await tool.execute(
         {
           action: 'create',
           width: 20,
@@ -369,6 +370,18 @@ describe('CanvasTool', () => {
         } as CanvasOperation,
         {} as any
       );
+      expect(rejected.success).toBe(false);
+      expect(String(rejected.error)).toMatch(/backgroundColor/i);
+      const createRes = await tool.execute(
+        {
+          action: 'create',
+          width: 20,
+          height: 20,
+          backgroundColor: '#ffffff',
+        } as CanvasOperation,
+        {} as any
+      );
+      expect(createRes.success).toBe(true);
       const canvasId = (createRes.data as any).canvasId;
       await tool.execute(
         {
@@ -413,7 +426,6 @@ describe('CanvasTool', () => {
         expect(svg).not.toContain('<script');
         expect(svg).not.toContain(' onload="alert(2)"');
         expect(svg).not.toContain(' onerror="alert(3)"');
-        expect(svg).toContain('&lt;script&gt;');
         expect(svg).toContain('&quot;');
       } finally {
         rmSync(outPath, { force: true });

@@ -45,6 +45,7 @@ import {
   extractPowerShellStatementVerb,
   isReadOnlyArithmeticExpression,
   isReadOnlyFormatExpression,
+  isReadOnlyPropertyAccessExpression,
   maskPowerShellQuotedLiterals,
   splitPowerShellStatements,
 } from './powerShellStatementParser';
@@ -451,7 +452,12 @@ export function explainPowerShellNotAllowed(
       // 引号外的重定向/管道/命令替换已在 `isReadOnlyFormatExpression` 内排除）
       statements.some(isReadOnlyFormatExpression) ||
       // 2026-12-07：纯算术（`1+1`）同样无副作用，不再误判为空脚本
-      statements.some(isReadOnlyArithmeticExpression);
+      statements.some(isReadOnlyArithmeticExpression) ||
+      // issue #2620：纯属性/索引访问表达式（$env:NAME.Length / $obj.Prop）放行
+      (statements.length > 0 &&
+        statements
+          .filter((s) => s.trim().length > 0)
+          .every(isReadOnlyPropertyAccessExpression));
     if (hasReadOnlyExpression) return null;
     return {
       kind: 'empty',

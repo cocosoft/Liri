@@ -160,10 +160,84 @@ class OAuthStorageImpl implements OAuthStorage {
   }
 
   async saveToken(serverKey: string, token: OAuthTokenData): Promise<void> {
+    // issue #2441：写入前校验字段形状，与 readTokenFile 口径对称，畸形令牌 fail-closed
+    if (!token || typeof token !== 'object' || Array.isArray(token)) {
+      throw new AppError(
+        'OAuth 令牌数据必须是对象',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_INVALID'
+      );
+    }
+    const raw = token as unknown as Record<string, unknown>;
+    if (
+      typeof raw['accessToken'] !== 'string' ||
+      raw['accessToken'].trim().length === 0
+    ) {
+      throw new AppError(
+        'OAuth 令牌缺少有效 accessToken',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_INVALID'
+      );
+    }
+    if (
+      typeof raw['expiresAt'] !== 'number' ||
+      !Number.isFinite(raw['expiresAt'])
+    ) {
+      throw new AppError(
+        'OAuth 令牌缺少有效 expiresAt',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_INVALID'
+      );
+    }
+    if (
+      raw['refreshToken'] !== undefined &&
+      typeof raw['refreshToken'] !== 'string'
+    ) {
+      throw new AppError(
+        'OAuth 令牌 refreshToken 必须是字符串',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_INVALID'
+      );
+    }
+    if (
+      raw['scopes'] !== undefined &&
+      (!Array.isArray(raw['scopes']) ||
+        raw['scopes'].some((scope) => typeof scope !== 'string'))
+    ) {
+      throw new AppError(
+        'OAuth 令牌 scopes 必须是字符串数组',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_INVALID'
+      );
+    }
+    for (const key of [
+      'tokenType',
+      'subscriptionType',
+      'rateLimitTier',
+    ] as const) {
+      if (raw[key] !== undefined && typeof raw[key] !== 'string') {
+        throw new AppError(
+          `OAuth 令牌 ${key} 必须是字符串`,
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.HIGH,
+          'OAUTH_TOKEN_INVALID'
+        );
+      }
+    }
+    const normalizedToken: OAuthTokenData = {
+      ...token,
+      refreshToken:
+        typeof raw['refreshToken'] === 'string' ? raw['refreshToken'] : '',
+    };
     await this.ensureDir();
     const key = await this.getEncryptionKey();
     const encrypted = this.encrypt(
-      JSON.stringify({ ...token, serverKey }),
+      JSON.stringify({ ...normalizedToken, serverKey }),
       key
     );
     const targetPath = this.filePath(serverKey);

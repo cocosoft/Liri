@@ -189,6 +189,20 @@ export class CronEditTool {
             message: 'at least one editable field is required',
           };
         }
+        // issue #2292：target 枚举校验
+        if (
+          input.target !== undefined &&
+          input.target !== 'this_session' &&
+          input.target !== 'session' &&
+          input.target !== 'new_once' &&
+          input.target !== 'new'
+        ) {
+          return {
+            result: false,
+            message:
+              'target must be one of: this_session | session | new_once | new',
+          };
+        }
         return { result: true };
       },
       execute: async (
@@ -299,6 +313,11 @@ export class CronEditTool {
                 patch.target = { kind: 'session', sessionId };
               } else if (rawTarget === 'new_once' || rawTarget === 'new') {
                 patch.target = { kind: rawTarget };
+              } else {
+                return failure(
+                  `Invalid target "${rawTarget}". Allowed values: this_session | session | new_once | new`,
+                  startTime
+                );
               }
             }
 

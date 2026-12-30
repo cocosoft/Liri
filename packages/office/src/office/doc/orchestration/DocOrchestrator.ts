@@ -102,7 +102,8 @@ export class DocOrchestrator {
   async execute(
     workflowName: string,
     params: Record<string, unknown>,
-    hooks?: DocStepHooks
+    hooks?: DocStepHooks,
+    signal?: AbortSignal
   ): Promise<WorkflowResult> {
     const startedAt = Date.now();
     const steps = DocOrchestrator.workflows[workflowName];
@@ -142,6 +143,18 @@ export class DocOrchestrator {
     const accumulatedParams: Record<string, unknown> = { ...params };
 
     for (const step of steps) {
+      // #1892：步骤边界观察取消信号，已取消则不再执行后续工具
+      if (signal?.aborted) {
+        logger.info('编排工作流在步骤边界被取消', {
+          workflow: workflowName,
+          completedSteps,
+        });
+        return {
+          success: false,
+          completedSteps,
+          error: '运行已取消',
+        };
+      }
       const stepStartedAt = Date.now();
       hooks?.onStepStart?.({
         tool: step.tool,

@@ -149,7 +149,7 @@ export async function deleteSessionFromGateway(
 
   logger.info('deleteSession:完成', {
     sessionId,
-    messageCount: messages.length,
+    messageCount,
     costMs: Date.now() - startedAt,
   });
 }

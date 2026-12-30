@@ -32,8 +32,8 @@
 | T0 基线与门禁 | ✅ 已落地 | `49f6b87bc`、`5ee6f30f7`：`officeMediaPackBoundary.test.ts`、`measure-domain-pack-size.ts`、`.trae/architecture/office-media-pack-baseline.json`、`office-media-pack-trim-baseline.json` |
 | T1 拆依赖边界与静态 import | ✅ 已落地 | `d69ab9fc7` + #2665 `50c3c49e6`：domainFacade/domainToolModule/动态加载；office doc/mail/calendar 拆出独立子包，tool-office 去 mail/calendar 重依赖 |
 | T2 能力包生命周期与动态注册 | ✅ 已落地 | `f0997ed52`：`app/src/tools/packs/{types,CapabilityPackRegistry,officePacks,mediaPacks}.ts`、`app/tests/tools/capabilityPackLifecycle.test.ts` |
-| T3 Office MCP | ✅ 已落地 | `5c8b46345`：`packages/office-mcp/` + `officeMcpBridge` + `app/tests/mcp/officeMcpPack.test.ts` |
-| T4 媒体分 pack + media MCP | ✅ 已落地 | `682aef13d`：image/video/audio pack 拆分 + `packages/media-mcp/` + 相关回归更新 |
+| T3 Office MCP | ✅ 已落地 | `5c8b46345`：`packages/office-mcp/` + `officeMcpBridge` + `app/tests/mcp/officeMcpPack.test.ts`；`ab1bf57f7`：office-mcp 补齐 `doc_inspect`/`media_pdf_extract` 与 pack 工具清单 parity（含 `filePath`/`input` 工作区路径校验） |
+| T4 媒体分 pack + media MCP | ✅ 已落地 | `682aef13d`：image/video/audio pack 拆分 + `packages/media-mcp/` + 相关回归更新；`43082c38c`：`mediaMcpBridge`（image/video/audio 子域 MCP 优先 + env 启动/回退）接入三媒体 pack + 测试/文档 |
 | T5 技能与文档治理 | ✅ 已落地 | `647a2ad7c`：skill allowedTools 一致性门禁、compact 列表、默认披露基线更新；#2668 等并行修复已合入 |
 | T6 变体裁剪/最终验收 | ✅ 已落地 | `7fbf68dc4`、`2bb0d9942`、`15069d8fd`、`e73cae964`：`DROP_OFFICE`/`DROP_MEDIA` 变体与构建脚本；bundle metafile 对 office/office-doc/office-mail/office-calendar/tool-office/tool-media 命中均为 0；独立 MCP 冒烟通过；`lint:arch` / `lint:infra` 均通过（含超长文件拆分与子包状态枚举登记） |
 | T7 核心锁定与动态导航 | ✅ 已落地 | `01881ef79` + `aeb44cf13`：`CORE_NAV_ENTRIES`/`EXTENSIBLE_NAV_SLOTS`/`ExtensionNavRegistry` + 动态模块注册 + 测试 |

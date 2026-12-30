@@ -26,7 +26,14 @@ import type {
   ToolExecutionStats,
   ToolExecutionLog,
 } from '@openliri/infra/utils/toolContract/ToolTypes';
+import {
+  PATH_ARG_KEYS,
+  collectPathArgValues,
+} from '@openliri/infra/utils/toolContract/pathArgs';
 import { ToolExecutorExecutionBase } from './utils/toolExecutorExecutionBase';
+
+/** 路径语义键的宽松提示（`file_path` / `outputPath` / `files` / `metadata` 之外的显式命名） */
+const PATH_KEY_HINT = /(path|file)/i;
 
 export interface ToolResultBlock {
   toolCallId: string;
@@ -390,15 +397,13 @@ export class ToolExecutor extends ToolExecutorExecutionBase {
       errors.push(...checkResult.errors);
     }
 
-    // 检查路径参数
-    for (const [key, value] of Object.entries(input)) {
-      if (
-        typeof value === 'string' &&
-        (key.includes('path') || key.includes('file'))
-      ) {
-        if (isPathTraversal(value)) {
-          errors.push(`Path traversal detected in ${key}: ${value}`);
-        }
+    // 检查路径参数（issue #2288：**递归**扫描 —— 批量 / 媒体工具把真正的落点放在
+    // `operations[]` / `files[]` 内，只扫顶层会漏检）
+    for (const { key, value } of collectPathArgValues(input, PATH_ARG_KEYS, {
+      match: (key) => PATH_KEY_HINT.test(key) || PATH_ARG_KEYS.includes(key),
+    })) {
+      if (isPathTraversal(value)) {
+        errors.push(`Path traversal detected in ${key}: ${value}`);
       }
     }
 

@@ -45,9 +45,7 @@ afterEach(() => {
 describe("LiriPresenceAvatar", () => {
   it("每个状态都渲染 data-avatar-state 与对应语义标记", () => {
     mockReducedMotion(false);
-    const { container, rerender } = render(
-      <LiriPresenceAvatar state="idle" />,
-    );
+    const { container, rerender } = render(<LiriPresenceAvatar state="idle" />);
 
     for (const state of AVATAR_STATE_PRIORITY) {
       rerender(<LiriPresenceAvatar state={state} />);
@@ -112,9 +110,9 @@ describe("LiriPresenceAvatar", () => {
     const expand = screen.getByRole("button", { name: "展开虚拟形象" });
     expect(expand.getAttribute("aria-expanded")).toBe("false");
     expect(
-      document.querySelector('[data-avatar-state="idle"]')?.getAttribute(
-        "data-collapsed",
-      ),
+      document
+        .querySelector('[data-avatar-state="idle"]')
+        ?.getAttribute("data-collapsed"),
     ).toBe("true");
   });
 
@@ -123,9 +121,7 @@ describe("LiriPresenceAvatar", () => {
     const { container } = render(
       <LiriPresenceAvatar state="speaking" visionFocused amplitude={1.7} />,
     );
-    expect(
-      container.querySelector('[data-eye-focus="true"]'),
-    ).not.toBeNull();
+    expect(container.querySelector('[data-eye-focus="true"]')).not.toBeNull();
     const mouth = container.querySelector('[data-mouth-active="true"]');
     expect(mouth?.getAttribute("data-avatar-amplitude")).toBe("1");
   });

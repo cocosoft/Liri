@@ -99,8 +99,20 @@ export function LiriPresenceAvatar({
               data-ear-active={state === "listening" ? "true" : "false"}
               className="liri-avatar__ears"
             >
-              <circle cx="14" cy="48" r="9" fill="currentColor" opacity="0.85" />
-              <circle cx="82" cy="48" r="9" fill="currentColor" opacity="0.85" />
+              <circle
+                cx="14"
+                cy="48"
+                r="9"
+                fill="currentColor"
+                opacity="0.85"
+              />
+              <circle
+                cx="82"
+                cy="48"
+                r="9"
+                fill="currentColor"
+                opacity="0.85"
+              />
               <path
                 className="liri-avatar__ear-wave"
                 d="M2 40 Q-2 48 2 56"
@@ -300,9 +312,7 @@ export function LiriPresenceAvatar({
             <button
               type="button"
               onClick={onToggleCollapse}
-              aria-label={
-                collapsed ? t("avatar.expand") : t("avatar.collapse")
-              }
+              aria-label={collapsed ? t("avatar.expand") : t("avatar.collapse")}
               aria-expanded={!collapsed}
               title={collapsed ? t("avatar.expand") : t("avatar.collapse")}
               className="flex h-5 w-5 items-center justify-center rounded-full border border-gray-200 bg-white text-[10px] leading-none text-gray-600 shadow-sm hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"

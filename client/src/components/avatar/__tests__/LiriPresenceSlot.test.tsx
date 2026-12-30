@@ -147,25 +147,19 @@ describe("LiriPresenceSlot", () => {
     fireEvent.click(screen.getByRole("button", { name: "折叠虚拟形象" }));
     expect(useAvatarPreferencesStore.getState().collapsed).toBe(true);
     expect(
-      JSON.parse(
-        localStorage.getItem(AVATAR_PREFERENCE_STORAGE_KEY) ?? "{}",
-      ),
+      JSON.parse(localStorage.getItem(AVATAR_PREFERENCE_STORAGE_KEY) ?? "{}"),
     ).toMatchObject({ enabled: true, collapsed: true });
     expect(
       document
         .querySelector("[data-avatar-state]")
         ?.getAttribute("data-collapsed"),
     ).toBe("true");
-    expect(
-      screen.getByRole("button", { name: "展开虚拟形象" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "展开虚拟形象" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "隐藏虚拟形象" }));
     expect(useAvatarPreferencesStore.getState().enabled).toBe(false);
     expect(
-      JSON.parse(
-        localStorage.getItem(AVATAR_PREFERENCE_STORAGE_KEY) ?? "{}",
-      ),
+      JSON.parse(localStorage.getItem(AVATAR_PREFERENCE_STORAGE_KEY) ?? "{}"),
     ).toMatchObject({ enabled: false });
     expect(document.querySelector("[data-avatar-state]")).toBeNull();
   });
@@ -184,6 +178,8 @@ describe("LiriPresenceSlot", () => {
       useSessionStore.setState({ currentSession: makeSession("s2") });
     });
     await act(async () => {});
-    expect(container.querySelector('[data-avatar-state="idle"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-avatar-state="idle"]'),
+    ).not.toBeNull();
   });
 });

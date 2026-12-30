@@ -93,7 +93,16 @@ export default function ExternalImportModal({
             count: result.importedCount ?? candidate.messageCount,
           }),
         );
-        await useSessionStore.getState().loadSessions();
+        // #2452：刷新失败单独告警，不误报为导入失败
+        try {
+          await useSessionStore.getState().loadSessions();
+        } catch (refreshErr) {
+          handleClientError(
+            refreshErr,
+            { module: "ui:external-import", action: "refreshAfterImport" },
+            "warn",
+          );
+        }
       } else if (result.skipped) {
         setCandidates((prev) =>
           prev.map((item) =>
@@ -146,8 +155,18 @@ export default function ExternalImportModal({
         );
       }
     }
-    await useSessionStore.getState().loadSessions();
-    setBusyPath(null);
+    // #2452：loadSessions 失败不得跳过 busyPath 复位导致 UI 永久禁用
+    try {
+      await useSessionStore.getState().loadSessions();
+    } catch (refreshErr) {
+      handleClientError(
+        refreshErr,
+        { module: "ui:external-import", action: "refreshAfterImportAll" },
+        "warn",
+      );
+    } finally {
+      setBusyPath(null);
+    }
     if (failed > 0) {
       setError(
         t(

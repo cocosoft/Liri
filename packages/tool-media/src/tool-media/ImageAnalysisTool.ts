@@ -1269,6 +1269,14 @@ export class ImageAnalysisTool extends BaseTool {
   private async handleFull(params: ImageAnalysisInput): Promise<ToolResult> {
     const precision = Math.max(1, Math.min(10, params.samplePrecision ?? 3));
     const metadata = this.extractMetadata(params.inputPath);
+    // #2400：尺寸无法探测时不得编造 Portrait/small 等内容分析结论
+    if (!metadata.width || !metadata.height) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        error: 'Cannot analyze content: unable to determine image dimensions',
+      };
+    }
     const colors = await analyzeImageColors(params.inputPath, precision);
     const content = this.analyzeContent(metadata);
     const lines = [
@@ -1568,12 +1576,15 @@ export class ImageAnalysisTool extends BaseTool {
     const { width, height, fileSize } = metadata;
     const w = width || 0,
       h = height || 0;
-    const isSquare = w > 0 && h > 0 && Math.abs(w - h) / Math.max(w, h) < 0.05;
-    const isLandscape = w > h,
-      isPortrait = h > w;
+    const hasDimensions = w > 0 && h > 0;
+    const isSquare =
+      hasDimensions && Math.abs(w - h) / Math.max(w, h) < 0.05;
+    const isLandscape = hasDimensions && w > h,
+      isPortrait = hasDimensions && h > w;
     let sizeCategory: ContentAnalysis['sizeCategory'] = 'medium';
     const maxDim = Math.max(w, h);
-    if (maxDim > 0 && maxDim <= 64) sizeCategory = 'icon';
+    if (!hasDimensions) sizeCategory = 'medium';
+    else if (maxDim <= 64) sizeCategory = 'icon';
     else if (maxDim <= 320) sizeCategory = 'small';
     else if (maxDim <= 1920) sizeCategory = 'medium';
     else if (maxDim <= 3840) sizeCategory = 'large';

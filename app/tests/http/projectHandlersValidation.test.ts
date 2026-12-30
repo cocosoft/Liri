@@ -1,6 +1,11 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { Readable } from 'stream';
 import type http from 'http';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
+import { resolveScopedWorkspaceRoot } from '@openliri/infra/environment';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
 
 let createCalls = 0;
@@ -193,5 +198,56 @@ describe('project-handlers — create/update 字段类型校验', () => {
     );
     expect(read().status).toBe(400);
     expect(updateCalls).toBe(0);
+  });
+});
+
+describe('project-handlers — 创建项目 sandboxPath 租户边界（#2326）', () => {
+  test('已认证身份越界返回 403 且不创建；根内路径允许创建', async () => {
+    const dataRoot = mkdtempSync(join(tmpdir(), 'project-scope-'));
+    const outside = mkdtempSync(join(tmpdir(), 'project-outside-'));
+    const prev = process.env.LIRI_DATA_DIR;
+    process.env.LIRI_DATA_DIR = dataRoot;
+    try {
+      const principal = {
+        tenantId: 'tenant-a',
+        userId: 'user-a',
+        roles: ['user'],
+      };
+      const root = resolveScopedWorkspaceRoot(principal);
+      mkdirSync(root, { recursive: true });
+
+      const denied = makeRes();
+      await runWithPrincipal(principal, () =>
+        handleCreateProject(
+          makeReq(
+            'POST',
+            '/v1/projects',
+            JSON.stringify({ name: 'P', sandboxPath: outside })
+          ),
+          denied.res
+        )
+      );
+      expect(denied.read().status).toBe(403);
+      expect(createCalls).toBe(0);
+
+      const allowed = makeRes();
+      await runWithPrincipal(principal, () =>
+        handleCreateProject(
+          makeReq(
+            'POST',
+            '/v1/projects',
+            JSON.stringify({ name: 'P', sandboxPath: join(root, 'proj') })
+          ),
+          allowed.res
+        )
+      );
+      expect(allowed.read().status).toBe(201);
+      expect(createCalls).toBe(1);
+    } finally {
+      if (prev === undefined) delete process.env.LIRI_DATA_DIR;
+      else process.env.LIRI_DATA_DIR = prev;
+      rmSync(dataRoot, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

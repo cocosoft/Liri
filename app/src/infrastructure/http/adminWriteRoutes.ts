@@ -36,16 +36,6 @@ const ADMIN_WRITE_METHODS: ReadonlySet<string> = new Set([
 const ADMIN_READ_METHODS: ReadonlySet<string> = new Set(['GET']);
 
 /**
- * 需要 admin 权限的**读**路径（段边界）。
- *
- * 2026-11-11（P1-1）：RBAC 快照会暴露全量 `roles/users/resources/bindings`
- * （即整机权限策略），而此前 GET 完全不受管理面校验 ⇒ 任意登录用户可读。
- *
- * 为什么单列白名单、不卡整棵 `/v1/permissions` 读面：
- * `/v1/permissions/rules` 与 `/metrics` 是设置页/看板的既有读入口（登录用户可见），
- * 一并收窄会改变既有行为；本条目只覆盖真正泄露策略面的 RBAC 快照。
- */
-/**
  * 只匹配**自身**、不匹配子路径的读接口。
  *
  * `/v1/channels` 与 `/v1/channels/health`、`/v1/channels/metrics` 同前缀，
@@ -60,6 +50,16 @@ const ADMIN_READ_EXACT_PATHS = new Set([
   '/v1/settings/tts.providerConfigs',
 ]);
 
+/**
+ * 需要 admin 权限的**读**路径（段边界）。
+ *
+ * 2026-11-11（P1-1）：RBAC 快照会暴露全量 `roles/users/resources/bindings`
+ * （即整机权限策略），而此前 GET 完全不受管理面校验 ⇒ 任意登录用户可读。
+ *
+ * 为什么单列白名单、不卡整棵 `/v1/permissions` 读面：
+ * `/v1/permissions/rules` 与 `/metrics` 是设置页/看板的既有读入口（登录用户可见），
+ * 一并收窄会改变既有行为；本条目只覆盖真正泄露策略面的 RBAC 快照。
+ */
 const ADMIN_READ_PATHS = [
   '/v1/permissions/rbac',
   // 2026-12-26：进程日志含全模块/错误堆栈，查询与导出纳入管理面。
@@ -163,11 +163,7 @@ export function isAdminWriteRoute(method: string, pathname: string): boolean {
     } catch {
       key = key.split('/')[0] ?? '';
     }
-    if (
-      key === 'features' ||
-      key === 'system' ||
-      key.startsWith('system.')
-    ) {
+    if (key === 'features' || key === 'system' || key.startsWith('system.')) {
       return true;
     }
   }

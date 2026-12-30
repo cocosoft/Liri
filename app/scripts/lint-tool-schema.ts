@@ -224,30 +224,78 @@ export function findToolsMissingOutputJsonSchema(
   for (const { file, text } of sources) {
     const isBaseToolClass = /extends\s+BaseTool\b/.test(text);
     const implementsTool = /implements\s+[^{;\n]*\bTool\b/.test(text);
-    if (!isBaseToolClass && !implementsTool) continue;
-    const viaConst = text.match(
-      /\bname\s*(?::\s*[A-Za-z_$][\w$]*)?\s*=\s*TOOL_NAME_CONSTANTS\.([A-Za-z0-9_]+)/
-    );
-    const viaLiteral = text.match(
-      /\bname\s*(?::\s*[A-Za-z_$][\w$]*)?\s*=\s*'([a-zA-Z0-9_:]+)'/
-    );
-    const name = viaConst
-      ? (TOOL_NAME_CONSTANTS as Record<string, string>)[viaConst[1]]
-      : viaLiteral
-        ? viaLiteral[1]
-        : undefined;
-    if (!name) continue;
-    if (
-      LEGACY_ALIAS_NAMES.has(name) ||
-      UNREGISTERED_DEPRECATED_TOOL_NAMES.has(name)
-    ) {
+    if (isBaseToolClass || implementsTool) {
+      const viaConst = text.match(
+        /\bname\s*(?::\s*[A-Za-z_$][\w$]*)?\s*=\s*TOOL_NAME_CONSTANTS\.([A-Za-z0-9_]+)/
+      );
+      const viaLiteral = text.match(
+        /\bname\s*(?::\s*[A-Za-z_$][\w$]*)?\s*=\s*'([a-zA-Z0-9_:]+)'/
+      );
+      const name = viaConst
+        ? (TOOL_NAME_CONSTANTS as Record<string, string>)[viaConst[1]]
+        : viaLiteral
+          ? viaLiteral[1]
+          : undefined;
+      if (!name) continue;
+      if (
+        LEGACY_ALIAS_NAMES.has(name) ||
+        UNREGISTERED_DEPRECATED_TOOL_NAMES.has(name)
+      ) {
+        continue;
+      }
+      total += 1;
+      if (/\boutputJsonSchema\s*[:=]/.test(text)) continue;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      out.push({ name, file });
       continue;
     }
-    total += 1;
-    if (/\boutputJsonSchema\s*[:=]/.test(text)) continue;
-    if (seen.has(name)) continue;
-    seen.add(name);
-    out.push({ name, file });
+
+    // #1834：运行期对象字面量注册工具（`const x: Tool = { ... }`）也纳入出参 schema 门禁。
+    // 按对象块检查（而非整文件），避免同文件其他工具已声明时掩盖缺失项。
+    const objectToolRegex = /(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*:\s*Tool\s*=\s*\{/g;
+    let match: RegExpExecArray | null;
+    while ((match = objectToolRegex.exec(text)) !== null) {
+      const blockStart = match.index + match[0].length - 1;
+      let depth = 0;
+      let blockEnd = text.length;
+      for (let i = blockStart; i < text.length; i += 1) {
+        if (text[i] === '{') depth += 1;
+        else if (text[i] === '}') {
+          depth -= 1;
+          if (depth === 0) {
+            blockEnd = i + 1;
+            break;
+          }
+        }
+      }
+      const block = text.slice(match.index, blockEnd);
+      const nameMatch = block.match(
+        /\bname\s*:\s*(?:TOOL_NAME_CONSTANTS\.([A-Za-z0-9_]+)|['"]([a-zA-Z0-9_:]+)['"])/
+      );
+      if (!nameMatch) continue;
+      const name = nameMatch[1]
+        ? (TOOL_NAME_CONSTANTS as Record<string, string>)[nameMatch[1]]
+        : nameMatch[2];
+      if (
+        !name ||
+        LEGACY_ALIAS_NAMES.has(name) ||
+        UNREGISTERED_DEPRECATED_TOOL_NAMES.has(name)
+      ) {
+        continue;
+      }
+      total += 1;
+      // spread 辅助构造器（如 baseToolMeta）在别处声明 schema，视为已声明
+      if (
+        /\boutputJsonSchema\s*[:=]/.test(block) ||
+        /\.\.\.\s*[A-Za-z_$][\w$]*\s*\(/.test(block)
+      ) {
+        continue;
+      }
+      if (seen.has(name)) continue;
+      seen.add(name);
+      out.push({ name, file });
+    }
   }
   return {
     missing: out.sort((a, b) => a.name.localeCompare(b.name)),

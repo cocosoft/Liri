@@ -9,6 +9,7 @@ export interface ContextBudgetGuidance {
   lastPromptTokens?: number;
   usedRatio?: number;
   compactionCount: number;
+  snipCount?: number;
 }
 
 /**
@@ -18,7 +19,9 @@ export interface ContextBudgetGuidance {
  * 所有数值来自真实 metadata 或 ContextWindowResolver；未知字段不造值。
  */
 export function buildContextBudgetGuidance(
-  session: Pick<ChatSession, 'metadata'>
+  session: Pick<ChatSession, 'metadata'> & {
+    messages?: ReadonlyArray<{ content?: unknown }>;
+  }
 ): ContextBudgetGuidance | null {
   const metadata = (session.metadata ?? {}) as Record<string, unknown>;
   const model =
@@ -36,14 +39,36 @@ export function buildContextBudgetGuidance(
       ? value
       : undefined;
   };
-  const lastPromptTokens = numberField('lastPromptTokens');
+  const lastPromptTokens =
+    numberField('lastPromptTokens') ??
+    (typeof metadata.lastPromptTokens === 'number' &&
+    Number.isFinite(metadata.lastPromptTokens)
+      ? metadata.lastPromptTokens
+      : undefined);
   const inputTokens = numberField('inputTokens');
   const outputTokens = numberField('outputTokens');
   const cacheRead = numberField('cacheReadTokens');
   const cacheCreation = numberField('cacheCreationTokens');
-  const compactionCount = Array.isArray(metadata.trajectoryCompactions)
+  const fullCompactionCount = Array.isArray(metadata.trajectoryCompactions)
     ? metadata.trajectoryCompactions.length
     : 0;
+  const metaSnipCount =
+    typeof metadata.snipCount === 'number' &&
+    Number.isFinite(metadata.snipCount) &&
+    metadata.snipCount > 0
+      ? Math.floor(metadata.snipCount)
+      : Array.isArray(metadata.trajectorySnips)
+        ? metadata.trajectorySnips.length
+        : 0;
+  const messageSnipCount = Array.isArray(session.messages)
+    ? session.messages.filter(
+        (message) =>
+          typeof message?.content === 'string' &&
+          message.content.includes('<snip-boundary>')
+      ).length
+    : 0;
+  const snipCount = Math.max(metaSnipCount, messageSnipCount);
+  const compactionCount = fullCompactionCount + snipCount;
   const usedRatio =
     lastPromptTokens !== undefined && windowInfo.tokens > 0
       ? Math.min(1, lastPromptTokens / windowInfo.tokens)
@@ -73,6 +98,11 @@ export function buildContextBudgetGuidance(
     );
   }
   lines.push(`- 已发生上下文压缩：${compactionCount} 次`);
+  if (snipCount > 0) {
+    lines.push(
+      `- 其中 snip 裁剪：${snipCount} 次（中间轮次已裁剪，历史不再完整）`
+    );
+  }
   lines.push(
     '- 行为要求：接近窗口上限或系统发生压缩/工具裁剪时，优先把关键结论、未决问题与下一步写入当前回复或文件，不要依赖可能被裁剪的历史细节。'
   );
@@ -84,5 +114,6 @@ export function buildContextBudgetGuidance(
     ...(lastPromptTokens !== undefined ? { lastPromptTokens } : {}),
     ...(usedRatio !== undefined ? { usedRatio } : {}),
     compactionCount,
+    ...(snipCount > 0 ? { snipCount } : {}),
   };
 }

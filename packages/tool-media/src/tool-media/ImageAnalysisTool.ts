@@ -32,6 +32,7 @@ import { analyzeImageFileWithCloudVision } from '@openliri/infra/media/vision/cl
 import { KnowledgeBaseWriter } from '@openliri/knowledge';
 import { resolveReadablePath } from './MediaPathGuard';
 import { imageDownloader } from './ImageDownloader';
+import { describeBlockedRemoteImageUrl } from './remoteImageUrl';
 import { envFailureKindOf, l2Analyze, type OcrResult } from './mediaL2';
 import { getVisionCapabilities } from './visionDiagnostics';
 
@@ -551,7 +552,8 @@ export class ImageAnalysisTool extends BaseTool {
     {
       name: 'inputPath',
       type: 'string',
-      description: 'Path to the input image file',
+      description:
+        'Path to the input image file (local path; a public http(s) URL is downloaded, local/private URLs are rejected — pass a local path instead)',
       // diagnostics 不需要输入文件；其余 action 由 execute 强制校验
       required: false,
     },
@@ -639,6 +641,23 @@ export class ImageAnalysisTool extends BaseTool {
 
       // URL 下载：如果 inputPath 是 URL，先下载到本地缓存
       if (/^https?:\/\//i.test(params.inputPath)) {
+        // #2371（2026-12-30 产品决策）推广：本机/内网地址在**发起任何下载之前**拒绝，
+        // 并给出可照抄的替代写法（本地图片改传本地路径）
+        const blockedReason = await describeBlockedRemoteImageUrl(
+          params.inputPath,
+          'inputPath'
+        );
+        if (blockedReason) {
+          logger.warn('ImageAnalysisTool · 拒绝本机/内网 URL 输入', {
+            url: params.inputPath.slice(0, 120),
+            reason: blockedReason,
+          });
+          return {
+            failureKind: 'tool_error',
+            success: false,
+            error: `${blockedReason}；本地图片请改用 inputPath 传入本地文件路径`,
+          };
+        }
         logger.info('ImageAnalysisTool · 检测到 URL 输入，开始下载', {
           url: params.inputPath,
         });
@@ -1250,6 +1269,14 @@ export class ImageAnalysisTool extends BaseTool {
   private async handleFull(params: ImageAnalysisInput): Promise<ToolResult> {
     const precision = Math.max(1, Math.min(10, params.samplePrecision ?? 3));
     const metadata = this.extractMetadata(params.inputPath);
+    // #2400：尺寸无法探测时不得编造 Portrait/small 等内容分析结论
+    if (!metadata.width || !metadata.height) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        error: 'Cannot analyze content: unable to determine image dimensions',
+      };
+    }
     const colors = await analyzeImageColors(params.inputPath, precision);
     const content = this.analyzeContent(metadata);
     const lines = [
@@ -1549,12 +1576,15 @@ export class ImageAnalysisTool extends BaseTool {
     const { width, height, fileSize } = metadata;
     const w = width || 0,
       h = height || 0;
-    const isSquare = w > 0 && h > 0 && Math.abs(w - h) / Math.max(w, h) < 0.05;
-    const isLandscape = w > h,
-      isPortrait = h > w;
+    const hasDimensions = w > 0 && h > 0;
+    const isSquare =
+      hasDimensions && Math.abs(w - h) / Math.max(w, h) < 0.05;
+    const isLandscape = hasDimensions && w > h,
+      isPortrait = hasDimensions && h > w;
     let sizeCategory: ContentAnalysis['sizeCategory'] = 'medium';
     const maxDim = Math.max(w, h);
-    if (maxDim > 0 && maxDim <= 64) sizeCategory = 'icon';
+    if (!hasDimensions) sizeCategory = 'medium';
+    else if (maxDim <= 64) sizeCategory = 'icon';
     else if (maxDim <= 320) sizeCategory = 'small';
     else if (maxDim <= 1920) sizeCategory = 'medium';
     else if (maxDim <= 3840) sizeCategory = 'large';

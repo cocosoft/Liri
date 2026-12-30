@@ -607,8 +607,9 @@ export class VerifierAgent {
         verdict: finalVerdict,
         checks: checks.length > 0 ? checks : undefined,
         checkPassRate: checkPassRate ?? undefined,
+        // #2405：按最终结果（passed/finalVerdict）决定反馈，而非模型原始 verdict
         feedback:
-          verdict !== 'APPROVE'
+          !passed || finalVerdict !== 'APPROVE'
             ? typeof parsed.feedback === 'string' && parsed.feedback
               ? parsed.feedback
               : '未提供具体反馈'

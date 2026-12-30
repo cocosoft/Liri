@@ -78,6 +78,7 @@ import {
   handleValidateTasks,
   handleSetDefaultModel,
 } from './api/ModelRuntimeAPI.js';
+import { handleGetModelDiagnostics } from './api/modelDiagnosticsHandlers.js';
 import {
   handleListAppConfigs,
   handleGetAppConfig,
@@ -292,6 +293,13 @@ const ROUTES: RouteEntry[] = [
     method: 'DELETE',
     pattern: /^\/v1\/pricing\/([^/]+)$/,
     handler: handleDeletePricing,
+  },
+
+  // #529：模型管理健康诊断（只读聚合）
+  {
+    method: 'GET',
+    pattern: /^\/v1\/models\/diagnostics$/,
+    handler: handleGetModelDiagnostics,
   },
 
   // App Model Configs

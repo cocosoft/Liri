@@ -18,11 +18,17 @@ function homeDir(): string {
 
 /**
  * 跨平台路径规范化
+ *
+ * #2510：Windows 文件系统大小写不敏感，比较键必须同样不敏感 —— 否则同一文件换大小写
+ * （`.BASHRC`、`.SSH/authorized_keys`）即可绕过 D4 受保护路径 deny 地板（读写闸同时失效）。
+ * POSIX 保持精确大小写（同名不同大小写可能是不同文件，不能放宽）。
+ *
  * @param p 输入路径
- * @returns 规范化后的路径
+ * @returns 规范化后的比较键
  */
 function normalizePath(p: string): string {
-  return p.replace(/\\/g, '/');
+  const slashed = p.replace(/\\/g, '/');
+  return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
 }
 
 /**

@@ -735,6 +735,11 @@ export class SessionTitling {
       .getChatManager()
       .getSessions()
       .find((s) => s.id === sessionId);
+    // #2382：持久化失败时回滚内存 metadata，并向调用方传播失败
+    const previousMetadataSnapshot = session
+      ? structuredClone(session.metadata)
+      : undefined;
+    const previousUpdatedAtSnapshot = session?.updatedAt;
     let nextRevision: number | undefined;
     if (session) {
       const previousWorkMode =
@@ -893,12 +898,19 @@ export class SessionTitling {
         await this._appendPlanArtifactEvent(sessionId, planArtifactEvent);
       }
     } catch (e) {
+      if (session && previousMetadataSnapshot !== undefined) {
+        session.metadata = previousMetadataSnapshot as typeof session.metadata;
+        if (previousUpdatedAtSnapshot !== undefined) {
+          session.updatedAt = previousUpdatedAtSnapshot;
+        }
+      }
       if (e instanceof SessionMetadataConflictError) throw e;
       await handleError(e, {
         module: 'runtime:api',
         action: 'update_session_meta',
         context: { sessionId },
       });
+      throw e;
     }
   }
 

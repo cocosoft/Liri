@@ -160,8 +160,10 @@ export default function GlobalSearchModal({
             createdAt: new Date(s.createdAt).toISOString(),
             updatedAt: new Date(s.updatedAt).toISOString(),
             // #2716：复用会话真实计数，避免标题命中恒显示 0 条消息
-            messageCount: s.messageCount ?? 0,
-            roundCount: s.roundCount ?? 0,
+            messageCount:
+              (s as unknown as { messageCount?: number }).messageCount ?? 0,
+            roundCount:
+              (s as unknown as { roundCount?: number }).roundCount ?? 0,
             // 携带归属信息：workspaceId（worktree ID）+ moduleType（模块类型，用于跳转）
             workspaceId: s.workspaceId,
             moduleType: s.moduleType,

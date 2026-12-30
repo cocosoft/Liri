@@ -38,7 +38,7 @@
  */
 import { isAbsolute, relative, resolve, sep } from 'path';
 import { canonicalizeWorkspacePath } from '../../environment/paths';
-import { PATH_ARG_KEYS } from './pathArgs';
+import { collectPathArgValues } from './pathArgs';
 
 export interface WorkspaceEscape {
   key: string;
@@ -122,10 +122,9 @@ export function findWorkspaceEscapeInRoots(
   const realRoots = resolvedRoots.map((r) => realPath(r));
   const base = resolvedRoots[0];
 
-  for (const key of PATH_ARG_KEYS) {
-    const value = args[key];
-    if (typeof value !== 'string' || !value.trim()) continue;
-
+  // 递归收集（issue #2288）：批量 / 媒体工具把真正的落点放在 `operations[]` 内，
+  // 只读顶层会漏判 ⇒ 与权限闸共用同一遍历骨架（`collectPathArgValues`）。
+  for (const { key, value } of collectPathArgValues(args)) {
     const resolved = isAbsolute(value) ? resolve(value) : resolve(base, value);
     if (!resolvedRoots.some((root) => !isOutside(root, resolved))) {
       return { key, value, resolved, via: 'lexical' };

@@ -344,6 +344,38 @@ export class WorkbenchExtensionHost {
   listLoaded(): WorkbenchExtensionManifest[] {
     return [...this.loaded.values()];
   }
+
+  /** 诊断快照：扩展状态/授权/MCP 声明 + 审计计数（脱敏，不含凭据/密钥）。 */
+  getDiagnostics(): {
+    extensionCount: number;
+    loaded: string[];
+    auditEvents: number;
+    extensions: Array<{
+      id: string;
+      version: string;
+      state: WorkbenchExtensionState;
+      grants: string[];
+      capabilities: string[];
+      permissions: string[];
+      mcpServers: string[];
+    }>;
+  } {
+    const extensions = [...this.records.values()].map((record) => ({
+      id: record.manifest.id,
+      version: record.manifest.version,
+      state: record.state,
+      grants: [...record.grants].sort(),
+      capabilities: [...(record.manifest.capabilities ?? [])].sort(),
+      permissions: [...(record.manifest.permissions ?? [])].sort(),
+      mcpServers: [...(record.manifest.mcp?.servers ?? [])].sort(),
+    }));
+    return {
+      extensionCount: extensions.length,
+      loaded: [...this.loaded.keys()].sort(),
+      auditEvents: this.audit.length,
+      extensions,
+    };
+  }
 }
 
 export const workbenchExtensionHost = new WorkbenchExtensionHost();

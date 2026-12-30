@@ -83,6 +83,54 @@ describe('mail-calendar-mcp server（W4）', () => {
     expect(payload.retryable).toBe(false);
   });
 
+  it('显式开启 in-process 开关时使用宿主本地邮件/日历适配器并通过 MCP 调用', async () => {
+    const prevCommand = process.env['LIRI_MAIL_CALENDAR_MCP_COMMAND'];
+    const prevAuto = process.env['LIRI_MAIL_CALENDAR_MCP_AUTOSTART'];
+    const prevInProcess = process.env['LIRI_MAIL_CALENDAR_MCP_INPROCESS'];
+    delete process.env['LIRI_MAIL_CALENDAR_MCP_COMMAND'];
+    delete process.env['LIRI_MAIL_CALENDAR_MCP_AUTOSTART'];
+    process.env['LIRI_MAIL_CALENDAR_MCP_INPROCESS'] = 'true';
+    try {
+      const loaded = await tryLoadMailCalendarMcpTools();
+      expect(loaded).not.toBeNull();
+      if (!loaded) return;
+      expect(loaded.tools.map((tool) => tool.name)).toEqual(
+        expect.arrayContaining([
+          'mail:send',
+          'calendar:add',
+          'calendar:list',
+          'calendar:update',
+          'calendar:delete',
+        ])
+      );
+      const listTool = loaded.tools.find(
+        (tool) => tool.name === 'calendar:list'
+      );
+      expect(listTool).toBeDefined();
+      const result = await listTool!.execute({}, {
+        abortController: new AbortController(),
+      } as never);
+      expect(result.success).not.toBe(false);
+      await loaded.cleanup?.();
+    } finally {
+      if (prevCommand === undefined) {
+        delete process.env['LIRI_MAIL_CALENDAR_MCP_COMMAND'];
+      } else {
+        process.env['LIRI_MAIL_CALENDAR_MCP_COMMAND'] = prevCommand;
+      }
+      if (prevAuto === undefined) {
+        delete process.env['LIRI_MAIL_CALENDAR_MCP_AUTOSTART'];
+      } else {
+        process.env['LIRI_MAIL_CALENDAR_MCP_AUTOSTART'] = prevAuto;
+      }
+      if (prevInProcess === undefined) {
+        delete process.env['LIRI_MAIL_CALENDAR_MCP_INPROCESS'];
+      } else {
+        process.env['LIRI_MAIL_CALENDAR_MCP_INPROCESS'] = prevInProcess;
+      }
+    }
+  });
+
   it('拒绝越界附件路径；注入 adapter 后按统一契约返回结果', async () => {
     const calls: string[] = [];
     const adapter: MailCalendarAdapter = {

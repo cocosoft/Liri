@@ -107,8 +107,28 @@ export class ChatStreamMessageLifecycle {
   /** P0-2：工具结果去重 stub 缓存——key: sessionId:toolName:参数归一化 → {hash, stubCount} */
   private readonly _toolResultStubCache = new Map<
     string,
-    { hash: number; stubCount: number }
+    { hash: number; stubCount: number; updatedAt: number }
   >();
+  /** #2695：缓存所属会话（切换会话/删除时清理，避免长驻进程无界增长） */
+  private _toolResultStubCacheSessionId: string | null = null;
+  private readonly _toolResultStubCacheMaxEntries = 1000;
+  private readonly _toolResultStubCacheTtlMs = 10 * 60 * 1000;
+
+  /** #2695：清理指定会话（缺省清空全部）的重复结果 stub 缓存 */
+  clearToolResultStubCacheForSession(sessionId?: string): void {
+    if (!sessionId) {
+      this._toolResultStubCache.clear();
+      this._toolResultStubCacheSessionId = null;
+      return;
+    }
+    const prefix = `${sessionId}:`;
+    for (const key of [...this._toolResultStubCache.keys()]) {
+      if (key.startsWith(prefix)) this._toolResultStubCache.delete(key);
+    }
+    if (this._toolResultStubCacheSessionId === sessionId) {
+      this._toolResultStubCacheSessionId = null;
+    }
+  }
 
   /**
    * 本轮已注入"交付提示"的 assistant 消息 id（去重锚点）。
@@ -442,6 +462,11 @@ export class ChatStreamMessageLifecycle {
     // P2：会话 id 缺失时禁用 stub（防 key 退化为全局、跨会话污染）
     const currentSessionId = this.deps.getCurrentSessionId();
     if (!currentSessionId) return null;
+    // #2695：会话切换清空旧会话缓存；并按 TTL/LRU 上限控制长驻进程占用
+    if (this._toolResultStubCacheSessionId !== currentSessionId) {
+      this._toolResultStubCache.clear();
+      this._toolResultStubCacheSessionId = currentSessionId;
+    }
     let argsKey: string;
     try {
       const j = JSON.stringify(args ?? {});
@@ -456,6 +481,10 @@ export class ChatStreamMessageLifecycle {
     }
     const hash = h >>> 0;
     const prev = this._toolResultStubCache.get(key);
+    const now = Date.now();
+    const prevExpired =
+      prev !== undefined &&
+      now - (prev.updatedAt ?? 0) > this._toolResultStubCacheTtlMs;
     // #2657：仅当上一份相同结果仍存在于当前发送窗口时才允许 stub；上下文裁剪后必须返回全文
     const stillInWindow =
       Array.isArray(windowMessages) &&
@@ -465,12 +494,23 @@ export class ChatStreamMessageLifecycle {
           typeof msg.content === 'string' &&
           msg.content === content
       );
-    if (!prev || prev.hash !== hash || !stillInWindow) {
-      // 首次出现 / 内容变化 / 上文已裁剪：重置计数，返回全文
-      this._toolResultStubCache.set(key, { hash, stubCount: 1 });
+    if (!prev || prevExpired || prev.hash !== hash || !stillInWindow) {
+      // 首次出现 / 内容变化 / TTL 过期 / 上文已裁剪：重置计数，返回全文
+      if (this._toolResultStubCache.has(key)) delete this._toolResultStubCache.delete(key);
+      while (this._toolResultStubCache.size >= this._toolResultStubCacheMaxEntries) {
+        const oldest = this._toolResultStubCache.keys().next().value;
+        if (oldest === undefined) break;
+        this._toolResultStubCache.delete(oldest);
+      }
+      this._toolResultStubCache.set(key, {
+        hash,
+        stubCount: 1,
+        updatedAt: now,
+      });
       return null;
     }
     prev.stubCount++;
+    prev.updatedAt = now;
     if (prev.stubCount >= 3) {
       // P2：连续第 3 次相同 → 返回全文（模型可能无法引用上文，需真实内容打破循环）
       return null;

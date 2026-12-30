@@ -3,16 +3,10 @@
  * 同格式转换不得原地覆盖输入文件。
  */
 import { describe, it, expect } from 'bun:test';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ImageTool } from '../../../packages/tool-media/src/tool-media/ImageTool';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -25,7 +19,9 @@ function outputPathOf(result: { data?: unknown }): string | undefined {
 
 describe('ImageTool convert 默认输出路径（Issue #1454）', () => {
   it('相对路径转换输出同目录且同格式不覆盖原图', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'img-convert-default-'));
+    // #2410：输出走受管目录白名单 ⇒ 夹具（临时 cwd）落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const dir = managed.mediaRoot;
     const originalCwd = process.cwd();
     process.chdir(dir);
     try {
@@ -80,7 +76,7 @@ describe('ImageTool convert 默认输出路径（Issue #1454）', () => {
       expect(existsSync('custom-out.png')).toBe(true);
     } finally {
       process.chdir(originalCwd);
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 });

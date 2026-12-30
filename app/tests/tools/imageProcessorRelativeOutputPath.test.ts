@@ -3,12 +3,11 @@
  * 不得因无条件 mkdirSync('.') 抛 EEXIST 导致全部编辑操作失败。
  */
 import { describe, it, expect } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, writeFileSync } from 'node:fs';
 import { imageProcessor } from '../../../packages/infra/src/media/image/ImageProcessor';
 import type { ProcessResult } from '../../../packages/infra/src/media/image/ImageProcessor';
 import { ImageTool } from '../../../packages/tool-media/src/tool-media/ImageTool';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 describe('ImageProcessor 相对输出路径（Issue #1444）', () => {
   it('7 个编辑操作与 ImageTool 对相对输出路径均成功', async () => {
@@ -24,7 +23,9 @@ describe('ImageProcessor 相对输出路径（Issue #1444）', () => {
       .png()
       .toBuffer();
 
-    const dir = mkdtempSync(join(tmpdir(), 'img-relative-out-'));
+    // #2410：ImageTool 输出走受管目录白名单 ⇒ 临时 cwd 落在受管 media 根下
+    const managed = createManagedMediaTempDir();
+    const dir = managed.mediaRoot;
     const originalCwd = process.cwd();
     process.chdir(dir);
     try {
@@ -90,7 +91,7 @@ describe('ImageProcessor 相对输出路径（Issue #1444）', () => {
       expect(existsSync('tool-out.png')).toBe(true);
     } finally {
       process.chdir(originalCwd);
-      rmSync(dir, { recursive: true, force: true });
+      managed.dispose();
     }
   });
 });

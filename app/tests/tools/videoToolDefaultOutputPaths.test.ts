@@ -3,13 +3,13 @@
  * 无扩展名输入不得因 replace('', ...) 把后缀插到路径开头。
  */
 import { describe, it, expect } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VideoTool } from '../../../packages/tool-media/src/tool-media/VideoTool';
 import * as videoToolModule from '../../../packages/tool-media/src/tool-media/VideoTool';
 import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
 import { ffmpegWrapper } from '@openliri/infra/media/ffmpeg/FFmpegWrapper';
+import { createManagedMediaTempDir } from '../helpers/managedMediaTempDir';
 
 const buildVideoOutputPath = (
   videoToolModule as unknown as {
@@ -85,7 +85,9 @@ async function withStubbedVideoOps(
 async function withTempClip(
   run: (dir: string) => Promise<void>
 ): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), 'video-default-out-'));
+  // #2410：输出走受管目录白名单 ⇒ 临时 cwd 落在受管 media 根下
+  const managed = createManagedMediaTempDir();
+  const dir = managed.mediaRoot;
   const originalCwd = process.cwd();
   process.chdir(dir);
   writeFileSync('clip', 'video-placeholder');
@@ -93,7 +95,7 @@ async function withTempClip(
     await run(dir);
   } finally {
     process.chdir(originalCwd);
-    rmSync(dir, { recursive: true, force: true });
+    managed.dispose();
   }
 }
 

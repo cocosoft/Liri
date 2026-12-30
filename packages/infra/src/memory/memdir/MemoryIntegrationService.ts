@@ -4,6 +4,7 @@
  */
 
 import type { Memory, MemoryStats } from '../types/Memory';
+import { unlink } from 'fs/promises';
 // C1（2026-10-09）：记忆 id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import type { MemoryFile, MemdirService } from './MemdirService';
@@ -519,6 +520,24 @@ export class MemoryIntegrationService {
     }));
 
     const keptMemories = await this.memoryScanner.applyMemoryAging(memoryFiles);
+    // #2334：应用老化淘汰，删除被淘汰文件并刷新 memdir 集合
+    const keptPaths = new Set(keptMemories.map((m) => m.path));
+    for (const file of memoryFiles) {
+      if (!file.path || keptPaths.has(file.path)) continue;
+      try {
+        await unlink(file.path);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          logger.warn('删除老化淘汰记忆文件失败', {
+            path: file.path,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+    if (keptMemories.length < memoryFiles.length) {
+      await this.memdirService.rescanMemoryFiles();
+    }
 
     logger.info(
       `Memory sync completed. Kept ${keptMemories.length} file memories.`

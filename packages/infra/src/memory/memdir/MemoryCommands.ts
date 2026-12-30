@@ -4,7 +4,7 @@
  */
 
 import { join } from 'path';
-import { mkdir, writeFile, readFile } from 'fs/promises';
+import { mkdir, writeFile, readFile, unlink } from 'fs/promises';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -256,10 +256,12 @@ export class MemoryCommands {
       };
     }
 
+    // #2220：搜索前应用 type/layer/query 过滤，口径与选择器一致
+    const filteredFiles = this.filterMemoryFiles(memoryFiles, options);
     // 查找相关记忆
     const relevantMemories = await this.memoryScanner.findRelevantMemories(
       options.query,
-      memoryFiles,
+      filteredFiles,
       {
         limit: options.limit,
       }
@@ -440,6 +442,24 @@ Add your memory content here...
       const memoryFiles = this.memdirService.getAllMemoryFiles();
       const keptMemories =
         await this.memoryScanner.applyMemoryAging(memoryFiles);
+      // #2272：实际删除被老化/LRU 淘汰的记忆文件并刷新 memdir 集合
+      const keptPaths = new Set(keptMemories.map((m) => m.path));
+      for (const file of memoryFiles) {
+        if (!file.path || keptPaths.has(file.path)) continue;
+        try {
+          await unlink(file.path);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            logger.warn('删除老化淘汰记忆文件失败', {
+              path: file.path,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+      }
+      if (keptMemories.length < memoryFiles.length) {
+        await this.memdirService.rescanMemoryFiles();
+      }
 
       logger.info(
         'Auto memory update completed',

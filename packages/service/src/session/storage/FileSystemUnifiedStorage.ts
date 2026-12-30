@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
-import { Dirent, existsSync, readdirSync, statSync } from 'fs';
+import { createReadStream, Dirent, existsSync, readdirSync, statSync } from 'fs';
 import path from 'path';
+import * as readline from 'readline';
 
 import { StorageType } from './UnifiedStorage';
 import type {
@@ -1585,6 +1586,59 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
       // P1-5：写后同步用户面计数（仅在变化时落盘 session.json）
       await this.syncConversationCounts(sessionId);
     });
+  }
+
+  /**
+   * #2693：仅按行流式提取消息 id（不构造/保留完整 Message 对象，不触发全量 getMessages 缓存加载）。
+   * 删除链路用于 FTS5 清理，缺失 messages.jsonl 的空会话返回 [] 且不产生 ENOENT 告警。
+   */
+  async getMessageIds(sessionId: string): Promise<string[]> {
+    const cached = this.messages.get(sessionId);
+    if (cached) return [...new Set(cached.map((m) => m.id))];
+    const root = this.rootFor(sessionId);
+    const dir = sessionDir(root, sessionId);
+    const files: string[] = [];
+    try {
+      for (const name of await listMessageSegments(dir)) {
+        files.push(path.join(dir, name));
+      }
+    } catch {
+      // 无分片目录按空处理
+    }
+    const tailPath = messagesFilePath(root, sessionId);
+    if (existsSync(tailPath)) files.push(tailPath);
+    const ids = new Set<string>();
+    for (const file of files) {
+      if (!existsSync(file)) continue;
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const input = createReadStream(file, { encoding: 'utf-8' });
+        const rl = readline.createInterface({
+          input,
+          crlfDelay: Infinity,
+        });
+        rl.on('line', (line) => {
+          if (!line.trim()) return;
+          try {
+            const parsed = JSON.parse(line) as { id?: unknown };
+            if (typeof parsed.id === 'string' && parsed.id.length > 0) {
+              ids.add(parsed.id);
+            }
+          } catch {
+            // 损坏行跳过，不阻断删除路径
+          }
+        });
+        rl.on('close', done);
+        rl.on('error', done);
+        input.on('error', done);
+      });
+    }
+    return [...ids];
   }
 
   async getMessages(

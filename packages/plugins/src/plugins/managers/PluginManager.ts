@@ -20,9 +20,15 @@ let _pluginSystem: {
   getLoader(): {
     getAllPlugins(): LoadedPlugin[];
     getPlugin(id: string): LoadedPlugin | undefined;
-    activatePlugin(id: string): void;
-    deactivatePlugin(id: string): void;
-    unloadPlugin(id: string): void;
+    activatePlugin(
+      id: string
+    ): Promise<import('../types/PluginTypes').PluginLoadResult> | void;
+    deactivatePlugin(
+      id: string
+    ): Promise<import('../types/PluginTypes').PluginLoadResult> | void;
+    unloadPlugin(
+      id: string
+    ): Promise<import('../types/PluginTypes').PluginLoadResult> | void;
   };
 } | null = null;
 
@@ -121,10 +127,10 @@ export class PluginManager {
   /**
    * 启用插件
    */
-  public enablePlugin(pluginId: string): boolean {
+  public async enablePlugin(pluginId: string): Promise<boolean> {
     try {
-      getPS().getLoader().activatePlugin(pluginId);
-      return true;
+      const result = await getPS().getLoader().activatePlugin(pluginId);
+      return result ? result.success === true : true;
     } catch {
       // @ignore-catch — 插件能力校验/卸载失败返回 false（失败由调用方提示，不抛错）
       return false;
@@ -134,10 +140,10 @@ export class PluginManager {
   /**
    * 禁用插件
    */
-  public disablePlugin(pluginId: string): boolean {
+  public async disablePlugin(pluginId: string): Promise<boolean> {
     try {
-      getPS().getLoader().deactivatePlugin(pluginId);
-      return true;
+      const result = await getPS().getLoader().deactivatePlugin(pluginId);
+      return result ? result.success === true : true;
     } catch {
       // @ignore-catch — 插件能力校验/卸载失败返回 false（失败由调用方提示，不抛错）
       return false;
@@ -147,10 +153,10 @@ export class PluginManager {
   /**
    * 卸载插件
    */
-  public uninstallPlugin(pluginId: string): boolean {
+  public async uninstallPlugin(pluginId: string): Promise<boolean> {
     try {
-      getPS().getLoader().unloadPlugin(pluginId);
-      return true;
+      const result = await getPS().getLoader().unloadPlugin(pluginId);
+      return result ? result.success === true : true;
     } catch {
       // @ignore-catch — 插件能力校验/卸载失败返回 false（失败由调用方提示，不抛错）
       return false;
@@ -172,15 +178,22 @@ export class PluginManager {
     const exists = this.hasPlugin(pluginId);
     if (!exists) return;
 
+    // issue #2245：串行等待停用/卸载/加载/启用结果，避免竞态与假成功
     if (this.isPluginEnabled(pluginId)) {
-      this.disablePlugin(pluginId);
+      await this.disablePlugin(pluginId);
     }
 
-    this.uninstallPlugin(pluginId);
+    const unloaded = await this.uninstallPlugin(pluginId);
+    if (!unloaded) {
+      throw new Error(`Failed to unload plugin: ${pluginId}`);
+    }
 
     await this.loadPlugin(pluginId);
 
-    this.enablePlugin(pluginId);
+    const enabled = await this.enablePlugin(pluginId);
+    if (!enabled) {
+      throw new Error(`Failed to enable plugin after reload: ${pluginId}`);
+    }
   }
 
   /**

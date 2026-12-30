@@ -19,35 +19,48 @@ const logger = getLogger('ai:glossary');
 const MAX_GLOSSARY_ENTRIES = 200;
 
 /** 解析一行标准 CSV（支持引号字段、字段内逗号与 "" 转义） */
-function parseCsvLine(line: string): string[] {
-  const fields: string[] = [];
-  let current = '';
+/** issue #2217：RFC 4180 记录解析，支持引号字段内换行/转义双引号 */
+function parseCsvRecords(text: string): string[][] {
+  const records: string[][] = [];
+  let row: string[] = [];
+  let field = '';
   let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
     if (inQuotes) {
       if (ch === '"') {
-        if (line[i + 1] === '"') {
-          current += '"';
+        if (text[i + 1] === '"') {
+          field += '"';
           i++;
         } else {
           inQuotes = false;
         }
       } else {
-        current += ch;
+        field += ch;
       }
-    } else if (ch === '"' && current.trim() === '') {
+      continue;
+    }
+    if (ch === '"' && field.trim() === '') {
       inQuotes = true;
-      current = '';
+      field = '';
     } else if (ch === ',') {
-      fields.push(current);
-      current = '';
+      row.push(field);
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field);
+      records.push(row);
+      row = [];
+      field = '';
     } else {
-      current += ch;
+      field += ch;
     }
   }
-  fields.push(current);
-  return fields;
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    records.push(row);
+  }
+  return records;
 }
 
 /** 术语条目 */
@@ -183,15 +196,13 @@ export class GlossaryManager {
    * CSV 格式: sourceLang,targetLang,sourceTerm,targetTerm
    */
   importCSV(csv: string): number {
-    const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/);
+    const records = parseCsvRecords(csv.replace(/^\uFEFF/, ''));
     let count = 0;
 
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) continue;
-
-      const parts = parseCsvLine(line).map((part) => part.trim());
+    for (const rawParts of records) {
+      const parts = rawParts.map((part) => part.trim());
       if (parts.length < 4) continue;
+      if (parts.every((part) => !part)) continue;
       // 跳过标题行（不区分大小写，兼容 BOM 已移除后的表头）
       if (
         parts[0].toLowerCase() === 'sourcelang' &&

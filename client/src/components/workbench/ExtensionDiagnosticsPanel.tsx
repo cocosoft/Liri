@@ -16,10 +16,18 @@ export interface ExtensionDiagnosticsItem {
   mcpServers: readonly string[];
 }
 
+export interface ExtensionMarketplaceAuditItem {
+  action: string;
+  extensionId: string;
+  version?: string;
+  at: number;
+}
+
 export interface ExtensionDiagnosticsSnapshot {
   extensionCount: number;
   loaded: readonly string[];
   auditEvents: number;
+  marketplaceAudit?: readonly ExtensionMarketplaceAuditItem[];
   extensions: readonly ExtensionDiagnosticsItem[];
 }
 
@@ -84,7 +92,20 @@ export default function ExtensionDiagnosticsPanel({
         {diagnostics.loaded.length > 0
           ? `（${diagnostics.loaded.join("、")}）`
           : ""}
+        {diagnostics.marketplaceAudit !== undefined
+          ? ` · 市场审计 ${diagnostics.marketplaceAudit.length} 条`
+          : ""}
       </p>
+      {diagnostics.marketplaceAudit &&
+        diagnostics.marketplaceAudit.length > 0 && (
+          <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+            最近市场操作：
+            {diagnostics.marketplaceAudit
+              .slice(-3)
+              .map((event) => `${event.action}:${event.extensionId}`)
+              .join("、")}
+          </p>
+        )}
       <ul className="space-y-1 text-xs">
         {diagnostics.extensions.map((extension) => (
           <li

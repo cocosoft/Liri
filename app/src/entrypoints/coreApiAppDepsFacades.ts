@@ -811,6 +811,30 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
             : {}),
         });
       },
+      saveExtensionFeedback: async (input) => {
+        const [{ buildExtensionFeedbackBundle }, { ExtensionFeedbackInbox }] =
+          await Promise.all([
+            import('../extension/ExtensionFeedback'),
+            import('../extension/ExtensionFeedbackInbox'),
+          ]);
+        const bundle = buildExtensionFeedbackBundle({
+          extensionDiagnostics: service.getDiagnostics(),
+          events: input.events,
+          ...(input.note ? { note: input.note } : {}),
+          ...(input.maxEvents !== undefined
+            ? { maxEvents: input.maxEvents }
+            : {}),
+        });
+        const inbox = new ExtensionFeedbackInbox(
+          join(resolvePyappHome(), 'extension-feedback')
+        );
+        const saved = await inbox.save(bundle.json);
+        return {
+          ...saved,
+          eventCount: bundle.eventCount,
+          hit: bundle.hit,
+        };
+      },
     };
   };
 }

@@ -84,6 +84,13 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         hit: false,
         eventCount: input.events.length,
       }),
+      saveExtensionFeedback: async (input: { events: unknown[] }) => ({
+        id: 'ef_test',
+        savedAt: '2026-12-31T00:00:00.000Z',
+        path: '/tmp/ef_test.json',
+        eventCount: input.events.length,
+        hit: false,
+      }),
     };
     setCoreApiAppDeps(
       minimalCoreApiAppDeps({
@@ -198,6 +205,31 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         json: JSON.stringify({ eventCount: 1 }),
         hit: false,
         eventCount: 1,
+      },
+    });
+
+    const saveReq = Object.assign(
+      Readable.from([Buffer.from(JSON.stringify({ events: [{ seq: 2 }] }))]),
+      { method: 'POST', headers: {} }
+    ) as unknown as http.IncomingMessage;
+    const saveRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        saveReq,
+        saveRes,
+        '/v1/extensions/feedback/save',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(saveRes.statusCode).toBe(200);
+    expect(saveRes.payload).toEqual({
+      saved: {
+        id: 'ef_test',
+        savedAt: '2026-12-31T00:00:00.000Z',
+        path: '/tmp/ef_test.json',
+        eventCount: 1,
+        hit: false,
       },
     });
 

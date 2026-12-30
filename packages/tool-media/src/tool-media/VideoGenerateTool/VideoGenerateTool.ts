@@ -965,12 +965,23 @@ export class VideoGenerateTool extends BaseTool {
         })),
         model: result.model,
         durationMs: result.durationMs,
-        cost: {
-          durationSeconds: (result.durationMs || 0) / 1000,
-          estimatedCostUsd: ((result.durationMs || 0) / 1000) * 0.001,
-          billedBy: 'duration',
-          model: result.model,
-        },
+        cost: (() => {
+          // #2379：按实际视频时长计费，而非生成耗时 durationMs
+          const durationSeconds = persistedVideos.reduce(
+            (sum, v) =>
+              sum +
+              (typeof v.duration === 'number' && Number.isFinite(v.duration) && v.duration > 0
+                ? v.duration
+                : 0),
+            0
+          );
+          return {
+            durationSeconds,
+            estimatedCostUsd: durationSeconds * 0.001,
+            billedBy: 'duration',
+            model: result.model,
+          };
+        })(),
       },
       output: `视频生成完成: ${persistedVideos.length} 个视频，耗时 ${(result.durationMs / 1000).toFixed(1)}s，模型 ${result.model || 'unknown'}`,
     };

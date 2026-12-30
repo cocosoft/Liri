@@ -6,6 +6,17 @@
  */
 import { useState } from "react";
 
+export interface ExtensionSourceInspectionView {
+  id: string;
+  name: string;
+  version: string;
+  moduleId: string;
+  capabilities: readonly string[];
+  permissions: readonly string[];
+  publisher?: string;
+  signature?: "present" | "missing";
+}
+
 export interface ExtensionSourceInstallPanelProps {
   onInstalled?: () => Promise<void> | void;
 }
@@ -17,6 +28,39 @@ export default function ExtensionSourceInstallPanel({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [inspection, setInspection] =
+    useState<ExtensionSourceInspectionView | null>(null);
+
+  const inspect = async (): Promise<void> => {
+    if (busy) return;
+    const trimmed = source.trim();
+    if (!trimmed) {
+      setError("请输入扩展来源");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setInspection(null);
+    try {
+      const response = await fetch("/v1/extensions/inspect-source", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: trimmed }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        inspection?: ExtensionSourceInspectionView & { ok?: boolean };
+        error?: { message?: string };
+      } | null;
+      if (!response.ok || !data?.inspection) {
+        throw new Error(data?.error?.message ?? "来源检查失败");
+      }
+      setInspection(data.inspection);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const install = async (): Promise<void> => {
     if (busy) return;
@@ -82,14 +126,42 @@ export default function ExtensionSourceInstallPanel({
         placeholder="file:extensions/my-pack 或 github:owner/repo#v1.0.0"
         className="w-full rounded border border-gray-200 p-1.5 dark:border-gray-700 dark:bg-gray-800"
       />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void install()}
-        className="mt-2 rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-gray-700"
-      >
-        {busy ? "安装中…" : "安装并启用"}
-      </button>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void inspect()}
+          className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-gray-700"
+        >
+          检查来源
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void install()}
+          className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-gray-700"
+        >
+          {busy ? "安装中…" : "安装并启用"}
+        </button>
+      </div>
+      {inspection && (
+        <div
+          data-testid="extension-source-inspection"
+          className="mt-2 rounded border border-gray-100 p-2 dark:border-gray-700"
+        >
+          <div>
+            {inspection.name} v{inspection.version}（{inspection.id}）
+          </div>
+          <div>
+            发布者：{inspection.publisher ?? "未声明"} · 签名：
+            {inspection.signature === "present" ? "已声明" : "缺失"}
+          </div>
+          <div>
+            能力：{inspection.capabilities.join("、") || "无"} · 权限：
+            {inspection.permissions.join("、") || "无额外权限"}
+          </div>
+        </div>
+      )}
       {status && (
         <p role="status" className="mt-2 text-green-600">
           {status}

@@ -46,6 +46,38 @@ describe("ExtensionSourceInstallPanel（W6）", () => {
     expect(onInstalled).toHaveBeenCalledTimes(1);
   });
 
+  it("可先检查来源并展示权限/签名摘要", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          inspection: {
+            ok: true,
+            id: "demo.pack",
+            name: "演示扩展",
+            version: "1.0.0",
+            moduleId: "ext.demo.pack",
+            capabilities: ["workbench.ui", "tools"],
+            permissions: ["network"],
+            publisher: "demo",
+            signature: "missing",
+          },
+        }),
+      }),
+    );
+    render(<ExtensionSourceInstallPanel />);
+    fireEvent.change(screen.getByLabelText("扩展来源"), {
+      target: { value: "github:demo/pack" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "检查来源" }));
+    const summary = await screen.findByTestId("extension-source-inspection");
+    expect(summary).toHaveTextContent("演示扩展 v1.0.0");
+    expect(summary).toHaveTextContent("发布者：demo");
+    expect(summary).toHaveTextContent("签名：缺失");
+    expect(summary).toHaveTextContent("权限：network");
+  });
+
   it("来源为空或安装失败时展示错误", async () => {
     vi.stubGlobal(
       "fetch",

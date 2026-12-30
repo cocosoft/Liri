@@ -65,6 +65,9 @@ export interface ProjectWorktreesResult {
   environment?: ProjectWorktreeEnvironmentSummary;
   snapshots?: ProjectWorktreeSnapshot[];
   cleanupHistory?: ProjectWorktreeCleanupRecord[];
+  /** issue #2564：git 查询失败时如实归因，不再与“无改变/非仓库”混淆 */
+  error?: string;
+  snapshotError?: string;
 }
 
 async function runGit(args: string[]): Promise<string> {
@@ -184,7 +187,10 @@ export async function handoffProjectWorktree(
   if (!matched) return worktreeNotFound();
   // #1958：传精确路径，禁止降级 basename 猜测（同名 worktree 可能误操作）
   const { handoffWorktree } = await import('@modules/workspaces');
-  const result = await handoffWorktree(canonicalizeWorkspacePath(matched.path), repoPath);
+  const result = await handoffWorktree(
+    canonicalizeWorkspacePath(matched.path),
+    repoPath
+  );
   const ok = result.success === true;
   const data = result.data as { diff?: unknown } | undefined;
   const diff = typeof data?.diff === 'string' ? data.diff : undefined;
@@ -436,9 +442,10 @@ export async function runProjectWorktreeAction(
   }
 }
 
-async function listWorktreeSnapshots(
-  repoPath: string
-): Promise<ProjectWorktreeSnapshot[]> {
+async function listWorktreeSnapshots(repoPath: string): Promise<{
+  snapshots: ProjectWorktreeSnapshot[];
+  error?: string;
+}> {
   try {
     const stdout = await runGit([
       '-C',
@@ -450,7 +457,7 @@ async function listWorktreeSnapshots(
       '-n',
       '10',
     ]);
-    return stdout
+    const snapshots = stdout
       .split(/\r?\n/)
       .map((line) => {
         const [hash, committedAt, ...rest] = line.split('\t');
@@ -462,9 +469,13 @@ async function listWorktreeSnapshots(
         };
       })
       .filter((item): item is ProjectWorktreeSnapshot => item !== null);
-  } catch {
-    // @ignore-catch — 无提交/查询失败按无快照处理，不阻断列表
-    return [];
+    return { snapshots };
+  } catch (error) {
+    // issue #2564：查询失败返回错误归因，不伪装为空快照
+    return {
+      snapshots: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -474,6 +485,7 @@ export async function listProjectWorktrees(
   if (!existsSync(repoPath) || !statSync(repoPath).isDirectory()) {
     return { repoPath, isGitRepo: false, worktrees: [] };
   }
+  let insideGitRepo = false;
   try {
     const inside = await runGit([
       '-C',
@@ -484,6 +496,7 @@ export async function listProjectWorktrees(
     if (inside.trim() !== 'true') {
       return { repoPath, isGitRepo: false, worktrees: [] };
     }
+    insideGitRepo = true;
     const stdout = await runGit([
       '-C',
       repoPath,
@@ -536,17 +549,35 @@ export async function listProjectWorktrees(
     } catch {
       // @ignore-catch — 环境配置非法时不阻断工作树列表（面板不展示配置态）
     }
-    const snapshots = await listWorktreeSnapshots(repoPath);
+    const snapshotResult = await listWorktreeSnapshots(repoPath);
     const cleanupHistory = listWorktreeCleanups(repoPath);
     return {
       repoPath,
       isGitRepo: true,
       worktrees,
       ...(environment ? { environment } : {}),
-      ...(snapshots.length > 0 ? { snapshots } : {}),
+      ...(snapshotResult.snapshots.length > 0
+        ? { snapshots: snapshotResult.snapshots }
+        : {}),
+      ...(snapshotResult.error
+        ? {
+            snapshotError: snapshotResult.error,
+            error: snapshotResult.error,
+          }
+        : {}),
       ...(cleanupHistory.length > 0 ? { cleanupHistory } : {}),
     };
-  } catch {
+  } catch (error) {
+    // issue #2564：确认是 git 仓库后查询失败必须保留 isGitRepo=true 并附错误归因
+    const message = error instanceof Error ? error.message : String(error);
+    if (insideGitRepo) {
+      return {
+        repoPath,
+        isGitRepo: true,
+        worktrees: [],
+        error: message,
+      };
+    }
     // @ignore-catch — 非 git 仓库/命令失败按非仓库返回
     return { repoPath, isGitRepo: false, worktrees: [] };
   }

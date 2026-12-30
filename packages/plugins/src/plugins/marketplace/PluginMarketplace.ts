@@ -599,12 +599,17 @@ export class PluginMarketplace {
       }
 
       const etag = response.headers.get('etag') || undefined;
-      this.saveCatalogToCache(
+      // issue #2209：catalog 写盘失败时不得更新 meta/ETag 或标记缓存可用
+      const cacheSaved = this.saveCatalogToCache(
         entries.map(({ plugin, versions }) => ({
           ...plugin,
           versions,
         }))
       );
+      if (!cacheSaved) {
+        this.cacheAvailable = false;
+        return false;
+      }
       this.writeCacheMeta({
         cachedAt: Date.now(),
         ttlMs: MARKETPLACE_CACHE_TTL_MS,
@@ -702,19 +707,19 @@ export class PluginMarketplace {
   /**
    * 保存目录到本地缓存
    */
-  private saveCatalogToCache(data: unknown): void {
+  private saveCatalogToCache(data: unknown): boolean {
     try {
       if (!existsSync(this.cacheDir)) {
         mkdirSync(this.cacheDir, { recursive: true });
       }
       writeFileSync(getCacheFilePath(), JSON.stringify(data, null, 2), 'utf-8');
+      return true;
     } catch (err) {
-      // 缓存写入失败不中断主流程
-
       handleError(err, {
         module: 'plugins:marketplace',
         action: 'saveCacheFile',
       });
+      return false;
     }
   }
 

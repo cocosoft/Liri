@@ -242,53 +242,56 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
 
     this.state = 'running';
     const startedAt = Date.now();
-    // §9.3 统一后台任务事件：start（R08-002 配套，供运行状况面板聚合）
-    recordBackgroundTask({
-      task: 'knowledge-compile',
-      phase: 'start',
-      startedAt,
-    });
     try {
       const result = await this.compileFn(false);
-      recordBackgroundTask({
-        task: 'knowledge-compile',
-        phase: 'complete',
-        startedAt,
-        endedAt: Date.now(),
-        durationMs: Date.now() - startedAt,
-        status: `compiled:${result.compiled}, skipped:${result.skipped}, errors:${result.errors.length}`,
-        metadata: {
-          totalFound: result.totalFound,
+      // issue #2633：无实际编译/错误时（全量跳过）不写 background start/complete 噪声
+      const hasActivity = result.compiled > 0 || result.errors.length > 0;
+      if (hasActivity) {
+        recordBackgroundTask({
+          task: 'knowledge-compile',
+          phase: 'start',
+          startedAt,
+        });
+        recordBackgroundTask({
+          task: 'knowledge-compile',
+          phase: 'complete',
+          startedAt,
+          endedAt: Date.now(),
+          durationMs: Date.now() - startedAt,
+          status: `compiled:${result.compiled}, skipped:${result.skipped}, errors:${result.errors.length}`,
+          metadata: {
+            totalFound: result.totalFound,
+            compiled: result.compiled,
+            skipped: result.skipped,
+            errors: result.errors.length,
+          },
+        });
+        logger.info('定时编译完成', {
           compiled: result.compiled,
           skipped: result.skipped,
           errors: result.errors.length,
-        },
-      });
-      // 2026-12-26：空转（0 编译 0 错误）降为 debug，避免每 5 分钟重复 info（my28 段 98 条）
-      const completionLog =
-        result.compiled === 0 && result.errors.length === 0
-          ? logger.debug.bind(logger)
-          : logger.info.bind(logger);
-      completionLog('定时编译完成', {
-        compiled: result.compiled,
-        skipped: result.skipped,
-        errors: result.errors.length,
-        totalFound: result.totalFound,
-      });
-      void getLoopRunStore().record({
-        loopType: 'knowledge_compile',
-        loopKey: 'knowledge-compile',
-        stopReason: 'loop_completed',
-        triggerKind: 'schedule',
-        startedAt,
-        endedAt: Date.now(),
-        metadata: {
           totalFound: result.totalFound,
-          compiled: result.compiled,
+        });
+        void getLoopRunStore().record({
+          loopType: 'knowledge_compile',
+          loopKey: 'knowledge-compile',
+          stopReason: 'loop_completed',
+          triggerKind: 'schedule',
+          startedAt,
+          endedAt: Date.now(),
+          metadata: {
+            totalFound: result.totalFound,
+            compiled: result.compiled,
+            skipped: result.skipped,
+            errors: result.errors.length,
+          },
+        });
+      } else {
+        logger.debug('定时编译无变更（跳过扫描记录）', {
           skipped: result.skipped,
-          errors: result.errors.length,
-        },
-      });
+          totalFound: result.totalFound,
+        });
+      }
     } catch (err) {
       recordBackgroundTask({
         task: 'knowledge-compile',

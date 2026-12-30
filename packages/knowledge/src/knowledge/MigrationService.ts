@@ -116,6 +116,20 @@ export async function migrate(
     // 获取源存储所有条目（通过 search 间接实现分页读取）
     // 由于 IVectorStore 没有分页读取接口，这里通过 search 随机向量获取部分条目
     // 实际实现中，JsonlVectorStore 持有内存数组，可一次性导出
+    // issue #2040：记录目标已存在条目 id，重跑时跳过并计入 skippedCount（幂等续传）
+    const existingTargetIds = new Set<string>();
+    const targetListable = to as unknown as {
+      getAllEntries?: () => Promise<VectorEntry[]>;
+    };
+    if (typeof targetListable.getAllEntries === 'function') {
+      try {
+        const existing = await targetListable.getAllEntries();
+        for (const entry of existing) existingTargetIds.add(entry.id);
+      } catch {
+        // 目标不支持/读取失败时按空集合处理，后续逐项写入
+      }
+    }
+
     let offset = 0;
     let hasMore = true;
 
@@ -176,8 +190,19 @@ export async function migrate(
       });
 
       try {
-        await to.upsert(batch);
-        migratedCount += batch.length;
+        const pending: VectorEntry[] = [];
+        for (const entry of batch) {
+          if (existingTargetIds.has(entry.id)) {
+            skippedCount++;
+          } else {
+            pending.push(entry);
+          }
+        }
+        if (pending.length > 0) {
+          await to.upsert(pending);
+          migratedCount += pending.length;
+          for (const entry of pending) existingTargetIds.add(entry.id);
+        }
       } catch (err) {
         failedCount += batch.length;
         void handleError(err, {

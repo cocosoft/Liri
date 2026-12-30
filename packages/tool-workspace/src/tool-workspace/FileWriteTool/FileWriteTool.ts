@@ -265,6 +265,12 @@ export class FileWriteTool extends BaseTool {
       description: '追加内容到文件，而非覆盖',
       required: false,
     },
+    {
+      name: 'force',
+      type: 'boolean',
+      description: '强制覆盖已有文件（跳过 read-before-write 守卫）',
+      required: false,
+    },
   ];
 
   // 2026-12-06：兼容模型惯用的 `write_file`（非本仓注册名）
@@ -396,10 +402,12 @@ export class FileWriteTool extends BaseTool {
       }
 
       const append = (input.append as boolean) || false;
+      const force = input.force === true;
 
       // 2026-11-05：覆盖已有文件前必须读过（read-before-write）——防误覆盖。
+      // issue #2629：force=true 允许显式覆盖损坏/二进制等无法读取的文件，避免死锁。
       const cache = resolveReadFileState(context.readFileState);
-      if (cache && !isolated && !append) {
+      if (cache && !isolated && !append && !force) {
         const freshnessError = this.checkOverwriteFreshness(
           cache,
           resolvedPath

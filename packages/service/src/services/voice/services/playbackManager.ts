@@ -100,11 +100,30 @@ export class PlaybackManager {
   /**
    * @param config 播放配置（采样率、声道数、位深）
    */
-  constructor(private readonly config: PlaybackConfig) {
+  constructor(private config: PlaybackConfig) {
     this.player = new PCMAudioPlayer({
       sampleRate: config.sampleRate,
       channels: config.channels,
       bitsPerSample: config.bitsPerSample,
+    });
+  }
+
+  /** issue #2010：运行时同步播放配置并重建播放器 */
+  updateConfig(config: Partial<PlaybackConfig>): void {
+    const next = { ...this.config, ...config };
+    if (
+      next.sampleRate === this.config.sampleRate &&
+      next.channels === this.config.channels &&
+      next.bitsPerSample === this.config.bitsPerSample
+    ) {
+      return;
+    }
+    this.config = next;
+    this.player.close();
+    this.player = new PCMAudioPlayer({
+      sampleRate: next.sampleRate,
+      channels: next.channels,
+      bitsPerSample: next.bitsPerSample,
     });
   }
 

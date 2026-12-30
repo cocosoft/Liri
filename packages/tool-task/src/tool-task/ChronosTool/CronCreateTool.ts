@@ -24,6 +24,18 @@ const logger = getLogger('tools:ChronosTool:CronCreateTool');
 
 const MAX_JOBS = 50;
 
+// #2474：创建配额检查与 create 串行化，避免并发请求同时通过 MAX_JOBS 检查
+let cronCreateLock: Promise<void> = Promise.resolve();
+async function acquireCronCreateLock(): Promise<() => void> {
+  const previous = cronCreateLock;
+  let release!: () => void;
+  cronCreateLock = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  return release;
+}
+
 export class CronCreateTool {
   static create(): Tool {
     return {
@@ -242,6 +254,7 @@ export class CronCreateTool {
             await import('@openliri/tasks/cron/CronService');
           const { resolveDbPath } = await import('@openliri/infra/environment');
           const service = await CronService.open(resolveDbPath());
+          const releaseCreateLock = await acquireCronCreateLock();
           try {
             // 检查任务数限制（多租户 P3：按**归属**计数 —— 本地身份仍看全量，零变更）
             const ownerKey = currentCronOwnerKey();
@@ -342,7 +355,11 @@ export class CronCreateTool {
               }
             );
           } finally {
-            await service.close();
+            try {
+              await service.close();
+            } finally {
+              releaseCreateLock();
+            }
           }
         } catch (error) {
           const executionTime = ToolUtils.calculateExecutionTime(startTime);

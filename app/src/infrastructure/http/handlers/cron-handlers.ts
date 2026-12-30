@@ -45,11 +45,68 @@ import {
   currentCronOwnerKey,
 } from '@openliri/infra/utils/cronOwnership';
 
+/** #2617：按 taskOps 复用已初始化的 CronJobStore，空闲 30s 后再关闭，避免每请求 init/close */
+interface PooledCronJobStore {
+  storePromise: Promise<CronJobStorePort>;
+  inUse: number;
+  idleTimer?: ReturnType<typeof setTimeout>;
+}
+const cronJobStorePools = new WeakMap<object, PooledCronJobStore>();
+
 /** 统一 CronJobStore 生命周期：init 后 try/finally close（异常路径也释放连接） */
 async function withCronJobStore<T>(
   create: () => Promise<CronJobStorePort>,
-  fn: (store: CronJobStorePort) => Promise<T>
+  fn: (store: CronJobStorePort) => Promise<T>,
+  owner?: object
 ): Promise<T> {
+  if (owner) {
+    let pooled = cronJobStorePools.get(owner);
+    if (!pooled) {
+      const storePromise = (async () => {
+        const store = await create();
+        try {
+          await store.init();
+          return store;
+        } catch (err) {
+          await store.close().catch(() => {});
+          throw err;
+        }
+      })();
+      pooled = { storePromise, inUse: 0 };
+      cronJobStorePools.set(owner, pooled);
+      void storePromise.catch(() => {
+        if (cronJobStorePools.get(owner) === pooled) {
+          cronJobStorePools.delete(owner);
+        }
+      });
+    }
+    const currentPool = pooled;
+    currentPool.inUse += 1;
+    if (currentPool.idleTimer) {
+      clearTimeout(currentPool.idleTimer);
+      currentPool.idleTimer = undefined;
+    }
+    try {
+      const store = await currentPool.storePromise;
+      return await fn(store);
+    } finally {
+      currentPool.inUse -= 1;
+      if (currentPool.inUse === 0 && cronJobStorePools.get(owner) === currentPool) {
+        currentPool.idleTimer = setTimeout(() => {
+          if (
+            cronJobStorePools.get(owner) === currentPool &&
+            currentPool.inUse === 0
+          ) {
+            cronJobStorePools.delete(owner);
+            void currentPool.storePromise
+              .then((store) => store.close())
+              .catch(() => {});
+          }
+        }, 30_000);
+        currentPool.idleTimer.unref?.();
+      }
+    }
+  }
   const store = await create();
   // issue #2223：init 失败也必须关闭连接
   try {
@@ -219,6 +276,7 @@ export async function handleListCron(
     // 在内存里过滤而非加 SQL 谓词：端口 `loadJobs()` 无过滤参数，且任务量级很小。
     const jobs = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       async (store) =>
         (await store.loadJobs()).filter((j) => canAccessCronJob(j))
     );
@@ -332,6 +390,7 @@ export async function handleGetCron(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const job = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       (store) => store.getJob(cronId)
     );
     // 多租户 P3：越权与不存在同一 404（不泄露存在性）
@@ -402,6 +461,7 @@ export async function handleUpdateCron(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const existing = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       (store) => store.getJob(cronId)
     );
     // 多租户 P3：非归属者的更新按 404 处理（与"任务不存在"同响应）
@@ -480,6 +540,7 @@ export async function handleDeleteCron(
     // 多租户 P3：先校验归属再删（越权按 404，且**不会**误删他人任务）
     const job = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       (store) => store.getJob(cronId)
     );
     if (!job || !canAccessCronJob(job)) {
@@ -518,6 +579,7 @@ export async function handleRunCron(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const job = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       (store) => store.getJob(cronId)
     );
     // 多租户 P3：非归属者的"立即执行"按 404 处理（否则可借他人作业触发执行）
@@ -597,6 +659,7 @@ export async function handlePauseCron(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const existing = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       (store) => store.getJob(cronId)
     );
     if (!existing || !canAccessCronJob(existing)) {
@@ -633,6 +696,7 @@ export async function handleResumeCron(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const existing = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       (store) => store.getJob(cronId)
     );
     if (!existing || !canAccessCronJob(existing)) {
@@ -753,6 +817,7 @@ export async function handleCronStatus(
       // 多租户：已认证身份只统计自己的任务；全局 deliveryQueue/catchUpSkipped/tickDeferred 不返回
       const jobs = await withCronJobStore(
         () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
         async (store) =>
           (await store.loadJobs()).filter((j) => canAccessCronJob(j))
       );
@@ -822,6 +887,7 @@ export async function handleCronStatus(
       // 调度器未启动，回退到静态查询
       const { stats, jobs } = await withCronJobStore(
         () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
         async (store) => ({
           stats: await store.getStats(),
           jobs: await store.loadJobs(),
@@ -928,6 +994,7 @@ export async function handleCronRuns(
           // 分页 total/offset/hasMore 与过滤后的结果集同口径（不再事后裁剪 entries）。
           const ownedIds = await withCronJobStore(
             () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
             async (jobStore) =>
               (await jobStore.loadJobs())
                 .filter((j) => canAccessCronJob(j))
@@ -970,6 +1037,7 @@ export async function handleCronJobHistory(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const job = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       (store) => store.getJob(cronId)
     );
     if (!job || !canAccessCronJob(job)) {
@@ -1015,6 +1083,7 @@ export async function handleDeleteEndedCron(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const ended = await withCronJobStore(
       () => taskOps.createCronJobStore(),
+      taskOps as unknown as object,
       async (store) =>
         (await store.loadJobs()).filter(
           (job) =>

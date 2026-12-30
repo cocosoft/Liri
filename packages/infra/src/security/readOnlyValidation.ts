@@ -1,7 +1,9 @@
 import { configManager } from '@openliri/infra/config';
 import type { SecurityAnalysisResult, RiskLevel } from './types';
 // P2-3（2026-11-03）：git 只读子命令收敛到 `readOnlyCommands.ts`（单一来源）
-import { GIT_READ_ONLY_SUBCOMMANDS } from './readOnlyCommands';
+// #2507：只读判定改用**参数级**单一事实源（原 `tokens.some` 会把 `git commit -m status`、
+// `git push origin status` 判只读，且 `git branch -D` 因 token 命中而放行）
+import { isGitReadOnlyCommand } from './readOnlyCommands';
 
 export interface ReadOnlyValidationOptions {
   enforceReadOnly: boolean;
@@ -151,11 +153,7 @@ export class ReadOnlyValidator {
     }
 
     if (this.config.allowGitReadOnly && baseCommand === 'git') {
-      const subCmd = tokens.slice(1).join(' ');
-      if (
-        GIT_READ_ONLY_SUBCOMMANDS.has(subCmd) ||
-        tokens.some((t) => GIT_READ_ONLY_SUBCOMMANDS.has(t))
-      ) {
+      if (isGitReadOnlyCommand(trimmed)) {
         return {
           safe: true,
           behavior: 'allow',
@@ -177,6 +175,7 @@ export class ReadOnlyValidator {
       ['npm', 'yarn', 'pnpm', 'pip'].includes(baseCommand)
     ) {
       const subCmd = tokens[1] || '';
+      // #2507：`run` / `exec` 可执行任意 npm 脚本或命令，不属于只读子命令
       const readOnlyPm = [
         'info',
         'view',
@@ -186,8 +185,6 @@ export class ReadOnlyValidator {
         'explain',
         'outdated',
         'audit',
-        'run',
-        'exec',
       ];
       if (readOnlyPm.includes(subCmd)) {
         return {

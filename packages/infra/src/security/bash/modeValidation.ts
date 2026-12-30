@@ -9,6 +9,8 @@ import type {
   RiskLevel,
   SecurityBehavior,
 } from '../types';
+// #2561：git 只读放行收敛到参数级单一事实源（不得再按基命令/前缀整族放行）
+import { isGitReadOnlyCommand } from '../readOnlyCommands';
 
 export type ExecutionMode =
   | 'normal'
@@ -90,7 +92,6 @@ const MODE_READ_WRITE_COMMANDS: Record<
       'echo',
       'printf',
       'date',
-      'env',
       'printenv',
       'pwd',
       'which',
@@ -122,29 +123,25 @@ const MODE_READ_WRITE_COMMANDS: Record<
       'man',
       'help',
       'history',
+      'zip',
+      'unzip',
+    ],
+    ask: [
+      // #2561：restricted 里"写操作需确认"此前被误当成"安全命令"放行 —— 下列命令
+      // 要么直接写盘（mkdir/cp/mv/tar/zip…），要么可执行任意子命令/代码（git/env），
+      // 一律降到 ask；解释器（python/node/bun/deno）与包管理器（npm/yarn/pnpm/pip）
+      // 可执行任意代码，不再进入 allow ⇒ 落到 deny。
       'git',
-      'npm',
-      'yarn',
-      'pnpm',
-      'pip',
-      'python',
-      'python3',
-      'node',
-      'deno',
-      'bun',
+      'env',
       'mkdir',
       'touch',
       'cp',
       'mv',
-      'chmod',
-      'chown',
       'tar',
       'gzip',
       'gunzip',
       'zip',
       'unzip',
-    ],
-    ask: [
       'rm',
       'rmdir',
       'del',
@@ -223,7 +220,6 @@ const MODE_READ_WRITE_COMMANDS: Record<
       'echo',
       'printf',
       'date',
-      'env',
       'printenv',
       'pwd',
       'which',
@@ -255,21 +251,12 @@ const MODE_READ_WRITE_COMMANDS: Record<
       'man',
       'help',
       'history',
-      'git status',
-      'git log',
-      'git diff',
-      'git show',
-      'git branch',
-      'git tag',
-      'git ls-tree',
-      'git rev-parse',
-      'git reflog',
-      'git blame',
-      'npm list',
-      'npm view',
-      'npm outdated',
     ],
-    ask: ['git', 'npm', 'pip', 'python', 'python3', 'node'],
+    // #2561：只读模式不再按前缀放行 git（`git branch` / `git tag` 前缀曾让
+    // `git branch -D`、`git tag -d` 通过）；解释器与包管理器也不再走 ask
+    // （`python -c` / `node -e` / `npm install` 均可写盘或执行任意代码）⇒ 落到 deny。
+    // 只读 git 由 validateCommand 用 `isGitReadOnlyCommand` 参数级判定放行。
+    ask: [],
     deny: ['*'],
   },
   isolated: {
@@ -364,6 +351,17 @@ export class ModeValidator {
 
     const baseCmd = context?.baseCommand || trimmed.split(/\s+/)[0] || '';
     const modeConfig = MODE_READ_WRITE_COMMANDS[this.config.currentMode];
+
+    // #2561：git 只读放行只在**参数级**判定命中时成立；写形态继续走模式表
+    // （restricted ⇒ ask，readOnly ⇒ deny），不再因基命令是 `git` 而整族放行
+    if (baseCmd === 'git' && isGitReadOnlyCommand(trimmed)) {
+      return {
+        safe: true,
+        behavior: 'allow',
+        riskLevel: 'low',
+        matchedPatterns: ['mode_allowed'],
+      };
+    }
 
     if (this.config.autoConfirmCommands.includes(baseCmd)) {
       return {

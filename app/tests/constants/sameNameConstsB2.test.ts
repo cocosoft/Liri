@@ -1147,9 +1147,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     );
     expect(
       read('../packages/infra/src/security/readOnlyValidation.ts')
-    ).toContain(
-      "import { GIT_READ_ONLY_SUBCOMMANDS } from './readOnlyCommands';"
-    );
+    ).toContain("import { isGitReadOnlyCommand } from './readOnlyCommands';");
   });
 
   test('B5-2⑲：`COLORS` ×3 已按域消歧（取值一字未改）', () => {

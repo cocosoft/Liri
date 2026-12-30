@@ -4,6 +4,7 @@
  * 数据来自 `GET /v1/extensions/diagnostics`（宿主脱敏快照）；只读展示，
  * 不包含凭据/密钥，不触发扩展加载。
  */
+import { useState } from "react";
 
 export interface ExtensionDiagnosticsItem {
   id: string;
@@ -29,13 +30,54 @@ export interface ExtensionDiagnosticsPanelProps {
 export default function ExtensionDiagnosticsPanel({
   diagnostics,
 }: ExtensionDiagnosticsPanelProps) {
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
   if (!diagnostics || diagnostics.extensionCount === 0) return null;
+  const json = JSON.stringify(diagnostics, null, 2);
+  const copyDiagnostics = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(json);
+      setCopyStatus("已复制诊断 JSON");
+    } catch {
+      // 剪贴板不可用时仅提示
+      setCopyStatus("复制失败，请手动选择");
+    }
+  };
+  const downloadDiagnostics = (): void => {
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `extension-diagnostics-${Date.now()}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
   return (
     <section
       data-testid="extension-diagnostics-panel"
       className="mb-4 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
     >
-      <h3 className="mb-1 text-sm font-semibold">扩展诊断</h3>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <h3 className="text-sm font-semibold">扩展诊断</h3>
+        <button
+          type="button"
+          onClick={() => void copyDiagnostics()}
+          className="rounded border border-gray-200 px-2 py-0.5 text-xs hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+        >
+          复制诊断 JSON
+        </button>
+        <button
+          type="button"
+          onClick={downloadDiagnostics}
+          className="rounded border border-gray-200 px-2 py-0.5 text-xs hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+        >
+          下载诊断 JSON
+        </button>
+        {copyStatus && (
+          <span role="status" className="text-xs text-gray-500">
+            {copyStatus}
+          </span>
+        )}
+      </div>
       <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
         扩展 {diagnostics.extensionCount} 个 · 已加载{" "}
         {diagnostics.loaded.length} 个 · 审计事件 {diagnostics.auditEvents} 条

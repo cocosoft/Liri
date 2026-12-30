@@ -1,3 +1,4 @@
+import { feature as buildFeature } from 'bun:bundle';
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants';
 import { getNativeReadFileBridge } from '../utils/nativeRead';
 /**
@@ -225,7 +226,6 @@ import type {
   ToolResult,
 } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
-import { getConverterEngine, FileTypeDetector } from '@openliri/tool-office';
 import {
   DocumentReadError,
   detectDocumentFormat,
@@ -988,8 +988,21 @@ export class FileReadTool extends BaseTool {
         extractedPages = extracted.pagesText;
         extractedNotes = extracted.notes;
       } else {
-        const engine = getConverterEngine();
-        const detector = new FileTypeDetector();
+        // T6：通用转换器属于 office 能力；DROP_OFFICE 构建按需降级报错，不静态拖入 tool-office。
+        const officeModule = buildFeature('DROP_OFFICE')
+          ? null
+          : await import('@openliri/tool-office');
+        if (!officeModule) {
+          const readExt = path.extname(filePath).toLowerCase();
+          const msg = `当前构建不包含文档转换引擎，无法读取 ${readExt || '该文件'}；请改用支持的能力包或文本通道。`;
+          return createToolResult(msg, {
+            failureKind: 'tool_error',
+            success: false,
+            error: msg,
+          });
+        }
+        const engine = officeModule.getConverterEngine();
+        const detector = new officeModule.FileTypeDetector();
         const stat = fs.statSync(filePath);
         const fileInfo = detector.detect(filePath, stat.size);
         const content = fs.readFileSync(filePath);

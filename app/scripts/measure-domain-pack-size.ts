@@ -15,7 +15,14 @@ const APP_DIR = resolve(import.meta.dir, '..');
 const REPO_ROOT = resolve(APP_DIR, '..');
 
 const DOMAIN_PACKAGES = ['office', 'tool-office', 'tool-media'] as const;
-const BUNDLE_MARKERS = ['packages/office/', 'packages/tool-office/', 'packages/tool-media/'] as const;
+const BUNDLE_MARKERS = [
+  'packages/office/',
+  'packages/office-doc/',
+  'packages/office-mail/',
+  'packages/office-calendar/',
+  'packages/tool-office/',
+  'packages/tool-media/',
+] as const;
 
 function parseArgs(): {
   out?: string;

@@ -106,11 +106,4 @@ export function resolveCapabilityModelCandidates(params: {
  * 与供应商无关 — 任何 Provider 的 generateVideo/generateImage 均可使用。
  * 如果用户传入的值在 allowed 列表中则直接使用，否则返回 defaultVal。
  */
-export function normalizeByCaps<T>(
-  value: T | undefined,
-  allowed: readonly T[],
-  defaultVal: T
-): T {
-  if (value !== undefined && allowed.includes(value)) return value;
-  return defaultVal;
-}
+export { normalizeByCaps } from '@openliri/infra/utils/normalizeByCaps';

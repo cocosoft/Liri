@@ -174,6 +174,37 @@ export function getModuleDefinitionsByCategory(
 }
 
 /**
+ * T7：核心锁定模块（控制面/宿主边界，第三方扩展不得替换）。
+ * 与 client 侧 `CORE_LOCKED_NAV_IDS` 同源语义：models/mcp/plugins/permissions/credentials/
+ * sandbox/security/terminal/agent 执行/文件边界等。
+ */
+export const CORE_LOCKED_MODULE_IDS: readonly string[] = [
+  'core',
+  'modules',
+  'tools',
+  'mcp',
+  'plugins',
+  'permission',
+  'sandbox',
+  'security',
+  'oauth',
+  'credentials',
+  'terminal',
+  'agent',
+  'doc',
+  'mail',
+  'calendar',
+];
+
+export function isCoreLockedModule(id: string): boolean {
+  return CORE_LOCKED_MODULE_IDS.includes(id);
+}
+
+export function isOptionalExtensionModule(id: string): boolean {
+  return !isCoreLockedModule(id) && Boolean(MODULE_DEFINITIONS[id]);
+}
+
+/**
  * 验证模块依赖关系
  */
 export function validateModuleDependencies(): {

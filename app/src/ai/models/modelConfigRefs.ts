@@ -12,6 +12,37 @@
  * 产品代码仍复用同一实现（不产生第二套清理逻辑）。
  */
 
+import { ALL_TASK_TYPES, PHASE_KEYS } from '../modelRouterSupport';
+
+/** 清理完成监听（ModelRouterBase 借此同步内存缓存/依赖登记，避免反向导入造成环） */
+type ModelRefsCleanedListener = (modelId: string, purged: string[]) => void;
+const cleanupListeners = new Set<ModelRefsCleanedListener>();
+
+export function onModelRefsCleaned(
+  listener: ModelRefsCleanedListener
+): () => void {
+  cleanupListeners.add(listener);
+  return () => {
+    cleanupListeners.delete(listener);
+  };
+}
+
+/** 单一实现：按模型清理任务分工/current/phase_* 引用，并通知已加载的路由缓存 */
+export async function cleanupModelTaskRefs(
+  modelId: string
+): Promise<string[]> {
+  const { appModelConfigService } =
+    await import('./AppModelConfigService.js');
+  await appModelConfigService.initialize();
+  const purged = await purgeModelRefs(modelId, appModelConfigService, [
+    ...ALL_TASK_TYPES,
+    'current',
+    ...PHASE_KEYS.map((phase) => `phase_${phase}`),
+  ]);
+  for (const listener of cleanupListeners) listener(modelId, purged);
+  return purged;
+}
+
 /** 配置服务的**最小面**（`AppModelConfigService` 直接满足） */
 export interface ModelConfigRefStore {
   getConfig(

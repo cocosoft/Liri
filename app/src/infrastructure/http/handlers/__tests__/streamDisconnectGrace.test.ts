@@ -2,10 +2,11 @@
  * streamDisconnectGrace 单测（2026-11-18，Spec `.trae/specs/stream-attach-grace.md` §9）
  *
  * 这段判定决定"本轮还活不活"，必须锁死两个方向：
- * ① `graceMs=0`（默认）⇒ 与改动前逐字等价（断开即中止）；
+ * ① `graceMs=0` 显式关闭 ⇒ 断开即中止；默认配置（>0）⇒ 进入 detach/后台继续（#2690）；
  * ② 宽限到期 ⇒ **只有无人接管**才中止（有人看着不得误杀）。
  */
 import { describe, expect, it } from 'bun:test';
+import { CLIENT_DISCONNECT_GRACE_MS } from '@openliri/infra/constants';
 
 import {
   createGracefulDetach,
@@ -14,7 +15,12 @@ import {
 } from '../streamDisconnectGrace';
 
 describe('resolveDisconnectAction', () => {
-  it('graceMs=0（默认）⇒ abort（保持既有"断开即中止"）', () => {
+  it('默认配置启用有限宽限（>0 ⇒ detach）；graceMs=0 可显式关闭（#2690）', () => {
+    expect(CLIENT_DISCONNECT_GRACE_MS).toBeGreaterThan(0);
+    expect(resolveDisconnectAction(CLIENT_DISCONNECT_GRACE_MS, false)).toEqual({
+      kind: 'detach',
+      graceMs: CLIENT_DISCONNECT_GRACE_MS,
+    });
     expect(resolveDisconnectAction(0, false)).toEqual({ kind: 'abort' });
   });
 

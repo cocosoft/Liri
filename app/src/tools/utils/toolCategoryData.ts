@@ -428,14 +428,13 @@ export type CapabilityPack =
   | 'web'
   | 'code';
 
-/** 工具面 profile（包元数据的声明维度；运行时读取见 `tools/toolSurfaceProfile.ts`） */
-export type ToolPackProfile = 'minimal' | 'standard' | 'full';
-
 // T2：可选能力包 manifest 类型与三态注册表位于 `tools/packs/`；本表的
 // `CAPABILITY_PACKS` 继续作为旧可见性/kill-switch 兼容视图保留。
+import type { ToolPackProfile } from '../packs/types';
 export type {
   CapabilityPackManifest,
   CapabilityPackState,
+  ToolPackProfile,
 } from '../packs/types';
 
 interface CapabilityPackSpec {

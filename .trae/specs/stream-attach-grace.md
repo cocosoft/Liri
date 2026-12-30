@@ -86,7 +86,7 @@ t2b grace 到期仍无人接入 ⇒ abortSessionStream（消息以当前部分�
 
 | 键 | 形式 | 默认 | 说明 |
 |---|---|---|---|
-| `client_disconnect_grace_ms` | `LIRI_CLIENT_DISCONNECT_GRACE_MS`（`packages/infra/src/constants/defaults.ts` 的 `envInt`，`common.ts` 以 `@kind B` 转出） | `0` | `0` = 完全关闭（零行为变化，可随时回滚）；建议启用值 `60000`（覆盖一次刷新 + 用户点"接入"的时间） |
+| `client_disconnect_grace_ms` | `LIRI_CLIENT_DISCONNECT_GRACE_MS`（`packages/infra/src/constants/defaults.ts` 的 `envInt`，`common.ts` 以 `@kind B` 转出） | `30000` | `0` = 完全关闭（可随时回滚）；#2690 起默认 `30000`（有限宽限，SSE 短暂断开/刷新/切会话进入后台继续，宽限内等 attach 接管） |
 
 > 不提供 UI 开关（属诊断/自托管配置）；若后续要暴露，走设置页独立事项。
 
@@ -139,7 +139,7 @@ t2b grace 到期仍无人接入 ⇒ abortSessionStream（消息以当前部分�
 | 刷新时的部分消息 vs 完整消息落盘差异 | 这正是收益（§8 第 4 条）：宽限内跑完即完整落盘；超时则与今天一致 |
 | 与 `res.on('close')` 的原中止路径冲突 | 两条路径共用同一个 `detached` 标志位，只有一处能触发 abort（§3.2 单点） |
 
-**回滚**：`LIRI_CLIENT_DISCONNECT_GRACE_MS=0`（默认值）即等价于改动前；代码侧保留 `grace=0` 原分支，无需 revert。
+**回滚**：`LIRI_CLIENT_DISCONNECT_GRACE_MS=0`（#2690 起默认 `30000`，显式设 0 仍等价于改动前的断开即中止）即可关闭宽限；代码侧保留 `grace=0` 原分支，无需 revert。
 
 ## 11. 未决问题
 
@@ -153,7 +153,7 @@ t2b grace 到期仍无人接入 ⇒ abortSessionStream（消息以当前部分�
 
 | 项 | 落点 |
 |---|---|
-| 配置 | `packages/infra/src/constants/defaults.ts`：`clientDisconnectGraceMs`（`LIRI_CLIENT_DISCONNECT_GRACE_MS`，默认 `0`）；`common.ts` 导出 `CLIENT_DISCONNECT_GRACE_MS`（`@kind B`） |
+| 配置 | `packages/infra/src/constants/defaults.ts`：`clientDisconnectGraceMs`（`LIRI_CLIENT_DISCONNECT_GRACE_MS`，原默认 `0`；#2690 起默认 `30000`）；`common.ts` 导出 `CLIENT_DISCONNECT_GRACE_MS`（`@kind B`） |
 | 纯函数判定 | `handlers/streamDisconnectGrace.ts`（`resolveDisconnectAction` / `shouldAbortWhenGraceExpires`） |
 | 订阅查询 | `handlers/streamAttachHub.ts#hasSubscribers` |
 | 泵解耦 | `chat-handlers.ts#handleStreamingChat`：`writeFrame` = 先 publish、再（未 detached 时）写 res；新增 `detached` / `graceTimer` / `runFinished` / `tryDetachFromResponse` |

@@ -62,7 +62,7 @@ describe('/insights 真实数据源', () => {
     );
 
     expect(result.success).toBe(true);
-    expect(result.message).toContain('消息总数: 3');
+    expect(result.message).toContain('可见消息: 3');
     expect(result.message).toContain(
       '用户 / 助手 / 工具 / 系统: 2 / 1 / 0 / 0'
     );

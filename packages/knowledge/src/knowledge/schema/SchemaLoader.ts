@@ -292,8 +292,40 @@ export class SchemaLoader {
       }
 
       for (const item of doc.edges as Array<Record<string, unknown>>) {
-        if (item.type) {
-          map.set(item.type as string, item as unknown as EdgeSchema);
+        if (
+          item &&
+          typeof item === 'object' &&
+          typeof item.type === 'string' &&
+          item.type
+        ) {
+          const rawEndpoints =
+            item.endpoints &&
+            typeof item.endpoints === 'object' &&
+            !Array.isArray(item.endpoints)
+              ? (item.endpoints as Record<string, unknown>)
+              : {};
+          const endpoints = {
+            from:
+              typeof rawEndpoints.from === 'string' && rawEndpoints.from
+                ? rawEndpoints.from
+                : '*',
+            to:
+              typeof rawEndpoints.to === 'string' && rawEndpoints.to
+                ? rawEndpoints.to
+                : '*',
+          };
+          if (!item.endpoints || typeof item.endpoints !== 'object') {
+            logger.warn(
+              'edges.yaml 存在缺少 endpoints 的关系定义，按通配处理',
+              {
+                edgeType: item.type,
+              }
+            );
+          }
+          map.set(item.type, {
+            ...(item as unknown as EdgeSchema),
+            endpoints,
+          });
         }
       }
       logger.info(`已加载 ${map.size} 个关系类型定义`);

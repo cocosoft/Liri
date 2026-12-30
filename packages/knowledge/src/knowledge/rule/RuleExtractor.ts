@@ -142,11 +142,14 @@ ${lines.join('\n')}
 function parseRuleCandidates(rawOutput: string): RuleCandidate[] {
   const jsonText = extractJsonObjectText(rawOutput);
   if (!jsonText) return [];
-  const parsed = JSON.parse(jsonText) as {
-    rules?: Array<Record<string, unknown>>;
-  };
-  const rules = parsed.rules ?? [];
-  return rules.map((r) => r as unknown as RuleCandidate);
+  const parsed = JSON.parse(jsonText) as { rules?: unknown } | null;
+  const rules = Array.isArray(parsed?.rules) ? parsed.rules : [];
+  return rules
+    .filter(
+      (r): r is Record<string, unknown> =>
+        !!r && typeof r === 'object' && !Array.isArray(r)
+    )
+    .map((r) => r as unknown as RuleCandidate);
 }
 
 /** 字符串数组字段归一化 */

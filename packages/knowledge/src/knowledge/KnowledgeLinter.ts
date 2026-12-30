@@ -165,6 +165,14 @@ export class KnowledgeLinter {
       for (const entry of entries) {
         if (entry.name.startsWith('.')) continue;
         if (entry.isDirectory() && entry.name.toLowerCase() === 'raw') continue;
+        const lowerName = entry.name.toLowerCase();
+        // issue #2225：系统维护文件 index.md/log.md 不纳入健康检查
+        if (
+          entry.isFile() &&
+          (lowerName === 'index.md' || lowerName === 'log.md')
+        ) {
+          continue;
+        }
         const fullPath = join(dir, entry.name);
         if (entry.isDirectory()) {
           await walk(fullPath);

@@ -271,7 +271,12 @@ export class IndexManager {
     }
     const date = new Date(rawTimestamp);
     if (Number.isNaN(date.getTime())) return;
-    if (typeof entry.action !== 'string' || !entry.action) return;
+    if (
+      typeof entry.action !== 'string' ||
+      !['compile', 'update', 'delete', 'lint'].includes(entry.action)
+    ) {
+      return;
+    }
     const source = typeof entry.source === 'string' ? entry.source : '';
     const pages = Array.isArray(entry.pages)
       ? entry.pages.filter(

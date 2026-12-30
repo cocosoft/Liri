@@ -155,9 +155,11 @@ export class AutoRagService {
     const maxCount = safePageCount(maxPages);
     if (maxCount === 0) return [];
     const safeKeywords = Array.isArray(keywords)
-      ? keywords.filter(
-          (k): k is string => typeof k === 'string' && k.length > 0
-        )
+      ? keywords
+          .filter(
+            (k): k is string => typeof k === 'string' && k.trim().length > 0
+          )
+          .map((k) => k.trim())
       : [];
     if (safeKeywords.length === 0) return [];
     const pages = await this.listMdPages();

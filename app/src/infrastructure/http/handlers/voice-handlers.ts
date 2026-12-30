@@ -299,26 +299,64 @@ export async function handleSTTTranscribe(
     } else {
       // 兼容模式：JSON + base64
       const body = await readRequestBody(req);
-      const parsed = JSON.parse(body);
-
-      if (!parsed.audioData) {
+      const badJson = (message: string) => {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error: { message: 'audioData 是必需的（base64 编码的音频数据）' },
-          })
-        );
+        res.end(JSON.stringify({ error: { message } }));
+      };
+      let parsedRaw: unknown;
+      try {
+        parsedRaw = JSON.parse(body);
+      } catch {
+        badJson('请求体不是合法 JSON');
         return;
+      }
+      if (
+        !parsedRaw ||
+        typeof parsedRaw !== 'object' ||
+        Array.isArray(parsedRaw)
+      ) {
+        badJson('请求体必须是 JSON 对象');
+        return;
+      }
+      const parsed = parsedRaw as Record<string, unknown>;
+      if (typeof parsed.audioData !== 'string' || !parsed.audioData) {
+        badJson('audioData 是必需的（base64 编码的音频数据）');
+        return;
+      }
+      if (
+        parsed.providerId !== undefined &&
+        typeof parsed.providerId !== 'string'
+      ) {
+        badJson('providerId 必须是字符串');
+        return;
+      }
+      if (
+        parsed.language !== undefined &&
+        typeof parsed.language !== 'string'
+      ) {
+        badJson('language 必须是字符串');
+        return;
+      }
+      if (parsed.keyterms !== undefined) {
+        const validKeyterms =
+          typeof parsed.keyterms === 'string' ||
+          (Array.isArray(parsed.keyterms) &&
+            parsed.keyterms.every((k) => typeof k === 'string'));
+        if (!validKeyterms) {
+          badJson('keyterms 必须是字符串或字符串数组');
+          return;
+        }
       }
 
       audioBuffer = Buffer.from(parsed.audioData, 'base64');
-      providerId = parsed.providerId;
-      language = parsed.language;
-      keyterms = parsed.keyterms
-        ? Array.isArray(parsed.keyterms)
-          ? parsed.keyterms
-          : [parsed.keyterms]
-        : undefined;
+      providerId = parsed.providerId as string | undefined;
+      language = parsed.language as string | undefined;
+      keyterms =
+        parsed.keyterms === undefined
+          ? undefined
+          : Array.isArray(parsed.keyterms)
+            ? (parsed.keyterms as string[])
+            : [parsed.keyterms as string];
     }
 
     if (audioBuffer.length === 0) {

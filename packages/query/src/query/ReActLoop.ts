@@ -1510,6 +1510,17 @@ export abstract class ReActLoop<
               module: 'query:reactLoop',
               action: 'reasoning',
             }).catch(() => {});
+            // #2740：预期中止不是 reasoning_error；跳过错误日志/恢复 hook/error phase，
+            // 按 aborted 收尾（保留 system_aborted 归因与 handleError 的 EXPECTED_ABORT 口径）。
+            if (isAbortReason(err)) {
+              if (isSystemAbortReason(err)) this.state.abortSource = 'system';
+              this.state.phase = 'aborted';
+              logger.debug('reActLoop:reasoning_aborted', {
+                error: String(err),
+              });
+              yield { type: 'aborted' };
+              return this.finalize(this.state, context);
+            }
             logger.warn('reActLoop:reasoning_error', { error: String(err) });
             const recovered = await this.onReasoningError(err, input, context);
             if (recovered) {

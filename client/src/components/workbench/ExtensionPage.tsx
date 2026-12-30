@@ -5,7 +5,7 @@
  * iframe 使用独立 sandbox + 相对 UI 资源经宿主 `/v1/extensions/official/:id/ui/*` 托管。
  */
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import ExtensionRuntime, {
   type ExtensionRuntimeManifest,
@@ -27,6 +27,9 @@ interface AppInfoExtension {
 
 export default function ExtensionPage() {
   const { extensionId = "" } = useParams<{ extensionId: string }>();
+  const [searchParams] = useSearchParams();
+  const artifactId = searchParams.get("artifactId") ?? "";
+  const artifactPath = searchParams.get("path") ?? "";
   const [extension, setExtension] = useState<AppInfoExtension | null>(null);
   const [error, setError] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -119,6 +122,15 @@ export default function ExtensionPage() {
       <h1 className="mb-2 text-base font-semibold">
         {extension.name ?? extension.id}
       </h1>
+      {(artifactId || artifactPath) && (
+        <div
+          data-testid="extension-artifact-context"
+          className="mb-2 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
+        >
+          待打开产物：{artifactId || "未命名"}
+          {artifactPath ? ` · ${artifactPath}` : ""}
+        </div>
+      )}
       <ExtensionRuntime
         manifest={manifest}
         allowedOrigin={allowedOrigin}

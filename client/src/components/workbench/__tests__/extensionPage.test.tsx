@@ -58,6 +58,44 @@ describe("ExtensionPage（W5）", () => {
     expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
   });
 
+  it("携带 artifactId/path 查询参数时展示待打开产物上下文", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          extensions: [
+            {
+              id: "openliri.wb-image",
+              name: "图像工坊",
+              moduleId: "ext.openliri.wb-image",
+              enabled: true,
+              state: "enabled",
+              workbench: {
+                group: "modules",
+                nav: { label: { default: "图像工坊" } },
+                ui: {
+                  mode: "iframe",
+                  entry: "/ui/index.html",
+                  apiVersion: 1,
+                },
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    renderAt(
+      "/extensions/openliri.wb-image?artifactId=art-1&path=%2Ftmp%2Fout.png",
+    );
+    expect(
+      await screen.findByTestId("extension-artifact-context"),
+    ).toHaveTextContent("art-1");
+    expect(screen.getByTestId("extension-artifact-context")).toHaveTextContent(
+      "/tmp/out.png",
+    );
+  });
+
   it("未安装或未启用扩展展示错误，不渲染 iframe", async () => {
     vi.stubGlobal(
       "fetch",

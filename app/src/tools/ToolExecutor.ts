@@ -230,6 +230,17 @@ export class ToolExecutor extends ToolExecutorExecutionBase {
     // B2-c 读取侧收口（2026-09-30）：全仓 **51 处写入点**已全部迁移至 `data`
     // ⇒ `result` 回退恒不命中，予以删除（该回退曾是它们进入"模型可见块"的唯一通道）。
     const payload = result.data;
+    // #2122：data 为 undefined/循环引用等时确保 output 始终为字符串且不抛异常
+    let output: string;
+    if (typeof payload === 'string') {
+      output = payload;
+    } else {
+      try {
+        output = JSON.stringify(payload) ?? '';
+      } catch {
+        output = String(payload ?? '');
+      }
+    }
     return {
       toolCallId: toolUseID,
       toolName: tool.name,
@@ -243,7 +254,7 @@ export class ToolExecutor extends ToolExecutorExecutionBase {
           : typeof result.error === 'string'
             ? result.error
             : null,
-      output: typeof payload === 'string' ? payload : JSON.stringify(payload),
+      output,
       executionTime: 0,
     };
   }

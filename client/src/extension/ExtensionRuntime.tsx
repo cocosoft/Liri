@@ -4,7 +4,7 @@
  * 只渲染扩展提供的页面；核心控制面页不由扩展接管。
  */
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, Ref } from "react";
 import {
   createSandboxedIframeProps,
   validateExtensionBridgeMessage,
@@ -27,12 +27,14 @@ export interface ExtensionRuntimeProps {
   manifest: ExtensionRuntimeManifest;
   allowedOrigin?: string;
   height?: number;
+  iframeRef?: Ref<HTMLIFrameElement>;
 }
 
 export default function ExtensionRuntime({
   manifest,
   allowedOrigin,
   height = 480,
+  iframeRef,
 }: ExtensionRuntimeProps) {
   const ui = manifest.workbench.ui;
   if (ui.mode === "iframe" || ui.mode === "webview") {
@@ -46,6 +48,7 @@ export default function ExtensionRuntime({
     const props = createSandboxedIframeProps(ui.entry);
     return (
       <iframe
+        ref={iframeRef}
         title={manifest.id}
         {...props}
         data-extension-id={manifest.id}

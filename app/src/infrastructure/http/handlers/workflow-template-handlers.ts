@@ -627,12 +627,16 @@ export async function handleUpdateWorkflowTemplate(
     const nowIso = new Date().toISOString();
     const updated: WorkflowTemplateDto = {
       ...existing,
-      name: data.name || existing.name,
-      description: data.description || existing.description,
-      category: data.category || existing.category,
+      name: data.name !== undefined ? data.name : existing.name,
+      description:
+        data.description !== undefined
+          ? data.description
+          : existing.description,
+      category:
+        data.category !== undefined ? data.category : existing.category,
       steps: data.steps !== undefined ? data.steps : existing.steps,
       isPublic: data.isPublic !== undefined ? data.isPublic : existing.isPublic,
-      tags: data.tags || existing.tags,
+      tags: data.tags !== undefined ? data.tags : existing.tags,
       ...(data.policy !== undefined ? { policy: data.policy } : {}),
       ...(data.maxConcurrency !== undefined
         ? { maxConcurrency: data.maxConcurrency }

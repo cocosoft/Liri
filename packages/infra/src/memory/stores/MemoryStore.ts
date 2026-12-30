@@ -264,6 +264,9 @@ export interface MemoryStore {
 
   /** 立即刷写待写批次（显式 flush；与定时刷写互斥） */
   flushBatch(): Promise<void>;
+
+  /** #2265：恢复目录切换后清空所有内存缓存/待写/路径索引 */
+  resetForDirectorySwap(): void;
 }
 
 /** GitHub #496：解析持久化向量（损坏/非有限数字行返回 null，由调用方跳过） */
@@ -486,6 +489,25 @@ export class MemoryStoreImpl implements MemoryStore {
       };
     }
     return frontmatter;
+  }
+
+  /** #2265：恢复目录切换后清空全部内存缓存与待写队列，避免旧数据写回 */
+  resetForDirectorySwap(): void {
+    if (this.batchTimer) {
+      clearTimeout(this.batchTimer);
+      this.batchTimer = null;
+    }
+    if (this.flushRetryTimer) {
+      clearTimeout(this.flushRetryTimer);
+      this.flushRetryTimer = null;
+    }
+    this.pendingBatch.clear();
+    this.memoryCache.clear();
+    this.filePathCache.clear();
+    this.cacheFileSignatures.clear();
+    this.staleFilePaths.clear();
+    this.lastFlushFailure = null;
+    this.flushRetryAttempt = 0;
   }
 
   /**

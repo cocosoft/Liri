@@ -1015,6 +1015,17 @@ export class CronService {
     return serializeManagementWrite(this.store, async () => {
       const name = input.name?.trim();
       if (!name) throw new CronValidationError('name 不能为空');
+      // #2329：显式 id 已存在时拒绝创建，禁止静默 upsert 覆盖已有/跨归属任务
+      const explicitId = input.id?.trim();
+      if (input.id !== undefined) {
+        if (!explicitId) throw new CronValidationError('id 不能为空');
+        if (await this.store.getJob(explicitId)) {
+          throw new CronServiceError(
+            `任务 ID 已存在: ${explicitId}`,
+            'cron/conflict'
+          );
+        }
+      }
       if (
         input.deliver !== undefined &&
         input.deliver !== 'local' &&
@@ -1045,7 +1056,7 @@ export class CronService {
       };
       const executionMode = normalizeExecutionMode(input.executionMode);
       const job: CronJob = {
-        id: input.id ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
+        id: explicitId ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
         name,
         prompt,
         schedule,

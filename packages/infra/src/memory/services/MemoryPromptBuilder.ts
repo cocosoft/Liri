@@ -364,18 +364,26 @@ export function buildMemoryPrompt(params: {
   ensureMemoryDirExists(memoryDir);
 
   let entrypointContent = '';
+  let readFailed = false;
   try {
     if (existsSync(entrypointPath)) {
       entrypointContent = readFileSync(entrypointPath, 'utf-8');
     }
   } catch (err) {
-    // 文件读取失败，使用空内容
+    // #2301：读取失败不得伪装为空记忆
+    readFailed = true;
     handleError(err, { module: 'memory:prompt', action: 'readEntrypoint' });
   }
 
   const lines = buildMemoryLines(displayName, memoryDir, extraGuidelines);
 
-  if (entrypointContent.trim()) {
+  if (readFailed) {
+    lines.push(
+      `## ${ENTRYPOINT_NAME}`,
+      '',
+      `读取 ${ENTRYPOINT_NAME} 失败，暂时无法加载记忆索引；请检查文件权限/磁盘状态，不要据此认为记忆为空。`
+    );
+  } else if (entrypointContent.trim()) {
     const t = truncateEntrypointContent(entrypointContent);
     lines.push(
       `## ${ENTRYPOINT_NAME}`,

@@ -1527,8 +1527,15 @@ export class MemoryStoreImpl implements MemoryStore {
       // 读取文件内容
       return await fs.readFile(indexPath, 'utf-8');
     } catch (error) {
-      // 文件不存在，返回空字符串
-      return '';
+      // #2221：仅 ENOENT 视为无索引，其他权限/IO 错误记录并上抛
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return '';
+      }
+      logger.warn('读取记忆索引失败', {
+        path: indexPath,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
     }
   }
 

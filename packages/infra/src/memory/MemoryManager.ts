@@ -1723,12 +1723,18 @@ export class MemoryManagerImpl
         Memory['metadata']['ruleNote']
       >;
       const gaps: string[] = [];
-      if (!note.rule?.trim()) gaps.push('rule');
-      if (!note.whyTrue?.trim()) gaps.push('whyTrue');
-      if (!note.evidenceSeqs || note.evidenceSeqs.length === 0)
+      // #2218：运行时校验字段类型，避免非字符串 .trim / 非数组 .length 抛错
+      if (typeof note.rule !== 'string' || !note.rule.trim())
+        gaps.push('rule');
+      if (typeof note.whyTrue !== 'string' || !note.whyTrue.trim())
+        gaps.push('whyTrue');
+      if (!Array.isArray(note.evidenceSeqs) || note.evidenceSeqs.length === 0)
         gaps.push('evidenceSeqs');
-      if (!note.traps || note.traps.length === 0) gaps.push('traps');
-      if (!note.testedAt) gaps.push('testedAt');
+      if (!Array.isArray(note.traps) || note.traps.length === 0)
+        gaps.push('traps');
+      if (!note.testedAt || !(note.testedAt instanceof Date) ||
+        !Number.isFinite(note.testedAt.getTime()))
+        gaps.push('testedAt');
       for (const field of gaps) {
         missing[field as keyof typeof missing] += 1;
       }
@@ -1963,6 +1969,9 @@ export class MemoryManagerImpl
       );
       const result = decodePayload(content);
       if (result.status === 'corrupt') {
+        // #2212：损坏时清空内存关系图，避免残留旧图
+        memoryRelationGraph.clear();
+        this.lastSavedRelationGraphPayload = null;
         logger.warn('记忆关系图文件校验失败（checksum 不匹配），已忽略', {
           path: this.relationGraphPath,
         });
@@ -1972,7 +1981,9 @@ export class MemoryManagerImpl
       memoryRelationGraph.deserialize(relations);
       this.lastSavedRelationGraphPayload = content;
     } catch (err) {
-      // 文件不存在或解析失败时使用空关联图
+      // #2212：文件缺失/解析失败时清空内存关系图，避免保留旧图
+      memoryRelationGraph.clear();
+      this.lastSavedRelationGraphPayload = null;
     }
   }
 

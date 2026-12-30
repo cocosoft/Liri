@@ -172,7 +172,16 @@ export class MemoryPrefetchQueue {
    * 更新配置
    */
   updateConfig(config: Partial<PrefetchQueueConfig>): void {
+    const intervalChanged =
+      config.prefetchIntervalMs !== undefined &&
+      config.prefetchIntervalMs !== this.config.prefetchIntervalMs;
     this.config = { ...this.config, ...config };
+    // #2307：运行中修改预取间隔需重建定时器
+    if (intervalChanged && this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+      if (!this.stopped) this.start();
+    }
   }
 
   /**

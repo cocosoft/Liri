@@ -136,7 +136,22 @@ export async function handleUninstallChannelPlugin(
   pluginName: string
 ): Promise<void> {
   try {
-    await (await getCoreAPI().getPluginAdminPort()).removePackage(pluginName);
+    const port = await getCoreAPI().getPluginAdminPort();
+    // #2163：先停止/卸载已加载插件，再删除包；删除失败返回 409 而非 200 success
+    try {
+      await port.stopAndUnloadPlugin(pluginName);
+    } catch {
+      // 未加载插件属预期场景，忽略卸载错误
+    }
+    const removed = await port.removePackage(pluginName);
+    if (!removed) {
+      sendApiError(res, {
+        status: 409,
+        code: 'PLUGIN_UNINSTALL_FAILED',
+        message: `渠道插件卸载失败: ${pluginName}`,
+      });
+      return;
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));

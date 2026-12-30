@@ -1454,6 +1454,7 @@ const enSettings = {
     cleanupFailed: "Cleanup failed",
     filterEnabled: "Enabled",
     filterPaused: "Paused",
+    filterFailed: "Failed",
     filterEnded: "Ended",
     targetWorkspaceLabel: "Target workspace",
     targetWorkspacePlaceholder: "Workspace path (optional)",

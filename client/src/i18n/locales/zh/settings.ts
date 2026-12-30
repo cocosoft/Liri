@@ -1384,6 +1384,7 @@ const zhSettings = {
     cleanupFailed: "清理失败",
     filterEnabled: "已开启",
     filterPaused: "已暂停",
+    filterFailed: "失败",
     filterEnded: "已结束",
     targetWorkspaceLabel: "目标工作区",
     targetWorkspacePlaceholder: "工作区路径（可选）",

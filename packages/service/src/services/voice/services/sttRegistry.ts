@@ -1173,6 +1173,14 @@ export class STTRegistry {
       confidence: 0,
       isFinal: true,
       provider: undefined,
+      ...(lastError
+        ? {
+            error: {
+              code: 'TRANSCRIBE_FAILED',
+              message: lastError.message,
+            },
+          }
+        : {}),
     };
   }
 

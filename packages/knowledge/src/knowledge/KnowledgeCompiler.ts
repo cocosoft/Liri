@@ -598,7 +598,9 @@ export class KnowledgeCompiler {
               artifactType: 'page' as const,
               artifactId: p,
             })),
-            this.compileVersion
+            this.compileVersion,
+            // issue #2240：域编译必须传递 domain，避免全部落默认 knowledge
+            this.currentDomain || 'knowledge'
           );
         } catch (lineageErr) {
           // 血缘写入失败不影响编译主流程
@@ -1509,7 +1511,8 @@ export async function runKnowledgeCompile(
               await lineage.addLinks(
                 page,
                 rows.map((r) => ({ artifactType: 'record', artifactId: r.id })),
-                compileVersion
+                compileVersion,
+                compileDomain
               );
             }
           } finally {
@@ -1545,7 +1548,8 @@ export async function runKnowledgeCompile(
               await lineage.addLinks(
                 page,
                 rows.map((r) => ({ artifactType: 'rule', artifactId: r.id })),
-                compileVersion
+                compileVersion,
+                compileDomain
               );
             }
             // R3：跨批全表 conflictOf 扫描（对全部已落库规则做配对 lint，warning 不阻断）

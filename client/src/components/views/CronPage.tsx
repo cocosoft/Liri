@@ -282,15 +282,22 @@ function CronPage() {
         !searchQuery ||
         task.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         task.description?.toLowerCase().includes(searchQuery.toLowerCase());
-      // 生命周期筛选：已结束（completed）单独归类，paused = 未启用且未结束
+      // 生命周期筛选：已结束（completed）/失败（failed）单独归类，paused = 未启用且未结束未失败
       const isEnded = task.state?.startsWith("comp") ?? false;
+      // issue #2331：失败任务不再归入 Paused，并提供 Failed 筛选项
+      const isFailed =
+        task.status === "error" ||
+        (task.state?.startsWith("fail") ?? false) ||
+        task.lastStatus === "failed";
       const matchesStatus =
         statusFilter === "all" ||
         (statusFilter === "enabled"
-          ? task.enabled && !isEnded
+          ? task.enabled && !isEnded && !isFailed
           : statusFilter === "pausedJobs"
-            ? !task.enabled && !isEnded
-            : isEnded);
+            ? !task.enabled && !isEnded && !isFailed
+            : statusFilter === "failed"
+              ? isFailed
+              : isEnded);
       return matchesSearch && matchesStatus;
     })
     .sort((a, b) => {

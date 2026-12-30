@@ -262,6 +262,24 @@ export function pruneIdleSTTStreamSessions(now: number = Date.now()): number {
   return closed;
 }
 
+/** issue #2241：空闲 TTL 定期清理定时器（不依赖下一次 upgrade 触发） */
+let idlePruneTimer: NodeJS.Timeout | null = null;
+
+function ensureIdlePruneTimer(): void {
+  if (idlePruneTimer) return;
+  idlePruneTimer = setInterval(() => {
+    pruneIdleSTTStreamSessions();
+    if (sessions.size === 0) stopIdlePruneTimer();
+  }, 60_000);
+  idlePruneTimer.unref?.();
+}
+
+function stopIdlePruneTimer(): void {
+  if (!idlePruneTimer) return;
+  clearInterval(idlePruneTimer);
+  idlePruneTimer = null;
+}
+
 /**
  * 处理 `/v1/voice/stt` 端点的 WebSocket 升级请求
  * 由 LocalHTTPService 的 upgrade 事件分发调用。
@@ -295,8 +313,10 @@ export function upgradeSTTStreamConnection(
 
   const session = new STTStreamSession(conn, (id) => {
     sessions.delete(id);
+    if (sessions.size === 0) stopIdlePruneTimer();
   });
   sessions.set(conn.id, session);
+  ensureIdlePruneTimer();
 
   logger.info('流式 STT 会话已建立', {
     sessionId: conn.id,
@@ -314,6 +334,8 @@ export function closeAllSTTStreamSessions(): void {
   for (const [, session] of sessions) {
     session.close();
   }
+  sessions.clear();
+  stopIdlePruneTimer();
   logger.info('所有流式 STT 会话已关闭', { count });
 }
 

@@ -161,6 +161,8 @@ export class PCMAudioPlayer {
     pcmData: Buffer,
     priority: PlayPriority = 'normal'
   ): Promise<void> {
+    // issue #2229：close 后禁止再创建临时文件或 spawn 播放器
+    if (this.closed) return;
     const otel = getOTelTracing();
     return otel.wrap(
       {

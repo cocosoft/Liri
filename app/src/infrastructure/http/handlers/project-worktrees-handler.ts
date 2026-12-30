@@ -20,8 +20,12 @@ interface SessionRetentionLike {
 function normalizeComparePath(input: string): string {
   const trimmed = input.trim();
   if (trimmed.length === 0) return '';
-  const normalized = resolve(trimmed).replace(/\\/g, '/');
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+  // #2283：使用统一 workspacePathKey（canonical realpath）比较，识别符号链接/junction 别名
+  try {
+    return workspacePathKey(trimmed);
+  } catch {
+    return '';
+  }
 }
 
 export function isSessionArchived(session: SessionRetentionLike): boolean {

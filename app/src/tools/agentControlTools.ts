@@ -99,13 +99,21 @@ function defaultBackend(): AgentControlBackend | null {
 }
 
 function defaultDeps(): AgentControlDeps {
-  const store = getAgentRunStore();
+  // #2251：按调用时请求身份解析租户 AgentRunStore，禁止注册时捕获启动身份 DB
   return {
     getBackend: defaultBackend,
-    getRun: async (id) => (await store.getRun(id)) as AgentControlRunRow | null,
-    listDescendants: async (id) =>
-      (await store.listDescendants(id)) as AgentControlRunRow[],
-    closeEdge: (id) => store.closeEdge(id),
+    getRun: async (id) => {
+      const store = getAgentRunStore();
+      return (await store.getRun(id)) as AgentControlRunRow | null;
+    },
+    listDescendants: async (id) => {
+      const store = getAgentRunStore();
+      return (await store.listDescendants(id)) as AgentControlRunRow[];
+    },
+    closeEdge: async (id) => {
+      const store = getAgentRunStore();
+      return store.closeEdge(id);
+    },
     deliverMessage: async (agentId, prompt, context) => {
       const backend = defaultBackend();
       if (typeof backend?.deliverMessage === 'function') {

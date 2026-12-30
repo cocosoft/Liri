@@ -50,4 +50,16 @@ export const PATH_ARG_KEYS: readonly string[] = [
   // 否则严格工作区边界与 auto-local 判定看不到该路径、可绕出工作区。
   'cwd',
   'workingDirectory',
+  // 2026-12-30（issue #2288）：补齐媒体/生成类工具的 input/output 路径入参键
+  'inputPath',
+  'outputPath',
+  'input_path',
+  'output_path',
+  'filepath',
+  'target_path',
+  'source_path',
+  'sourcePath',
+  'targetPath',
+  'new_path',
+  'destination',
 ];

@@ -512,7 +512,7 @@ export class AgentRoleStore {
           JSON.stringify(config.expertise),
           config.weight,
           config.systemPrompt,
-          config.model ?? null,
+          typeof config.model === 'string' ? config.model.trim() || null : null,
           // T9：缺省 0 = 不可委派（fail-closed）
           config.canDelegate ? 1 : 0,
           // P36：工具声明（未声明 ⇒ NULL = 各自回退既有行为）
@@ -538,8 +538,13 @@ export class AgentRoleStore {
     return id;
   }
 
-  /** 更新一条 Agent 角色 */
-  async update(id: string, config: Partial<AgentRoleConfig>): Promise<void> {
+  /** 更新一条 Agent 角色（model 传 null 表示显式清空为 NULL） */
+  async update(
+    id: string,
+    config: Omit<Partial<AgentRoleConfig>, 'model'> & {
+      model?: string | null;
+    }
+  ): Promise<void> {
     await this.init();
     const now = Math.floor(Date.now() / 1000);
     const sets: string[] = ['updated_at = ?'];
@@ -568,7 +573,9 @@ export class AgentRoleStore {
     }
     if (config.model !== undefined) {
       sets.push('model = ?');
-      params.push(config.model);
+      params.push(
+        typeof config.model === 'string' ? config.model.trim() || null : null
+      );
     }
     if (config.canDelegate !== undefined) {
       // T9：策略位（显式提交才改；缺省保持原值）

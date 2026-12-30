@@ -429,7 +429,10 @@ export function parseMultipartBody(
     // 解析 Content-Disposition
     const nameMatch = /name="([^"]*)"/.exec(headerSection);
     const filenameMatch = /filename="([^"]*)"/.exec(headerSection);
-    const contentTypeMatch = /^Content-Type:\s*(\S+)/im.exec(headerSection);
+    // issue #2555：保留完整 Content-Type 值（含分号后的参数）
+    const contentTypeMatch = /^Content-Type:[ \t]*([^\r\n]+)/im.exec(
+      headerSection
+    );
 
     // 数据从 headerEnd + 4（跳过 \r\n\r\n）开始
     const dataStart = headerEnd + 4;
@@ -450,13 +453,14 @@ export function parseMultipartBody(
 
     const rawData = body.subarray(dataStart, dataEnd);
 
+    // issue #2555：按 filename 判定文件字段（Buffer），其余文本字段始终解码为 string
     const part: MultipartParsedPart = {
       name: nameMatch ? nameMatch[1] : '',
-      data: contentTypeMatch ? rawData : rawData.toString('utf-8'),
+      data: filenameMatch ? rawData : rawData.toString('utf-8'),
     };
 
     if (filenameMatch) part.filename = filenameMatch[1];
-    if (contentTypeMatch) part.contentType = contentTypeMatch[1];
+    if (contentTypeMatch) part.contentType = contentTypeMatch[1].trim();
 
     parts.push(part);
 

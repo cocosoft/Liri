@@ -81,6 +81,74 @@ describe('ProjectStore 项目 id 路径段校验（#1889）', () => {
     expect(existsSync(join(liriDir, 'written', 'project.json'))).toBe(false);
   });
 
+  it('list 跳过 id 与目录名不一致/非法的新格式项目，且与 get 口径一致（issue #2551）', () => {
+    const { store, liriDir } = makeStore();
+    const storeDir = join(liriDir, 'projects');
+    const projectJson = (id: string, name: string) =>
+      JSON.stringify({
+        id,
+        workspaceId: 'default',
+        name,
+        status: 'active',
+        sandboxPath: join(liriDir, 'sandbox'),
+        createdAt: 'x',
+        updatedAt: 'x',
+      });
+
+    // 目录 foo 内却是 id=bar（不一致）
+    mkdirSync(join(storeDir, 'foo'), { recursive: true });
+    writeFileSync(
+      join(storeDir, 'foo', 'project.json'),
+      projectJson('bar', 'ghost'),
+      'utf-8'
+    );
+    // 目录名含 ..（非法路径段）
+    mkdirSync(join(storeDir, 'bad..dir'), { recursive: true });
+    writeFileSync(
+      join(storeDir, 'bad..dir', 'project.json'),
+      projectJson('bad..dir', 'unsafe'),
+      'utf-8'
+    );
+
+    const list = store.list();
+    expect(list.map((p) => p.id)).toEqual([]);
+    expect(store.get('bar')).toBeNull();
+    expect(store.get('foo')).toBeNull();
+    expect(store.get('bad..dir')).toBeNull();
+  });
+
+  it('损坏新目录不遮蔽同名合法 legacy 项目（issue #2551）', () => {
+    const { store, liriDir } = makeStore();
+    const storeDir = join(liriDir, 'projects');
+    const legacyProject = {
+      id: 'foo',
+      workspaceId: 'default',
+      name: '合法旧项目',
+      status: 'active',
+      sandboxPath: join(liriDir, 'sandbox'),
+      createdAt: 'x',
+      updatedAt: 'x',
+    };
+    mkdirSync(join(storeDir, 'foo'), { recursive: true });
+    writeFileSync(
+      join(storeDir, 'foo', 'project.json'),
+      JSON.stringify({ ...legacyProject, id: 'bar', name: 'ghost' }),
+      'utf-8'
+    );
+    writeFileSync(
+      join(storeDir, 'foo.json'),
+      JSON.stringify(legacyProject),
+      'utf-8'
+    );
+
+    const list = store.list();
+    const matches = list.filter((p) => p.id === 'foo');
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.name).toBe('合法旧项目');
+    expect(list.some((p) => p.id === 'bar')).toBe(false);
+    expect(store.get('foo')?.name).toBe('合法旧项目');
+  });
+
   it('delete / getRules / saveRules 均拒绝非法 id', () => {
     const { store, liriDir } = makeStore();
     const evilDir = join(liriDir, 'evil');

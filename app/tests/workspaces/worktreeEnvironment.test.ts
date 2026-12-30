@@ -104,10 +104,29 @@ describe('WorktreeEnvironment — 配置解析', () => {
     expect(
       resolveWorktreeEnvironmentAction(env!, 'missing', 'linux')
     ).toBeNull();
+    // issue #2572：原型链键不得被当作已配置 action
+    for (const key of ['toString', 'constructor', '__proto__']) {
+      expect(resolveWorktreeEnvironmentAction(env!, key, 'linux')).toBeNull();
+    }
   });
 });
 
 describe('WorktreeEnvironment — 执行与信任门槛', () => {
+  it('原型键 action 判为 no_action（issue #2572）', async () => {
+    const cmd = `node -e "require('fs').writeFileSync('action.txt','ok')"`;
+    const { root, worktree } = makeWorkspace({ actions: { test: cmd } });
+    for (const action of ['toString', 'constructor', '__proto__']) {
+      const result = await runWorktreeEnvironmentAction({
+        workspaceRoot: root,
+        worktreePath: worktree,
+        action,
+        trusted: true,
+      });
+      expect(result.ran).toBe(false);
+      expect(result.reason).toBe('no_action');
+    }
+  });
+
   it('受信工作区执行 setup：在 worktree cwd 写入文件并注入环境变量', async () => {
     const cmd = `node -e "const fs=require('fs');fs.writeFileSync('setup.txt', process.env.LIRI_WORKTREE_PHASE + ':' + (process.env.LIRI_WORKTREE_PATH ? 'path' : 'nopath'))"`;
     const { root, worktree } = makeWorkspace({ setup: cmd });

@@ -203,7 +203,9 @@ export function resolveWorktreeEnvironmentAction(
   action: string,
   platform: NodeJS.Platform = process.platform
 ): string | null {
-  const command = config.actions?.[action];
+  const actions = config.actions;
+  if (!actions || !Object.hasOwn(actions, action)) return null;
+  const command = actions[action];
   if (command === undefined) return null;
   return resolveWorktreeEnvironmentCommand(command, platform);
 }
@@ -442,7 +444,7 @@ export async function runWorktreeEnvironmentAction(options: {
   if (!config) {
     return { ran: false, ok: true, reason: 'no_config' };
   }
-  if (!config.actions || !(options.action in config.actions)) {
+  if (!config.actions || !Object.hasOwn(config.actions, options.action)) {
     return { ran: false, ok: true, reason: 'no_action' };
   }
   const script = resolveWorktreeEnvironmentAction(config, options.action);

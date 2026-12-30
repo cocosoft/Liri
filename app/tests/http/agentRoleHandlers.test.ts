@@ -297,4 +297,60 @@ describe('Agent Role handlers（issue #137）', () => {
     expect(roles.find((r) => r.agentId === 'architect')?.expertise).toEqual([]);
     reopened.close();
   });
+
+  test('更新提交 model:"" 落库为 NULL（issue #2589）', async () => {
+    const created = await createRole({
+      agentId: 'model-clearing',
+      name: '模型清理',
+      expertise: [],
+    });
+    expect(created.status).toBe(201);
+    const existing = await activeStore.getByAgentId('model-clearing');
+    await activeStore.update(existing!.id!, { model: 'some-model' });
+
+    const updated = await updateRole('model-clearing', { model: '' });
+    expect(updated.status).toBe(200);
+    const stored = await activeStore.getByAgentId('model-clearing');
+    expect(stored?.model).toBeUndefined();
+  });
+
+  test('PUT 支持重命名 agentId，并返回更新后的 agentId（issue #2598）', async () => {
+    const created = await createRole({
+      agentId: 'old-name',
+      name: '旧名称',
+      expertise: [],
+    });
+    expect(created.status).toBe(201);
+
+    const updated = await updateRole('old-name', {
+      agentId: 'new-name',
+      name: '新名称',
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.agentId).toBe('new-name');
+
+    expect((await getRole('old-name')).status).toBe(404);
+    const renamed = await getRole('new-name');
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.name).toBe('新名称');
+
+    // 未提交 agentId 时保持原 id
+    const kept = await updateRole('new-name', { name: '又改名' });
+    expect(kept.status).toBe(200);
+    expect(kept.body.agentId).toBe('new-name');
+    expect((await getRole('new-name')).body.name).toBe('又改名');
+  });
+
+  test('PUT 重命名为已存在的 agentId 返回 409（issue #2598）', async () => {
+    await createRole({ agentId: 'first-role', name: '一号', expertise: [] });
+    await createRole({ agentId: 'second-role', name: '二号', expertise: [] });
+
+    const conflict = await updateRole('second-role', {
+      agentId: 'first-role',
+    });
+    expect(conflict.status).toBe(409);
+    expect((conflict.body.error as { code?: string })?.code).toBe('conflict');
+    expect((await getRole('second-role')).status).toBe(200);
+    expect((await getRole('first-role')).body.name).toBe('一号');
+  });
 });

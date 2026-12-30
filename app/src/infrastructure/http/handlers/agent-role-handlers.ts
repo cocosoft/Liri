@@ -81,10 +81,16 @@ export function parseAgentRoleWritePayload(
   const input = raw as Record<string, unknown>;
   const out: AgentRoleWriteFields = {};
 
-  if (mode === 'create') {
+  if (mode === 'create' || input.agentId !== undefined) {
     const rawId = input.agentId;
     if (typeof rawId !== 'string' || !rawId.trim()) {
-      return { ok: false, error: '缺少必要参数：agentId（非空字符串）' };
+      return {
+        ok: false,
+        error:
+          mode === 'create'
+            ? '缺少必要参数：agentId（非空字符串）'
+            : '字段 agentId 必须是非空字符串',
+      };
     }
     const agentId = rawId.trim();
     if (agentId.length > 100) {
@@ -539,26 +545,64 @@ export async function handleUpdateAgentRole(
       return;
     }
 
-    await store.update(existing.id!, {
-      name: fields.name,
-      expertise: fields.expertise,
-      weight: fields.weight,
-      systemPrompt: fields.systemPrompt,
-      model: typeof data.model === 'string' ? data.model.trim() : undefined,
-      icon: fields.icon,
-      sortOrder: fields.sortOrder,
-      enabled: fields.enabled,
-      // T9：仅当显式提交布尔值才改（`undefined` ⇒ 不动该字段）
-      canDelegate: fields.canDelegate,
-      allowedTools: allowedTools.provided ? allowedTools.value : undefined,
-      disallowedTools: disallowedTools.provided
-        ? disallowedTools.value
-        : undefined,
-    });
+    const currentAgentId = agentId.trim().toLowerCase();
+    const nextAgentId = fields.agentId
+      ? fields.agentId.toLowerCase()
+      : currentAgentId;
+    if (nextAgentId !== currentAgentId) {
+      const conflict = await store.getByAgentId(nextAgentId);
+      if (conflict && conflict.id !== existing.id) {
+        sendApiError(res, {
+          status: 409,
+          code: 'conflict',
+          message: `Agent 角色已存在：${fields.agentId}`,
+        });
+        return;
+      }
+    }
+
+    try {
+      await store.update(existing.id!, {
+        agentId: fields.agentId,
+        name: fields.name,
+        expertise: fields.expertise,
+        weight: fields.weight,
+        systemPrompt: fields.systemPrompt,
+        // issue #2589：显式提交空模型 ⇒ 落 NULL（与创建接口口径一致）
+        model:
+          typeof data.model === 'string'
+            ? data.model.trim() || null
+            : undefined,
+        icon: fields.icon,
+        sortOrder: fields.sortOrder,
+        enabled: fields.enabled,
+        // T9：仅当显式提交布尔值才改（`undefined` ⇒ 不动该字段）
+        canDelegate: fields.canDelegate,
+        allowedTools: allowedTools.provided ? allowedTools.value : undefined,
+        disallowedTools: disallowedTools.provided
+          ? disallowedTools.value
+          : undefined,
+      });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        sendApiError(res, {
+          status: 409,
+          code: 'conflict',
+          message: `Agent 角色已存在：${fields.agentId}`,
+        });
+        return;
+      }
+      throw err;
+    }
     await refreshAgentRoleSchema();
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ message: 'Agent 角色更新成功' }));
+    res.end(
+      JSON.stringify({
+        message: 'Agent 角色更新成功',
+        agentId: nextAgentId,
+      })
+    );
   } catch (err) {
     ctx.sendError(res, err);
   }

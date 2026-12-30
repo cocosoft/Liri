@@ -8,6 +8,7 @@ import { PluginIcon } from "@/assets/icons";
 import type { FeatureModule } from "@/stores/root-store/types";
 import {
   registerExtensionNavEntries,
+  setExtensionReplacedNavIds,
   unregisterExtensionNavEntries,
   type NavEntry,
 } from "./navRegistry";
@@ -36,6 +37,16 @@ const GROUP_TO_SLOT: Record<
   observability: "observability-widget",
   connect: "connector",
   personal: "personal",
+};
+
+/** 官方扩展 id → 被接管的旧内置导航 id（W5 灰度切换避免重复入口） */
+const EXTENSION_REPLACED_NAV_IDS: Readonly<Record<string, string>> = {
+  "openliri.wb-evals": "wb-evals",
+  "openliri.wb-tts": "wb-tts",
+  "openliri.wb-image": "wb-image",
+  "openliri.wb-office": "wb-office",
+  "openliri.wb-media": "wb-media",
+  "openliri.wb-voice": "wb-voice-test",
 };
 
 let previousExtensionIds: ReadonlySet<string> = new Set();
@@ -95,6 +106,7 @@ export function syncInstalledExtensionNavEntries(
   extensions: readonly InstalledExtensionNavInfo[],
 ): void {
   const seen = new Set<string>();
+  const replaced = new Set<string>();
   for (const extension of extensions) {
     const id = extension.id?.trim();
     const moduleId = extension.moduleId?.trim();
@@ -130,7 +142,10 @@ export function syncInstalledExtensionNavEntries(
         : {}),
     };
     registerExtensionNavEntries(id, [entry]);
+    const legacyId = EXTENSION_REPLACED_NAV_IDS[id];
+    if (legacyId) replaced.add(legacyId);
   }
+  setExtensionReplacedNavIds(replaced);
   for (const previous of previousExtensionIds) {
     if (!seen.has(previous)) unregisterExtensionNavEntries(previous);
   }

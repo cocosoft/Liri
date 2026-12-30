@@ -24,7 +24,10 @@ import { resolveTurnDisposition } from '../terminationOutput';
 import { DataSessionStatus } from '@modules/session/types/session.js';
 import { markTurnSuspended } from '../turnEndRegistry';
 // P0-1 / B15（2026-12-15）：新回合前收口旧未闭合/挂起轮（与流式入口共用同一守卫）
-import { closeSupersededTurnsBeforeNewTurn } from './turnOwnership';
+import {
+  closeSupersededTurnsBeforeNewTurn,
+  type TurnBeginSource,
+} from './turnOwnership';
 import { assertCriticalEventWritten } from './criticalEventBarrier';
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -115,7 +118,7 @@ export interface TurnHandle {
 export async function beginTurn(
   host: TurnRuntimeHost,
   sessionId: string,
-  source?: 'user_input' | 'background'
+  source?: TurnBeginSource
 ): Promise<TurnHandle> {
   return withSessionBeginTurnLock(sessionId, async () => {
     try {

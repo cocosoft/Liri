@@ -605,23 +605,6 @@ async function preflightGrants(
         continue;
       }
     }
-    // #2615：工作区/目标目录残留 Low 时先尝试自愈为 Medium 再继续授权，
-    // 避免历史残留标签导致正常读写命令整条被 safety_blocked 死锁。
-    try {
-      const healResult = await run(
-        buildIntegrityLevelArgs(dir, 'Medium')
-      );
-      if (healResult.ok) {
-        restoreLevels.set(grantKey(dir), 'Medium');
-        logger.info('bash: windows-grant-preflight-healed-low', {
-          dir,
-          source,
-        });
-        continue;
-      }
-    } catch {
-      // 自愈失败继续走原失败路径
-    }
     failures.push({
       dir,
       kind: 'integrity-low',
@@ -1351,6 +1334,86 @@ export interface WindowsWriteIsolationDeps extends WindowsBashGrantDeps {
   run?: (input: WinSandboxRunInput) => Promise<WinSandboxRunResult>;
 }
 
+/**
+ * #2615：工作区后代 Low 自动自愈（仅 `cwd` 之下残留的显式 Low 标签）。
+ *
+ * 背景：沙箱命令在 Low IL 下新建的文件/目录会继承 Low 标签；父目录恢复 Medium 后
+ * 这些后代仍是显式 Low ⇒ 下一次任何命令（含只读 node -e / Get-ChildItem）只要路径字面量
+ * 命中它们就会被 preflight 整条拒绝（`sandbox_init_denied`），且代理侧被禁止执行 icacls，
+ * 形成无法自愈的死锁。
+ *
+ * 边界（security：只收紧不放宽）：
+ * - 只处理 `integrity-low` 失败项，且**提供显式 Low 标签的路径**必须是 `cwd` 的严格后代
+ *   （cwd 自身或工作区外祖先为 Low ⇒ 不自愈，仍按原 fail-closed 拒绝）；
+ * - 只做 Low → Medium（恢复该路径本级显式标签）；需要时按既有 `healWindowsIntegrityPosture`
+ *   同法临时补 (WO) 再撤掉；
+ * - 任一步失败即不自愈（调用方按原 integrity-blocked 拒绝）。
+ */
+async function healWorkspaceDescendantLowTargets(
+  failures: readonly WindowsBashGrantFailure[],
+  cwd: string | undefined,
+  deps: WindowsBashGrantDeps
+): Promise<string[]> {
+  if (!cwd) return [];
+  const cwdKey = normalizePathForCompare(cwd);
+  const isStrictDescendant = (path: string): boolean => {
+    const key = normalizePathForCompare(path);
+    return key !== cwdKey && key.startsWith(`${cwdKey}\\`);
+  };
+  const run = deps.runIcacls ?? defaultIcaclsRunner;
+  const memo = new Map<string, ResolvedIntegrityLevel>();
+  const targets: string[] = [];
+  const seen = new Set<string>();
+  for (const failure of failures) {
+    if (failure.kind !== 'integrity-low') continue;
+    if (!isStrictDescendant(failure.dir)) continue;
+    // Low 可能来自祖先：只有**显式标签所在路径**在工作区内才自愈；
+    // cwd 本身或其上级为 Low ⇒ 保持原拒绝（不把 Low 当恢复目标）。
+    const resolved = await resolveEffectiveLevelDetailed(
+      failure.dir,
+      run,
+      memo
+    );
+    if (resolved.level !== 'Low') continue;
+    const source = resolved.source ?? failure.dir;
+    if (!isStrictDescendant(source)) continue;
+    const key = normalizePathForCompare(source);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    targets.push(source);
+  }
+  if (targets.length === 0) return [];
+  const healed: string[] = [];
+  for (const dir of targets) {
+    let result = await run(buildIntegrityLevelArgs(dir, 'Medium'));
+    if (!result.ok) {
+      const sid = await (deps.resolveUserSid ?? defaultUserSidResolver)();
+      if (sid) {
+        const granted = await run(buildWriteOwnerArgs(dir, sid));
+        if (granted.ok) {
+          try {
+            result = await run(buildIntegrityLevelArgs(dir, 'Medium'));
+          } finally {
+            await run(buildRemoveWriteOwnerArgs(dir, sid));
+          }
+        } else {
+          result = granted;
+        }
+      }
+    }
+    if (result.ok) {
+      healed.push(dir);
+      logger.info('bash: workspace-low-auto-heal', { path: dir });
+    } else {
+      logger.warn('bash: workspace-low-auto-heal-failed', {
+        path: dir,
+        error: result.error ?? result.stderr.trim(),
+      });
+    }
+  }
+  return healed;
+}
+
 export async function runWithWindowsWriteIsolation(
   input: WindowsWriteIsolationInput,
   deps: WindowsWriteIsolationDeps = {}
@@ -1363,7 +1426,19 @@ export async function runWithWindowsWriteIsolation(
     };
   }
 
-  const session = await beginWindowsBashGrants(input.writableDirs, deps);
+  let session = await beginWindowsBashGrants(input.writableDirs, deps);
+  // #2615：工作区后代遗留 Low ⇒ 先尝试恢复 Medium 后重试一次（仅限 cwd 严格后代）
+  if (!session.ok && session.blocked) {
+    const healed = await healWorkspaceDescendantLowTargets(
+      session.failures,
+      input.cwd,
+      deps
+    );
+    if (healed.length > 0) {
+      await session.release();
+      session = await beginWindowsBashGrants(input.writableDirs, deps);
+    }
+  }
   if (!session.ok) {
     await session.release();
     const detail = session.failures

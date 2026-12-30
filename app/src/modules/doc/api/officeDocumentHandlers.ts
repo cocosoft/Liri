@@ -14,7 +14,7 @@ export async function handleOfficeCLIStatus(
 ): Promise<void> {
   try {
     const { getOfficeCliStatus } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const status = await getOfficeCliStatus();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -55,7 +55,7 @@ export async function handleOfficeCLIInstall(
     }
 
     const { installOfficeCli } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const status = await installOfficeCli();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -96,7 +96,7 @@ export async function handleOfficeCLICancel(
     }
 
     const { cancelOfficeCliInstall } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const status = await cancelOfficeCliInstall();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -187,7 +187,7 @@ export async function handleDocCapabilities(
     const doc = DocModule.getInstance();
 
     const { getDocCapabilitiesSnapshot } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const capabilities = getDocCapabilitiesSnapshot(doc.getStatus());
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -229,7 +229,7 @@ export async function handleDocDetect(
     const doc = DocModule.getInstance();
 
     const { detectOfficeCliState } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const result = await detectOfficeCliState({
       refreshMcpStatus: () => doc.refreshMCPStatus(),
       getCapabilities: () => doc.getCapabilities(),
@@ -435,7 +435,7 @@ export async function resolveHistoryTarget(
 ): Promise<string | null> {
   if (pathIsAbsolute(rawTarget)) return rawTarget;
   const { resolveDocPathWithin } =
-    await import('@openliri/office/doc/api/docApiService');
+    await import('@openliri/office-doc/api/docApiService');
   try {
     return await resolveDocPathWithin(rawTarget);
   } catch {
@@ -473,7 +473,7 @@ export async function handleDocHistory(
       return;
     }
     const { listDocHistory } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const entries = listDocHistory(target);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, target, entries }));
@@ -533,7 +533,7 @@ export async function handleDocUndo(
     const doc = DocModule.getInstance();
 
     const { undoDocEdit } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const result = await undoDocEdit(
       doc.executionGuardian,
       target,
@@ -620,7 +620,7 @@ export async function handleDocEdit(
     delete input.output_path;
 
     const { createOfficeEditTool } =
-      await import('@openliri/office/doc/edit/OfficeEditTool');
+      await import('@openliri/office-doc/edit/OfficeEditTool');
     const { getEmptyToolUseContext } =
       await import('@openliri/infra/utils/toolContract/ToolUseContext');
     const context = getEmptyToolUseContext() as ToolUseContext;
@@ -684,7 +684,7 @@ export async function handleDocGraph(
     const docPath = url.searchParams.get('path') || '';
 
     const { getDocumentGraphData } =
-      await import('@openliri/office/doc/api/docApiService');
+      await import('@openliri/office-doc/api/docApiService');
     const result = await getDocumentGraphData(docPath);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

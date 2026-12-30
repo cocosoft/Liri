@@ -57,15 +57,55 @@ const DEFAULT_LOADERS: Readonly<Record<string, CapabilityPackLoader>> = {
 };
 
 interface LoadedEntry {
+  packId: string;
   toolNames: string[];
   disposers: Array<() => void>;
   cleanup?: () => void | Promise<void>;
+  activeCalls: number;
+  unloading: boolean;
+  unloadPromise?: Promise<void>;
+  drainWaiters: Array<() => void>;
+}
+
+/** 包装 pack 工具执行：登记在飞调用，卸载期间拒绝新调用并支持 drain */
+function wrapToolForPack(
+  entry: LoadedEntry,
+  tool: CapabilityPackLoadContribution['tools'][number]
+): typeof tool {
+  const originalExecute = tool.execute.bind(tool);
+  return new Proxy(tool, {
+    get(target, prop, receiver) {
+      if (prop === 'execute') {
+        return async (...args: Parameters<typeof originalExecute>) => {
+          if (entry.unloading) {
+            throw Object.assign(
+              new Error(`Capability pack is unloading: ${entry.packId}`),
+              { code: 'PACK_UNLOADING' }
+            );
+          }
+          entry.activeCalls += 1;
+          try {
+            return await originalExecute(...args);
+          } finally {
+            entry.activeCalls = Math.max(0, entry.activeCalls - 1);
+            if (entry.activeCalls === 0 && entry.drainWaiters.length > 0) {
+              for (const waiter of entry.drainWaiters.splice(0)) waiter();
+            }
+          }
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }
 
 export interface CapabilityPackRegistryOptions {
   manifests?: readonly CapabilityPackManifest[];
   loaders?: Readonly<Record<string, CapabilityPackLoader>>;
   flagRules?: Readonly<Record<string, FlagRule>>;
+  /** 卸载等待在飞调用 drain 的最长时间（毫秒），超时后继续清理（默认 5000） */
+  unloadDrainTimeoutMs?: number;
 }
 
 export class CapabilityPackRegistry {
@@ -75,8 +115,10 @@ export class CapabilityPackRegistry {
   private readonly flagRules = new Map<string, FlagRule>();
   private readonly states = new Map<string, CapabilityPackState>();
   private readonly loaded = new Map<string, LoadedEntry>();
+  private readonly unloadDrainTimeoutMs: number;
 
   constructor(options: CapabilityPackRegistryOptions = {}) {
+    this.unloadDrainTimeoutMs = options.unloadDrainTimeoutMs ?? 5000;
     const manifests = options.manifests ?? DEFAULT_MANIFESTS;
     for (const manifest of manifests) {
       this.manifests.set(manifest.id, manifest);
@@ -213,11 +255,18 @@ export class CapabilityPackRegistry {
     }
 
     const registry = getToolRegistry();
-    const disposers: Array<() => void> = [];
-    const toolNames: string[] = [];
+    const entry: LoadedEntry = {
+      packId: id,
+      toolNames: [],
+      disposers: [],
+      cleanup: contribution.cleanup,
+      activeCalls: 0,
+      unloading: false,
+      drainWaiters: [],
+    };
     for (const tool of contribution.tools) {
-      registry.registerTool(tool);
-      toolNames.push(tool.name);
+      registry.registerTool(wrapToolForPack(entry, tool));
+      entry.toolNames.push(tool.name);
       const governance = moduleToolGovernanceOf(tool.name);
       const effect = resolveToolEffect(tool.name);
       const riskClass =
@@ -225,7 +274,7 @@ export class CapabilityPackRegistry {
         TOOL_RISK_CLASSES[tool.name] ??
         deriveToolRiskClass(tool);
       const category = governance?.category ?? getToolCategory(tool.name);
-      disposers.push(
+      entry.disposers.push(
         registerRuntimeToolMeta(tool.name, {
           category,
           pack: id,
@@ -238,13 +287,25 @@ export class CapabilityPackRegistry {
       );
     }
 
-    this.loaded.set(id, {
-      toolNames,
-      disposers,
-      cleanup: contribution.cleanup,
-    });
+    this.loaded.set(id, entry);
     this.states.set(id, 'loaded');
     return true;
+  }
+
+  private waitForDrain(entry: LoadedEntry): Promise<void> {
+    if (entry.activeCalls === 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, this.unloadDrainTimeoutMs);
+      timer.unref?.();
+      entry.drainWaiters.push(finish);
+    });
   }
 
   async unload(id: string): Promise<void> {
@@ -254,23 +315,34 @@ export class CapabilityPackRegistry {
       if (this.states.get(id) === 'loaded') this.states.set(id, 'unloaded');
       return;
     }
-    const registry = getToolRegistry();
-    for (const toolName of entry.toolNames) {
-      registry.unregisterTool(toolName);
-    }
-    for (const dispose of entry.disposers) {
+    if (entry.unloadPromise) return entry.unloadPromise;
+
+    const promise = (async () => {
+      entry.unloading = true;
       try {
-        dispose();
-      } catch {
-        // @ignore-catch — 清理失败不阻断其余资源回收
+        await this.waitForDrain(entry);
+      } finally {
+        const registry = getToolRegistry();
+        for (const toolName of entry.toolNames) {
+          registry.unregisterTool(toolName);
+        }
+        for (const dispose of entry.disposers) {
+          try {
+            dispose();
+          } catch {
+            // @ignore-catch — 清理失败不阻断其余资源回收
+          }
+        }
+        this.loaded.delete(id);
+        try {
+          await entry.cleanup?.();
+        } finally {
+          this.states.set(id, 'unloaded');
+        }
       }
-    }
-    this.loaded.delete(id);
-    try {
-      await entry.cleanup?.();
-    } finally {
-      this.states.set(id, 'unloaded');
-    }
+    })();
+    entry.unloadPromise = promise;
+    return promise;
   }
 }
 

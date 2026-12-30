@@ -64,6 +64,7 @@ export class MemorySyncService {
   private cacheExpiry: number = 0;
   /** 缓存覆盖的请求上限（GitHub #252：防止小 limit 缓存污染后续大 limit 请求） */
   private cacheLimit: number = 0;
+  private syncAllInFlight: Promise<SyncRecord[]> | null = null;
 
   /**
    * 构造函数
@@ -112,16 +113,26 @@ export class MemorySyncService {
    * @returns 同步记录列表
    */
   async syncAll(): Promise<SyncRecord[]> {
-    const registry = getExternalMemoryProviderRegistry();
-    const providers = registry.getAll();
-    const records: SyncRecord[] = [];
+    // #2316：单飞保护，并发调用共享同一轮同步结果
+    if (this.syncAllInFlight) return this.syncAllInFlight;
+    const task = (async () => {
+      const registry = getExternalMemoryProviderRegistry();
+      const providers = registry.getAll();
+      const records: SyncRecord[] = [];
 
-    for (const provider of providers) {
-      const record = await this.syncProvider(provider);
-      records.push(record);
+      for (const provider of providers) {
+        const record = await this.syncProvider(provider);
+        records.push(record);
+      }
+
+      return records;
+    })();
+    this.syncAllInFlight = task;
+    try {
+      return await task;
+    } finally {
+      if (this.syncAllInFlight === task) this.syncAllInFlight = null;
     }
-
-    return records;
   }
 
   /**

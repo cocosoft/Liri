@@ -987,7 +987,7 @@ export class CompactionOrchestrator {
     }
   ): Promise<CompactionOutcome> {
     const windowBasis = options?.windowBasis ?? 'model';
-    this.touchSessionState(ctx.sessionId);
+    this.touchSessionState(ctx.sessionId ?? 'unknown');
     const beforeTokens = decision.rawInputTokens;
     // issue #2616：决策侧 raw 含固定请求 overhead（工具定义等），实测 messages 口径不含；
     // 比较/超预算判定统一补回同一 overhead，避免把口径差异误报为估值偏差。

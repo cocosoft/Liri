@@ -17,6 +17,7 @@ import {
 } from '@openliri/kernel';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { assessMemoryHealth } from './memoryPressure';
 import { GITHUB_API_BASE } from '@openliri/infra/constants';
 const logger = getLogger('diagnostics:DiagnosticsService');
 
@@ -535,22 +536,22 @@ class DiagnosticsService {
    * 检查性能
    */
   async checkPerformance() {
+    // #2658：统一 RSS 阈值判警，避免 Bun 下 heapUsed > heapTotal 导致比例恒 >1 误报
     const memUsage = process.memoryUsage();
-    const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
-    const heapTotalMB = Math.round(memUsage.heapTotal / 1024 / 1024);
+    const memory = assessMemoryHealth(memUsage);
 
-    if (heapUsedMB / heapTotalMB > 0.9) {
+    if (memory.highMemory) {
       this.addResult({
         name: '内存使用',
         level: DiagnosticLevel.WARNING,
-        message: `内存使用率较高: ${heapUsedMB}MB / ${heapTotalMB}MB`,
+        message: `内存占用较高: RSS ${memory.rssMb}MB（heap ${memory.heapUsedMb}MB / ${memory.heapTotalMb}MB）`,
         suggestions: ['考虑重启应用或清理缓存'],
       });
     } else {
       this.addResult({
         name: '内存使用',
         level: DiagnosticLevel.INFO,
-        message: `内存使用正常: ${heapUsedMB}MB / ${heapTotalMB}MB`,
+        message: `内存使用正常: RSS ${memory.rssMb}MB（heap ${memory.heapUsedMb}MB / ${memory.heapTotalMb}MB）`,
       });
     }
 

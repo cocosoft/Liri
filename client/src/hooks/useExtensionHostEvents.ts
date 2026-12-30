@@ -103,7 +103,19 @@ export function useExtensionHostEvents(): void {
           ? detail.targetExtensionId.trim()
           : "";
       if (!targetExtensionId) return;
-      navigate(`/extensions/${encodeURIComponent(targetExtensionId)}`);
+      const artifactId =
+        typeof (detail as { artifactId?: unknown })?.artifactId === "string"
+          ? (detail as { artifactId: string }).artifactId.trim()
+          : "";
+      const path =
+        typeof (detail as { path?: unknown })?.path === "string"
+          ? (detail as { path: string }).path.trim()
+          : "";
+      const query = new URLSearchParams();
+      if (artifactId) query.set("artifactId", artifactId.slice(0, 200));
+      if (path) query.set("path", path.slice(0, 500));
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      navigate(`/extensions/${encodeURIComponent(targetExtensionId)}${suffix}`);
     };
 
     window.addEventListener("liri:extension-notification", onNotification);

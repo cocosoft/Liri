@@ -16,6 +16,7 @@
  *   2. 只认**绝对路径**（与 `resolveSessionWorkspacePath` 同口径；存量相对值/项目名一律忽略）。
  */
 import { isAbsolute, resolve as resolvePath } from 'path';
+import { realpathSync } from 'fs';
 import {
   isUsableDirectory,
   mergeWorkspaceRoots,
@@ -61,10 +62,15 @@ export interface ResolveSessionWorkspaceInfoInput {
   compiled?: boolean;
 }
 
-/** 同一路径比较（Windows 大小写不敏感；去尾分隔符） */
+/** 同一路径比较（Windows 大小写不敏感；去尾分隔符；issue #2327 跟随符号链接） */
 function samePath(a: string, b: string): boolean {
   const norm = (v: string) => {
-    const r = resolvePath(v).replace(/[\\/]+$/, '');
+    let r = resolvePath(v).replace(/[\\/]+$/, '');
+    try {
+      r = realpathSync(r).replace(/[\\/]+$/, '');
+    } catch {
+      // 不存在路径按词法比较
+    }
     return process.platform === 'win32' ? r.toLowerCase() : r;
   };
   return norm(a) === norm(b);

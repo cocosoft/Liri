@@ -1306,7 +1306,32 @@ export class CronService {
         throw new CronValidationError(REPEAT_EXHAUSTED_MESSAGE);
       }
       updated.updatedAt = Date.now();
-      await this.store.upsertJob(updated);
+      // issue #2071：若 store 支持字段级更新，避免整行 upsert 覆盖并发调度写入
+      if (
+        'updateJobManagementFields' in this.store &&
+        typeof (
+          this.store as unknown as {
+            updateJobManagementFields?: (
+              job: CronJob,
+              opts: { updateLifecycle: boolean; updateRepeat: boolean }
+            ) => Promise<void>;
+          }
+        ).updateJobManagementFields === 'function'
+      ) {
+        await (
+          this.store as unknown as {
+            updateJobManagementFields: (
+              job: CronJob,
+              opts: { updateLifecycle: boolean; updateRepeat: boolean }
+            ) => Promise<void>;
+          }
+        ).updateJobManagementFields(updated, {
+          updateLifecycle: wantPause || wantResume || scheduleChanged,
+          updateRepeat: patch.repeat !== undefined || scheduleChanged,
+        });
+      } else {
+        await this.store.upsertJob(updated);
+      }
       this.wake();
       this.emitChange(updated, 'update');
       return updated;

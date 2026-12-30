@@ -816,8 +816,7 @@ export class WorkflowEngine {
     // #1892：options.maxConcurrency 非法值快速失败，防止 NaN 0 worker/Infinity 无界并发
     if (
       options?.maxConcurrency !== undefined &&
-      (!Number.isInteger(options.maxConcurrency) ||
-        options.maxConcurrency < 1)
+      (!Number.isInteger(options.maxConcurrency) || options.maxConcurrency < 1)
     ) {
       throw new WorkflowError(
         `工作流 ${ordered.name} maxConcurrency 必须是 >=1 的整数`,
@@ -964,15 +963,24 @@ export class WorkflowEngine {
     const durationMs = Date.now() - startedAt;
     // 首个未完成的步骤 id（按执行序）——仅在运行期错误时给出
     const skipped = new Set(result.skippedSteps ?? []);
+    // issue #1924：legacy Provider（无 invokeStep）未执行任何步骤即报错时不得误归因首步
     const failedStep =
       result.stopReason === 'error'
         ? result.failedSteps !== undefined
           ? result.failedSteps[0]
-          : ordered.steps.find(
-              (step) =>
-                !result.completedSteps.includes(step.id) &&
-                !skipped.has(step.id)
-            )?.id
+          : provider.invokeStep
+            ? ordered.steps.find(
+                (step) =>
+                  !result.completedSteps.includes(step.id) &&
+                  !skipped.has(step.id)
+              )?.id
+            : result.completedSteps.length > 0
+              ? ordered.steps.find(
+                  (step) =>
+                    !result.completedSteps.includes(step.id) &&
+                    !skipped.has(step.id)
+                )?.id
+              : undefined
         : undefined;
 
     logger.info('工作流执行结束', {

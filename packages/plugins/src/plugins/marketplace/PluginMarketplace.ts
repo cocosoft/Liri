@@ -151,6 +151,48 @@ function compareVersionStrings(a: string, b: string): number {
   });
 }
 
+/** issue #2167：版本约束匹配（支持 ^ ~ >= <= > < = 与 ||） */
+function versionSatisfies(version: string, range: string): boolean {
+  const constraint = range.trim();
+  if (!constraint || constraint === '*' || constraint === 'latest') return true;
+  return constraint.split('||').some((part) =>
+    part
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .every((token) => {
+        const match = /^(\^|~|>=|<=|>|<|=)?\s*(.+)$/.exec(token);
+        if (!match) return true;
+        const op = match[1] ?? '=';
+        const target = match[2]!.trim();
+        const cmp = compareVersionStrings(version, target);
+        if (op === '=') return cmp === 0;
+        if (op === '>=') return cmp >= 0;
+        if (op === '<=') return cmp <= 0;
+        if (op === '>') return cmp > 0;
+        if (op === '<') return cmp < 0;
+        const v = parseVersionParts(version).core;
+        const t = parseVersionParts(target).core;
+        if (op === '^') {
+          if (cmp < 0) return false;
+          if ((t[0] ?? 0) > 0) return (v[0] ?? 0) === (t[0] ?? 0);
+          if ((t[1] ?? 0) > 0)
+            return (v[0] ?? 0) === 0 && (v[1] ?? 0) === (t[1] ?? 0);
+          return (
+            (v[0] ?? 0) === 0 &&
+            (v[1] ?? 0) === 0 &&
+            (v[2] ?? 0) === (t[2] ?? 0)
+          );
+        }
+        if (op === '~') {
+          if (cmp < 0) return false;
+          return (v[0] ?? 0) === (t[0] ?? 0) && (v[1] ?? 0) === (t[1] ?? 0);
+        }
+        return true;
+      })
+  );
+}
+
 function normalizeTags(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return [
@@ -822,6 +864,40 @@ export class PluginMarketplace {
       try {
         const { resolveDependencyClosure } =
           await import('../utils/dependencyResolver.js');
+        const { parsePluginIdentifier } =
+          await import('../utils/pluginIdentifier.js');
+
+        // issue #2167：先按声明版本约束递归选择依赖版本，再按选中版本元数据解析闭包
+        const selectedVersions = new Map<string, string>();
+        const visitDependency = (
+          rawName: string,
+          constraint?: string
+        ): void => {
+          if (selectedVersions.has(rawName)) return;
+          const versions = this.versions.get(rawName) || [];
+          const sorted = [...versions].sort((a, b) =>
+            compareVersionStrings(a.version, b.version)
+          );
+          const matched = sorted.filter((v) =>
+            constraint ? versionSatisfies(v.version, constraint) : true
+          );
+          const chosen = matched[matched.length - 1];
+          if (!chosen) {
+            warnings.push(
+              `依赖 "${rawName}${constraint ? `@${constraint}` : ''}" 无满足版本`
+            );
+            return;
+          }
+          selectedVersions.set(rawName, chosen.version);
+          for (const dep of chosen.dependencies ?? []) {
+            const depName = parsePluginIdentifier(dep.name).name ?? dep.name;
+            visitDependency(depName, dep.version);
+          }
+        };
+        for (const dep of depList) {
+          const depName = parsePluginIdentifier(dep.name).name ?? dep.name;
+          visitDependency(depName, dep.version);
+        }
 
         const qualifiedId = `${pluginId}@marketplace`;
         const alreadyEnabled = new Set<string>();
@@ -830,15 +906,20 @@ export class PluginMarketplace {
           qualifiedId,
           async (id: string) => {
             // 评审修订 v4（P1-8）：split('@')[0] 启发式改用 parsePluginIdentifier
-            const { parsePluginIdentifier } =
-              await import('../utils/pluginIdentifier.js');
             const rawName = parsePluginIdentifier(id).name ?? id;
             const marketPlugin = this.plugins.get(rawName);
             if (!marketPlugin) return null;
 
             const pVersions = this.versions.get(rawName) || [];
-            const pLatest = pVersions[pVersions.length - 1];
-            const pDeps = pLatest?.dependencies?.map((d) => d.name) || [];
+            const requestedVersion = selectedVersions.get(rawName);
+            const pSelected = requestedVersion
+              ? pVersions.find((v) => v.version === requestedVersion)
+              : pVersions[pVersions.length - 1];
+            const pDeps =
+              pSelected?.dependencies?.map((d) => {
+                const depName = parsePluginIdentifier(d.name).name ?? d.name;
+                return depName;
+              }) || [];
 
             return { dependencies: pDeps };
           },
@@ -859,18 +940,16 @@ export class PluginMarketplace {
             );
           }
         } else if (result.ok && result.closure.length > 1) {
-          const { parsePluginIdentifier } =
-            await import('../utils/pluginIdentifier.js');
           for (const depId of result.closure) {
             if (depId === qualifiedId) continue;
             const rawName = parsePluginIdentifier(depId).name ?? depId;
             const depPlugin = this.plugins.get(rawName);
-            if (depPlugin) {
-              resolvedDependencies.push({
-                name: rawName,
-                version: depPlugin.version,
-              });
-            }
+            const selectedVersion = selectedVersions.get(rawName);
+            if (!depPlugin || !selectedVersion) continue;
+            resolvedDependencies.push({
+              name: rawName,
+              version: selectedVersion,
+            });
           }
         }
       } catch (error) {

@@ -16,6 +16,26 @@ export {
   type WorkbenchExtensionUi,
   type WorkbenchUiMode,
 } from './manifest';
+// 兼容 #2664 既有 SDK 契约导出（值/类型不与 R1 主接口冲突的部分）
+export {
+  WORKBENCH_EXTENSION_SCHEMA_VERSION,
+  HOST_BRIDGE_PROTOCOL_VERSION,
+  CORE_LOCKED_NAV_IDS,
+  WORKBENCH_UI_MODES,
+  WORKBENCH_EXTENSION_CAPABILITIES,
+  WORKBENCH_EXTENSION_PERMISSION_PREFIXES,
+  WORKBENCH_EXTENSION_PERMISSIONS,
+  HOST_BRIDGE_METHODS,
+  isAllowedPermission,
+  validateHostBridgeRequest,
+  validateManifest,
+} from './workbench-sdk/index';
+export type {
+  WorkbenchExtensionCapability,
+  WorkbenchExtensionApiVersion,
+  WorkbenchExtensionNavItem,
+  HostBridgeValidationResult,
+} from './workbench-sdk/index';
 export {
   HOST_BRIDGE_API_VERSION,
   IframeHostBridgeClient,

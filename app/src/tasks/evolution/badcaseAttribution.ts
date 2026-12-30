@@ -30,6 +30,7 @@ export const BADCASE_CATEGORIES = [
   'verifier_reject',
   'repeated_question',
   'low_value_answer',
+  'user_feedback',
 ] as const;
 
 export type BadcaseCategory = (typeof BADCASE_CATEGORIES)[number];

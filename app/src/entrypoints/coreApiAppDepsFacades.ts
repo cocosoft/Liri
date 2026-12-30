@@ -849,6 +849,29 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
         );
         return inbox.delete(id);
       },
+      createFeedbackCandidate: async (id) => {
+        const [
+          { ExtensionFeedbackInbox },
+          { buildFeedbackBadcaseCandidate },
+          { LearningCandidateStore },
+        ] = await Promise.all([
+          import('../extension/ExtensionFeedbackInbox'),
+          import('../extension/ExtensionFeedbackBadcase'),
+          import('../tasks/evolution/learningCandidates'),
+        ]);
+        const inbox = new ExtensionFeedbackInbox(
+          join(resolvePyappHome(), 'extension-feedback')
+        );
+        const raw = await inbox.read(id);
+        if (raw === null) {
+          return { ok: false, errors: [`feedback not found: ${id}`] };
+        }
+        const built = buildFeedbackBadcaseCandidate(id, raw);
+        if (!built.ok) return built;
+        const store = new LearningCandidateStore();
+        const result = store.save(built.candidate);
+        return { ok: true, id: built.candidate.id, result };
+      },
       saveExtensionFeedback: async (input) => {
         const [{ buildExtensionFeedbackBundle }, { ExtensionFeedbackInbox }] =
           await Promise.all([

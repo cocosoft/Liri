@@ -26,6 +26,8 @@ const EXT_UI_ASSET_RE = /^\/v1\/extensions\/official\/([^/]+)\/ui\/(.+)$/u;
 const EXT_STORAGE_KEY_RE = /^\/v1\/extensions\/storage\/([^/]+)\/([^/]+)$/u;
 const EXT_STORAGE_LIST_RE = /^\/v1\/extensions\/storage\/([^/]+)$/u;
 const EXT_FEEDBACK_READ_RE = /^\/v1\/extensions\/feedback\/([^/]+)$/u;
+const EXT_FEEDBACK_CANDIDATE_RE =
+  /^\/v1\/extensions\/feedback\/([^/]+)\/candidate$/u;
 
 async function readPurgeFlag(
   req: http.IncomingMessage
@@ -65,6 +67,25 @@ export async function dispatchExtensionRoutes(
     if (method === 'GET' && url === '/v1/extensions/feedback') {
       const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
       json(res, 200, { items: await admin.listExtensionFeedback() });
+      return true;
+    }
+    const feedbackCandidateMatch =
+      method === 'POST' ? url.match(EXT_FEEDBACK_CANDIDATE_RE) : null;
+    if (feedbackCandidateMatch) {
+      const id = decodeURIComponent(feedbackCandidateMatch[1]!);
+      if (!/^[A-Za-z0-9_-]{1,128}$/u.test(id)) {
+        json(res, 400, { error: { message: 'invalid feedback id' } });
+        return true;
+      }
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const result = await admin.createFeedbackCandidate(id);
+      if (!result.ok) {
+        json(res, 404, {
+          error: { message: result.errors?.join('; ') ?? 'feedback not found' },
+        });
+        return true;
+      }
+      json(res, 200, { candidate: result });
       return true;
     }
     const feedbackReadMatch =

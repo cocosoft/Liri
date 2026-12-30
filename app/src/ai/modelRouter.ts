@@ -409,7 +409,9 @@ export class ModelRouter extends ModelRouterBase {
           await import('./providers/ProviderManager.js');
         const providers = await getProviderManager().listProviders();
         const provider =
-          providers.find((p: { id?: string }) => p.id === primaryRecord.providerId) ??
+          providers.find(
+            (p: { id?: string }) => p.id === primaryRecord.providerId
+          ) ??
           providers.find(
             (p: { providerType?: string }) =>
               p.providerType === primaryRecord.providerId

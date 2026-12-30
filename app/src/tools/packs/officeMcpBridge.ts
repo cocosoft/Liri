@@ -11,7 +11,10 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
-import type { SerializedTool, ScopedMcpServerConfig } from '@openliri/mcp/types';
+import type {
+  SerializedTool,
+  ScopedMcpServerConfig,
+} from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
 
 export const OFFICE_MCP_SERVER_NAME = 'office-mcp';
@@ -55,11 +58,7 @@ function defaultOfficeMcpConfig(): ScopedMcpServerConfig | null {
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_OFFICE_MCP_ARGS']);
   const args =
-    envArgs.length > 0
-      ? envArgs
-      : envCommand
-        ? []
-        : ['run', serverPath];
+    envArgs.length > 0 ? envArgs : envCommand ? [] : ['run', serverPath];
   if (!envCommand && !existsSync(serverPath)) return null;
 
   return {
@@ -69,7 +68,9 @@ function defaultOfficeMcpConfig(): ScopedMcpServerConfig | null {
     scope: 'user',
     env: {
       ...(process.env['OFFICE_MCP_WORKSPACE_ROOT']
-        ? { OFFICE_MCP_WORKSPACE_ROOT: process.env['OFFICE_MCP_WORKSPACE_ROOT'] }
+        ? {
+            OFFICE_MCP_WORKSPACE_ROOT: process.env['OFFICE_MCP_WORKSPACE_ROOT'],
+          }
         : {}),
     },
   } as ScopedMcpServerConfig;
@@ -107,11 +108,8 @@ function createCanonicalAdapter(
     isReadOnly: () => readOnly,
     isDestructive: () => !readOnly,
     isConcurrencySafe: () => readOnly,
-    execute: (
-      input: unknown,
-      context: unknown,
-      onProgress?: unknown
-    ) => wrapper.execute(input as never, context as never, onProgress),
+    execute: (input: unknown, context: unknown, onProgress?: unknown) =>
+      wrapper.execute(input as never, context as never, onProgress),
     getInfo: () => {
       const info = wrapper.getInfo();
       return {
@@ -133,12 +131,10 @@ function createCanonicalAdapter(
  */
 export async function tryLoadOfficeMcpTools(): Promise<OfficeMcpBridgeResult | null> {
   try {
-    const { getMCPServerManager } = await import(
-      '@openliri/mcp/MCPServerManager'
-    );
-    const { mcpConnectionManager } = await import(
-      '@openliri/mcp/MCPConnectionManager'
-    );
+    const { getMCPServerManager } =
+      await import('@openliri/mcp/MCPServerManager');
+    const { mcpConnectionManager } =
+      await import('@openliri/mcp/MCPConnectionManager');
     const manager = getMCPServerManager();
 
     const configured = manager.getServer(OFFICE_MCP_SERVER_NAME)?.getConfig();
@@ -152,9 +148,8 @@ export async function tryLoadOfficeMcpTools(): Promise<OfficeMcpBridgeResult | n
     let cleanup: (() => Promise<void>) | undefined;
 
     if (!client) {
-      const { approveMcpServerLaunch } = await import(
-        '@openliri/mcp/serverLaunchGate'
-      );
+      const { approveMcpServerLaunch } =
+        await import('@openliri/mcp/serverLaunchGate');
       const approved = approveMcpServerLaunch(
         OFFICE_MCP_SERVER_NAME,
         config,

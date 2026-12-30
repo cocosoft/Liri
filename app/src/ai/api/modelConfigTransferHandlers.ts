@@ -54,7 +54,9 @@ export interface ModelConfigExport {
 
 export async function exportModelManagementConfig(): Promise<ModelConfigExport> {
   const { modelRouter } = await import('../modelRouter.js');
-  const providerManager = (await import('../providers/ProviderManager.js')).getProviderManager();
+  const providerManager = (
+    await import('../providers/ProviderManager.js')
+  ).getProviderManager();
   await providerManager.initialize();
   await modelPricingService.initialize();
   const providers = await providerManager.listProviders();
@@ -76,25 +78,49 @@ export async function exportModelManagementConfig(): Promise<ModelConfigExport> 
   );
   const allModels = await modelPricingService.getAllPricing();
   const exportedModels: ExportedModel[] = allModels.map((m) => {
-    const provider = providers.find((p) => p.id === m.providerId) ??
+    const provider =
+      providers.find((p) => p.id === m.providerId) ??
       providers.find((p) => p.providerType === m.providerId);
     return {
       modelId: m.modelId,
       ...(m.displayName !== undefined ? { displayName: m.displayName } : {}),
-      ...(m.contextWindow !== undefined ? { contextWindow: m.contextWindow } : {}),
-      ...(m.maxOutputTokens !== undefined ? { maxOutputTokens: m.maxOutputTokens } : {}),
-      ...(m.capabilities !== undefined ? { capabilities: [...m.capabilities] } : {}),
-      ...(m.inputCostPerMillion !== undefined ? { inputCostPerMillion: m.inputCostPerMillion } : {}),
-      ...(m.outputCostPerMillion !== undefined ? { outputCostPerMillion: m.outputCostPerMillion } : {}),
-      ...(m.cacheReadCostPerMillion !== undefined ? { cacheReadCostPerMillion: m.cacheReadCostPerMillion } : {}),
-      ...(m.cacheWriteCostPerMillion !== undefined ? { cacheWriteCostPerMillion: m.cacheWriteCostPerMillion } : {}),
+      ...(m.contextWindow !== undefined
+        ? { contextWindow: m.contextWindow }
+        : {}),
+      ...(m.maxOutputTokens !== undefined
+        ? { maxOutputTokens: m.maxOutputTokens }
+        : {}),
+      ...(m.capabilities !== undefined
+        ? { capabilities: [...m.capabilities] }
+        : {}),
+      ...(m.inputCostPerMillion !== undefined
+        ? { inputCostPerMillion: m.inputCostPerMillion }
+        : {}),
+      ...(m.outputCostPerMillion !== undefined
+        ? { outputCostPerMillion: m.outputCostPerMillion }
+        : {}),
+      ...(m.cacheReadCostPerMillion !== undefined
+        ? { cacheReadCostPerMillion: m.cacheReadCostPerMillion }
+        : {}),
+      ...(m.cacheWriteCostPerMillion !== undefined
+        ? { cacheWriteCostPerMillion: m.cacheWriteCostPerMillion }
+        : {}),
       ...(m.billingMode !== undefined ? { billingMode: m.billingMode } : {}),
-      ...(m.pricePerRequest !== undefined ? { pricePerRequest: m.pricePerRequest } : {}),
-      ...(m.pricingSource !== undefined ? { pricingSource: m.pricingSource } : {}),
+      ...(m.pricePerRequest !== undefined
+        ? { pricePerRequest: m.pricePerRequest }
+        : {}),
+      ...(m.pricingSource !== undefined
+        ? { pricingSource: m.pricingSource }
+        : {}),
       ...(m.enabled !== undefined ? { enabled: m.enabled } : {}),
       ...(m.isCustom !== undefined ? { isCustom: m.isCustom } : {}),
       ...(provider
-        ? { providerRef: { name: provider.name, providerType: provider.providerType } }
+        ? {
+            providerRef: {
+              name: provider.name,
+              providerType: provider.providerType,
+            },
+          }
         : {}),
     };
   });
@@ -140,7 +166,9 @@ export async function importModelManagementConfig(
   }
   const dryRun = options.dryRun === true;
   const mode = options.mode === 'replace' ? 'replace' : 'merge';
-  const providerManager = (await import('../providers/ProviderManager.js')).getProviderManager();
+  const providerManager = (
+    await import('../providers/ProviderManager.js')
+  ).getProviderManager();
   await providerManager.initialize();
   await modelPricingService.initialize();
   const existingProviders = await providerManager.listProviders();
@@ -155,16 +183,28 @@ export async function importModelManagementConfig(
 
   for (const raw of incomingProviders) {
     const name = typeof raw.name === 'string' ? raw.name.trim() : '';
-    const providerType = typeof raw.providerType === 'string' ? raw.providerType.trim() : '';
+    const providerType =
+      typeof raw.providerType === 'string' ? raw.providerType.trim() : '';
     if (!name || !providerType) {
-      results.push({ kind: 'provider', target: String(raw.name ?? raw.providerType ?? ''), action: 'skip', ok: false, error: '供应商缺少 name/providerType' });
+      results.push({
+        kind: 'provider',
+        target: String(raw.name ?? raw.providerType ?? ''),
+        action: 'skip',
+        ok: false,
+        error: '供应商缺少 name/providerType',
+      });
       continue;
     }
     const key = `${name}\u0000${providerType}`;
     const existingId = providerIdByKey.get(key);
     const action: 'create' | 'update' = existingId ? 'update' : 'create';
     if (dryRun) {
-      results.push({ kind: 'provider', target: `${name}(${providerType})`, action, ok: true });
+      results.push({
+        kind: 'provider',
+        target: `${name}(${providerType})`,
+        action,
+        ok: true,
+      });
       continue;
     }
     try {
@@ -172,45 +212,85 @@ export async function importModelManagementConfig(
         name,
         providerType,
         baseUrl: typeof raw.baseUrl === 'string' ? raw.baseUrl : '',
-        ...(typeof raw.modelsUrl === 'string' ? { modelsUrl: raw.modelsUrl } : {}),
-        ...(typeof raw.requiresAuth === 'boolean' ? { requiresAuth: raw.requiresAuth } : {}),
+        ...(typeof raw.modelsUrl === 'string'
+          ? { modelsUrl: raw.modelsUrl }
+          : {}),
+        ...(typeof raw.requiresAuth === 'boolean'
+          ? { requiresAuth: raw.requiresAuth }
+          : {}),
         ...(typeof raw.category === 'string' ? { category: raw.category } : {}),
-        ...(typeof raw.isActive === 'boolean' ? { isActive: raw.isActive } : {}),
-        ...(typeof raw.sortIndex === 'number' ? { sortIndex: raw.sortIndex } : {}),
+        ...(typeof raw.isActive === 'boolean'
+          ? { isActive: raw.isActive }
+          : {}),
+        ...(typeof raw.sortIndex === 'number'
+          ? { sortIndex: raw.sortIndex }
+          : {}),
         ...(typeof raw.notes === 'string' ? { notes: raw.notes } : {}),
         ...(typeof raw.icon === 'string' ? { icon: raw.icon } : {}),
-        ...(typeof raw.iconColor === 'string' ? { iconColor: raw.iconColor } : {}),
+        ...(typeof raw.iconColor === 'string'
+          ? { iconColor: raw.iconColor }
+          : {}),
       };
       let saved;
       if (existingId) {
-        saved = await providerManager.updateProvider(existingId, params as never);
+        saved = await providerManager.updateProvider(
+          existingId,
+          params as never
+        );
       } else {
         saved = await providerManager.createProvider(params as never);
       }
       if (!saved) throw new Error('供应商写入失败');
       providerIdByKey.set(key, saved.id);
-      results.push({ kind: 'provider', target: `${name}(${providerType})`, action, ok: true });
+      results.push({
+        kind: 'provider',
+        target: `${name}(${providerType})`,
+        action,
+        ok: true,
+      });
     } catch (err) {
-      results.push({ kind: 'provider', target: `${name}(${providerType})`, action, ok: false, error: err instanceof Error ? err.message : String(err) });
+      results.push({
+        kind: 'provider',
+        target: `${name}(${providerType})`,
+        action,
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
   for (const raw of incomingModels) {
     const modelId = typeof raw.modelId === 'string' ? raw.modelId.trim() : '';
     if (!modelId) {
-      results.push({ kind: 'model', target: '', action: 'skip', ok: false, error: '模型缺少 modelId' });
+      results.push({
+        kind: 'model',
+        target: '',
+        action: 'skip',
+        ok: false,
+        error: '模型缺少 modelId',
+      });
       continue;
     }
-    const action: 'create' | 'update' = existingModelIds.has(modelId) ? 'update' : 'create';
+    const action: 'create' | 'update' = existingModelIds.has(modelId)
+      ? 'update'
+      : 'create';
     if (dryRun) {
       results.push({ kind: 'model', target: modelId, action, ok: true });
       continue;
     }
     try {
-      const ref = raw.providerRef as { name?: unknown; providerType?: unknown } | undefined;
+      const ref = raw.providerRef as
+        | { name?: unknown; providerType?: unknown }
+        | undefined;
       let providerId: string | undefined;
-      if (ref && typeof ref.name === 'string' && typeof ref.providerType === 'string') {
-        providerId = providerIdByKey.get(`${ref.name}\u0000${ref.providerType}`);
+      if (
+        ref &&
+        typeof ref.name === 'string' &&
+        typeof ref.providerType === 'string'
+      ) {
+        providerId = providerIdByKey.get(
+          `${ref.name}\u0000${ref.providerType}`
+        );
       } else if (raw.providerId !== undefined) {
         providerId = String(raw.providerId);
       }
@@ -220,53 +300,131 @@ export async function importModelManagementConfig(
         inputCostPerMillion: existing?.inputCostPerMillion ?? 0,
         outputCostPerMillion: existing?.outputCostPerMillion ?? 0,
         providerId,
-        ...(typeof raw.displayName === 'string' ? { displayName: raw.displayName } : {}),
-        ...(typeof raw.contextWindow === 'number' ? { contextWindow: raw.contextWindow } : {}),
-        ...(typeof raw.maxOutputTokens === 'number' ? { maxOutputTokens: raw.maxOutputTokens } : {}),
-        ...(Array.isArray(raw.capabilities) ? { capabilities: raw.capabilities } : {}),
+        ...(typeof raw.displayName === 'string'
+          ? { displayName: raw.displayName }
+          : {}),
+        ...(typeof raw.contextWindow === 'number'
+          ? { contextWindow: raw.contextWindow }
+          : {}),
+        ...(typeof raw.maxOutputTokens === 'number'
+          ? { maxOutputTokens: raw.maxOutputTokens }
+          : {}),
+        ...(Array.isArray(raw.capabilities)
+          ? { capabilities: raw.capabilities }
+          : {}),
         ...(typeof raw.enabled === 'boolean' ? { enabled: raw.enabled } : {}),
-        ...(typeof raw.isCustom === 'boolean' ? { isCustom: raw.isCustom } : {}),
-        ...(typeof raw.inputCostPerMillion === 'number' ? { inputCostPerMillion: raw.inputCostPerMillion } : {}),
-        ...(typeof raw.outputCostPerMillion === 'number' ? { outputCostPerMillion: raw.outputCostPerMillion } : {}),
-        ...(typeof raw.cacheReadCostPerMillion === 'number' ? { cacheReadCostPerMillion: raw.cacheReadCostPerMillion } : {}),
-        ...(typeof raw.cacheWriteCostPerMillion === 'number' ? { cacheWriteCostPerMillion: raw.cacheWriteCostPerMillion } : {}),
-        ...(typeof raw.billingMode === 'string' ? { billingMode: raw.billingMode } : {}),
-        ...(typeof raw.pricePerRequest === 'number' ? { pricePerRequest: raw.pricePerRequest } : {}),
-        ...(typeof raw.pricingSource === 'string' ? { pricingSource: raw.pricingSource } : {}),
+        ...(typeof raw.isCustom === 'boolean'
+          ? { isCustom: raw.isCustom }
+          : {}),
+        ...(typeof raw.inputCostPerMillion === 'number'
+          ? { inputCostPerMillion: raw.inputCostPerMillion }
+          : {}),
+        ...(typeof raw.outputCostPerMillion === 'number'
+          ? { outputCostPerMillion: raw.outputCostPerMillion }
+          : {}),
+        ...(typeof raw.cacheReadCostPerMillion === 'number'
+          ? { cacheReadCostPerMillion: raw.cacheReadCostPerMillion }
+          : {}),
+        ...(typeof raw.cacheWriteCostPerMillion === 'number'
+          ? { cacheWriteCostPerMillion: raw.cacheWriteCostPerMillion }
+          : {}),
+        ...(typeof raw.billingMode === 'string'
+          ? { billingMode: raw.billingMode }
+          : {}),
+        ...(typeof raw.pricePerRequest === 'number'
+          ? { pricePerRequest: raw.pricePerRequest }
+          : {}),
+        ...(typeof raw.pricingSource === 'string'
+          ? { pricingSource: raw.pricingSource }
+          : {}),
       };
       await modelPricingService.upsertPricing(params as never);
       existingModelIds.add(modelId);
       results.push({ kind: 'model', target: modelId, action, ok: true });
     } catch (err) {
-      results.push({ kind: 'model', target: modelId, action, ok: false, error: err instanceof Error ? err.message : String(err) });
+      results.push({
+        kind: 'model',
+        target: modelId,
+        action,
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
   const { modelRouter } = await import('../modelRouter.js');
-  const tasks = payload.tasks && typeof payload.tasks === 'object' ? payload.tasks as Record<string, string> : undefined;
-  const fallbacks = payload.fallbacks && typeof payload.fallbacks === 'object' ? payload.fallbacks as Record<string, string> : undefined;
-  const phases = payload.phaseMapping && typeof payload.phaseMapping === 'object' ? payload.phaseMapping as Record<string, string> : undefined;
+  const tasks =
+    payload.tasks && typeof payload.tasks === 'object'
+      ? (payload.tasks as Record<string, string>)
+      : undefined;
+  const fallbacks =
+    payload.fallbacks && typeof payload.fallbacks === 'object'
+      ? (payload.fallbacks as Record<string, string>)
+      : undefined;
+  const phases =
+    payload.phaseMapping && typeof payload.phaseMapping === 'object'
+      ? (payload.phaseMapping as Record<string, string>)
+      : undefined;
   if (dryRun) {
-    if (tasks) results.push({ kind: 'task', target: 'tasks', action: 'update', ok: true });
-    if (phases) results.push({ kind: 'phase', target: 'phaseMapping', action: 'update', ok: true });
+    if (tasks)
+      results.push({
+        kind: 'task',
+        target: 'tasks',
+        action: 'update',
+        ok: true,
+      });
+    if (phases)
+      results.push({
+        kind: 'phase',
+        target: 'phaseMapping',
+        action: 'update',
+        ok: true,
+      });
   } else {
     try {
       if (tasks) {
         await modelRouter.setTasks(tasks, fallbacks);
-        results.push({ kind: 'task', target: 'tasks', action: 'update', ok: true });
+        results.push({
+          kind: 'task',
+          target: 'tasks',
+          action: 'update',
+          ok: true,
+        });
       } else if (fallbacks) {
         await modelRouter.setTasks({} as never, fallbacks);
-        results.push({ kind: 'task', target: 'fallbacks', action: 'update', ok: true });
+        results.push({
+          kind: 'task',
+          target: 'fallbacks',
+          action: 'update',
+          ok: true,
+        });
       }
     } catch (err) {
-      results.push({ kind: 'task', target: 'tasks', action: 'update', ok: false, error: err instanceof Error ? err.message : String(err) });
+      results.push({
+        kind: 'task',
+        target: 'tasks',
+        action: 'update',
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
     if (phases) {
       try {
         await modelRouter.setPhaseMapping(phases as never);
-        results.push({ kind: 'phase', target: 'phaseMapping', action: 'update', ok: true });
+        results.push({
+          kind: 'phase',
+          target: 'phaseMapping',
+          action: 'update',
+          ok: true,
+        });
       } catch (err) {
-        results.push({ kind: 'phase', target: 'phaseMapping', action: 'update', ok: false, error: err instanceof Error ? err.message : String(err) });
+        results.push({
+          kind: 'phase',
+          target: 'phaseMapping',
+          action: 'update',
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
   }
@@ -275,7 +433,8 @@ export async function importModelManagementConfig(
       const { ModelRegistry } = await import('../models/ModelRegistry.js');
       await ModelRegistry.getInstance().refreshDbPricing();
       await modelRouter.invalidateUuidCache();
-      const { syncDBProvidersToRegistry } = await import('../providers/ProviderSyncService.js');
+      const { syncDBProvidersToRegistry } =
+        await import('../providers/ProviderSyncService.js');
       await syncDBProvidersToRegistry();
     } catch {
       // non-fatal refresh
@@ -306,7 +465,10 @@ export async function handleExportModelConfig(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(data));
   } catch (err) {
-    await handleError(err, { module: 'ai:modelManagement', action: 'exportConfig' });
+    await handleError(err, {
+      module: 'ai:modelManagement',
+      action: 'exportConfig',
+    });
     sendError(res, `导出模型配置失败: ${(err as Error).message}`, 500);
   }
 }
@@ -331,7 +493,10 @@ export async function handleImportModelConfig(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(result));
   } catch (err) {
-    await handleError(err, { module: 'ai:modelManagement', action: 'importConfig' });
+    await handleError(err, {
+      module: 'ai:modelManagement',
+      action: 'importConfig',
+    });
     sendError(res, `导入模型配置失败: ${(err as Error).message}`, 400);
   }
 }

@@ -53,9 +53,9 @@ describe('#2546 上下文加载器拒绝越界符号链接', () => {
       true
     );
 
-    expect(resolveContainedRealPath(root, path.join(root, 'inside.md'))).not.toBe(
-      null
-    );
+    expect(
+      resolveContainedRealPath(root, path.join(root, 'inside.md'))
+    ).not.toBe(null);
     expect(
       resolveContainedRealPath(root, path.join(root, 'AGENTS', 'secret.md'))
     ).toBeNull();

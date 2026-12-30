@@ -210,7 +210,8 @@ function setSetting(
     // #2340：拒绝空串、十六进制、Infinity/NaN 等非有限数字
     const trimmed = value.trim();
     const decimalPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
-    const parsed = trimmed && decimalPattern.test(trimmed) ? Number(trimmed) : NaN;
+    const parsed =
+      trimmed && decimalPattern.test(trimmed) ? Number(trimmed) : NaN;
     if (!Number.isFinite(parsed)) {
       return fail(`值 "${value}" 不是有效的有限数字`);
     }

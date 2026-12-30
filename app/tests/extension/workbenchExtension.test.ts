@@ -55,7 +55,9 @@ describe('WorkbenchExtension manifest 校验（T8）', () => {
   it('规范化 manifest 字节稳定且本地化文本按 locale 回退 default', () => {
     const a = { b: 1, a: { z: 2, y: 1 } };
     const b = { a: { y: 1, z: 2 }, b: 1 };
-    expect(canonicalizeWorkbenchManifest(a)).toBe(canonicalizeWorkbenchManifest(b));
+    expect(canonicalizeWorkbenchManifest(a)).toBe(
+      canonicalizeWorkbenchManifest(b)
+    );
     const label = { default: 'CRM', zh: '客户管理' };
     expect(resolveLocalizedText(label, 'zh')).toBe('客户管理');
     expect(resolveLocalizedText(label, 'fr')).toBe('CRM');
@@ -219,7 +221,10 @@ describe('HostBridge RPC 协议（T8）', () => {
     const mismatch = await handleHostBridgeMessage(
       { ...base, version: HOST_BRIDGE_API_VERSION + 1 },
       impl,
-      { allowedOrigin: 'https://plugin-host.example', origin: 'https://plugin-host.example' }
+      {
+        allowedOrigin: 'https://plugin-host.example',
+        origin: 'https://plugin-host.example',
+      }
     );
     expect(mismatch.ok).toBe(false);
     expect(mismatch.error?.code).toBe('version_mismatch');
@@ -227,7 +232,10 @@ describe('HostBridge RPC 协议（T8）', () => {
     const forbidden = await handleHostBridgeMessage(
       { ...base, version: HOST_BRIDGE_API_VERSION },
       impl,
-      { allowedOrigin: 'https://plugin-host.example', origin: 'https://evil.example' }
+      {
+        allowedOrigin: 'https://plugin-host.example',
+        origin: 'https://evil.example',
+      }
     );
     expect(forbidden.ok).toBe(false);
     expect(forbidden.error?.code).toBe('forbidden');
@@ -235,7 +243,10 @@ describe('HostBridge RPC 协议（T8）', () => {
     const ok = await handleHostBridgeMessage(
       { ...base, version: HOST_BRIDGE_API_VERSION },
       impl,
-      { allowedOrigin: 'https://plugin-host.example', origin: 'https://plugin-host.example' }
+      {
+        allowedOrigin: 'https://plugin-host.example',
+        origin: 'https://plugin-host.example',
+      }
     );
     expect(ok.ok).toBe(true);
     expect(ok.result).toEqual([{ name: 'crm_search' }]);

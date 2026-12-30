@@ -64,8 +64,7 @@ async function withCronJobStore<T>(
     typeof fnOrOwner === 'function'
       ? fnOrOwner
       : (maybeOwner as (store: CronJobStorePort) => Promise<T>);
-  const owner =
-    typeof fnOrOwner === 'function' ? maybeOwner : fnOrOwner;
+  const owner = typeof fnOrOwner === 'function' ? maybeOwner : fnOrOwner;
   if (owner && typeof owner === 'object') {
     let pooled = cronJobStorePools.get(owner);
     if (!pooled) {
@@ -98,7 +97,10 @@ async function withCronJobStore<T>(
       return await fn(store);
     } finally {
       currentPool.inUse -= 1;
-      if (currentPool.inUse === 0 && cronJobStorePools.get(owner) === currentPool) {
+      if (
+        currentPool.inUse === 0 &&
+        cronJobStorePools.get(owner) === currentPool
+      ) {
         currentPool.idleTimer = setTimeout(() => {
           if (
             cronJobStorePools.get(owner) === currentPool &&
@@ -824,7 +826,7 @@ export async function handleCronStatus(
       // 多租户：已认证身份只统计自己的任务；全局 deliveryQueue/catchUpSkipped/tickDeferred 不返回
       const jobs = await withCronJobStore(
         () => taskOps.createCronJobStore(),
-      taskOps as unknown as object,
+        taskOps as unknown as object,
         async (store) =>
           (await store.loadJobs()).filter((j) => canAccessCronJob(j))
       );
@@ -894,7 +896,7 @@ export async function handleCronStatus(
       // 调度器未启动，回退到静态查询
       const { stats, jobs } = await withCronJobStore(
         () => taskOps.createCronJobStore(),
-      taskOps as unknown as object,
+        taskOps as unknown as object,
         async (store) => ({
           stats: await store.getStats(),
           jobs: await store.loadJobs(),
@@ -1001,7 +1003,7 @@ export async function handleCronRuns(
           // 分页 total/offset/hasMore 与过滤后的结果集同口径（不再事后裁剪 entries）。
           const ownedIds = await withCronJobStore(
             () => taskOps.createCronJobStore(),
-      taskOps as unknown as object,
+            taskOps as unknown as object,
             async (jobStore) =>
               (await jobStore.loadJobs())
                 .filter((j) => canAccessCronJob(j))

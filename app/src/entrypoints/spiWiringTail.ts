@@ -76,9 +76,8 @@ export async function registerTailSpis(
       cleanupDeletedSession: async (sessionId, metadata) => {
         // #2454：定时修剪删除会话后清理持久投影缓存
         try {
-          const { clearSessionProjectionCache } = await import(
-            '@modules/infrastructure/http/handlers/session-log-projection-cache'
-          );
+          const { clearSessionProjectionCache } =
+            await import('@modules/infrastructure/http/handlers/session-log-projection-cache');
           await clearSessionProjectionCache(sessionId);
         } catch {
           // @ignore-catch — 缓存清理失败不阻断会话修剪主流程

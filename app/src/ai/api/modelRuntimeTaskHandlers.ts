@@ -160,12 +160,13 @@ export async function handleSaveTasks(
     if (fallbacksInput) {
       const invalidFallbacks = Object.entries(fallbacksInput)
         .filter(
-          ([, v]) =>
-            v !== null && v !== undefined && typeof v !== 'string'
+          ([, v]) => v !== null && v !== undefined && typeof v !== 'string'
         )
         .map(([k]) => k);
       if (invalidFallbacks.length > 0) {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(400, {
+          'Content-Type': 'application/json; charset=utf-8',
+        });
         res.end(
           JSON.stringify({
             error: `备用模型格式错误：${invalidFallbacks.join('、')} 的值必须是字符串`,

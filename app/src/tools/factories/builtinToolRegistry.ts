@@ -85,10 +85,7 @@ import {
   BriefTool,
   SaveConversationTool,
 } from '@openliri/tool-session';
-import {
-  getToolMediaModule,
-  getToolOfficeModule,
-} from './domainToolModule';
+import { getToolMediaModule, getToolOfficeModule } from './domainToolModule';
 import { CodeRunnerTool } from '@openliri/tool-code';
 import { createComputerUseTool } from '@openliri/tool-desktop';
 // ── 网络 / 浏览器 / 计划 ──

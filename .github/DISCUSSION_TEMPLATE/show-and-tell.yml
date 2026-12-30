@@ -1,0 +1,22 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        分享你用 Liri 做了什么：工作流、频道接入、插件、自动化或任何有意思的用法。
+  - type: textarea
+    id: showcase
+    attributes:
+      label: 你做了什么
+      description: 一句话说明场景，再补充关键步骤
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: 使用的入口与环境
+      placeholder: 例如：终端 + 飞书渠道 / Windows 11 / 本地模型
+  - type: textarea
+    id: lessons
+    attributes:
+      label: 踩过的坑或小技巧（可选）
+      description: 对其他人最有帮助的部分

@@ -150,8 +150,13 @@ export class ExtensionInstallService {
     return ok;
   }
 
-  getDiagnostics(): ReturnType<WorkbenchExtensionHost['getDiagnostics']> {
-    return this.host.getDiagnostics();
+  getDiagnostics(): ReturnType<WorkbenchExtensionHost['getDiagnostics']> & {
+    marketplaceAudit: ReturnType<ExtensionMarketplace['listAudit']>;
+  } {
+    return {
+      ...this.host.getDiagnostics(),
+      marketplaceAudit: this.marketplace.listAudit(),
+    };
   }
 
   /** 读取官方扩展包内 `ui/` 静态资源（仅限已登记官方包，拒绝路径穿越/符号链接）。 */

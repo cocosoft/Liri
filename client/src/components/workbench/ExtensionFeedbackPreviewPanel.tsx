@@ -48,6 +48,29 @@ export default function ExtensionFeedbackPreviewPanel({
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
+  const copyPreview = async (): Promise<void> => {
+    if (!preview) return;
+    try {
+      await navigator.clipboard.writeText(preview);
+      setCopyStatus("已复制到剪贴板");
+    } catch {
+      // @ignore-catch — 剪贴板不可用时仅提示，不阻断反馈流程
+      setCopyStatus("复制失败，请手动选择文本");
+    }
+  };
+
+  const downloadPreview = (): void => {
+    if (!preview) return;
+    const blob = new Blob([preview], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `extension-feedback-${Date.now()}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
 
   const hasInput = Boolean(sessionId) || events.length > 0;
   const submit = async (): Promise<void> => {
@@ -119,12 +142,35 @@ export default function ExtensionFeedbackPreviewPanel({
         </p>
       )}
       {preview && (
-        <pre
-          data-testid="extension-feedback-preview-output"
-          className="mt-2 max-h-48 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700"
-        >
-          {preview}
-        </pre>
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void copyPreview()}
+              className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+            >
+              复制 JSON
+            </button>
+            <button
+              type="button"
+              onClick={downloadPreview}
+              className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+            >
+              下载 JSON
+            </button>
+            {copyStatus && (
+              <span role="status" className="text-gray-500 dark:text-gray-400">
+                {copyStatus}
+              </span>
+            )}
+          </div>
+          <pre
+            data-testid="extension-feedback-preview-output"
+            className="mt-2 max-h-48 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700"
+          >
+            {preview}
+          </pre>
+        </>
       )}
     </details>
   );

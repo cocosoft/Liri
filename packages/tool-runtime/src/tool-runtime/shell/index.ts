@@ -28,3 +28,7 @@ export {
   type ShellLocale,
   type ShellToolName,
 } from './shellGuide';
+export {
+  evaluateShellPolicy,
+  isBaseCommandAllowed,
+} from './shellPolicy';

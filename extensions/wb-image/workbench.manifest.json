@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "id": "openliri.wb-image",
+  "name": "图像工坊",
+  "version": "1.0.0",
+  "moduleId": "ext.openliri.wb-image",
+  "workbench": {
+    "group": "modules",
+    "nav": {
+      "label": { "default": "图像工坊", "zh": "图像工坊", "en": "Image Studio" },
+      "description": {
+        "default": "Image generation and editing workspace",
+        "zh": "图像生成与编辑工作台",
+        "en": "Image generation and editing workspace"
+      },
+      "icon": "image",
+      "order": 70
+    },
+    "ui": {
+      "mode": "iframe",
+      "entry": "/ui/index.html",
+      "apiVersion": 1
+    }
+  },
+  "capabilities": ["workbench.ui", "tools", "mcp.client"],
+  "permissions": [],
+  "integrity": {
+    "signature": "official-wb-image-1.0.0",
+    "publisher": "openliri"
+  }
+}

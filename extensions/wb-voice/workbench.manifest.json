@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "id": "openliri.wb-voice",
+  "name": "语音输入",
+  "version": "1.0.0",
+  "moduleId": "ext.openliri.wb-voice",
+  "workbench": {
+    "group": "modules",
+    "nav": {
+      "label": { "default": "语音输入", "zh": "语音输入", "en": "Voice" },
+      "description": {
+        "default": "Voice input and transcription workspace",
+        "zh": "语音输入与转写工作台",
+        "en": "Voice input and transcription workspace"
+      },
+      "icon": "mic",
+      "order": 75
+    },
+    "ui": {
+      "mode": "iframe",
+      "entry": "/ui/index.html",
+      "apiVersion": 1
+    }
+  },
+  "capabilities": ["workbench.ui", "tools", "mcp.client"],
+  "permissions": [],
+  "integrity": {
+    "signature": "official-wb-voice-1.0.0",
+    "publisher": "openliri"
+  }
+}

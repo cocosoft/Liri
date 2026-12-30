@@ -1,0 +1,27 @@
+{
+  "name": "@openliri/mail-calendar-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Host-neutral Mail/Calendar MCP Server (stdio) — exposes mail_send and calendar_* tools, resources, and prompts.",
+  "type": "module",
+  "bin": {
+    "mail-calendar-mcp": "./src/server.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/server.ts",
+      "import": "./src/server.ts"
+    },
+    "./*": {
+      "types": "./src/*.ts",
+      "import": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "start": "bun run src/server.ts",
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  }
+}

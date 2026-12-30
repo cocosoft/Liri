@@ -270,9 +270,12 @@ export class EmbeddingManager {
             error: err instanceof Error ? err.message : String(err),
             probedAt: Date.now(),
           };
-          logger.warning('本地嵌入(Ollama)探测失败，语义搜索将降级为关键词检索', {
-            error: this.localProbe.error,
-          });
+          logger.warning(
+            '本地嵌入(Ollama)探测失败，语义搜索将降级为关键词检索',
+            {
+              error: this.localProbe.error,
+            }
+          );
         }
       }
     }

@@ -7,9 +7,17 @@
  */
 
 import {
+  canonicalizeWorkbenchManifestForSignature,
   validateWorkbenchExtensionManifest,
   type WorkbenchExtensionManifest,
 } from '@openliri/workbench-sdk';
+import {
+  parsePackSource,
+  validateLiriPackLayout,
+  type LiriPackFileContent,
+} from '@openliri/workbench-pack';
+import { createEd25519SignatureVerifier } from './ManifestSignatureVerifier';
+import { readPackDirectory } from './PackDirectoryLoader';
 import { WorkbenchExtensionHost } from './WorkbenchExtensionHost';
 
 export interface ExtensionMarketplaceAuditEvent {
@@ -22,6 +30,22 @@ export interface ExtensionMarketplaceAuditEvent {
 
 export interface ExtensionMarketplaceOptions {
   requireSignature?: boolean;
+  /** 可选签名校验回调（规范 JSON 字节）；返回 false 时 fail-closed 拒绝安装 */
+  verifySignature?: (
+    manifest: WorkbenchExtensionManifest,
+    canonical: string
+  ) => boolean;
+  /** 发布者 → Ed25519 公钥（PEM / SPKI DER base64）；未提供 verifySignature 时启用内置校验 */
+  publisherPublicKeys?: Readonly<Record<string, string>>;
+}
+
+export interface InstallPackSourceOptions {
+  requireSignature?: boolean;
+  fetchGithubPack?: (source: {
+    owner: string;
+    repo: string;
+    ref?: string;
+  }) => Promise<Record<string, LiriPackFileContent>>;
 }
 
 export class ExtensionMarketplace {
@@ -31,10 +55,24 @@ export class ExtensionMarketplace {
     WorkbenchExtensionManifest
   >();
 
+  private readonly signatureVerifier?: (
+    manifest: WorkbenchExtensionManifest,
+    canonical: string
+  ) => boolean;
+
   constructor(
     private readonly host: WorkbenchExtensionHost,
     private readonly options: ExtensionMarketplaceOptions = {}
-  ) {}
+  ) {
+    if (options.verifySignature) {
+      this.signatureVerifier = options.verifySignature;
+    } else if (options.publisherPublicKeys) {
+      this.signatureVerifier = createEd25519SignatureVerifier({
+        resolvePublicKey: (publisher) =>
+          options.publisherPublicKeys?.[publisher],
+      });
+    }
+  }
 
   private record(
     action: ExtensionMarketplaceAuditEvent['action'],
@@ -78,8 +116,105 @@ export class ExtensionMarketplace {
       this.record('reject', manifest.id, manifest.version, errors[0]);
       return { approved: false, manifest, errors };
     }
+    if (this.signatureVerifier) {
+      const canonical = canonicalizeWorkbenchManifestForSignature(manifest);
+      if (!this.signatureVerifier(manifest, canonical)) {
+        const errors = ['integrity signature verification failed'];
+        this.record('reject', manifest.id, manifest.version, errors[0]);
+        return { approved: false, manifest, errors };
+      }
+    }
     this.record('review', manifest.id, manifest.version);
     return { approved: true, manifest, errors: [] };
+  }
+
+  installPack(
+    files: Record<string, LiriPackFileContent>,
+    options: { requireSignature?: boolean } = {}
+  ): { ok: boolean; id?: string; errors?: string[] } {
+    const validated = validateLiriPackLayout(files, {
+      requireSignature:
+        options.requireSignature ?? this.options.requireSignature ?? true,
+    });
+    if (!validated.ok || !validated.manifest) {
+      const rawId = validated.manifest?.id ?? '<unknown>';
+      this.record(
+        'reject',
+        rawId,
+        validated.manifest?.version,
+        validated.errors.join('; ')
+      );
+      return {
+        ok: false,
+        ...(validated.manifest?.id ? { id: validated.manifest.id } : {}),
+        errors: validated.errors,
+      };
+    }
+    this.record(
+      'review',
+      validated.manifest.id,
+      validated.manifest.version,
+      `pack ${validated.digest ?? ''}`.trim()
+    );
+    return this.install(validated.manifest);
+  }
+
+  installPackFromDirectory(
+    dir: string,
+    options: { requireSignature?: boolean } = {}
+  ): { ok: boolean; id?: string; errors?: string[] } {
+    try {
+      return this.installPack(readPackDirectory(dir), options);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.record('reject', '<unknown>', undefined, message);
+      return { ok: false, errors: [message] };
+    }
+  }
+
+  /**
+   * 从来源安装扩展包：
+   * - `file:` / 本地路径：直接读取目录并校验；
+   * - `github:owner/repo[#ref]`：需要注入 `fetchGithubPack`（宿主/测试提供拉取器），
+   *   未注入时返回结构化错误，不伪造成功。
+   */
+  async installPackFromSource(
+    source: string,
+    options: InstallPackSourceOptions = {}
+  ): Promise<{ ok: boolean; id?: string; errors?: string[] }> {
+    let parsed;
+    try {
+      parsed = parsePackSource(source);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.record('reject', '<unknown>', undefined, message);
+      return { ok: false, errors: [message] };
+    }
+    if (parsed.kind === 'local') {
+      return this.installPackFromDirectory(parsed.path, {
+        requireSignature: options.requireSignature,
+      });
+    }
+    if (!options.fetchGithubPack) {
+      const message =
+        'github pack source requires an injected fetchGithubPack loader';
+      this.record('reject', '<unknown>', undefined, message);
+      return { ok: false, errors: [message] };
+    }
+    try {
+      const files = await options.fetchGithubPack({
+        owner: parsed.owner,
+        repo: parsed.repo,
+        ...(parsed.ref ? { ref: parsed.ref } : {}),
+      });
+      return this.installPack(files, {
+        requireSignature: options.requireSignature,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.record('reject', '<unknown>', undefined, message);
+      return { ok: false, errors: [message] };
+    }
   }
 
   install(raw: unknown): { ok: boolean; id?: string; errors?: string[] } {

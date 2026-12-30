@@ -1,5 +1,5 @@
 <!-- 由 `bun run gen:status` 生成，请勿手改；校验见 `bun run lint:status` -->
-<!-- PKG-COUNT-MA:53 -->
+<!-- PKG-COUNT-MA:55 -->
 <!-- PKG-COUNT-MB:23 -->
 # 仓库状态（STATUS）
 
@@ -15,7 +15,7 @@
 | 文档语料 | **150** | `app/docs/**/*.md` | 与 `docs/FileDocsProvider` 同口径（递归 `.md`，跳过隐藏目录与 `raw/`） |
 | 评测基线题目 | **51** | `packages/evals/src/evals/baseline.json` | `tasks` 键数（逐题登记地板） |
 | 拆包模块（M-B） | **23** | `app/tsconfig.json（`@modules/*` → `packages/<pkg>`）` | 已物理拆包的模块（说明符仍为 `@modules/<m>`）；口径见 `scripts/lib/packageCounts.ts` |
-| packages 子包（M-A） | **53** | `packages/*/package.json` | 全部含 `package.json` 的子目录（含 kernel/infra 等依赖层包，非模块口径） |
+| packages 子包（M-A） | **55** | `packages/*/package.json` | 全部含 `package.json` 的子目录（含 kernel/infra 等依赖层包，非模块口径） |
 
 ## 说明
 

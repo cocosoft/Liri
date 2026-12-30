@@ -1,0 +1,38 @@
+/**
+ * W6：反馈脱敏预览面板交互。
+ */
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import ExtensionFeedbackPreviewPanel from "../ExtensionFeedbackPreviewPanel";
+
+describe("ExtensionFeedbackPreviewPanel（W6）", () => {
+  it("提交备注与事件，展示脱敏预览；失败展示错误", async () => {
+    const requestPreview = vi
+      .fn()
+      .mockResolvedValueOnce('{"note":"bug","events":[]}')
+      .mockRejectedValueOnce(new Error("反馈预览生成失败"));
+    render(
+      <ExtensionFeedbackPreviewPanel
+        events={[{ seq: 1 }]}
+        requestPreview={requestPreview}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("反馈备注"), {
+      target: { value: "bug" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "生成脱敏反馈预览" }));
+    expect(requestPreview).toHaveBeenCalledWith({
+      events: [{ seq: 1 }],
+      note: "bug",
+    });
+    expect(
+      await screen.findByTestId("extension-feedback-preview-output"),
+    ).toHaveTextContent('{"note":"bug","events":[]}');
+
+    fireEvent.click(screen.getByRole("button", { name: "生成脱敏反馈预览" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "反馈预览生成失败",
+    );
+  });
+});

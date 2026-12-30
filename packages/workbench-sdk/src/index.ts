@@ -5,6 +5,7 @@ export {
   WORKBENCH_MANIFEST_VERSION,
   WORKBENCH_UI_API_VERSION,
   canonicalizeWorkbenchManifest,
+  canonicalizeWorkbenchManifestForSignature,
   isNamespacedModuleId,
   isValidExtensionPermission,
   resolveLocalizedText,

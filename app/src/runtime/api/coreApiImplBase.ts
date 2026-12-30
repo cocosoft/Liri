@@ -20,6 +20,7 @@ import type { TenantPurgeReport } from '../tenantPurgeContract';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 import type { SandboxOpsPort } from '@openliri/service/runtime/api/sandboxOpsPorts';
 import type { ChatRequestOpsPort } from '@openliri/service/runtime/api/chatRequestOpsPorts';
+import type { WorkbenchExtensionAdminPort } from './coreApiAppDepsTypes';
 import type { AutoCompactServiceRefPort } from '@openliri/service/runtime/api/compactPorts';
 import type { EmbeddingRefPort } from '@openliri/service/runtime/api/embeddingPorts';
 import type { SessionCheckpointRefPort } from '@openliri/service/runtime/api/sessionCheckpointPorts';
@@ -510,6 +511,13 @@ export abstract class CoreAPIImplBase {
     const provider = this.appDeps.workbenchExtensions;
     if (!provider) return [];
     return provider();
+  }
+
+  async getWorkbenchExtensionAdmin(): Promise<WorkbenchExtensionAdminPort> {
+    return this.requireAppFacade(
+      'workbenchExtensionAdmin',
+      this.appDeps.workbenchExtensionAdmin
+    );
   }
 
   async getSandboxOps(): Promise<SandboxOpsPort> {

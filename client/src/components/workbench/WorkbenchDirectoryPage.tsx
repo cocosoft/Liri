@@ -30,6 +30,11 @@ import HighFrequencyCustomizer from "./HighFrequencyCustomizer";
 import InstalledExtensionsPanel, {
   type InstalledExtensionItem,
 } from "./InstalledExtensionsPanel";
+import OfficialPacksPanel from "./OfficialPacksPanel";
+import ExtensionDiagnosticsPanel, {
+  type ExtensionDiagnosticsSnapshot,
+} from "./ExtensionDiagnosticsPanel";
+import ExtensionFeedbackPreviewPanel from "./ExtensionFeedbackPreviewPanel";
 
 const logger = createLogger("components:workbench:directory");
 
@@ -129,9 +134,87 @@ export default function WorkbenchDirectoryPage() {
   const [installedExtensions, setInstalledExtensions] = useState<
     InstalledExtensionItem[]
   >([]);
+  const [extensionDiagnostics, setExtensionDiagnostics] =
+    useState<ExtensionDiagnosticsSnapshot | null>(null);
+
+  const toggleInstalledExtension = useCallback(
+    async (id: string, enable: boolean): Promise<void> => {
+      const action = enable ? "enable" : "disable";
+      try {
+        const response = await fetch(
+          `/v1/extensions/official/${encodeURIComponent(id)}/${action}`,
+          { method: "POST" },
+        );
+        if (!response.ok) {
+          logger.warn("扩展启停失败", { id, action, status: response.status });
+          return;
+        }
+        setInstalledExtensions((prev) =>
+          prev.map((ext) =>
+            ext.id === id ? { ...ext, enabled: enable } : ext,
+          ),
+        );
+      } catch (err) {
+        logger.warn("扩展启停请求失败", { id, action, error: String(err) });
+      }
+    },
+    [],
+  );
+
+  const uninstallInstalledExtension = useCallback(
+    async (id: string, purgeData = false): Promise<void> => {
+      try {
+        const response = await fetch(
+          `/v1/extensions/official/${encodeURIComponent(id)}/uninstall`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ purgeData }),
+          },
+        );
+        if (!response.ok) {
+          logger.warn("扩展卸载失败", { id, status: response.status });
+          return;
+        }
+        setInstalledExtensions((prev) => prev.filter((ext) => ext.id !== id));
+      } catch (err) {
+        logger.warn("扩展卸载请求失败", { id, error: String(err) });
+      }
+    },
+    [],
+  );
+
+  const installOfficialPack = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      const base = `/v1/extensions/official/${encodeURIComponent(id)}`;
+      for (const action of ["install", "approve", "enable"] as const) {
+        const response = await fetch(`${base}/${action}`, { method: "POST" });
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          return {
+            ok: false,
+            error: body?.error?.message ?? `${action} failed`,
+          };
+        }
+      }
+      return { ok: true };
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
+    void fetch("/v1/extensions/diagnostics")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { diagnostics?: ExtensionDiagnosticsSnapshot } | null) => {
+        if (cancelled || !data?.diagnostics) return;
+        setExtensionDiagnostics(data.diagnostics);
+      })
+      .catch((err) => {
+        logger.warn("扩展诊断读取失败（按空处理）", { error: String(err) });
+      });
     void fetch("/v1/app/info")
       .then((res) => (res.ok ? res.json() : null))
       .then((info: { extensions?: unknown[] } | null) => {
@@ -313,7 +396,21 @@ export default function WorkbenchDirectoryPage() {
           </button>
         </div>
 
-        <InstalledExtensionsPanel extensions={installedExtensions} />
+        <InstalledExtensionsPanel
+          extensions={installedExtensions}
+          onEnable={(id) => void toggleInstalledExtension(id, true)}
+          onDisable={(id) => void toggleInstalledExtension(id, false)}
+          onUninstall={(id, options) =>
+            void uninstallInstalledExtension(id, options?.purgeData === true)
+          }
+        />
+        <OfficialPacksPanel
+          installedIds={installedExtensions.map((extension) => extension.id)}
+          onOpenMarket={() => navigate("/market/plugins")}
+          onInstall={installOfficialPack}
+        />
+        <ExtensionDiagnosticsPanel diagnostics={extensionDiagnostics} />
+        <ExtensionFeedbackPreviewPanel />
 
         {recentEntries.length > 0 && tokens.length === 0 && (
           <section className="mb-6">

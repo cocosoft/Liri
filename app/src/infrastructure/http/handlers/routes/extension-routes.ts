@@ -1,0 +1,154 @@
+/**
+ * W5/W6：官方扩展管理路由。
+ *
+ * GET  /v1/extensions/official                    官方包目录 + 安装状态
+ * GET  /v1/extensions/diagnostics                 扩展诊断快照（admin 读）
+ * POST /v1/extensions/official/:id/install        安装官方包
+ * POST /v1/extensions/official/:id/approve        显式授权
+ * POST /v1/extensions/official/:id/enable         启用
+ * POST /v1/extensions/official/:id/uninstall      { purgeData?: boolean }
+ *
+ * 写接口由 adminWriteRoutes `/v1/extensions` 前缀统一收口。
+ */
+
+import type http from 'http';
+import type { HandlerCtx } from '../handler-utils';
+import { json, readBody } from '../handler-utils';
+import { handleError } from '@openliri/infra/error';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+
+const EXT_ACTION_RE =
+  /^\/v1\/extensions\/official\/([^/]+)\/(install|approve|enable|disable)$/u;
+const EXT_UNINSTALL_RE = /^\/v1\/extensions\/official\/([^/]+)\/uninstall$/u;
+
+async function readPurgeFlag(
+  req: http.IncomingMessage
+): Promise<boolean | null> {
+  const raw = await readBody(req);
+  if (!raw.trim()) return false;
+  try {
+    const parsed = JSON.parse(raw) as { purgeData?: unknown };
+    return parsed?.purgeData === true;
+  } catch {
+    // @ignore-catch — 非法请求体返回 null 由路由层转 400
+    return null;
+  }
+}
+
+export async function dispatchExtensionRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string,
+  _broadcastEvent: (event: string, data: unknown) => void,
+  _handlerCtx: HandlerCtx
+): Promise<boolean> {
+  const method = req.method || 'GET';
+  if (!url.startsWith('/v1/extensions')) return false;
+
+  try {
+    if (method === 'GET' && url === '/v1/extensions/official') {
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      json(res, 200, { catalog: await admin.listCatalog() });
+      return true;
+    }
+    if (method === 'GET' && url === '/v1/extensions/diagnostics') {
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      json(res, 200, { diagnostics: await admin.getDiagnostics() });
+      return true;
+    }
+    if (method === 'POST' && url === '/v1/extensions/feedback/preview') {
+      const raw = await readBody(req);
+      let body: {
+        events?: unknown;
+        note?: unknown;
+        maxEvents?: unknown;
+      };
+      try {
+        body = raw.trim()
+          ? (JSON.parse(raw) as {
+              events?: unknown;
+              note?: unknown;
+              maxEvents?: unknown;
+            })
+          : {};
+      } catch {
+        // @ignore-catch — 非法 JSON 返回 400，不进入脱敏构建
+        json(res, 400, { error: { message: 'invalid JSON body' } });
+        return true;
+      }
+      if (!Array.isArray(body.events)) {
+        json(res, 400, {
+          error: { message: 'feedback preview requires events array' },
+        });
+        return true;
+      }
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const feedback = await admin.buildFeedbackPreview({
+        events: body.events,
+        ...(typeof body.note === 'string' ? { note: body.note } : {}),
+        ...(typeof body.maxEvents === 'number'
+          ? { maxEvents: body.maxEvents }
+          : {}),
+      });
+      json(res, 200, { feedback });
+      return true;
+    }
+
+    const actionMatch = url.match(EXT_ACTION_RE);
+    if (method === 'POST' && actionMatch) {
+      const id = decodeURIComponent(actionMatch[1]!);
+      const action = actionMatch[2]!;
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const result =
+        action === 'install'
+          ? await admin.installOfficial(id)
+          : action === 'approve'
+            ? await admin.approve(id)
+            : action === 'enable'
+              ? await admin.enable(id)
+              : await admin.disable(id);
+      if (!result.ok) {
+        json(res, 400, {
+          error: {
+            message: result.errors?.join('; ') ?? `extension ${action} failed`,
+          },
+        });
+        return true;
+      }
+      json(res, 200, result);
+      return true;
+    }
+
+    const uninstallMatch = url.match(EXT_UNINSTALL_RE);
+    if (method === 'POST' && uninstallMatch) {
+      const id = decodeURIComponent(uninstallMatch[1]!);
+      const purgeData = await readPurgeFlag(req);
+      if (purgeData === null) {
+        json(res, 400, { error: { message: 'invalid JSON body' } });
+        return true;
+      }
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const ok = await admin.uninstall(id, { purgeData });
+      if (!ok) {
+        json(res, 400, {
+          error: { message: `extension not installed: ${id}` },
+        });
+        return true;
+      }
+      json(res, 200, { ok: true });
+      return true;
+    }
+    return false;
+  } catch (error) {
+    await handleError(error, {
+      module: 'extension:routes',
+      action: 'dispatch',
+    });
+    json(res, 500, {
+      error: {
+        message: error instanceof Error ? error.message : String(error),
+      },
+    });
+    return true;
+  }
+}

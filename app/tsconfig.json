@@ -115,6 +115,16 @@
       "@openliri/media-mcp/*": ["../../packages/media-mcp/src/*"],
       "@openliri/workbench-sdk": ["../../packages/workbench-sdk/src/index.ts"],
       "@openliri/workbench-sdk/*": ["../../packages/workbench-sdk/src/*"],
+      "@openliri/workbench-pack": [
+        "../../packages/workbench-pack/src/index.ts"
+      ],
+      "@openliri/workbench-pack/*": ["../../packages/workbench-pack/src/*"],
+      "@openliri/mail-calendar-mcp": [
+        "../../packages/mail-calendar-mcp/src/index.ts"
+      ],
+      "@openliri/mail-calendar-mcp/*": [
+        "../../packages/mail-calendar-mcp/src/*"
+      ],
       "@openliri/workbench-ext-evals": [
         "../../packages/workbench-ext-evals/src/index.ts"
       ],

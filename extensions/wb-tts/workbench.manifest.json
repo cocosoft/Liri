@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "id": "openliri.wb-tts",
+  "name": "语音合成",
+  "version": "1.0.0",
+  "moduleId": "ext.openliri.wb-tts",
+  "workbench": {
+    "group": "modules",
+    "nav": {
+      "label": { "default": "语音合成", "zh": "语音合成", "en": "TTS" },
+      "description": {
+        "default": "Text-to-speech playground",
+        "zh": "语音合成工作台",
+        "en": "Text-to-speech playground"
+      },
+      "icon": "waveform",
+      "order": 60
+    },
+    "ui": {
+      "mode": "iframe",
+      "entry": "/ui/index.html",
+      "apiVersion": 1
+    }
+  },
+  "capabilities": ["workbench.ui", "tools", "mcp.client"],
+  "permissions": [],
+  "integrity": {
+    "signature": "official-wb-tts-1.0.0",
+    "publisher": "openliri"
+  }
+}

@@ -981,16 +981,16 @@ export class CronService {
             nowMs,
             appTimezone
           );
-          const updated: CronJob = {
-            ...job,
-            schedule: normalized.schedule,
-            scheduleDisplay: normalized.schedule.display,
-            updatedAt: Date.now(),
-            ...(job.state === CRON_JOB_STATE.scheduled
-              ? { nextRunAt: normalized.nextRunAt }
-              : {}),
-          };
-          await this.store.upsertJob(updated);
+          // #2473：仅字段级更新调度，避免整行 upsert 回退并发运行状态/最近执行字段
+          await this.store.updateScheduleFields(
+            job.id,
+            normalized.schedule,
+            normalized.schedule.display,
+            job.state === CRON_JOB_STATE.scheduled
+              ? (normalized.nextRunAt ?? null)
+              : null,
+            Date.now()
+          );
           migrated += 1;
         } catch {
           // @ignore-catch — 单条历史任务规则无法按新时区重算时保留原配置

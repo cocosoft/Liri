@@ -145,7 +145,9 @@ export class ImageDownloader {
     const pending = this.pendingRequests.get(url);
     if (pending) {
       logger.info('复用进行中的下载请求', { traceId: tid, url });
-      return pending;
+      // #2439：复用结果时返回调用方自己的 traceId
+      const shared = await pending;
+      return shared.traceId === tid ? shared : { ...shared, traceId: tid };
     }
 
     const downloadPromise = this.handleHttpDownload(url, tid);

@@ -81,6 +81,8 @@ export interface LiveRunEmitter {
   observer: WorkflowRunObserver;
   /** 实时路径是否生效（有 `sessionId` 且已注入追加器）⇒ 决定批末投影是否跳过 */
   active: boolean;
+  /** 是否有任一实时事件写入失败（#1891：失败时不得跳过批末投影） */
+  hasFailed(): boolean;
   /** 等待全部实时事件按序落盘（未生效 ⇒ no-op） */
   drain(): Promise<void>;
 }
@@ -105,16 +107,25 @@ export function createLiveRunEmitter(
 ): LiveRunEmitter {
   const active = Boolean(sessionId) && runEventSink !== null;
   if (!active) {
-    return { observer: {}, active: false, drain: () => Promise.resolve() };
+    return {
+      observer: {},
+      active: false,
+      hasFailed: () => false,
+      drain: () => Promise.resolve(),
+    };
   }
 
   const target = sessionId as string;
   let chain: Promise<void> = Promise.resolve();
+  let failed = false;
   const enqueue = <T extends WorkflowRunEventType>(
     type: T,
     data: LiriEventMap[T]
   ): void => {
-    chain = chain.then(() => appendRunEvent(target, type, data));
+    chain = chain.then(async () => {
+      const ok = await appendRunEvent(target, type, data);
+      if (!ok) failed = true;
+    });
   };
 
   const observer: WorkflowRunObserver = {
@@ -127,17 +138,22 @@ export function createLiveRunEmitter(
     onRunEnd: (info) => enqueue('assistant/workflow_run_end', toRunEnd(info)),
   };
 
-  return { observer, active: true, drain: () => chain };
+  return {
+    observer,
+    active: true,
+    hasFailed: () => failed,
+    drain: () => chain,
+  };
 }
 
-/** 落一条工作流事件（观测面失败只 warn，不回灌执行 —— CS03） */
+/** 落一条工作流事件（观测面失败只 warn，返回 false 供批末投影回退） */
 async function appendRunEvent<T extends WorkflowRunEventType>(
   sessionId: string,
   type: T,
   data: LiriEventMap[T]
-): Promise<void> {
+): Promise<boolean> {
   const sink = runEventSink;
-  if (!sink) return;
+  if (!sink) return false;
 
   try {
     const result = await sink(sessionId, {
@@ -155,10 +171,13 @@ async function appendRunEvent<T extends WorkflowRunEventType>(
         type,
         reason: result.reason,
       });
+      return false;
     }
+    return true;
   } catch (err) {
     // @ignore-catch — 事件落盘属观测面，失败不得中断工作流执行（CS03）
     logger.warn('工作流事件追加异常', { sessionId, type, error: String(err) });
+    return false;
   }
 }
 

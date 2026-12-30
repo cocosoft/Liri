@@ -86,23 +86,36 @@ export class DocOrchestratorProvider implements WorkflowProviderPort {
     _signal?: AbortSignal,
     stepReporter?: WorkflowStepReporterPort
   ): Promise<WorkflowRunResultPort> {
-    const result = await this.orchestrator.execute(definition.name, params, {
-      onStepStart: (info) => {
-        stepReporter?.onStepStart?.({
-          stepId: info.tool,
-          tool: info.tool,
-          description: info.description,
-          startedAt: info.startedAt,
-        });
+    const result = await this.orchestrator.execute(
+      definition.name,
+      params,
+      {
+        onStepStart: (info) => {
+          stepReporter?.onStepStart?.({
+            stepId: info.tool,
+            tool: info.tool,
+            description: info.description,
+            startedAt: info.startedAt,
+          });
+        },
+        onStepEnd: (info) => {
+          stepReporter?.onStepEnd?.({
+            stepId: info.tool,
+            outcome: info.outcome,
+            ...(info.error === undefined ? {} : { error: info.error }),
+          });
+        },
       },
-      onStepEnd: (info) => {
-        stepReporter?.onStepEnd?.({
-          stepId: info.tool,
-          outcome: info.outcome,
-          ...(info.error === undefined ? {} : { error: info.error }),
-        });
-      },
-    });
+      _signal
+    );
+
+    if (_signal?.aborted || result.error === '运行已取消') {
+      return {
+        stopReason: 'cancelled',
+        completedSteps: [...result.completedSteps],
+        error: result.error ?? '运行已取消',
+      };
+    }
 
     if (!result.success) {
       logger.warn('doc 编排工作流执行失败', {

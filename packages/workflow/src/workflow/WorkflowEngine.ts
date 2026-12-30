@@ -754,6 +754,23 @@ export class WorkflowEngine {
     // P2-2：有界结算——中止后不再等待"正在执行中"的步骤，宽限期到即强制结算。
     // 被放弃的 provider promise 必须挂 catch：否则其最终失败会成为 unhandled rejection。
     const provider = found.provider;
+    // #1892：options.maxConcurrency 非法值快速失败，防止 NaN 0 worker/Infinity 无界并发
+    if (
+      options?.maxConcurrency !== undefined &&
+      (!Number.isInteger(options.maxConcurrency) ||
+        options.maxConcurrency < 1)
+    ) {
+      throw new WorkflowError(
+        `工作流 ${ordered.name} maxConcurrency 必须是 >=1 的整数`,
+        {
+          code: 'WORKFLOW_STEP_CONTROL_INVALID',
+          context: {
+            workflow: ordered.name,
+            maxConcurrency: options.maxConcurrency,
+          },
+        }
+      );
+    }
     const maxConcurrency =
       options?.maxConcurrency ?? ordered.maxConcurrency ?? 1;
     const providerPromise =

@@ -88,8 +88,7 @@ export function createRunRecordCollector(options?: {
     onRunEnd: (info) => {
       live.observer.onRunEnd?.(info);
       record.end = info;
-      // 实时路径已生效 ⇒ 批末投影跳过（去重，见 workflowRunProjection）
-      if (live.active) record.liveEmitted = true;
+      // #1891：liveEmitted 在 drain 完成后按是否全部写入成功决定
     },
   };
 
@@ -97,6 +96,9 @@ export function createRunRecordCollector(options?: {
     observer,
     record,
     liveActive: live.active,
-    drain: () => live.drain(),
+    drain: async () => {
+      await live.drain();
+      if (live.active && !live.hasFailed()) record.liveEmitted = true;
+    },
   };
 }

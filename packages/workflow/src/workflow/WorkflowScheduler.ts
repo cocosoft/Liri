@@ -165,7 +165,8 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 function withTimeout<T>(
   promise: Promise<T>,
-  timeoutMs: number | undefined
+  timeoutMs: number | undefined,
+  onTimeout?: () => void
 ): Promise<T> {
   if (timeoutMs === undefined) return promise;
   return new Promise<T>((resolve, reject) => {
@@ -173,6 +174,7 @@ function withTimeout<T>(
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      onTimeout?.();
       reject(new Error(`步骤执行超时（${timeoutMs}ms）`));
     }, timeoutMs);
     promise.then(
@@ -216,10 +218,18 @@ async function invokeWithPolicy(
       return { kind: 'cancelled', attempts, error: '运行已取消' };
     }
     attempts = attempt;
+    // #1892：每次尝试独立 AbortController，超时/重试前中止旧尝试避免并发重叠
+    const attemptController = new AbortController();
+    const onExternalAbort = (): void => attemptController.abort(signal.reason);
+    signal.addEventListener('abort', onExternalAbort, { once: true });
     try {
       const result = await withTimeout(
-        provider.invokeStep(step, { ...base, signal }),
-        step.timeoutMs
+        provider.invokeStep(step, {
+          ...base,
+          signal: attemptController.signal,
+        }),
+        step.timeoutMs,
+        () => attemptController.abort(new Error('步骤执行超时'))
       );
       if (step.outputSchema) {
         const detail = validateWorkflowOutputValue(
@@ -242,6 +252,9 @@ async function invokeWithPolicy(
       if (signal.aborted) {
         return { kind: 'cancelled', attempts, error: lastError };
       }
+      attemptController.abort(
+        error instanceof Error ? error : new Error(lastError)
+      );
       if (attempt < maxAttempts) {
         try {
           await abortableSleep(backoffMs, signal);
@@ -250,6 +263,8 @@ async function invokeWithPolicy(
           return { kind: 'cancelled', attempts, error: '运行已取消' };
         }
       }
+    } finally {
+      signal.removeEventListener('abort', onExternalAbort);
     }
   }
   return { kind: 'failed', attempts, error: lastError };
@@ -291,7 +306,11 @@ export async function runWorkflowScheduler(
     stepContext,
     evaluator,
   } = input;
-  const maxConcurrency = Math.max(1, Math.floor(input.maxConcurrency));
+  const rawMaxConcurrency = Number(input.maxConcurrency);
+  const maxConcurrency =
+    Number.isFinite(rawMaxConcurrency) && rawMaxConcurrency >= 1
+      ? Math.floor(rawMaxConcurrency)
+      : 1;
 
   const ordered = definition.steps;
   const pending = new Set(ordered.map((step) => step.id));
@@ -391,16 +410,18 @@ export async function runWorkflowScheduler(
         tool: spec.tool,
         ...(spec.kind !== undefined ? { kind: spec.kind } : {}),
         params: {
+          ...(spec.params ?? {}),
+          // #1891：评估器保留字段不允许被 spec.params/运行时 params 覆盖
           criteria,
           output,
           iteration,
           ...(feedback !== undefined ? { feedback } : {}),
-          ...(spec.params ?? {}),
         },
       };
       const res = await provider.invokeStep(evaluatorStep, {
         runId,
-        params,
+        // #1891：评估器上下文参数优先，不透传工作流运行时 params 覆盖保留字段
+        params: {},
         outputs,
         ...(vars !== undefined ? { vars } : {}),
         stepContext,
@@ -878,10 +899,13 @@ export async function runWorkflowScheduler(
         return;
       }
       const aggregate = step.forEach.aggregate ?? { mode: 'all' as const };
-      const concurrency = Math.max(
-        1,
-        Math.floor(step.forEach.concurrency ?? maxConcurrency)
+      const rawForEachConcurrency = Number(
+        step.forEach.concurrency ?? maxConcurrency
       );
+      const concurrency =
+        Number.isFinite(rawForEachConcurrency) && rawForEachConcurrency >= 1
+          ? Math.floor(rawForEachConcurrency)
+          : 1;
       let totalAttempts = 0;
       let successCount = 0;
       let firstError: string | undefined;

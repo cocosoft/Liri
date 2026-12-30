@@ -153,6 +153,16 @@ export function projectWorkflowRunEvents(
             ? { attempts: stepEnd.attempts }
             : {}),
           ...(stepIterations.length > 0 ? { iterations: stepIterations } : {}),
+          ...(stepEnd.stopReason !== undefined
+            ? {
+                stopReason: stepEnd.stopReason as
+                  | 'passed'
+                  | 'max_iterations'
+                  | 'budget_exhausted'
+                  | 'error'
+                  | 'cancelled',
+              }
+            : {}),
         },
       });
     }

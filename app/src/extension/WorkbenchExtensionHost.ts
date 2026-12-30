@@ -8,7 +8,7 @@
  */
 
 import {
-  canonicalizeWorkbenchManifest,
+  canonicalizeWorkbenchManifestForSignature,
   validateWorkbenchExtensionManifest,
   type WorkbenchExtensionManifest,
 } from '@openliri/workbench-sdk';
@@ -91,7 +91,7 @@ export class WorkbenchExtensionHost {
   }
 
   private verifyIntegrity(manifest: WorkbenchExtensionManifest): string | null {
-    const canonical = canonicalizeWorkbenchManifest(manifest);
+    const canonical = canonicalizeWorkbenchManifestForSignature(manifest);
     if (this.options.verifySignature) {
       return this.options.verifySignature(manifest, canonical)
         ? null

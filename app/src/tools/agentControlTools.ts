@@ -257,7 +257,9 @@ const AGENT_CONTROL_OUTPUT_JSON_SCHEMA = {
     delivered: { type: 'boolean' },
     queued: { type: 'boolean' },
     reason: { type: 'string' },
-    closed: { type: 'boolean' },
+    // #2388：close_agent 实际返回 closed/stopped 两个 string[]
+    closed: { type: 'array', items: { type: 'string' } },
+    stopped: { type: 'array', items: { type: 'string' } },
   },
 };
 
@@ -442,7 +444,8 @@ export function createAgentControlTools(
   const interruptAgent: Tool = {
     ...baseToolMeta(
       'interrupt_agent',
-      'Interrupt the current turn of a descendant subagent (root/ancestor only). Queued messages and task ownership stay unchanged.'
+      // #2396：与实现一致 —— stopAgent 取消整个 run 并丢弃信箱
+      'Cancel the entire descendant subagent run (root/ancestor only). In-flight work stops, queued messages are discarded, and task ownership ends.'
     ),
     params: [
       {

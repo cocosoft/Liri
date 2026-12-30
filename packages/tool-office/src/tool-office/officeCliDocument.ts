@@ -32,7 +32,7 @@ import {
   assertOfficeCliJsonOk,
   runOfficeCLI,
   type OfficeCliRunResult,
-} from '@openliri/office/doc/detection/OfficeCLIClient';
+} from '@openliri/office-doc/detection/OfficeCLIClient';
 import {
   XLSX_NUMERIC_RE,
   createInlineMathTokenPrefix,
@@ -50,7 +50,7 @@ import {
 import { buildZip } from './nativeOfficeGenerators';
 import { sanitizeOfficeFileName } from './officeFileNaming';
 
-export { isOfficeCLIAvailable } from '@openliri/office/doc/detection/OfficeCLIClient';
+export { isOfficeCLIAvailable } from '@openliri/office-doc/detection/OfficeCLIClient';
 
 const logger = getLogger('tools:officeCliDocument');
 

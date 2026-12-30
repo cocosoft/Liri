@@ -988,6 +988,9 @@ export class CompactionOrchestrator {
   ): Promise<CompactionOutcome> {
     const windowBasis = options?.windowBasis ?? 'model';
     const beforeTokens = decision.rawInputTokens;
+    // issue #2616：决策侧 raw 含固定请求 overhead（工具定义等），实测 messages 口径不含；
+    // 比较/超预算判定统一补回同一 overhead，避免把口径差异误报为估值偏差。
+    const inputOverheadTokens = decision.inputOverheadTokens ?? 0;
     /**
      * 2026-11-18（真机 `session_mwkthat73b80a6724f`）：**与压缩后同口径**的体积基线。
      *
@@ -1185,26 +1188,35 @@ export class CompactionOrchestrator {
         : 0;
     // 口径分裂**不得静默**：决策估值（校准后）与实测值（原始）差异 >10% ⇒ 留痕。
     // 该差异本身是独立缺陷（三套估值并存），此处只保证本函数的"前后"可比。
+    const measuredBeforeWithOverhead =
+      measuredBeforeTokens + inputOverheadTokens;
+    const afterTokensWithOverhead = afterTokens + inputOverheadTokens;
     if (
       beforeTokens > 0 &&
-      Math.abs(measuredBeforeTokens - beforeTokens) / beforeTokens > 0.1
+      Math.abs(measuredBeforeWithOverhead - beforeTokens) / beforeTokens > 0.1
     ) {
       logger.warn('compaction:token_estimate_mismatch', {
         sessionId: ctx.sessionId,
         decisionRawInputTokens: beforeTokens,
         measuredRawInputTokens: measuredBeforeTokens,
+        inputOverheadTokens,
         calibratedTotal: decision.calibratedTotal,
         estimateLowerBound: decision.estimateLowerBound,
         calibrationNote:
-          '两者同属 raw 口径；差异仅应来自尾部估算触达 1× 窗口（estimateLowerBound=true）',
+          '两者同属 raw 口径；差异仅应来自尾部估算触达 1× 窗口（estimateLowerBound=true）或 overhead 未对齐',
       });
     }
     // 压缩后仍超窗 ⇒ 必须可见（旧实现只写 applied:true，会话继续以 1.5× 窗口运行）
-    if (decision.maxTokens > 0 && afterTokens > decision.maxTokens) {
+    if (
+      decision.maxTokens > 0 &&
+      afterTokensWithOverhead > decision.maxTokens
+    ) {
       logger.warn('compaction:still_over_budget_after_compaction', {
         sessionId: ctx.sessionId,
         tier,
         afterTokens,
+        afterTokensWithOverhead,
+        inputOverheadTokens,
         maxTokens: decision.maxTokens,
         measuredBeforeTokens,
         // INV-EC-B4：比较双方同尺（maxTokens 即本次决策所用窗口）
@@ -1272,6 +1284,7 @@ export class CompactionOrchestrator {
       afterTokens,
       savingPercent: Number(savingPercent.toFixed(1)),
       decisionRawInputTokens: beforeTokens,
+      ...(inputOverheadTokens > 0 ? { inputOverheadTokens } : {}),
       estimateLowerBound: decision.estimateLowerBound,
       durationMs,
       // T25-03：带 sessionId 才能把「升级触发（compaction:escalated）」与其压缩结果配对，

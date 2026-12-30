@@ -215,6 +215,15 @@ export class TeammateManager {
     message: Message,
     excludeTeammateId: string
   ): Promise<void> {
+    // issue #2015：与 broadcastMessage 同口径受 enableMessageBroadcast 约束并通知全局处理器
+    if (!this.config.enableMessageBroadcast) {
+      throw new AppError(
+        'Message broadcast is disabled',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
     const promises = Array.from(this.activeTeammates.values())
       .filter((handle) => handle.id !== excludeTeammateId)
       .map((handle) =>
@@ -233,6 +242,7 @@ export class TeammateManager {
       );
 
     await Promise.allSettled(promises);
+    this.globalMessageHandlers.forEach((handler) => handler(message));
   }
 
   async terminateAll(): Promise<void> {
@@ -361,30 +371,34 @@ export class TeammateManager {
     }
   }
 
-  isHealthy(teammateId: string): boolean {
+  async isHealthy(teammateId: string): Promise<boolean> {
     const handle = this.activeTeammates.get(teammateId);
     if (!handle) {
       return false;
     }
 
-    if (handle.status !== 'running') {
+    // issue #2016：running + agent 存在 + backend 健康检查全部通过才算健康
+    if (handle.status !== 'running' || !handle.agent) {
       return false;
     }
-
-    return true;
+    try {
+      return await handle.backend.isHealthy(handle);
+    } catch {
+      return false;
+    }
   }
 
-  getTeamHealth(): {
+  async getTeamHealth(): Promise<{
     total: number;
     healthy: number;
     unhealthy: number;
     details: Record<string, boolean>;
-  } {
+  }> {
     const details: Record<string, boolean> = {};
     let healthy = 0;
 
-    for (const [id, handle] of this.activeTeammates) {
-      const isHealthy = this.isHealthy(id);
+    for (const id of this.activeTeammates.keys()) {
+      const isHealthy = await this.isHealthy(id);
       details[id] = isHealthy;
       if (isHealthy) {
         healthy++;

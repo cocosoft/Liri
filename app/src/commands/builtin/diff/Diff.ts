@@ -52,7 +52,10 @@ export async function getDiff(
           ? rawDiff.substring(0, MAX_DIFF_SIZE) + '\n...(truncated)'
           : rawDiff,
     };
-  } catch {
-    return { files: [], additions: 0, deletions: 0, rawDiff: '' };
+  } catch (error) {
+    // issue #1956：git 失败必须抛出，不能伪装为“没有变更”
+    throw new Error(
+      `获取 git diff 失败: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
 }

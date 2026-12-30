@@ -253,9 +253,8 @@ export class CronRunLog {
       action: 'finished',
       status: result.success ? 'ok' : 'failed',
       error: result.error,
-      summary: result.success
-        ? `执行成功`
-        : `执行失败: ${result.error ?? '未知错误'}`,
+      // issue #2108：持久化层不存硬编码 UI 文案，仅保存实际结果摘要
+      summary: result.finalResponse || result.output || undefined,
       ...(job.prompt ? { prompt: job.prompt } : {}),
       sessionId,
       sessionKey,
@@ -477,7 +476,9 @@ export class CronRunLog {
       });
     const runAll = (sql: string, params: unknown[]): Promise<any[]> =>
       new Promise((resolve, reject) => {
-        db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows ?? [])));
+        db.all(sql, params, (err, rows) =>
+          err ? reject(err) : resolve(rows ?? [])
+        );
       });
     for (let i = 0; i < uniqueIds.length; i += CHUNK) {
       const chunk = uniqueIds.slice(i, i + CHUNK);

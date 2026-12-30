@@ -181,10 +181,7 @@ export function validateWorkflowTemplateSteps(
 
     if (typeof raw.id !== 'string' || raw.id.trim().length === 0) {
       errors.push(`${prefix}.id 必须是非空字符串`);
-    } else if (
-      raw.id !== raw.id.trim() ||
-      /[\s.]/.test(raw.id)
-    ) {
+    } else if (raw.id !== raw.id.trim() || /[\s.]/.test(raw.id)) {
       // #1928：引用语法 steps.<id>.output 以点号分段，点号/空白不可引用
       errors.push(`${prefix}.id 不能包含点号或空白字符`);
     } else if (ids.has(raw.id)) {
@@ -199,10 +196,8 @@ export function validateWorkflowTemplateSteps(
     if (raw.description !== undefined && typeof raw.description !== 'string') {
       errors.push(`${prefix}.description 必须是字符串`);
     }
-    if (
-      raw.type !== undefined &&
-      (typeof raw.type !== 'string' || !STEP_TYPES.has(raw.type))
-    ) {
+    // issue #2477：WorkflowStep.type 为必填契约
+    if (typeof raw.type !== 'string' || !STEP_TYPES.has(raw.type)) {
       errors.push(`${prefix}.type 必须是 manual | auto | review`);
     }
     if (
@@ -224,10 +219,7 @@ export function validateWorkflowTemplateSteps(
         : typeof raw.kind === 'string' && STEP_KINDS.has(raw.kind)
           ? raw.kind
           : undefined;
-    if (
-      effectiveKind === 'tool' &&
-      raw.tool === undefined
-    ) {
+    if (effectiveKind === 'tool' && raw.tool === undefined) {
       errors.push(`${prefix}.tool 必须是非空字符串（tool 类型步骤必填）`);
     }
     if (
@@ -568,10 +560,7 @@ function validateLoopField(
         errors
       );
     }
-    if (
-      raw.loop.evaluator !== undefined &&
-      raw.loop.evaluate !== undefined
-    ) {
+    if (raw.loop.evaluator !== undefined && raw.loop.evaluate !== undefined) {
       errors.push(`${prefix}.loop 不能同时声明 evaluator 与 evaluate`);
     }
     const hasLoopExit =

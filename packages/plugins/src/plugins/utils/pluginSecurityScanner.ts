@@ -20,7 +20,8 @@ export type DangerPattern =
   | 'network_request'
   | 'secret_access'
   | 'shell_injection'
-  | 'dynamic_import';
+  | 'dynamic_import'
+  | 'scan_failed';
 
 /**
  * 风险级别
@@ -54,6 +55,7 @@ export interface SecurityScanResult {
   };
   scannedFiles: number;
   scanDuration: number;
+  error?: string;
 }
 
 /**
@@ -102,17 +104,19 @@ const DANGER_PATTERNS: Array<{
     suggestion: '确保请求目标是可信的，验证所有响应数据',
   },
   {
-    pattern: /(process\.env|process\.cwd)\s*\(/,
+    // issue #2234：process.env.X / process.cwd() 均需识别（原正则要求括号仅命中 cwd()）
+    pattern: /process\.(?:env|cwd)\b/,
     type: 'secret_access',
     riskLevel: 'low',
     description: '访问进程环境变量，可能包含敏感信息',
     suggestion: '注意不要将敏感信息记录到日志',
   },
   {
-    pattern: /\$[a-zA-Z_][a-zA-Z0-9_]*|`|\$\{.*\}/,
+    // issue #2234：仅识别 shell 命令替换 $(...)，模板字符串 `${...}` 不再误判
+    pattern: /\$\([^)]*\)/,
     type: 'shell_injection',
     riskLevel: 'high',
-    description: '检测到shell变量或命令替换，可能导致shell注入',
+    description: '检测到shell命令替换，可能导致shell注入',
     suggestion: '避免将用户输入拼接到shell命令中',
   },
   {
@@ -145,24 +149,30 @@ const PLUGIN_SCAN_SKIP_DIRS = [
  * 插件安全扫描器
  */
 export class PluginSecurityScanner {
-  private issues: SecurityIssue[] = [];
-  private scannedFiles: Set<string> = new Set();
-
   /**
-   * 扫描插件目录
+   * 扫描插件目录（issue #2234：每次调用使用独立状态，失败 fail-closed）
    */
   async scanPluginDir(pluginDir: string): Promise<SecurityScanResult> {
     const startTime = Date.now();
-    this.issues = [];
-    this.scannedFiles = new Set();
+    const issues: SecurityIssue[] = [];
+    const scannedFiles = new Set<string>();
+    let scanError: string | undefined;
 
     try {
-      await this.scanDirectory(pluginDir);
+      await this.scanDirectory(pluginDir, undefined, issues, scannedFiles);
     } catch (error) {
+      scanError = error instanceof Error ? error.message : String(error);
       logger.error('Security scan error:', error);
+      issues.push({
+        type: 'scan_failed',
+        riskLevel: 'high',
+        file: pluginDir,
+        description: `插件安全扫描失败（fail-closed）: ${scanError}`,
+        suggestion: '检查插件目录可读性与扫描器错误后重试',
+      });
     }
 
-    return this.createResult(startTime);
+    return this.createResult(startTime, issues, scannedFiles, scanError);
   }
 
   /**
@@ -170,41 +180,52 @@ export class PluginSecurityScanner {
    */
   async scanFile(filePath: string): Promise<SecurityIssue[]> {
     const issues: SecurityIssue[] = [];
-
     try {
-      const content = await readFile(filePath, 'utf-8');
-      const lines = content.split('\n');
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        for (const dangerPattern of DANGER_PATTERNS) {
-          const match = line.match(dangerPattern.pattern);
-          if (match) {
-            issues.push({
-              type: dangerPattern.type,
-              riskLevel: dangerPattern.riskLevel,
-              file: filePath,
-              line: i + 1,
-              code: line.trim().substring(0, 100),
-              description: dangerPattern.description,
-              suggestion: dangerPattern.suggestion,
-            });
-          }
-        }
-      }
+      await this.scanFileInto(filePath, issues);
     } catch (error) {
       logger.error(`Failed to scan file ${filePath}:`, error);
+      throw error;
     }
-
     return issues;
+  }
+
+  private async scanFileInto(
+    filePath: string,
+    issues: SecurityIssue[]
+  ): Promise<void> {
+    const content = await readFile(filePath, 'utf-8');
+    const lines = content.split('\n');
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      for (const dangerPattern of DANGER_PATTERNS) {
+        const match = line.match(dangerPattern.pattern);
+        if (match) {
+          issues.push({
+            type: dangerPattern.type,
+            riskLevel: dangerPattern.riskLevel,
+            file: filePath,
+            line: i + 1,
+            code: line.trim().substring(0, 100),
+            description: dangerPattern.description,
+            suggestion: dangerPattern.suggestion,
+          });
+        }
+      }
+    }
   }
 
   /**
    * 递归扫描目录
    */
-  private async scanDirectory(dir: string, baseDir?: string): Promise<void> {
+  private async scanDirectory(
+    dir: string,
+    baseDir: string | undefined,
+    issues: SecurityIssue[],
+    scannedFiles: Set<string>
+  ): Promise<void> {
     const entries = await readdir(dir, { withFileTypes: true });
-    const relativeToBase = baseDir ? relative(baseDir, dir) : '';
+    void (baseDir ? relative(baseDir, dir) : '');
 
     for (const entry of entries) {
       const fullPath = join(dir, entry.name);
@@ -214,17 +235,21 @@ export class PluginSecurityScanner {
           !PLUGIN_SCAN_SKIP_DIRS.includes(entry.name) &&
           !entry.name.startsWith('.')
         ) {
-          await this.scanDirectory(fullPath, baseDir || dir);
+          await this.scanDirectory(
+            fullPath,
+            baseDir || dir,
+            issues,
+            scannedFiles
+          );
         }
         continue;
       }
 
       const ext = entry.name.substring(entry.name.lastIndexOf('.'));
       if (CODE_EXTENSIONS.includes(ext)) {
-        if (!this.scannedFiles.has(fullPath)) {
-          this.scannedFiles.add(fullPath);
-          const fileIssues = await this.scanFile(fullPath);
-          this.issues.push(...fileIssues);
+        if (!scannedFiles.has(fullPath)) {
+          scannedFiles.add(fullPath);
+          await this.scanFileInto(fullPath, issues);
         }
       }
     }
@@ -233,7 +258,12 @@ export class PluginSecurityScanner {
   /**
    * 创建扫描结果
    */
-  private createResult(startTime: number): SecurityScanResult {
+  private createResult(
+    startTime: number,
+    issues: SecurityIssue[],
+    scannedFiles: Set<string>,
+    scanError?: string
+  ): SecurityScanResult {
     const summary = {
       high: 0,
       medium: 0,
@@ -241,16 +271,17 @@ export class PluginSecurityScanner {
       info: 0,
     };
 
-    for (const issue of this.issues) {
+    for (const issue of issues) {
       summary[issue.riskLevel]++;
     }
 
     return {
-      safe: summary.high === 0 && summary.medium === 0,
-      issues: this.issues,
+      safe: !scanError && summary.high === 0 && summary.medium === 0,
+      issues,
       summary,
-      scannedFiles: this.scannedFiles.size,
+      scannedFiles: scannedFiles.size,
       scanDuration: Date.now() - startTime,
+      ...(scanError ? { error: scanError } : {}),
     };
   }
 

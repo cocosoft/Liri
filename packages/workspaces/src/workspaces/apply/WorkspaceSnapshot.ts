@@ -51,7 +51,10 @@ function runProcess(
       clearTimeout(timer);
       resolve(result);
     };
-    const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(bin, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
     let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => {
@@ -134,6 +137,23 @@ export async function restoreWorkspaceSnapshot(
   hash: string,
   gitBin = 'git'
 ): Promise<void> {
+  // issue #2563：严格校验 commit hash（40 位 SHA-1 或 64 位 SHA-256），拒绝选项形态
+  if (
+    typeof hash !== 'string' ||
+    !/^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(hash)
+  ) {
+    throw new Error(`snapshot: invalid commit hash: ${String(hash)}`);
+  }
+  const verify = await runProcess(gitBin, [
+    '-C',
+    cwd,
+    'rev-parse',
+    '--verify',
+    `${hash}^{commit}`,
+  ]);
+  if (verify.exitCode !== 0) {
+    throw new Error(`snapshot: commit not found: ${verify.stderr}`);
+  }
   const reset = await runProcess(gitBin, ['-C', cwd, 'reset', '--hard', hash]);
   if (reset.exitCode !== 0) {
     throw new Error(`snapshot: git reset --hard failed: ${reset.stderr}`);
@@ -149,14 +169,21 @@ export async function listWorkspaceSnapshots(
   limit = 10,
   gitBin = 'git'
 ): Promise<SnapshotEntry[]> {
+  const safeLimit =
+    typeof limit === 'number' && Number.isFinite(limit) && limit > 0
+      ? Math.floor(limit)
+      : 10;
   const log = await runProcess(gitBin, [
     '-C',
     cwd,
     'log',
     '--oneline',
-    `-n ${limit}`,
+    `-n ${safeLimit}`,
   ]);
-  if (log.exitCode !== 0) return [];
+  // issue #2563：列表查询失败抛错，不再伪装为空快照列表
+  if (log.exitCode !== 0) {
+    throw new Error(`snapshot: git log failed: ${log.stderr}`);
+  }
   return log.stdout
     .split('\n')
     .filter(Boolean)

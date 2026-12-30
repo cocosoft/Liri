@@ -6,13 +6,14 @@
  */
 import type { ProviderFormData } from "../../types";
 import { PROVIDER_TYPE_LABELS } from "../../config/providerPresets";
-import { PROVIDER_API_BASE_URLS } from '../../services/endpoints';
+import { PROVIDER_API_BASE_URLS } from "../../services/endpoints";
 
 export type SchemaFieldType =
   "text" | "password" | "select" | "checkbox" | "textarea";
 
 export interface SchemaField<
-  T extends keyof ProviderFormData = keyof ProviderFormData,
+  T extends keyof ProviderFormData | "headers" =
+    keyof ProviderFormData | "headers",
 > {
   /** 表单数据字段 key */
   key: T;
@@ -30,6 +31,8 @@ export interface SchemaField<
   inverted?: boolean;
   /** 密码字段是否展示"已配置/清除"凭据控制（write-only） */
   credentialControl?: boolean;
+  /** issue #557：高级选项（折叠区渲染） */
+  advanced?: boolean;
 }
 
 export const PROVIDER_FORM_SCHEMA: SchemaField[] = [
@@ -74,5 +77,33 @@ export const PROVIDER_FORM_SCHEMA: SchemaField[] = [
     labelKey: "model.providerFieldLocal",
     type: "checkbox",
     inverted: true,
+  },
+  // issue #557：高级选项（默认折叠）
+  {
+    key: "modelsUrl",
+    labelKey: "model.providerFieldModelsUrl",
+    placeholderKey: "model.providerFieldModelsUrlPlaceholder",
+    type: "text",
+    advanced: true,
+  },
+  {
+    key: "category",
+    labelKey: "model.providerFieldCategory",
+    type: "select",
+    advanced: true,
+    options: [
+      { value: "", label: "—" },
+      { value: "official", label: "Official" },
+      { value: "aggregator", label: "Aggregator" },
+      { value: "third_party", label: "Third Party" },
+      { value: "cn_official", label: "CN Official" },
+    ],
+  },
+  {
+    key: "headers",
+    labelKey: "model.providerFieldHeaders",
+    placeholderKey: "model.providerFieldHeadersPlaceholder",
+    type: "textarea",
+    advanced: true,
   },
 ];

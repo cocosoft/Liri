@@ -46,7 +46,8 @@ const MUTATE_INTENT_PATTERNS: readonly RegExp[] = [
 /** shell 命令里的变更动作（读不到命令 ⇒ 不判变更，宁漏勿误） */
 const SHELL_MUTATE_PATTERNS: readonly RegExp[] = [
   /(^|[;&|]\s*)(rm|rmdir|del|erase|mv|move|cp|copy|mkdir|touch|chmod|chown|truncate|tee)\b/i,
-  /\bgit\s+(commit|push|reset|checkout|apply|clean|rebase|merge)\b/i,
+  // issue #2046：覆盖 git 写/破坏子命令（含常见包装形态）
+  /\bgit(?:\.exe)?\b[^\n;&|]*\b(commit|push|reset|checkout|switch|apply|clean|rebase|merge|cherry-pick|revert|am|restore|rm|mv|init|clone|pull|fetch|filter-branch|filter-repo|update-ref|gc|prune|worktree\s+(?:add|remove|prune)|stash\s+(?:drop|clear|pop|apply|push|save)|remote\s+(?:add|remove|rename|set-url|prune)|branch\s+(?:-[dDmMcCf]|--delete|--move|--copy|--force)|tag\s+(?:-[dafms]|--delete)|config\s+(?:--global\s+)?(?!--get|-l|--list)\S+\s+\S+)\b/i,
   /\bsed\s+-i\b/i,
   />>?/,
 ];

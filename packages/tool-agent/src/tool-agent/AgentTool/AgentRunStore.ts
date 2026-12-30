@@ -74,6 +74,8 @@ export interface AgentRunRecord {
   agentType: string;
   /** O19：描述符来源（`role-store` / `registry` / `builtin` / `default`；未知留空） */
   descriptorSource?: string;
+  /** issue #2027：role-store 来源的原始角色键（供 resume 恢复角色） */
+  roleAgentId?: string;
   status: PersistedRunStatus;
   batchId?: string;
   taskKey?: string;
@@ -269,6 +271,7 @@ export class AgentRunStore {
         name              TEXT NOT NULL,
         agent_type        TEXT NOT NULL,
         descriptor_source TEXT,
+        role_agent_id     TEXT,
         status            TEXT NOT NULL,
         batch_id          TEXT,
         task_key          TEXT,
@@ -312,6 +315,8 @@ export class AgentRunStore {
       ['delivery_attempts', 'INTEGER NOT NULL DEFAULT 0'],
       // O19（v2）：描述符来源
       ['descriptor_source', 'TEXT'],
+      // issue #2027（v5）：role-store 原始角色键
+      ['role_agent_id', 'TEXT'],
       // 接线期③ ③-A（v3）：失败归因（图快照 + 根因候选）
       ['attribution_json', 'TEXT'],
       // Phase 2 Task 2-2（v4）：父子关系持久化
@@ -492,10 +497,10 @@ export class AgentRunStore {
     if (depth === undefined) depth = 0;
     await this.run(
       `INSERT INTO ${AGENT_RUNS_TABLE}
-        (tool_call_id, agent_id, session_id, name, agent_type, descriptor_source, status,
+        (tool_call_id, agent_id, session_id, name, agent_type, descriptor_source, role_agent_id, status,
          batch_id, task_key, owner_pid, owner_started_at, parent_agent_id, agent_path, depth,
          edge_status, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(tool_call_id) DO UPDATE SET
          status = excluded.status,
          session_id = excluded.session_id,
@@ -503,6 +508,7 @@ export class AgentRunStore {
          agent_type = excluded.agent_type,
          -- issue #2594：重跑同 id 时新尝试血缘/来源以本次输入为准，不保留旧尝试值
          descriptor_source = excluded.descriptor_source,
+         role_agent_id = excluded.role_agent_id,
          batch_id = excluded.batch_id,
          task_key = excluded.task_key,
          owner_pid = excluded.owner_pid,
@@ -527,6 +533,7 @@ export class AgentRunStore {
         record.name,
         record.agentType,
         record.descriptorSource ?? null,
+        record.roleAgentId ?? null,
         record.status,
         record.batchId ?? null,
         record.taskKey ?? null,
@@ -592,6 +599,15 @@ export class AgentRunStore {
     await this.run(
       `UPDATE ${AGENT_RUNS_TABLE} SET descriptor_source = ? WHERE tool_call_id = ?`,
       [source, toolCallId]
+    );
+  }
+
+  /** issue #2027：持久化 role-store 原始角色键（供 resume_agent 恢复角色身份） */
+  async setRoleAgentId(toolCallId: string, roleAgentId: string): Promise<void> {
+    await this.init();
+    await this.run(
+      `UPDATE ${AGENT_RUNS_TABLE} SET role_agent_id = ? WHERE tool_call_id = ?`,
+      [roleAgentId, toolCallId]
     );
   }
 
@@ -775,6 +791,7 @@ export class AgentRunStore {
       edgeStatus: raw['edge_status'] === 'closed' ? 'closed' : 'open',
       descriptorSource:
         (raw['descriptor_source'] as string | null) ?? undefined,
+      roleAgentId: (raw['role_agent_id'] as string | null) ?? undefined,
       attribution: parseAttribution(raw['attribution_json']),
       deliveryState: String(raw['delivery_state'] ?? 'pending'),
       deliveryAttempts: Number(raw['delivery_attempts'] ?? 0),

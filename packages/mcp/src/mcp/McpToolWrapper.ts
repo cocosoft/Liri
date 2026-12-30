@@ -50,7 +50,14 @@ export class McpToolWrapper implements Tool {
     this.serverName = serverName;
     this.toolName = toolData.originalToolName || toolData.name;
     this.name = `${serverName}__${this.toolName}`;
-    this.description = toolData.description || `MCP tool from ${serverName}`;
+    // issue #2637：MCP 工具默认描述限长，避免超大说明挤占披露/记忆预算
+    const rawDescription =
+      toolData.description || `MCP tool from ${serverName}`;
+    const MAX_MCP_DESCRIPTION_CHARS = 1200;
+    this.description =
+      rawDescription.length > MAX_MCP_DESCRIPTION_CHARS
+        ? `${rawDescription.slice(0, MAX_MCP_DESCRIPTION_CHARS)}…（完整用法见该工具文档/帮助）`
+        : rawDescription;
     this.inputJSONSchema = toolData.inputJSONSchema;
     this.mcpInfo = { serverName, toolName: this.toolName };
     this.aliases = [this.toolName];

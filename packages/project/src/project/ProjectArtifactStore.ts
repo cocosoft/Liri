@@ -181,7 +181,7 @@ export class ProjectArtifactStore {
       void handleError(e, { module: 'project:ArtifactStore', action: 'list' });
       return [];
     } finally {
-      span?.end();
+      getOTelTracing().endSpanSafe(span);
     }
   }
 
@@ -211,7 +211,7 @@ export class ProjectArtifactStore {
       void handleError(e, { module: 'project:ArtifactStore', action: 'save' });
       throw e;
     } finally {
-      span?.end();
+      getOTelTracing().endSpanSafe(span);
     }
   }
 
@@ -238,7 +238,7 @@ export class ProjectArtifactStore {
       });
       return false;
     } finally {
-      span?.end();
+      getOTelTracing().endSpanSafe(span);
     }
   }
 }

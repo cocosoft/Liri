@@ -216,6 +216,9 @@ export class VoiceService {
   private configVersion: number = 0;
   /** 当前合成操作的 AbortController（方案 15） */
   private speakAbortController: AbortController | null = null;
+  /** issue #1945：并发 speak 各自持有 controller，stopSpeaking 需中止全部 */
+  private speakAbortControllers = new Set<AbortController>();
+  private activeSpeakCount = 0;
   /** TTS 性能指标采集器（方案 21） */
   private metricsCollector: TTSMetricsCollector;
 
@@ -287,6 +290,34 @@ export class VoiceService {
    */
   updateConfig(config: Partial<VoiceServiceConfig>): void {
     this.config = { ...this.config, ...config };
+    // issue #2010：同步已创建的 Recorder/PlaybackManager/AudioLevelMeter
+    if (
+      config.sampleRate !== undefined ||
+      config.channels !== undefined ||
+      config.bitDepth !== undefined ||
+      config.silenceThreshold !== undefined ||
+      config.silenceDuration !== undefined
+    ) {
+      this.levelMeter = new AudioLevelMeter(
+        this.config.sampleRate ?? RECORDING_SAMPLE_RATE
+      );
+      this.recorder.updateConfig({
+        sampleRate: this.config.sampleRate ?? RECORDING_SAMPLE_RATE,
+        channels: this.config.channels ?? RECORDING_CHANNELS,
+        bitDepth: this.config.bitDepth ?? RECORDING_BITS_PER_SAMPLE,
+        silenceThreshold: String(
+          this.config.silenceThreshold ?? SILENCE_THRESHOLD
+        ),
+        silenceDuration: String(
+          this.config.silenceDuration ?? SILENCE_DURATION_SECS
+        ),
+      });
+      this.playbackManager.updateConfig({
+        sampleRate: this.config.sampleRate ?? RECORDING_SAMPLE_RATE,
+        channels: 1,
+        bitsPerSample: 16,
+      });
+    }
     this.configVersion++;
     this.emit('config:tts:changed', {
       version: this.configVersion,
@@ -876,9 +907,11 @@ export class VoiceService {
         },
       },
       async () => {
-        // 方案 15：创建新的 AbortController
+        // 方案 15：创建新的 AbortController；并发调用各自独立登记
         const abortController = new AbortController();
         this.speakAbortController = abortController;
+        this.speakAbortControllers.add(abortController);
+        let countedActive = false;
         const signal = abortController.signal;
         const externalSignal = options.signal;
         const onExternalAbort = (): void => abortController.abort();
@@ -917,6 +950,8 @@ export class VoiceService {
             signal,
           };
 
+          this.activeSpeakCount++;
+          countedActive = true;
           this.isSpeaking = true;
           this.emit('start', { totalChunks: 0 });
 
@@ -956,10 +991,15 @@ export class VoiceService {
           if (metricsStarted) {
             this.metricsCollector.endHook(MetricsHook.TTS_SYNTHESIS);
           }
-          this.isSpeaking = false;
-          // 方案 15：清除 AbortController
+          this.speakAbortControllers.delete(abortController);
+          if (countedActive) {
+            this.activeSpeakCount = Math.max(0, this.activeSpeakCount - 1);
+          }
+          this.isSpeaking = this.activeSpeakCount > 0;
+          // 方案 15：清除 AbortController（仅清理自身，不覆盖并发调用）
           if (this.speakAbortController === abortController) {
-            this.speakAbortController = null;
+            const remaining = Array.from(this.speakAbortControllers);
+            this.speakAbortController = remaining[remaining.length - 1] ?? null;
           }
         }
       }
@@ -1086,12 +1126,16 @@ export class VoiceService {
    * 播放侧由 playbackManager 停止当前播放。
    */
   stopSpeaking(): void {
-    // 方案 15 + 3.7/P2-4：中断正在进行的合成（透传到 TTSRegistry）
+    // 方案 15 + 3.7/P2-4：中止所有并发合成（透传到 TTSRegistry）
+    for (const controller of this.speakAbortControllers) {
+      controller.abort();
+    }
+    this.speakAbortControllers.clear();
     if (this.speakAbortController) {
       this.speakAbortController.abort();
       this.speakAbortController = null;
     }
-
+    this.activeSpeakCount = 0;
     this.playbackManager.stop();
     TTSRegistry.stopAll();
     this.isSpeaking = false;

@@ -295,6 +295,86 @@ export function filterEntries(
   );
 }
 
+/** issue #855：工具可见性面板状态筛选 */
+export type ToolStatusFilter =
+  | "all"
+  | "visible"
+  | "hidden"
+  | "forced-on"
+  | "forced-off"
+  | "unwired"
+  | "overridden";
+
+/** issue #855：风险筛选（写操作对应 medium 风险档） */
+export type ToolRiskFilter =
+  "all" | "high" | "write" | "unknown" | "per-action";
+
+export function matchesStatusFilter(
+  entry: SharedToolVisibilityEntry,
+  overrides: ToolVisibilityOverrides,
+  filter: ToolStatusFilter,
+): boolean {
+  const group = groupOf(entry, overrides);
+  switch (filter) {
+    case "all":
+      return true;
+    case "visible":
+      return entry.effective === "visible";
+    case "hidden":
+      return entry.effective === "hidden";
+    case "forced-on":
+      return group === "on";
+    case "forced-off":
+      return group === "off";
+    case "unwired":
+      return group === "unwired";
+    case "overridden":
+      return overrideValueOf(overrides, entry.name) !== "auto";
+  }
+}
+
+export function matchesRiskFilter(
+  entry: SharedToolVisibilityEntry,
+  filter: ToolRiskFilter,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "high":
+      return riskBadgeOf(entry) === "high";
+    case "write":
+      return riskBadgeOf(entry) === "medium";
+    case "unknown":
+      return riskBadgeOf(entry) === "unknown";
+    case "per-action":
+      return riskBadgeOf(entry) === "per-action";
+  }
+}
+
+export function filterEntriesByFilters(
+  entries: readonly SharedToolVisibilityEntry[],
+  overrides: ToolVisibilityOverrides,
+  filters: {
+    query?: string;
+    status?: ToolStatusFilter;
+    risk?: ToolRiskFilter;
+  } = {},
+): SharedToolVisibilityEntry[] {
+  const byQuery = filterEntries(entries, filters.query ?? "");
+  const status = filters.status ?? "all";
+  const risk = filters.risk ?? "all";
+  return byQuery.filter(
+    (entry) =>
+      matchesStatusFilter(entry, overrides, status) &&
+      matchesRiskFilter(entry, risk),
+  );
+}
+
+/** issue #855：是否有可重置覆写（空覆写不重复写入） */
+export function hasOverrides(overrides: ToolVisibilityOverrides): boolean {
+  return Object.keys(overrides).length > 0;
+}
+
 /** 分组统计（供分组标题与总览使用） */
 export interface ToolsPanelSummary {
   total: number;

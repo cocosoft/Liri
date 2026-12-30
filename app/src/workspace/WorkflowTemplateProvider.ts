@@ -68,6 +68,7 @@ import {
   templateToDefinition,
 } from './workflowTemplateAssembly';
 import { resolveTemplateStepParams } from '@openliri/workflow';
+import { runWorkflowScheduler } from '@openliri/workflow/WorkflowScheduler';
 
 const logger = getLogger('workspace:workflowTemplateProvider');
 
@@ -597,68 +598,28 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
       return { stopReason: 'error', completedSteps: [], error: gate.error };
     }
 
-    const completedSteps: string[] = [];
-    const outputs: Record<string, unknown> = {};
-    /** 步骤边界取消判定（seam 契约：Provider 在步骤边界返回 cancelled） */
-    const cancelledResult = (): WorkflowRunResult | undefined =>
-      signal?.aborted
-        ? {
-            stopReason: 'cancelled',
-            completedSteps: [...completedSteps],
-            error: '运行在步骤边界被取消',
-          }
-        : undefined;
+    // issue #1952：复用调度器统一处理 when/else/loop/forEach/gate/retry/timeout/onError，
+    // 不再保留忽略全部步骤控制字段的第二套循环。
+    const result = await runWorkflowScheduler({
+      definition,
+      params,
+      provider: {
+        providerId: this.providerId,
+        invokeStep: (step, context) => this.invokeStep(step, context),
+      },
+      runId: '',
+      maxConcurrency: definition.maxConcurrency ?? 1,
+      ...(signal ? { signal } : {}),
+      ...(stepReporter ? { stepReporter } : {}),
+      ...(stepContext !== undefined ? { stepContext } : {}),
+    });
 
-    for (const step of definition.steps) {
-      const cancelled = cancelledResult();
-      if (cancelled) return cancelled;
-
-      stepReporter?.onStepStart?.({
-        stepId: step.id,
-        tool: step.tool,
-        description: step.description,
-        startedAt: Date.now(),
-      });
-
-      try {
-        const { output } = await this.invokeStep(step, {
-          runId: '',
-          params,
-          outputs,
-          ...(stepContext !== undefined ? { stepContext } : {}),
-          ...(signal ? { signal } : {}),
-        });
-        outputs[step.id] = output;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        stepReporter?.onStepEnd?.({
-          stepId: step.id,
-          outcome: 'failed',
-          error: message,
-        });
-        logger.warn('模板工作流步骤失败', {
-          workflow: definition.name,
-          stepId: step.id,
-          tool: step.tool,
-          completedSteps: completedSteps.length,
-          error: message,
-        });
-        return {
-          stopReason: 'error',
-          completedSteps: [...completedSteps],
-          error: `步骤 ${step.id}(${step.tool}) 失败: ${message}`,
-        };
-      }
-
-      completedSteps.push(step.id);
-      stepReporter?.onStepEnd?.({ stepId: step.id, outcome: 'completed' });
-    }
-
-    return {
-      stopReason: 'completed',
-      completedSteps,
-      value: { steps: completedSteps, outputs },
-    };
+    logger.info('模板工作流执行结束', {
+      workflow: definition.name,
+      completedSteps: result.completedSteps.length,
+      stopReason: result.stopReason,
+    });
+    return result;
   }
 }
 

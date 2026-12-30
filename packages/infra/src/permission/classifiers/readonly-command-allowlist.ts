@@ -195,6 +195,53 @@ function isInterpreterSelfCheck(
  *
  * @param command 命令原文（`isCommandToolName()` 为真时工具入参的 `command` 字段）
  */
+/**
+ * issue #2044：shell 风格词法切分（支持单/双引号与反斜杠转义），
+ * 避免引号/转义让参数禁区正则被原始字符串绕过。
+ */
+function splitReadonlyCommandTokens(text: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let hasToken = false;
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else if (ch === '\\' && quote === '"' && i + 1 < text.length) {
+        current += text[++i];
+      } else {
+        current += ch;
+      }
+      hasToken = true;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      hasToken = true;
+      continue;
+    }
+    if (ch === '\\' && i + 1 < text.length) {
+      current += text[++i];
+      hasToken = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (hasToken) {
+        tokens.push(current);
+        current = '';
+        hasToken = false;
+      }
+      continue;
+    }
+    current += ch;
+    hasToken = true;
+  }
+  if (hasToken) tokens.push(current);
+  return tokens;
+}
+
 export function checkReadonlyCommand(command: string): ReadonlyCommandCheck {
   // P9-2（2026-11-12）：丢弃型重定向（`2>nul` / `>nul` / `>/dev/null`）不改任何文件，
   // 先剥离再判；否则 `dir /b x 2>nul & dir /b y` 会因 `>` 被判成"会写盘"。
@@ -218,7 +265,7 @@ export function checkReadonlyCommand(command: string): ReadonlyCommandCheck {
     };
   }
 
-  const tokens = text.split(/\s+/);
+  const tokens = splitReadonlyCommandTokens(text);
   const name = (tokens[0] ?? '').toLowerCase();
   if (!name || name.includes('/') || name.includes('\\')) {
     // 带路径前缀的同名可执行文件（`/tmp/ls`、`.\ls`）不放行
@@ -240,7 +287,7 @@ export function checkReadonlyCommand(command: string): ReadonlyCommandCheck {
   // P0（2026-11-22）：只读族的「写 / 执行型开关」—— 与主链共用 `findReadonlyArgViolation`
   // （`find -exec/-delete`、`rg --pre`、`sort -o/--compress-program`、`uniq in out`、
   // `tree -o`、`date -s`、`file -C`）。此前本档自留一份且漏了 uniq / tree / compress。
-  const argViolation = findReadonlyArgViolation(text);
+  const argViolation = findReadonlyArgViolation(tokens.join(' '));
   if (argViolation) {
     return { allowed: false, reason: argViolation.message };
   }

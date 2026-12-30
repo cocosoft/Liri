@@ -303,12 +303,15 @@ const WORKFLOW_INTERRUPTED_HINT =
   '工作流执行中断，运行结果未知。若含对外副作用（如已发出邮件 / 已写入文件），请先确认外部状态，再决定是否重试。';
 
 function markOrphanWorkflowBlocks(
-  blocks: Array<Record<string, unknown>>
+  blocks: Array<Record<string, unknown>>,
+  preserveRunning = false
 ): Array<Record<string, unknown>> {
   return blocks.map((b) => {
     if (b.type !== 'workflow_run') return b;
     const data = workflowDataOf(b);
     if (!data || data.status !== 'running') return b;
+    // issue #1950：会话/run 仍活跃时保持 running，不误合成 interrupted
+    if (preserveRunning) return b;
     const steps = asStepRecords(data.steps).map((s) =>
       s.status === 'running' ? { ...s, status: 'interrupted' } : s
     );
@@ -791,8 +794,15 @@ function sameCompactionRange(a: CompactionRange, b: CompactionRange): boolean {
 export function deriveMessagesFromEvents(
   events: LiriEvent[],
   projections: DerivedMessage[],
-  opts?: { compactionRanges?: CompactionRange[] }
+  opts?: {
+    compactionRanges?: CompactionRange[];
+    /** issue #1950：会话/工作流仍活跃时保留 running 状态 */
+    sessionStreaming?: boolean;
+    preserveRunningWorkflows?: boolean;
+  }
 ): DerivedMessage[] {
+  const preserveActiveWorkflows =
+    opts?.sessionStreaming === true || opts?.preserveRunningWorkflows === true;
   // D4：事件为唯一权威；metadata 仅作缓存（冲突 ⇒ 事件胜 + warning；缓存缺失 ⇒ 事件重建）
   const ranges = resolveCompactionRanges(
     opts?.compactionRanges ?? [],
@@ -1106,7 +1116,8 @@ export function deriveMessagesFromEvents(
         //（每 token 一个 text block），合并相邻 text/thinking 防前端渲染卡死
         // D15/D16：投影覆盖路径同样做工作流中断合成（重放期，与工具中断同型）
         blocks: markOrphanWorkflowBlocks(
-          markOrphanToolBlocks(useAggBlocks ? agg.blocks : projBlocks)
+          markOrphanToolBlocks(useAggBlocks ? agg.blocks : projBlocks),
+          preserveActiveWorkflows
         ),
       });
     } else {
@@ -1125,7 +1136,10 @@ export function deriveMessagesFromEvents(
         ...(turnTerminationReason
           ? { terminationReason: turnTerminationReason }
           : {}),
-        blocks: markOrphanWorkflowBlocks(markOrphanToolBlocks(agg.blocks)),
+        blocks: markOrphanWorkflowBlocks(
+          markOrphanToolBlocks(agg.blocks),
+          preserveActiveWorkflows
+        ),
         tool_calls: agg.tool_calls.length > 0 ? agg.tool_calls : undefined,
         // 2026-10-27（BUG-G）：投影"版本戳不够新"时（`proj.lastEventSeq < maxChunkSeq`）
         // 上面分支不成立，原先**整条 metadata 被丢掉** —— 而 metadata 只有投影侧有
@@ -1153,7 +1167,8 @@ export function deriveMessagesFromEvents(
         // FIX(2026-08-23)：同投影覆盖分支，读时归一化碎片化 blocks
         // D15/D16：纯投影兜底路径同样做工作流中断合成（重放期）
         blocks: markOrphanWorkflowBlocks(
-          mergeAdjacentTextBlocks(proj.blocks ?? [])
+          mergeAdjacentTextBlocks(proj.blocks ?? []),
+          preserveActiveWorkflows
         ),
       });
     }

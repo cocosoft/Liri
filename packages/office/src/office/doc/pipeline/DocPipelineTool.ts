@@ -220,14 +220,18 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
       {
         name: 'fillConcurrency',
         type: 'number',
-        description: '内容填充并发度（默认 1，串行）',
+        description: '内容填充并发度（默认 1，串行；整数 1-16）',
         required: false,
+        minimum: 1,
+        maximum: 16,
       },
       {
         name: 'imageConcurrency',
         type: 'number',
-        description: '配图并发度（默认 3）',
+        description: '配图并发度（默认 3，整数 1-16）',
         required: false,
+        minimum: 1,
+        maximum: 16,
       },
       {
         name: 'visual_check',
@@ -309,6 +313,18 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
         });
       }
 
+      // issue #1929：并发度归一化到 1..16 整数，0/负数/NaN 不得造成无界并发或静默跳过
+      const normalizeConcurrency = (
+        value: unknown,
+        fallback: number
+      ): number => {
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          return fallback;
+        }
+        return Math.min(16, Math.max(1, Math.floor(value)));
+      };
+      const imageConcurrency = normalizeConcurrency(input.imageConcurrency, 3);
+      const fillConcurrency = normalizeConcurrency(input.fillConcurrency, 1);
       const pipelineParams: DocPipelineParams = {
         input: { topic, format },
         llmNodes,
@@ -325,12 +341,8 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
             params.format,
             context
           ),
-        ...(typeof input.fillConcurrency === 'number'
-          ? { fillConcurrency: input.fillConcurrency }
-          : {}),
-        ...(typeof input.imageConcurrency === 'number'
-          ? { imageConcurrency: input.imageConcurrency }
-          : {}),
+        fillConcurrency,
+        imageConcurrency,
         onProgress: (data) => {
           if (!sessionId) return;
           // 不 await：进度落盘失败不得阻断流水线（appendStreamEvent 内部已 try/catch）

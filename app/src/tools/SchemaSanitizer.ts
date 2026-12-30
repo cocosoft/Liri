@@ -150,11 +150,23 @@ function flattenDeepNesting(
     for (const key of keysToFlatten) {
       const child = props[key] as Record<string, unknown>;
       const childProps = child.properties as Record<string, unknown>;
+      const flatKeys: string[] = [];
       for (const [childKey, childValue] of Object.entries(childProps)) {
         const flatKey = `${key}.${childKey}`;
         props[flatKey] = childValue;
+        flatKeys.push(flatKey);
       }
       delete props[key];
+      // issue #2036：同步 required，避免残留已删除的 key
+      if (Array.isArray(obj.required)) {
+        const required = (obj.required as unknown[]).filter(
+          (item): item is string => typeof item === 'string'
+        );
+        const wasRequired = required.includes(key);
+        obj.required = required
+          .filter((item) => item !== key)
+          .concat(wasRequired ? flatKeys : []);
+      }
     }
     modified = true;
   }
@@ -226,6 +238,17 @@ function removeDefaultValues(
       }
     }
   }
+  // issue #2036：default 递归覆盖 items
+  if (obj.items && typeof obj.items === 'object') {
+    if (
+      removeDefaultValues(obj.items as Record<string, unknown>, [
+        ...path,
+        'items',
+      ])
+    ) {
+      modified = true;
+    }
+  }
   return modified;
 }
 
@@ -253,6 +276,17 @@ function truncateEnums(
       }
     }
   }
+  // issue #2036：enum 递归覆盖 items
+  if (obj.items && typeof obj.items === 'object') {
+    if (
+      truncateEnums(obj.items as Record<string, unknown>, maxSize, [
+        ...path,
+        'items',
+      ])
+    ) {
+      modified = true;
+    }
+  }
   return modified;
 }
 
@@ -273,6 +307,17 @@ function removePatternProperties(
         if (removePatternProperties(v as Record<string, unknown>, [...path, k]))
           modified = true;
       }
+    }
+  }
+  // issue #2036：patternProperties 递归覆盖 items
+  if (obj.items && typeof obj.items === 'object') {
+    if (
+      removePatternProperties(obj.items as Record<string, unknown>, [
+        ...path,
+        'items',
+      ])
+    ) {
+      modified = true;
     }
   }
   return modified;

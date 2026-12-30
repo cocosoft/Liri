@@ -6,7 +6,7 @@
  */
 
 import { readFile, writeFile, mkdir } from 'fs/promises';
-import { dirname, join, relative, normalize } from 'path';
+import { basename, dirname, join, relative, normalize, resolve } from 'path';
 import { existsSync } from 'fs';
 import { resolveGitDir } from './GitFilesystem';
 import { readUtilEnv } from '../envAccess';
@@ -55,6 +55,18 @@ export function normalizePattern(pattern: string): string {
   return (negation ? '!' : '') + p;
 }
 
+/** issue #2592：仅去掉未转义的尾随空格（`\ ` 保留为字面空格） */
+function stripUnescapedTrailingSpaces(line: string): string {
+  let end = line.length;
+  while (end > 0 && line[end - 1] === ' ') {
+    let backslashes = 0;
+    for (let i = end - 2; i >= 0 && line[i] === '\\'; i--) backslashes++;
+    if (backslashes % 2 === 1) break;
+    end--;
+  }
+  return line.slice(0, end);
+}
+
 export async function parseGitignoreFile(
   filePath: string,
   baseDir?: string | null
@@ -65,11 +77,11 @@ export async function parseGitignoreFile(
   try {
     const content = await readFile(filePath, 'utf-8');
     for (const rawLine of content.split('\n')) {
-      const line = rawLine.trim();
+      const line = stripUnescapedTrailingSpaces(rawLine.replace(/\r$/, ''));
       if (line.length === 0 || line.startsWith('#')) continue;
 
       const negation = line.startsWith('!');
-      const pattern = negation ? line.slice(1).trim() : line;
+      const pattern = negation ? line.slice(1) : line;
       if (pattern.length === 0) continue;
 
       const isDirectory = pattern.endsWith('/');
@@ -100,11 +112,51 @@ export async function parseGitignoreFile(
 }
 
 export function patternToRegex(pattern: string): RegExp {
+  const escapeLiteral = (ch: string): string =>
+    /[.*+?^${}()|[\]\\]/.test(ch) ? `\\${ch}` : ch;
   let regexStr = '';
 
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i];
     switch (ch) {
+      case '\\': {
+        // issue #2592：反斜杠转义下一字符为字面量
+        if (i + 1 < pattern.length) {
+          i++;
+          regexStr += escapeLiteral(pattern[i]!);
+        } else {
+          regexStr += '\\\\';
+        }
+        break;
+      }
+      case '[': {
+        // issue #2592：字符类（含 [!abc] 取反与范围）
+        let close = -1;
+        for (let j = i + 1; j < pattern.length; j++) {
+          if (pattern[j] === '\\') {
+            j++;
+            continue;
+          }
+          if (pattern[j] === ']') {
+            close = j;
+            break;
+          }
+        }
+        if (close > i + 1) {
+          let content = pattern.slice(i + 1, close);
+          let negated = false;
+          if (content.startsWith('!') || content.startsWith('^')) {
+            negated = true;
+            content = content.slice(1);
+          }
+          content = content.replace(/\\/g, '\\\\').replace(/^\]/, '\\]');
+          regexStr += `[${negated ? '^' : ''}${content}]`;
+          i = close;
+        } else {
+          regexStr += '\\[';
+        }
+        break;
+      }
       case '*':
         if (pattern[i + 1] === '*') {
           i++;
@@ -130,9 +182,7 @@ export function patternToRegex(pattern: string): RegExp {
       case '{':
       case '}':
       case '|':
-      case '[':
       case ']':
-      case '\\':
         regexStr += '\\' + ch;
         break;
       default:
@@ -153,12 +203,29 @@ function matchesIgnoreRule(
   const { pattern, negation, anchored } = rule;
   const cleanPattern = negation ? pattern.slice(1) : pattern;
 
+  // issue #1957：非锚定模式同样需要通配符转换（*.log 等），并匹配任意父目录
   const regex = anchored
     ? patternToRegex(cleanPattern)
-    : new RegExp(
-        `(^|/)${cleanPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
-      );
-  return regex.test(relPath);
+    : new RegExp(`(^|/)${patternToRegex(cleanPattern).source.slice(1, -1)}$`);
+  if (regex.test(relPath)) return true;
+  if (!anchored) {
+    const parts = relPath.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      if (regex.test(parts.slice(0, i).join('/'))) return true;
+    }
+  }
+  return false;
+}
+
+/** 寻找包含 .git（目录或 gitfile）的工作树根目录 */
+function findWorktreeRoot(start: string): string | null {
+  let current = normalize(resolve(start));
+  for (;;) {
+    if (existsSync(join(current, '.git'))) return current;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
 }
 
 export function isPathIgnored(
@@ -185,34 +252,38 @@ export async function loadAllGitignoreRules(
   const { rules: globalRules } = await parseGitignoreFile(globalPath, null);
   allRules.push(...globalRules);
 
-  // Walk up from cwd to git root collecting .gitignore files
+  // issue #1957：解析工作树根（兼容 worktree/submodule 的 .git gitfile）
   const gitDir = await resolveGitDir(cwd);
   if (!gitDir) return allRules;
 
-  // Load .git/info/exclude（规则相对仓库根）
-  const gitRoot = dirname(gitDir);
-  const excludePath = join(gitDir, 'info', 'exclude');
+  const worktreeRoot = findWorktreeRoot(cwd) ?? dirname(gitDir);
+  // linked worktree 的 gitDir 指向 common/.git/worktrees/<name>，info/exclude 在 common 下
+  const commonGitDir =
+    basename(dirname(gitDir)) === 'worktrees'
+      ? dirname(dirname(gitDir))
+      : gitDir;
+  const excludePath = join(commonGitDir, 'info', 'exclude');
   const { rules: excludeRules } = await parseGitignoreFile(
     excludePath,
-    gitRoot
+    worktreeRoot
   );
   allRules.push(...excludeRules);
 
-  // Walk directory tree collecting .gitignore
-  let current = normalize(cwd);
-  while (current.startsWith(gitRoot) && current !== gitRoot) {
-    const ignoreFile = join(current, '.gitignore');
-    const { rules } = await parseGitignoreFile(ignoreFile, current);
-    allRules.push(...rules);
+  // 按优先级从低到高收集 .gitignore：根 → 更深目录（越具体越后匹配覆盖）
+  const dirs: string[] = [];
+  let current = normalize(resolve(cwd));
+  for (;;) {
+    dirs.push(current);
+    if (current === worktreeRoot) break;
     const parent = dirname(current);
     if (parent === current) break;
     current = parent;
   }
-
-  // Root .gitignore
-  const rootIgnore = join(gitRoot, '.gitignore');
-  const { rules: rootRules } = await parseGitignoreFile(rootIgnore, gitRoot);
-  allRules.push(...rootRules);
+  for (const dir of dirs.reverse()) {
+    const ignoreFile = join(dir, '.gitignore');
+    const { rules } = await parseGitignoreFile(ignoreFile, dir);
+    allRules.push(...rules);
+  }
 
   return allRules;
 }
@@ -225,36 +296,49 @@ export async function isFileGitignored(
   return isPathIgnored(filePath, rules, cwd);
 }
 
+let globalGitignoreWriteQueue: Promise<boolean> = Promise.resolve(true);
+
 export async function addToGlobalGitignore(pattern: string): Promise<boolean> {
   const globalPath = getGlobalGitignorePath();
   const gitignoreEntry = pattern.includes('/') ? pattern : `**/${pattern}`;
 
-  try {
-    await mkdir(dirname(globalPath), { recursive: true });
-  } catch (err) {
-    // directory already exists or cannot create
-
-    handleError(err, {
-      module: 'utils:git:GitignoreParser',
-      action: 'dirCreateFailed',
-    });
-  }
-
-  try {
-    if (existsSync(globalPath)) {
-      const content = await readFile(globalPath, 'utf-8');
-      if (content.includes(gitignoreEntry)) return true;
-      const newContent = content.endsWith('\n')
-        ? `${content}${gitignoreEntry}\n`
-        : `${content}\n${gitignoreEntry}\n`;
-      await writeFile(globalPath, newContent, 'utf-8');
-    } else {
-      await writeFile(globalPath, `${gitignoreEntry}\n`, 'utf-8');
+  // issue #2592：串行化读改写，避免并发写丢失条目
+  const task = globalGitignoreWriteQueue.then(async (): Promise<boolean> => {
+    try {
+      await mkdir(dirname(globalPath), { recursive: true });
+    } catch (err) {
+      // directory already exists or cannot create
+      handleError(err, {
+        module: 'utils:git:GitignoreParser',
+        action: 'dirCreateFailed',
+      });
     }
-    return true;
-  } catch {
-    return false;
-  }
+
+    try {
+      if (existsSync(globalPath)) {
+        const content = await readFile(globalPath, 'utf-8');
+        // issue #2592：按完整行去重，避免子串误判
+        const exists = content
+          .split(/\r?\n/)
+          .some((line) => line.trim() === gitignoreEntry);
+        if (exists) return true;
+        const newContent = content.endsWith('\n')
+          ? `${content}${gitignoreEntry}\n`
+          : `${content}\n${gitignoreEntry}\n`;
+        await writeFile(globalPath, newContent, 'utf-8');
+      } else {
+        await writeFile(globalPath, `${gitignoreEntry}\n`, 'utf-8');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  globalGitignoreWriteQueue = task.then(
+    () => true,
+    () => false
+  );
+  return task;
 }
 
 export async function checkGitignoreStatus(

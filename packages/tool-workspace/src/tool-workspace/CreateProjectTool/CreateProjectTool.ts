@@ -206,7 +206,7 @@ export class CreateProjectTool {
             ],
           });
         } finally {
-          span?.end();
+          getOTelTracing().endSpanSafe(span);
         }
       },
 

@@ -74,7 +74,7 @@ const MAX_SCRIPT_BYTES = 256 * 1024;
  * 探针本身可以合法（只读探测），但数量失控就是无进展循环的信号 ⇒ 超过上限后硬拦截，
  * 要求模型汇总现有证据，而不是继续新建探针。
  */
-export const MAX_PROBE_SCRIPTS_PER_SESSION = 10;
+export const MAX_PROBE_SCRIPTS_PER_SESSION = 30;
 
 /** 探针命名（`il-probe40.ts` / `probe.ts` / `debug_probe.js` 等） */
 const PROBE_SCRIPT_PATTERN = /(^|[\\/._-])probe/i;

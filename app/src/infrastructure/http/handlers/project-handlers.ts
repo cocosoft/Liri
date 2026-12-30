@@ -6,7 +6,7 @@
  */
 
 import type http from 'http';
-import { existsSync, statSync } from 'fs';
+import { existsSync, realpathSync, statSync } from 'fs';
 import { isAbsolute, resolve } from 'path';
 // C1（2026-09-30 D-116，`workspace` 域 P4）：项目存储改经服务层端口
 // （原具名/相对导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
@@ -482,10 +482,17 @@ export async function handleUpdateProject(
 // - 与会话联动：把 `metadata.workspacePath === 旧路径` 的同项目会话改到新路径；
 // - 刻意**不**放宽 PATCH 的字段白名单（那里排除 sandboxPath 是 BUG-4 防注入）。
 
-/** 路径等价比较（Windows 大小写不敏感） */
+/** 路径等价比较（Windows 大小写不敏感；issue #2327 跟随符号链接） */
 function samePath(a: string, b: string): boolean {
-  const norm = (p: string): string =>
-    process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p);
+  const norm = (p: string): string => {
+    let resolved = resolve(p);
+    try {
+      resolved = realpathSync(resolved);
+    } catch {
+      // 不存在路径保留词法路径
+    }
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  };
   return norm(a) === norm(b);
 }
 

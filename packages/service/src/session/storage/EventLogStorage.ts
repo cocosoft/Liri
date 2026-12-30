@@ -1796,14 +1796,35 @@ export class EventLogStorage {
 
   /** T3-10：按 UTF-8 字节偏移建行读器（`start>0` 才 seek）；独立机位供 `getTailSeq` 定位（不受 scanStart 探针影响） */
   private openOffsetReadline(file: string, start: number): readline.Interface {
+    // issue #2625：仅按 LF(0x0a) 切行，避免 Bun readline 把 JSON 内的 U+2028/U+2029 误拆行
     const stream = createReadStream(file, {
       encoding: 'utf-8',
       ...(start > 0 ? { start } : {}),
     });
-    return readline.createInterface({
-      input: stream,
-      crlfDelay: Infinity,
-    });
+    const lines = (async function* (): AsyncGenerator<string> {
+      let buffer = '';
+      for await (const chunk of stream) {
+        buffer += String(chunk);
+        let newlineIndex = buffer.indexOf('\n');
+        while (newlineIndex >= 0) {
+          let line = buffer.slice(0, newlineIndex);
+          if (line.endsWith('\r')) line = line.slice(0, -1);
+          yield line;
+          buffer = buffer.slice(newlineIndex + 1);
+          newlineIndex = buffer.indexOf('\n');
+        }
+      }
+      if (buffer.length > 0) {
+        if (buffer.endsWith('\r')) buffer = buffer.slice(0, -1);
+        yield buffer;
+      }
+    })();
+    return {
+      [Symbol.asyncIterator]: () => lines,
+      close: () => {
+        stream.destroy();
+      },
+    } as unknown as readline.Interface;
   }
 
   /** A：活动尾文件首条事件 seq（缓存；0 = 未知 ⇒ 调用方回退逐文件扫描，只慢不错） */

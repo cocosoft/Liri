@@ -109,6 +109,20 @@ function validateCommonFields(
     ) {
       return 'headers 必须为字符串键值对象';
     }
+    const entries = Object.entries(value.headers as Record<string, string>);
+    if (
+      entries.length > 100 ||
+      entries.some(
+        ([key, val]) =>
+          !key.trim() ||
+          key.length > 200 ||
+          !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(key) ||
+          val.length > 8192 ||
+          /[\r\n]/.test(val)
+      )
+    ) {
+      return 'headers 键名或值不合法/超长（最多 100 项，值 8192 字符）';
+    }
     payload.headers = value.headers as Record<string, string>;
   }
   return null;

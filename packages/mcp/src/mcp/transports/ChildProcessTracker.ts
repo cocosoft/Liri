@@ -118,35 +118,68 @@ function twoPhaseKill(
       resolve(exited);
     };
 
-    // Phase 1: SIGTERM
+    if (proc.exitCode !== null) {
+      finish(true);
+      return;
+    }
+
+    // Phase 1: SIGTERM；异常（含 ESRCH 已退出）不得直接放弃后续强杀
     try {
       proc.kill('SIGTERM');
     } catch (err) {
-      finish(false);
-      return;
+      if ((err as NodeJS.ErrnoException)?.code === 'ESRCH') {
+        finish(true);
+        return;
+      }
+      logger.warn('MCP child SIGTERM failed, will retry force kill', {
+        pid: proc.pid,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     // 监听退出
     proc.once('exit', () => finish(true));
 
-    // Phase 2 & 3: 等待后 SIGKILL
+    // Phase 2 & 3: 等待后 SIGKILL / taskkill 兜底
     sigkillTimer = setTimeout(() => {
+      let alive = true;
       try {
         proc.kill(0); // 探测
-        // 还活着 → SIGKILL
-        try {
-          proc.kill('SIGKILL');
-        } catch (err) {
-          // Windows 上 kill('SIGKILL') 不可用，用 kill()
-          proc.kill();
-        }
-        proc.once('exit', () => finish(true));
-
-        // 最终超时
-        setTimeout(() => finish(false), 1000);
       } catch (err) {
-        finish(true); // signal 0 抛出 = 进程已死
+        if ((err as NodeJS.ErrnoException)?.code === 'ESRCH') {
+          alive = false;
+        }
       }
+      if (!alive) {
+        finish(true);
+        return;
+      }
+      // 还活着 → SIGKILL / 进程树强杀
+      try {
+        proc.kill('SIGKILL');
+      } catch {
+        try {
+          proc.kill();
+        } catch {
+          // 最终兜底交由超时判定
+        }
+      }
+      if (process.platform === 'win32' && proc.pid) {
+        try {
+          const { spawn } =
+            require('child_process') as typeof import('child_process');
+          spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+            windowsHide: true,
+            stdio: 'ignore',
+          }).unref();
+        } catch {
+          // taskkill 不可用忽略
+        }
+      }
+      proc.once('exit', () => finish(true));
+
+      // 最终超时
+      setTimeout(() => finish(false), 1000);
     }, gracePeriodMs);
   });
 }

@@ -107,7 +107,7 @@ export class ReadVfsTool {
           });
           return await failVfs(error);
         } finally {
-          span?.end();
+          getOTelTracing().endSpanSafe(span);
         }
       },
 

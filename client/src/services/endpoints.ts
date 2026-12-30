@@ -532,6 +532,8 @@ export const ENDPOINTS = {
     search: "/v1/mail/search",
     byId: (id: string) => `/v1/mail/${id}`,
     read: (id: string) => `/v1/mail/${id}/read`,
+    attachment: (id: string, part: string) =>
+      `/v1/mail/${id}/attachments/${encodeURIComponent(part)}`,
   },
   calendar: {
     status: "/v1/calendar/status",

@@ -40,6 +40,8 @@ export {
   handleMailConfigDelete,
   handleMailSend,
   handleMailInbox,
+  handleMailDetail,
+  handleMailAttachmentDownload,
   handleMailSent,
   handleMailSearch,
   handleMailPatchRead,

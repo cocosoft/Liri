@@ -124,6 +124,15 @@ export const officeService = {
       `${ENDPOINTS.mail.search}?q=${encodeURIComponent(q)}&limit=${limit}`,
     ),
 
+  getMailDetail: (id: string) =>
+    http.get<ApiEnvelope<{ mail: MailItem }>>(ENDPOINTS.mail.byId(id)),
+
+  downloadMailAttachment: (id: string, part: string) =>
+    http.get<Blob>(ENDPOINTS.mail.attachment(id, part), {
+      timeout: 30000,
+      responseType: "blob",
+    }),
+
   deleteMail: (id: string) =>
     http.delete<ApiEnvelope<{ id: string }>>(ENDPOINTS.mail.byId(id)),
 

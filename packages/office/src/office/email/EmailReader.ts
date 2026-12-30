@@ -26,6 +26,81 @@ export interface EmailSummary {
   snippet: string;
 }
 
+/** issue #682：邮件附件元数据（不含附件内容） */
+export interface EmailAttachmentMeta {
+  filename: string;
+  contentType?: string;
+  sizeBytes?: number;
+  /** IMAP bodyStructure part 路径（下载附件时使用） */
+  part: string;
+}
+
+/** issue #682：邮件详情（完整纯文本正文 + 附件元数据） */
+export interface EmailDetail extends EmailSummary {
+  body: string;
+  attachments: EmailAttachmentMeta[];
+}
+
+/** 从 bodyStructure 递归收集附件元数据 */
+function collectAttachments(
+  node: unknown,
+  fallbackIndex = 1
+): EmailAttachmentMeta[] {
+  if (!node || typeof node !== 'object') return [];
+  const n = node as {
+    part?: string;
+    type?: string;
+    subtype?: string;
+    size?: number | string;
+    disposition?: string;
+    dispositionParameters?: Record<string, string>;
+    parameters?: Record<string, string>;
+    childNodes?: unknown[];
+  };
+  const result: EmailAttachmentMeta[] = [];
+  const disposition = String(n.disposition || '').toLowerCase();
+  const filenameRaw =
+    n.dispositionParameters?.filename ||
+    n.parameters?.name ||
+    n.dispositionParameters?.name;
+  const isAttachment = disposition === 'attachment' || Boolean(filenameRaw);
+  if (isAttachment && n.part) {
+    const filename =
+      typeof filenameRaw === 'string' && filenameRaw.trim()
+        ? filenameRaw.trim()
+        : `attachment-${fallbackIndex}`;
+    const size = Number(n.size);
+    const subtype = n.subtype ? `/${n.subtype}` : '';
+    result.push({
+      filename,
+      ...(n.type ? { contentType: `${n.type}${subtype}` } : {}),
+      ...(Number.isFinite(size) && size >= 0 ? { sizeBytes: size } : {}),
+      part: n.part,
+    });
+  }
+  if (Array.isArray(n.childNodes)) {
+    let childIndex = 1;
+    for (const child of n.childNodes) {
+      result.push(...collectAttachments(child, childIndex++));
+    }
+  }
+  return result;
+}
+
+/** 从 fetchOne bodyParts 中提取指定 part 的字节 */
+function readPartBuffer(msg: unknown, partPath: string): Buffer | undefined {
+  const bodyParts = (msg as { bodyParts?: unknown } | undefined)?.bodyParts;
+  const raw =
+    bodyParts instanceof Map
+      ? bodyParts.get(partPath)
+      : bodyParts && typeof bodyParts === 'object'
+        ? (bodyParts as Record<string, unknown>)[partPath]
+        : undefined;
+  if (Buffer.isBuffer(raw)) return raw;
+  if (typeof raw === 'string') return Buffer.from(raw, 'utf-8');
+  return undefined;
+}
+
 /** 生成邮件摘要（正文优先，无正文回退主题，截断 500 字符） */
 function buildSnippet(bodyText: string, subject: string): string {
   return (bodyText || subject || '').slice(0, 500);
@@ -439,6 +514,151 @@ export class EmailReader {
         client.close();
       } catch {
         // @ignore-catch — 关闭连接失败不影响删除结果
+      }
+    }
+  }
+
+  /** issue #682：按需读取单封邮件完整正文与附件元数据（仅文本 part，不下载附件） */
+  async detail(uid: number): Promise<EmailDetail> {
+    if (!Number.isInteger(uid) || uid <= 0) {
+      throw new MailError('INVALID_UID', '无效的邮件 uid');
+    }
+    const accounts = this.configService.getAccounts();
+    if (accounts.length === 0) {
+      throw new MailError('NOT_CONFIGURED', 'MAIL_AUTH_FAILED: 未配置邮箱账户');
+    }
+    const client = await this.getImapFlow().then(
+      ({ ImapFlow }) => new ImapFlow(this.buildImapConfig(accounts[0]))
+    );
+    try {
+      await client.connect();
+      await client.mailboxOpen('INBOX');
+      const meta = (await (client as any).fetchOne(
+        uid,
+        { envelope: true, bodyStructure: true },
+        { uid: true }
+      )) as {
+        envelope?: {
+          from?: Array<{ address?: string }>;
+          subject?: string;
+          messageId?: string;
+          date?: Date;
+        };
+        bodyStructure?: unknown;
+      } | null;
+      if (!meta) {
+        throw new MailError('INVALID_UID', '邮件不存在');
+      }
+      const fromAddr = meta.envelope?.from?.[0]?.address || '';
+      const subject = meta.envelope?.subject || '';
+      const textPart = findTextPart(meta.bodyStructure);
+      const bodyText = await fetchMailBodyText(client, uid, textPart);
+      const attachments = collectAttachments(meta.bodyStructure);
+      return {
+        uid,
+        folder: 'INBOX',
+        messageId: meta.envelope?.messageId || '',
+        subject,
+        fromAddr,
+        from: fromAddr,
+        date: meta.envelope?.date?.toISOString() || '',
+        snippet: buildSnippet(bodyText, subject),
+        body: bodyText || subject,
+        attachments,
+      };
+    } catch (error) {
+      if (error instanceof MailError) throw error;
+      logger.warn('IMAP 邮件详情读取失败', {
+        uid,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new Error(
+        `MAIL_READ_FAILED: IMAP 详情读取失败 - ${error instanceof Error ? error.message : String(error)}`
+      );
+    } finally {
+      try {
+        await client.logout();
+      } catch {
+        /* ignore */
+      }
+      try {
+        client.close();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  /** issue #682：按需下载单封邮件的单个附件 */
+  async downloadAttachment(
+    uid: number,
+    part: string
+  ): Promise<{ filename: string; contentType?: string; buffer: Buffer }> {
+    if (!Number.isInteger(uid) || uid <= 0) {
+      throw new MailError('INVALID_UID', '无效的邮件 uid');
+    }
+    if (typeof part !== 'string' || !/^[0-9]+(?:\.[0-9]+)*$/.test(part)) {
+      throw new MailError('INVALID_ATTACHMENT', '无效的附件 part');
+    }
+    const accounts = this.configService.getAccounts();
+    if (accounts.length === 0) {
+      throw new MailError('NOT_CONFIGURED', 'MAIL_AUTH_FAILED: 未配置邮箱账户');
+    }
+    const client = await this.getImapFlow().then(
+      ({ ImapFlow }) => new ImapFlow(this.buildImapConfig(accounts[0]))
+    );
+    try {
+      await client.connect();
+      await client.mailboxOpen('INBOX');
+      const meta = (await (client as any).fetchOne(
+        uid,
+        { bodyStructure: true },
+        { uid: true }
+      )) as { bodyStructure?: unknown } | null;
+      if (!meta) {
+        throw new MailError('INVALID_UID', '邮件不存在');
+      }
+      const attachments = collectAttachments(meta.bodyStructure);
+      const attachment = attachments.find((item) => item.part === part);
+      if (!attachment) {
+        throw new MailError('INVALID_ATTACHMENT', '附件不存在');
+      }
+      const msg = await (client as any).fetchOne(
+        uid,
+        { bodyParts: [part] },
+        { uid: true }
+      );
+      const buffer = readPartBuffer(msg, part);
+      if (!buffer) {
+        throw new MailError('INVALID_ATTACHMENT', '附件内容不存在');
+      }
+      return {
+        filename: attachment.filename,
+        ...(attachment.contentType
+          ? { contentType: attachment.contentType }
+          : {}),
+        buffer,
+      };
+    } catch (error) {
+      if (error instanceof MailError) throw error;
+      logger.warn('IMAP 附件下载失败', {
+        uid,
+        part,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new Error(
+        `MAIL_READ_FAILED: 附件下载失败 - ${error instanceof Error ? error.message : String(error)}`
+      );
+    } finally {
+      try {
+        await client.logout();
+      } catch {
+        /* ignore */
+      }
+      try {
+        client.close();
+      } catch {
+        /* ignore */
       }
     }
   }

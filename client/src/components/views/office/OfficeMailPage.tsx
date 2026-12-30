@@ -37,6 +37,16 @@ export default function OfficeMailPage() {
   /** 防抖后的搜索词（避免每次按键都发请求） */
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedMail, setSelectedMail] = useState<MailItem | null>(null);
+  /** issue #682：详情完整正文/附件加载状态 */
+  const [mailDetail, setMailDetail] = useState<MailItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [attachmentDownloading, setAttachmentDownloading] = useState<
+    string | null
+  >(null);
+  const [attachmentDownloadError, setAttachmentDownloadError] = useState<
+    string | null
+  >(null);
   /** 请求序号：丢弃过期的邮件列表/搜索响应 */
   const fetchSeqRef = useRef(0);
 
@@ -551,10 +561,108 @@ export default function OfficeMailPage() {
     [t],
   );
 
+  /** issue #682：加载单封邮件完整正文与附件元数据 */
+  async function loadMailDetail(uid: number) {
+    if (typeof officeService.getMailDetail !== "function") return;
+    setDetailLoading(true);
+    setDetailError(null);
+    setAttachmentDownloadError(null);
+    try {
+      const res = await officeService.getMailDetail(String(uid));
+      const wrapped = res as unknown as {
+        ok?: boolean;
+        error?: { message?: string };
+        data?: {
+          data?: { mail?: MailItem };
+          mail?: MailItem;
+        };
+      };
+      if (!wrapped || wrapped.ok === false) {
+        throw new Error(
+          wrapped?.error?.message ||
+            t("office.mailDetailError", "读取邮件详情失败"),
+        );
+      }
+      const detail = wrapped.data?.data?.mail ?? wrapped.data?.mail ?? null;
+      if (detail) setMailDetail(detail);
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "loadMailDetail",
+      });
+      setDetailError(t("office.mailDetailError", "读取邮件详情失败"));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeMailDetail() {
+    setSelectedMail(null);
+    setMailDetail(null);
+    setDetailError(null);
+    setAttachmentDownloadError(null);
+    setAttachmentDownloading(null);
+  }
+
+  /** issue #682：按需下载附件并触发浏览器保存 */
+  async function handleDownloadAttachment(att: {
+    filename: string;
+    part: string;
+  }) {
+    if (typeof selectedMail?.uid !== "number") return;
+    setAttachmentDownloading(att.part);
+    setAttachmentDownloadError(null);
+    try {
+      const res = await officeService.downloadMailAttachment(
+        String(selectedMail.uid),
+        att.part,
+      );
+      const wrapped = res as unknown as {
+        ok?: boolean;
+        error?: { message?: string };
+        data?: Blob;
+      };
+      if (wrapped?.ok === false) {
+        throw new Error(wrapped.error?.message || "download attachment failed");
+      }
+      const blob =
+        wrapped?.data instanceof Blob ? wrapped.data : (res as unknown as Blob);
+      if (
+        typeof URL !== "undefined" &&
+        typeof URL.createObjectURL === "function"
+      ) {
+        const downloadBlob =
+          blob instanceof Blob ? blob : new Blob([blob as unknown as BlobPart]);
+        const objectUrl = URL.createObjectURL(downloadBlob);
+        const anchor = document.createElement("a");
+        anchor.href = objectUrl;
+        anchor.download = att.filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+      }
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "downloadMailAttachment",
+      });
+      setAttachmentDownloadError(
+        t("office.mailAttachmentDownloadError", "附件下载失败"),
+      );
+    } finally {
+      setAttachmentDownloading(null);
+    }
+  }
+
   /** 打开邮件详情，并在收件箱中标记为已读（失败仅上报，不阻塞阅读） */
   async function handleOpenMail(mail: MailItem) {
     setSelectedMail(mail);
+    setMailDetail(null);
+    setDetailError(null);
+    setAttachmentDownloadError(null);
     if (!isInboxResult || typeof mail.uid !== "number") return;
+    void loadMailDetail(mail.uid);
     try {
       const res = await officeService.patchMailRead(String(mail.uid), true);
       if ((res as { ok?: boolean })?.ok === false) {
@@ -592,7 +700,7 @@ export default function OfficeMailPage() {
         );
       }
       fetchMailList();
-      setSelectedMail(null);
+      closeMailDetail();
     } catch (err) {
       handleClientError(err, {
         module: "views:office:OfficeMailPage",
@@ -1045,7 +1153,7 @@ export default function OfficeMailPage() {
           /* 邮件详情 */
           <div className="flex-1 overflow-y-auto p-4">
             <button
-              onClick={() => setSelectedMail(null)}
+              onClick={closeMailDetail}
               className="text-sm text-blue-600 dark:text-blue-400 hover:underline mb-3 inline-flex items-center gap-1"
             >
               <svg
@@ -1075,21 +1183,95 @@ export default function OfficeMailPage() {
                 ? (selectedMail.sentAt ?? selectedMail.date)
                 : selectedMail.date}
             </p>
-            <div className="border-t border-gray-200 dark:border-gray-700 pt-3 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
-              {selectedMail.snippet ?? selectedMail.subject}
+            {detailLoading && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                {t("office.mailDetailLoading", "加载完整正文...")}
+              </p>
+            )}
+            {detailError && (
+              <div className="mb-2 text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
+                <span>{detailError}</span>
+                {typeof selectedMail.uid === "number" && (
+                  <button
+                    type="button"
+                    onClick={() => void loadMailDetail(selectedMail.uid!)}
+                    className="underline"
+                  >
+                    {t("office.retry", "重试")}
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="border-t border-gray-200 dark:border-gray-700 pt-3 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap max-h-[60vh] overflow-y-auto">
+              {mailDetail?.body ?? selectedMail.snippet ?? selectedMail.subject}
             </div>
+            {(mailDetail?.attachments ?? selectedMail.attachments ?? [])
+              .length > 0 && (
+              <div className="mt-4 space-y-1">
+                <h4 className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                  {t("office.mailAttachments", "附件")}
+                </h4>
+                <ul className="space-y-1">
+                  {(
+                    mailDetail?.attachments ??
+                    selectedMail.attachments ??
+                    []
+                  ).map((att, index) => (
+                    <li
+                      key={`${att.part ?? index}-${att.filename}`}
+                      className="flex items-center justify-between gap-2 px-2 py-1 rounded border border-gray-200 dark:border-gray-700 text-xs"
+                    >
+                      <span className="truncate">
+                        {att.filename}
+                        {typeof att.sizeBytes === "number" && (
+                          <span className="ml-1 text-gray-400">
+                            ({Math.max(1, Math.round(att.sizeBytes / 1024))} KB)
+                          </span>
+                        )}
+                      </span>
+                      {att.part && (
+                        <button
+                          type="button"
+                          disabled={attachmentDownloading === att.part}
+                          onClick={() =>
+                            void handleDownloadAttachment({
+                              filename: att.filename,
+                              part: att.part!,
+                            })
+                          }
+                          className="text-blue-600 dark:text-blue-400 hover:underline shrink-0 disabled:opacity-50"
+                        >
+                          {attachmentDownloading === att.part
+                            ? t("office.mailDownloading", "下载中...")
+                            : t("office.mailDownload", "下载")}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {attachmentDownloadError && (
+                  <p className="text-xs text-red-600 dark:text-red-400">
+                    {attachmentDownloadError}
+                  </p>
+                )}
+              </div>
+            )}
             {/* issue #683：回复 / 转发 */}
             <div className="flex gap-2 mt-4">
               <button
                 type="button"
-                onClick={() => openReplyOrForward(selectedMail, "reply")}
+                onClick={() =>
+                  openReplyOrForward(mailDetail ?? selectedMail, "reply")
+                }
                 className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 {t("office.mailReply", "回复")}
               </button>
               <button
                 type="button"
-                onClick={() => openReplyOrForward(selectedMail, "forward")}
+                onClick={() =>
+                  openReplyOrForward(mailDetail ?? selectedMail, "forward")
+                }
                 className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 {t("office.mailForward", "转发")}

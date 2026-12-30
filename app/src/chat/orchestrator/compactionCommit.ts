@@ -429,5 +429,16 @@ export async function commitCompactionToSession(params: {
     committed = false;
   }
 
+  // issue #2051：模型主动/后台压缩提交成功后统一广播 session:compacted
+  if (committed) {
+    try {
+      const { broadcastEvent } =
+        await import('@modules/infrastructure/http/handlers/handler-utils');
+      broadcastEvent('session:compacted', { id: session.id });
+    } catch {
+      // @ignore-catch — 广播失败不影响压缩提交结果
+    }
+  }
+
   return { committed, beforeTokens, afterTokens };
 }

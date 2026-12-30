@@ -616,6 +616,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
         if (!get().wsConnected) {
           await get().connectWebSocket();
         }
+        // issue #2058：实时 WS 连接失败时不得继续创建会话/标记 active
+        if (!get().wsConnected) {
+          throw new Error("实时语音连接失败");
+        }
 
         const session = await voiceService.startSession();
         set({ currentSession: session, sessionState: "active", error: null });
@@ -978,9 +982,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
         };
         timer = setTimeout(() => {
           if (ws.readyState === 0) {
+            // issue #2033：意外超时同样释放本地采集并关闭启用状态
+            if (wakeWs === ws) wakeWs = null;
+            stopWakeCapture();
             set({
               wakeWsConnected: false,
               wakeWordListening: false,
+              wakeWordEnabled: false,
               error: "唤醒 WebSocket 连接超时",
             });
             try {
@@ -1003,9 +1011,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           handleWakeMessage(event.data, ws);
         ws.onerror = () => {
           if (wakeWs !== ws) return;
+          stopWakeCapture();
           set({
             wakeWsConnected: false,
             wakeWordListening: false,
+            wakeWordEnabled: false,
             error: "唤醒 WebSocket 连接失败",
           });
           done();
@@ -1013,7 +1023,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
         ws.onclose = () => {
           if (wakeWs === ws) {
             wakeWs = null;
-            set({ wakeWsConnected: false, wakeWordListening: false });
+            // issue #2033：意外断开必须停止麦克风采集并复位 enabled
+            stopWakeCapture();
+            set({
+              wakeWsConnected: false,
+              wakeWordListening: false,
+              wakeWordEnabled: false,
+            });
           }
           done();
         };

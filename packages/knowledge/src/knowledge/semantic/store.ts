@@ -202,11 +202,12 @@ export class SemanticStore {
    */
   async add(entries: readonly IndexEntry[]): Promise<void> {
     if (entries.length === 0) return;
-    this.dim = validateEntriesDimension(entries, this.dim);
+    // issue #1976：写盘成功后才更新内存状态，失败不产生脏条目
+    const nextDim = validateEntriesDimension(entries, this.dim);
+    const nextEntries = [...this.entries, ...entries];
 
     const lines: string[] = [];
     for (const entry of entries) {
-      this.entries.push(entry);
       lines.push(serializeEntry(entry));
     }
 
@@ -221,9 +222,11 @@ export class SemanticStore {
       provider: this.identity.provider,
       model: this.identity.model,
       version: STORE_VERSION,
-      dim: this.dim,
+      dim: nextDim,
       updatedAt: new Date().toISOString(),
     });
+    this.entries = nextEntries;
+    this.dim = nextDim;
   }
 
   /**
@@ -320,8 +323,6 @@ export class SemanticStore {
     const snapshot = entries.map((e) => e);
     // 校验必须在改写内存/磁盘前完成（issue #2552：拒绝时不得部分写入）
     const nextDim = validateEntriesDimension(snapshot);
-    this.entries = snapshot;
-    this.dim = nextDim;
 
     await fs.mkdir(this.indexDir, { recursive: true });
     const dataPath = path.join(this.indexDir, DATA_FILE);
@@ -335,9 +336,12 @@ export class SemanticStore {
       provider: this.identity.provider,
       model: this.identity.model,
       version: STORE_VERSION,
-      dim: this.dim,
+      dim: nextDim,
       updatedAt: new Date().toISOString(),
     });
+    // issue #1976：磁盘全部成功后再切换内存状态
+    this.entries = snapshot;
+    this.dim = nextDim;
   }
 }
 

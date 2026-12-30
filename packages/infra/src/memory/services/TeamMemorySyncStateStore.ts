@@ -53,32 +53,38 @@ export class TeamMemorySyncStateStore {
   /** 打开连接 + 确保表存在；调用方负责 `close()` */
   private async open(): Promise<Database> {
     const db = new Database(this.dbPath);
-    await new Promise<void>((resolve, reject) => {
-      db.run(
-        `CREATE TABLE IF NOT EXISTS ${SYNC_STATE_TABLE} (
-          team_id TEXT PRIMARY KEY,
-          cursor INTEGER NOT NULL DEFAULT 0,
-          etags_json TEXT NOT NULL DEFAULT '{}',
-          local_hashes_json TEXT NOT NULL DEFAULT '{}',
-          last_sync_at TEXT,
-          last_error TEXT
-        )`,
-        (err: Error | null) => (err ? reject(err) : resolve())
-      );
-    });
-    // 2N-12：旧版本建的表没有 `local_hashes_json` ⇒ 补列（SQLite 的 ADD COLUMN 无 IF NOT EXISTS）
-    const columns = await this.all(
-      db,
-      `PRAGMA table_info(${SYNC_STATE_TABLE})`
-    );
-    if (!columns.some((column) => column.name === 'local_hashes_json')) {
-      await this.run(
+    try {
+      await new Promise<void>((resolve, reject) => {
+        db.run(
+          `CREATE TABLE IF NOT EXISTS ${SYNC_STATE_TABLE} (
+            team_id TEXT PRIMARY KEY,
+            cursor INTEGER NOT NULL DEFAULT 0,
+            etags_json TEXT NOT NULL DEFAULT '{}',
+            local_hashes_json TEXT NOT NULL DEFAULT '{}',
+            last_sync_at TEXT,
+            last_error TEXT
+          )`,
+          (err: Error | null) => (err ? reject(err) : resolve())
+        );
+      });
+      // 2N-12：旧版本建的表没有 `local_hashes_json` ⇒ 补列（SQLite 的 ADD COLUMN 无 IF NOT EXISTS）
+      const columns = await this.all(
         db,
-        `ALTER TABLE ${SYNC_STATE_TABLE} ADD COLUMN local_hashes_json TEXT NOT NULL DEFAULT '{}'`,
-        []
+        `PRAGMA table_info(${SYNC_STATE_TABLE})`
       );
+      if (!columns.some((column) => column.name === 'local_hashes_json')) {
+        await this.run(
+          db,
+          `ALTER TABLE ${SYNC_STATE_TABLE} ADD COLUMN local_hashes_json TEXT NOT NULL DEFAULT '{}'`,
+          []
+        );
+      }
+      return db;
+    } catch (error) {
+      // #2336：建表/补列失败必须关闭句柄，避免连接泄漏
+      await new Promise<void>((resolve) => db.close(() => resolve()));
+      throw error;
     }
-    return db;
   }
 
   async get(teamId: string): Promise<TeamMemorySyncState | null> {

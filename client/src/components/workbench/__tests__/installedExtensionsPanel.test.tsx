@@ -34,6 +34,7 @@ describe("InstalledExtensionsPanel（W5）", () => {
     const onEnable = vi.fn();
     const onDisable = vi.fn();
     const onOpen = vi.fn();
+    const onRollback = vi.fn();
     const onUninstall = vi.fn();
     render(
       <InstalledExtensionsPanel
@@ -41,11 +42,14 @@ describe("InstalledExtensionsPanel（W5）", () => {
         onEnable={onEnable}
         onDisable={onDisable}
         onOpen={onOpen}
+        onRollback={onRollback}
         onUninstall={onUninstall}
       />,
     );
     fireEvent.click(screen.getAllByRole("button", { name: "打开" })[0]!);
     expect(onOpen).toHaveBeenCalledWith("openliri.wb-tts");
+    fireEvent.click(screen.getAllByRole("button", { name: "回滚" })[0]!);
+    expect(onRollback).toHaveBeenCalledWith("openliri.wb-tts");
     fireEvent.click(screen.getByRole("button", { name: "禁用" }));
     expect(onDisable).toHaveBeenCalledWith("openliri.wb-tts");
     fireEvent.click(screen.getByRole("button", { name: "启用" }));

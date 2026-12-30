@@ -26,6 +26,9 @@ export interface InstalledCatalogItem {
   stage: string;
   installed: boolean;
   state?: string;
+  /** 签名审核元数据（只展示发布者与是否声明签名，不暴露原始签名值） */
+  publisher?: string;
+  signature?: 'present' | 'missing';
 }
 
 export interface ExtensionUninstallOptions {
@@ -46,6 +49,7 @@ export class ExtensionInstallService {
     );
     return getOfficialPackCatalog().map((entry) => {
       const record = records.get(entry.id);
+      const integrity = this.readCatalogIntegrity(entry.dir);
       return {
         id: entry.id,
         label: entry.label,
@@ -55,8 +59,43 @@ export class ExtensionInstallService {
         stage: entry.stage,
         installed: Boolean(record),
         ...(record ? { state: record.state } : {}),
+        ...integrity,
       };
     });
+  }
+
+  private readCatalogIntegrity(dir: string): {
+    publisher?: string;
+    signature?: 'present' | 'missing';
+  } {
+    const relative = dir.startsWith('extensions/')
+      ? dir.slice('extensions/'.length)
+      : dir;
+    try {
+      const raw = readFileSync(
+        join(this.options.extensionsRoot, relative, 'workbench.manifest.json'),
+        'utf8'
+      );
+      const parsed = JSON.parse(raw) as {
+        integrity?: { publisher?: unknown; signature?: unknown };
+      };
+      const publisher =
+        typeof parsed.integrity?.publisher === 'string'
+          ? parsed.integrity.publisher
+          : undefined;
+      const signature =
+        typeof parsed.integrity?.signature === 'string' &&
+        parsed.integrity.signature.length > 0
+          ? 'present'
+          : 'missing';
+      return {
+        ...(publisher ? { publisher } : {}),
+        signature,
+      };
+    } catch {
+      // @ignore-catch — manifest 不可读时审核面板显示缺失，不阻断安装
+      return { signature: 'missing' };
+    }
   }
 
   installOfficial(id: string): { ok: boolean; id?: string; errors?: string[] } {

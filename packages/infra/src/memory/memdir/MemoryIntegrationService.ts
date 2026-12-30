@@ -446,7 +446,8 @@ export class MemoryIntegrationService {
     for (const memory of allMemories) {
       byType[memory.type] = (byType[memory.type] || 0) + 1;
       byLayer[memory.layer] = (byLayer[memory.layer] || 0) + 1;
-      totalSize += memory.content.length;
+      // #2344：按 UTF-8 字节统计，与 MemoryManager/MemoryFile.size 口径一致
+      totalSize += Buffer.byteLength(memory.content, 'utf8');
     }
 
     return {
@@ -626,6 +627,20 @@ export class MemoryIntegrationService {
    * 更新配置
    */
   updateConfig(config: Partial<MemoryIntegrationConfig>): void {
+    const previousAuto = this.config.autoSync;
+    const previousInterval = this.config.syncInterval;
     this.config = { ...this.config, ...config };
+    // #2350：按新配置同步 autoSync 定时器（禁用/改间隔/重新启用立即生效）
+    if (!this.config.enableMemdir || !this.config.autoSync) {
+      this.stop();
+      return;
+    }
+    const intervalChanged = this.config.syncInterval !== previousInterval;
+    if (this.syncTimer && intervalChanged) {
+      this.stop();
+      this.startAutoSync();
+    } else if (this.initialized && !previousAuto && this.config.autoSync) {
+      this.startAutoSync();
+    }
   }
 }

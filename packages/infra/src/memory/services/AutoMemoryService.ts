@@ -671,9 +671,22 @@ export class AutoMemoryService {
    * @returns 相似度分数 (0-1)
    */
   private calculateSimilarity(text1: string, text2: string): number {
-    // 简单的余弦相似度实现
-    const words1 = text1.toLowerCase().split(/\s+/);
-    const words2 = text2.toLowerCase().split(/\s+/);
+    // #2193：无空格中文使用字符 bigram，避免分词后整句单 token 导致相似度恒 0/1
+    const tokenize = (text: string): string[] => {
+      const normalized = text.toLowerCase().trim();
+      if (!normalized) return [];
+      const words = normalized.split(/\s+/).filter(Boolean);
+      if (words.length > 1) return words;
+      const chars = [...normalized.replace(/\s+/g, '')];
+      if (chars.length <= 1) return chars;
+      const bigrams: string[] = [];
+      for (let i = 0; i < chars.length - 1; i += 1) {
+        bigrams.push(`${chars[i]}${chars[i + 1]}`);
+      }
+      return bigrams;
+    };
+    const words1 = tokenize(text1);
+    const words2 = tokenize(text2);
 
     const wordSet = new Set([...words1, ...words2]);
     const vector1: number[] = Array.from(wordSet).map((word) =>

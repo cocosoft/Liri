@@ -725,6 +725,11 @@ export class PluginHost {
     await this.ensureInitialized();
     await this.ensurePluginsLoaded();
 
+    // #2358：Python 插件同步通知 adapter 激活并重新注册工具
+    const python = this._pythonPlugins.get(pluginId);
+    if (python && python.getState() !== 'running') {
+      await python.activate();
+    }
     await this.lifecycleManager.startPlugin(pluginId);
   }
 
@@ -732,6 +737,11 @@ export class PluginHost {
     await this.ensureInitialized();
     await this.ensurePluginsLoaded();
 
+    // #2358：即使 lifecycle 状态为 LOADED 也通知 Python adapter 停用并注销工具
+    const python = this._pythonPlugins.get(pluginId);
+    if (python) {
+      await python.deactivate();
+    }
     await this.lifecycleManager.stopPlugin(pluginId);
   }
 
@@ -739,6 +749,12 @@ export class PluginHost {
     await this.ensureInitialized();
     await this.ensurePluginsLoaded();
 
+    // #2358：重启 Python 插件时先停用注销工具，再重新激活
+    const python = this._pythonPlugins.get(pluginId);
+    if (python) {
+      await python.deactivate();
+      await python.activate();
+    }
     await this.lifecycleManager.restartPlugin(pluginId);
   }
 

@@ -150,9 +150,26 @@ function mapRenderError(err: DocumentRenderError): {
         hint: err.hint,
       };
     case 'RENDER_OUTPUT_TOO_LARGE':
-    case 'RENDER_INPUT_TOO_LARGE':
       return {
         code: MediaErrorCode.RENDER_OUTPUT_TOO_LARGE,
+        failureKind: 'tool_error',
+        hint: err.hint,
+      };
+    case 'RENDER_INPUT_TOO_LARGE':
+      return {
+        code: MediaErrorCode.RENDER_INPUT_TOO_LARGE,
+        failureKind: 'tool_error',
+        hint: err.hint,
+      };
+    case 'RENDER_INVALID_ARGUMENT':
+      return {
+        code: MediaErrorCode.INVALID_ARGUMENT,
+        failureKind: 'invalid_input',
+        hint: err.hint,
+      };
+    case 'RENDER_TIMEOUT':
+      return {
+        code: MediaErrorCode.TIMEOUT,
         failureKind: 'tool_error',
         hint: err.hint,
       };

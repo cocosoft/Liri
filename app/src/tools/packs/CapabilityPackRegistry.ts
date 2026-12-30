@@ -61,6 +61,8 @@ interface LoadedEntry {
   toolNames: string[];
   disposers: Array<() => void>;
   cleanup?: () => void | Promise<void>;
+  backend?: 'mcp' | 'builtin';
+  degradedReason?: string;
   activeCalls: number;
   unloading: boolean;
   unloadPromise?: Promise<void>;
@@ -85,7 +87,32 @@ function wrapToolForPack(
           }
           entry.activeCalls += 1;
           try {
-            return await originalExecute(...args);
+            const result = await originalExecute(...args);
+            if (
+              !entry.backend ||
+              !result ||
+              typeof result !== 'object' ||
+              Array.isArray(result)
+            ) {
+              return result;
+            }
+            const record = result as { metadata?: unknown };
+            const existing =
+              record.metadata &&
+              typeof record.metadata === 'object' &&
+              !Array.isArray(record.metadata)
+                ? (record.metadata as Record<string, unknown>)
+                : {};
+            return {
+              ...record,
+              metadata: {
+                ...existing,
+                backend: entry.backend,
+                ...(entry.degradedReason
+                  ? { degradedReason: entry.degradedReason }
+                  : {}),
+              },
+            };
           } finally {
             entry.activeCalls = Math.max(0, entry.activeCalls - 1);
             if (entry.activeCalls === 0 && entry.drainWaiters.length > 0) {
@@ -284,6 +311,8 @@ export class CapabilityPackRegistry {
       toolNames: [],
       disposers: [],
       cleanup: contribution.cleanup,
+      backend: contribution.backend,
+      degradedReason: contribution.degradedReason,
       activeCalls: 0,
       unloading: false,
       drainWaiters: [],

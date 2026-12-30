@@ -43,6 +43,7 @@ import { SkillSource, SkillLoadMethod } from '@modules/skills/types';
 import type { Skill } from '@modules/skills/types';
 // D-44 守卫：判据 = 生成物（与 tests/tools/toolNameLists.test.ts 同一事实源）
 import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
+import { TOOL_CATEGORIES } from '../../src/tools/toolCategories';
 
 /** 构造一个最小可测 Skill */
 function makeSkill(name: string, source: SkillSource): Skill {
@@ -237,7 +238,8 @@ describe('SkillProvider 契约（W2）', () => {
 describe('内置技能 allowedTools ⊆ 真实注册名（D-44 防漂移守卫）', () => {
   it('每个内置技能的 allowedTools 都必须落在生成物 TOOL_NAMES 内', async () => {
     const skills = await new BundledSkillLoader().loadSkills();
-    const live = new Set<string>(TOOL_NAMES);
+    // T2/T3/T4：office/media 工具改为 pack 动态注册，真实注册名来源 = 生成物 ∪ 工具类别登记面
+    const live = new Set<string>([...TOOL_NAMES, ...Object.keys(TOOL_CATEGORIES)]);
 
     const offenders: Array<{ skill: string; tool: string }> = [];
     for (const s of skills) {

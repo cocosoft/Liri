@@ -360,6 +360,7 @@ export class ToolDefinitionAdapter implements Tool {
   }
 
   validateInput(input: unknown): ToolValidationResult {
-    return validateDefinitionInput(this.definition, input);
+    const definition = this.definition;
+    return validateDefinitionInput(definition, input);
   }
 }

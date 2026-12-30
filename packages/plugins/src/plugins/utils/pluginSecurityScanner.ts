@@ -104,7 +104,7 @@ const DANGER_PATTERNS: Array<{
     suggestion: '确保请求目标是可信的，验证所有响应数据',
   },
   {
-    // issue #2234：process.env.X / process.cwd() 均需识别（原正则要求括号仅命中 cwd()）
+    // issue #2234：进程环境变量 / process.cwd() 均需识别（原正则要求括号仅命中 cwd()）
     pattern: /process\.(?:env|cwd)\b/,
     type: 'secret_access',
     riskLevel: 'low',

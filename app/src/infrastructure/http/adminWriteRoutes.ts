@@ -127,7 +127,7 @@ const ADMIN_WRITE_PREFIXES = [
   '/v1/monitor/logs',
 ] as const;
 
-/** 单通道配置路径（`/v1/channels/<id>`；不含 `/mobile/...`、`/health` 等子面） */
+/** 单通道配置路径（`/v1/channels/<id>`；不含 `/mobile/...`、健康检查等子面） */
 const CHANNEL_CONFIG_PATH = /^\/v1\/channels\/[^/]+$/;
 
 /** 插件市场前缀（**带**尾斜杠 ⇒ 本身已是段边界） */

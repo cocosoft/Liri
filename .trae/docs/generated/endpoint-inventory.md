@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**502** ｜ 后端路径：**564**
+> 客户端端点：**504** ｜ 后端路径：**569**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（502）
+## 客户端端点（504）
 
 | key | 路径 |
 |---|---|
@@ -182,6 +182,7 @@
 | `llama.restart` | `/v1/llama/restart` |
 | `llama.status` | `/v1/llama/status` |
 | `mail.byId` | `/v1/mail/:p` |
+| `mail.attachment` | `/v1/mail/:p/attachments/undefined` |
 | `mail.read` | `/v1/mail/:p/read` |
 | `mail.config` | `/v1/mail/config` |
 | `mail.inbox` | `/v1/mail/inbox` |
@@ -298,6 +299,7 @@
 | `project.byId` | `/v1/projects/:p` |
 | `project.items` | `/v1/projects/:p/items` |
 | `project.itemById` | `/v1/projects/:p/items/undefined` |
+| `project.requirements` | `/v1/projects/:p/requirements` |
 | `project.worktrees` | `/v1/projects/:p/worktrees` |
 | `providers.base` | `/v1/providers` |
 | `providers.byIdEncoded` | `/v1/providers/%3Ap` |
@@ -513,7 +515,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（564）
+## 后端路由（569）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -741,6 +743,7 @@
 | `/v1/models/:p/toggle` | `PATCH` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/app-config` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/app-config/:p` | `DELETE`, `GET`, `PUT` | `app/src/ai/ModelManagementAPI.ts` |
+| `/v1/models/bulk` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/bulk-import` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/capabilities` | `GET`, `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/capabilities/:p` | `DELETE`, `GET`, `PUT` | `app/src/ai/ModelManagementAPI.ts` |
@@ -748,8 +751,11 @@
 | `/v1/models/capabilities/categories` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/capabilities/task-mappings` | `GET`, `PUT` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/capabilities/validate` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
+| `/v1/models/config/export` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
+| `/v1/models/config/import` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/current` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/default` | `PUT` | `app/src/ai/ModelManagementAPI.ts` |
+| `/v1/models/diagnostics` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/orphans` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/phase-mapping` | `GET`, `PUT` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/models/pricing/sync` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
@@ -848,6 +854,7 @@
 | `/v1/projects/:p/items` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/items/:p` | `DELETE`, `PATCH` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/relocate` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/requirements` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/summaries` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/worktrees` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/worktrees/actions` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
@@ -1084,7 +1091,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（117）：
+- 仅后端有、客户端未匹配路径（119）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1128,6 +1135,8 @@
 - `/v1/media/templates`
 - `/v1/metrics/path-guard`
 - `/v1/metrics/path-guard/reset`
+- `/v1/models/config/export`
+- `/v1/models/config/import`
 - `/v1/models/tasks/validate`
 - `/v1/monitor/orchestration`
 - `/v1/monitor/otel/metrics`
@@ -1202,7 +1211,7 @@
 - `/v1/workspaces/:p/projects/:p/items`
 - `/v1/workspaces/:p/projects/:p/rules`
 - `/v1/workspaces/:p/templates`
-- 仅客户端有、后端未匹配路径（32）：
+- 仅客户端有、后端未匹配路径（33）：
 - `/v1/calendar/events`
 - `/v1/calendar/events/:p`
 - `/v1/calendar/events/:p/status`
@@ -1225,6 +1234,7 @@
 - `/v1/doc/undo`
 - `/v1/doc/upload`
 - `/v1/mail/:p`
+- `/v1/mail/:p/attachments/undefined`
 - `/v1/mail/:p/read`
 - `/v1/mail/config`
 - `/v1/mail/inbox`

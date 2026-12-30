@@ -1,9 +1,10 @@
 {
   "note": "A-4 工具名字符串分支基线（棘轮：只减不增）。由 scripts/count-toolname-branches.ts 生成。",
-  "generatedAt": "2026-12-28",
-  "total": 15,
+  "generatedAt": "2026-12-30",
+  "total": 16,
   "files": {
     "app/src/tools/agentControlTools.ts": 4,
+    "app/src/tools/toolCategories.ts": 1,
     "client/src/components/views/MediaPage.tsx": 1,
     "client/src/components/views/image/useImageToolExecution.ts": 1,
     "client/src/components/vision/VisionResultCard.tsx": 3,

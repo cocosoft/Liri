@@ -91,6 +91,15 @@ export interface MailItem {
   sentAt?: string;
   /** 正文纯文本（后端 EmailReader 解析 IMAP body，无正文时回退主题） */
   snippet?: string;
+  /** issue #682：详情接口返回的完整纯文本正文 */
+  body?: string;
+  /** issue #682：附件元数据 */
+  attachments?: Array<{
+    filename: string;
+    contentType?: string;
+    sizeBytes?: number;
+    part?: string;
+  }>;
 }
 
 /** 邮件配置提交参数 */

@@ -122,6 +122,13 @@ export class CommandManager {
     }
 
     try {
+      // #1898：统一执行入口消费审批契约（显式 requiresApproval 或 plugin 来源 fail-closed）
+      if (this.registry.requiresApproval(name)) {
+        return {
+          success: false,
+          error: `Command "${name}" requires approval before execution`,
+        };
+      }
       // 检查命令是否启用（来自CC源码）
       if (!(await this.isCommandEnabled(command))) {
         return {

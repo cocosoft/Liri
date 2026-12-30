@@ -47,6 +47,17 @@ export interface SkillInjectionConfig {
   enableSnapshotCache: boolean;
   /** 快照缓存路径 */
   snapshotCachePath?: string;
+  /** #2705：可选技能可见性过滤（如 capability pack 未 loaded 时隐藏该 pack 技能） */
+  skillFilter?: (skill: Skill) => boolean;
+}
+
+/** #2705：进程级技能可见性过滤（由宿主的 capability pack 状态接线设置） */
+let globalSkillVisibilityFilter: ((skill: Skill) => boolean) | null = null;
+
+export function setSkillVisibilityFilter(
+  filter: ((skill: Skill) => boolean) | null
+): void {
+  globalSkillVisibilityFilter = filter;
 }
 
 /**
@@ -160,6 +171,17 @@ export class SkillInjectionService {
     this.invalidateCache();
   }
 
+  /** #2705：设置技能可见性过滤（如 pack loaded 状态）并失效缓存 */
+  setSkillFilter(filter: ((skill: Skill) => boolean) | null): void {
+    this.config.skillFilter = filter ?? undefined;
+    this.invalidateCache();
+  }
+
+  private isSkillVisible(skill: Skill): boolean {
+    const filter = this.config.skillFilter ?? globalSkillVisibilityFilter;
+    return filter ? filter(skill) !== false : true;
+  }
+
   /**
    * 更新条件上下文
    */
@@ -192,7 +214,8 @@ export class SkillInjectionService {
         const eligible = allSkills.filter(
           (skill) =>
             skill.impl.kind === 'prompt' &&
-            !(skill.isEnabled && skill.isEnabled() === false)
+            !(skill.isEnabled && skill.isEnabled() === false) &&
+            this.isSkillVisible(skill)
         );
         // T6（2026-08-30）：先收集所有满足条件的技能再截断，修复 BUG-1 的 break 早退
         // （新技能排在 registry 末尾时被前 10 个永久挤出）；按最近使用/安装时间排序，
@@ -266,7 +289,10 @@ export class SkillInjectionService {
    * 获取激活的技能列表
    */
   getActiveSkills(): Skill[] {
-    return Array.from(this.cache.l1.values());
+    // #2705：读取时再次应用当前 visibility filter，pack load/unload 后无需等待 TTL
+    return Array.from(this.cache.l1.values()).filter((skill) =>
+      this.isSkillVisible(skill)
+    );
   }
 
   /**
@@ -373,6 +399,7 @@ export class SkillInjectionService {
           if (
             skill.impl.kind !== 'prompt' ||
             (skill.isEnabled && skill.isEnabled() === false) ||
+            !this.isSkillVisible(skill) ||
             !this.matcher.evaluate(
               (skill.config ?? {}) as unknown as Record<string, unknown>
             )

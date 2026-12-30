@@ -182,9 +182,9 @@ export async function handoffProjectWorktree(
   const listed = await listProjectWorktrees(repoPath);
   const matched = findProjectWorktreeMatch(listed.worktrees, worktreePath);
   if (!matched) return worktreeNotFound();
-  const slug = basename(matched.path);
+  // #1958：传精确路径，禁止降级 basename 猜测（同名 worktree 可能误操作）
   const { handoffWorktree } = await import('@modules/workspaces');
-  const result = await handoffWorktree(slug, repoPath);
+  const result = await handoffWorktree(canonicalizeWorkspacePath(matched.path), repoPath);
   const ok = result.success === true;
   const data = result.data as { diff?: unknown } | undefined;
   const diff = typeof data?.diff === 'string' ? data.diff : undefined;
@@ -283,7 +283,8 @@ export async function removeProjectWorktree(
     }
   }
   const { exitWorktree } = await import('@modules/workspaces');
-  const result = await exitWorktree(slug, false, repoPath);
+  // #1958：精确路径定位目标 worktree
+  const result = await exitWorktree(targetPath, false, repoPath);
   const ok = result.success === true;
   if (ok) {
     recordCleanup('removed', undefined, snapshotCommit);

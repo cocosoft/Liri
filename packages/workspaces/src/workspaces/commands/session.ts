@@ -34,7 +34,7 @@
 import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
 import { copyFileSync, existsSync, lstatSync, mkdirSync } from 'fs';
-import { basename, dirname, join, resolve } from 'path';
+import { basename, dirname, isAbsolute, join, resolve } from 'path';
 import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -348,9 +348,16 @@ export async function exitWorktree(
     // worktree 自身，不能用作 chdir 目标）；后续按 **basename 精确匹配** 目标。
     // 兼容两种落点：新 `worktrees/<slug>`（basename=slug）与旧 `<slug>-worktree`。
     const wanted = new Set([slug, `${slug}-worktree`]);
+    const normMatch = (p: string): string =>
+      resolve(p)
+        .replace(/[\\/]+$/, '')
+        .replace(/\\/g, '/')
+        .toLowerCase();
+    const requestedAbs = isAbsolute(slug) ? normMatch(slug) : null;
     const blocks = worktreeList.split(/\r?\n\s*\r?\n/);
     let mainRepoPath = '';
     let worktreePath = '';
+    const candidates: string[] = [];
     for (const block of blocks) {
       const line = block.split(/\r?\n/).find((l) => l.startsWith('worktree '));
       if (!line) continue;
@@ -359,10 +366,22 @@ export async function exitWorktree(
         mainRepoPath = p;
         continue;
       }
-      if (!worktreePath && wanted.has(basename(p))) {
-        worktreePath = p;
+      if (requestedAbs) {
+        if (normMatch(p) === requestedAbs) candidates.push(p);
+      } else if (wanted.has(basename(p))) {
+        candidates.push(p);
       }
     }
+    if (candidates.length > 1) {
+      return {
+        success: false,
+        type: 'error',
+        error: `Worktree "${slug}" 匹配到多个同名工作树，已拒绝猜测`,
+        message: `存在多个同名 worktree，无法唯一确定目标：${slug}`,
+        reason: 'worktree_ambiguous',
+      };
+    }
+    worktreePath = candidates[0] ?? '';
 
     if (!worktreePath || !existsSync(worktreePath)) {
       // 目录已被手工删除但注册残留 ⇒ 清一次失效注册，保持 git 台账干净
@@ -531,9 +550,16 @@ export async function handoffWorktree(
       cwd
     );
     const wanted = new Set([slug, `${slug}-worktree`]);
+    const normMatch = (p: string): string =>
+      resolve(p)
+        .replace(/[\\/]+$/, '')
+        .replace(/\\/g, '/')
+        .toLowerCase();
+    const requestedAbs = isAbsolute(slug) ? normMatch(slug) : null;
     const blocks = worktreeList.split(/\r?\n\s*\r?\n/);
     let mainRepoPath = '';
     let worktreePath = '';
+    const candidates: string[] = [];
     for (const block of blocks) {
       const line = block.split(/\r?\n/).find((l) => l.startsWith('worktree '));
       if (!line) continue;
@@ -542,10 +568,22 @@ export async function handoffWorktree(
         mainRepoPath = p;
         continue;
       }
-      if (!worktreePath && wanted.has(basename(p))) {
-        worktreePath = p;
+      if (requestedAbs) {
+        if (normMatch(p) === requestedAbs) candidates.push(p);
+      } else if (wanted.has(basename(p))) {
+        candidates.push(p);
       }
     }
+    if (candidates.length > 1) {
+      return {
+        success: false,
+        type: 'error',
+        error: `Worktree "${slug}" 匹配到多个同名工作树，已拒绝猜测`,
+        message: `存在多个同名 worktree，无法唯一确定目标：${slug}`,
+        reason: 'worktree_ambiguous',
+      };
+    }
+    worktreePath = candidates[0] ?? '';
     if (!worktreePath || !existsSync(worktreePath)) {
       return {
         success: false,

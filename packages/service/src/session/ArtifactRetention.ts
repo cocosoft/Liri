@@ -217,6 +217,15 @@ async function safeReaddir(
   }
 }
 
+/** 并发清理/轮转导致的目标已不存在（ENOENT）⇒ 视为已清理，不作为失败告警 */
+export function isArtifactRetentionEnoent(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === 'ENOENT'
+  );
+}
+
 /** 取条目大小（目录递归汇总；失败返回 0，仅用于统计） */
 async function sizeOf(target: string): Promise<number> {
   try {
@@ -262,10 +271,16 @@ async function pruneFilesByAge(params: {
       stats.deleted++;
       stats.bytesFreed += st.size;
     } catch (err) {
-      logger.warn('制品保留：删除失败（跳过该条目）', {
-        file: full,
-        error: String(err),
-      });
+      if (isArtifactRetentionEnoent(err)) {
+        logger.debug('制品保留：条目已不存在（并发清理/轮转，跳过）', {
+          file: full,
+        });
+      } else {
+        logger.warn('制品保留：删除失败（跳过该条目）', {
+          file: full,
+          error: String(err),
+        });
+      }
     }
   }
   if (
@@ -290,10 +305,16 @@ async function pruneFilesByAge(params: {
         stats.deleted++;
         stats.bytesFreed += item.size;
       } catch (err) {
-        logger.warn('制品保留：超预算删除失败（跳过该条目）', {
-          file: item.full,
-          error: String(err),
-        });
+        if (isArtifactRetentionEnoent(err)) {
+          logger.debug('制品保留：超预算条目已不存在（跳过）', {
+            file: item.full,
+          });
+        } else {
+          logger.warn('制品保留：超预算删除失败（跳过该条目）', {
+            file: item.full,
+            error: String(err),
+          });
+        }
       }
     }
   }
@@ -336,10 +357,14 @@ async function pruneSnapshotsByAge(params: {
         const st = await stat(full);
         withTime.push({ name: round.name, mtimeMs: st.mtimeMs });
       } catch (err) {
-        logger.warn('制品保留：快照轮次 stat 失败（跳过）', {
-          dir: full,
-          error: String(err),
-        });
+        if (isArtifactRetentionEnoent(err)) {
+          logger.debug('制品保留：快照轮次已不存在（跳过）', { dir: full });
+        } else {
+          logger.warn('制品保留：快照轮次 stat 失败（跳过）', {
+            dir: full,
+            error: String(err),
+          });
+        }
       }
     }
     withTime.sort(
@@ -358,10 +383,14 @@ async function pruneSnapshotsByAge(params: {
         stats.deleted++;
         stats.bytesFreed += bytes;
       } catch (err) {
-        logger.warn('制品保留：删除快照轮次失败（跳过）', {
-          dir: full,
-          error: String(err),
-        });
+        if (isArtifactRetentionEnoent(err)) {
+          logger.debug('制品保留：快照轮次已不存在（跳过）', { dir: full });
+        } else {
+          logger.warn('制品保留：删除快照轮次失败（跳过）', {
+            dir: full,
+            error: String(err),
+          });
+        }
       }
     }
 
@@ -400,10 +429,14 @@ async function pruneDirsByAgeAndCount(params: {
       const st = await stat(full);
       withTime.push({ name: entry.name, mtimeMs: st.mtimeMs });
     } catch (err) {
-      logger.warn('制品保留：探针产物 stat 失败（跳过）', {
-        dir: full,
-        error: String(err),
-      });
+      if (isArtifactRetentionEnoent(err)) {
+        logger.debug('制品保留：探针产物已不存在（跳过）', { dir: full });
+      } else {
+        logger.warn('制品保留：探针产物 stat 失败（跳过）', {
+          dir: full,
+          error: String(err),
+        });
+      }
     }
   }
   withTime.sort(
@@ -423,10 +456,14 @@ async function pruneDirsByAgeAndCount(params: {
       stats.deleted++;
       stats.bytesFreed += bytes;
     } catch (err) {
-      logger.warn('制品保留：删除探针产物失败（跳过）', {
-        dir: full,
-        error: String(err),
-      });
+      if (isArtifactRetentionEnoent(err)) {
+        logger.debug('制品保留：探针产物已不存在（跳过）', { dir: full });
+      } else {
+        logger.warn('制品保留：删除探针产物失败（跳过）', {
+          dir: full,
+          error: String(err),
+        });
+      }
     }
   }
   return stats;
@@ -460,10 +497,16 @@ async function pruneLegacyAutoIngestRaw(params: {
         stats.deleted += 1;
         stats.bytesFreed += bytes;
       } catch (err) {
-        logger.warn('制品保留：清理遗留 auto_ingest 失败（跳过）', {
-          path: full,
-          error: String(err),
-        });
+        if (isArtifactRetentionEnoent(err)) {
+          logger.debug('制品保留：auto_ingest 条目已不存在（跳过）', {
+            path: full,
+          });
+        } else {
+          logger.warn('制品保留：清理遗留 auto_ingest 失败（跳过）', {
+            path: full,
+            error: String(err),
+          });
+        }
       }
     }
     try {
@@ -505,10 +548,14 @@ async function pruneOldSubdirectories(params: {
       stats.deleted += 1;
       stats.bytesFreed += bytes;
     } catch (err) {
-      logger.warn('制品保留：删除旧迁移备份失败（跳过）', {
-        dir: full,
-        error: String(err),
-      });
+      if (isArtifactRetentionEnoent(err)) {
+        logger.debug('制品保留：旧迁移备份已不存在（跳过）', { dir: full });
+      } else {
+        logger.warn('制品保留：删除旧迁移备份失败（跳过）', {
+          dir: full,
+          error: String(err),
+        });
+      }
     }
   }
   return stats;
@@ -555,10 +602,14 @@ async function pruneTerminalPlanFiles(params: {
       stats.deleted += 1;
       stats.bytesFreed += st.size;
     } catch (err) {
-      logger.warn('制品保留：读取/删除旧计划失败（跳过）', {
-        file: full,
-        error: String(err),
-      });
+      if (isArtifactRetentionEnoent(err)) {
+        logger.debug('制品保留：旧计划文件已不存在（跳过）', { file: full });
+      } else {
+        logger.warn('制品保留：读取/删除旧计划失败（跳过）', {
+          file: full,
+          error: String(err),
+        });
+      }
     }
   }
   return stats;

@@ -159,8 +159,9 @@ export default function GlobalSearchModal({
             title: s.title,
             createdAt: new Date(s.createdAt).toISOString(),
             updatedAt: new Date(s.updatedAt).toISOString(),
-            messageCount: 0,
-            roundCount: 0,
+            // #2716：复用会话真实计数，避免标题命中恒显示 0 条消息
+            messageCount: s.messageCount ?? 0,
+            roundCount: s.roundCount ?? 0,
             // 携带归属信息：workspaceId（worktree ID）+ moduleType（模块类型，用于跳转）
             workspaceId: s.workspaceId,
             moduleType: s.moduleType,
@@ -564,8 +565,9 @@ export default function GlobalSearchModal({
             title: message.title,
             createdAt: new Date(message.timestamp).toISOString(),
             updatedAt: new Date(message.timestamp).toISOString(),
-            messageCount: 0,
-            roundCount: 0,
+            // #2716：未知会话不伪造 0 条消息（-1 表示未知，渲染时隐藏）
+            messageCount: -1,
+            roundCount: -1,
           } as SearchResultSession),
       );
       // FTS 文档 id 形如 `msg_<messageId>`；优先用后端返回的裸 id，回退剥离前缀
@@ -589,8 +591,9 @@ export default function GlobalSearchModal({
             title: event.sessionTitle ?? event.sessionId,
             createdAt: new Date(event.time).toISOString(),
             updatedAt: new Date(event.time).toISOString(),
-            messageCount: 0,
-            roundCount: 0,
+            // #2716：未知会话不伪造 0 条消息（-1 表示未知，渲染时隐藏）
+            messageCount: -1,
+            roundCount: -1,
           } as SearchResultSession),
       );
       let targetId = event.messageId;
@@ -821,7 +824,8 @@ export default function GlobalSearchModal({
                           />
                         </div>
                         <div className="text-xs text-gray-400 dark:text-gray-500">
-                          {session.messageCount != null
+                          {session.messageCount != null &&
+                          session.messageCount >= 0
                             ? `${session.messageCount} ${t("chat.messages")}`
                             : ""}
                         </div>

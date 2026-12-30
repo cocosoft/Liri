@@ -20,7 +20,11 @@ export interface CalendarEvent {
   description?: string;
   location?: string;
   allDay?: boolean;
-  recurrence?: string; // RRULE
+  recurrence?: string; // RRULE（不含 RRULE: 前缀）
+  /** 重复日程排除日期（EXDATE，ISO 8601 或日期字符串） */
+  exdates?: string[];
+  /** 重复展开实例关联的原始日程 id */
+  seriesId?: string;
   attendees?: string[];
   meeting?: {
     agenda?: string;
@@ -48,6 +52,9 @@ export interface CalendarAddArgs {
   end: string;
   description?: string;
   location?: string;
+  allDay?: boolean;
+  recurrence?: string;
+  exdates?: string[];
   reminder?: {
     minutesBefore: number;
     method: 'push' | 'log';

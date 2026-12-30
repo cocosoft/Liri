@@ -26,6 +26,42 @@ export interface CalendarAddFormData {
   reminderMinutes?: number[];
   /** 同步到消息中心待办 */
   syncToNotification?: boolean;
+  /** issue #635：全天事件 / 重复规则（RRULE 值，不含 RRULE: 前缀） */
+  allDay?: boolean;
+  recurrence?: string;
+}
+
+const RECURRENCE_PRESET_OPTIONS: ReadonlyArray<{
+  value: string;
+  labelKey: string;
+  fallback: string;
+}> = [
+  { value: "", labelKey: "office.calRepeatNone", fallback: "不重复" },
+  { value: "FREQ=DAILY", labelKey: "office.calRepeatDaily", fallback: "每天" },
+  {
+    value: "FREQ=WEEKLY",
+    labelKey: "office.calRepeatWeekly",
+    fallback: "每周",
+  },
+  {
+    value: "FREQ=MONTHLY",
+    labelKey: "office.calRepeatMonthly",
+    fallback: "每月",
+  },
+  {
+    value: "FREQ=YEARLY",
+    labelKey: "office.calRepeatYearly",
+    fallback: "每年",
+  },
+  {
+    value: "custom",
+    labelKey: "office.calRepeatCustom",
+    fallback: "自定义 RRULE",
+  },
+];
+
+function normalizeRecurrence(raw: string | undefined): string {
+  return (raw ?? "").replace(/^RRULE:/i, "").trim();
 }
 
 /** 提醒预设分钟数（含 1 天） */
@@ -87,6 +123,24 @@ export default function CalendarAddDialog({
     initialReminderMinutes,
   );
   const [customReminderInput, setCustomReminderInput] = useState("");
+  const initialRecurrence = normalizeRecurrence(initialData?.recurrence);
+  const [allDay, setAllDay] = useState(initialData?.allDay ?? false);
+  const [recurrencePreset, setRecurrencePreset] = useState(
+    initialRecurrence === "" ||
+      RECURRENCE_PRESET_OPTIONS.some(
+        (opt) => opt.value !== "custom" && opt.value === initialRecurrence,
+      )
+      ? initialRecurrence
+      : "custom",
+  );
+  const [customRecurrence, setCustomRecurrence] = useState(
+    initialRecurrence &&
+      !RECURRENCE_PRESET_OPTIONS.some(
+        (opt) => opt.value !== "custom" && opt.value === initialRecurrence,
+      )
+      ? initialRecurrence
+      : "",
+  );
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [syncToNotification, setSyncToNotification] = useState(false);
@@ -111,6 +165,23 @@ export default function CalendarAddDialog({
     setTags(initialData?.tags ?? "");
     setSelectedReminders(initialReminderMinutes);
     setCustomReminderInput("");
+    setAllDay(initialData?.allDay ?? false);
+    setRecurrencePreset(
+      initialRecurrence === "" ||
+        RECURRENCE_PRESET_OPTIONS.some(
+          (opt) => opt.value !== "custom" && opt.value === initialRecurrence,
+        )
+        ? initialRecurrence
+        : "custom",
+    );
+    setCustomRecurrence(
+      initialRecurrence &&
+        !RECURRENCE_PRESET_OPTIONS.some(
+          (opt) => opt.value !== "custom" && opt.value === initialRecurrence,
+        )
+        ? initialRecurrence
+        : "",
+    );
     setFormError(null);
     setSyncToNotification(false);
   };
@@ -122,23 +193,54 @@ export default function CalendarAddDialog({
       setFormError(t("office.calInvalidTime", "请输入有效的时间"));
       return;
     }
-    const startDate = new Date(start);
-    const endDate = new Date(end || start);
-    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-      setFormError(t("office.calInvalidTime", "请输入有效的时间"));
-      return;
+    let startIso = "";
+    let endIso = "";
+    if (allDay) {
+      const startDay = start.slice(0, 10);
+      const endDay = (end || start).slice(0, 10);
+      const startDate = new Date(`${startDay}T00:00:00`);
+      if (Number.isNaN(startDate.getTime())) {
+        setFormError(t("office.calInvalidTime", "请输入有效的时间"));
+        return;
+      }
+      let endDate = new Date(`${endDay}T00:00:00`);
+      if (Number.isNaN(endDate.getTime())) {
+        setFormError(t("office.calInvalidTime", "请输入有效的时间"));
+        return;
+      }
+      if (endDate.getTime() <= startDate.getTime()) {
+        endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
+      }
+      startIso = startDate.toISOString();
+      endIso = endDate.toISOString();
+    } else {
+      const startDate = new Date(start);
+      const endDate = new Date(end || start);
+      if (
+        Number.isNaN(startDate.getTime()) ||
+        Number.isNaN(endDate.getTime())
+      ) {
+        setFormError(t("office.calInvalidTime", "请输入有效的时间"));
+        return;
+      }
+      if (end && endDate.getTime() < startDate.getTime()) {
+        setFormError(t("office.calEndBeforeStart", "结束时间不能早于开始时间"));
+        return;
+      }
+      startIso = startDate.toISOString();
+      endIso = end ? endDate.toISOString() : startDate.toISOString();
     }
-    if (end && endDate.getTime() < startDate.getTime()) {
-      setFormError(t("office.calEndBeforeStart", "结束时间不能早于开始时间"));
-      return;
-    }
+    const recurrence =
+      recurrencePreset === "custom"
+        ? normalizeRecurrence(customRecurrence)
+        : recurrencePreset;
     setFormError(null);
     setSaving(true);
     try {
       const ok = await onSave({
         summary: trimmedSummary,
-        start: new Date(start).toISOString(),
-        end: end ? new Date(end).toISOString() : new Date(start).toISOString(),
+        start: startIso,
+        end: endIso,
         description: description || undefined,
         location: location || undefined,
         status,
@@ -146,6 +248,8 @@ export default function CalendarAddDialog({
         tags: tags || undefined,
         reminderMinutes: normalizeReminderMinutes(selectedReminders),
         syncToNotification,
+        ...(allDay ? { allDay: true } : {}),
+        ...(recurrence ? { recurrence } : {}),
       });
       if (ok !== false) {
         onClose();
@@ -187,7 +291,23 @@ export default function CalendarAddDialog({
               className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
             />
           </div>
-          {/* 时间 */}
+          {/* 时间（issue #635：全天开关） */}
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="calendar-all-day"
+              aria-label={t("office.calAllDay", "全天")}
+              checked={allDay}
+              onChange={(e) => setAllDay(e.target.checked)}
+              className="rounded"
+            />
+            <label
+              htmlFor="calendar-all-day"
+              className="text-xs font-medium text-gray-600 dark:text-gray-400 cursor-pointer"
+            >
+              {t("office.calAllDay", "全天")}
+            </label>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
@@ -195,9 +315,11 @@ export default function CalendarAddDialog({
               </label>
               <input
                 aria-label={t("office.calLabelStart", "开始时间")}
-                type="datetime-local"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
+                type={allDay ? "date" : "datetime-local"}
+                value={allDay ? start.slice(0, 10) : start}
+                onChange={(e) =>
+                  setStart(allDay ? `${e.target.value}T00:00` : e.target.value)
+                }
                 className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
               />
             </div>
@@ -207,12 +329,44 @@ export default function CalendarAddDialog({
               </label>
               <input
                 aria-label={t("office.calLabelEnd", "结束时间")}
-                type="datetime-local"
-                value={end}
-                onChange={(e) => setEnd(e.target.value)}
+                type={allDay ? "date" : "datetime-local"}
+                value={allDay ? end.slice(0, 10) : end}
+                onChange={(e) =>
+                  setEnd(allDay ? `${e.target.value}T00:00` : e.target.value)
+                }
                 className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
               />
             </div>
+          </div>
+          {/* issue #635：重复规则 */}
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              {t("office.calRepeat", "重复")}
+            </label>
+            <select
+              aria-label={t("office.calRepeat", "重复")}
+              value={recurrencePreset}
+              onChange={(e) => setRecurrencePreset(e.target.value)}
+              className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+            >
+              {RECURRENCE_PRESET_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {t(opt.labelKey, opt.fallback)}
+                </option>
+              ))}
+            </select>
+            {recurrencePreset === "custom" && (
+              <input
+                value={customRecurrence}
+                onChange={(e) => setCustomRecurrence(e.target.value)}
+                aria-label={t("office.calCustomRRule", "自定义 RRULE")}
+                placeholder={t(
+                  "office.calCustomRRulePlaceholder",
+                  "如 FREQ=DAILY;INTERVAL=2",
+                )}
+                className="mt-1 w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+              />
+            )}
           </div>
           {/* 描述 */}
           <div>

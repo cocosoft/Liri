@@ -96,6 +96,13 @@ export class CalendarTool {
       end,
       description: args.description,
       location: args.location,
+      ...(args.allDay ? { allDay: true } : {}),
+      ...(args.recurrence
+        ? { recurrence: args.recurrence.replace(/^RRULE:/i, '').trim() }
+        : {}),
+      ...(args.exdates && args.exdates.length > 0
+        ? { exdates: args.exdates }
+        : {}),
       status: args.status ?? EventStatus.PENDING,
       statusUpdatedAt: new Date().toISOString(),
       priority: args.priority,
@@ -170,6 +177,14 @@ export class CalendarTool {
       id: previousEvent.id,
       summary,
     };
+    if (merged.allDay !== undefined) merged.allDay = Boolean(merged.allDay);
+    if (merged.recurrence !== undefined) {
+      const normalized = String(merged.recurrence)
+        .replace(/^RRULE:/i, '')
+        .trim();
+      if (normalized) merged.recurrence = normalized;
+      else delete merged.recurrence;
+    }
     if (updates.status !== undefined) {
       const now = new Date().toISOString();
       merged.statusUpdatedAt = now;

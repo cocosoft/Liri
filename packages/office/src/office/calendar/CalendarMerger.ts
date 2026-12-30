@@ -15,6 +15,7 @@ import type { CronJobStorePort } from '../ports';
 import { AIScheduleIndex, type AIScheduleEvent } from './AIScheduleIndex';
 import { EventStatus } from './types';
 import type { CalendarEvent } from './types';
+import { expandRecurringEvents } from './RecurrenceExpander';
 
 const logger = getLogger('calendar:merger');
 
@@ -112,9 +113,14 @@ export class CalendarMerger {
     const rangeEndMs = this.parseRangeBoundaryMs(params.end, timezone);
     const query = (params.q ?? '').trim().toLowerCase();
 
-    // 手动日程：由外部提供，直接使用
-    const filteredCalendarEvents = this.filterCalendarByRange(
+    // 手动日程：按查询范围展开重复事件后过滤
+    const expandedCalendarEvents = expandRecurringEvents(
       calendarEvents,
+      rangeStartMs,
+      rangeEndMs
+    );
+    const filteredCalendarEvents = this.filterCalendarByRange(
+      expandedCalendarEvents,
       rangeStartMs,
       rangeEndMs,
       query
@@ -227,7 +233,13 @@ export class CalendarMerger {
   ): CalendarEvent[] {
     return events.filter((ev) => {
       const evStart = new Date(ev.start).getTime();
-      const evEnd = new Date(ev.end).getTime();
+      const rawEnd = new Date(ev.end).getTime();
+      const evEnd =
+        rawEnd > evStart
+          ? rawEnd
+          : ev.allDay
+            ? evStart + 24 * 60 * 60 * 1000
+            : evStart;
       // 事件与范围有交集
       if (!(evStart < endMs && evEnd > startMs)) return false;
       return matchesQuery(

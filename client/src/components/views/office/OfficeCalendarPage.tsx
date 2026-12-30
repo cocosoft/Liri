@@ -471,17 +471,19 @@ export default function OfficeCalendarPage() {
       }
       const dateStr = localDateOf(ev.start);
       const timeStr = localTimeOf(ev.start);
+      const seriesId = ev.seriesId ?? ev.id;
       events.push({
         date: dateStr,
-        time: timeStr || undefined,
+        time: ev.allDay ? t("office.calAllDay", "全天") : timeStr || undefined,
+        allDay: ev.allDay,
         summary: ev.summary,
         source: "manual",
-        sourceId: ev.id,
+        sourceId: seriesId,
         draggable: true,
         action: {
           type: "edit",
           label: t("office.calEditEvent"),
-          payload: { id: ev.id },
+          payload: { id: seriesId },
         },
         status: ev.status,
         priority: ev.priority,
@@ -551,6 +553,8 @@ export default function OfficeCalendarPage() {
         status: data.status,
         priority: data.priority,
         tags: data.tags ? data.tags.split(",").map((s) => s.trim()) : undefined,
+        ...(data.allDay ? { allDay: true } : {}),
+        ...(data.recurrence ? { recurrence: data.recurrence } : {}),
         ...(data.reminderMinutes !== undefined
           ? { reminderMinutes: data.reminderMinutes }
           : {}),
@@ -622,6 +626,8 @@ export default function OfficeCalendarPage() {
               .map((s) => s.trim())
               .filter(Boolean)
           : [],
+        allDay: data.allDay ?? false,
+        recurrence: data.recurrence ?? "",
         ...(data.reminderMinutes !== undefined
           ? { reminderMinutes: data.reminderMinutes }
           : {}),
@@ -1506,6 +1512,8 @@ export default function OfficeCalendarPage() {
                 priority: editingEvent.priority ?? 3,
                 tags: editingEvent.tags?.join(", ") ?? "",
                 reminderMinutes: editingEvent.reminderMinutes,
+                allDay: editingEvent.allDay ?? false,
+                recurrence: editingEvent.recurrence ?? "",
               }}
               onSave={handleUpdateEvent}
             />

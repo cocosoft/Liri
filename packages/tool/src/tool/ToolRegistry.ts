@@ -640,8 +640,10 @@ export class ToolRegistry {
         // 「模型可见 ⇔ 已落盘」实际不成立，见 `.trae/specs/event-payload-undefined-rootfix.md`）。
         // ⇒ 可选字段一律**有值才写键**（`.trae/specs` 既有约定）。
         // 语义零变更：`undefined` 在 JSON 中与"键不存在"等价（JSON.stringify 本就丢弃）。
-        ...(info.aliases !== undefined ? { aliases: info.aliases } : {}),
-        searchTips,
+        ...(info.aliases !== undefined
+          ? { aliases: [...info.aliases] }
+          : {}),
+        searchTips: [...searchTips],
       };
 
       const oneOf = info.oneOf ?? tool.oneOf;

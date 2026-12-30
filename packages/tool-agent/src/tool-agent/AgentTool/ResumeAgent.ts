@@ -145,14 +145,16 @@ export async function resumeAgent(
   callbacks?.onProgress?.('Reconstructing conversation context...');
   callbacks?.onProgress?.('Resuming agent execution...');
 
+  // #2368：导出 API 尚未接入真实续跑引擎，禁止在未执行工作时返回 resumed 假成功
+  const error =
+    'resumeAgent 续跑执行尚未实现：未调用子代理引擎执行 prompt/model/transcript；请使用 resume_agent 控制面工具或等待后续实现';
   const result: ResumeAgentResult = {
     agentId,
     description: prompt,
-    status: 'resumed',
+    status: 'failed',
+    error,
   };
-
-  callbacks?.onComplete?.(result);
-
+  callbacks?.onError?.(new Error(error));
   return result;
 }
 

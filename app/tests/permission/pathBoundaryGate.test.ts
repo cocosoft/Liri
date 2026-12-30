@@ -214,6 +214,44 @@ describe('D4 判定单元：生成类工具的输出路径同样过写闸（2026
   });
 });
 
+/**
+ * issue #2288：生成类 / 批量工具的落点在**嵌套**入参里
+ * （`operations[].outputPath`），顶层 `outputPath` / `inputPath` 也是新增别名
+ * ⇒ 路径闸必须递归收集，否则受保护面可被嵌套入参绕过。
+ */
+describe('D4 判定单元：嵌套 / 别名路径键同样过闸（#2288）', () => {
+  const PROTECTED_KEY = join(homedir(), '.ssh', 'authorized_keys');
+
+  it('image 批量操作的 operations[].outputPath 命中受保护路径', () => {
+    const hit = evaluateProtectedWritePath('image', {
+      action: 'batch',
+      operations: [{ action: 'resize', outputPath: PROTECTED_KEY }],
+    });
+    expect(hit).not.toBeNull();
+    expect(hit?.path.toLowerCase()).toContain('.ssh');
+  });
+
+  it('顶层 outputPath / inputPath 别名命中受保护路径', () => {
+    expect(
+      evaluateProtectedWritePath('image', { outputPath: PROTECTED_KEY })
+    ).not.toBeNull();
+    expect(
+      evaluateProtectedWritePath('image', { inputPath: PROTECTED_KEY })
+    ).not.toBeNull();
+  });
+
+  it('嵌套的普通输出目录不命中（不误伤批量输出）', () => {
+    expect(
+      evaluateProtectedWritePath('image', {
+        action: 'batch',
+        operations: [
+          { action: 'resize', outputPath: join(tmpdir(), 'ok.png') },
+        ],
+      })
+    ).toBeNull();
+  });
+});
+
 describe('D4 判定单元：evaluateOutOfWorkspaceWrite', () => {
   const ws = join(tmpdir(), 'd4-ws');
 

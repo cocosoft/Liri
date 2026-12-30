@@ -111,3 +111,65 @@ describe('findWorkspaceEscapeInRoots：多根判定', () => {
     ).toBe('symlink');
   });
 });
+
+/**
+ * issue #2288：边界判定必须看得到**嵌套**路径参数。
+ *
+ * 批量 / 媒体工具把真正的落点放在 `operations[]` 里（`outputPath` / `inputPath`），
+ * 只读顶层键的实现看不见 ⇒ 越界写入绕过工作区边界。
+ */
+describe('findWorkspaceEscapeInRoots：嵌套路径参数（#2288）', () => {
+  const OUTSIDE_IMAGE = join(tmpdir(), 'liri-outside', 'img', 'x.png');
+
+  it('operations[].outputPath 越界 ⇒ 命中，key 为嵌套路径', () => {
+    const escape = findWorkspaceEscapeInRoots(
+      [ROOT_A],
+      {
+        action: 'batch',
+        operations: [{ action: 'resize', outputPath: OUTSIDE_IMAGE }],
+      },
+      { realPath: identity }
+    );
+    expect(escape?.key).toBe('operations[0].outputPath');
+    expect(escape?.value).toBe(OUTSIDE_IMAGE);
+    expect(escape?.resolved).toBe(OUTSIDE_IMAGE);
+    expect(escape?.via).toBe('lexical');
+  });
+
+  it('顶层 outputPath 越界 ⇒ 命中（issue #2288 新增键）', () => {
+    const escape = findWorkspaceEscapeInRoots(
+      [ROOT_A],
+      { outputPath: OUTSIDE_IMAGE },
+      { realPath: identity }
+    );
+    expect(escape?.key).toBe('outputPath');
+    expect(escape?.via).toBe('lexical');
+  });
+
+  it('路径键下的字符串整组（file_path[]）⇒ 越界项命中', () => {
+    const escape = findWorkspaceEscapeInRoots(
+      [ROOT_A],
+      { file_path: [join(ROOT_A, 'a.png'), OUTSIDE_IMAGE] },
+      { realPath: identity }
+    );
+    expect(escape?.key).toBe('file_path[1]');
+    expect(escape?.via).toBe('lexical');
+  });
+
+  it('嵌套路径在根内 ⇒ 不判越界（不误伤批量输出）', () => {
+    expect(
+      findWorkspaceEscapeInRoots(
+        [ROOT_A],
+        { operations: [{ outputPath: join(ROOT_A, 'out', 'x.png') }] },
+        { realPath: identity }
+      )
+    ).toBeNull();
+    expect(
+      findWorkspaceEscapeInRoots(
+        [ROOT_A],
+        { operations: [{ outputPath: 'out/x.png' }] },
+        { realPath: identity }
+      )
+    ).toBeNull();
+  });
+});

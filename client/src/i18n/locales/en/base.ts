@@ -1349,6 +1349,11 @@ const enBase = {
       "⚠️ **This reply was interrupted (task aborted) and did not finish.** The content generated before the interruption is shown below.",
     interruptedHintGeneration:
       "⚠️ **This reply's generation was interrupted and did not produce a final output.** The model's reasoning draft at the time is kept under the \"💭 Thinking process\" label below — click to expand.",
+    // #2650: placeholder for tool-only assistant messages (process group is collapsed by default)
+    toolOnlyPlaceholderRunning:
+      'Running tool calls… ({{count}} total; click "View process" for details)',
+    toolOnlyPlaceholderDone:
+      'This turn only ran {{count}} tool calls and produced no final text (click "View process" for details)',
     untitledDeliverable: "Untitled deliverable",
     // 2026-11-03 P1: turn termination-reason badge (`turn/end.terminationReason`)
     terminationAborted: "This turn was aborted before finishing.",

@@ -1292,6 +1292,11 @@ const zhBase = {
       "⚠️ **该回复已中断（任务被中止），未继续完成。** 下方为中断前已生成的内容。",
     interruptedHintGeneration:
       "⚠️ **该回复生成中断，未完成最终输出。** 下方「💭 思考过程」标签中保留了模型当时的推理草稿，可点击展开查看。",
+    // #2650：只有过程块、没有正文的助手消息占位（过程组默认折叠后避免"空白气泡"）
+    toolOnlyPlaceholderRunning:
+      "正在执行工具调用…（共 {{count}} 个，点击「查看过程」查看详情）",
+    toolOnlyPlaceholderDone:
+      "本轮仅执行了 {{count}} 个工具调用，未生成正文（点击「查看过程」查看详情）",
     untitledDeliverable: "未命名成果",
     // 2026-11-03 P1：本轮终止原因徽标（`turn/end.terminationReason`）
     terminationAborted: "本轮已中止，未继续执行。",

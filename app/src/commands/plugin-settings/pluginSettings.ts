@@ -197,12 +197,24 @@ function setSetting(
 
   let parsedValue: unknown;
   if (item?.type === 'boolean') {
-    parsedValue = value === 'true' || value === '1';
-  } else if (item?.type === 'number') {
-    parsedValue = Number(value);
-    if (Number.isNaN(parsedValue as number)) {
-      return fail(`值 "${value}" 不是有效的数字`);
+    // #2340：仅接受明确布尔值，非法字符串报错而非静默 false
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') {
+      parsedValue = true;
+    } else if (normalized === 'false' || normalized === '0') {
+      parsedValue = false;
+    } else {
+      return fail(`值 "${value}" 不是有效的布尔值（仅支持 true/false/1/0）`);
     }
+  } else if (item?.type === 'number') {
+    // #2340：拒绝空串、十六进制、Infinity/NaN 等非有限数字
+    const trimmed = value.trim();
+    const decimalPattern = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+    const parsed = trimmed && decimalPattern.test(trimmed) ? Number(trimmed) : NaN;
+    if (!Number.isFinite(parsed)) {
+      return fail(`值 "${value}" 不是有效的有限数字`);
+    }
+    parsedValue = parsed;
   } else {
     try {
       parsedValue = JSON.parse(value);

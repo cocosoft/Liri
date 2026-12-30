@@ -6,6 +6,9 @@
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { dirname, join } from 'path';
+import { resolveDataDir } from '@openliri/infra/environment';
 import { ResetPolicyDecider } from '../policy/index.js';
 import type { ResetPolicy } from '../policy/index.js';
 
@@ -36,6 +39,8 @@ export interface SessionSupervisorConfig {
   checkInterval: number;
   /** 重置策略（可选），不设置则回退到 staleThreshold 逻辑 */
   resetPolicy?: ResetPolicy;
+  /** #2691：空闲超限告警去重持久化文件（缺省 dataDir/session-supervisor-idle-warned.json） */
+  warnedStateFilePath?: string;
 }
 
 /** 默认配置 */
@@ -56,6 +61,9 @@ export class SessionSupervisor {
   private disposed = false;
   /** 2026-12-25：已提示过“空闲超限但保留数据”的会话 id（按会话去重，避免每 5min 刷屏） */
   private readonly warnedIdleSessionIds = new Set<string>();
+  /** #2691：告警去重状态持久化路径与脏标记，避免重启重放历史 idle 会话 */
+  private warnedStateFilePath: string | null = null;
+  private warnedStateDirty = false;
   private policyDecider: ResetPolicyDecider | null = null;
   /** 按会话清理检查点的回调（联动清理，避免被回收会话留下孤儿检查点） */
   private cleanupSessionCheckpoints?: (sessionId: string) => Promise<void>;
@@ -76,6 +84,54 @@ export class SessionSupervisor {
     if (this.config.resetPolicy) {
       this.policyDecider = new ResetPolicyDecider();
     }
+    // #2691：加载跨重启告警去重状态（损坏文件忽略并按空集合继续）
+    try {
+      this.warnedStateFilePath =
+        this.config.warnedStateFilePath ?? join(resolveDataDir(), 'session-supervisor-idle-warned.json');
+      if (existsSync(this.warnedStateFilePath)) {
+        const raw = JSON.parse(readFileSync(this.warnedStateFilePath, 'utf-8')) as unknown;
+        const ids = Array.isArray(raw)
+          ? raw
+          : raw && typeof raw === 'object' && Array.isArray((raw as { ids?: unknown }).ids)
+            ? (raw as { ids: unknown[] }).ids
+            : [];
+        for (const id of ids) {
+          if (typeof id === 'string' && id.length > 0) this.warnedIdleSessionIds.add(id);
+        }
+      }
+    } catch {
+      this.warnedStateFilePath = null;
+      this.warnedIdleSessionIds.clear();
+    }
+  }
+
+  private persistWarnedState(): void {
+    if (!this.warnedStateDirty || !this.warnedStateFilePath) return;
+    try {
+      mkdirSync(dirname(this.warnedStateFilePath), { recursive: true });
+      writeFileSync(
+        this.warnedStateFilePath,
+        JSON.stringify({ ids: [...this.warnedIdleSessionIds] }, null, 2),
+        'utf-8'
+      );
+      this.warnedStateDirty = false;
+    } catch (err) {
+      logger.debug('[SessionSupervisor] 告警去重状态持久化失败（忽略）', {
+        error: String(err),
+      });
+    }
+  }
+
+  private markWarned(sessionId: string): void {
+    if (this.warnedIdleSessionIds.has(sessionId)) return;
+    this.warnedIdleSessionIds.add(sessionId);
+    this.warnedStateDirty = true;
+  }
+
+  private clearWarned(sessionId: string): void {
+    if (!this.warnedIdleSessionIds.has(sessionId)) return;
+    this.warnedIdleSessionIds.delete(sessionId);
+    this.warnedStateDirty = true;
   }
 
   /**
@@ -166,7 +222,7 @@ export class SessionSupervisor {
               // 状态仍为 idle，用户可随时重新打开）。
               // 2026-12-25：告警按会话去重（原实现每 5min 对每个 idle 会话重复 warn）。
               if (!this.warnedIdleSessionIds.has(session.id)) {
-                this.warnedIdleSessionIds.add(session.id);
+                this.markWarned(session.id);
                 idleOverThreshold.push({
                   sessionId: session.id,
                   status: session.status,
@@ -174,11 +230,11 @@ export class SessionSupervisor {
                 });
               }
             } else {
-              this.warnedIdleSessionIds.delete(session.id);
+              this.clearWarned(session.id);
             }
             continue;
           }
-          this.warnedIdleSessionIds.delete(session.id);
+          this.clearWarned(session.id);
 
           if (this.policyDecider && this.config.resetPolicy) {
             const action = this.policyDecider.evaluate(
@@ -233,9 +289,10 @@ export class SessionSupervisor {
       }
 
       // 清理已不存在/已删除会话的告警去重记录，避免集合长期增长
-      for (const id of this.warnedIdleSessionIds) {
-        if (!aliveIds.has(id)) this.warnedIdleSessionIds.delete(id);
+      for (const id of [...this.warnedIdleSessionIds]) {
+        if (!aliveIds.has(id)) this.clearWarned(id);
       }
+      this.persistWarnedState();
 
       otel.endSpanSafe(span);
     } catch (e) {

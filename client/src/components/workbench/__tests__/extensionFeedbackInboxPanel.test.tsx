@@ -1,0 +1,66 @@
+/**
+ * W6：本机扩展反馈收件箱列表/回放。
+ */
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import ExtensionFeedbackInboxPanel from "../ExtensionFeedbackInboxPanel";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("ExtensionFeedbackInboxPanel（W6）", () => {
+  it("列出已保存反馈并回放选中条目 JSON", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/v1/extensions/feedback") {
+        return {
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                id: "ef_1",
+                size: 32,
+                modifiedAt: "2026-12-31T00:00:00.000Z",
+              },
+            ],
+          }),
+        };
+      }
+      if (url === "/v1/extensions/feedback/ef_1") {
+        return {
+          ok: true,
+          json: async () => ({
+            item: { id: "ef_1", json: '{"eventCount":1}' },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ExtensionFeedbackInboxPanel />);
+    const button = await screen.findByRole("button", { name: /ef_1/ });
+    fireEvent.click(button);
+    expect(
+      await screen.findByTestId("extension-feedback-inbox-content"),
+    ).toHaveTextContent('{"eventCount":1}');
+  });
+
+  it("空收件箱不渲染", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ items: [] }),
+      }),
+    );
+    const { container } = render(<ExtensionFeedbackInboxPanel />);
+    await waitFor(() =>
+      expect(
+        container.querySelector(
+          '[data-testid="extension-feedback-inbox-panel"]',
+        ),
+      ).toBeNull(),
+    );
+  });
+});

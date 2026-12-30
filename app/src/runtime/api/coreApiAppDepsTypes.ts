@@ -93,6 +93,23 @@ export interface WorkbenchExtensionAdminPort {
     note?: string;
     maxEvents?: number;
   }): Promise<unknown> | unknown;
+  saveExtensionFeedback(input: {
+    events: unknown[];
+    note?: string;
+    maxEvents?: number;
+  }): Promise<{
+    id: string;
+    savedAt: string;
+    path: string;
+    eventCount: number;
+    hit: boolean;
+  }>;
+  listExtensionFeedback(): Promise<
+    Array<{ id: string; size: number; modifiedAt: string }>
+  >;
+  readExtensionFeedback(
+    id: string
+  ): Promise<{ id: string; json: string } | null>;
   readOfficialUiAsset(
     id: string,
     assetPath: string

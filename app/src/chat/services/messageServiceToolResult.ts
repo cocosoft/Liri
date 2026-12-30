@@ -123,7 +123,8 @@ export function createToolResultMessageImpl(
   // 此前只有「失败 / 其它」两态 ⇒ 成功但无输出时模型收到 `""` 或空，
   // 与「调用没生效」不可区分（`undefined` 甚至直接落成 `undefined`）。
   const tristate = classifyToolResult(toolResult);
-  const hasError = tristate === 'error';
+  const isAborted = toolResult.failureKind === 'aborted';
+  const hasError = tristate === 'error' && !isAborted;
   /**
    * FIX-7（2026-10-27）：**错误文本去重**。
    *
@@ -187,7 +188,15 @@ export function createToolResultMessageImpl(
       : '';
   const expectedNonzeroFallback =
     typeof errorText === 'string' ? errorText.trim() : '';
-  const baseValue = expectedNonzeroExit
+  const abortText =
+    typeof errorText === 'string' && errorText.trim().length > 0
+      ? `工具执行已中止（外部取消，不是工具故障，无需重试）: ${errorText.trim()}`
+      : '工具执行已中止（外部取消，不是工具故障，无需重试）';
+  const baseValue = isAborted
+    ? payloadText.trim().length > 0 && !payloadIsSameAsError
+      ? `${abortText}\n\n---\n\n${resultJson}`
+      : abortText
+    : expectedNonzeroExit
     ? payloadText.trim().length > 0
       ? payloadText
       : expectedNonzeroFallback ||
@@ -227,7 +236,22 @@ export function createToolResultMessageImpl(
     // 此前只有文案前缀 ⇒ `tool/result.isError` 恒 false（U-13 实测暴露）。
     // P2-3（2026-10-27）：失败**分类**同批落盘 —— 原仅活在内存 `ToolResultEntry` 里，
     // 重启后"为什么失败"无从判断（续跑短路 / 误调用率口径都要读）。
-    ...(hasError
+    ...(isAborted
+      ? {
+          // #2709：aborted 落 CANCELED，不写 FAILED/isError=true/error 状态，避免污染工具错误率
+          status: MessageStatus.CANCELED,
+          metadata: {
+            ...(options?.metadata ?? {}),
+            ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
+            isError: false,
+            aborted: true,
+            failureKind: 'aborted',
+            toolResultState: 'aborted',
+            ...(toolResult.error ? { error: String(toolResult.error) } : {}),
+            ...imagesMetadata,
+          },
+        }
+      : hasError
       ? {
           status: MessageStatus.FAILED,
           metadata: {

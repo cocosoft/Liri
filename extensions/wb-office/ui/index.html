@@ -9,12 +9,17 @@
       body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
       main { max-width: 720px; margin: 0 auto; }
       pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
+      input, textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
+      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; margin-top: 6px; }
     </style>
   </head>
   <body>
     <main>
       <h1>办公套件</h1>
       <p>官方 UI 扩展入口：重型编辑器迁移中；当前通过 HostBridge 发现办公工具并打开宿主 artifact。</p>
+      <input id="toolName" aria-label="工具名" placeholder="输入工具名（可先发现工具）" />
+      <textarea id="toolArgs" aria-label="工具参数 JSON" rows="3" placeholder='{"key":"value"}'></textarea>
+      <button id="callTool" type="button">调用工具</button>
       <pre id="output" aria-live="polite">等待宿主响应…</pre>
     </main>
     <script>
@@ -32,6 +37,20 @@
         const output = document.getElementById("output");
         if (!output) return;
         output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
+      });
+      document.getElementById("callTool")?.addEventListener("click", () => {
+        const output = document.getElementById("output");
+        const name = (document.getElementById("toolName")?.value ?? "").trim();
+        const raw = (document.getElementById("toolArgs")?.value ?? "").trim() || "{}";
+        if (!output) return;
+        if (!name) { output.textContent = "请输入工具名"; return; }
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("参数必须是 JSON 对象");
+          requestHost("callTool", { name, arguments: parsed });
+        } catch (error) {
+          output.textContent = `参数 JSON 非法: ${error.message}`;
+        }
       });
       requestHost("listTools");
     </script>

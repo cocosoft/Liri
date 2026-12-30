@@ -735,6 +735,51 @@ export function createLlmChatAiFacade(): () => Promise<
   };
 }
 
+/** W5/W6：官方扩展管理门面（runtime -> extension 收口；安装/授权/卸载/诊断） */
+export function createWorkbenchExtensionAdminFacade(): () => Promise<
+  import('../runtime/api/coreApiAppDepsTypes').WorkbenchExtensionAdminPort
+> {
+  return async () => {
+    const [{ resolvePyappHome }, { join, resolve }] = await Promise.all([
+      import('@openliri/infra/environment'),
+      import('node:path'),
+    ]);
+    const [
+      { workbenchExtensionHost },
+      { ExtensionMarketplace },
+      { ExtensionInstallService },
+    ] = await Promise.all([
+      import('../extension/WorkbenchExtensionHost'),
+      import('../extension/ExtensionMarketplace'),
+      import('../extension/ExtensionInstallService'),
+    ]);
+    const extensionsRoot =
+      process.env['LIRI_EXTENSIONS_ROOT']?.trim() ||
+      resolve(import.meta.dir, '../../../extensions');
+    const marketplace = new ExtensionMarketplace(workbenchExtensionHost, {
+      requireSignature: true,
+    });
+    const service = new ExtensionInstallService(
+      workbenchExtensionHost,
+      marketplace,
+      { extensionsRoot }
+    );
+    const storageBaseDir = join(resolvePyappHome(), 'plugin-data');
+    return {
+      listCatalog: () => service.listCatalog(),
+      installOfficial: (id) => service.installOfficial(id),
+      approve: (id) => service.approve(id),
+      enable: (id) => service.enable(id),
+      uninstall: (id, options) =>
+        service.uninstall(id, {
+          purgeData: options?.purgeData === true,
+          storageBaseDir,
+        }),
+      getDiagnostics: () => service.getDiagnostics(),
+    };
+  };
+}
+
 /** 语义存储创建实现（P1-2 切片17 自 semanticStoreOpsImpl 迁回，保持按需动态导入边界） */
 export async function createSemanticStore(
   indexDir: string

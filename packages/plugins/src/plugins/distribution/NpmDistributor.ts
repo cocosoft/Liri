@@ -89,7 +89,21 @@ export class NpmDistributor {
       const nodeDir = join(this.pluginsDir, 'node_modules', name);
       const pkgPath = join(nodeDir, 'package.json');
       if (existsSync(metadataPath) && existsSync(pkgPath)) {
-        return { success: false, name, error: `插件 ${name} 已安装` };
+        // #2361：已安装且未指定版本/版本一致才拒绝；指定不同版本继续安装/升级
+        let installedVersion: string | undefined;
+        try {
+          const existingPkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as {
+            version?: unknown;
+          };
+          if (typeof existingPkg.version === 'string') {
+            installedVersion = existingPkg.version;
+          }
+        } catch {
+          installedVersion = undefined;
+        }
+        if (version === undefined || installedVersion === version) {
+          return { success: false, name, error: `插件 ${name} 已安装` };
+        }
       }
 
       logger.info(`安装插件: ${spec}`);

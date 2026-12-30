@@ -35,6 +35,8 @@ import type {
 } from './types';
 
 const TRANSLATE_HISTORY_TABLE_NAME = 'translate_history';
+/** issue #2544：单条 SQL 绑定参数分批上限（避免触发 SQLite 变量上限） */
+const DELETE_IDS_BATCH_SIZE = 500;
 const logger = getLogger('ai:translation:history');
 
 /** sqlite3 `run()` 回调中的 this 上下文 */
@@ -447,18 +449,24 @@ export class TranslateHistoryStore {
 
     if (ids.length === 0) return 0;
 
-    const placeholders = ids.map(() => '?').join(', ');
-
-    return new Promise<number>((resolve, reject) => {
-      this.db!.run(
-        `DELETE FROM ${TRANSLATE_HISTORY_TABLE_NAME} WHERE id IN (${placeholders}) AND owner_key = ?`,
-        [...ids, getRequestPrincipalKey()],
-        function (this: SqliteRunContext, err: Error | null) {
-          if (err) reject(err);
-          else resolve(this.changes);
-        }
-      );
-    });
+    const ownerKey = getRequestPrincipalKey();
+    let totalChanges = 0;
+    for (let i = 0; i < ids.length; i += DELETE_IDS_BATCH_SIZE) {
+      const batch = ids.slice(i, i + DELETE_IDS_BATCH_SIZE);
+      const placeholders = batch.map(() => '?').join(', ');
+      const changes = await new Promise<number>((resolve, reject) => {
+        this.db!.run(
+          `DELETE FROM ${TRANSLATE_HISTORY_TABLE_NAME} WHERE id IN (${placeholders}) AND owner_key = ?`,
+          [...batch, ownerKey],
+          function (this: SqliteRunContext, err: Error | null) {
+            if (err) reject(err);
+            else resolve(this.changes);
+          }
+        );
+      });
+      totalChanges += changes;
+    }
+    return totalChanges;
   }
 
   /**

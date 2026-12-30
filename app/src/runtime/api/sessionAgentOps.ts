@@ -62,6 +62,7 @@ import {
   type PermissionMode,
 } from '@openliri/infra/permission';
 import type { TaskStatus as TaskStatusType } from '@openliri/kernel/taskStatus';
+import { agentTaskProgressPercent } from '@modules/runtime/api/AgentTaskProgress';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session';
 import { DataSessionStatus } from '@modules/session/types/session';
@@ -1732,23 +1733,13 @@ export class SessionAgentOps {
   }
 
   async getAgentProgress(agentId: string): Promise<AgentProgress | undefined> {
-    const progressMap: Record<string, number> = {
-      pending: 0,
-      blocked: 50,
-      running: 50,
-      completed: 100,
-      failed: 100,
-      killed: 100,
-      lost: 100,
-      stopped: 100,
-      timed_out: 100,
-    };
     const task = this.deps.getCoordinator().getTaskStatus(agentId);
     if (task) {
       return {
         agentId: task.id,
         state: task.status,
-        progress: progressMap[task.status] || 0,
+        // issue #2521：与列表映射共用单一进度口径
+        progress: agentTaskProgressPercent(task.status),
         message: task.description || task.error || task.status,
       };
     }
@@ -1763,7 +1754,7 @@ export class SessionAgentOps {
     return {
       agentId: state.id,
       state: state.status,
-      progress: progressMap[state.status] || 0,
+      progress: agentTaskProgressPercent(state.status),
       message: state.description || state.error || state.status,
     };
   }

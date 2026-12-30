@@ -48,6 +48,8 @@ const ADMIN_READ_EXACT_PATHS = new Set([
   '/v1/mcp/marketplace/installed',
   // 2026-12-30（issue #2426）：TTS Provider 配置含 API Key。
   '/v1/settings/tts.providerConfigs',
+  // #2462：渠道出站投递 trace/deadletters 含 contentPreview/目标/消息 ID，纳入管理面读
+  '/v1/channels/deliveries',
 ]);
 
 /**

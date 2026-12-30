@@ -160,6 +160,73 @@ export class OAuthDiscovery {
         );
       }
     }
+
+    // #2188：数组字段必须为字符串数组，可选端点必须为合法 URL
+    const arrayFields: (keyof OAuthServerMetadata)[] = [
+      'responseTypesSupported',
+      'scopesSupported',
+      'responseModesSupported',
+      'grantTypesSupported',
+      'tokenEndpointAuthMethodsSupported',
+      'tokenEndpointAuthSigningAlgValuesSupported',
+      'codeChallengeMethodsSupported',
+    ];
+    for (const field of arrayFields) {
+      const val = metadata[field];
+      if (val === undefined) {
+        if (field === 'responseTypesSupported') {
+          throw new AppError(
+            'Missing required OAuth metadata field: responseTypesSupported',
+            ErrorCategory.EXECUTION,
+            ErrorSeverity.HIGH,
+            '1000'
+          );
+        }
+        continue;
+      }
+      if (
+        !Array.isArray(val) ||
+        val.length === 0 ||
+        val.some((item) => typeof item !== 'string' || item.trim() === '')
+      ) {
+        throw new AppError(
+          `Invalid OAuth metadata field ${String(field)}: expected non-empty string array`,
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH,
+          '1000'
+        );
+      }
+    }
+    for (const ep of [
+      metadata.userinfoEndpoint,
+      metadata.jwksUri,
+      metadata.registrationEndpoint,
+      metadata.revocationEndpoint,
+      metadata.introspectionEndpoint,
+      metadata.serviceDocumentation,
+      metadata.opPolicyUri,
+      metadata.opTosUri,
+    ]) {
+      if (ep === undefined) continue;
+      if (typeof ep !== 'string' || ep.trim() === '') {
+        throw new AppError(
+          `Invalid optional endpoint URL: ${String(ep)}`,
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH,
+          '1000'
+        );
+      }
+      try {
+        new URL(ep);
+      } catch {
+        throw new AppError(
+          `Invalid optional endpoint URL: ${ep}`,
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH,
+          '1000'
+        );
+      }
+    }
   }
 
   async clearCache(issuer: string): Promise<void> {

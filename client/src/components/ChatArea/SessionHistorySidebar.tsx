@@ -894,6 +894,8 @@ function SessionHistorySidebar({
 
   /** 2026-12-07：筛选 / 分组偏好写盘（刷新后保持） */
   const handleRecoverStale = async (sessionId: string) => {
+    // #2455：点击菜单项后先关闭上下文菜单（成功/失败均关闭）
+    setContextMenu(null);
     try {
       await sessionService.recoverStaleSession(sessionId);
       await useSessionStore.getState().loadSessions();

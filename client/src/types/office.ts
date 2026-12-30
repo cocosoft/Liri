@@ -112,11 +112,14 @@ export interface MailConfigPayload {
   smtpPort?: number;
   imapHost?: string;
   imapPort?: number;
+  /** issue #633：指定则按账户 upsert（保留其它账户） */
+  accountId?: string;
 }
 
 /** 邮件配置响应 */
 export interface MailConfigResponse {
   accounts: Array<{
+    id?: string;
     provider: string;
     user: string;
     authMethod: string;

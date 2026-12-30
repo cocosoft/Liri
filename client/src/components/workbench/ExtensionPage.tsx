@@ -78,11 +78,27 @@ export default function ExtensionPage() {
         (item) => item.id === extensionId,
       );
       if (!found) {
+        iframeRef.current?.contentWindow?.postMessage(
+          {
+            kind: "liri-host-bridge-event",
+            version: 1,
+            event: "extension.close",
+          },
+          "*",
+        );
         setExtension(null);
         setError(`扩展未安装: ${extensionId}`);
         return;
       }
       if (found.enabled === false) {
+        iframeRef.current?.contentWindow?.postMessage(
+          {
+            kind: "liri-host-bridge-event",
+            version: 1,
+            event: "extension.close",
+          },
+          "*",
+        );
         setExtension(null);
         setError(`扩展未启用: ${extensionId}`);
         return;

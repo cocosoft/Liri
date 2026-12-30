@@ -461,7 +461,7 @@ const zhBase = {
     insightsHint: "由后端 insights 命令生成：统计、摘要、决策与待决问题",
     insightsNoMessages: "当前会话暂无消息。",
     insightsStats:
-      "共 {{total}} 条消息 · 用户 {{user}} / 助手 {{assistant}} / 工具 {{tool}} / 系统 {{system}}",
+      "可见消息 {{visible}} 条（用户 {{user}} / 助手 {{assistant}} / 系统 {{system}}）· 工具记录 {{tool}} 条 · 原始条目 {{total}} 条",
     insightsSpan: "时间跨度：{{range}}（{{minutes}} 分钟）",
     insightsSummary: "摘要",
     insightsKeyFacts: "关键事实",

@@ -163,6 +163,9 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** 评估器兜底超时（#2494）：step.timeoutMs 未配置时也限制评估器挂起时长 */
+const DEFAULT_EVALUATOR_TIMEOUT_MS = 120_000;
+
 function withTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number | undefined,
@@ -407,49 +410,70 @@ export async function runWorkflowScheduler(
     };
     let raw: unknown;
     let usage: WorkflowStepUsage | undefined;
-    if (spec?.tool) {
-      const evaluatorStep: WorkflowStepSpec = {
-        id: `${step.id}__evaluate`,
-        description: `evaluate ${step.id}`,
-        tool: spec.tool,
-        ...(spec.kind !== undefined ? { kind: spec.kind } : {}),
-        params: {
-          ...(spec.params ?? {}),
-          // #1891：评估器保留字段不允许被 spec.params/运行时 params 覆盖
-          criteria,
-          output,
-          iteration,
-          ...(feedback !== undefined ? { feedback } : {}),
-        },
-      };
-      const res = await provider.invokeStep(evaluatorStep, {
-        runId,
-        // #1891：评估器上下文参数优先，不透传工作流运行时 params 覆盖保留字段
-        params: {},
-        outputs,
-        ...(vars !== undefined ? { vars } : {}),
-        stepContext,
-        signal: evalSignal,
-        iteration,
-        criteria,
-        ...(feedback !== undefined ? { feedback } : {}),
-        evaluationHistory: [...history],
-      });
-      raw = res.output;
-      usage = res.usage;
-    } else if (evaluator) {
-      raw = await evaluator(input);
-    } else if (provider.evaluateStep) {
-      raw = await provider.evaluateStep(input);
-    } else if (spec) {
-      // spec 存在（含 criteria）但没有任何评估器实现 ⇒ fail-closed
-      throw new Error(
-        '未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）'
-      );
-    } else {
-      throw new Error(
-        '未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）'
-      );
+    // #2494：评估器调用必须受超时约束，否则评估器挂起会把工作流永久阻塞
+    const evaluatorTimeoutMs = step.timeoutMs ?? DEFAULT_EVALUATOR_TIMEOUT_MS;
+    const evaluatorController = new AbortController();
+    const onEvaluatorAbort = (): void =>
+      evaluatorController.abort(evalSignal.reason);
+    evalSignal.addEventListener('abort', onEvaluatorAbort, { once: true });
+    const evaluatorSignal = evaluatorController.signal;
+    try {
+      if (spec?.tool) {
+        const evaluatorStep: WorkflowStepSpec = {
+          id: `${step.id}__evaluate`,
+          description: `evaluate ${step.id}`,
+          tool: spec.tool,
+          ...(spec.kind !== undefined ? { kind: spec.kind } : {}),
+          params: {
+            ...(spec.params ?? {}),
+            // #1891：评估器保留字段不允许被 spec.params/运行时 params 覆盖
+            criteria,
+            output,
+            iteration,
+            ...(feedback !== undefined ? { feedback } : {}),
+          },
+        };
+        const res = await withTimeout(
+          provider.invokeStep(evaluatorStep, {
+            runId,
+            // #1891：评估器上下文参数优先，不透传工作流运行时 params 覆盖保留字段
+            params: {},
+            outputs,
+            ...(vars !== undefined ? { vars } : {}),
+            stepContext,
+            signal: evaluatorSignal,
+            iteration,
+            criteria,
+            ...(feedback !== undefined ? { feedback } : {}),
+            evaluationHistory: [...history],
+          }),
+          evaluatorTimeoutMs,
+          () => evaluatorController.abort(new Error('评估器执行超时'))
+        );
+        raw = res.output;
+        usage = res.usage;
+      } else if (evaluator) {
+        raw = await withTimeout(
+          Promise.resolve(evaluator({ ...input, signal: evaluatorSignal })),
+          evaluatorTimeoutMs,
+          () => evaluatorController.abort(new Error('评估器执行超时'))
+        );
+      } else if (provider.evaluateStep) {
+        raw = await withTimeout(
+          Promise.resolve(
+            provider.evaluateStep({ ...input, signal: evaluatorSignal })
+          ),
+          evaluatorTimeoutMs,
+          () => evaluatorController.abort(new Error('评估器执行超时'))
+        );
+      } else {
+        // spec 存在（含 criteria）但没有任何评估器实现 ⇒ fail-closed
+        throw new Error(
+          '未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）'
+        );
+      }
+    } finally {
+      evalSignal.removeEventListener('abort', onEvaluatorAbort);
     }
     const normalized = normalizeWorkflowEvaluationResult(raw);
     if (usage && !normalized.usage) normalized.usage = usage;

@@ -221,6 +221,21 @@ describe('workflow evaluator-optimizer loop', () => {
     expect(result.error).toContain('WORKFLOW_EVALUATOR_ERROR');
   });
 
+  it('评估器挂起 ⇒ 受 step.timeoutMs 约束超时 fail-closed（#2494）', async () => {
+    const definition = loopDefinition({});
+    definition.steps[0]!.timeoutMs = 20;
+    const result = await runEngine(
+      definition,
+      makeProvider(async () => ({ output: { text: 'DONE' } })),
+      {
+        evaluator: () => new Promise<never>(() => {}),
+      }
+    );
+    expect(result.stopReason).toBe('error');
+    expect(result.failedSteps).toEqual(['draft']);
+    expect(result.error).toContain('超时');
+  });
+
   it('取消：评估期间中止 ⇒ cancelled，迭代记录 stopReason=cancelled', async () => {
     const controller = new AbortController();
     const seen: WorkflowStepEndInfo[] = [];

@@ -322,7 +322,9 @@ export function wirePdcaLauncherFacade(host: FacadeWiringHost): void {
     enablePlanDrivenLoop: true, // 阶段 3 退役（2026-09-01）：灰度开关删除，恒启用
     // S2（2026-12-11）：接管轮的回合边界 —— 与其它执行路径共用同一 `TurnRuntime` 实现
     turnRuntime: {
-      begin: (sessionId) => beginTurn(turnRuntimeHost, sessionId),
+      // #2622：PDCA 接管轮是内部自动接管，不得以 user_input 语义收口父轮（否则完整回答被标 canceled）
+      begin: (sessionId) =>
+        beginTurn(turnRuntimeHost, sessionId, 'auto_takeover'),
       end: (sessionId, handle, info) =>
         endTurn(turnRuntimeHost, sessionId, handle, info),
     },

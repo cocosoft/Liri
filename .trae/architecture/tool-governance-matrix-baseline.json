@@ -1,0 +1,1113 @@
+{
+  "generatedAt": "2026-12-30",
+  "source": "resolveToolVisibilityReport({ surface: \"full\" })",
+  "total": 84,
+  "counts": {
+    "registered": 83,
+    "conditional": 1
+  },
+  "tools": [
+    {
+      "name": "agent",
+      "category": "agent",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [
+        "mandatory"
+      ],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "agents_list",
+      "category": "agent",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "pack": "system_extra",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "ask_user_question",
+      "category": "interaction",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "audio_play",
+      "category": "media",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "pack": "media_audio",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "bash",
+      "category": "shell",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "inProfiles": []
+    },
+    {
+      "name": "brief",
+      "category": "interaction",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "system_extra",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "broadcast",
+      "category": "channel",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "pack": "collab",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "browser",
+      "category": "network",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "riskPerAction": true,
+      "pack": "desktop",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "browser_vision",
+      "category": "video",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "high",
+      "pack": "desktop",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "camera",
+      "category": "media",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "riskPerAction": true,
+      "pack": "media_video",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "canvas",
+      "category": "assist",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "channel",
+      "category": "channel",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "inProfiles": []
+    },
+    {
+      "name": "clipboard",
+      "category": "assist",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "system_extra",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "code_analysis",
+      "category": "code",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "pack": "code",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "code_run",
+      "category": "code",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "high",
+      "pack": "code",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "computer_use",
+      "category": "desktop",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "riskPerAction": true,
+      "pack": "desktop",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "config",
+      "category": "system",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "context_compact",
+      "category": "task",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "create_project",
+      "category": "code",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "workspace",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "cron",
+      "category": "task",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "schedule",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "doc_generate",
+      "category": "doc",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "doc_extra",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "file_convert",
+      "category": "file",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "riskPerAction": true,
+      "inProfiles": []
+    },
+    {
+      "name": "file_edit",
+      "category": "file",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "file_read",
+      "category": "file_read",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "file_write",
+      "category": "file",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "glob",
+      "category": "file_read",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "grep",
+      "category": "search",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "http_probe",
+      "category": "network",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "riskPerAction": true,
+      "pack": "web",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "image",
+      "category": "image",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "media_image",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "image_analysis",
+      "category": "image",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "pack": "media_image",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "image_display",
+      "category": "image",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "pack": "media_image",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "image_generate",
+      "category": "image",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "media_image",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "image_svg_generate",
+      "category": "image",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "media_image",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "kanban",
+      "category": "task",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "workspace",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_delete",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_export",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_import",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_restore",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_save",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_search",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_snapshots",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "knowledge_write",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "list_peers",
+      "category": "channel",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "pack": "collab",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "lsp",
+      "category": "code",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "code",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "mcp_auth",
+      "category": "mcp",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "pack": "system_extra",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "mcp_resource",
+      "category": "mcp",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "pack": "system_extra",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "mcp_tool",
+      "category": "mcp",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "inProfiles": []
+    },
+    {
+      "name": "monitor",
+      "category": "system",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "music",
+      "category": "media",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "media_audio",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "music_generate",
+      "category": "media",
+      "registration": "conditional",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist",
+        "conditional"
+      ],
+      "risk": "unknown",
+      "inProfiles": [],
+      "conditionalReason": "awaiting-provider",
+      "disposition": "awaiting-provider"
+    },
+    {
+      "name": "notebook",
+      "category": "system",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "riskPerAction": true,
+      "inProfiles": []
+    },
+    {
+      "name": "pdf",
+      "category": "doc",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "riskPerAction": true,
+      "inProfiles": []
+    },
+    {
+      "name": "plan",
+      "category": "assist",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "riskPerAction": true,
+      "inProfiles": []
+    },
+    {
+      "name": "powershell",
+      "category": "shell",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "high",
+      "inProfiles": []
+    },
+    {
+      "name": "read_project_file",
+      "category": "file_read",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "recall_memory",
+      "category": "knowledge",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "pack": "knowledge",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "repl",
+      "category": "system",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "code",
+      "inProfiles": [
+        "full"
+      ]
+    },
+    {
+      "name": "save_conversation",
+      "category": "session",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "workspace",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "send_message",
+      "category": "notify",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "high",
+      "pack": "collab",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "sessions",
+      "category": "session",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "sessions_yield",
+      "category": "session",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "schedule",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "skill",
+      "category": "search",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "riskPerAction": true,
+      "inProfiles": []
+    },
+    {
+      "name": "skill_run",
+      "category": "code",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "high",
+      "inProfiles": []
+    },
+    {
+      "name": "sleep",
+      "category": "system",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "riskPerAction": true,
+      "pack": "schedule",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "task_list",
+      "category": "task",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "riskPerAction": true,
+      "inProfiles": []
+    },
+    {
+      "name": "task_output",
+      "category": "task",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "task_stop",
+      "category": "task",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "team_create",
+      "category": "agent",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "high",
+      "pack": "collab",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "team_delete",
+      "category": "agent",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "high",
+      "pack": "collab",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "todo_write",
+      "category": "task",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [
+        "mandatory"
+      ],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "tool_search",
+      "category": "search",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "trace_recording",
+      "category": "system",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "inProfiles": []
+    },
+    {
+      "name": "tts",
+      "category": "assist",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "pack": "media_audio",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "tungsten",
+      "category": "shell",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "vfs",
+      "category": "file",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "video",
+      "category": "video",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "media_video",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "video_analysis",
+      "category": "video",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "pack": "media_video",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "video_display",
+      "category": "video",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "low",
+      "pack": "media_video",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "video_generate",
+      "category": "video",
+      "registration": "registered",
+      "visibleByDefault": false,
+      "effective": "hidden",
+      "reasons": [
+        "not-in-task-whitelist"
+      ],
+      "risk": "medium",
+      "pack": "media_video",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "voice_input",
+      "category": "assist",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    },
+    {
+      "name": "web_fetch",
+      "category": "network",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "riskPerAction": true,
+      "pack": "web",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "web_search",
+      "category": "search",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "low",
+      "pack": "web",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "worktree",
+      "category": "system",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "riskPerAction": true,
+      "pack": "workspace",
+      "inProfiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "name": "write_project_file",
+      "category": "file",
+      "registration": "registered",
+      "visibleByDefault": true,
+      "effective": "visible",
+      "reasons": [],
+      "risk": "medium",
+      "inProfiles": []
+    }
+  ]
+}

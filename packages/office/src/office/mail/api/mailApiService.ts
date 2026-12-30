@@ -47,6 +47,15 @@ export interface MailEmailToolLike {
   reader: {
     markRead(uid: number, read: boolean): Promise<void>;
     deleteMessage(uid: number): Promise<void>;
+    detail?: (uid: number) => Promise<unknown>;
+    downloadAttachment?: (
+      uid: number,
+      part: string
+    ) => Promise<{
+      filename: string;
+      contentType?: string;
+      buffer: Buffer;
+    }>;
   };
   search(query: string, limit?: number): Promise<unknown[]>;
   inbox(limit?: number): Promise<unknown[]>;
@@ -395,6 +404,42 @@ export async function deleteMailByUid(
   const emailTool = deps.createEmailTool();
   await emailTool.configService.load();
   await emailTool.reader.deleteMessage(uid);
+}
+
+/** issue #682：读取单封邮件完整正文与附件元数据 */
+export async function getMailDetail(
+  uid: number,
+  deps: MailApiDeps = defaultDeps
+): Promise<unknown> {
+  if (!Number.isInteger(uid) || uid <= 0) {
+    throw new Error('MAIL_READ_FAILED: 无效的邮件 uid');
+  }
+  const emailTool = deps.createEmailTool();
+  await emailTool.configService.load();
+  if (typeof emailTool.reader.detail !== 'function') {
+    throw new Error('MAIL_READ_FAILED: 当前邮件读取器不支持详情读取');
+  }
+  return emailTool.reader.detail(uid);
+}
+
+/** issue #682：按需下载指定附件（限定当前配置账户与 INBOX） */
+export async function downloadMailAttachment(
+  uid: number,
+  part: string,
+  deps: MailApiDeps = defaultDeps
+): Promise<{ filename: string; contentType?: string; buffer: Buffer }> {
+  if (!Number.isInteger(uid) || uid <= 0) {
+    throw new Error('MAIL_READ_FAILED: 无效的邮件 uid');
+  }
+  if (typeof part !== 'string' || !/^[0-9]+(?:\.[0-9]+)*$/.test(part)) {
+    throw new Error('MAIL_READ_FAILED: 无效的附件 part');
+  }
+  const emailTool = deps.createEmailTool();
+  await emailTool.configService.load();
+  if (typeof emailTool.reader.downloadAttachment !== 'function') {
+    throw new Error('MAIL_READ_FAILED: 当前邮件读取器不支持附件下载');
+  }
+  return emailTool.reader.downloadAttachment(uid, part);
 }
 
 /** 手动刷新收件箱，返回拉取数量 */

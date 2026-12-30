@@ -90,6 +90,42 @@ function firstAssistantText(
   return messagePlainText(session.messages.find((m) => m.role === 'assistant'));
 }
 
+/** #1988：是否启用自动标题 all-prompts 刷新策略（会话级开关或环境变量，默认关闭保持兼容） */
+export function isAutoTitleAllPromptsEnabled(
+  session: { metadata?: Record<string, unknown> } | undefined
+): boolean {
+  const meta = session?.metadata;
+  if (meta?.titleAutoAllPrompts === true) return true;
+  const raw = process.env['LIRI_AUTO_TITLE_ALL_PROMPTS'];
+  return raw === '1' || raw === 'true' || raw === 'TRUE';
+}
+
+/** #1988：汇总全部用户提示词（复用 TitleGenerator 的字符上限裁剪口径） */
+function allUserText(
+  session: { messages: Message[] } | undefined
+): string | undefined {
+  if (!session) return undefined;
+  const parts = session.messages
+    .filter((m) => m.role === 'user')
+    .map((m) => messagePlainText(m))
+    .filter((text): text is string => Boolean(text));
+  return parts.length > 0 ? parts.join('\n\n') : undefined;
+}
+
+/** #1988：取最后一条非空助手回复 */
+function lastAssistantText(
+  session: { messages: Message[] } | undefined
+): string | undefined {
+  if (!session) return undefined;
+  for (let i = session.messages.length - 1; i >= 0; i -= 1) {
+    const message = session.messages[i];
+    if (message?.role !== 'assistant') continue;
+    const text = messagePlainText(message);
+    if (text) return text;
+  }
+  return undefined;
+}
+
 /**
  * B4（2026-10-05）：宿主依赖（全 getter，零初始化顺序陷阱）。
  */
@@ -447,6 +483,10 @@ export class SessionTitling {
       .find((s) => s.id === sessionId);
     if (!session) return false;
     const meta = session.metadata as Record<string, unknown> | undefined;
+    // #1988：all-prompts 策略允许对 AI final 标题随新提示词刷新，但永不覆盖 manual 用户标题
+    if (isAutoTitleAllPromptsEnabled(session)) {
+      return meta?.titleStage !== 'manual';
+    }
     // 方案 A：终态单向锁（titleLocked）优先放行即拒绝——占位/精化都不再改写
     if (meta?.titleLocked === true) return false;
     const stage = meta?.titleStage;
@@ -969,9 +1009,14 @@ export class SessionTitling {
           .getChatManager()
           .getSessions()
           .find((s) => s.id === sessionId);
-        const refineUser = firstUserText(session) ?? userMessage;
+        const useAllPrompts = isAutoTitleAllPromptsEnabled(session);
+        const refineUser =
+          (useAllPrompts ? allUserText(session) : firstUserText(session)) ??
+          userMessage;
         const refineAssistant =
-          firstAssistantText(session) ?? assistantResponse;
+          (useAllPrompts
+            ? lastAssistantText(session)
+            : firstAssistantText(session)) ?? assistantResponse;
         const title =
           (await this.generateSessionTitle(
             sessionId,
@@ -997,8 +1042,8 @@ export class SessionTitling {
         const aiStage = aiMeta?.titleStage;
         if (
           aiStage === 'manual' ||
-          aiStage === 'final' ||
-          aiMeta?.titleLocked === true
+          (!isAutoTitleAllPromptsEnabled(aiSession) &&
+            (aiStage === 'final' || aiMeta?.titleLocked === true))
         ) {
           logger.info('Auto title skipped: user renamed during generation', {
             sessionId,

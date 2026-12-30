@@ -98,6 +98,7 @@ export interface MailItem {
     filename: string;
     contentType?: string;
     sizeBytes?: number;
+    /** IMAP bodyStructure part 路径，用于按需下载 */
     part?: string;
   }>;
 }

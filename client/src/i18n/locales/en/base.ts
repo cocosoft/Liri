@@ -671,6 +671,9 @@ const enBase = {
       "Attachment limit reached for this session; try again later",
     yieldUnresolved:
       "This turn yielded but could not auto-resume (app restart or lost settlement). Just send a message to continue.",
+    // #2661: long-running process vs disk code/build drift notice (restart to apply)
+    runtimeVersionDrift:
+      "Disk code/build has changed (running {{running}} → disk {{disk}}); this process still runs an older version — restart Liri for the fix to take effect.",
     // PR-3c (2026-10-23): persistent global trust level notice (Q-31 / §9-17)
     globalTrustNotice:
       'Global trust level is "{{level}}": in every directory not matched by a trusted workspace, bash commands are no longer asked one by one (deny and dangerous commands are still blocked). This is enabled by the --trust-level launch flag; use --confirm-global-trust to control it.',

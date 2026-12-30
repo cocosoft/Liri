@@ -43,8 +43,12 @@ const SKILL_LIST_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
           whenToUse: { type: 'string', description: '适用场景' },
           allowedTools: {
             type: 'array',
-            description: '允许的工具（真实注册名）',
+            description: '建议使用的工具（非执行期强制白名单）',
             items: { type: 'string' },
+          },
+          pack: {
+            type: 'string',
+            description: '所属可选能力包（office-doc / media-*）',
           },
           argumentHint: { type: 'string', description: '参数提示' },
           routingHint: {
@@ -70,6 +74,11 @@ const SKILL_LIST_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       },
     },
     total: { type: 'number', description: '技能总数（= skills.length）' },
+    mode: {
+      type: 'string',
+      enum: ['compact', 'full'],
+      description: '列表模式：默认 compact；compact=false 时为 full',
+    },
   },
   required: ['skills', 'total'],
 };
@@ -137,6 +146,19 @@ export function createSkillFamilyTool(): FamilyTool {
         name: 'overwrite',
         type: 'boolean',
         description: 'op=install：同名技能已存在时是否覆盖更新（默认 false）',
+        required: false,
+      },
+      {
+        name: 'compact',
+        type: 'boolean',
+        description:
+          'op=list：默认 true（name + 一行摘要）；传 false 返回完整元数据',
+        required: false,
+      },
+      {
+        name: 'filter',
+        type: 'string',
+        description: 'op=list：按名称/描述/路由/建议工具过滤',
         required: false,
       },
     ],

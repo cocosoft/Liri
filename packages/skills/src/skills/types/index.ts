@@ -94,6 +94,9 @@ export interface Skill {
    * 额外注入一行 `when` 可显著降低模型"先翻代码再想起技能"的探索成本。
    */
   routingHint?: string;
+  /** T5：技能随哪个可选能力包分发（如 office-doc / media-image）；缺省 = core */
+  pack?: string;
+  /** 建议使用的工具（非执行期强制白名单；执行/审批由宿主决定） */
   allowedTools?: string[];
   /**
    * 2026-12-08（P1-1）：典型用法示例（1–2 条，真实可照抄的请求）。

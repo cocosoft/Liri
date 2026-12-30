@@ -173,11 +173,38 @@ async function handleAppInfo(
   res: http.ServerResponse
 ): Promise<void> {
   const modules = await getCoreAPI().getModuleEnablementSnapshot();
+  let runtime:
+    | {
+        pid: number;
+        startedAt: string;
+        startedAtMs: number;
+        appVersion: string;
+        buildCommit: string;
+        drift: unknown;
+      }
+    | undefined;
+  try {
+    // #2661：运行中版本/构建身份 + 与磁盘版本的漂移（供关于页/横幅提示需重启生效）
+    const probe =
+      await import('@openliri/infra/runtimeHost/RuntimeHealthProbe');
+    const snap = probe.getRuntimeHealthSnapshot();
+    runtime = {
+      pid: snap.pid,
+      startedAt: snap.startedAt,
+      startedAtMs: snap.startedAtMs,
+      appVersion: snap.appVersion,
+      buildCommit: snap.buildCommit,
+      drift: probe.inspectRuntimeVersionDrift(),
+    };
+  } catch {
+    // @ignore-catch —— 运行信息不可用不阻断 /v1/app/info 基础字段
+  }
   json(res, 200, {
     version: APP_VERSION,
     dataDir: resolveDataDir(),
     pyappHome: resolvePyappHome(),
     modules,
+    ...(runtime ? { runtime } : {}),
   });
 }
 

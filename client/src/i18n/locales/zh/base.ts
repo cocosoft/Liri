@@ -633,6 +633,9 @@ const zhBase = {
     attachFailureTooMany: "本会话的接入数已达上限，请稍后再试",
     yieldUnresolved:
       "本轮已让出，但未能自动恢复（可能因应用重启或子任务结算丢失）。直接发送消息即可继续。",
+    // #2661：长驻进程与磁盘代码/构建漂移提示（重启后生效）
+    runtimeVersionDrift:
+      "检测到磁盘代码/构建有更新（运行 {{running}} → 磁盘 {{disk}}），当前进程仍运行旧版本；重启 Liri 后新修复才会生效。",
     // PR-3c（2026-10-23）：全局信任级别常驻提示（Q-31 / §9-17）
     globalTrustNotice:
       "全局信任级别为「{{level}}」：所有未匹配信任工作区的目录里，bash 不再逐条询问（deny 与危险命令仍会拦截）。该设置由启动参数 --trust-level 开启，可用 --confirm-global-trust 控制。",

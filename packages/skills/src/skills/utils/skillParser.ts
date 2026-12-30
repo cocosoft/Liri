@@ -433,7 +433,7 @@ export class SkillParser {
     }
 
     if (skill.frontmatter['allowed-tools']) {
-      summary.push('## 允许的工具');
+      summary.push('## 建议工具（路由提示，非执行期强制白名单）');
       skill.frontmatter['allowed-tools'].forEach((tool) => {
         summary.push(`- ${tool}`);
       });

@@ -60,7 +60,7 @@
       "locale": "zh-CN",
       "source": "app/src/context/promptSections/builtinSections.ts",
       "file": "sections/shellDeclaration.md",
-      "sha256": "fcd61e60300c17737fbf08e7fa6184f919ee39dd7b223095b8047e8b642177e2"
+      "sha256": "7b6f6279dc674ee9f1955c5b6c39585dc7cf097f99cdad7fe12e66087c1a6dc8"
     },
     {
       "id": "section:taskNegotiation",

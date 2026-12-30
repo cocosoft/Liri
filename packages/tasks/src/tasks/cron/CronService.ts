@@ -931,7 +931,13 @@ export class CronService {
     options: CronServiceOptions = {}
   ): Promise<CronService> {
     const store = new CronJobStore(dbPath);
-    await store.init();
+    try {
+      await store.init();
+    } catch (err) {
+      // #2314：init 失败关闭半初始化 store，避免泄漏 SQLite 句柄
+      await store.close().catch(() => {});
+      throw err;
+    }
     return new CronService(store, options);
   }
 
@@ -1140,10 +1146,31 @@ export class CronService {
         delete updated.executionMode;
       }
       if (patch.repeat !== undefined) {
-        updated.repeat = {
-          times: patch.repeat.times ?? updated.repeat.times,
-          completed: patch.repeat.completed ?? updated.repeat.completed,
-        };
+        // #2317：显式 times:null 可清除次数上限，不再被 ?? 吞掉
+        const times =
+          patch.repeat.times !== undefined
+            ? patch.repeat.times
+            : updated.repeat.times;
+        const completed =
+          patch.repeat.completed !== undefined
+            ? patch.repeat.completed
+            : updated.repeat.completed;
+        if (
+          times !== null &&
+          (typeof times !== 'number' ||
+            !Number.isInteger(times) ||
+            times <= 0)
+        ) {
+          throw new CronValidationError('repeat.times 必须是正整数或 null');
+        }
+        if (
+          typeof completed !== 'number' ||
+          !Number.isInteger(completed) ||
+          completed < 0
+        ) {
+          throw new CronValidationError('repeat.completed 必须是非负整数');
+        }
+        updated.repeat = { times, completed };
       }
       if (patch.maxConsecutiveErrors !== undefined) {
         updated.maxConsecutiveErrors = patch.maxConsecutiveErrors;

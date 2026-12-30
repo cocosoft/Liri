@@ -7,6 +7,7 @@
  * - 热键 → 转发 `liri:extension-hotkey-trigger` 供宿主快捷键系统消费。
  */
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { insertComposerText } from "@/lib/composerBridge";
 import { matchesAccelerator, parseAccelerator } from "@/lib/extensionHotkeys";
 import { useToastStore } from "@/stores/toastStore";
@@ -25,6 +26,7 @@ interface ExtensionContextDetail {
 }
 
 export function useExtensionHostEvents(): void {
+  const navigate = useNavigate();
   useEffect(() => {
     const onNotification = (event: Event): void => {
       const detail = (event as CustomEvent<ExtensionNotificationDetail>).detail;
@@ -93,15 +95,31 @@ export function useExtensionHostEvents(): void {
       }
     };
 
+    const onOpenArtifact = (event: Event): void => {
+      const detail = (event as CustomEvent<{ targetExtensionId?: unknown }>)
+        .detail;
+      const targetExtensionId =
+        typeof detail?.targetExtensionId === "string"
+          ? detail.targetExtensionId.trim()
+          : "";
+      if (!targetExtensionId) return;
+      navigate(`/extensions/${encodeURIComponent(targetExtensionId)}`);
+    };
+
     window.addEventListener("liri:extension-notification", onNotification);
     window.addEventListener("liri:extension-composer-context", onContext);
     window.addEventListener("liri:extension-hotkey", onHotkey);
+    window.addEventListener("liri:extension-open-artifact", onOpenArtifact);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("liri:extension-notification", onNotification);
       window.removeEventListener("liri:extension-composer-context", onContext);
       window.removeEventListener("liri:extension-hotkey", onHotkey);
+      window.removeEventListener(
+        "liri:extension-open-artifact",
+        onOpenArtifact,
+      );
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [navigate]);
 }

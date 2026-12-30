@@ -69,8 +69,15 @@ let initialized = false;
 async function getStore(): Promise<CronJobStore> {
   if (!store) {
     const { resolveDbPath } = await import('@openliri/infra/environment');
-    store = new CronJobStore(resolveDbPath());
-    await store.init();
+    // #2147：init 成功后才写入模块缓存；失败关闭并允许下次重试
+    const next = new CronJobStore(resolveDbPath());
+    try {
+      await next.init();
+    } catch (err) {
+      await next.close().catch(() => {});
+      throw err;
+    }
+    store = next;
   }
   return store;
 }
@@ -115,7 +122,15 @@ export async function ensureGlobalCronSchedulerStarted(
   // 使用与 CronJobStore 相同的 db 路径
   const { resolveDbPath } = await import('@openliri/infra/environment');
   const rl = new CronRunLog(resolveDbPath());
-  await rl.init();
+  try {
+    await rl.init();
+  } catch (initErr) {
+    // #2147：runLog 初始化失败时关闭已打开的 store/runLog 并清理状态，允许重试
+    await rl.close().catch(() => {});
+    await s.close().catch(() => {});
+    store = null;
+    throw initErr;
+  }
   runLog = rl;
 
   // P1-4（2026-12-03）：告警不只写日志 —— 有归属会话时提交结构化 attention，

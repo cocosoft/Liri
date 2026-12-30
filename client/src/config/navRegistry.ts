@@ -77,6 +77,13 @@ export type HomeSectionId = "module" | "tool";
 export type NavActionKind =
   "openNotifications" | "openWorkbench" | "openSettings";
 
+/**
+ * 工作台可扩展槽（T7 准备，#2663）：第三方扩展只允许在这些位置追加导航，
+ * 不得覆盖核心控制面入口。取值与扩展协议规格 §10 一致。
+ */
+export type NavExtensionSlot =
+  "modules" | "observability-widget" | "connector" | "personal";
+
 export interface NavEntry {
   /** 全局唯一 id */
   id: string;
@@ -89,6 +96,16 @@ export interface NavEntry {
   action?: NavActionKind;
   /** 模块门控：存在时隐藏条件为"该模块未启用或当前 tier 不可见" */
   moduleId?: string;
+  /**
+   * 核心控制面/宿主页锁定标记（#2663 / T7 准备）：`true` 时第三方扩展不得以同 id/path
+   * 覆盖该入口。必须与 {@link CORE_LOCKED_NAV_IDS} 保持一致（测试锁定）。
+   */
+  coreLocked?: boolean;
+  /**
+   * 该入口所属的可扩展槽（#2663 / T7 准备）：允许第三方在其所在位置**追加**入口
+   * （不等于可覆盖本入口）。与 `coreLocked` 互斥，当前仅元数据，不改变渲染/排序/可见性。
+   */
+  extensionSlot?: NavExtensionSlot;
   /** 出现在哪些导航面 */
   surfaces: NavSurface[];
   /** surfaces 含 "workbench" 时必填 */
@@ -175,6 +192,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: DashboardIcon,
     path: "/projects",
     moduleId: "project",
+    coreLocked: true,
     surfaces: ["high", "workbench", "home", "mobile"],
     workbenchGroup: "modules",
     homeSection: "module",
@@ -186,6 +204,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "notebookNotes.entry",
     icon: DocIcon,
     path: "/notes",
+    extensionSlot: "modules",
     surfaces: ["high", "workbench"],
     workbenchGroup: "modules",
     order: { high: 40, workbench: 20 },
@@ -209,6 +228,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.agentTasks",
     icon: UsersIcon,
     path: "/agent",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "agent",
     order: { workbench: 10 },
@@ -219,6 +239,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.agentManagement",
     icon: CouncilIcon,
     path: "/agent/roles",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "agent",
     order: { workbench: 20 },
@@ -228,6 +249,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.advanced",
     icon: SlidersIcon,
     path: "/agent/advanced",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "agent",
     order: { workbench: 30 },
@@ -238,6 +260,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.evals",
     icon: DashboardIcon,
     path: "/evals",
+    extensionSlot: "modules",
     surfaces: ["workbench"],
     workbenchGroup: "agent",
     order: { workbench: 40 },
@@ -247,6 +270,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.cron",
     icon: CronIcon,
     path: "/cron",
+    coreLocked: true,
     // 2026-12-03（Agent 治理）：定时任务 / 自动回复属「自动化」而非 Agent 定义；
     // `/loops` 已合并到本页（路由重定向）。
     surfaces: ["workbench"],
@@ -258,6 +282,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.workflow",
     icon: SkillIcon,
     path: "/workflows",
+    extensionSlot: "modules",
     surfaces: ["workbench"],
     workbenchGroup: "automation",
     order: { workbench: 15 },
@@ -267,6 +292,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.taskBoard",
     icon: DashboardIcon,
     path: "/task-board",
+    extensionSlot: "modules",
     surfaces: ["workbench"],
     workbenchGroup: "automation",
     order: { workbench: 16 },
@@ -276,6 +302,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.autoreply",
     icon: ChatIcon,
     path: "/autoreply",
+    extensionSlot: "connector",
     // 2026-12-06（M3）：渠道入站预处理已接线（M1/M2），验收后恢复入口
     surfaces: ["workbench"],
     workbenchGroup: "automation",
@@ -288,6 +315,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "model.title",
     icon: ModelIcon,
     path: "/models",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "capability",
     order: { workbench: 110 },
@@ -297,6 +325,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "skill.title",
     icon: SkillIcon,
     path: "/skills",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "capability",
     order: { workbench: 120 },
@@ -306,6 +335,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "mcp.title",
     icon: McpIcon,
     path: "/market/mcp",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "capability",
     order: { workbench: 130 },
@@ -315,6 +345,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "pluginMarket.title",
     icon: PluginIcon,
     path: "/market/plugins",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "capability",
     order: { workbench: 140 },
@@ -325,6 +356,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.terminal",
     icon: DevIcon,
     path: "/terminal",
+    coreLocked: true,
     surfaces: ["workbench", "home"],
     workbenchGroup: "capability",
     homeSection: "tool",
@@ -337,6 +369,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.browser",
     icon: LinkIcon,
     path: "/browser",
+    extensionSlot: "modules",
     surfaces: ["workbench"],
     workbenchGroup: "capability",
     order: { workbench: 160 },
@@ -349,6 +382,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "channels.title",
     icon: ChannelIcon,
     path: "/channels",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "connect",
     order: { workbench: 210 },
@@ -359,6 +393,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.permissions",
     icon: ShieldIcon,
     path: "/permissions",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "connect",
     order: { workbench: 220 },
@@ -368,6 +403,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.apiKeys",
     icon: KeyIcon,
     path: "/apikeys",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "connect",
     order: { workbench: 230 },
@@ -377,6 +413,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.oauth",
     icon: LinkIcon,
     path: "/oauth",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "connect",
     order: { workbench: 240 },
@@ -415,6 +452,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.files",
     icon: FileIcon,
     path: "/files",
+    coreLocked: true,
     surfaces: ["workbench", "home"],
     workbenchGroup: "content",
     homeSection: "tool",
@@ -428,6 +466,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.voiceTest",
     icon: MicIcon,
     path: "/voice-stt",
+    extensionSlot: "modules",
     surfaces: ["workbench"],
     workbenchGroup: "content",
     order: { workbench: 440 },
@@ -462,6 +501,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.dashboard",
     icon: DashboardIcon,
     path: "/dashboard",
+    coreLocked: true,
     surfaces: ["workbench", "home"],
     workbenchGroup: "observability",
     homeSection: "tool",
@@ -473,6 +513,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.usage",
     icon: DollarIcon,
     path: "/usage?tab=cost",
+    coreLocked: true,
     surfaces: ["workbench", "home"],
     workbenchGroup: "observability",
     homeSection: "tool",
@@ -484,6 +525,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.logs",
     icon: DocIcon,
     path: "/logs",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "observability",
     order: { workbench: 330 },
@@ -493,6 +535,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.sandbox",
     icon: DatabaseIcon,
     path: "/sandbox",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "observability",
     order: { workbench: 340 },
@@ -502,6 +545,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.security",
     icon: ShieldIcon,
     path: "/security",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "observability",
     order: { workbench: 350 },
@@ -512,6 +556,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.backgroundStatus",
     icon: CloudIcon,
     path: "/background-status",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "observability",
     order: { workbench: 360 },
@@ -523,6 +568,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "header.userCenter",
     icon: UsersIcon,
     path: "/user",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "personal",
     order: { workbench: 510 },
@@ -532,6 +578,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "header.helpCenter",
     icon: BookOpenIcon,
     path: "/help",
+    coreLocked: true,
     surfaces: ["workbench"],
     workbenchGroup: "personal",
     order: { workbench: 520 },
@@ -541,6 +588,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.liri",
     icon: BuddyIcon,
     path: "/liri",
+    extensionSlot: "personal",
     surfaces: ["workbench"],
     workbenchGroup: "personal",
     order: { workbench: 530 },
@@ -550,6 +598,7 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "workbench.buddy",
     icon: WaveformIcon,
     path: "/buddy",
+    extensionSlot: "personal",
     surfaces: ["workbench"],
     workbenchGroup: "personal",
     order: { workbench: 550 },
@@ -590,6 +639,42 @@ export const NAV_ENTRIES: NavEntry[] = [
     surfaces: ["mobile"],
     order: { mobile: 40 },
   },
+];
+
+/**
+ * 核心锁定入口 id 名单（#2663 / T7 准备）。
+ *
+ * 第三方扩展不得占用这些 id（或同名 path）；后续 T8 校验器直接消费本常量。
+ * 必须与 `NAV_ENTRIES` 中 `coreLocked: true` 的条目一一对应（测试锁定）。
+ * 分类依据见规格 §9.2：控制面/宿主页（模型、扩展宿主、权限凭据、Agent 执行、
+ * 观测审计、项目/文件边界、渠道框架、账号/帮助壳与调度器）不可被第三方替换。
+ */
+export const CORE_LOCKED_NAV_IDS: readonly string[] = [
+  // 规格 §9.3 必须锁死的控制面
+  "wb-models",
+  "wb-mcp",
+  "wb-plugins",
+  "wb-permissions",
+  "wb-apikeys",
+  "wb-oauth",
+  "wb-terminal",
+  "wb-sandbox",
+  "wb-security",
+  "wb-dashboard",
+  "wb-usage",
+  "wb-logs",
+  "wb-bg",
+  "wb-agent",
+  "wb-council",
+  "wb-agent-advanced",
+  "wb-skills",
+  "projects",
+  "wb-files",
+  // 规格 §9.2 中同样归为 Kernel locked / Kernel framework 的宿主入口
+  "wb-cron",
+  "wb-channels",
+  "wb-user",
+  "wb-help",
 ];
 
 /**

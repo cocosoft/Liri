@@ -243,6 +243,37 @@ export default function WorkbenchDirectoryPage() {
     [refreshInstalledExtensions],
   );
 
+  const runOfficialAction = useCallback(
+    async (id: string, action: "update" | "rollback"): Promise<void> => {
+      try {
+        const response = await fetch(
+          `/v1/extensions/official/${encodeURIComponent(id)}/${action}`,
+          { method: "POST" },
+        );
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          logger.warn("扩展操作失败", {
+            id,
+            action,
+            status: response.status,
+            message: body?.error?.message,
+          });
+          return;
+        }
+        await refreshInstalledExtensions();
+      } catch (err) {
+        logger.warn("扩展操作请求失败", {
+          id,
+          action,
+          error: String(err),
+        });
+      }
+    },
+    [refreshInstalledExtensions],
+  );
+
   const installOfficialPack = useCallback(
     async (id: string): Promise<{ ok: boolean; error?: string }> => {
       const base = `/v1/extensions/official/${encodeURIComponent(id)}`;
@@ -460,6 +491,8 @@ export default function WorkbenchDirectoryPage() {
           onEnable={(id) => void toggleInstalledExtension(id, true)}
           onDisable={(id) => void toggleInstalledExtension(id, false)}
           onOpen={(id) => navigate(`/extensions/${encodeURIComponent(id)}`)}
+          onUpdate={(id) => void runOfficialAction(id, "update")}
+          onRollback={(id) => void runOfficialAction(id, "rollback")}
           onUninstall={(id, options) =>
             void uninstallInstalledExtension(id, options?.purgeData === true)
           }

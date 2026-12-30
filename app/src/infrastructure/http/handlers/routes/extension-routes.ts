@@ -139,6 +139,39 @@ export async function dispatchExtensionRoutes(
       res.end(asset.text);
       return true;
     }
+    if (method === 'POST' && url === '/v1/extensions/install-source') {
+      const raw = await readBody(req);
+      let body: { source?: unknown };
+      try {
+        body = raw.trim() ? (JSON.parse(raw) as { source?: unknown }) : {};
+      } catch {
+        // @ignore-catch — 非法 JSON 返回 400
+        json(res, 400, { error: { message: 'invalid JSON body' } });
+        return true;
+      }
+      if (
+        typeof body.source !== 'string' ||
+        !body.source.trim() ||
+        body.source.length > 500
+      ) {
+        json(res, 400, {
+          error: { message: 'install-source requires source string' },
+        });
+        return true;
+      }
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const result = await admin.installFromSource(body.source.trim());
+      if (!result.ok) {
+        json(res, 400, {
+          error: {
+            message: result.errors?.join('; ') ?? 'install from source failed',
+          },
+        });
+        return true;
+      }
+      json(res, 200, { result });
+      return true;
+    }
     const isFeedbackPreview =
       method === 'POST' && url === '/v1/extensions/feedback/preview';
     const isFeedbackSave =

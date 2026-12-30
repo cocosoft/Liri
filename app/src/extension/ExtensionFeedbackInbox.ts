@@ -39,20 +39,49 @@ export class ExtensionFeedbackInbox {
   }
 
   async list(): Promise<
-    Array<{ id: string; size: number; modifiedAt: string }>
+    Array<{
+      id: string;
+      size: number;
+      modifiedAt: string;
+      eventCount?: number;
+      note?: string;
+    }>
   > {
     try {
       const entries = await readdir(this.root, { withFileTypes: true });
-      const items: Array<{ id: string; size: number; modifiedAt: string }> = [];
+      const items: Array<{
+        id: string;
+        size: number;
+        modifiedAt: string;
+        eventCount?: number;
+        note?: string;
+      }> = [];
       for (const entry of entries) {
         if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
         const id = entry.name.slice(0, -'.json'.length);
         if (!/^[A-Za-z0-9_-]+$/u.test(id)) continue;
         const info = await stat(join(this.root, entry.name));
+        let eventCount: number | undefined;
+        let note: string | undefined;
+        try {
+          const parsed = JSON.parse(
+            await readFile(join(this.root, entry.name), 'utf8')
+          ) as { eventCount?: unknown; note?: unknown };
+          if (typeof parsed.eventCount === 'number') {
+            eventCount = parsed.eventCount;
+          }
+          if (typeof parsed.note === 'string' && parsed.note.trim()) {
+            note = parsed.note.trim().slice(0, 200);
+          }
+        } catch {
+          // @ignore-catch — 单条反馈损坏不阻断其它条目列表
+        }
         items.push({
           id,
           size: info.size,
           modifiedAt: info.mtime.toISOString(),
+          ...(eventCount !== undefined ? { eventCount } : {}),
+          ...(note ? { note } : {}),
         });
       }
       return items.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));

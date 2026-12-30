@@ -61,6 +61,8 @@ export class AgentToolMemory {
   }
 
   get(id: string): AgentRecord | null {
+    // #2370：读路径先清理过期 TTL 记录
+    this.evictExpired();
     return this.records.find((r) => r.id === id) ?? null;
   }
 
@@ -70,6 +72,7 @@ export class AgentToolMemory {
     since?: number;
     limit?: number;
   }): AgentRecord[] {
+    this.evictExpired();
     let result = [...this.records];
 
     if (options?.agentName) {
@@ -80,13 +83,13 @@ export class AgentToolMemory {
       result = result.filter((r) => r.success === options.success);
     }
 
-    if (options?.since) {
+    if (options?.since !== undefined) {
       result = result.filter((r) => r.startedAt >= options.since!);
     }
 
     result.sort((a, b) => b.startedAt - a.startedAt);
 
-    if (options?.limit && result.length > options.limit) {
+    if (options?.limit !== undefined && result.length > options.limit) {
       result = result.slice(0, options.limit);
     }
 
@@ -104,6 +107,7 @@ export class AgentToolMemory {
     avgDuration: number;
     totalTokens: { input: number; output: number };
   } {
+    this.evictExpired();
     const successful = this.records.filter((r) => r.success);
     const failed = this.records.filter((r) => !r.success);
     const durations = this.records
@@ -155,6 +159,7 @@ export class AgentToolMemory {
   }
 
   toSnapshot(): AgentMemorySnapshot {
+    this.evictExpired();
     return {
       records: [...this.records],
       config: { ...this.config },

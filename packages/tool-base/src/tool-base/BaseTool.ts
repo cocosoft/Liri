@@ -268,10 +268,11 @@ export abstract class BaseTool<
     return {
       name: this.name,
       description: this.description,
-      params: this.params,
-      aliases: this.aliases,
+      // #2363：返回深拷贝，防止外部修改污染工具内部定义
+      params: structuredClone(this.params),
+      aliases: structuredClone(this.aliases),
       ...(this.aliasInputDefaults !== undefined
-        ? { aliasInputDefaults: this.aliasInputDefaults }
+        ? { aliasInputDefaults: structuredClone(this.aliasInputDefaults) }
         : {}),
       searchTips: this.searchHint ? [this.searchHint] : undefined,
       enabled: this.isEnabled(),
@@ -295,15 +296,17 @@ export abstract class BaseTool<
         : {}),
       // U-03（2026-10-19）：模型可见出参结构同样进快照（懒加载工具也能下发给模型）
       ...(this.outputJsonSchema !== undefined
-        ? { outputJsonSchema: this.outputJsonSchema }
+        ? { outputJsonSchema: structuredClone(this.outputJsonSchema) }
         : {}),
       // 2026-11-23：条件必填（OR-of-ANDs / 按 op）同样进快照，供 tool_search 详情使用
       ...(this.requiredAnyOf !== undefined
-        ? { requiredAnyOf: this.requiredAnyOf }
+        ? { requiredAnyOf: structuredClone(this.requiredAnyOf) }
         : {}),
-      ...(this.oneOf !== undefined ? { oneOf: this.oneOf } : {}),
+      ...(this.oneOf !== undefined
+        ? { oneOf: structuredClone(this.oneOf) }
+        : {}),
       ...(this.requiredAnyOfByOp !== undefined
-        ? { requiredAnyOfByOp: this.requiredAnyOfByOp }
+        ? { requiredAnyOfByOp: structuredClone(this.requiredAnyOfByOp) }
         : {}),
     };
   }

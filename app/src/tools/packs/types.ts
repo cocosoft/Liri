@@ -21,6 +21,15 @@ export type CapabilityPackState =
   | 'loaded'
   | 'unloaded';
 
+/** 可跨重启持久化的状态子集（loaded/unloaded 仅运行期） */
+export const PERSISTED_CAPABILITY_PACK_STATES = [
+  'installed',
+  'enabled',
+] as const;
+
+export type PersistedCapabilityPackState =
+  (typeof PERSISTED_CAPABILITY_PACK_STATES)[number];
+
 export interface CapabilityPackManifest {
   id: string;
   tools: readonly string[];

@@ -26,6 +26,7 @@ import {
   mapDocExportFailureToHttp,
   extractCalendarRouteId,
   persistDocExportFile,
+  buildContentDispositionHeader,
 } from './officeCoreHelpers';
 
 const logger = getLogger('doc:api');
@@ -1841,10 +1842,12 @@ async function handleDocExportOrPrint(
       );
       return;
     }
-    const safeName = outcome.fileName.replace(/["\\\r\n]/g, '_');
     const headers: Record<string, string> = {
       'Content-Type': outcome.contentType,
-      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(outcome.fileName)}`,
+      'Content-Disposition': buildContentDispositionHeader(
+        outcome.fileName,
+        inline
+      ),
       'X-Office-Bytes': String(outcome.content.length),
       'Cache-Control': 'no-store',
     };

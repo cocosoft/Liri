@@ -91,14 +91,12 @@ export async function performBulkModelOperations(
       }
       if (action === 'enable' || action === 'disable') {
         const desired = action === 'enable';
-        let current = existing;
-        if (Boolean(current.enabled) !== desired) {
+        if (Boolean(existing.enabled) !== desired) {
           const toggled = await modelPricingService.toggleModelById(existing.id);
           if (!toggled) {
             results.push({ id: existing.id, modelId, ok: false, error: '模型不存在' });
             continue;
           }
-          current = toggled;
         }
         results.push({ id: existing.id, modelId, ok: true });
         continue;
@@ -124,7 +122,7 @@ export async function performBulkModelOperations(
           !('pricingSource' in pricingPatch) &&
           priceFields.some((f) => pricingPatch[f] !== undefined)
         ) {
-          (updatedParams as Record<string, unknown>).pricingSource = 'manual';
+          (updatedParams as unknown as Record<string, unknown>).pricingSource = 'manual';
         }
         await modelPricingService.upsertPricing(updatedParams);
         results.push({ id: existing.id, modelId, ok: true });
@@ -152,9 +150,9 @@ export async function performBulkModelOperations(
       await ModelRegistry.getInstance().refreshDbPricing();
       const { modelRouter } = await import('../modelRouter.js');
       await modelRouter.invalidateUuidCache();
-      const { refreshProviderModelMappings } =
+      const { syncDBProvidersToRegistry } =
         await import('../providers/ProviderSyncService.js');
-      await refreshProviderModelMappings();
+      await syncDBProvidersToRegistry();
     } catch {
       // 缓存刷新失败不覆盖批量操作结果
     }

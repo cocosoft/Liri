@@ -89,11 +89,31 @@ function rowToTemplate(row: WorkflowTemplateRow): WorkflowTemplate | null {
       logger.warn('跳过 steps 非数组的损坏模板行', { templateId: row.id });
       return null;
     }
+    // issue #2569：逐项校验 steps 元素形状，避免坏元素拖垮 listWorkflows/引擎查找
+    const stepsValid = steps.every((rawStep) => {
+      if (!rawStep || typeof rawStep !== 'object' || Array.isArray(rawStep)) {
+        return false;
+      }
+      const step = rawStep as Record<string, unknown>;
+      return (
+        typeof step.id === 'string' &&
+        step.id.trim().length > 0 &&
+        typeof step.name === 'string' &&
+        step.name.trim().length > 0 &&
+        (step.type === undefined ||
+          step.type === 'manual' ||
+          step.type === 'auto' ||
+          step.type === 'review')
+      );
+    });
+    if (!stepsValid) {
+      logger.warn('跳过 steps 含非法元素的损坏模板行', {
+        templateId: row.id,
+      });
+      return null;
+    }
     const tags: unknown = JSON.parse(row.tags || '[]');
-    if (
-      !Array.isArray(tags) ||
-      tags.some((tag) => typeof tag !== 'string')
-    ) {
+    if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string')) {
       logger.warn('跳过 tags 非字符串数组的损坏模板行', {
         templateId: row.id,
       });
@@ -240,14 +260,21 @@ export class WorkflowTemplateStore {
     // SQLite 的 `ALTER TABLE` 不能改主键 ⇒ 旧库仍是 `id` 单列 PK；本地库只有
     // `local:local` 一种归属 ⇒ 不会与租户行碰撞（存量行落默认值即本地身份）。
     const ensureColumn = async (ddl: string, label: string): Promise<void> => {
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
         this.db!.run(ddl, (err: Error | null) => {
-          if (err && !/duplicate column/i.test(err.message)) {
-            logger.warn(`workflow_templates 补 ${label} 失败`, {
-              error: err.message,
-            });
+          if (!err) {
+            resolve();
+            return;
           }
-          resolve();
+          if (/duplicate column/i.test(err.message)) {
+            resolve();
+            return;
+          }
+          // issue #2547：非重复列错误必须 reject，让 init 失败并可重试
+          logger.warn(`workflow_templates 补 ${label} 失败`, {
+            error: err.message,
+          });
+          reject(err);
         });
       });
     };

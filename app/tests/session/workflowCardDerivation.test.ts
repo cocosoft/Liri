@@ -88,6 +88,25 @@ function runStart(steps: string[]): LiriEvent {
 }
 
 describe('workflowCardDerivation（P1-3 §12 D14）', () => {
+  it('step_end 缺 description 不覆盖已有描述（issue #2580）', () => {
+    const events = [
+      anchor(),
+      runStart(['doc:create-docx']),
+      stepStart(3, 'doc:create-docx', '生成文档'),
+      ev('assistant/workflow_step_end', 4, {
+        runId: RUN_ID,
+        stepId: 'doc:create-docx',
+        outcome: 'completed',
+      }),
+    ];
+    const block = workflowBlockOf(events);
+    const workflowData = block?.workflowData as {
+      steps: Array<{ description: string; tool: string }>;
+    };
+    expect(workflowData.steps[0]?.description).toBe('生成文档');
+    expect(workflowData.steps[0]?.tool).toBe('doc:create-docx');
+  });
+
   it('4 类事件聚合为单张卡片（步骤状态/描述/耗时齐备）', () => {
     const events = [
       anchor(),

@@ -504,17 +504,30 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
       const stepId = readStr(data.stepId);
-      const tool = readStr(data.tool) || stepId;
+      const toolRaw = readStr(data.tool);
       const description = readStr(data.description);
       const steps = asStepRecords(prev.steps);
       const found = steps.some((s) => s.stepId === stepId);
       const nextSteps = found
         ? steps.map((s) =>
             s.stepId === stepId
-              ? { ...s, tool, description, status: 'running' }
+              ? {
+                  ...s,
+                  ...(toolRaw ? { tool: toolRaw } : {}),
+                  ...(description ? { description } : {}),
+                  status: 'running',
+                }
               : s
           )
-        : [...steps, { stepId, tool, description, status: 'running' }];
+        : [
+            ...steps,
+            {
+              stepId,
+              tool: toolRaw || stepId,
+              description,
+              status: 'running',
+            },
+          ];
       blocks[idx] = {
         ...blocks[idx],
         workflowData: { ...prev, steps: nextSteps },
@@ -526,10 +539,13 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
       const stepId = readStr(data.stepId);
-      const tool = readStr(data.tool) || stepId;
+      const toolRaw = readStr(data.tool);
       const description = readStr(data.description);
       const outcome = toWorkflowStepOutcome(data.outcome);
-      const patch: Record<string, unknown> = { tool, description };
+      // issue #2580：缺失/空 description/tool 不得覆盖已有步骤描述或工具
+      const patch: Record<string, unknown> = {};
+      if (toolRaw) patch.tool = toolRaw;
+      if (description) patch.description = description;
       if (outcome) patch.status = outcome;
       if (typeof data.durationMs === 'number')
         patch.durationMs = data.durationMs;
@@ -547,7 +563,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
             ...steps,
             {
               stepId,
-              tool,
+              tool: toolRaw || stepId,
               description,
               status: outcome ?? 'running',
               ...patch,

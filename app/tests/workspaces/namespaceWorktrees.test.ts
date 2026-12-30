@@ -121,4 +121,18 @@ describe('selectNamespaceWorktrees', () => {
       []
     );
   });
+
+  const windowsOnly = process.platform === 'win32' ? it : it.skip;
+  windowsOnly('Windows 路径大小写差异仍能命中（issue #2570）', () => {
+    const text = porcelain([
+      [
+        'worktree C:/Repo/worktrees/alwayson-1',
+        'HEAD abab',
+        'branch refs/heads/alwayson/1',
+      ],
+    ]);
+    expect(
+      selectNamespaceWorktrees(text, 'c:/repo/worktrees', 'alwayson')
+    ).toEqual([{ path: 'C:/Repo/worktrees/alwayson-1', branch: 'alwayson/1' }]);
+  });
 });

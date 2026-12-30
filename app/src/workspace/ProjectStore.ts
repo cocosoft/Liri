@@ -90,6 +90,11 @@ export class ProjectStore {
   private ensureDir(): void {
     if (!existsSync(this.storeDir)) {
       mkdirSync(this.storeDir, { recursive: true });
+      return;
+    }
+    // issue #2550：存在但非目录（被文件占用）必须显式报错，不得静默当空项目
+    if (!statSync(this.storeDir).isDirectory()) {
+      throw new Error(`项目存储路径不是目录: ${this.storeDir}`);
     }
   }
 
@@ -167,7 +172,7 @@ export class ProjectStore {
   list(workspaceId?: string): Project[] {
     this.ensureDir();
 
-    try {
+    {
       const entries = readdirSync(this.storeDir, { withFileTypes: true });
       const projects: Project[] = [];
       const seen = new Set<string>();
@@ -281,9 +286,6 @@ export class ProjectStore {
       });
 
       return projects;
-    } catch {
-      // @ignore-catch 列表读取失败返回空数组，调用方按"无项目"处理
-      return [];
     }
   }
 

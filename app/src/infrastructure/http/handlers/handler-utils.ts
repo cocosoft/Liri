@@ -125,17 +125,38 @@ export function isServerFaultStatus(status: number): boolean {
  * @param err - 错误信息
  * @param status - HTTP 状态码（默认 500）
  */
+/** issue #2556：请求体超限的结构化错误（自动映射 413 payload_too_large） */
+export class HttpPayloadTooLargeError extends Error {
+  readonly status = 413;
+  readonly code = 'payload_too_large';
+  constructor(message: string) {
+    super(message);
+    this.name = 'HttpPayloadTooLargeError';
+  }
+}
+
 export function sendError(
   res: http.ServerResponse,
   err: unknown,
   status = 500
 ): void {
   const message = err instanceof Error ? err.message : String(err);
+  const errStatus =
+    err && typeof err === 'object'
+      ? (err as { status?: unknown }).status
+      : undefined;
+  const finalStatus =
+    status === 500 &&
+    typeof errStatus === 'number' &&
+    errStatus >= 400 &&
+    errStatus < 600
+      ? errStatus
+      : status;
   // 上报口径不变：只有 5xx 进 handleError（4xx 的裁定见 isServerFaultStatus 注释）；
   // `sendApiError` 只在 5xx 且传了 cause 时才记账 —— 此处恒传 cause，4xx 仍不记。
   sendApiError(res, {
-    status,
-    code: apiErrorCodeForStatus(status),
+    status: finalStatus,
+    code: apiErrorCodeForStatus(finalStatus),
     message,
     cause: err,
   });
@@ -292,8 +313,9 @@ export function readRequestBody(
     // N2 修复：JSON 请求体同样加体积上限（原实现无限制，超大 body 可 OOM）
     const contentLength = parseInt(req.headers['content-length'] || '0', 10);
     if (contentLength > maxBytes) {
+      req.destroy();
       reject(
-        new Error(
+        new HttpPayloadTooLargeError(
           `Request body too large (${contentLength} bytes > ${maxBytes})`
         )
       );
@@ -304,7 +326,11 @@ export function readRequestBody(
       received += chunk.length;
       if (received > maxBytes) {
         req.destroy();
-        reject(new Error(`Request body exceeds limit of ${maxBytes} bytes`));
+        reject(
+          new HttpPayloadTooLargeError(
+            `Request body exceeds limit of ${maxBytes} bytes`
+          )
+        );
         return;
       }
       chunks.push(chunk);
@@ -342,8 +368,9 @@ export function readRawBody(
 
     const contentLength = parseInt(req.headers['content-length'] || '0', 10);
     if (contentLength > maxBytes) {
+      req.destroy();
       reject(
-        new Error(
+        new HttpPayloadTooLargeError(
           `Request body too large (${contentLength} bytes > ${maxBytes})`
         )
       );
@@ -354,7 +381,11 @@ export function readRawBody(
       received += chunk.length;
       if (received > maxBytes) {
         req.destroy();
-        reject(new Error(`Request body exceeds limit of ${maxBytes} bytes`));
+        reject(
+          new HttpPayloadTooLargeError(
+            `Request body exceeds limit of ${maxBytes} bytes`
+          )
+        );
         return;
       }
       chunks.push(chunk);
@@ -484,11 +515,8 @@ export function parseMultipartBody(
  * 适用于 fire-and-forget 场景或不需要错误传播的 handler
  */
 export function readBody(req: http.IncomingMessage): Promise<string> {
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString()));
-  });
+  // issue #2557：复用 readRequestBody 的统一大小上限与错误处理
+  return readRequestBody(req);
 }
 
 /**

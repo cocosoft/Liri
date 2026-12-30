@@ -142,6 +142,40 @@ describe("deriveConversationBlocks — 工作流 run 聚合卡片（P1-3 §12 D1
     expect(data.interruptedHint).toBeUndefined();
   });
 
+  it("step_end 缺 description 不覆盖已有描述（issue #2580）", () => {
+    const events: LiriEvent[] = [
+      ev(1, "turn/start", { turn: 1 }),
+      ev(2, "assistant/text", { content: "开始", messageId: "asst-1" }),
+      ev(3, "assistant/workflow_run_start", {
+        runId: RUN_ID,
+        workflow: "send-report",
+        providerId: "doc-orchestrator",
+        steps: ["doc:create-docx"],
+        startedAt: 1000,
+      }),
+      ev(4, "assistant/workflow_step_start", {
+        runId: RUN_ID,
+        stepId: "doc:create-docx",
+        tool: "doc:create-docx",
+        description: "生成文档",
+        startedAt: 1001,
+      }),
+      ev(5, "assistant/workflow_step_end", {
+        runId: RUN_ID,
+        stepId: "doc:create-docx",
+        outcome: "completed",
+      }),
+      ev(6, "turn/end", { turn: 1 }),
+    ];
+    const msgs = deriveConversationBlocks(events);
+    const asst = msgs.find((m) => m.id === "asst-1");
+    const workflowData = asst!.blocks!.find(
+      (b) => b.type === "workflow_run",
+    )!.workflowData!;
+    expect(workflowData.steps[0]?.description).toBe("生成文档");
+    expect(workflowData.steps[0]?.tool).toBe("doc:create-docx");
+  });
+
   it("缺 run_start 的孤儿 step/run_end → 不建卡（CS06：如实丢弃，不编造）", () => {
     const events: LiriEvent[] = [
       ev(1, "turn/start", { turn: 1 }),

@@ -92,6 +92,15 @@ export default {
     const name = firstSpace === -1 ? args : args.slice(0, firstSpace);
     const description = firstSpace === -1 ? '' : args.slice(firstSpace + 1);
 
+    if (!Storage.isValidWorkspaceName(name)) {
+      return {
+        success: false,
+        type: 'error',
+        error: `非法工作空间名称: ${name}`,
+        message: `工作空间名称必须是单个安全路径段（不可包含 ../、路径分隔符等）。`,
+      };
+    }
+
     if (await Registry.findByName(name)) {
       return {
         success: false,
@@ -160,6 +169,15 @@ export default {
 
     const oldName = parts[0];
     const newName = parts.slice(1).join(' ');
+
+    if (!Storage.isValidWorkspaceName(newName)) {
+      return {
+        success: false,
+        type: 'error',
+        error: `非法工作空间名称: ${newName}`,
+        message: `工作空间名称必须是单个安全路径段（不可包含 ../、路径分隔符等）。`,
+      };
+    }
 
     const oldPath = await Registry.findByName(oldName);
     if (!oldPath) {

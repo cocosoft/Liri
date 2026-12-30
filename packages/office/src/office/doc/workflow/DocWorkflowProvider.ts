@@ -288,6 +288,15 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
         },
         { concurrency: p.fillConcurrency }
       );
+      // issue #2581：失败节点如实记录，不静默降级
+      const fillFailed = filled.failedNodes.filter(
+        (node) => !node.startsWith('img:')
+      );
+      if (fillFailed.length > 0) {
+        logger.warn('doc 流水线内容填充部分失败', {
+          failedNodes: fillFailed,
+        });
+      }
       finishStep(STEP_FILL);
     } catch (error) {
       finishStep(STEP_FILL, error);
@@ -309,6 +318,14 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
         generateImage: p.generateImage,
         concurrency: p.imageConcurrency,
       });
+      const imageFailed = filled.failedNodes.filter((node) =>
+        node.startsWith('img:')
+      );
+      if (imageFailed.length > 0) {
+        logger.warn('doc 流水线配图部分失败', {
+          failedNodes: imageFailed,
+        });
+      }
       finishStep(STEP_IMAGES);
       // 配图完成 ⇒ 整个 filling 阶段结束
       setStage('filling', 'completed', '内容填充完成');
@@ -349,6 +366,14 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
       };
     }
 
-    return { stopReason: 'completed', completedSteps, value: result };
+    const failedNodes = [...filled.failedNodes];
+    return {
+      stopReason: 'completed',
+      completedSteps,
+      value: {
+        ...result,
+        ...(failedNodes.length > 0 ? { failedNodes, partial: true } : {}),
+      },
+    };
   }
 }

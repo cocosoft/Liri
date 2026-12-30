@@ -6,65 +6,172 @@
     <title>语音输入 · Liri Extension</title>
     <style>
       :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      * { box-sizing: border-box; }
       body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
-      main { max-width: 720px; margin: 0 auto; }
-      pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
-      input, textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
-      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; margin-top: 6px; }
+      main { max-width: 860px; margin: 0 auto; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      .hint { color: #888; font-size: 12px; margin: 0 0 12px; }
+      .card { border: 1px solid #8884; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+      .card h2 { font-size: 14px; margin: 0 0 8px; }
+      label { display: block; font-size: 12px; color: #888; margin-top: 8px; }
+      input, textarea, select { width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+      textarea { min-height: 80px; resize: vertical; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+      .row > * { flex: 1 1 160px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      button { padding: 7px 12px; border-radius: 6px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; }
+      button:hover:not(:disabled) { border-color: #3b82f6; color: #3b82f6; }
+      button:disabled { opacity: 0.5; cursor: wait; }
+      .checkbox { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #888; margin-top: 8px; }
+      .checkbox input { width: auto; margin: 0; }
+      pre { border: 1px solid #8884; border-radius: 8px; padding: 10px; overflow: auto; max-height: 280px; font-size: 12px; }
+      .error { color: #dc2626; font-size: 12px; }
     </style>
   </head>
   <body>
     <main>
       <h1>语音输入</h1>
-      <p>官方 UI 扩展入口：语音转写工具由 media-audio / media-mcp 提供；本页只通过 HostBridge 通信。</p>
-      <input id="toolName" aria-label="工具名" placeholder="输入工具名（可先发现工具）" />
-      <textarea id="toolArgs" aria-label="工具参数 JSON" rows="3" placeholder='{"key":"value"}'></textarea>
-      <button id="callTool" type="button">调用工具</button>
-      <pre id="output" aria-live="polite">等待宿主响应…</pre>
+      <p class="hint">官方 UI 扩展：录音/转写、文件转写与唤醒词经 HostBridge 调用宿主 `voice_input` 工具，宿主权限与审批链保持生效。</p>
+
+      <section class="card">
+        <h2>录音与实时转写</h2>
+        <div class="row">
+          <div><label>识别语言<input id="recordLanguage" aria-label="识别语言" value="zh-CN" /></label></div>
+        </div>
+        <div class="actions">
+          <button id="recordStart" type="button">开始录音</button>
+          <button id="recordStop" type="button">停止并识别</button>
+          <button id="recordPartial" type="button">获取当前字幕</button>
+          <button id="recordCheck" type="button">检查录音环境</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>音频文件转写</h2>
+        <div class="row">
+          <div><label>音频文件路径<input id="transcribeFile" aria-label="音频文件路径" data-path-prefill placeholder="workspace/audio.wav" /></label></div>
+          <div><label>识别语言<input id="transcribeLanguage" aria-label="转写语言" value="zh-CN" /></label></div>
+        </div>
+        <label class="checkbox"><input id="transcribeSegment" type="checkbox" checked />按静音切段</label>
+        <div class="actions">
+          <button id="transcribeRun" type="button">转写文件</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>唤醒词</h2>
+        <div class="row">
+          <div><label>唤醒词（逗号分隔）<input id="wakeWords" aria-label="唤醒词" placeholder="小助手,你好" /></label></div>
+        </div>
+        <div class="actions">
+          <button id="wakeStart" type="button">启动唤醒</button>
+          <button id="wakeStatus" type="button">唤醒状态</button>
+          <button id="wakeStop" type="button">停止唤醒</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>结果</h2>
+        <pre id="output" aria-live="polite">等待操作…</pre>
+      </section>
+      <p id="status" class="error" role="alert"></p>
     </main>
     <script>
       let seq = 0;
+      const pending = new Map();
       function requestHost(method, params) {
         const id = `wb-voice-${Date.now()}-${++seq}`;
-        window.parent.postMessage(
-          { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
-          "*",
-        );
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          window.parent.postMessage(
+            { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
+            "*",
+          );
+          setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            reject(new Error("宿主响应超时"));
+          }, 60000);
+        });
+      }
+      function callTool(name, args) {
+        return requestHost("callTool", { name, arguments: args });
+      }
+      function setOutput(value) {
+        const el = document.getElementById("output");
+        if (el) el.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      }
+      function setError(message) {
+        const el = document.getElementById("status");
+        if (el) el.textContent = message || "";
+      }
+      function fieldValue(id) {
+        const el = document.getElementById(id);
+        return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.trim() : "";
+      }
+      async function runAction(buttonId, task) {
+        const button = document.getElementById(buttonId);
+        if (button instanceof HTMLButtonElement) button.disabled = true;
+        setError("");
+        try { setOutput(await task()); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          setError(message);
+          setOutput(`错误: ${message}`);
+        } finally { if (button instanceof HTMLButtonElement) button.disabled = false; }
+      }
+      function recordArgs(action) {
+        const args = { action, language: fieldValue("recordLanguage") || "zh-CN" };
+        return args;
       }
       window.addEventListener("message", (event) => {
         const data = event.data;
-        const output = document.getElementById("output");
-        if (!output) return;
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "hotkey.trigger") {
-          output.textContent = `收到热键：${data.accelerator ?? ""}`;
+        if (!data) return;
+        if (data.kind === "liri-host-bridge-response") {
+          const entry = pending.get(data.id);
+          if (!entry) return;
+          pending.delete(data.id);
+          if (data.ok) entry.resolve(data.result);
+          else entry.reject(new Error(`${data.error ? data.error.code : "error"}: ${data.error ? data.error.message : ""}`));
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "extension.close") {
-          output.textContent = "扩展已关闭";
+        if (data.kind !== "liri-host-bridge-event") return;
+        if (data.event === "artifact.open") {
+          const path = typeof data.path === "string" ? data.path : "";
+          document.querySelectorAll("[data-path-prefill]").forEach((el) => {
+            if (path && el instanceof HTMLInputElement) el.value = path;
+          });
+          setOutput(`已接收产物上下文：${data.artifactId ?? "未命名"}${path ? ` · ${path}` : ""}`);
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
-          output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
-          return;
-        }
-        if (!data || data.kind !== "liri-host-bridge-response") return;
-        output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
+        if (data.event === "hotkey.trigger") { setOutput(`收到热键：${data.accelerator ?? ""}`); return; }
+        if (data.event === "extension.close") { setOutput("扩展已关闭"); return; }
       });
-      document.getElementById("callTool")?.addEventListener("click", () => {
-        const output = document.getElementById("output");
-        const name = (document.getElementById("toolName")?.value ?? "").trim();
-        const raw = (document.getElementById("toolArgs")?.value ?? "").trim() || "{}";
-        if (!output) return;
-        if (!name) { output.textContent = "请输入工具名"; return; }
-        try {
-          const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("参数必须是 JSON 对象");
-          requestHost("callTool", { name, arguments: parsed });
-        } catch (error) {
-          output.textContent = `参数 JSON 非法: ${error.message}`;
-        }
-      });
-      requestHost("listTools");
+      document.getElementById("recordStart")?.addEventListener("click", () => runAction("recordStart", () => callTool("voice_input", recordArgs("start"))));
+      document.getElementById("recordStop")?.addEventListener("click", () => runAction("recordStop", () => callTool("voice_input", recordArgs("stop"))));
+      document.getElementById("recordPartial")?.addEventListener("click", () => runAction("recordPartial", () => callTool("voice_input", recordArgs("partial"))));
+      document.getElementById("recordCheck")?.addEventListener("click", () => runAction("recordCheck", () => callTool("voice_input", { action: "check" })));
+      document.getElementById("transcribeRun")?.addEventListener("click", () => runAction("transcribeRun", () => {
+        const inputPath = fieldValue("transcribeFile");
+        if (!inputPath) throw new Error("请输入音频文件路径");
+        const segmentEl = document.getElementById("transcribeSegment");
+        const args = {
+          action: "transcribeFile",
+          inputPath,
+          language: fieldValue("transcribeLanguage") || "zh-CN",
+          segment: segmentEl instanceof HTMLInputElement ? segmentEl.checked : true,
+        };
+        return callTool("voice_input", args);
+      }));
+      document.getElementById("wakeStart")?.addEventListener("click", () => runAction("wakeStart", () => {
+        const raw = fieldValue("wakeWords");
+        const args = { action: "wakeStart" };
+        if (raw) args.wakeWords = raw.split(",").map((word) => word.trim()).filter(Boolean);
+        return callTool("voice_input", args);
+      }));
+      document.getElementById("wakeStatus")?.addEventListener("click", () => runAction("wakeStatus", () => callTool("voice_input", { action: "wakeStatus" })));
+      document.getElementById("wakeStop")?.addEventListener("click", () => runAction("wakeStop", () => callTool("voice_input", { action: "wakeStop" })));
+      requestHost("listTools").then(() => {}).catch(() => {});
     </script>
   </body>
 </html>

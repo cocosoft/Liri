@@ -532,7 +532,20 @@ export class MemoryAgeManager {
       startedAt,
     });
 
-    const candidates = await this.findArchiveCandidates(memories);
+    let candidates: ArchiveCandidate[];
+    try {
+      candidates = await this.findArchiveCandidates(memories);
+    } catch (error) {
+      recordBackgroundTask({
+        task: 'memory-archive',
+        phase: 'fail',
+        startedAt,
+        endedAt: Date.now(),
+        durationMs: Date.now() - startedAt,
+        status: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
 
     if (candidates.length === 0) {
       recordBackgroundTask({
@@ -562,7 +575,23 @@ export class MemoryAgeManager {
       });
       return 0;
     }
-    await this.autoArchiveConfig.onArchive(batch);
+    try {
+      await this.autoArchiveConfig.onArchive(batch);
+    } catch (error) {
+      // #2135：归档回调抛错记录终态 fail 事件后继续上抛
+      recordBackgroundTask({
+        task: 'memory-archive',
+        phase: 'fail',
+        startedAt,
+        endedAt: Date.now(),
+        durationMs: Date.now() - startedAt,
+        status: `archived:0/${batch.length} failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        metadata: { archived: 0, candidates: candidates.length },
+      });
+      throw error;
+    }
 
     recordBackgroundTask({
       task: 'memory-archive',

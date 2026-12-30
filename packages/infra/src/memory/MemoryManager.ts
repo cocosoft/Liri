@@ -699,12 +699,23 @@ export class MemoryManagerImpl
         total: input.length,
       });
       // 删除重复记忆（保留每组第一条 = createdAt 最新，见 DedupResult 契约）
+      const failedIds = new Set<string>();
       for (const group of result.duplicates) {
         for (let i = 1; i < group.length; i++) {
-          await this.store.deleteMemory(group[i]);
-          this.retriever.removeFromIndex(group[i]);
+          try {
+            await this.store.deleteMemory(group[i]);
+            this.retriever.removeFromIndex(group[i]);
+          } catch (err) {
+            // #2290：单条删除失败隔离，保留失败项并继续整轮维护收口
+            failedIds.add(group[i]);
+            logger.warn('维护去重删除失败，保留该条', {
+              id: group[i],
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
         }
       }
+      for (const id of failedIds) removedIds.delete(id);
       await this.retriever.saveIndex();
     }
     // GitHub #265：维护删除重复项后同步剔除缓存中的已删条目，避免摘要/精确去重命中僵尸 id
@@ -1057,29 +1068,65 @@ export class MemoryManagerImpl
   private async deleteAllMemoriesImpl(): Promise<number> {
     const allMemories = await this.getAllMemories();
     const count = allMemories.length;
+    const deletedIds = new Set<string>();
+    const failures: string[] = [];
 
+    // #2155：逐条捕获失败并记录，无论中途是否失败都收口已删除条目的索引/图/缓存
     for (const memory of allMemories) {
-      await this.store.deleteMemory(memory.id);
-      this.retriever.removeFromIndex(memory.id);
+      try {
+        await this.store.deleteMemory(memory.id);
+        this.retriever.removeFromIndex(memory.id);
+        deletedIds.add(memory.id);
+      } catch (err) {
+        failures.push(memory.id);
+        logger.warn('批量删除记忆条目失败，保留该条', {
+          id: memory.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
 
-    if (count > 0) {
+    if (deletedIds.size > 0) {
       await this.retriever.saveIndex();
-      memoryRelationGraph.clear();
+      if (deletedIds.size === count) {
+        memoryRelationGraph.clear();
+      } else {
+        for (const id of deletedIds) memoryRelationGraph.removeMemory(id);
+      }
       await this.saveRelationGraph();
     }
 
-    // 摘要缓存清空/预热（GitHub #198）
-    this.recentSummaryCache = applyRecentSummaryCacheMutation(
-      this.recentSummaryCache,
-      { kind: 'clear' }
-    );
+    // 摘要缓存清空/预热（GitHub #198）：仅移除成功删除的条目或全量清空
+    if (deletedIds.size === count) {
+      this.recentSummaryCache = applyRecentSummaryCacheMutation(
+        this.recentSummaryCache,
+        { kind: 'clear' }
+      );
+    } else if (this.recentSummaryCache && deletedIds.size > 0) {
+      let cache = this.recentSummaryCache;
+      for (const id of deletedIds) {
+        cache = applyRecentSummaryCacheMutation(cache, {
+          kind: 'remove',
+          id,
+        })!;
+      }
+      this.recentSummaryCache = cache;
+    }
     if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
 
-    // P0-1 补全：批量删除后重建一次顶层索引（空库 ⇒ 索引清空）
-    this.markMemoriesChanged();
+    // P0-1 补全：批量删除后重建一次顶层索引
+    if (deletedIds.size > 0) this.markMemoriesChanged();
 
-    return count;
+    if (failures.length > 0) {
+      throw new AppError(
+        `Failed to delete ${failures.length} memories: ${failures.join(', ')}`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
+
+    return deletedIds.size;
   }
 
   /** 检索相关记忆（混合搜索 + 关联图扩展 + LLM 精选） */

@@ -496,8 +496,7 @@ export class ChatStreamMessageLifecycle {
       );
     if (!prev || prevExpired || prev.hash !== hash || !stillInWindow) {
       // 首次出现 / 内容变化 / TTL 过期 / 上文已裁剪：重置计数，返回全文
-      if (this._toolResultStubCache.has(key))
-        delete this._toolResultStubCache.delete(key);
+      this._toolResultStubCache.delete(key);
       while (
         this._toolResultStubCache.size >= this._toolResultStubCacheMaxEntries
       ) {

@@ -235,6 +235,7 @@ export default function WorkbenchDirectoryPage() {
 
   const uninstallInstalledExtension = useCallback(
     async (id: string, purgeData = false): Promise<void> => {
+      if (!window.confirm(`确认卸载扩展 ${id}？`)) return;
       try {
         const response = await fetch(
           `/v1/extensions/official/${encodeURIComponent(id)}/uninstall`,
@@ -260,6 +261,8 @@ export default function WorkbenchDirectoryPage() {
 
   const runOfficialAction = useCallback(
     async (id: string, action: "update" | "rollback"): Promise<void> => {
+      const label = action === "update" ? "更新" : "回滚";
+      if (!window.confirm(`确认${label}扩展 ${id}？`)) return;
       try {
         const response = await fetch(
           `/v1/extensions/official/${encodeURIComponent(id)}/${action}`,

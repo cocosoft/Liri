@@ -1,6 +1,7 @@
 import { promises as fs, Stats } from 'fs';
 import { join, dirname } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { handleError } from '@openliri/infra/error';
 
 const logger = getLogger('memory:adapters:fileSystemAdapter');
@@ -65,10 +66,8 @@ export class FileSystemAdapterImpl implements FileSystemAdapter {
     try {
       // 确保目录存在
       await this.ensureDirectoryExists(dirname(filePath));
-      // 原子写入：先写临时文件再 rename，避免写入过程中崩溃导致文件损坏
-      const tempPath = filePath + '.tmp.' + Date.now();
-      await fs.writeFile(tempPath, content, 'utf-8');
-      await fs.rename(tempPath, filePath);
+      // #2339：复用共享原子写（唯一临时名+重试+失败清理），避免同毫秒并发冲突
+      await writeFileAtomic(filePath, content);
     } catch (error) {
       await handleError(error, {
         module: 'memory:fs',
@@ -108,9 +107,15 @@ export class FileSystemAdapterImpl implements FileSystemAdapter {
     try {
       await fs.stat(filePath);
       return true;
-    } catch {
-      // @ignore-catch: stat failure means file doesn't exist
-      return false;
+    } catch (error) {
+      // #2341：仅 ENOENT 视为不存在，其他权限/IO 错误上抛
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      await handleError(error, {
+        module: 'memory:fs',
+        action: 'file_exists',
+        context: { filePath },
+      });
+      throw error;
     }
   }
 
@@ -161,9 +166,15 @@ export class FileSystemAdapterImpl implements FileSystemAdapter {
     try {
       const stats = await fs.stat(directory);
       return stats.isDirectory();
-    } catch {
-      // @ignore-catch: stat failure means directory doesn't exist
-      return false;
+    } catch (error) {
+      // #2341：仅 ENOENT 视为不存在，其他权限/IO 错误上抛
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      await handleError(error, {
+        module: 'memory:fs',
+        action: 'directory_exists',
+        context: { directory },
+      });
+      throw error;
     }
   }
 

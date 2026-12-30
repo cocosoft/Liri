@@ -16,6 +16,22 @@ export interface ExtensionHostBridgeTransport {
   setStorage?(extensionId: string, key: string, value: unknown): Promise<void>;
   deleteStorage?(extensionId: string, key: string): Promise<unknown>;
   listStorage?(extensionId: string): Promise<unknown>;
+  showNotification?(payload: {
+    extensionId: string;
+    title: string;
+    message: string;
+  }): Promise<void> | void;
+  registerHotkey?(payload: {
+    extensionId: string;
+    accelerator: string;
+  }): Promise<void> | void;
+  attachContext?(payload: {
+    extensionId: string;
+    type: string;
+    content?: string;
+    filePath?: string;
+    label?: string;
+  }): Promise<void> | void;
 }
 
 const STORAGE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
@@ -203,6 +219,119 @@ export async function handleHostBridgeRequest(
         result: await transport.listStorage?.(context.extensionId),
       };
     }
+    if (method === "notification.show") {
+      if (!context.extensionId) {
+        return responseError(
+          id,
+          "extension_required",
+          "notification requires extension identity",
+        );
+      }
+      const title = typeof params.title === "string" ? params.title.trim() : "";
+      const message =
+        typeof params.message === "string" ? params.message.trim() : "";
+      if (!title || !message || title.length > 200 || message.length > 2000) {
+        return responseError(
+          id,
+          "invalid_request",
+          "notification.show requires title/message within limits",
+        );
+      }
+      await transport.showNotification?.({
+        extensionId: context.extensionId,
+        title,
+        message,
+      });
+      return {
+        kind: "liri-host-bridge-response",
+        version: 1,
+        id,
+        ok: true,
+        result: { shown: true },
+      };
+    }
+    if (method === "hotkey.register") {
+      if (!context.extensionId) {
+        return responseError(
+          id,
+          "extension_required",
+          "hotkey requires extension identity",
+        );
+      }
+      const accelerator =
+        typeof params.accelerator === "string" ? params.accelerator.trim() : "";
+      if (!accelerator || accelerator.length > 80) {
+        return responseError(
+          id,
+          "invalid_request",
+          "hotkey.register requires accelerator",
+        );
+      }
+      await transport.registerHotkey?.({
+        extensionId: context.extensionId,
+        accelerator,
+      });
+      return {
+        kind: "liri-host-bridge-response",
+        version: 1,
+        id,
+        ok: true,
+        result: { registered: true },
+      };
+    }
+    if (method === "composer.attachContext") {
+      if (!context.extensionId) {
+        return responseError(
+          id,
+          "extension_required",
+          "composer context requires extension identity",
+        );
+      }
+      const type = typeof params.type === "string" ? params.type.trim() : "";
+      if (!type || type.length > 40) {
+        return responseError(
+          id,
+          "invalid_request",
+          "composer.attachContext requires valid type",
+        );
+      }
+      const content =
+        typeof params.content === "string" ? params.content : undefined;
+      const filePath =
+        typeof params.filePath === "string" ? params.filePath : undefined;
+      if (!content && !filePath) {
+        return responseError(
+          id,
+          "invalid_request",
+          "composer.attachContext requires content or filePath",
+        );
+      }
+      if (content && content.length > 20000) {
+        return responseError(
+          id,
+          "invalid_request",
+          "composer.attachContext content exceeds limit",
+        );
+      }
+      const label =
+        typeof params.label === "string"
+          ? params.label.slice(0, 120)
+          : undefined;
+      await transport.attachContext?.({
+        extensionId: context.extensionId,
+        type,
+        ...(content ? { content } : {}),
+        ...(filePath ? { filePath } : {}),
+        ...(label ? { label } : {}),
+      });
+      return {
+        kind: "liri-host-bridge-response",
+        version: 1,
+        id,
+        ok: true,
+        result: { attached: true },
+      };
+    }
     if (method === "theme.get") {
       return {
         kind: "liri-host-bridge-response",
@@ -267,6 +396,29 @@ export function createDefaultHostBridgeTransport(): ExtensionHostBridgeTransport
         `/v1/extensions/storage/${encodeURIComponent(extensionId)}`,
       );
       return response.keys ?? [];
+    },
+    showNotification(payload) {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("liri:extension-notification", { detail: payload }),
+        );
+      }
+    },
+    registerHotkey(payload) {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("liri:extension-hotkey", { detail: payload }),
+        );
+      }
+    },
+    attachContext(payload) {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("liri:extension-composer-context", {
+            detail: payload,
+          }),
+        );
+      }
     },
   };
 }

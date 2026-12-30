@@ -62,7 +62,7 @@ export async function writeAuditLog(entry: AuditLogEntry): Promise<void> {
     typeof entry !== 'object' ||
     Array.isArray(entry) ||
     typeof entry.action !== 'string' ||
-    !entry.action ||
+    !['create', 'update', 'delete', 'export'].includes(entry.action) ||
     typeof entry.timestamp !== 'number' ||
     !Number.isFinite(entry.timestamp) ||
     (entry.result !== 'success' && entry.result !== 'failure') ||

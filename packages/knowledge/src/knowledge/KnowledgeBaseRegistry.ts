@@ -457,6 +457,12 @@ export class KnowledgeBaseRegistry {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith('.')) continue;
       if (isReservedKnowledgeDir(entry.name)) continue;
+      // issue #2142：自动登记前先做合法目录名校验，非法目录不再进入注册表
+      try {
+        assertSafeKnowledgeBaseName(this.knowledgeRoot, entry.name);
+      } catch {
+        continue;
+      }
       if (data.bases[entry.name]) continue;
 
       data.bases[entry.name] = {

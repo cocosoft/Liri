@@ -261,6 +261,31 @@ export async function handleUpdateSessionMeta(
     const planRevisionFeedback = planReview.feedback;
     const planRejectionReason = planReview.rejection;
 
+    // issue #2181：严格校验 model/workspace_id/provider_id/tasks_override 类型
+    for (const key of ['model', 'workspace_id', 'provider_id'] as const) {
+      const value = data[key];
+      if (value !== undefined && value !== null && typeof value !== 'string') {
+        sendBadRequest(res, `${key} must be a string`);
+        return;
+      }
+    }
+    if (data.tasks_override !== undefined && data.tasks_override !== null) {
+      const override = data.tasks_override;
+      if (
+        typeof override !== 'object' ||
+        Array.isArray(override) ||
+        Object.values(override as Record<string, unknown>).some(
+          (value) => value !== null && typeof value !== 'string'
+        )
+      ) {
+        sendBadRequest(
+          res,
+          'tasks_override must be an object with string values'
+        );
+        return;
+      }
+    }
+
     // P0-1（2026-11-05）：会话工作区**重新定位**（工作区被删后的一键恢复入口）。
     // 边界校验 fail loud（同 work_mode / tool_profile 口径）：只接受绝对路径 + 已存在目录。
     // 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 裸会话兜底），属合法入参。

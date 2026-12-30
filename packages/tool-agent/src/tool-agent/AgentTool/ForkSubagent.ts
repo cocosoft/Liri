@@ -15,6 +15,7 @@ import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import { getSubAgentEngine } from './SubAgentEngine';
 import { configManager } from '@openliri/infra/config';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
+import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import {
   cloneFileStateCache,
   resolveReadFileState,
@@ -49,7 +50,11 @@ export interface ForkSubagentOptions {
     name: string;
     description: string;
     parameters: Record<string, unknown>;
+    /** 可选：直接携带可执行 Tool 实例 */
+    execute?: (...args: never[]) => unknown;
   }>;
+  /** issue #2176：与 tools 同源的真实 Tool 实例映射 */
+  toolInstances?: Map<string, Tool>;
   /** B2：父代工具执行上下文（含 readFileState 快照缓存） */
   parentToolContext?: ToolUseContext;
   /** B2：父代 readFileState（缺省时从 parentToolContext 读取） */
@@ -209,7 +214,31 @@ export async function executeForkSubagent(
       content: childDirective,
     });
 
-    const toolDefinitions = (options.tools || []).map((t) => ({
+    // issue #2176：按工具名绑定真实 Tool 实例；仅暴露有实例的工具，缺实例 fail-closed
+    const toolInstances = new Map<string, Tool>();
+    if (options.toolInstances) {
+      for (const [name, instance] of options.toolInstances) {
+        toolInstances.set(name, instance);
+      }
+    }
+    for (const t of options.tools || []) {
+      if (typeof t.execute === 'function') {
+        toolInstances.set(t.name, t as unknown as Tool);
+      }
+    }
+    const declaredTools = options.tools || [];
+    const executableTools = declaredTools.filter((t) =>
+      toolInstances.has(t.name)
+    );
+    if (declaredTools.length > 0 && executableTools.length === 0) {
+      return {
+        taskId,
+        completed: false,
+        error: 'ForkSubagent: 缺少可执行 Tool 实例（fail-closed）',
+        durationMs: Date.now() - startTime,
+      };
+    }
+    const toolDefinitions = executableTools.map((t) => ({
       type: 'function' as const,
       function: {
         name: t.name,
@@ -241,7 +270,7 @@ export async function executeForkSubagent(
         systemPrompt,
         messages,
         tools: toolDefinitions,
-        toolInstances: new Map(),
+        toolInstances,
         // 不覆盖轮次上限 ⇒ 由 `SubAgentEngineConfig.defaultMaxTurns`
         //（`DEFAULT_SUBAGENT_MAX_TURNS`）统一决定
         toolContext: childToolContext,

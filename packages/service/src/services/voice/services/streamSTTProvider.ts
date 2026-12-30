@@ -301,6 +301,12 @@ export class StreamSTTProvider implements STTProvider {
    */
   updateConfig(config: Partial<StreamSTTConfig>): void {
     this.config = { ...this.config, ...config };
+    // issue #2158：同步重建 URL 构建器与消息解析器，避免沿用旧配置
+    this._urlBuilder =
+      config.urlBuilder || new AnthropicWsUrlBuilder(this.config);
+    if (config.messageParser) {
+      this._messageParser = config.messageParser;
+    }
     // 配置变更时重置缓存，下次 isAvailable() 将重新探测
     this._lastProbeAt = 0;
     this._cachedAvailable = false;
@@ -606,6 +612,15 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
     const ws = this.ws;
 
     ws.onopen = () => {
+      // issue #2156：CONNECTING 阶段已 close 时晚到 onopen 不得启动 keepalive
+      if (this.finalized || this.ws !== ws) {
+        try {
+          ws.close();
+        } catch {
+          // 忽略已关闭连接
+        }
+        return;
+      }
       this.connected = true;
 
       ws.send(JSON.stringify({ type: 'KeepAlive' }));
@@ -804,8 +819,16 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
     this.clearKeepalive();
     this.connected = false;
 
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.close();
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN ||
+        this.ws.readyState === WebSocket.CONNECTING)
+    ) {
+      try {
+        this.ws.close();
+      } catch {
+        // 浏览器 CONNECTING 阶段 close 可能抛错，忽略
+      }
     }
 
     this.ws = null;

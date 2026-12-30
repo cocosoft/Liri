@@ -34,7 +34,6 @@ import {
   validateToolsetRequest,
 } from './AgentToolsetContract';
 import { toWireToolName } from '../toolNameCodec';
-import { isValidMcpName } from '@openliri/mcp/normalization';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('tools:agentTool');
@@ -267,19 +266,9 @@ export class AgentToolPool {
     // `toolInstances` 均取自本方法）⇒ 此处剔除即两侧同时生效，不会出现
     // "定义侧过滤、执行侧放行"的错配。
     const all = this.deps.getAllTools();
-    const illegal = all.filter((t) => !isValidMcpName(t.name));
-    if (illegal.length > 0) {
-      logger.warn(
-        'AgentTool 工具池剔除名称不合法的工具（避免整个 tools 被上游拒绝）',
-        {
-          dropped: illegal.length,
-          sample: illegal.slice(0, 5).map((t) => t.name),
-        }
-      );
-    }
-    const inheritable = all.filter(
-      (t) => !blocked.has(t.name.toLowerCase()) && isValidMcpName(t.name)
-    );
+    // issue #2175：保留模块命名空间工具（如 calendar:add / office:workflow），
+    // provider 侧虚拟名由 toWireToolName 统一编码，不再按 isValidMcpName 丢弃
+    const inheritable = all.filter((t) => !blocked.has(t.name.toLowerCase()));
     // P36：角色白名单（定义侧默认面收窄）。缺省 ⇒ 原样返回（行为不变）
     const roleAllowed = options.allowedTools;
     if (!roleAllowed || roleAllowed.length === 0) return inheritable;

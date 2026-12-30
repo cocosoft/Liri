@@ -71,7 +71,7 @@ describe('switchSession epoch 语义', () => {
     __resetSessionExecutionScopeForTests();
   });
 
-  test('P1-8：离开有活跃流的当前会话 ⇒ 先中止流并等待作用域释放再推进 epoch', async () => {
+  test('#2701：离开有活跃流的当前会话 ⇒ 保留后台流继续执行，不中止且不推进 epoch', async () => {
     __resetSessionExecutionScopeForTests();
     const sessions = new Map<string, ChatSession>([
       ['s-a', makeSession('s-a')],
@@ -108,9 +108,11 @@ describe('switchSession epoch 语义', () => {
 
     await lifecycle.switchSession('s-b');
 
-    expect(abortController.signal.aborted).toBe(true);
-    expect(isScopeCurrent(leavingScope)).toBe(false);
+    // #2701：切换会话不中止后台流，作用域保持有效以便后台续跑继续提交事件
+    expect(abortController.signal.aborted).toBe(false);
+    expect(isScopeCurrent(leavingScope)).toBe(true);
     expect(current).toBe('s-b');
+    deactivate(leavingScope);
     __resetSessionExecutionScopeForTests();
   });
 

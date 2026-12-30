@@ -420,6 +420,7 @@ export async function handleHostBridgeRequest(
       `unsupported bridge method: ${method}`,
     );
   } catch (error) {
+    // @ignore-catch — 异常已转为结构化 internal_error 响应返回调用方
     return responseError(
       id,
       "internal_error",

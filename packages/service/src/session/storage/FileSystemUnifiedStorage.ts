@@ -1609,7 +1609,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         files.push(path.join(dir, name));
       }
     } catch {
-      // 无分片目录按空处理
+      // @ignore-catch — 无分片目录按空处理（缺失 messages.jsonl 的空会话不告警）
     }
     const tailPath = messagesFilePath(root, sessionId);
     if (existsSync(tailPath)) files.push(tailPath);
@@ -1636,7 +1636,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
               ids.add(parsed.id);
             }
           } catch {
-            // 损坏行跳过，不阻断删除路径
+            // @ignore-catch — 损坏行跳过，不阻断删除路径
           }
         });
         rl.on('close', done);

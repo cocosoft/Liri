@@ -340,7 +340,7 @@ class MemoryPressureMonitor {
         }
       }
     } catch {
-      // GC 不可用/失败不阻断监测，如实记录 none/failed
+      // @ignore-catch — GC 不可用/失败不阻断监测，如实记录 gc_failed（随后 logger.info 上报 action）
       action = 'gc_failed';
     }
     if (this.baselineDone && this.baselineSamples.length > 12) {

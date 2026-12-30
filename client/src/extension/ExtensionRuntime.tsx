@@ -28,6 +28,7 @@ export interface ExtensionRuntimeProps {
   allowedOrigin?: string;
   height?: number;
   iframeRef?: Ref<HTMLIFrameElement>;
+  onLoad?: () => void;
 }
 
 export default function ExtensionRuntime({
@@ -35,6 +36,7 @@ export default function ExtensionRuntime({
   allowedOrigin,
   height = 480,
   iframeRef,
+  onLoad,
 }: ExtensionRuntimeProps) {
   const ui = manifest.workbench.ui;
   if (ui.mode === "iframe" || ui.mode === "webview") {
@@ -49,6 +51,7 @@ export default function ExtensionRuntime({
     return (
       <iframe
         ref={iframeRef}
+        onLoad={onLoad}
         title={manifest.id}
         {...props}
         data-extension-id={manifest.id}

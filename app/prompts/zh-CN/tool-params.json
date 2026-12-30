@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 83,
-    "params": 525
+    "params": 530
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -453,6 +453,11 @@
     "todo_write.title": "任务计划的标题（可选，用于 TaskCard）",
     "todo_write.todo_id": "要更新或删除的待办 ID",
     "todo_write.todos": "用于 write 操作的待办事项数组",
+    "todo_write.todos.items": "待办项 { id?, content, status?, activeForm? }",
+    "todo_write.todos.items.activeForm": "现在进行时描述",
+    "todo_write.todos.items.content": "待办内容",
+    "todo_write.todos.items.id": "待办 ID（可选）",
+    "todo_write.todos.items.status": "pending、in_progress、completed",
     "tool_search.max_results": "最大返回结果数（默认：5）",
     "tool_search.query": "搜索查询。使用 \"select:<tool_name>\" 进行直接选择，或使用关键词搜索已注册的工具。",
     "trace_recording.action": "要执行的操作类型",

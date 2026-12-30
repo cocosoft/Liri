@@ -1,6 +1,7 @@
 import matter from 'gray-matter';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { getFsImplementation } from '@openliri/infra/utils/fsOperations';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('memory:fileService');
 import {
@@ -157,7 +158,7 @@ export async function writeMemoryFile(
   const fullContent = frontmatterLines.join('\n') + content;
 
   // Write file
-  await fs.writeFile(filePath, fullContent, { encoding: 'utf-8' });
+  await writeFileAtomic(filePath, fullContent);
 }
 
 /**
@@ -192,13 +193,13 @@ export async function updateMemoryIndex(
       ),
       () => newEntry
     );
-    await fs.writeFile(entrypoint, updatedContent, { encoding: 'utf-8' });
+    await writeFileAtomic(entrypoint, updatedContent);
   } else {
     // Add new entry
     const updatedContent = existingContent.trim()
       ? `${existingContent.trim()}\n${newEntry}`
       : newEntry;
-    await fs.writeFile(entrypoint, updatedContent, { encoding: 'utf-8' });
+    await writeFileAtomic(entrypoint, updatedContent);
   }
 }
 
@@ -231,7 +232,7 @@ export async function deleteMemoryFile(
       .split('\n')
       .filter((line) => !entryPattern.test(line))
       .join('\n');
-    await fs.writeFile(entrypoint, updatedContent, { encoding: 'utf-8' });
+    await writeFileAtomic(entrypoint, updatedContent);
   } catch (err) {
     // Index file doesn't exist
   }

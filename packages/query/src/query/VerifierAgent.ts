@@ -533,7 +533,8 @@ export class VerifierAgent {
             return {
               item:
                 typeof c.item === 'string' && c.item ? c.item : '未知检查项',
-              passed: Boolean(c.passed),
+              // #2445：严格布尔判定，字符串 "false"/数字等 truthy 不得判通过
+      passed: c.passed === true,
             };
           })
         : [];

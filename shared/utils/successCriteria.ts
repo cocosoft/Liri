@@ -84,12 +84,20 @@ function splitCriteriaOutsideCode(raw: string): string[] {
   const parts: string[] = [];
   let buf = '';
   let inFence = false;
+  let fenceChar: '`' | '~' | null = null;
   let inInline = false;
   for (let i = 0; i < raw.length; i++) {
     const ch = raw[i];
-    if (raw.startsWith('```', i)) {
-      inFence = !inFence;
-      buf += '```';
+    if (raw.startsWith('```', i) || raw.startsWith('~~~', i)) {
+      const marker = raw[i] as '`' | '~';
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+      } else if (fenceChar === marker) {
+        inFence = false;
+        fenceChar = null;
+      }
+      buf += raw.slice(i, i + 3);
       i += 2;
       continue;
     }

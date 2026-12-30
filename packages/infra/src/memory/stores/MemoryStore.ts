@@ -562,7 +562,8 @@ export class MemoryStoreImpl implements MemoryStore {
               await this.atomicWrite(filePath, content);
 
               succeeded.add(id);
-              await this.updateCacheFileSignature(id, filePath);
+              // #2065：写盘后清掉签名，避免与外部并发写入竞态时把外部签名绑定到旧缓存
+              this.cacheFileSignatures.delete(id);
               // 已落盘且没有更新的待写项 ⇒ 清理因换目录遗留的旧副本
               if (!this.pendingBatch.has(id)) {
                 await this.removeStaleFilePaths(id, filePath);

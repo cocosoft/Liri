@@ -68,7 +68,9 @@ export async function dispatchExtensionRoutes(
       return true;
     }
     const feedbackReadMatch =
-      method === 'GET' ? url.match(EXT_FEEDBACK_READ_RE) : null;
+      method === 'GET' || method === 'DELETE'
+        ? url.match(EXT_FEEDBACK_READ_RE)
+        : null;
     if (
       feedbackReadMatch &&
       feedbackReadMatch[1] !== 'preview' &&
@@ -80,6 +82,15 @@ export async function dispatchExtensionRoutes(
         return true;
       }
       const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      if (method === 'DELETE') {
+        const deleted = await admin.deleteExtensionFeedback(id);
+        if (!deleted) {
+          json(res, 404, { error: { message: 'feedback not found' } });
+          return true;
+        }
+        json(res, 200, { deleted: true });
+        return true;
+      }
       const item = await admin.readExtensionFeedback(id);
       if (!item) {
         json(res, 404, { error: { message: 'feedback not found' } });

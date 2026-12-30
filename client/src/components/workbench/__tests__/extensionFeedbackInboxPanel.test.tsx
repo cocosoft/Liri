@@ -12,7 +12,10 @@ afterEach(() => {
 
 describe("ExtensionFeedbackInboxPanel（W6）", () => {
   it("列出已保存反馈并回放选中条目 JSON", async () => {
-    const fetchMock = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/v1/extensions/feedback/ef_1" && init?.method === "DELETE") {
+        return { ok: true, json: async () => ({ deleted: true }) };
+      }
       if (url === "/v1/extensions/feedback") {
         return {
           ok: true,
@@ -39,11 +42,17 @@ describe("ExtensionFeedbackInboxPanel（W6）", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<ExtensionFeedbackInboxPanel />);
-    const button = await screen.findByRole("button", { name: /ef_1/ });
+    const button = await screen.findByRole("button", {
+      name: /ef_1.*bytes/,
+    });
     fireEvent.click(button);
     expect(
       await screen.findByTestId("extension-feedback-inbox-content"),
     ).toHaveTextContent('{"eventCount":1}');
+    fireEvent.click(screen.getByRole("button", { name: "删除反馈 ef_1" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("extension-feedback-inbox-panel")).toBeNull(),
+    );
   });
 
   it("空收件箱不渲染", async () => {

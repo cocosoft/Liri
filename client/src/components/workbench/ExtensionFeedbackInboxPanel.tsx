@@ -56,6 +56,23 @@ export default function ExtensionFeedbackInboxPanel() {
     }
   };
 
+  const removeItem = async (id: string): Promise<void> => {
+    try {
+      const response = await fetch(
+        `/v1/extensions/feedback/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) return;
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      if (selectedId === id) {
+        setSelectedId(null);
+        setContent(null);
+      }
+    } catch {
+      // 删除失败保留当前列表，用户可重试
+    }
+  };
+
   if (items.length === 0) return null;
   return (
     <section
@@ -65,11 +82,11 @@ export default function ExtensionFeedbackInboxPanel() {
       <h3 className="mb-2 text-sm font-semibold">本机反馈收件箱</h3>
       <ul className="space-y-1">
         {items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void openItem(item.id)}
-              className={`w-full rounded border px-2 py-1 text-left hover:border-blue-400 ${
+              className={`flex-1 rounded border px-2 py-1 text-left hover:border-blue-400 ${
                 selectedId === item.id
                   ? "border-blue-400"
                   : "border-gray-100 dark:border-gray-700"
@@ -79,6 +96,14 @@ export default function ExtensionFeedbackInboxPanel() {
               <span className="ml-2 text-gray-500">
                 {item.modifiedAt} · {item.size} bytes
               </span>
+            </button>
+            <button
+              type="button"
+              aria-label={`删除反馈 ${item.id}`}
+              onClick={() => void removeItem(item.id)}
+              className="rounded border border-gray-200 px-2 py-1 hover:border-red-400 hover:text-red-600 dark:border-gray-700"
+            >
+              删除
             </button>
           </li>
         ))}

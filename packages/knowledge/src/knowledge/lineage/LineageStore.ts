@@ -205,6 +205,7 @@ export class LineageStore {
           VALUES (?, ?, ?, ?, ?, ?, ?)`;
         const now = Date.now();
         const owner = this.owner();
+        const db = this.db!;
         let remaining = safeArtifacts.length;
         let firstError: Error | null = null;
 
@@ -216,7 +217,7 @@ export class LineageStore {
           }
           remaining--;
           const a = safeArtifacts[safeArtifacts.length - 1 - remaining]!;
-          this.db!.run(
+          db.run(
             sql,
             [
               docPath,
@@ -227,14 +228,14 @@ export class LineageStore {
               now,
               owner,
             ],
-            (err: Error | null) => {
+            function (this: { changes?: number }, err: Error | null) {
               if (err) {
                 if (!firstError) firstError = err;
                 runNext();
                 return;
               }
-              // 调用方（runner）在 addLinks 前已 purgeByDoc，重复行仅剩同批去重
-              added++;
+              // issue #2237：仅实际插入成功的行计入新增数（重复行 changes=0）
+              added += (this.changes ?? 0) > 0 ? 1 : 0;
               runNext();
             }
           );

@@ -5,7 +5,8 @@
  */
 import { useTranslation } from "react-i18next";
 
-export type CronStatusFilter = "all" | "enabled" | "pausedJobs" | "ended";
+export type CronStatusFilter =
+  "all" | "enabled" | "pausedJobs" | "failed" | "ended";
 export type CronSortBy = "lastRun" | "name" | "nextRun";
 
 interface Props {
@@ -89,6 +90,7 @@ export default function CronListToolbar({
           <option value="all">{t("cron.allStatus", "All Status")}</option>
           <option value="enabled">{t("cron.filterEnabled", "Enabled")}</option>
           <option value="pausedJobs">{t("cron.filterPaused", "Paused")}</option>
+          <option value="failed">{t("cron.filterFailed", "Failed")}</option>
           <option value="ended">{t("cron.filterEnded", "Ended")}</option>
         </select>
         <select

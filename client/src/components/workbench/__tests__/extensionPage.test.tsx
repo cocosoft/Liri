@@ -1,7 +1,7 @@
 /**
  * W5：已安装扩展页面容器（app info manifest → iframe sandbox / 未启用错误）。
  */
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -94,6 +94,46 @@ describe("ExtensionPage（W5）", () => {
     expect(screen.getByTestId("extension-artifact-context")).toHaveTextContent(
       "/tmp/out.png",
     );
+  });
+
+  it("收到扩展列表更新且当前扩展被卸载时移除 iframe 并展示错误", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          extensions: [
+            {
+              id: "openliri.wb-tts",
+              name: "语音合成",
+              moduleId: "ext.openliri.wb-tts",
+              enabled: true,
+              state: "enabled",
+              workbench: {
+                group: "modules",
+                nav: { label: { default: "语音合成" } },
+                ui: {
+                  mode: "iframe",
+                  entry: "/ui/index.html",
+                  apiVersion: 1,
+                },
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    renderAt("/extensions/openliri.wb-tts");
+    expect(await screen.findByTitle("openliri.wb-tts")).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("liri:extensions-updated", {
+          detail: { extensions: [] },
+        }),
+      );
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("扩展未安装");
+    await waitFor(() => expect(document.querySelector("iframe")).toBeNull());
   });
 
   it("未安装或未启用扩展展示错误，不渲染 iframe", async () => {

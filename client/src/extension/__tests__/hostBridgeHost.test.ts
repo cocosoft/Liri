@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { handleHostBridgeRequest } from "../hostBridgeHost";
 
+const ALL_CAPS = ["workbench.ui", "tools", "mcp.client", "storage", "composer"];
+
 const transport = {
   listTools: vi.fn(async () => [{ name: "tts" }]),
   callTool: vi.fn(async () => ({ ok: true })),
@@ -29,6 +31,7 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
       handleHostBridgeRequest(request("listTools"), transport, {
         sessionId: "s-1",
         theme: "dark",
+        capabilities: ALL_CAPS,
       }),
     ).resolves.toEqual({
       kind: "liri-host-bridge-response",
@@ -40,7 +43,7 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
     const theme = await handleHostBridgeRequest(
       request("theme.get"),
       transport,
-      { theme: "dark" },
+      { theme: "dark", capabilities: ALL_CAPS },
     );
     expect(theme).toMatchObject({ ok: true, result: { theme: "dark" } });
   });
@@ -50,7 +53,7 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
       handleHostBridgeRequest(
         request("callTool", { name: "tts", arguments: { text: "hi" } }),
         transport,
-        { sessionId: "s-1" },
+        { sessionId: "s-1", capabilities: ALL_CAPS },
       ),
     ).resolves.toMatchObject({ ok: true, result: { ok: true } });
     expect(transport.callTool).toHaveBeenCalledWith(
@@ -62,7 +65,7 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
     const missingName = await handleHostBridgeRequest(
       request("callTool", { arguments: {} }),
       transport,
-      { sessionId: "s-1" },
+      { sessionId: "s-1", capabilities: ALL_CAPS },
     );
     expect(missingName).toMatchObject({
       ok: false,
@@ -72,7 +75,7 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
     const badArgs = await handleHostBridgeRequest(
       request("callTool", { name: "tts", arguments: "oops" }),
       transport,
-      { sessionId: "s-1" },
+      { sessionId: "s-1", capabilities: ALL_CAPS },
     );
     expect(badArgs).toMatchObject({
       ok: false,
@@ -82,7 +85,7 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
     const noSession = await handleHostBridgeRequest(
       request("callTool", { name: "tts", arguments: {} }),
       transport,
-      {},
+      { capabilities: ALL_CAPS },
     );
     expect(noSession).toMatchObject({
       ok: false,
@@ -110,31 +113,33 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
       handleHostBridgeRequest(
         request("storage.get", { key: "theme" }),
         storageTransport,
-        { extensionId: "openliri.wb-tts" },
+        { extensionId: "openliri.wb-tts", capabilities: ["storage"] },
       ),
     ).resolves.toMatchObject({ ok: true, result: "dark" });
     await handleHostBridgeRequest(
       request("storage.set", { key: "lang", value: "zh" }),
       storageTransport,
-      { extensionId: "openliri.wb-tts" },
+      { extensionId: "openliri.wb-tts", capabilities: ["storage"] },
     );
     expect(storage.get("lang")).toBe("zh");
     await expect(
       handleHostBridgeRequest(request("storage.list"), storageTransport, {
         extensionId: "openliri.wb-tts",
+        capabilities: ["storage"],
       }),
     ).resolves.toMatchObject({ ok: true, result: ["theme", "lang"] });
     await expect(
       handleHostBridgeRequest(
         request("storage.get", { key: "../escape" }),
         storageTransport,
-        { extensionId: "openliri.wb-tts" },
+        { extensionId: "openliri.wb-tts", capabilities: ["storage"] },
       ),
     ).resolves.toMatchObject({ ok: false, error: { code: "invalid_request" } });
     await expect(
       handleHostBridgeRequest(
         request("storage.get", { key: "theme" }),
         storageTransport,
+        { capabilities: ["storage"] },
       ),
     ).resolves.toMatchObject({
       ok: false,
@@ -160,7 +165,7 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
         events.push(`artifact:${payload.targetExtensionId}`);
       }),
     };
-    const ctx = { extensionId: "openliri.wb-tts" };
+    const ctx = { extensionId: "openliri.wb-tts", capabilities: ALL_CAPS };
     await expect(
       handleHostBridgeRequest(
         request("notification.show", { title: "完成", message: "语音已生成" }),
@@ -224,10 +229,32 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
       await handleHostBridgeRequest(
         request("notification.show", { title: "x", message: "y" }),
         eventTransport,
+        { capabilities: ALL_CAPS },
       ),
     ).toMatchObject({
       ok: false,
       error: { code: "extension_required" },
+    });
+  });
+
+  it("capabilities 不满足时 fail-closed 拒绝受限方法", async () => {
+    const denied = await handleHostBridgeRequest(
+      request("callTool", { name: "tts", arguments: {} }),
+      transport,
+      { sessionId: "s-1", capabilities: ["workbench.ui"] },
+    );
+    expect(denied).toMatchObject({
+      ok: false,
+      error: { code: "capability_denied" },
+    });
+    const missing = await handleHostBridgeRequest(
+      request("theme.get"),
+      transport,
+      {},
+    );
+    expect(missing).toMatchObject({
+      ok: false,
+      error: { code: "capability_denied" },
     });
   });
 

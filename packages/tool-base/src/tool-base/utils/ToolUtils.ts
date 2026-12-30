@@ -690,16 +690,97 @@ export function buildMissingSegmentCandidateHint(
     .sort();
   if (dirs.length === 0) return null;
 
-  // A4（2026-12-02 前端巡检）：此前列 20 项，根盘符下会把
-  // `$Recycle.Bin / Program Files / Windows …` 全抖给模型（噪声远大于信息）。
-  // 收敛到 5 项并显式告知总数，模型仍能据此改写路径。
+  // #2710：不再只列字母序前 5 个同级目录；按名称相似度（编辑距离/前缀/子串）
+  // 排序，并在最近存在祖先下做有界递归搜索（如 http → infrastructure/http）。
   const MAX_SHOWN = 5;
-  const shown = dirs.slice(0, MAX_SHOWN);
+  const levenshtein = (a: string, b: string): number => {
+    if (a === b) return 0;
+    const m = a.length;
+    const n = b.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    let prev = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) {
+        cur[j] = Math.min(
+          prev[j]! + 1,
+          cur[j - 1]! + 1,
+          prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+      prev = cur;
+    }
+    return prev[n]!;
+  };
+  const q = missing.toLowerCase();
+  const nameScore = (name: string): number => {
+    const n = name.toLowerCase();
+    if (n === q) return 0;
+    const dist = levenshtein(q, n);
+    const normalized = dist / Math.max(q.length, n.length, 1);
+    let score = normalized;
+    if (n.startsWith(q) || q.startsWith(n)) score -= 0.35;
+    if (n.includes(q) || q.includes(n)) score -= 0.25;
+    return score;
+  };
+  const scored: Array<{ rel: string; score: number; depth: number }> = [];
+  for (const dir of dirs) {
+    scored.push({ rel: `./${dir}`, score: nameScore(dir), depth: 1 });
+  }
+  // 有界递归搜索：只在最近存在祖先以下找同名/高相似目录，跳过噪声目录
+  const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next']);
+  let scanned = 0;
+  const MAX_SCANNED = 2000;
+  const MAX_DEPTH = 4;
+  const walk = (dir: string, relParts: string[], depth: number): void => {
+    if (depth > MAX_DEPTH || scanned >= MAX_SCANNED) return;
+    let children: import('node:fs').Dirent[];
+    try {
+      children = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const child of children) {
+      if (!child.isDirectory() || SKIP_DIRS.has(child.name)) continue;
+      scanned += 1;
+      if (scanned > MAX_SCANNED) return;
+      const nextParts = [...relParts, child.name];
+      const rel = `./${nextParts.join('/')}`;
+      const score = nameScore(child.name);
+      if (score < 0.55 || child.name.toLowerCase() === q) {
+        scored.push({
+          rel,
+          score: score + depth * 0.02,
+          depth,
+        });
+      }
+      walk(path.join(dir, child.name), nextParts, depth + 1);
+    }
+  };
+  walk(ancestor, [], 1);
+  const unique = new Map<string, { rel: string; score: number; depth: number }>();
+  for (const c of scored) {
+    const prev = unique.get(c.rel);
+    if (!prev || c.score < prev.score) unique.set(c.rel, c);
+  }
+  const ranked = [...unique.values()]
+    .sort((a, b) =>
+      a.score === b.score
+        ? a.depth === b.depth
+          ? a.rel.localeCompare(b.rel)
+          : a.depth - b.depth
+        : a.score - b.score
+    )
+    .slice(0, MAX_SHOWN);
   const more =
-    dirs.length > shown.length
-      ? `（共 ${dirs.length} 个，仅列前 ${MAX_SHOWN}）`
-      : '';
-  return `目录 "${missing}" 在 "${ancestor}" 下不存在；同级现有目录: ${shown.join(', ')}${more}`;
+    dirs.length > MAX_SHOWN ? `（共 ${dirs.length} 个同级目录）` : '';
+  const candidateLabel = ranked.some((c) => c.depth > 1)
+    ? '相近候选路径'
+    : '同级现有目录';
+  return `目录 "${missing}" 在 "${ancestor}" 下不存在；${candidateLabel}: ${ranked
+    .map((c) => c.rel)
+    .join(', ')}${more}；可用 glob(pattern="**/${missing}*") 或先查看候选父目录`;
 }
 
 /**

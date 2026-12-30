@@ -20,7 +20,7 @@ import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 const EXT_ACTION_RE =
-  /^\/v1\/extensions\/official\/([^/]+)\/(install|approve|enable|disable)$/u;
+  /^\/v1\/extensions\/official\/([^/]+)\/(install|approve|enable|disable|update|rollback)$/u;
 const EXT_UNINSTALL_RE = /^\/v1\/extensions\/official\/([^/]+)\/uninstall$/u;
 const EXT_UI_ASSET_RE = /^\/v1\/extensions\/official\/([^/]+)\/ui\/(.+)$/u;
 const EXT_STORAGE_KEY_RE = /^\/v1\/extensions\/storage\/([^/]+)\/([^/]+)$/u;
@@ -262,7 +262,11 @@ export async function dispatchExtensionRoutes(
             ? await admin.approve(id)
             : action === 'enable'
               ? await admin.enable(id)
-              : await admin.disable(id);
+              : action === 'disable'
+                ? await admin.disable(id)
+                : action === 'update'
+                  ? await admin.updateOfficial(id)
+                  : await admin.rollbackOfficial(id);
       if (!result.ok) {
         json(res, 400, {
           error: {

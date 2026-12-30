@@ -34,6 +34,7 @@ import OfficialPacksPanel from "./OfficialPacksPanel";
 import ExtensionDiagnosticsPanel, {
   type ExtensionDiagnosticsSnapshot,
 } from "./ExtensionDiagnosticsPanel";
+import ExtensionFeedbackPreviewPanel from "./ExtensionFeedbackPreviewPanel";
 
 const logger = createLogger("components:workbench:directory");
 
@@ -409,6 +410,7 @@ export default function WorkbenchDirectoryPage() {
           onInstall={installOfficialPack}
         />
         <ExtensionDiagnosticsPanel diagnostics={extensionDiagnostics} />
+        <ExtensionFeedbackPreviewPanel />
 
         {recentEntries.length > 0 && tokens.length === 0 && (
           <section className="mb-6">

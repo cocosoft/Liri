@@ -241,6 +241,17 @@ export class AgentTeammateIsolation {
               agentId,
               worktreePath: info.worktreePath,
             });
+          } else {
+            // #2394：缺少 cwd 时不得静默跳过隔离，降级为提示词引导并记录 warn
+            logger.warn(
+              'Worktree isolation: 缺少 context/options.cwd，降级为提示词引导',
+              { agentId }
+            );
+            systemPrompt +=
+              '\n\nThis agent runs in an isolated git worktree.\n' +
+              `Use EnterWorktree to create a worktree with slug "${agentInput.name || agentId}" before making changes.\n` +
+              'After completing work, use ExitWorktree to clean up the worktree.\n' +
+              'All file modifications must be done inside the worktree, never in the parent workspace.';
           }
         } catch (error) {
           // 创建失败（非 git 仓库等）→ 降级为提示词引导

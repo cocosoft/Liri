@@ -8,14 +8,14 @@ import { OFFICIAL_WORKBENCH_PACKS } from "@/config/officialPacks";
 
 export interface OfficialPacksPanelProps {
   installedIds: readonly string[];
+  catalogSizes?: Readonly<Record<string, number>>;
   onOpenMarket?: () => void;
-  onInstall?: (
-    id: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
+  onInstall?: (id: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export default function OfficialPacksPanel({
   installedIds,
+  catalogSizes,
   onOpenMarket,
   onInstall,
 }: OfficialPacksPanelProps) {
@@ -25,7 +25,9 @@ export default function OfficialPacksPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const installed = new Set([...installedIds, ...hiddenIds]);
-  const packs = OFFICIAL_WORKBENCH_PACKS.filter((pack) => !installed.has(pack.id));
+  const packs = OFFICIAL_WORKBENCH_PACKS.filter(
+    (pack) => !installed.has(pack.id),
+  );
   if (packs.length === 0) return null;
 
   const install = async (id: string): Promise<void> => {
@@ -71,7 +73,16 @@ export default function OfficialPacksPanel({
               能力：{pack.capabilities.join("、") || "无"}
             </div>
             <div className="text-gray-500 dark:text-gray-400">
-              权限：{pack.permissions.length > 0 ? pack.permissions.join("、") : "无额外权限"}
+              权限：
+              {pack.permissions.length > 0
+                ? pack.permissions.join("、")
+                : "无额外权限"}
+            </div>
+            <div className="text-gray-500 dark:text-gray-400">
+              包大小：
+              {typeof catalogSizes?.[pack.id] === "number"
+                ? `${catalogSizes[pack.id]} bytes`
+                : "安装时测量"}
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {onInstall ? (

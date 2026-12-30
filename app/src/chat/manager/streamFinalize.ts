@@ -72,7 +72,6 @@ import {
 } from './bareSessionEscalation';
 
 import { assertCriticalEventWritten } from '../services/criticalEventBarrier';
-import { resolveRouteDecision } from './routing';
 const logger = getLogger('chat:manager');
 
 export interface StreamFinalizeDeps {
@@ -599,56 +598,8 @@ export class ChatStreamFinalize {
       newValue: deps.getToolRound(session.id),
     });
 
-    // #1619：每轮统一路由决策事件（log-only；失败不阻断收尾）
-    try {
-      const routeText = deps.recentUserText(session, 1).trim();
-      if (routeText.length > 0) {
-        const decision = resolveRouteDecision(routeText);
-        const toolSurface =
-          typeof decision.toolSurface === 'string'
-            ? decision.toolSurface
-            : [...decision.toolSurface];
-        await deps.appendStreamEvent(session.id, {
-          type: 'route/decision',
-          schemaVersion: 1,
-          seq: 0,
-          time: Date.now(),
-          sessionId: session.id,
-          data: {
-            messagePreview: routeText.slice(0, 160),
-            mode: decision.mode,
-            reasons: decision.reasons,
-            taskCategory: decision.taskCategory,
-            modelTaskType: decision.modelTaskType,
-            presetId: decision.presetId,
-            role: decision.role,
-            toolSurface,
-            promptFragment: decision.promptFragment,
-            confidence: decision.confidence,
-            ...(decision.subagentRole
-              ? { subagentRole: decision.subagentRole }
-              : {}),
-            ...(decision.modelOverride
-              ? { modelOverride: decision.modelOverride }
-              : {}),
-            source: 'chat' as const,
-            complexity: decision.complexity,
-            dangerousTool: decision.dangerousTool,
-            planDrivenEligible: decision.planDrivenEligible,
-            codeModeEnabled: decision.codeModeEnabled,
-            codeModeHit: decision.codeModeHit,
-            codeModeTrafficPercent: decision.codeModeTrafficPercent,
-            codeModeHash: decision.codeModeHash,
-            decidedAt: Date.now(),
-          },
-        });
-      }
-    } catch (err) {
-      logger.debug('route:decision_persist_failed', {
-        sessionId: session.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+    // issue #2255：route/decision 已由 streamMessageFlow 轮首经 recordRouteDecision 写入，
+    // 这里不再重复 appendStreamEvent（避免遥测翻倍与落盘顺序错乱）。
 
     if (turnEndError) throw turnEndError;
     return assistantMessage;

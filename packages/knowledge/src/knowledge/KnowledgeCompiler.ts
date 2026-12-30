@@ -1348,6 +1348,14 @@ summary: 概念简介
               });
               continue;
             }
+            // issue #2501：页面级血缘（page→record/rule/node）的 doc 是编译页路径，
+            // 删除页面前一并清理，避免残留陈旧 lineage。
+            if (this.lineage) {
+              await this.lineage.purgeByDoc(pagePath);
+              if (resolved !== pagePath) {
+                await this.lineage.purgeByDoc(resolved);
+              }
+            }
             const pageStat = await stat(resolved).catch(() => null);
             if (!pageStat?.isFile()) continue;
             await unlink(resolved);

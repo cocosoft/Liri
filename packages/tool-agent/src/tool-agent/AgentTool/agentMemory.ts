@@ -160,8 +160,9 @@ export class AgentToolMemory {
 
   toSnapshot(): AgentMemorySnapshot {
     this.evictExpired();
+    // issue #2252：深拷贝记录，避免 live memory 修改污染已保存快照
     return {
-      records: [...this.records],
+      records: structuredClone(this.records),
       config: { ...this.config },
       stats: this.getStats(),
       timestamp: Date.now(),
@@ -169,7 +170,7 @@ export class AgentToolMemory {
   }
 
   fromSnapshot(snapshot: AgentMemorySnapshot): void {
-    this.records = [...snapshot.records];
+    this.records = structuredClone(snapshot.records);
     this.config = { ...snapshot.config };
   }
 }

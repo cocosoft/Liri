@@ -646,9 +646,9 @@ export class AgentRunStore {
   async listChildren(parentAgentId: string): Promise<AgentRunRow[]> {
     await this.init();
     const rows = await this.all<Record<string, unknown>>(
-      // issue #2595：仅返回仍处于 open 状态的父子边，避免重复计入历史已关闭后代
+      // listChildren 保留全部历史子节点（层级查询/UI 需要）；close_agent 走 listDescendants 过滤关闭边
       `SELECT * FROM ${AGENT_RUNS_TABLE}
-       WHERE parent_agent_id = ? AND edge_status = 'open'
+       WHERE parent_agent_id = ?
        ORDER BY started_at ASC, tool_call_id ASC`,
       [parentAgentId]
     );
@@ -666,6 +666,8 @@ export class AgentRunStore {
       for (const parentId of frontier) {
         const children = await this.listChildren(parentId);
         for (const child of children) {
+          // issue #2595：关闭的父子边不参与本次关闭/后代展开，避免历史后代重复计入
+          if (child.edgeStatus !== 'open') continue;
           if (seen.has(child.toolCallId)) continue;
           seen.add(child.toolCallId);
           result.push(child);

@@ -1032,6 +1032,18 @@ export class AgentTool implements Tool {
         isFork ? 'custom' : agentType,
         agentInput.name
       );
+    // issue #2376：显式 runId 已存在活跃 run 时拒绝覆盖，保护槽位/settle 归属
+    if (providedRunId && this._ledger.viewActive(providedRunId)) {
+      logger.warning('Agent execution rejected: runId already active', {
+        runId: providedRunId,
+      });
+      return {
+        ok: false,
+        error: this.agentLedgerLifecycle.failureResult(
+          `Agent runId 已存在活跃运行: ${providedRunId}`
+        ),
+      };
+    }
     const startTime = Date.now();
     const reservation = this._ledger.tryReserve({
       id: agentId,
@@ -1218,6 +1230,8 @@ export class AgentTool implements Tool {
       toolName?: string;
       turn?: number;
       maxTurns?: number;
+      ok?: boolean;
+      status?: 'completed' | 'failed';
     }) => {
       onProgress?.({
         toolUseID: agentId,
@@ -1228,6 +1242,12 @@ export class AgentTool implements Tool {
           message: event.message,
           isRunning: true,
           isComplete: event.type === 'complete' || event.type === 'error',
+          ...(event.toolUseId ? { toolUseId: event.toolUseId } : {}),
+          ...(event.toolName ? { toolName: event.toolName } : {}),
+          ...(event.turn !== undefined ? { turn: event.turn } : {}),
+          ...(event.maxTurns !== undefined ? { maxTurns: event.maxTurns } : {}),
+          ...(event.ok !== undefined ? { ok: event.ok } : {}),
+          ...(event.status ? { status: event.status } : {}),
         },
       });
     };
@@ -1248,6 +1268,11 @@ export class AgentTool implements Tool {
       result: result.output,
       completed: result.completed,
       error: result.error,
+      // issue #2588：透传终止原因/超时标记，供上层 failureKind 结构化归因
+      ...(result.terminationReason !== undefined
+        ? { terminationReason: result.terminationReason }
+        : {}),
+      ...(result.timedOut !== undefined ? { timedOut: result.timedOut } : {}),
       // 接线期③ ③-A：未完成时的失败归因透出（成功路径为 undefined）
       ...(result.attribution ? { attribution: result.attribution } : {}),
       tokenUsage: result.tokenUsage,
@@ -1356,8 +1381,9 @@ export class AgentTool implements Tool {
         '1000'
       );
     }
+    // issue #2573：子代理直调与完整引擎路径同用 AGENT 任务分工，避免按 prompt 长度分裂路由
     const agentModel = await getAiRuntimePort().resolveModelRoute(
-      RouteKey.CHAT
+      RouteKey.AGENT
     );
     // issue #1000：显式 model 覆盖优先按覆盖模型解析 provider；无映射（原生模型名）
     // 再回退 route 默认模型，避免跨供应商模型被发给错误供应商。
@@ -1367,7 +1393,7 @@ export class AgentTool implements Tool {
       (agentModel ? providerRegistry.getByModel(agentModel) : undefined);
     if (!llmClient) {
       throw new AppError(
-        `AgentTool: 任务分工中"对话"模型未配置或对应供应商未注册。请在「模型管理→任务分工」中配置。`,
+        `AgentTool: 任务分工中"Agent"模型未配置或对应供应商未注册。请在「模型管理→任务分工」中配置。`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
         '1000'

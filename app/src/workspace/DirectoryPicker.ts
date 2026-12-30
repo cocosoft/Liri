@@ -110,10 +110,24 @@ export async function listDirectories(
     throw new DirectoryPickerError('not-directory', `不是目录: ${actualPath}`);
   }
   const dirents = await readdir(actualPath, { withFileTypes: true });
-  const entries = dirents
-    .filter((d) => d.isDirectory())
-    .map((d) => ({ name: d.name, path: join(actualPath, d.name) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  // issue #2291：解析符号链接/junction 目标类型，避免链接目录被过滤
+  const entries: DirectoryPickerEntry[] = [];
+  for (const d of dirents) {
+    let isDirectory = d.isDirectory();
+    if (!isDirectory && d.isSymbolicLink()) {
+      try {
+        const targetStat = await stat(join(actualPath, d.name));
+        isDirectory = targetStat.isDirectory();
+      } catch {
+        // @ignore-catch — 悬空链接不列出
+        isDirectory = false;
+      }
+    }
+    if (isDirectory) {
+      entries.push({ name: d.name, path: join(actualPath, d.name) });
+    }
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
   const truncated = entries.length > MAX_DIRECTORY_ENTRIES;
   const parentPath = dirname(actualPath);
   const parentAllowed =

@@ -33,6 +33,19 @@ const logger = getLogger('chat:turnOwnership');
 export const TURN_SUPERSEDED_BY_USER_INPUT_REASON =
   'superseded_by_user_input' as const;
 
+/**
+ * #2622：内部自动接管（PDCA/计划续跑）取代未闭合轮的独立归因。
+ *
+ * 自动接管发生在父轮已输出完正文、仅剩 `turn/end` 未落盘的时刻；复用
+ * `superseded_by_user_input` 会把完整回答标成「用户输入导致中断」（前端显示"回复已中断"），
+ * 归因与事实相反。自动接管必须用自己的 reason，且父轮以正常收尾 `stop` 结案。
+ */
+export const TURN_SUPERSEDED_BY_AUTO_TAKEOVER_REASON =
+  'superseded_by_auto_takeover' as const;
+
+/** 新回合来源（`user_input` 默认 / `background` 系统续跑 / `auto_takeover` 自动接管） */
+export type TurnBeginSource = 'user_input' | 'background' | 'auto_takeover';
+
 const OWNERSHIP_EVENT_TYPES: LiriEvent['type'][] = [
   'turn/start',
   'turn/end',
@@ -66,8 +79,12 @@ export interface TurnOwnershipPorts {
   /**
    * 本次新回合的来源：`background`（系统续跑/自唤醒/计划续跑）不得取代挂起轮，
    * 也不得作废其审批卡（默认 `user_input`，保持既有语义）。
+   *
+   * `auto_takeover`（#2622，PDCA 自动接管轮）：同 `background` 不碰挂起轮，
+   * 且对未闭合父轮使用独立归因 `superseded_by_auto_takeover` 并以正常收尾 `stop` 结案
+   * （不得复用 `superseded_by_user_input` / `canceled`）。
    */
-  source?: 'user_input' | 'background';
+  source?: TurnBeginSource;
   now?: () => number;
 }
 
@@ -204,7 +221,7 @@ export async function closeSupersededTurnsBeforeNewTurn(
 
   // 后台来源在挂起轮（等审批）存在时不得收口/取代旧轮 —— 返回 failedTurns 让调用方
   // fail-closed 拒绝分配新 turn（审批等待是会话级闸门，不是"可被自动续跑顶掉"的状态）。
-  if (ports.source === 'background') {
+  if (ports.source === 'background' || ports.source === 'auto_takeover') {
     const suspendedTurns = openTurns.filter((t) => t.suspended);
     if (suspendedTurns.length > 0) {
       logger.warn('回合所有权：后台来源遇到挂起轮，拒绝取代', {
@@ -219,10 +236,18 @@ export async function closeSupersededTurnsBeforeNewTurn(
     }
   }
 
+  const isAutoTakeover = ports.source === 'auto_takeover';
   const now = ports.now ?? Date.now;
   for (const turnInfo of openTurns) {
     const closeReason =
-      turnInfo.existingCloseoutReason ?? TURN_SUPERSEDED_BY_USER_INPUT_REASON;
+      turnInfo.existingCloseoutReason ??
+      (isAutoTakeover
+        ? TURN_SUPERSEDED_BY_AUTO_TAKEOVER_REASON
+        : TURN_SUPERSEDED_BY_USER_INPUT_REASON);
+    // #2622：自动接管收口父轮不得写 canceled（父轮正文已完整输出，取消是假象）；
+    // 其它既有结案归因（如 approval_expired）仍按 canceled 收口。
+    const autoTakeoverNormalClose =
+      isAutoTakeover && turnInfo.existingCloseoutReason === undefined;
     const needsSuspensionCloseout =
       turnInfo.suspended && !turnInfo.hasCloseoutSuspension;
     if (needsSuspensionCloseout) {
@@ -234,8 +259,8 @@ export async function closeSupersededTurnsBeforeNewTurn(
         data: {
           phase: 'abandoned',
           turn: turnInfo.turn,
-          reason: TURN_SUPERSEDED_BY_USER_INPUT_REASON,
-          terminationReason: TURN_SUPERSEDED_BY_USER_INPUT_REASON,
+          reason: closeReason,
+          terminationReason: closeReason,
           ...(turnInfo.suspendedAtCallSeq
             ? { suspendedAtCallSeq: turnInfo.suspendedAtCallSeq }
             : {}),
@@ -261,7 +286,7 @@ export async function closeSupersededTurnsBeforeNewTurn(
       sessionId: ports.sessionId,
       data: {
         turn: turnInfo.turn,
-        finishReason: 'canceled',
+        finishReason: autoTakeoverNormalClose ? 'stop' : 'canceled',
         terminationReason: closeReason,
       },
     });

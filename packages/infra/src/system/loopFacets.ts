@@ -319,6 +319,14 @@ export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
     needsHuman: false,
     bucket: 'loop_aborted',
   },
+  // 2026-12-30（#2622）：PDCA 自动接管收口未闭合父轮 —— 父轮已完整输出正文，
+  // 属正常收尾（非用户中止、非失败），仅由内部接管开启新轮。
+  superseded_by_auto_takeover: {
+    outcome: 'success',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_completed',
+  },
   // StageOrchestrator：StageChainPhase（必须覆盖全部成员；见 app 侧穷尽守卫测试）
   stage_awaiting_approval: {
     outcome: 'paused',

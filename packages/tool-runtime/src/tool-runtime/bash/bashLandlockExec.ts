@@ -483,26 +483,58 @@ const GIT_METADATA_FILES = [
   'SQUASH_MSG',
 ] as const;
 const GIT_METADATA_DIRS = ['refs', 'logs'] as const;
+/**
+ * #2614：已有仓库里这些目录常带**显式** Medium 标签（历史授权/传播遗留），
+ * 显式标签不随父目录继承 ⇒ 仅把 `.git` 降 Low 仍无法在 Low IL 下写 pack/对象元数据。
+ * 只授权目录本身（`objects/pack` 可能很大，不递归枚举文件，新文件按继承继承 Low 标签）。
+ */
+const GIT_METADATA_EXTRA_DIRS = [
+  'hooks',
+  'info',
+  'objects/info',
+  'objects/pack',
+  'worktrees',
+] as const;
 const GIT_METADATA_MAX_FILES = 512;
 
 /**
- * #1867：枚举 .git 下既有元数据文件（不扫 objects，避免大仓库授权膨胀）。
- * 仅返回确实存在的文件；失败静默不放宽（调用方仍保留 .git 目录授权）。
+ * #1867 / #2614：枚举 .git 下既有元数据文件与目录（不扫 objects 分片目录，避免大仓库授权膨胀）。
+ * 仅返回确实存在项；失败静默不放宽（调用方仍保留 .git 目录授权）。
+ * 运行期新建的文件（`index.lock` / `HEAD.lock` / 新 `FETCH_HEAD`）由已授权的 `.git` 目录继承覆盖，
+ * 因此这里只需覆盖**既有**的显式标签对象。
  */
-function collectExistingGitMetadataFiles(gitDir: string): string[] {
+function collectExistingGitMetadataTargets(gitDir: string): string[] {
   const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (p: string): void => {
+    const key = resolve(p).toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(p);
+  };
   const addFile = (p: string): void => {
     try {
-      if (existsSync(p) && statSync(p).isFile()) out.push(p);
+      if (existsSync(p) && statSync(p).isFile()) push(p);
     } catch {
       // @ignore-catch 探测失败 ⇒ 不追加文件授权（fail-closed）
+    }
+  };
+  const addDir = (p: string): void => {
+    try {
+      if (existsSync(p) && statSync(p).isDirectory()) push(p);
+    } catch {
+      // @ignore-catch 探测失败 ⇒ 不追加目录授权
     }
   };
   for (const name of GIT_METADATA_FILES) {
     addFile(join(gitDir, name));
   }
+  for (const name of GIT_METADATA_EXTRA_DIRS) {
+    addDir(join(gitDir, name));
+  }
   const walk = (dir: string, depth: number): void => {
     if (depth > 4 || out.length >= GIT_METADATA_MAX_FILES) return;
+    addDir(dir);
     let entries: Dirent[];
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -515,7 +547,7 @@ function collectExistingGitMetadataFiles(gitDir: string): string[] {
       const p = join(dir, entry.name);
       try {
         if (entry.isDirectory()) walk(p, depth + 1);
-        else if (entry.isFile()) out.push(p);
+        else if (entry.isFile()) push(p);
       } catch {
         // @ignore-catch 单条目探测失败 ⇒ 跳过
       }
@@ -530,6 +562,42 @@ function collectExistingGitMetadataFiles(gitDir: string): string[] {
     }
   }
   return out;
+}
+
+/**
+ * #2614：定位命令所处的 git 目录。
+ *
+ * 先看 `cwd/.git`；若 cwd 是仓库子目录，则**向上**找最近的 `.git`（上限 = 工作区根，
+ * 不越出工作区）。此前只查 `resolve(cwd, '.git')` ⇒ 在子目录里执行 `git add` 拿不到
+ * `.git` 授权，被 MIC 拒成 `Unable to create index.lock: Permission denied`。
+ */
+function resolveGitDirForCommand(root: string): string | null {
+  const isGitDir = (p: string): boolean => {
+    try {
+      return existsSync(p) && statSync(p).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  const direct = join(root, '.git');
+  if (isGitDir(direct)) return direct;
+  const workspaceRoot = resolve(resolveProjectRoot());
+  const relRoot = relative(workspaceRoot, root);
+  const insideWorkspace =
+    relRoot === '' || (!relRoot.startsWith('..') && !isAbsolute(relRoot));
+  if (!insideWorkspace) return null;
+  let dir = root;
+  for (let depth = 0; depth < 32; depth++) {
+    if (relative(workspaceRoot, dir) === '') break;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    const relParent = relative(workspaceRoot, parent);
+    if (relParent.startsWith('..') || isAbsolute(relParent)) break;
+    dir = parent;
+    const candidate = join(dir, '.git');
+    if (isGitDir(candidate)) return candidate;
+  }
+  return null;
 }
 
 export function collectWorkspaceWriteTargetsForCommand(
@@ -547,20 +615,22 @@ export function collectWorkspaceWriteTargetsForCommand(
     ...paths,
     ...extractPathLikeCandidates(command),
   ]);
-  // #1853 / #1867：git 写元数据命令需要写 .git（FETCH_HEAD/index/refs 等）。
-  // 仅授权目录在 Windows 上不足以改写既有 Medium 文件（见 collectWorkspaceWriteTargetPaths 注释），
-  // 因此除 .git 目录外，再把既有元数据文件作为文件候选纳入（文件本身 + 父目录）。
+  // #1853 / #1867 / #2614：git 写元数据命令需要写 .git（FETCH_HEAD/index/refs/objects 等）。
+  // 仅授权目录在 Windows 上不足以改写既有 Medium 标签对象（见 collectWorkspaceWriteTargetPaths 注释），
+  // 因此除 .git 目录外，再把既有元数据文件/目录作为候选纳入（文件本身 + 父目录）。
+  let gitTargets: string[] = [];
   if (
     /\bgit\b[\s\S]*?\b(?:fetch|pull|push|commit|merge|rebase|checkout|switch|reset|restore|add|rm|mv|clean|stash|cherry-pick|revert|tag|branch|init|clone|remote|submodule)\b/i.test(
       command
     )
   ) {
-    const gitDir = resolve(root, '.git');
-    if (existsSync(gitDir)) {
-      candidates.add(gitDir);
-      for (const metadataFile of collectExistingGitMetadataFiles(gitDir)) {
-        candidates.add(metadataFile);
-      }
+    const gitDir = resolveGitDirForCommand(root);
+    if (gitDir) {
+      const gitRepoRoot = dirname(gitDir);
+      gitTargets = collectWorkspaceWriteTargetPaths(
+        [gitDir, ...collectExistingGitMetadataTargets(gitDir)],
+        gitRepoRoot
+      );
     }
   }
   const scriptCandidates = new Set<string>();
@@ -604,10 +674,15 @@ export function collectWorkspaceWriteTargetsForCommand(
       // @ignore-catch 脚本不可读/探测失败 ⇒ 不追加写授权（fail-closed）
     }
   }
-  return collectWorkspaceWriteTargetPaths(
-    [...candidates, ...scriptCandidates],
-    root
-  );
+  return [
+    ...new Set([
+      ...collectWorkspaceWriteTargetPaths(
+        [...candidates, ...scriptCandidates],
+        root
+      ),
+      ...gitTargets,
+    ]),
+  ];
 }
 
 const ENV_WRITE_ROOT_KEYS = [

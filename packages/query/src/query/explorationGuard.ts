@@ -138,8 +138,37 @@ export function buildExploreBudgetSteering(): string {
   return (
     '探索预算已达上限：你已调用大量搜索/浏览/技能加载类工具。请立即停止搜索，' +
     '基于已有搜索结果整合输出（总结/回答/报告），不要再调用任何搜索类工具。' +
-    '若信息不足，请明确说明缺口并询问用户。'
+    '若仍有未完成探索项：请用 todo_write 落成清晰待办（写明已查范围与具体缺口），' +
+    '在回答中输出结构化缺口清单，并明确询问用户是否追加预算后继续检索；' +
+    '不要静默丢弃未验证项，也不要把缺口伪装成已确认结论。'
   );
+}
+
+/** #2632：探索预算触顶时的结构化缺口摘要（供日志/收尾/事件回放） */
+export interface ExploreBudgetGapSummary {
+  iteration: number;
+  exploreCalls: number;
+  externalExploreCalls: number;
+  localExploreCalls: number;
+  pendingItems: string[];
+  options: ['continue_with_extra_budget', 'accept_partial_result'];
+}
+
+export function buildExploreBudgetGapSummary(input: {
+  iteration: number;
+  exploreCalls: number;
+  externalExploreCalls: number;
+  localExploreCalls: number;
+  pendingItems?: readonly string[];
+}): ExploreBudgetGapSummary {
+  return {
+    iteration: input.iteration,
+    exploreCalls: input.exploreCalls,
+    externalExploreCalls: input.externalExploreCalls,
+    localExploreCalls: input.localExploreCalls,
+    pendingItems: [...(input.pendingItems ?? [])],
+    options: ['continue_with_extra_budget', 'accept_partial_result'],
+  };
 }
 
 /** 探索疲劳软提示文案（`recheckLimit` 由 `resolveFatigueRecheckRounds` 决定） */

@@ -135,10 +135,14 @@ export function useInitApp() {
           const { httpLegacy } = await import("../services/httpClient");
           const info = await httpLegacy.get<{
             modules?: { enabled?: string[]; disabled?: string[] };
+            extensions?: import("../config/installedExtensionNav").InstalledExtensionNavInfo[];
           }>("/v1/app/info");
           useRootStore
             .getState()
             .applyBackendModuleEnablement(info.modules?.disabled ?? []);
+          const { syncInstalledExtensionNavEntries } =
+            await import("../config/installedExtensionNav");
+          syncInstalledExtensionNavEntries(info.extensions ?? []);
         } catch (err) {
           logger.warn("模块启停状态同步失败，按全启用处理", {
             error: err instanceof Error ? err.message : String(err),

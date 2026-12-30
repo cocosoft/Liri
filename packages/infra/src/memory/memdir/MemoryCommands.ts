@@ -499,6 +499,24 @@ Add your memory content here...
    * 更新配置
    */
   updateConfig(config: Partial<AutoMemoryConfig>): void {
+    const previousEnabled = this.autoMemoryConfig.enableAutoDream;
+    const previousInterval = this.autoMemoryConfig.autoDreamInterval;
     this.autoMemoryConfig = { ...this.autoMemoryConfig, ...config };
+    // #2315：按新配置同步 AutoDream 定时器（禁用/改间隔/重新启用立即生效）
+    if (!this.autoMemoryConfig.enableAutoDream) {
+      this.stopAutoDream();
+      return;
+    }
+    if (
+      this.autoDreamTimer &&
+      this.autoMemoryConfig.autoDreamInterval !== previousInterval
+    ) {
+      this.stopAutoDream();
+      void this.enableAutoDream();
+      return;
+    }
+    if (!previousEnabled && this.autoMemoryConfig.enableAutoDream) {
+      void this.enableAutoDream();
+    }
   }
 }

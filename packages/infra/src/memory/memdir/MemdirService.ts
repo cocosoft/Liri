@@ -419,7 +419,8 @@ export class MemdirService {
     const trimmed = raw.trim();
     const contentLines = trimmed.split('\n');
     const lineCount = contentLines.length;
-    const byteCount = trimmed.length;
+    // #2219：按 UTF-8 字节数计算与截断，避免中文/emoji 超限或切坏字符
+    const byteCount = Buffer.byteLength(trimmed, 'utf8');
 
     const wasLineTruncated = lineCount > this.config.maxEntrypointLines;
     const wasByteTruncated = byteCount > this.config.maxEntrypointBytes;
@@ -438,12 +439,19 @@ export class MemdirService {
       ? contentLines.slice(0, this.config.maxEntrypointLines).join('\n')
       : trimmed;
 
-    if (truncated.length > this.config.maxEntrypointBytes) {
-      const cutAt = truncated.lastIndexOf('\n', this.config.maxEntrypointBytes);
-      truncated = truncated.slice(
-        0,
-        cutAt > 0 ? cutAt : this.config.maxEntrypointBytes
-      );
+    if (Buffer.byteLength(truncated, 'utf8') > this.config.maxEntrypointBytes) {
+      let out = '';
+      for (const ch of truncated) {
+        if (
+          Buffer.byteLength(out + ch, 'utf8') >
+          this.config.maxEntrypointBytes
+        ) {
+          break;
+        }
+        out += ch;
+      }
+      const cutAt = out.lastIndexOf('\n');
+      truncated = cutAt > 0 ? out.slice(0, cutAt) : out;
     }
 
     const reason =

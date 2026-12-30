@@ -69,6 +69,7 @@ export class MemoryWatcher {
   private knownFiles: Map<string, number> = new Map();
   private listeners: Array<(event: MemoryFileChangeEvent) => void> = [];
   private isWatching = false;
+  private hasStartedBefore = false;
 
   constructor(config: Partial<MemoryWatcherConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
@@ -92,7 +93,32 @@ export class MemoryWatcher {
       );
     }
 
+    const previousKnown = new Map(this.knownFiles);
     await this.scanInitialFiles();
+    // #2157：重启后对比停机前后快照，补发新增/删除事件
+    if (this.hasStartedBefore) {
+      for (const [relativePath, mtimeMs] of this.knownFiles) {
+        if (!previousKnown.has(relativePath)) {
+          this.emitEvent({
+            type: 'added',
+            filePath: join(this.config.memoryDir, relativePath),
+            fileName: relativePath,
+            timestamp: mtimeMs,
+          });
+        }
+      }
+      for (const relativePath of previousKnown.keys()) {
+        if (!this.knownFiles.has(relativePath)) {
+          this.emitEvent({
+            type: 'deleted',
+            filePath: join(this.config.memoryDir, relativePath),
+            fileName: relativePath,
+            timestamp: Date.now(),
+          });
+        }
+      }
+    }
+    this.hasStartedBefore = true;
     this.startFsWatcher();
 
     if (this.config.pollIntervalMs > 0) {
@@ -143,15 +169,18 @@ export class MemoryWatcher {
         });
       }
 
+      const scanned = new Map<string, number>();
       for (const relativePath of mdFiles) {
         const filePath = join(this.config.memoryDir, relativePath);
         try {
           const { mtimeMs } = await stat(filePath);
-          this.knownFiles.set(relativePath, mtimeMs);
+          scanned.set(relativePath, mtimeMs);
         } catch (err) {
           // ignore
         }
       }
+      // #2157：初始扫描替换 knownFiles，移除停机期间已删除的旧条目
+      this.knownFiles = scanned;
 
       logger.debug(
         `MemoryWatcher initialized with ${this.knownFiles.size} files`

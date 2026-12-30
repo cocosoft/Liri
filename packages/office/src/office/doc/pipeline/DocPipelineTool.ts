@@ -255,9 +255,13 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
 
       const fail = (message: string) => ({
         status: ToolExecutionStatus.FAILURE,
+        success: false as const,
+        error: message,
+        failureKind: 'tool_error' as const,
         data: { success: false, error: message },
         output: message,
         errorOutput: message,
+        metadata: { error: message },
         executionTime: 0,
         executionId: `doc_pipeline_${Date.now()}`,
         toolName: 'office:doc-pipeline',

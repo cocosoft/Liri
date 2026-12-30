@@ -93,10 +93,17 @@ export class CommandPrompt {
     callback: (err: any, result: [string[], string]) => void
   ): void {
     const commands = this.commandManager.getAllCommands();
-    const commandNames = commands.map((c) => c.name);
-
-    // 按前缀过滤命令
-    const matches = commandNames.filter((command) => command.startsWith(line));
+    // #2471：排除隐藏命令、纳入别名、补全大小写不敏感
+    const commandNames = commands
+      .filter((c) => !(c as { isHidden?: boolean }).isHidden)
+      .flatMap((c) => [
+        c.name,
+        ...((c as { aliases?: string[] }).aliases ?? []),
+      ]);
+    const prefix = line.trim().toLowerCase();
+    const matches = [...new Set(commandNames)].filter((command) =>
+      command.toLowerCase().startsWith(prefix)
+    );
 
     callback(null, [matches, line]);
   }

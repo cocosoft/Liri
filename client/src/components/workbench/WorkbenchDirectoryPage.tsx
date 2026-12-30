@@ -31,6 +31,9 @@ import InstalledExtensionsPanel, {
   type InstalledExtensionItem,
 } from "./InstalledExtensionsPanel";
 import OfficialPacksPanel from "./OfficialPacksPanel";
+import ExtensionDiagnosticsPanel, {
+  type ExtensionDiagnosticsSnapshot,
+} from "./ExtensionDiagnosticsPanel";
 
 const logger = createLogger("components:workbench:directory");
 
@@ -130,6 +133,8 @@ export default function WorkbenchDirectoryPage() {
   const [installedExtensions, setInstalledExtensions] = useState<
     InstalledExtensionItem[]
   >([]);
+  const [extensionDiagnostics, setExtensionDiagnostics] =
+    useState<ExtensionDiagnosticsSnapshot | null>(null);
 
   const toggleInstalledExtension = useCallback(
     async (id: string, enable: boolean): Promise<void> => {
@@ -200,6 +205,15 @@ export default function WorkbenchDirectoryPage() {
 
   useEffect(() => {
     let cancelled = false;
+    void fetch("/v1/extensions/diagnostics")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { diagnostics?: ExtensionDiagnosticsSnapshot } | null) => {
+        if (cancelled || !data?.diagnostics) return;
+        setExtensionDiagnostics(data.diagnostics);
+      })
+      .catch((err) => {
+        logger.warn("扩展诊断读取失败（按空处理）", { error: String(err) });
+      });
     void fetch("/v1/app/info")
       .then((res) => (res.ok ? res.json() : null))
       .then((info: { extensions?: unknown[] } | null) => {
@@ -394,6 +408,7 @@ export default function WorkbenchDirectoryPage() {
           onOpenMarket={() => navigate("/market/plugins")}
           onInstall={installOfficialPack}
         />
+        <ExtensionDiagnosticsPanel diagnostics={extensionDiagnostics} />
 
         {recentEntries.length > 0 && tokens.length === 0 && (
           <section className="mb-6">

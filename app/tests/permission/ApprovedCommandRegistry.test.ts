@@ -41,6 +41,10 @@ import {
   commandApprovalSignature,
   isSessionToolAllowApplicable,
 } from '@openliri/infra/permission/ApprovedCommandRegistry';
+import {
+  isDangerousApprovalCommand,
+  requiresApprovalDespiteSandbox,
+} from '@openliri/infra/permission/commandPatterns';
 
 describe('ApprovedCommandRegistry 放行缓存', () => {
   afterEach(() => {
@@ -447,6 +451,74 @@ describe('命令名级放行 isCommandNameApproved（P0-3；须显式回退 A5 �
     expect(commandApprovalSignature('dir /b x')).toBe(
       commandApprovalSignature('dir /b y')
     );
+  });
+});
+
+/**
+ * P1（issue #2511 / #2558）：git 全局选项与高危参数不得绕过危险判定 / 放行维度。
+ *
+ * - #2511：`git -C repo push --force …` 此前不以 `git push` 开头 ⇒ 判"非危险" ⇒
+ *   可拿到会话级/前缀放行，且 `commandApprovalSignature` 把 `repo` 当子命令。
+ * - #2558：签名不覆盖 `--force-with-lease` / `-D` / 目标分支，且 `isCommandNameApproved`
+ *   未排除危险 git 命令 ⇒ 批准过一条即可放大到另一条。
+ */
+describe('P1 git 全局选项 / 高危参数（#2511 #2558）', () => {
+  const KEY = 'FEATURE_BASH_APPROVAL_STRICT';
+  const prev = process.env[KEY];
+  beforeAll(() => {
+    process.env[KEY] = 'false';
+  });
+  afterAll(() => {
+    if (prev === undefined) delete process.env[KEY];
+    else process.env[KEY] = prev;
+  });
+
+  it('#2511：带全局选项的危险 git 命令仍判危险（不提供会话级放行）', () => {
+    for (const command of [
+      'git -C repo push --force origin main',
+      'git --attr-source HEAD push --force origin main',
+      'git --git-dir=repo push origin main',
+      'git -c core.pager=evil push origin main',
+    ]) {
+      expect(isDangerousApprovalCommand(command), command).toBe(true);
+      expect(requiresApprovalDespiteSandbox(command), command).toBe(true);
+      expect(isSessionToolAllowApplicable(command), command).toBe(false);
+    }
+  });
+
+  it('#2511：审批签名取真实 git 子命令（不是全局选项的值）', () => {
+    expect(
+      commandApprovalSignature('git -C repo push --force origin main').split(
+        '|'
+      )[1]
+    ).toBe('push');
+    expect(
+      commandApprovalSignature(
+        'git --attr-source HEAD push --force origin main'
+      ).split('|')[1]
+    ).toBe('push');
+  });
+
+  it('#2558：签名区分强推变体与目标分支', () => {
+    expect(commandApprovalSignature('git push origin main')).not.toBe(
+      commandApprovalSignature('git push origin feature')
+    );
+    expect(commandApprovalSignature('git push origin main')).not.toBe(
+      commandApprovalSignature('git push --force-with-lease origin main')
+    );
+    expect(commandApprovalSignature('git branch --list')).not.toBe(
+      commandApprovalSignature('git branch -D main')
+    );
+  });
+
+  it('#2558：危险 git 命令不走命令名级放行（签名相同也不放行）', () => {
+    const reg = new ApprovedCommandRegistry(60_000, false);
+    // `-d` 与 `-D` 签名一致（标准化后同为 `d` + 目标 main），旧实现会放行
+    reg.approve('session-1', hashCommand('git branch -d main'), 'git branch -d main');
+    expect(reg.isCommandNameApproved('session-1', 'git branch -D main')).toBe(
+      false
+    );
+    reg.dispose();
   });
 });
 

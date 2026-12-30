@@ -1168,9 +1168,7 @@ export class CronService {
             : updated.repeat.completed;
         if (
           times !== null &&
-          (typeof times !== 'number' ||
-            !Number.isInteger(times) ||
-            times <= 0)
+          (typeof times !== 'number' || !Number.isInteger(times) || times <= 0)
         ) {
           throw new CronValidationError('repeat.times 必须是正整数或 null');
         }
@@ -1348,6 +1346,22 @@ export class CronService {
       const existing = await this.store.getJob(id);
       if (!existing) return false;
       await this.store.deleteJob(id);
+      this.wake();
+      this.emitChange(existing, 'delete');
+      return true;
+    });
+  }
+
+  /**
+   * issue #2275：仅原子删除仍处于 completed 的已结束任务，
+   * 避免快照后任务被重新启用/更新时误删。
+   */
+  async deleteEnded(id: string): Promise<boolean> {
+    return serializeManagementWrite(this.store, async () => {
+      const existing = await this.store.getJob(id);
+      if (!existing || existing.state !== 'completed') return false;
+      const deleted = await this.store.deleteJobIfState(id, 'completed');
+      if (!deleted) return false;
       this.wake();
       this.emitChange(existing, 'delete');
       return true;

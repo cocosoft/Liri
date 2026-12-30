@@ -133,6 +133,8 @@ async function buildAgentCatalog(): Promise<AgentCatalogEntry[]> {
   for (const role of await tools.listPdcaRoles()) {
     // P2-2：PDCA 角色的模型/启用态可由同名 agent_roles 行覆盖（提示词仍只读）
     const override = roles.find((item) => item.agentId === role.roleId);
+    // issue #2602：同名 DB 角色优先（与 resolveAgentDescriptor 优先级一致），不被内部条目覆盖
+    if (entries.has(role.roleId)) continue;
     entries.set(role.roleId, {
       agentId: role.roleId,
       name: role.name,
@@ -149,6 +151,8 @@ async function buildAgentCatalog(): Promise<AgentCatalogEntry[]> {
   }
   // P2-3：Swarm verifier / synthesizer 等内部编排角色（不可委派，但需在目录中可见）
   for (const role of await tools.listInternalAgentRoles()) {
+    // issue #2602：DB 角色优先，内部角色不覆盖同名 DB 条目
+    if (entries.has(role.agentId)) continue;
     entries.set(role.agentId, {
       agentId: role.agentId,
       name: role.name,

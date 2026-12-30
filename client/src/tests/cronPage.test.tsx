@@ -312,10 +312,7 @@ describe("CronPage 冒烟", () => {
   });
 
   it("任务移除后清理失效选中 ID，批量操作栏消失", async () => {
-    storeState.tasks = [
-      task("a", "alpha", "idle"),
-      task("b", "beta", "idle"),
-    ];
+    storeState.tasks = [task("a", "alpha", "idle"), task("b", "beta", "idle")];
     const { rerender } = render(<CronPage />);
     const checkboxes = screen.getAllByRole("checkbox");
     fireEvent.click(checkboxes[1]);
@@ -528,5 +525,34 @@ describe("CronPage 冒烟", () => {
     fireEvent.click(screen.getByText("cron.cleanupEnded"));
     await waitFor(() => expect(storeState.cleanupEnded).toHaveBeenCalled());
     confirmSpy.mockRestore();
+  });
+
+  it("编辑后点遮罩关闭再点新建，表单重置为空（issue #2277）", async () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        description: "巡检",
+        prompt: "巡检指令",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+        updatedAt: 12345,
+      },
+    ];
+    render(<CronPage />);
+    fireEvent.click(screen.getByTitle("cron.editTask"));
+    expect(await screen.findByDisplayValue("alpha")).toBeInTheDocument();
+
+    const overlay = document.querySelector(".fixed.inset-0");
+    expect(overlay).not.toBeNull();
+    fireEvent.click(overlay!);
+
+    fireEvent.click(screen.getByText("cron.newTask"));
+    const nameInput = await screen.findByPlaceholderText(
+      "cron.taskNamePlaceholder",
+    );
+    expect((nameInput as HTMLInputElement).value).toBe("");
+    const promptInput = screen.getByPlaceholderText("cron.promptPlaceholder");
+    expect((promptInput as HTMLInputElement).value).toBe("");
   });
 });

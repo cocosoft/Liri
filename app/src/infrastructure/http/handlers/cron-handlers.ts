@@ -1025,7 +1025,18 @@ export async function handleDeleteEndedCron(
       const service = await taskOps.createCronService();
       try {
         for (const job of ended) {
-          if (job.id && (await service.delete(job.id))) deleted += 1;
+          if (!job.id) continue;
+          // issue #2275：优先原子条件删除（仅 state=completed），避免误删期间重新启用的任务
+          const atomicDelete = (
+            service as unknown as {
+              deleteEnded?: (id: string) => Promise<boolean>;
+            }
+          ).deleteEnded;
+          if (typeof atomicDelete === 'function') {
+            if (await atomicDelete.call(service, job.id)) deleted += 1;
+          } else if (await service.delete(job.id)) {
+            deleted += 1;
+          }
         }
       } finally {
         await service.close();

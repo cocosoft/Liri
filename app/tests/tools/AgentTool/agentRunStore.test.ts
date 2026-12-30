@@ -498,7 +498,7 @@ describe('AgentRunStore：描述符来源落盘（O19 / schema v2）', () => {
     expect(row?.status).toBe('running'); // 只写来源，不动状态机
   });
 
-  test('`startRun` 可携带来源；重复起跑缺省时**不抹掉**已有值', async () => {
+  test('`startRun` 可携带来源；重复起跑缺省时清空旧尝试来源（issue #2594）', async () => {
     const store = await makeStore();
     const base = {
       toolCallId: 'tc-src2',
@@ -511,7 +511,7 @@ describe('AgentRunStore：描述符来源落盘（O19 / schema v2）', () => {
     expect((await store.getRun('tc-src2'))?.descriptorSource).toBe('builtin');
 
     await store.startRun(base);
-    expect((await store.getRun('tc-src2'))?.descriptorSource).toBe('builtin');
+    expect((await store.getRun('tc-src2'))?.descriptorSource).toBeUndefined();
   });
 
   test('老库（无 `descriptor_source` 列）⇒ 幂等补列后可写可读', async () => {

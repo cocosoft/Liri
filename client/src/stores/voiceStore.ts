@@ -152,6 +152,7 @@ function stopStreamTracks(stream: MediaStream | null): void {
 }
 
 function stopRealtimeMedia(): void {
+  activeRealtimeSources = 0;
   if (realtimePcmHandle) {
     realtimePcmHandle.stop();
     realtimePcmHandle = null;
@@ -181,6 +182,10 @@ function stopWakeCapture(): void {
   stopStreamTracks(wakeMicStream);
   wakeMicStream = null;
 }
+
+/** issue #2060：追踪实时 PCM 播放源，全部结束后复位 isPlaying */
+let activeRealtimeSources = 0;
+let setRealtimePlaying: ((playing: boolean) => void) | null = null;
 
 /** 播放服务端 audio.delta（base64 PCM16 mono 24k） */
 function playRealtimePcm(base64: string): void {
@@ -212,6 +217,13 @@ function playRealtimePcm(base64: string): void {
     source.connect(ctx.destination);
     const now = ctx.currentTime;
     if (realtimeAudioCursor < now) realtimeAudioCursor = now;
+    activeRealtimeSources += 1;
+    source.onended = () => {
+      activeRealtimeSources = Math.max(0, activeRealtimeSources - 1);
+      if (activeRealtimeSources === 0) {
+        setRealtimePlaying?.(false);
+      }
+    };
     source.start(realtimeAudioCursor);
     realtimeAudioCursor += buffer.duration;
   } catch {
@@ -220,6 +232,7 @@ function playRealtimePcm(base64: string): void {
 }
 
 export const useVoiceStore = create<VoiceState>((set, get) => {
+  setRealtimePlaying = (playing: boolean) => set({ isPlaying: playing });
   const handleRealtimeMessage = (raw: unknown, ws: WebSocket): void => {
     if (realtimeWs !== ws) return;
     let data: Record<string, unknown>;

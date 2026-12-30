@@ -8,6 +8,7 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { configManager } from '@openliri/infra/config';
 import { STTRegistry } from './sttRegistry';
 
 const logger = getLogger('services:voice:sttBootstrap');
@@ -30,7 +31,13 @@ let registerInFlight: Promise<void> | null = null;
 export async function ensureSTTProvidersReady(): Promise<STTReadiness> {
   if (STTRegistry.getAllProviders().length === 0) {
     if (!registerInFlight) {
-      registerInFlight = STTRegistry.registerDefaults()
+      // issue #2054：传递显式云端 STT 开关与 API Key，避免云端配置被忽略
+      const allowCloudSTT = isCloudSttExplicitlyEnabled();
+      const apiKey = configManager.env('OPENAI_API_KEY') || undefined;
+      registerInFlight = STTRegistry.registerDefaults({
+        apiKey,
+        allowCloudSTT,
+      })
         .catch((error) => {
           void handleError(error, {
             module: 'services:voice:sttBootstrap',

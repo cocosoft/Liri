@@ -168,8 +168,16 @@ function isDreamCycleTimeout(error: unknown): boolean {
 
 /** 首次运行回溯天数 */
 const INITIAL_BACKTRACK_DAYS = 7;
-/** 梦境周期超时（毫秒） */
-const _CYCLE_TIMEOUT_MS = 120_000;
+/** #2608：默认梦境周期超时 10 分钟，可通过 DREAM_CYCLE_TIMEOUT_MS 覆盖 */
+const _DEFAULT_CYCLE_TIMEOUT_MS = 600_000;
+function resolveDreamCycleTimeoutMs(): number {
+  const raw = process.env['DREAM_CYCLE_TIMEOUT_MS'];
+  if (raw !== undefined && raw.trim() !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+  }
+  return _DEFAULT_CYCLE_TIMEOUT_MS;
+}
 /** 连续失败告警阈值 */
 const _CONSECUTIVE_FAILURE_ALERT_THRESHOLD = 3;
 
@@ -345,6 +353,7 @@ export class UnifiedDreamCycle {
    */
   private async runAutoDream(source: DreamTriggerSource): Promise<boolean> {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutMs = resolveDreamCycleTimeoutMs();
     try {
       return await Promise.race([
         executeAutoDream({ force: source === 'manual' }),
@@ -353,13 +362,13 @@ export class UnifiedDreamCycle {
             abortAutoDream();
             reject(
               new AppError(
-                `梦境整合超时（${_CYCLE_TIMEOUT_MS}ms），已中止本轮整合`,
+                `梦境整合超时（${timeoutMs}ms），已中止本轮整合`,
                 ErrorCategory.EXECUTION,
                 ErrorSeverity.MEDIUM,
                 'DREAM_TIMEOUT'
               )
             );
-          }, _CYCLE_TIMEOUT_MS);
+          }, timeoutMs);
         }),
       ]);
     } finally {

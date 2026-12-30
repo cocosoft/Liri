@@ -4,24 +4,45 @@
  * 只调用宿主脱敏接口生成预览（不上传）；真实轨迹由宿主/会话侧提供 events，
  * 本组件默认空事件，仅用于工作台入口与用户备注预览。
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
+
+type FeedbackPreviewBody = {
+  events?: unknown[];
+  sessionId?: string;
+  note?: string;
+};
 
 export interface ExtensionFeedbackPreviewPanelProps {
   events?: readonly unknown[];
   /** 当前会话 id；提供时由宿主端读取该会话尾部事件用于脱敏预览 */
   sessionId?: string;
-  requestPreview?: (body: {
-    events?: unknown[];
-    sessionId?: string;
-    note?: string;
-  }) => Promise<string>;
+  requestPreview?: (body: FeedbackPreviewBody) => Promise<string>;
+  requestSave?: (
+    body: FeedbackPreviewBody,
+  ) => Promise<{ id?: string; path?: string; savedAt?: string }>;
 }
 
-async function defaultRequestPreview(body: {
-  events?: unknown[];
-  sessionId?: string;
-  note?: string;
-}): Promise<string> {
+async function defaultRequestSave(
+  body: FeedbackPreviewBody,
+): Promise<{ id?: string; path?: string; savedAt?: string }> {
+  const response = await fetch("/v1/extensions/feedback/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => null)) as {
+    saved?: { id?: string; path?: string; savedAt?: string };
+    error?: { message?: string };
+  } | null;
+  if (!response.ok) {
+    throw new Error(data?.error?.message ?? "反馈保存失败");
+  }
+  return data?.saved ?? {};
+}
+
+async function defaultRequestPreview(
+  body: FeedbackPreviewBody,
+): Promise<string> {
   const response = await fetch("/v1/extensions/feedback/preview", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -43,12 +64,34 @@ export default function ExtensionFeedbackPreviewPanel({
   events = [],
   sessionId,
   requestPreview,
+  requestSave,
 }: ExtensionFeedbackPreviewPanelProps) {
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const lastBodyRef = useRef<FeedbackPreviewBody | null>(null);
+
+  const saveToInbox = async (): Promise<void> => {
+    if (saving || !lastBodyRef.current) return;
+    setSaving(true);
+    setSaveStatus(null);
+    try {
+      const saved = await (requestSave ?? defaultRequestSave)(
+        lastBodyRef.current,
+      );
+      setSaveStatus(
+        saved.id ? `已保存到本机反馈箱：${saved.id}` : "已保存到本机反馈箱",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const copyPreview = async (): Promise<void> => {
     if (!preview) return;
@@ -93,6 +136,8 @@ export default function ExtensionFeedbackPreviewPanel({
             events: [...events],
             ...(note.trim() ? { note: note.trim() } : {}),
           };
+      lastBodyRef.current = body;
+      setSaveStatus(null);
       const json = await (requestPreview ?? defaultRequestPreview)(body);
       setPreview(json);
     } catch (err) {
@@ -158,6 +203,23 @@ export default function ExtensionFeedbackPreviewPanel({
             >
               下载 JSON
             </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void saveToInbox()}
+              className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-gray-700"
+            >
+              {saving ? "保存中…" : "保存到本机反馈箱"}
+            </button>
+            {saveStatus && (
+              <span
+                role="status"
+                data-testid="feedback-save-status"
+                className="text-gray-500 dark:text-gray-400"
+              >
+                {saveStatus}
+              </span>
+            )}
             {copyStatus && (
               <span role="status" className="text-gray-500 dark:text-gray-400">
                 {copyStatus}

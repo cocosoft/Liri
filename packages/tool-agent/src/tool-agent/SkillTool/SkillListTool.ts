@@ -64,7 +64,18 @@ export function toSkillListEntry(skill: Skill): SkillListEntry {
     entry.argumentHint = skill.argumentHint.trim();
   if (skill.routingHint?.trim()) entry.routingHint = skill.routingHint.trim();
   if (skill.examples?.length) entry.examples = [...skill.examples];
-  if (skill.impl?.kind === 'prompt') entry.limits = [...PROMPT_SKILL_LIMITS];
+  if (skill.impl?.kind === 'prompt') {
+    // #2654：limits 按技能实际 allowedTools 派生，避免与含 bash 的技能声明自相矛盾
+    const allowed = new Set(
+      (skill.allowedTools ?? []).map((name) => name.trim().toLowerCase())
+    );
+    const allowsShell = ['bash', 'powershell', 'cmd', 'shell'].some((name) =>
+      allowed.has(name)
+    );
+    entry.limits = allowsShell
+      ? ['仅注入提示词与命令模板；实际工具调用仍遵循 allowedTools 与权限门控']
+      : [...PROMPT_SKILL_LIMITS];
+  }
   if (skill.userInvocable === false) entry.userInvocable = false;
   return entry;
 }

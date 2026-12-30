@@ -344,6 +344,16 @@ export interface TaskOpsPort {
   listTaskStates(): Promise<AgentTaskStateDto[]>;
   /** 原 `new SqliteTaskStore()` + `init()` + `getTaskState(taskId)`（`null` = 未找到） */
   getTaskState(taskId: string): Promise<AgentTaskStateDto | null>;
+  /** 落盘 Agent 任务状态（取消/终态收敛；原 SessionAgentOps 直连 sharedTaskStore） */
+  saveAgentTaskState(state: AgentTaskStateDto): Promise<void>;
+  /** 写 Agent 任务审计日志（取消事件） */
+  writeAgentTaskAuditLog(entry: {
+    taskId: string;
+    eventType: string;
+    oldStatus: string;
+    newStatus: string;
+    timestamp: number;
+  }): Promise<void>;
   /** 原 `new SqliteTaskStore()` + `init()` + `queryAuditLogs(taskId)` */
   queryTaskAuditLogs(taskId: string): Promise<unknown>;
   /** 更新 Agent 任务展示字段（name/description/metadata）；未找到返回 `null` */

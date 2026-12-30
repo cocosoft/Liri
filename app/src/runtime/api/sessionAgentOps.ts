@@ -44,9 +44,17 @@ import {
   type WorkspaceStatus,
 } from '@openliri/infra/utils/toolContract/workspaceRoots';
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
+import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
+import { TaskStatus } from '@openliri/kernel/taskStatus';
 import { resolveBareSessionWorkspace } from '@openliri/infra/environment';
 import { resolveWorkModeFromMetadata } from '@openliri/infra/utils/contracts/workMode';
-import { handleError, AppError, ErrorCodes } from '@openliri/infra/error';
+import {
+  handleError,
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  ErrorCodes,
+} from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
 // P1-5（2026-11-05）：计数口径的**单一事实源**在 infra（存储层写元数据时同样调用）
@@ -197,6 +205,8 @@ export interface SessionAgentOpsDeps {
   getToolVisibilityOps?: () => Promise<
     import('./sessionAgentOpsSupport').ToolVisibilityOps
   >;
+  /** 任务运维端口（取消/进度回退读 TaskStore；由组合根注入，替代 runtime -> tasks 动态导入） */
+  getTaskOps?: () => Promise<TaskOpsPort>;
   getChatManager(): ChatManager;
   getSessionManager(): SessionManager;
   getSessionMessagesRead(): SessionMessagesRead;
@@ -322,15 +332,18 @@ export class SessionAgentOps {
     taskType?: string;
     extraCategories?: readonly string[];
   }): Promise<ToolVisibilityReport[]> {
-    const {
-      resolveToolVisibilityReport,
-      attachToolDescriptions,
-      isKnownToolCategory,
-      readToolVisibilityOverrides,
-      readToolSurfaceProfile,
-    } = await import('@modules/tools');
+    if (!this.deps.getToolVisibilityOps) {
+      throw new AppError(
+        'SessionAgentOps: toolVisibilityOps 门面未注入',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH
+      );
+    }
+    const visibilityOps = await this.deps.getToolVisibilityOps();
     const raw = query?.extraCategories ?? [];
-    const extraCategories = raw.filter(isKnownToolCategory);
+    const extraCategories = raw.filter((category) =>
+      visibilityOps.isKnownToolCategory(category)
+    );
     if (extraCategories.length !== raw.length) {
       logger.warn('getToolVisibilityReport() 丢弃了未知类别', {
         requested: raw,
@@ -373,16 +386,16 @@ export class SessionAgentOps {
         error: String(err),
       });
     }
-    return attachToolDescriptions(
-      resolveToolVisibilityReport({
+    return visibilityOps.attachToolDescriptions(
+      visibilityOps.resolveToolVisibilityReport({
         taskType: query?.taskType,
         extraCategories,
         // P2：报表与覆写**同源**（同一份 `settings.tools` 既驱动判定也驱动展示）；
         // 归一化由 `readToolVisibilityOverrides` 单实现承担（含未知名 / 非法值 / mandatory 的 off）。
-        overrides: readToolVisibilityOverrides(),
+        overrides: visibilityOps.readToolVisibilityOverrides(),
         // C2（2026-11-21）：报表与真实下发面同源 —— 设置页切到 minimal/full 后，
         // 报表的"可见/隐藏"必须跟着变（否则用户看到的是标准档的解释）。
-        surface: readToolSurfaceProfile(),
+        surface: visibilityOps.readToolSurfaceProfile(),
         // 2026-12-02：运行期实况（采集失败 ⇒ 不传，报表不声称"已/未加载"；空集合也是事实）
         ...(loadedKnown ? { runtimeLoaded: loadedNames } : {}),
       }),
@@ -1481,12 +1494,20 @@ export class SessionAgentOps {
    * 取消 Agent 任务（issue #136）：停止 Coordinator 中的运行并把 TaskStore 立即落为 KILLED。
    * Coordinator 未命中但持久层仍为 pending/running（例如重启遗留）时也收敛为 KILLED。
    */
+  private async requireTaskOps(): Promise<TaskOpsPort> {
+    if (!this.deps.getTaskOps) {
+      throw new AppError(
+        'SessionAgentOps: taskOps 门面未注入',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH
+      );
+    }
+    return this.deps.getTaskOps();
+  }
+
   async cancelAgentTask(taskId: string): Promise<boolean> {
-    const { getSharedSqliteTaskStore } =
-      await import('@modules/tasks/db/sharedTaskStore');
-    const { TaskStatus } = await import('@openliri/kernel/taskStatus');
-    const taskStore = await getSharedSqliteTaskStore();
-    const state = await taskStore.getTaskState(taskId);
+    const taskOps = await this.requireTaskOps();
+    const state = await taskOps.getTaskState(taskId);
     if (!state || !isAgentTaskRecord(state)) {
       return false;
     }
@@ -1512,13 +1533,13 @@ export class SessionAgentOps {
     this.deps.getCoordinator().stopTask(taskId);
 
     const now = Date.now();
-    await taskStore.saveTaskState({
+    await taskOps.saveAgentTaskState({
       ...state,
       status: TaskStatus.KILLED,
       endTime: state.endTime ?? now,
     });
     try {
-      await taskStore.writeAuditLog({
+      await taskOps.writeAgentTaskAuditLog({
         taskId,
         eventType: 'cancelled',
         oldStatus: state.status,
@@ -1546,10 +1567,8 @@ export class SessionAgentOps {
       };
     }
 
-    const { getSharedSqliteTaskStore } =
-      await import('@modules/tasks/db/sharedTaskStore');
-    const taskStore = await getSharedSqliteTaskStore();
-    const state = await taskStore.getTaskState(agentId);
+    const taskOps = await this.requireTaskOps();
+    const state = await taskOps.getTaskState(agentId);
     if (!state || !isAgentTaskRecord(state)) {
       return undefined;
     }

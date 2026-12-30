@@ -38,6 +38,12 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
     listTaskStates: async () => (await taskStore()).loadTaskStates(),
     getTaskState: async (taskId: string) =>
       (await taskStore()).getTaskState(taskId),
+    saveAgentTaskState: async (state) => {
+      await (await taskStore()).saveTaskState(state as never);
+    },
+    writeAgentTaskAuditLog: async (entry) => {
+      await (await taskStore()).writeAuditLog(entry as never);
+    },
     queryTaskAuditLogs: async (taskId: string) =>
       (await taskStore()).queryAuditLogs(taskId),
     updateAgentTask: async (taskId, patch) => {

@@ -151,6 +151,8 @@ export abstract class CoreAPIImplBase {
         'toolVisibilityOps',
         this.appDeps.toolVisibilityOps
       ),
+    getTaskOps: () =>
+      this.requireAppFacade('taskOps', this.appDeps.taskOps),
     getChatManager: () => this.chatManager,
     getSessionManager: () => this.sessionManager,
     getSessionMessagesRead: () => this.sessionMessagesRead,

@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { SessionAgentOps } from '../../src/runtime/api/sessionAgentOps';
+import { createToolVisibilityOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
 
 type StubTool = {
   name: string;
@@ -16,6 +17,7 @@ type StubTool = {
 function makeOps(tools: StubTool[]): SessionAgentOps {
   return new SessionAgentOps({
     getToolManager: () => ({ getAllTools: () => tools }) as never,
+    getToolVisibilityOps: createToolVisibilityOpsFacade(),
   } as never);
 }
 

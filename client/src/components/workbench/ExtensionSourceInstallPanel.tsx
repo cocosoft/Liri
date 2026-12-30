@@ -169,6 +169,7 @@ export default function ExtensionSourceInstallPanel({
             {inspection.name} v{inspection.version}（{inspection.id}）
           </div>
           <div>
+            来源徽章：{inspection.publisher === "openliri" ? "官方" : "社区"} ·
             发布者：{inspection.publisher ?? "未声明"} · 签名：
             {inspection.signature === "present" ? "已声明" : "缺失"}
           </div>

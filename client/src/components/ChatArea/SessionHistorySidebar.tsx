@@ -930,6 +930,8 @@ function SessionHistorySidebar({
       await sessionService.recoverStaleSession(sessionId);
       await useSessionStore.getState().loadSessions();
     } catch (err) {
+      // issue #1981：恢复异常会话失败可见提示
+      toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(err, {
         module: "components:chat:SessionHistorySidebar",
         action: "recoverStaleSession",
@@ -1214,6 +1216,8 @@ function SessionHistorySidebar({
         });
 
       span?.setAttribute("status", "error");
+      // issue #1981：切换会话失败可见提示
+      toastError(error instanceof Error ? error : new Error(String(error)));
       handleClientError(error, {
         module: "components:chat:SessionHistorySidebar",
         action: "handleSwitchSession",
@@ -1948,7 +1952,9 @@ function SessionHistorySidebar({
           isArchived={isArchived(contextMenu.sessionId)}
           onToggleArchive={handleToggleArchive}
           isAbnormal={(() => {
-            const target = allSessions.find((s) => s.id === contextMenu.sessionId);
+            const target = allSessions.find(
+              (s) => s.id === contextMenu.sessionId,
+            );
             return target ? isAbnormalSession(target) : false;
           })()}
           onRecoverStale={(sessionId) => void handleRecoverStale(sessionId)}

@@ -108,34 +108,36 @@ export function coerceToolArgs(
       }
     }
 
-    // #4: scalar → array (schema expects array)
-    if (prop.type === 'array' && prop.items && !Array.isArray(value)) {
-      coerced[key] = [value];
-      changes.push({
-        key,
-        original: value,
-        coerced: [value],
-        reason: 'scalar wrapped in array',
-      });
-      continue;
-    }
-
-    // #5: JSON-encoded string → nested object/array (recursive)
+    // #5: JSON-encoded string → nested object/array（必须先于 #4，且递归纠正嵌套）
     if (
       typeof value === 'string' &&
       (prop.type === 'object' || prop.type === 'array')
     ) {
       const parsed = tryParseJSON(value);
       if (parsed !== undefined) {
-        coerced[key] = parsed;
+        const recursive = coerceByProperty(parsed, prop);
+        coerced[key] = recursive;
         changes.push({
           key,
           original: value,
-          coerced: parsed,
+          coerced: recursive,
           reason: 'JSON string parsed to object/array',
         });
         continue;
       }
+    }
+
+    // #4: scalar → array (schema expects array)
+    if (prop.type === 'array' && prop.items && !Array.isArray(value)) {
+      const wrapped = [coerceByProperty(value, prop.items)];
+      coerced[key] = wrapped;
+      changes.push({
+        key,
+        original: value,
+        coerced: wrapped,
+        reason: 'scalar wrapped in array',
+      });
+      continue;
     }
   }
 
@@ -183,9 +185,14 @@ function coerceScalar(value: unknown, targetType: string): unknown {
     }
     case 'number':
     case 'float': {
-      // #3: "3.14" → 3.14
-      const numVal = parseFloat(value);
-      if (!isNaN(numVal)) return numVal;
+      // #3: "3.14" → 3.14；严格完整数字格式，拒绝 "3.14abc" 尾随垃圾
+      const trimmed = value.trim();
+      if (
+        /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed) &&
+        Number.isFinite(Number(trimmed))
+      ) {
+        return Number(trimmed);
+      }
       break;
     }
     case 'boolean':
@@ -195,6 +202,48 @@ function coerceScalar(value: unknown, targetType: string): unknown {
       if (FALSE_VALUES.has(value)) return false;
       break;
     }
+  }
+  return value;
+}
+
+/** 按 schema 属性递归纠正嵌套对象/数组（#2025） */
+function coerceByProperty(value: unknown, prop: ToolProperty): unknown {
+  if (!prop) return value;
+  if (prop.type === 'object') {
+    let obj: unknown = value;
+    if (typeof value === 'string') {
+      const parsed = tryParseJSON(value);
+      if (parsed !== undefined) obj = parsed;
+    }
+    if (
+      obj &&
+      typeof obj === 'object' &&
+      !Array.isArray(obj) &&
+      prop.properties
+    ) {
+      return coerceToolArgs(obj as Record<string, unknown>, {
+        type: 'object',
+        properties: prop.properties,
+      }).input;
+    }
+    return obj;
+  }
+  if (prop.type === 'array') {
+    let arr: unknown = value;
+    if (typeof value === 'string') {
+      const parsed = tryParseJSON(value);
+      if (parsed !== undefined) arr = parsed;
+    }
+    if (Array.isArray(arr) && prop.items) {
+      return arr.map((item) => coerceByProperty(item, prop.items!));
+    }
+    if (prop.items && arr !== undefined) {
+      return [coerceByProperty(arr, prop.items)];
+    }
+    return arr;
+  }
+  if (typeof prop.type === 'string') {
+    return coerceScalar(value, prop.type);
   }
   return value;
 }

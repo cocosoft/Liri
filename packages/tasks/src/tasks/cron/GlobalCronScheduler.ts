@@ -63,6 +63,7 @@ export function notifyCronFailureAttention(
 let instance: CronScheduler | null = null;
 let store: CronJobStore | null = null;
 let runLog: CronRunLog | null = null;
+let activeDeliveryQueue: any = null;
 let initialized = false;
 
 /** 获取或初始化调度器存储 */
@@ -115,7 +116,21 @@ export async function ensureGlobalCronSchedulerStarted(
   callbacks?: Partial<SchedulerCallbacks>,
   deliveryQueue?: any
 ): Promise<CronScheduler> {
-  if (instance) return instance;
+  if (instance) {
+    // #2149：已有调度器时，额外传入且未被使用的 DeliveryQueue 立即关闭避免泄漏
+    if (
+      deliveryQueue &&
+      deliveryQueue !== activeDeliveryQueue &&
+      typeof deliveryQueue.close === 'function'
+    ) {
+      try {
+        await deliveryQueue.close();
+      } catch {
+        // ignore close failure
+      }
+    }
+    return instance;
+  }
 
   const s = await getStore();
 
@@ -179,12 +194,24 @@ export async function ensureGlobalCronSchedulerStarted(
     alertService
   );
   instance = scheduler;
+  activeDeliveryQueue = deliveryQueue ?? null;
 
   try {
     await scheduler.start();
   } catch (err) {
     scheduler.stop();
     instance = null;
+    if (
+      activeDeliveryQueue &&
+      typeof activeDeliveryQueue.close === 'function'
+    ) {
+      try {
+        await activeDeliveryQueue.close();
+      } catch {
+        // ignore close failure
+      }
+    }
+    activeDeliveryQueue = null;
     try {
       await rl.close();
     } catch (closeErr) {
@@ -259,5 +286,16 @@ export async function stopGlobalCronScheduler(): Promise<void> {
       store = null;
     }
   }
+  if (
+    activeDeliveryQueue &&
+    typeof activeDeliveryQueue.close === 'function'
+  ) {
+    try {
+      await activeDeliveryQueue.close();
+    } catch (err) {
+      logger.warn('DeliveryQueue 关闭失败', { error: err });
+    }
+  }
+  activeDeliveryQueue = null;
   initialized = false;
 }

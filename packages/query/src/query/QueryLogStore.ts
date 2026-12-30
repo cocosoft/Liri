@@ -665,19 +665,27 @@ export class QueryLogStore {
         'QLS_005'
       );
     }
-    const result = await this.dbMutex.run(async () => {
-      return await new Promise<{ changes?: number }>((resolve, reject) => {
-        this.db?.run(
-          `DELETE FROM ${QUERY_LOG_TABLE} WHERE timestamp < ? AND owner_key IS NOT NULL`,
-          [beforeTimestamp],
-          function (this: { changes?: number }, err: Error | null) {
-            if (err) reject(err);
-            else resolve(this);
-          }
-        );
+    // #2681：分批删除 + 批间让出事件循环，避免首次启动一次 DELETE 十余万行阻塞数秒
+    const PRUNE_BATCH_SIZE = 5000;
+    let deletedCount = 0;
+    for (;;) {
+      const result = await this.dbMutex.run(async () => {
+        return await new Promise<{ changes?: number }>((resolve, reject) => {
+          this.db?.run(
+            `DELETE FROM ${QUERY_LOG_TABLE} WHERE rowid IN (SELECT rowid FROM ${QUERY_LOG_TABLE} WHERE timestamp < ? AND owner_key IS NOT NULL LIMIT ?)`,
+            [beforeTimestamp, PRUNE_BATCH_SIZE],
+            function (this: { changes?: number }, err: Error | null) {
+              if (err) reject(err);
+              else resolve(this);
+            }
+          );
+        });
       });
-    });
-    const deletedCount = result?.changes || 0;
+      const batchDeleted = result?.changes || 0;
+      deletedCount += batchDeleted;
+      if (batchDeleted < PRUNE_BATCH_SIZE) break;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     if (deletedCount > 0) {
       logger.info('查询日志全量清理完成', {
         deletedCount,

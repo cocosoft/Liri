@@ -41,6 +41,7 @@ import type http from 'http';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { json } from './handler-utils';
+import { rejectIfSessionUnavailable } from './session-handlers-utils';
 
 /** `ChatManager.resumeSuspendedSession` 的最小结构（避免 service → app 具名类型依赖） */
 type ResumeFn = (
@@ -53,6 +54,10 @@ export async function handleContinueSession(
   sessionId: string
 ): Promise<void> {
   try {
+    // issue #2425：先校验会话存在/归属，再做挂起协调器决策
+    if (await rejectIfSessionUnavailable(getCoreAPI(), sessionId, res)) {
+      return;
+    }
     const chatManager = getCoreAPI().chatManager as
       | { resumeSuspendedSession?: ResumeFn }
       | undefined;

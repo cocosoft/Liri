@@ -410,6 +410,37 @@ export async function handleUpdateSessionMeta(
             id: sessionId,
             workspace_path: workspaceChange.path,
           });
+          // issue #2415：明确返回部分成功结果，避免客户端误以为目录也未修改
+          const errCode =
+            (err as { code?: string } | null)?.code ??
+            'SESSION_META_PARTIAL_FAILED';
+          const message = err instanceof Error ? err.message : String(err);
+          const extra =
+            err && typeof err === 'object'
+              ? (err as { expectedRevision?: number; currentRevision?: number })
+              : {};
+          const status = errCode === 'SESSION_METADATA_CONFLICT' ? 409 : 500;
+          res.writeHead(status, {
+            'Content-Type': 'application/json; charset=utf-8',
+          });
+          res.end(
+            JSON.stringify({
+              error: {
+                code: errCode,
+                message,
+                ...(extra.expectedRevision !== undefined
+                  ? { expectedRevision: extra.expectedRevision }
+                  : {}),
+                ...(extra.currentRevision !== undefined
+                  ? { currentRevision: extra.currentRevision }
+                  : {}),
+              },
+              partial: true,
+              workspaceUpdated: true,
+              ...(workspace ? { workspace } : { path: workspaceChange.path }),
+            })
+          );
+          return;
         }
         throw err;
       }

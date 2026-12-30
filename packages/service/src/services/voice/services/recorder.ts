@@ -513,93 +513,13 @@ export class Recorder {
     } catch (err) {
       // SoundRecorder 失败可能已创建部分输出文件，回退前 best-effort 清理
       unlink(outputFile).catch(() => {});
-      logger.warn(
-        'Recorder · SoundRecorder.exe 失败，回退到 PowerShell 静音录音',
-        {
-          error: String(err),
-        }
-      );
+      // issue #2230：SoundRecorder/PowerShell 静音假 WAV 无法采集麦克风 ⇒ fail-loud，不再伪装成功
+      void handleError(err instanceof Error ? err : new Error(String(err)), {
+        module: 'services:voice:recorder',
+        action: 'PowerShell 录音不可用',
+      });
+      return false;
     }
-
-    // PowerShell 直接输出 WAV 到 stdout
-    const psScript = `
-$duration = [TimeSpan]::FromSeconds(${maxSecs})
-$sampleRate = ${this.config.sampleRate}
-$channels = ${this.config.channels}
-$bitsPerSample = ${this.config.bitDepth}
-$blockAlign = [int](($channels * $bitsPerSample) / 8)
-$bytesPerSec = [int]($sampleRate * $blockAlign)
-$totalSamples = [int]($sampleRate * $channels * $duration.TotalSeconds)
-$dataSize = $totalSamples * $blockAlign
-
-Add-Type -AssemblyName System.Windows.Forms
-$source = New-Object System.IO.MemoryStream
-$writer = New-Object System.IO.BinaryWriter($source)
-$waveFormat = New-Object System.Windows.Forms.WaveFormat
-$waveFormat.samplesPerSecond = $sampleRate
-$waveFormat.channels = $channels
-$waveFormat.bitsPerSample = $bitsPerSample
-$waveFormat.blockAlign = $blockAlign
-$waveFormat.averageBytesPerSecond = $bytesPerSec
-
-$writer.Write([Text.Encoding]::ASCII.GetBytes('RIFF'))
-$writer.Write([int](36 + $dataSize))
-$writer.Write([Text.Encoding]::ASCII.GetBytes('WAVE'))
-$writer.Write([Text.Encoding]::ASCII.GetBytes('fmt '))
-$writer.Write([int](16))
-$writer.Write([int](1))
-$writer.Write([int]($channels))
-$writer.Write([int]($sampleRate))
-$writer.Write([int]($bytesPerSec))
-$writer.Write([int]($blockAlign))
-$writer.Write([int]($bitsPerSample))
-$writer.Write([Text.Encoding]::ASCII.GetBytes('data'))
-$writer.Write([int]($dataSize))
-$startTime = [DateTime]::UtcNow
-while (([DateTime]::UtcNow - $startTime).TotalSeconds -lt $duration.TotalSeconds) {
-  Start-Sleep -Milliseconds 50
-}
-$writer.Close()
-$bytes = $source.ToArray()
-$source.Close()
-$stdout = [Console]::OpenStandardOutput()
-$stdout.Write($bytes, 0, $bytes.Length)
-$stdout.Close()
-`;
-
-    return new Promise((resolve) => {
-      const child = spawn(
-        'powershell',
-        ['-NoProfile', '-NonInteractive', '-Command', psScript],
-        { stdio: ['ignore', 'pipe', 'pipe'] }
-      );
-      this.process = child;
-
-      const stdoutChunks: Buffer[] = [];
-      child.stdout?.on('data', (chunk: Buffer) => {
-        stdoutChunks.push(chunk);
-      });
-      child.stderr?.on('data', () => {});
-
-      child.on('close', (code, signal) => {
-        this.finalizeStreamClose('powershell', child, code, signal);
-        if (stdoutChunks.length > 0) {
-          onData(Buffer.concat(stdoutChunks));
-        }
-        onEnd();
-      });
-
-      child.on('error', (err) => {
-        void handleError(err, {
-          module: 'services:voice:recorder',
-          action: 'PowerShell 录音失败',
-        });
-        this.process = null;
-        onEnd();
-      });
-
-      resolve(true);
-    });
   }
 
   // ===========================================================

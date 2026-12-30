@@ -112,9 +112,9 @@ export default function SessionOrganizationPanel({
   const [busy, setBusy] = useState(false);
   const [sideChatCreating, setSideChatCreating] = useState(false);
   const [sideChatError, setSideChatError] = useState<string | null>(null);
-  const [sideChatArchivingId, setSideChatArchivingId] = useState<
-    string | null
-  >(null);
+  const [sideChatArchivingId, setSideChatArchivingId] = useState<string | null>(
+    null,
+  );
   const [sideChatActionError, setSideChatActionError] = useState<string | null>(
     null,
   );
@@ -160,9 +160,7 @@ export default function SessionOrganizationPanel({
   const [projectionLoadingKey, setProjectionLoadingKey] = useState<
     string | null
   >(null);
-  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(
-    null,
-  );
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const [autoResumeMode, setAutoResumeMode] = useState<
     "resume" | "ask" | "off"
   >("resume");
@@ -288,7 +286,8 @@ export default function SessionOrganizationPanel({
       }
       if (observationOutcome.status === "fulfilled") {
         setObservation(
-          (observationOutcome.value ?? null) as SessionObservationPayload | null,
+          (observationOutcome.value ??
+            null) as SessionObservationPayload | null,
         );
       } else {
         setObservation(null);
@@ -313,6 +312,9 @@ export default function SessionOrganizationPanel({
         lineageOutcome,
         statsOutcome,
         outlineOutcome,
+        attachmentsOutcome,
+        observationOutcome,
+        projectionsOutcome,
       ].find((outcome) => outcome.status === "rejected");
       if (failed && failed.status === "rejected") {
         setLoadError(
@@ -328,7 +330,11 @@ export default function SessionOrganizationPanel({
   }, [sessionId, reloadKey]);
 
   const handleRevertTurn = async (turnIndex: number) => {
-    if (!window.confirm("回退到此轮之前将隐藏此轮及后续内容（旧事件保留，可审计）。继续？")) {
+    if (
+      !window.confirm(
+        "回退到此轮之前将隐藏此轮及后续内容（旧事件保留，可审计）。继续？",
+      )
+    ) {
       return;
     }
     setRevertBusyTurn(turnIndex);
@@ -337,11 +343,6 @@ export default function SessionOrganizationPanel({
       await sessionService.revertSessionToTurn(sessionId, {
         beforeTurnIndex: turnIndex,
       });
-      staleSessionCache(sessionId);
-      if (useSessionStore.getState().currentSession?.id === sessionId) {
-        await useSessionStore.getState().switchSession(sessionId);
-      }
-      await useSessionStore.getState().loadSessions();
     } catch (err) {
       setRevertError(
         err instanceof Error && err.message.trim()
@@ -351,6 +352,22 @@ export default function SessionOrganizationPanel({
       handleClientError(
         err,
         { module: "ui:session-organization", action: "revertTurn" },
+        "warn",
+      );
+      setRevertBusyTurn(null);
+      return;
+    }
+    // issue #2413：后端回退已成功，后续本地刷新失败不得误报回退失败
+    staleSessionCache(sessionId);
+    try {
+      if (useSessionStore.getState().currentSession?.id === sessionId) {
+        await useSessionStore.getState().switchSession(sessionId);
+      }
+      await useSessionStore.getState().loadSessions();
+    } catch (refreshErr) {
+      handleClientError(
+        refreshErr,
+        { module: "ui:session-organization", action: "revertTurnRefresh" },
         "warn",
       );
     } finally {
@@ -383,7 +400,6 @@ export default function SessionOrganizationPanel({
         autoResumeMode: value,
       });
       if (!ok) throw new Error("保存自动续跑设置失败");
-      await useSessionStore.getState().loadSessions();
     } catch (err) {
       setAutoResumeMode(previous);
       setAutoResumeError(
@@ -394,6 +410,21 @@ export default function SessionOrganizationPanel({
       handleClientError(
         err,
         { module: "ui:session-organization", action: "updateAutoResumeMode" },
+        "warn",
+      );
+      setAutoResumeSaving(false);
+      return;
+    }
+    // issue #2413：后端已保存成功，本地刷新失败不回滚设置
+    try {
+      await useSessionStore.getState().loadSessions();
+    } catch (refreshErr) {
+      handleClientError(
+        refreshErr,
+        {
+          module: "ui:session-organization",
+          action: "updateAutoResumeModeRefresh",
+        },
         "warn",
       );
     } finally {
@@ -600,8 +631,7 @@ export default function SessionOrganizationPanel({
           ? prev.filter(
               (att) =>
                 !(
-                  att.type === item.type &&
-                  att.identityKey === item.identityKey
+                  att.type === item.type && att.identityKey === item.identityKey
                 ),
             )
           : prev,
@@ -932,9 +962,7 @@ export default function SessionOrganizationPanel({
         id?: unknown;
       }>;
       if (!loadedMessages.some((m) => m.id === targetId)) {
-        setSearchError(
-          "目标消息不在当前加载范围，请先向上加载更多历史消息",
-        );
+        setSearchError("目标消息不在当前加载范围，请先向上加载更多历史消息");
         return;
       }
       useChatInspectorStore.getState().setHighlightedRoundId(targetId);
@@ -1009,9 +1037,7 @@ export default function SessionOrganizationPanel({
           </div>
         )}
         {readStateError && (
-          <div className="mt-1 text-[10px] text-red-500">
-            {readStateError}
-          </div>
+          <div className="mt-1 text-[10px] text-red-500">{readStateError}</div>
         )}
       </div>
 
@@ -1066,9 +1092,7 @@ export default function SessionOrganizationPanel({
           <span className="text-[10px] text-gray-400">默认脱敏 · 不含正文</span>
         </div>
         {telemetryError && (
-          <div className="mb-1 text-[10px] text-red-500">
-            {telemetryError}
-          </div>
+          <div className="mb-1 text-[10px] text-red-500">{telemetryError}</div>
         )}
         {stats ? (
           <div className="space-y-0.5 text-gray-500 dark:text-gray-400">
@@ -1287,9 +1311,7 @@ export default function SessionOrganizationPanel({
                         type="button"
                         data-testid={`sidechat-activity-item-${item.id}`}
                         onClick={() =>
-                          void useSessionStore
-                            .getState()
-                            .switchSession(item.id)
+                          void useSessionStore.getState().switchSession(item.id)
                         }
                         className="flex min-w-0 flex-1 items-center gap-1 text-left text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300"
                         title={item.title || item.id}
@@ -1427,7 +1449,9 @@ export default function SessionOrganizationPanel({
                   key={msg.id || `${index}-${msg.role ?? "msg"}`}
                   className="p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 text-[10px] text-gray-600 dark:text-gray-300"
                 >
-                  <span className="text-gray-400">{msg.role ?? "message"}：</span>
+                  <span className="text-gray-400">
+                    {msg.role ?? "message"}：
+                  </span>
                   {summarizeTimelineMessage(msg)}
                 </div>
               ))}
@@ -1448,15 +1472,17 @@ export default function SessionOrganizationPanel({
               {observation.observation?.eventCount ?? "—"}
             </div>
             <div className="truncate">
-              revision {observation.observation?.eventRevision ?? "—"} · 在途回合快照{" "}
-              {observation.liveTurnSnapshot ? "有" : "无"}
+              revision {observation.observation?.eventRevision ?? "—"} ·
+              在途回合快照 {observation.liveTurnSnapshot ? "有" : "无"}
             </div>
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>
         )}
         {diagnosticsError && (
-          <div className="mt-1 text-[10px] text-red-500">{diagnosticsError}</div>
+          <div className="mt-1 text-[10px] text-red-500">
+            {diagnosticsError}
+          </div>
         )}
         {projections === null ? null : projections.length === 0 ? (
           <div className="mt-1 text-[10px] text-gray-400">暂无已注册投影</div>
@@ -1553,9 +1579,7 @@ export default function SessionOrganizationPanel({
                       ? ` · ${new Date(ts).toLocaleString()}`
                       : ""}
                   </div>
-                  <div className="break-words">
-                    {summarizeMemoryItem(item)}
-                  </div>
+                  <div className="break-words">{summarizeMemoryItem(item)}</div>
                 </div>
               );
             })}
@@ -1645,10 +1669,7 @@ export default function SessionOrganizationPanel({
               const summary = summarizeAttachmentPayload(item.payload);
               const owners = attachmentOwners[key];
               return (
-                <div
-                  key={key}
-                  className="text-gray-500 dark:text-gray-400"
-                >
+                <div key={key} className="text-gray-500 dark:text-gray-400">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="truncate">
@@ -1729,14 +1750,14 @@ export default function SessionOrganizationPanel({
                   {parts.length > 0 && <span>{parts.join(" · ")}</span>}
                   <button
                     type="button"
-                    disabled={
-                      revertBusyTurn !== null || turn.turnIndex < 1
-                    }
+                    disabled={revertBusyTurn !== null || turn.turnIndex < 1}
                     onClick={() => void handleRevertTurn(turn.turnIndex)}
                     className="ml-auto px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-red-500 disabled:opacity-40"
                     data-testid={`revert-turn-${turn.turnIndex}`}
                   >
-                    {revertBusyTurn === turn.turnIndex ? "回退中…" : "回退到此轮之前"}
+                    {revertBusyTurn === turn.turnIndex
+                      ? "回退中…"
+                      : "回退到此轮之前"}
                   </button>
                 </div>
               );

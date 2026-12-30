@@ -173,7 +173,13 @@ export class PluginConfigManager extends EventEmitter {
    * 获取所有插件配置
    */
   getAllConfigs(): Map<string, PluginConfig> {
-    return new Map(this.configs);
+    // issue #2249：返回深拷贝，外部修改不得污染内部配置引用
+    return new Map(
+      [...this.configs.entries()].map(([id, config]) => [
+        id,
+        structuredClone(config),
+      ])
+    );
   }
 
   /**
@@ -183,7 +189,7 @@ export class PluginConfigManager extends EventEmitter {
     const result: Record<string, PluginConfig> = {};
 
     for (const [pluginId, config] of this.configs.entries()) {
-      result[pluginId] = config;
+      result[pluginId] = structuredClone(config);
     }
 
     return result;
@@ -193,8 +199,44 @@ export class PluginConfigManager extends EventEmitter {
    * 导入配置
    */
   importConfigs(configs: Record<string, PluginConfig>): void {
-    for (const [pluginId, config] of Object.entries(configs)) {
-      this.setConfig(pluginId, config);
+    // issue #2249：形状校验 + 事务式导入（整体落盘失败回滚内存）
+    if (!configs || typeof configs !== 'object' || Array.isArray(configs)) {
+      throw new Error('configs must be an object');
+    }
+    const entries = Object.entries(configs);
+    for (const [pluginId, config] of entries) {
+      if (
+        !pluginId ||
+        !config ||
+        typeof config !== 'object' ||
+        Array.isArray(config)
+      ) {
+        throw new Error(`invalid config for plugin: ${pluginId}`);
+      }
+    }
+    const previous = new Map(this.configs);
+    const importedIds: string[] = [];
+    try {
+      for (const [pluginId, config] of entries) {
+        this.configs.set(pluginId, {
+          ...(this.configs.get(pluginId) || {}),
+          ...structuredClone(config),
+        });
+        importedIds.push(pluginId);
+      }
+      this.persistConfigs();
+    } catch (error) {
+      this.configs = previous;
+      throw error;
+    }
+    for (const pluginId of importedIds) {
+      const stored = this.configs.get(pluginId);
+      if (stored) {
+        this.emit('configUpdated', {
+          pluginId,
+          config: structuredClone(stored),
+        });
+      }
     }
   }
 

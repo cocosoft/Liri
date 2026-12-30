@@ -255,6 +255,10 @@ async function invokeWithPolicy(
       attemptController.abort(
         error instanceof Error ? error : new Error(lastError)
       );
+      // #1895：权限/审批拒绝等确定性失败不重试
+      if ((error as { nonRetryable?: unknown } | null)?.nonRetryable === true) {
+        return { kind: 'failed', attempts, error: lastError };
+      }
       if (attempt < maxAttempts) {
         try {
           await abortableSleep(backoffMs, signal);

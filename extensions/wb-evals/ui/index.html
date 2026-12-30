@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>消融评测 · Liri Extension</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        background: var(--color-bg-primary, transparent);
+        color: var(--color-text-primary, inherit);
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      button {
+        padding: 6px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      pre {
+        border: 1px solid var(--color-border-primary, #8884);
+        border-radius: 8px;
+        padding: 12px;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>消融评测</h1>
+      <p>官方 UI 扩展试点：仅通过 HostBridge postMessage 与宿主通信，不直接访问宿主 DOM/Store。</p>
+      <button id="sync-theme" type="button">同步宿主主题</button>
+      <pre id="theme-output" aria-live="polite">等待宿主响应…</pre>
+    </main>
+    <script>
+      let seq = 0;
+      function requestHost(method, params) {
+        const id = `wb-evals-${Date.now()}-${++seq}`;
+        window.parent.postMessage(
+          {
+            kind: "liri-host-bridge-request",
+            version: 1,
+            id,
+            method,
+            ...(params ? { params } : {}),
+          },
+          "*",
+        );
+        return id;
+      }
+
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.kind !== "liri-host-bridge-response") return;
+        const output = document.getElementById("theme-output");
+        if (!output) return;
+        output.textContent = data.ok
+          ? JSON.stringify(data.result, null, 2)
+          : `错误: ${data.error ? data.error.code : "unknown"}`;
+      });
+
+      document.getElementById("sync-theme")?.addEventListener("click", () => {
+        requestHost("theme.get");
+      });
+      requestHost("theme.get");
+    </script>
+  </body>
+</html>

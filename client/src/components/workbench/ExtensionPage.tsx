@@ -78,7 +78,7 @@ export default function ExtensionPage() {
           setError(`扩展未安装: ${extensionId}`);
           return;
         }
-        if (found.enabled === false || found.state === "installed") {
+        if (found.enabled === false) {
           setError(`扩展未启用: ${extensionId}`);
           return;
         }
@@ -137,10 +137,7 @@ export default function ExtensionPage() {
         allowedOrigin={allowedOrigin}
         iframeRef={iframeRef}
         onLoad={() => {
-          const message = buildArtifactContextMessage(
-            artifactId,
-            artifactPath,
-          );
+          const message = buildArtifactContextMessage(artifactId, artifactPath);
           if (message) {
             iframeRef.current?.contentWindow?.postMessage(message, "*");
           }

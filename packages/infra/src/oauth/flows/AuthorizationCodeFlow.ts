@@ -69,8 +69,12 @@ export class AuthorizationCodeFlow {
   ): AuthorizationCodeFlowResult {
     const state = options?.state || generateState();
     const codeVerifier = generateCodeVerifier();
-    const codeChallenge = generateCodeChallenge(codeVerifier);
     const codeChallengeMethod = options?.codeChallengeMethod || 'S256';
+    // #2006：plain 模式 challenge 必须等于 code_verifier 原值
+    const codeChallenge =
+      codeChallengeMethod === 'plain'
+        ? codeVerifier
+        : generateCodeChallenge(codeVerifier);
     const redirectUri = options?.redirectUri || this.config.redirectUri || '';
     const scopes = options?.scopes || this.config.scopes;
 

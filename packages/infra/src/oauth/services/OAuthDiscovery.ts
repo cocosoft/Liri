@@ -203,7 +203,9 @@ export class MetadataCache {
   }
 
   getStatus(): { size: number; entries: string[] } {
-    return { size: this.cache.size(), entries: [] };
+    // #2005：清理过期项后返回真实键列表，保证 size 与 entries 一致
+    this.cache.cleanup();
+    return { size: this.cache.size(), entries: this.cache.keys() };
   }
 }
 

@@ -545,6 +545,16 @@ export class MCPAuthManager {
         `401 handle failed for ${serverKey}: ${err instanceof Error ? err.message : String(err)}`
       );
       this.tokens.delete(serverKey);
+      // #2004：401 刷新异常（超时/解析失败等）也清理持久化令牌，避免跨重启复活
+      try {
+        await this.storage.deleteToken(serverKey);
+      } catch (cleanupErr) {
+        logger.warn(
+          `Failed to delete persisted token after 401 refresh failure for ${serverKey}: ${
+            cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr)
+          }`
+        );
+      }
       return false;
     }
   }
@@ -555,10 +565,14 @@ export class MCPAuthManager {
   }
 
   clearAllTokens(): void {
+    const keys = Array.from(this.tokens.keys());
     this.tokens.clear();
-    this.storage.deleteAllTokens().catch((err: Error) => {
-      logger.warn('Failed to clear all persisted tokens:', err);
-    });
+    // #2020：仅清理 MCP 自身管理的 serverKey，禁止 deleteAllTokens 误删共享 OAuth 存储
+    for (const key of keys) {
+      this.storage.deleteToken(key).catch((err: Error) => {
+        logger.warn(`Failed to clear persisted MCP token ${key}:`, err);
+      });
+    }
   }
 
   async discoverOAuthMetadata(authServerUrl: string) {

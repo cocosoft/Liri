@@ -59,7 +59,7 @@ import {
   abortCompileProgress,
 } from './CompileProgressTracker';
 import { RAW_STAT_CONCURRENCY } from './defaults';
-import { callKnowledgeLlm } from './llmCall';
+import { callKnowledgeLlm, isKnowledgeLlmBudgetExceededError } from './llmCall';
 import { KnowledgeConfig } from './KnowledgeConfig';
 import { resolveGeneratedPagePath } from './generatedPagePath';
 import { writeAuditLog } from './KnowledgeAuditLogger';
@@ -372,8 +372,10 @@ export class KnowledgeCompiler {
         }
       };
       const verifiedDirMtimes: Record<string, number> = {};
+      const batchState = { budgetExhausted: false };
 
       for (const rawFile of rawFiles) {
+        if (batchState.budgetExhausted) break;
         await this.processRawFileForCompile(rawFile, {
           force,
           resolvedModel,
@@ -385,6 +387,7 @@ export class KnowledgeCompiler {
           observeDirMtime,
           cachedDirMtimes: compileState?.pageDirMtimes,
           verifiedDirMtimes,
+          batchState,
         });
       }
 
@@ -462,6 +465,8 @@ export class KnowledgeCompiler {
       cachedDirMtimes?: Record<string, number>;
       /** K12：本轮确认过的目录快照（调用方合并后写回状态） */
       verifiedDirMtimes?: Record<string, number>;
+      /** issue #2646：预算耗尽后中止当前批次剩余文件 */
+      batchState?: { budgetExhausted: boolean };
     }
   ): Promise<void> {
     const { force, resolvedModel, compileState, newState, digestFor, result } =
@@ -615,6 +620,21 @@ export class KnowledgeCompiler {
       logger.info('文件编译完成', { file: rawFile, pages: pages.length });
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
+      if (isKnowledgeLlmBudgetExceededError(error)) {
+        // issue #2646：预算耗尽属于批次级错误，快速中止当前批次，避免逐文件刷 error
+        if (ctx.batchState) ctx.batchState.budgetExhausted = true;
+        if (!result.errors.some((item) => item.includes('预算已耗尽'))) {
+          result.errors.push(`${rawFile}: ${errMsg}`);
+        }
+        result.skipped++;
+        updateCompileProgress(result.compiled + result.skipped, errMsg);
+        logger.warn('LLM 预算已耗尽，已中止当前编译批次', {
+          file: rawFile,
+          compiled: result.compiled,
+          skipped: result.skipped,
+        });
+        return;
+      }
       result.errors.push(`${rawFile}: ${errMsg}`);
       result.skipped++;
       updateCompileProgress(result.compiled + result.skipped, errMsg);

@@ -18,12 +18,6 @@ import {
 } from '@openliri/infra/config/shellTimeoutPolicy';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel';
-import {
-  AppError,
-  ErrorCategory,
-  ErrorSeverity,
-  handleError,
-} from '@openliri/infra/error';
 import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
 import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 
@@ -82,7 +76,7 @@ export function buildAgentProgressPartial(
  * @param getPartial - 超时瞬间读取“已获得的部分进度”（Agent 等长工具；返回 null ⇒ 不编造）
  */
 export async function withToolTimeout(
-  executor: () => Promise<ToolResult>,
+  executor: (signal?: AbortSignal) => Promise<ToolResult>,
   toolCall: ToolCall,
   timeoutMs?: number,
   getPartial?: () => TimeoutPartialProgress | null
@@ -101,11 +95,19 @@ export async function withToolTimeout(
     'tool.timeoutMs': effectiveTimeout,
   });
   const startedAt = Date.now();
+  const abortController = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   return Promise.race([
-    executor(),
+    executor(abortController.signal),
     new Promise<ToolResult>((resolve) => {
       timer = setTimeout(() => {
+        // issue #2649：统一单层超时取消语义 —— 先中止底层执行，再返回超时结果，
+        // 不再记录与 ToolRegistry 矛盾的“幽灵执行风险”告警。
+        try {
+          abortController.abort(new Error('tool execution timeout'));
+        } catch {
+          /* abort listener 异常不影响超时结果 */
+        }
         const argHash = crypto
           .createHash('sha256')
           .update(JSON.stringify(toolCall.arguments || {}))
@@ -116,7 +118,7 @@ export async function withToolTimeout(
         // 与运行态快照——定位"工具卡死点"（Node 无法 dump 全线程栈，用当前调用栈 +
         // 内存/CPU 佐证）。此前仅记录工具名+超时值，卡死定位靠猜。
         const callStack = new Error().stack?.split('\n').slice(1, 6).join('\n');
-        logger.warn('工具执行超时，返回超时结果（底层工具无法强制取消）', {
+        logger.warn('工具执行超时，已取消底层执行', {
           toolName: toolCall.name,
           timeoutMs: effectiveTimeout,
           elapsedMs,
@@ -124,26 +126,6 @@ export async function withToolTimeout(
           callStack,
           heapUsedMB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
         });
-        // 风险 1：追踪幽灵工具执行（超时后底层工具仍在后台运行）
-        handleError(
-          new AppError(
-            `工具执行超时 — 幽灵执行风险：${toolCall.name}（argHash=${argHash}）`,
-            ErrorCategory.EXECUTION,
-            ErrorSeverity.MEDIUM,
-            'TOOL_EXEC_TIMEOUT_GHOST'
-          ),
-          {
-            module: 'chat:toolTimeout',
-            action: 'toolTimeout',
-            context: {
-              toolName: toolCall.name,
-              argHash,
-              timeoutMs: effectiveTimeout,
-              elapsedMs,
-              callStack,
-            },
-          }
-        );
         // 风险 2：超时结果标记 retryable: false，防止 LLM 重试导致副作用翻倍
         // 2026-12-06（R2-5）：Agent 长工具超时时回传**已获得的部分进度**（显式标注非最终结果）
         const partial = getPartial?.() ?? null;

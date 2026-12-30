@@ -382,6 +382,8 @@ export class CronScheduler implements SchedulerLifecycle {
             if (!this.running) break;
             this.emitCalendarStateChange(job.id, 'scheduled');
           } else {
+            // issue #2079：直接置 completed 也必须递增 repeat.completed
+            await this.store.incrementRepeatCompleted(job.id);
             await this.store.updateJobState(job.id, 'completed');
             if (!this.running) break;
             this.emitCalendarStateChange(job.id, 'completed');
@@ -446,7 +448,8 @@ export class CronScheduler implements SchedulerLifecycle {
             if (missedByMs < 120_000) {
               missed.push({ job, shouldRun: true });
             } else {
-              // 超宽限期，标记完成
+              // 超宽限期，标记完成；issue #2079 同步递增 repeat.completed
+              await this.store.incrementRepeatCompleted(job.id);
               await this.store.updateJobState(job.id, 'completed');
               this.emitCalendarStateChange(job.id, 'completed');
               logger.info('[CronScheduler] 一次性作业已过期，标记完成', {
@@ -1305,15 +1308,56 @@ export class CronScheduler implements SchedulerLifecycle {
       name: job.name,
       threats: threatList,
     });
-    await this.store.updateJobState(job.id, 'failed');
-    this.emitCalendarStateChange(job.id, 'failed');
-    return {
+    const error = `Cron injection blocked: ${threatList}`;
+    const result: CronJobResult = {
       success: false,
       output: '',
       finalResponse: '',
-      error: `Cron injection blocked: ${threatList}`,
+      error,
       durationMs: Date.now() - startTime,
     };
+    const scheduledAtMs = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN;
+    await this.store.updateJobState(job.id, 'failed');
+    this.emitCalendarStateChange(job.id, 'failed');
+    // issue #2076：拦截结果同样落 last_error/运行日志/onJobEnd
+    await this.store.markJobRun(
+      job.id,
+      false,
+      error,
+      undefined,
+      result.durationMs
+    );
+    if (this.runLog) {
+      await this.runLog
+        .recordRun(
+          job,
+          result,
+          startTime,
+          undefined,
+          undefined,
+          job.sessionKey,
+          undefined,
+          Number.isFinite(scheduledAtMs) ? scheduledAtMs : undefined,
+          'skipped'
+        )
+        .catch((logErr) => {
+          logger.warning('[CronScheduler] 记录注入拦截运行日志失败', {
+            jobId: job.id,
+            error: logErr instanceof Error ? logErr.message : String(logErr),
+          });
+        });
+    }
+    if (Number.isFinite(scheduledAtMs)) {
+      try {
+        await this.callbacks.onJobEnd?.(job, result, scheduledAtMs);
+      } catch (hookErr) {
+        logger.warn('[CronScheduler] 注入拦截 onJobEnd 回调失败', {
+          jobId: job.id,
+          error: hookErr instanceof Error ? hookErr.message : String(hookErr),
+        });
+      }
+    }
+    return result;
   }
 
   /**

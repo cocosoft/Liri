@@ -1,17 +1,50 @@
 /**
- * 标签命令实现
+ * 标签命令实现（#2513：会话标签读写走 `session.metadata.tags`，禁止硬编码 Mock）。
+ *
+ * 数据源唯一：会话 metadata 的 `tags` 字段（`systemPromptAssembly` 已消费同一字段），
+ * 持久化委托 `ChatManager.persistSessionMetadata()` —— 不新建第二份标签存储。
  */
 import type { CommandContext, CommandResult } from '@modules/commands';
 
+interface TagSessionLike {
+  id: string;
+  title?: string;
+  createdAt?: number | string;
+  updatedAt?: number | string;
+  metadata?: Record<string, unknown>;
+}
+
+interface TagChatManagerLike {
+  getSessions?: () => TagSessionLike[];
+  persistSessionMetadata?: (session: TagSessionLike) => Promise<void>;
+}
+
+function getChatManager(context: CommandContext): TagChatManagerLike | null {
+  const cm = context.chatManager as TagChatManagerLike | undefined;
+  if (!cm || typeof cm.getSessions !== 'function') return null;
+  return cm;
+}
+
+function readSessionTags(session: TagSessionLike): string[] {
+  const raw = session.metadata?.tags;
+  return Array.isArray(raw)
+    ? raw.filter(
+        (t): t is string => typeof t === 'string' && t.trim().length > 0
+      )
+    : [];
+}
+
+function formatTime(value: number | string | undefined): string {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return new Date(value).toISOString().slice(0, 10);
+  }
+  if (typeof value === 'string' && value.trim()) return value.slice(0, 10);
+  return '-';
+}
+
 export default {
-  /**
-   * 执行标签命令
-   * @param args 子命令参数
-   * @param context 命令上下文
-   * @returns 命令结果
-   */
   async execute(args: string, context: CommandContext): Promise<CommandResult> {
-    const parts = args.trim().split(' ');
+    const parts = args.trim().split(/\s+/).filter(Boolean);
     const subcommand = parts[0] || 'list';
 
     switch (subcommand.toLowerCase()) {
@@ -30,24 +63,35 @@ export default {
     }
   },
 
-  /**
-   * 列出所有标签
-   */
   async handleList(context: CommandContext): Promise<CommandResult> {
-    const tags = [
-      { name: 'important', color: 'red', count: 5 },
-      { name: 'work', color: 'blue', count: 12 },
-      { name: 'personal', color: 'green', count: 8 },
-      { name: 'bug', color: 'orange', count: 3 },
-      { name: 'feature', color: 'purple', count: 7 },
-    ];
-
+    const cm = getChatManager(context);
+    if (!cm) {
+      return {
+        success: false,
+        type: 'error',
+        error: '无法访问聊天管理器',
+      };
+    }
+    const counts = new Map<string, number>();
+    for (const session of cm.getSessions?.() ?? []) {
+      for (const tag of new Set(readSessionTags(session))) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    const tags = [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    if (tags.length === 0) {
+      return {
+        success: true,
+        type: 'text',
+        message: '暂无会话标签（使用 /tag add <标签名> 为当前会话添加）',
+        data: [],
+      };
+    }
     const table = tags
-      .map(
-        (t) => `[${t.color.padEnd(6)}] ${t.name.padEnd(12)} ${t.count} 个会话`
-      )
+      .map((t) => `${t.name.padEnd(20)} ${t.count} 个会话`)
       .join('\n');
-
     return {
       success: true,
       type: 'text',
@@ -56,15 +100,11 @@ export default {
     };
   },
 
-  /**
-   * 添加标签
-   */
   async handleAdd(
     args: string[],
     context: CommandContext
   ): Promise<CommandResult> {
-    const tagName = args[0];
-
+    const tagName = args[0]?.trim();
     if (!tagName) {
       return {
         success: false,
@@ -73,26 +113,57 @@ export default {
         message: '用法: /tag add <标签名>',
       };
     }
-
+    const cm = getChatManager(context);
+    if (!cm) {
+      return { success: false, type: 'error', error: '无法访问聊天管理器' };
+    }
+    if (!context.sessionId) {
+      return { success: false, type: 'error', error: '当前没有活动会话' };
+    }
+    const session = (cm.getSessions?.() ?? []).find(
+      (s) => s.id === context.sessionId
+    );
+    if (!session) {
+      return {
+        success: false,
+        type: 'error',
+        error: `未找到当前会话: ${context.sessionId}`,
+      };
+    }
+    const tags = readSessionTags(session);
+    if (tags.includes(tagName)) {
+      return {
+        success: true,
+        type: 'text',
+        message: `会话已包含标签 "${tagName}"`,
+        data: { tagName, tags },
+      };
+    }
+    const nextTags = [...tags, tagName];
+    session.metadata = { ...(session.metadata ?? {}), tags: nextTags };
+    try {
+      await cm.persistSessionMetadata?.(session);
+    } catch (error) {
+      return {
+        success: false,
+        type: 'error',
+        error: `标签持久化失败: ${(error as Error).message}`,
+      };
+    }
     context.onDone?.(`标签 ${tagName} 已添加`, { display: 'system' });
-
     return {
       success: true,
       type: 'text',
       message: `标签 "${tagName}" 已添加`,
-      data: { tagName },
+      data: { tagName, tags: nextTags },
     };
   },
 
-  /**
-   * 移除标签
-   */
   async handleRemove(
     args: string[],
     context: CommandContext
   ): Promise<CommandResult> {
-    const tagName = args[0];
-
+    const tagName = args[0]?.trim();
     if (!tagName) {
       return {
         success: false,
@@ -101,20 +172,51 @@ export default {
         message: '用法: /tag remove <标签名>',
       };
     }
-
+    const cm = getChatManager(context);
+    if (!cm) {
+      return { success: false, type: 'error', error: '无法访问聊天管理器' };
+    }
+    if (!context.sessionId) {
+      return { success: false, type: 'error', error: '当前没有活动会话' };
+    }
+    const session = (cm.getSessions?.() ?? []).find(
+      (s) => s.id === context.sessionId
+    );
+    if (!session) {
+      return {
+        success: false,
+        type: 'error',
+        error: `未找到当前会话: ${context.sessionId}`,
+      };
+    }
+    const tags = readSessionTags(session);
+    if (!tags.includes(tagName)) {
+      return {
+        success: false,
+        type: 'error',
+        error: `会话未使用标签 "${tagName}"`,
+      };
+    }
+    const nextTags = tags.filter((t) => t !== tagName);
+    session.metadata = { ...(session.metadata ?? {}), tags: nextTags };
+    try {
+      await cm.persistSessionMetadata?.(session);
+    } catch (error) {
+      return {
+        success: false,
+        type: 'error',
+        error: `标签持久化失败: ${(error as Error).message}`,
+      };
+    }
     context.onDone?.(`标签 ${tagName} 已移除`, { display: 'system' });
-
     return {
       success: true,
       type: 'text',
       message: `标签 "${tagName}" 已移除`,
-      data: { tagName },
+      data: { tagName, tags: nextTags },
     };
   },
 
-  /**
-   * 按标签列出会话
-   */
   async handleSessions(
     tagName: string,
     context: CommandContext
@@ -127,34 +229,48 @@ export default {
         message: '用法: /tag sessions <标签名>',
       };
     }
-
-    const sessions = [
-      { id: 'sess-001', name: 'API设计讨论', modified: '2024-01-15' },
-      { id: 'sess-002', name: '代码审查', modified: '2024-01-14' },
-      { id: 'sess-003', name: 'Bug修复', modified: '2024-01-13' },
-    ];
-
-    const table = sessions
-      .map((s) => `[${s.id}] ${s.name} (${s.modified})`)
+    const cm = getChatManager(context);
+    if (!cm) {
+      return { success: false, type: 'error', error: '无法访问聊天管理器' };
+    }
+    const sessions = (cm.getSessions?.() ?? []).filter((s) =>
+      readSessionTags(s).includes(tagName)
+    );
+    if (sessions.length === 0) {
+      return {
+        success: true,
+        type: 'text',
+        message: `标签 "${tagName}" 下暂无会话`,
+        data: { tagName, sessions: [] },
+      };
+    }
+    const rows = sessions
+      .map(
+        (s) =>
+          `[${s.id}] ${s.title ?? '未命名会话'} (${formatTime(s.updatedAt ?? s.createdAt)})`
+      )
       .join('\n');
-
     return {
       success: true,
       type: 'text',
-      message: `标签 "${tagName}" 下的会话:\n\n${table}`,
-      data: { tagName, sessions },
+      message: `标签 "${tagName}" 下的会话:\n\n${rows}`,
+      data: {
+        tagName,
+        sessions: sessions.map((s) => ({
+          id: s.id,
+          name: s.title ?? '未命名会话',
+          updatedAt: formatTime(s.updatedAt ?? s.createdAt),
+        })),
+      },
     };
   },
 
-  /**
-   * 显示帮助信息
-   */
   async handleHelp(): Promise<CommandResult> {
     const help = `标签命令用法:
 
 /tag list            - 列出所有标签
-/tag add <标签名>    - 添加标签
-/tag remove <标签名>  - 移除标签
+/tag add <标签名>    - 为当前会话添加标签
+/tag remove <标签名>  - 移除当前会话标签
 /tag sessions <标签名> - 按标签列出会话
 /tag help            - 显示此帮助信息
 

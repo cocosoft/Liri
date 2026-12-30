@@ -253,6 +253,7 @@ export class ToolExecutor extends ToolExecutorExecutionBase {
    */
   interrupt(): void {
     this.interrupted = true;
+    this.abortActiveExecutions();
   }
 
   /**

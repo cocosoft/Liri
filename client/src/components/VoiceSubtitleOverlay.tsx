@@ -88,13 +88,8 @@ export default function VoiceSubtitleOverlay({
         hideTimerRef.current = null;
       }
     };
-  }, [
-    status,
-    autoHideTimeout,
-    translatedText,
-    translationError,
-    translationStatus,
-  ]);
+    // issue #2216：翻译状态异步更新不应重置可见性/自动隐藏计时器
+  }, [status, autoHideTimeout]);
 
   // 自动隐藏计时器触发后（visible=false）必须真正隐藏，不受残留文本影响
   if (!visible) {

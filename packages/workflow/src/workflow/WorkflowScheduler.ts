@@ -1069,12 +1069,15 @@ export async function runWorkflowScheduler(
           }
           return;
         }
+        // issue #2365：普通步骤评估器 usage 同样记录到 iteration.tokens
+        const evalTokens = tokenUsageCount(evaluation.usage);
         const record: WorkflowStepIterationInfo = {
           iteration: 1,
           ok: evaluation.decision !== 'unknown',
           attempts: result.attempts,
           durationMs: Date.now() - evalStartedAt,
           ...(criteria.length > 0 ? { criteria } : {}),
+          ...(evalTokens > 0 ? { tokens: evalTokens } : {}),
           decision: evaluation.decision,
           ...(evaluation.verdict !== undefined
             ? { verdict: evaluation.verdict }

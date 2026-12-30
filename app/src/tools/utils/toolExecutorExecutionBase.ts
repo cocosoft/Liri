@@ -71,6 +71,16 @@ export abstract class ToolExecutorExecutionBase {
   /** 中断标志 */
   protected interrupted: boolean = false;
 
+  /** issue #2524：活跃执行的取消控制器集合（interrupt 时真正中止底层运行） */
+  protected activeAbortControllers: Set<AbortController> = new Set();
+
+  /** 中止所有活跃执行（供子类 interrupt() 调用） */
+  protected abortActiveExecutions(): void {
+    for (const controller of this.activeAbortControllers) {
+      controller.abort();
+    }
+  }
+
   /** 是否启用治理闭环 */
   protected useGovernance: boolean = true;
 
@@ -124,6 +134,9 @@ export abstract class ToolExecutorExecutionBase {
     context: ToolUseContext,
     onProgress?: (progress: any) => void
   ): Promise<ToolResult> {
+    if (this.concurrentExecutions.size === 0) {
+      this.interrupted = false;
+    }
     const toolUseId = uuidv4();
     const executionPromise = this.executeInternal(
       tool,
@@ -149,7 +162,28 @@ export abstract class ToolExecutorExecutionBase {
   ): Promise<ToolResult> {
     const startTime = Date.now();
     this.isExecuting = true;
-    this.interrupted = false;
+
+    // issue #2524：每次执行独立 AbortController，interrupt() 可真正取消
+    const executionAbort = new AbortController();
+    this.activeAbortControllers.add(executionAbort);
+    const parentSignal = context.abortController?.signal;
+    const onParentAbort = () => executionAbort.abort();
+    if (parentSignal) {
+      if (parentSignal.aborted) executionAbort.abort();
+      else
+        parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+    context = { ...context, abortController: executionAbort };
+
+    const interruptedResult = (): ToolResult =>
+      createToolResult(null, {
+        success: false,
+        error: 'Execution interrupted',
+        metadata: { reason: 'interrupted' },
+        newMessages: [
+          { role: 'system', content: 'Error: Execution interrupted' },
+        ],
+      });
 
     const toolName = tool.name;
 
@@ -264,6 +298,15 @@ export abstract class ToolExecutorExecutionBase {
       const isFastPath = tool.isReadOnly() && !tool.isDestructive?.();
       const shouldUseGovernance = this.useGovernance && !isFastPath;
 
+      if (this.interrupted || executionAbort.signal.aborted) {
+        tracing.endSpan(
+          tracingSpan,
+          SpanStatusCode.ERROR,
+          'Execution interrupted'
+        );
+        return interruptedResult();
+      }
+
       let result = shouldUseGovernance
         ? await this.executeWithGovernance(
             tool,
@@ -281,6 +324,11 @@ export abstract class ToolExecutorExecutionBase {
             onProgress,
             toolUseId
           );
+
+      // issue #2524：工具忽略 abort 时，执行返回后也以 interrupted 为准
+      if (this.interrupted || executionAbort.signal.aborted) {
+        result = interruptedResult();
+      }
 
       // ─── P1-3 A 档（2026-09-28）：出参运行期校验（仅对显式声明 outputSchema 的工具） ───
       if (result.success !== false) {
@@ -379,7 +427,13 @@ export abstract class ToolExecutorExecutionBase {
       });
     } finally {
       this.isExecuting = false;
-      this.interrupted = false;
+      this.activeAbortControllers.delete(executionAbort);
+      if (parentSignal) {
+        parentSignal.removeEventListener('abort', onParentAbort);
+      }
+      if (this.concurrentExecutions.size <= 1) {
+        this.interrupted = false;
+      }
       if (toolScope) {
         await toolScopeManager.endToolScope(toolScope);
       }
@@ -546,6 +600,17 @@ export abstract class ToolExecutorExecutionBase {
       });
     }
 
+    if (this.interrupted || context.abortController?.signal.aborted) {
+      return createToolResult(null, {
+        success: false,
+        error: 'Execution interrupted',
+        metadata: { reason: 'interrupted' },
+        newMessages: [
+          { role: 'system', content: 'Error: Execution interrupted' },
+        ],
+      });
+    }
+
     const finalToolUseId = toolUseId || uuidv4();
 
     const governanceContext = {
@@ -667,6 +732,17 @@ export abstract class ToolExecutorExecutionBase {
             role: 'system',
             content: `Error: ${permissionResult.error || 'Permission denied'}`,
           },
+        ],
+      });
+    }
+
+    if (this.interrupted || context.abortController?.signal.aborted) {
+      return createToolResult(null, {
+        success: false,
+        error: 'Execution interrupted',
+        metadata: { reason: 'interrupted' },
+        newMessages: [
+          { role: 'system', content: 'Error: Execution interrupted' },
         ],
       });
     }

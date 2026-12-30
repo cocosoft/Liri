@@ -808,6 +808,83 @@ describe('collectWorkspaceWriteTargetsForCommand（P0-5）', () => {
     }
   });
 
+  it('git 写元数据：既有子目录（hooks/objects/pack/refs 目录）也纳入授权（#2614）', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-git-dirs-'));
+    try {
+      mkdirSync(join(root, '.git', 'refs', 'heads', 'feat'), {
+        recursive: true,
+      });
+      mkdirSync(join(root, '.git', 'logs', 'refs'), { recursive: true });
+      mkdirSync(join(root, '.git', 'hooks'), { recursive: true });
+      mkdirSync(join(root, '.git', 'objects', 'pack'), { recursive: true });
+      mkdirSync(join(root, '.git', 'objects', 'info'), { recursive: true });
+      const targets = collectWorkspaceWriteTargetsForCommand(
+        'git add app/foo.ts',
+        [],
+        root
+      );
+      const resolved = targets.map((t) => resolve(t));
+      // .git 目录本身被授权 ⇒ 运行期新建 index.lock / FETCH_HEAD 走继承标签可写
+      expect(resolved).toContain(resolve(root, '.git'));
+      expect(resolved).toContain(resolve(root, '.git', 'hooks'));
+      expect(resolved).toContain(resolve(root, '.git', 'objects', 'pack'));
+      expect(resolved).toContain(resolve(root, '.git', 'objects', 'info'));
+      expect(resolved).toContain(resolve(root, '.git', 'refs'));
+      expect(resolved).toContain(resolve(root, '.git', 'refs', 'heads'));
+      expect(resolved).toContain(
+        resolve(root, '.git', 'refs', 'heads', 'feat')
+      );
+      // 不列举不存在的锁文件（由目录继承覆盖，避免授权面按运行期文件膨胀）
+      expect(resolved).not.toContain(resolve(root, '.git', 'index.lock'));
+      expect(resolved).not.toContain(resolve(root, '.git', 'FETCH_HEAD'));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('cwd 为仓库子目录时向上找到 .git 并纳入授权（#2614）', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-git-subdir-'));
+    const prevProjectDir = process.env.LIRI_PROJECT_DIR;
+    try {
+      mkdirSync(join(root, '.git', 'refs', 'heads'), { recursive: true });
+      mkdirSync(join(root, '.git', 'hooks'), { recursive: true });
+      const sub = join(root, 'app');
+      mkdirSync(sub, { recursive: true });
+      process.env.LIRI_PROJECT_DIR = root;
+      const targets = collectWorkspaceWriteTargetsForCommand(
+        'git add foo.ts',
+        [],
+        sub
+      );
+      const resolved = targets.map((t) => resolve(t));
+      expect(resolved).toContain(resolve(root, '.git'));
+      expect(resolved).toContain(resolve(root, '.git', 'hooks'));
+      // 不越出工作区：工作区外的 .git 不授权
+      const outsideRepo = mkdtempSync(join(tmpdir(), 'liri-git-outside-'));
+      try {
+        mkdirSync(join(outsideRepo, '.git'), { recursive: true });
+        const outsideSub = join(outsideRepo, 'sub');
+        mkdirSync(outsideSub, { recursive: true });
+        process.env.LIRI_PROJECT_DIR = root;
+        const outsideTargets = collectWorkspaceWriteTargetsForCommand(
+          'git add foo.ts',
+          [],
+          outsideSub
+        ).map((t) => resolve(t));
+        expect(outsideTargets).not.toContain(resolve(outsideRepo, '.git'));
+      } finally {
+        rmSync(outsideRepo, { recursive: true, force: true });
+      }
+    } finally {
+      if (prevProjectDir === undefined) {
+        delete process.env.LIRI_PROJECT_DIR;
+      } else {
+        process.env.LIRI_PROJECT_DIR = prevProjectDir;
+      }
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('相对脚本路径 + 脚本内「目录字面量 + 文件名」→ 推导出既有目标文件', () => {
     const root = mkdtempSync(join(tmpdir(), 'liri-write-script-'));
     try {

@@ -102,6 +102,7 @@ export { SkillDB, getSkillDB } from './persistence/index.js';
 
 // 全局单例（惰性 Proxy：SkillRegistry / SkillInjectionService）
 export { skillRegistry, skillInjectionService } from './skillSingletons.js';
+export { setSkillVisibilityFilter } from './services/SkillInjectionService.js';
 // 内置/用户技能装配与热重载（技能安装、HTTP 导入写盘后共用同一条刷新链）
 export {
   initBuiltinSkills,

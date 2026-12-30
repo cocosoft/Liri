@@ -56,7 +56,25 @@ describe("useExtensionHostEvents（W5）", () => {
 
     expect(useToastStore.getState().toasts[0]?.message).toContain("语音完成");
     expect(inserted).toEqual(["请总结这段语音"]);
+    expect(triggered).not.toHaveBeenCalled();
+
+    // 注册后真实按键才触发匹配（修饰键需完全一致）
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "L",
+          ctrlKey: true,
+          shiftKey: true,
+        }),
+      );
+    });
     expect(triggered).toHaveBeenCalledTimes(1);
+    expect(triggered.mock.calls[0]?.[0]).toMatchObject({
+      detail: {
+        extensionId: "openliri.wb-tts",
+        accelerator: "Ctrl+Shift+L",
+      },
+    });
     window.removeEventListener("liri:extension-hotkey-trigger", triggered);
     dispose();
   });

@@ -41,6 +41,7 @@ import ExtensionDiagnosticsPanel, {
 } from "./ExtensionDiagnosticsPanel";
 import ExtensionFeedbackPreviewPanel from "./ExtensionFeedbackPreviewPanel";
 import ExtensionSignatureReviewPanel from "./ExtensionSignatureReviewPanel";
+import ExtensionFeedbackInboxPanel from "./ExtensionFeedbackInboxPanel";
 
 const logger = createLogger("components:workbench:directory");
 
@@ -438,6 +439,7 @@ export default function WorkbenchDirectoryPage() {
         />
         <ExtensionDiagnosticsPanel diagnostics={extensionDiagnostics} />
         <ExtensionSignatureReviewPanel />
+        <ExtensionFeedbackInboxPanel />
         <ExtensionFeedbackPreviewPanel
           sessionId={currentSessionId ?? undefined}
         />

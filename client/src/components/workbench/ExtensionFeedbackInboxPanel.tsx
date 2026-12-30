@@ -1,0 +1,101 @@
+/**
+ * W6：本机扩展反馈收件箱（只读列表/回放）。
+ */
+import { useEffect, useState } from "react";
+
+export interface FeedbackInboxItem {
+  id: string;
+  size: number;
+  modifiedAt: string;
+}
+
+export default function ExtensionFeedbackInboxPanel() {
+  const [items, setItems] = useState<FeedbackInboxItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [content, setContent] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/v1/extensions/feedback")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { items?: FeedbackInboxItem[] } | null) => {
+        if (cancelled || !Array.isArray(data?.items)) return;
+        setItems(data.items);
+      })
+      .catch(() => {
+        // 收件箱读取失败按空处理，不阻塞工作台
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const openItem = async (id: string): Promise<void> => {
+    setSelectedId(id);
+    setContent(null);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/v1/extensions/feedback/${encodeURIComponent(id)}`,
+      );
+      const data = (await response.json().catch(() => null)) as {
+        item?: { json?: unknown };
+        error?: { message?: string };
+      } | null;
+      if (!response.ok) {
+        throw new Error(data?.error?.message ?? "反馈读取失败");
+      }
+      setContent(
+        typeof data?.item?.json === "string"
+          ? data.item.json
+          : JSON.stringify(data?.item ?? {}),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  if (items.length === 0) return null;
+  return (
+    <section
+      data-testid="extension-feedback-inbox-panel"
+      className="mb-4 rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700"
+    >
+      <h3 className="mb-2 text-sm font-semibold">本机反馈收件箱</h3>
+      <ul className="space-y-1">
+        {items.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              onClick={() => void openItem(item.id)}
+              className={`w-full rounded border px-2 py-1 text-left hover:border-blue-400 ${
+                selectedId === item.id
+                  ? "border-blue-400"
+                  : "border-gray-100 dark:border-gray-700"
+              }`}
+            >
+              <span className="font-medium">{item.id}</span>
+              <span className="ml-2 text-gray-500">
+                {item.modifiedAt} · {item.size} bytes
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="mt-2 text-red-600">
+          {error}
+        </p>
+      )}
+      {content && (
+        <pre
+          data-testid="extension-feedback-inbox-content"
+          className="mt-2 max-h-48 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700"
+        >
+          {content}
+        </pre>
+      )}
+    </section>
+  );
+}

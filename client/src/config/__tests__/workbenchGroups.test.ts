@@ -23,6 +23,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CORE_LOCKED_NAV_IDS,
   NAV_ENTRIES,
   WORKBENCH_GROUPS_META,
   customizableNavEntries,
@@ -159,5 +160,90 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
     expect(candidates).not.toContain("home");
     expect(candidates).not.toContain("chat");
     expect(candidates).not.toContain("settings");
+  });
+});
+
+/**
+ * #2663（T7 准备）：核心工作台入口补齐 coreLocked / extensionSlot / moduleId 分类与锁定名单。
+ * 仅元数据与测试，不改变当前导航渲染顺序/可见性（上方既有用例继续锁定行为）。
+ */
+describe("工作台入口分类与核心锁定（#2663）", () => {
+  const workbenchEntries = NAV_ENTRIES.filter((entry) =>
+    entry.surfaces.includes("workbench"),
+  );
+  const allowedSlots = new Set([
+    "modules",
+    "observability-widget",
+    "connector",
+    "personal",
+  ]);
+
+  it("所有 workbench 入口都有明确分类（coreLocked / extensionSlot / moduleId）", () => {
+    const unclassified = workbenchEntries
+      .filter(
+        (entry) =>
+          entry.coreLocked !== true &&
+          entry.extensionSlot === undefined &&
+          entry.moduleId === undefined,
+      )
+      .map((entry) => entry.id);
+    expect(unclassified).toEqual([]);
+  });
+
+  it("coreLocked 标记与 CORE_LOCKED_NAV_IDS 一一对应，id 均存在且唯一", () => {
+    const flagged = workbenchEntries
+      .filter((entry) => entry.coreLocked === true)
+      .map((entry) => entry.id)
+      .sort();
+    expect([...CORE_LOCKED_NAV_IDS].sort()).toEqual(flagged);
+    expect(new Set(CORE_LOCKED_NAV_IDS).size).toBe(CORE_LOCKED_NAV_IDS.length);
+    const allIds = new Set(NAV_ENTRIES.map((entry) => entry.id));
+    expect(CORE_LOCKED_NAV_IDS.filter((id) => !allIds.has(id))).toEqual([]);
+  });
+
+  it("锁定名单覆盖控制面/宿主页必备 id（规格 §9.3）", () => {
+    for (const id of [
+      "wb-models",
+      "wb-mcp",
+      "wb-plugins",
+      "wb-permissions",
+      "wb-apikeys",
+      "wb-oauth",
+      "wb-terminal",
+      "wb-sandbox",
+      "wb-security",
+      "wb-dashboard",
+      "wb-usage",
+      "wb-logs",
+      "wb-bg",
+      "wb-agent",
+      "wb-council",
+      "wb-agent-advanced",
+      "wb-skills",
+      "projects",
+      "wb-files",
+    ]) {
+      expect(CORE_LOCKED_NAV_IDS).toContain(id);
+    }
+  });
+
+  it("锁定入口与可扩展槽不混淆（互斥 + slot 取值合法 + 试点不在锁定名单）", () => {
+    expect(
+      workbenchEntries.filter(
+        (entry) =>
+          entry.coreLocked === true && entry.extensionSlot !== undefined,
+      ),
+    ).toEqual([]);
+    for (const entry of workbenchEntries) {
+      if (entry.extensionSlot !== undefined) {
+        expect(allowedSlots.has(entry.extensionSlot)).toBe(true);
+      }
+    }
+    for (const id of ["wb-evals", "notebook-notes", "wb-liri", "wb-buddy"]) {
+      expect(CORE_LOCKED_NAV_IDS).not.toContain(id);
+      expect(
+        workbenchEntries.find((entry) => entry.id === id)?.extensionSlot,
+      ).toBeDefined();
+    }
   });
 });

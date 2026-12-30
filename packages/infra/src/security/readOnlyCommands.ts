@@ -352,6 +352,9 @@ export const GIT_READ_ONLY_SUBCOMMANDS: ReadonlySet<string> = new Set([
  *
  * 注意：这是**宽松版**（含 `node` / `git` 等解释器），与 `READ_ONLY_BASE_COMMANDS`
  * 的严格口径不同 —— 两者用途不同，**不得互换**（合并会把"复合只读"放松成安全事故）。
+ *
+ * 命中本集合**只是必要条件**：其中 `BASH_QUICK_READ_ONLY_STRICT_COMMANDS` 的条目还须
+ * 再过严格判据（见该集合注释）。
  */
 export const BASH_QUICK_READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'ls',
@@ -385,6 +388,19 @@ export const BASH_QUICK_READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'python',
   'python3',
 ]);
+
+/**
+ * `BASH_QUICK_READ_ONLY_COMMANDS` 中**不得仅凭基命令判只读**的条目（P0，issue #2591）。
+ *
+ * 这些基命令能执行任意子命令 / 任意代码（`git push --force`、`npm run deploy`、
+ * `node -e '…'`、`python x.py`）—— 旧实现只看基命令，`BashTool.isReadOnly` 因此把写操作
+ * 判成只读，Plan Mode（`planModeGate`）进而放行。
+ *
+ * 现口径：`git` 走统一只读判据 `isGitReadOnlyCommand`（子命令白名单 + 参数禁区）；
+ * 其余只放行版本查询（`VERSION_ONLY_QUERY_PATTERN`）。
+ */
+export const BASH_QUICK_READ_ONLY_STRICT_COMMANDS: ReadonlySet<string> =
+  new Set(['git', 'npm', 'yarn', 'pnpm', 'bun', 'node', 'python', 'python3']);
 
 // ─── PowerShell：允许前缀 + 只读动词 ──────────────────────────
 

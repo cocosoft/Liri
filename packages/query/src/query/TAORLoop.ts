@@ -785,18 +785,26 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       try {
         const { verifyProject } = await import('./verifyProject.js');
         const verifyPromise = verifyProject();
-        const verifyResult = await Promise.race([
-          verifyPromise,
-          new Promise<string>((_, reject) =>
-            setTimeout(
-              () => reject(new Error('verify_timeout')),
-              this.taorConfig.autoVerifyTimeoutMs
-            )
-          ),
-        ]).catch((err) => {
-          logger.warn('Auto-verify skipped', { reason: err.message });
-          return 'SKIPPED';
-        });
+        let verifyTimer: ReturnType<typeof setTimeout> | undefined;
+        let verifyResult: string;
+        try {
+          verifyResult = await Promise.race([
+            verifyPromise,
+            new Promise<string>((_, reject) => {
+              verifyTimer = setTimeout(
+                () => reject(new Error('verify_timeout')),
+                this.taorConfig.autoVerifyTimeoutMs
+              );
+            }),
+          ]);
+        } catch (err) {
+          logger.warn('Auto-verify skipped', {
+            reason: err instanceof Error ? err.message : String(err),
+          });
+          verifyResult = 'SKIPPED';
+        } finally {
+          if (verifyTimer) clearTimeout(verifyTimer);
+        }
         if (verifyResult !== 'SKIPPED' && typeof verifyResult === 'string') {
           toolVerifyPassed =
             verifyResult.includes('✅') && !verifyResult.includes('❌');

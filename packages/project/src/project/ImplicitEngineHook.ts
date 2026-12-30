@@ -15,7 +15,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'fs';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { isSafePathSegment, resolveDataDir } from '@openliri/infra/environment';
 import { randomUUID } from 'crypto';
 import type { ProjectContextType } from '@shared/types/project-context';
 import { createProjectHistoryStore } from './ProjectHistoryStore';
@@ -25,7 +25,12 @@ import {
 } from './RequirementTracker';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 // 2026-12-01（packages 独立化 P2）：条目存储改经**推送注入端口**（实现在 app 组合根），
 // 不再 import `@modules/workspace/ProjectItemStore`（app/src）。
 import {
@@ -445,6 +450,15 @@ export class ImplicitEngineHook {
       }
 
       const root = projectsDir || join(resolveDataDir(), 'projects');
+      // P0（issue #2596）：projectId 直接参与 `join(root, projectId)` 并被 mkdir ⇒ 必须是安全路径段
+      if (!isSafePathSegment(projectId)) {
+        throw new AppError(
+          `projectId 非法（必须是单一安全路径段）：${projectId}`,
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.HIGH,
+          'PROJECT_IMPLICIT_INVALID_PROJECT_ID'
+        );
+      }
       const projectDir = join(root, projectId);
 
       if (!existsSync(projectDir)) {

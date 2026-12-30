@@ -756,8 +756,14 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
     const extensionsRoot =
       process.env['LIRI_EXTENSIONS_ROOT']?.trim() ||
       resolve(import.meta.dir, '../../../extensions');
+    const { parsePublisherPublicKeys, EXTENSION_PUBLISHER_KEYS_ENV } =
+      await import('../extension/PublisherKeyConfig');
+    const publisherPublicKeys = parsePublisherPublicKeys(
+      process.env[EXTENSION_PUBLISHER_KEYS_ENV]
+    );
     const marketplace = new ExtensionMarketplace(workbenchExtensionHost, {
       requireSignature: true,
+      ...(publisherPublicKeys ? { publisherPublicKeys } : {}),
     });
     const service = new ExtensionInstallService(
       workbenchExtensionHost,

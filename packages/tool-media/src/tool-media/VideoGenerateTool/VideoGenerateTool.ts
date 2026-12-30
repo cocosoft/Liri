@@ -35,6 +35,8 @@ import { getVideoTaskPersistence } from './VideoTaskPersistence';
 import { getImageSafetyFilter } from '../ImageGenerateTool/ImageSafetyFilter';
 // 2026-11-21（C5 媒体实现统一）：临时文件改走 infra TempMediaManager（不再手写 mkdir/write）
 import { tempMediaManager } from '@openliri/infra/media/temp/TempMediaManager';
+import { checkSsrf } from '@openliri/tool-web';
+import { imageDownloader } from '../ImageDownloader';
 
 const logger = getLogger('tools:videoGenerate');
 
@@ -741,6 +743,22 @@ export class VideoGenerateTool extends BaseTool {
   private async normalizeImageUrlToPath(
     imageUrl: string
   ): Promise<string | null> {
+    // #2371：先做 SSRF 校验（内网/元数据/环回地址直接拒绝，不发起请求）
+    try {
+      const ssrf = await checkSsrf(imageUrl);
+      if (ssrf.blocked) {
+        logger.warn('VideoGenerateTool . imageUrl 被 SSRF 拦截', {
+          url: imageUrl.slice(0, 120),
+          reason: ssrf.reason,
+        });
+        return null;
+      }
+    } catch {
+      logger.warn('VideoGenerateTool . imageUrl SSRF 校验失败', {
+        url: imageUrl.slice(0, 120),
+      });
+      return null;
+    }
     // 如果是外部可访问的 URL（非 localhost/127.0.0.1），不需要下载
     if (
       imageUrl.startsWith('https://') &&
@@ -755,40 +773,14 @@ export class VideoGenerateTool extends BaseTool {
     });
 
     try {
-      const response = await fetch(imageUrl);
-      if (!response.ok) {
-        logger.warn('VideoGenerateTool . 下载 imageUrl 失败', {
-          status: response.status,
-          url: imageUrl.slice(0, 120),
-        });
-        return null;
-      }
-
-      const buffer = Buffer.from(await response.arrayBuffer());
-
-      const ext = response.headers.get('content-type')?.includes('png')
-        ? '.png'
-        : response.headers.get('content-type')?.includes('jpeg')
-          ? '.jpg'
-          : response.headers.get('content-type')?.includes('webp')
-            ? '.webp'
-            : '.png';
-
-      // 统一走 `TempMediaManager`：与非生成类媒体工具共用命名/清理策略（失败 ⇒ null）
-      const tempPath = tempMediaManager.writeFile('video-src', ext, buffer);
-      if (!tempPath) {
-        logger.warn('VideoGenerateTool . 临时文件写入失败（imageUrl 下载）', {
-          url: imageUrl.slice(0, 120),
-        });
-        return null;
-      }
-
+      // #2371：复用 ImageDownloader（逐跳重定向 SSRF/DNS 校验 + 大小上限 + 图片魔数校验）
+      const downloaded = await imageDownloader.download(imageUrl);
       logger.info('VideoGenerateTool . imageUrl 下载完成', {
-        path: tempPath,
-        size: buffer.length,
+        path: downloaded.localPath,
+        size: downloaded.size,
+        mimeType: downloaded.mimeType,
       });
-
-      return tempPath;
+      return downloaded.localPath;
     } catch (e) {
       logger.warn('VideoGenerateTool . imageUrl 下载异常', {
         error: String(e),

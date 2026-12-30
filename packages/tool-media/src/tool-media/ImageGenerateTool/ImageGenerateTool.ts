@@ -770,22 +770,35 @@ export class ImageGenerateTool extends BaseTool {
 
     // 预先显示费用估算
     const providers = router.getProviders();
-    const costEstimates = await Promise.all(
-      providers.map(async (p) => ({
-        provider: p.name,
-        ...(await p.estimateCost({
-          prompt: params.prompt,
-          model: params.model,
-          negativePrompt: params.negativePrompt,
-          size: effectiveSize,
-          aspectRatio: params.aspectRatio,
-          quality: params.quality,
-          style: params.style,
-          n: params.n,
-          format: params.format,
-        })),
-      }))
-    );
+    // #2390：单个 Provider 费用估算异常隔离，不阻断实际生图
+    const costEstimates = (
+      await Promise.all(
+        providers.map(async (p) => {
+          try {
+            return {
+              provider: p.name,
+              ...(await p.estimateCost({
+                prompt: params.prompt,
+                model: params.model,
+                negativePrompt: params.negativePrompt,
+                size: effectiveSize,
+                aspectRatio: params.aspectRatio,
+                quality: params.quality,
+                style: params.style,
+                n: params.n,
+                format: params.format,
+              })),
+            };
+          } catch (err) {
+            logger.warn('ImageGenerateTool · 费用估算失败（忽略）', {
+              provider: p.name,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            return null;
+          }
+        })
+      )
+    ).filter(Boolean);
 
     logger.info('ImageGenerateTool · 开始生成 (Router 模式)', {
       prompt: params.prompt.slice(0, 80),

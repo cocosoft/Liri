@@ -177,6 +177,16 @@ export class PluginInstallManager {
       this.installPaths.getPluginPath(this.sanitizeName(options.sourcePath));
     // 能力回滚只允许删「本次新建」且在受管目录内的目标（见 discardInstalledDir）
     const targetExistedBefore = fs.existsSync(targetPath);
+    // issue #2250：本地来源目标已存在且 force=false 时拒绝覆盖，禁止静默合并残留旧文件
+    if (options.source === 'local' && targetExistedBefore && !options.force) {
+      return {
+        success: false,
+        pluginName: options.sourcePath,
+        version: options.version || 'unknown',
+        installPath: targetPath,
+        error: `目标路径已存在: ${targetPath}`,
+      };
+    }
     this.installPaths.ensureDirectories(this.sanitizeName(options.sourcePath));
 
     try {
@@ -273,7 +283,8 @@ export class PluginInstallManager {
    */
   /** #2321：安装目标必须位于受管插件目录内（且不能等于根目录） */
   private isManagedInstallPath(targetPath: string): boolean {
-    if (typeof targetPath !== 'string' || targetPath.trim() === '') return false;
+    if (typeof targetPath !== 'string' || targetPath.trim() === '')
+      return false;
     const base = path.resolve(this.installPaths.getBasePath());
     const target = path.resolve(targetPath);
     const rel = path.relative(base, target);
@@ -501,6 +512,20 @@ export class PluginInstallManager {
     if (options.force && fs.existsSync(targetPath)) {
       fs.rmSync(targetPath, { recursive: true, force: true });
     }
+    // 目标目录可能由 ensureDirectories 预建为空目录；仅复制到空目录或 force 清理后的目录
+    if (
+      fs.existsSync(targetPath) &&
+      fs.readdirSync(targetPath).length > 0 &&
+      !options.force
+    ) {
+      throw new AppError(
+        `目标路径已存在: ${targetPath}`,
+        ErrorCategory.FILESYSTEM,
+        ErrorSeverity.HIGH,
+        'ENTITY_EXISTS',
+        { targetPath }
+      );
+    }
 
     fs.cpSync(options.sourcePath, targetPath, { recursive: true });
   }
@@ -638,7 +663,10 @@ export class PluginInstallManager {
         }
       } catch (backupError) {
         logger.warn('备份损坏插件安装历史失败', {
-          error: backupError instanceof Error ? backupError.message : String(backupError),
+          error:
+            backupError instanceof Error
+              ? backupError.message
+              : String(backupError),
         });
       }
       logger.warn('加载插件安装历史失败，内存态已清空', {

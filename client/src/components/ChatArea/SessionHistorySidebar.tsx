@@ -390,19 +390,28 @@ function SessionHistorySidebar({
         return;
       }
       toastSuccess(t("chat.compactDone", "上下文已压缩"));
-      // 压缩已改写投影：当前会话需按读一致性重取，避免界面停留在压缩前历史
-      if (useRootStore.getState().currentSessionId === sessionId) {
-        const messages = await sessionService.getMessages(sessionId);
-        useChatStore.getState().setMessages(messages);
-      }
     } catch (e) {
-      // U-06-6（2026-10-19）：原为静默 catch ⇒ 用户不知道压缩没生效
+      // issue #2413：压缩已成功后，后续刷新失败不误报压缩失败
       handleClientError(
         e,
         { module: "ui:session-sidebar", action: "compactSession" },
         "warn",
       );
       toastError(new Error(t("chat.compactFailed")));
+      return;
+    }
+    // 压缩已改写投影：当前会话需按读一致性重取，避免界面停留在压缩前历史
+    if (useRootStore.getState().currentSessionId === sessionId) {
+      try {
+        const messages = await sessionService.getMessages(sessionId);
+        useChatStore.getState().setMessages(messages);
+      } catch (refreshErr) {
+        handleClientError(
+          refreshErr,
+          { module: "ui:session-sidebar", action: "compactSessionRefresh" },
+          "warn",
+        );
+      }
     }
   };
 

@@ -333,17 +333,39 @@ function CronPage() {
 
   const handleBatchExecute = async () => {
     if (selectedTaskIds.length === 0) return;
-    try {
-      for (const id of selectedTaskIds) {
+    // issue #2353：逐项执行，单项失败不中断剩余任务，并仅保留失败项选中
+    let successCount = 0;
+    const failedIds: string[] = [];
+    for (const id of selectedTaskIds) {
+      try {
         await runTaskNow(id);
+        successCount += 1;
+      } catch {
+        failedIds.push(id);
       }
-      setSelectedTaskIds([]);
+    }
+    setSelectedTaskIds(failedIds);
+    // issue #2222：执行后刷新任务列表与调度器状态
+    try {
+      await loadTasks();
+      await loadStatus();
+    } catch {
+      // @ignore-catch — 刷新失败不改变批量执行结果
+    }
+    if (failedIds.length === 0) {
       showNotification(
         t("cron.executeSuccess", "Executed successfully"),
         "success",
       );
-    } catch {
-      showNotification(t("cron.executeFailed", "Execution failed"), "error");
+    } else {
+      showNotification(
+        t(
+          "cron.batchPartialFailed",
+          "Executed {{success}}, failed {{failed}}",
+          { success: successCount, failed: failedIds.length },
+        ),
+        "error",
+      );
     }
   };
 
@@ -351,17 +373,38 @@ function CronPage() {
     if (selectedTaskIds.length === 0) return;
     if (!confirm(t("cron.batchDeleteConfirm", "Delete selected tasks?")))
       return;
-    try {
-      for (const id of selectedTaskIds) {
+    // issue #2353：逐项删除，失败项保留选中，继续处理其余任务
+    let successCount = 0;
+    const failedIds: string[] = [];
+    for (const id of selectedTaskIds) {
+      try {
         await deleteTask(id);
+        successCount += 1;
+      } catch {
+        failedIds.push(id);
       }
-      setSelectedTaskIds([]);
+    }
+    setSelectedTaskIds(failedIds);
+    try {
+      await loadTasks();
+      await loadStatus();
+    } catch {
+      // @ignore-catch — 刷新失败不改变批量删除结果
+    }
+    if (failedIds.length === 0) {
       showNotification(
         t("cron.deleteSuccess", "Deleted successfully"),
         "success",
       );
-    } catch {
-      showNotification(t("cron.deleteFailed", "Delete failed"), "error");
+    } else {
+      showNotification(
+        t(
+          "cron.batchPartialFailed",
+          "Executed {{success}}, failed {{failed}}",
+          { success: successCount, failed: failedIds.length },
+        ),
+        "error",
+      );
     }
   };
 
@@ -408,6 +451,13 @@ function CronPage() {
   const handleRunTaskNow = async (taskId: string) => {
     try {
       await runTaskNow(taskId);
+      // issue #2222：立即执行后刷新列表/状态，避免 lastRun/lastStatus 保持旧值
+      try {
+        await loadTasks();
+        await loadStatus();
+      } catch {
+        // @ignore-catch — 刷新失败不改变执行结果
+      }
       showNotification(
         t("cron.executeSuccess", "Executed successfully"),
         "success",

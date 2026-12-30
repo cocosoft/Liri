@@ -276,19 +276,23 @@ export class PluginEventSystem extends EventEmitter {
       if (rule.sourceEventType !== event.type) {
         continue;
       }
+      try {
+        if (rule.condition && !rule.condition(event)) {
+          continue;
+        }
 
-      if (rule.condition && !rule.condition(event)) {
-        continue;
+        const routedEvent = rule.transform
+          ? rule.transform(event)
+          : {
+              ...event,
+              type: rule.targetEventType as PluginEventType,
+            };
+
+        routedEvents.push(routedEvent);
+      } catch (error) {
+        // #2362：单条路由规则异常隔离，不阻断原始事件与其他规则投递
+        logger.warn(`Event routing rule failed for ${event.type}:`, { error });
       }
-
-      const routedEvent = rule.transform
-        ? rule.transform(event)
-        : {
-            ...event,
-            type: rule.targetEventType as PluginEventType,
-          };
-
-      routedEvents.push(routedEvent);
     }
 
     return routedEvents;
@@ -301,7 +305,8 @@ export class PluginEventSystem extends EventEmitter {
     const eventType = event.type;
 
     // 获取事件处理器
-    const handlers = this.handlers.get(eventType) || [];
+    // #2308：使用快照遍历，防止 once/注销 splice 导致跳过后续处理器
+    const handlers = [...(this.handlers.get(eventType) || [])];
 
     if (handlers.length === 0) {
       return;
@@ -311,9 +316,16 @@ export class PluginEventSystem extends EventEmitter {
     const filters = this.filters.get(eventType) || [];
 
     for (const filter of filters) {
-      if (!filter.filter(event)) {
-        logger.debug(`Event filtered: ${eventType} by ${filter.id}`);
-        return;
+      try {
+        if (!filter.filter(event)) {
+          logger.debug(`Event filtered: ${eventType} by ${filter.id}`);
+          return;
+        }
+      } catch (error) {
+        // #2362：单个坏过滤器异常隔离，不阻断事件投递
+        logger.warn(`Event filter ${filter.id} failed for ${eventType}:`, {
+          error,
+        });
       }
     }
 

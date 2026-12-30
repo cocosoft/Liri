@@ -71,6 +71,36 @@ export default function ExtensionPage() {
   }, [extension, currentSessionId]);
 
   useEffect(() => {
+    const onExtensionsUpdated = (event: Event): void => {
+      const detail = (event as CustomEvent<{ extensions?: unknown }>).detail;
+      if (!Array.isArray(detail?.extensions)) return;
+      const found = (detail.extensions as AppInfoExtension[]).find(
+        (item) => item.id === extensionId,
+      );
+      if (!found) {
+        setExtension(null);
+        setError(`扩展未安装: ${extensionId}`);
+        return;
+      }
+      if (found.enabled === false) {
+        setExtension(null);
+        setError(`扩展未启用: ${extensionId}`);
+        return;
+      }
+      if (found.workbench?.ui) {
+        setError(null);
+        setExtension(found);
+      }
+    };
+    window.addEventListener("liri:extensions-updated", onExtensionsUpdated);
+    return () =>
+      window.removeEventListener(
+        "liri:extensions-updated",
+        onExtensionsUpdated,
+      );
+  }, [extensionId]);
+
+  useEffect(() => {
     if (!extension) return;
     const onHotkey = (event: Event): void => {
       const detail = (

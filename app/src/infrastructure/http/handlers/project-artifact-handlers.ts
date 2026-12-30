@@ -487,6 +487,45 @@ export async function handleGetProjectContext(
   }
 }
 
+/** GET /v1/projects/:projectId/requirements — 需求列表 + 产物证据覆盖（issue #1044） */
+export async function handleGetProjectRequirements(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  projectId: string
+): Promise<void> {
+  const otel = getOTelTracing();
+  const span = otel.startSpanSafe('project:artifactHandlers:getRequirements');
+  span?.setAttribute('projectId', projectId);
+  try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
+    if (!(await projectExists(projectId))) {
+      rejectUnknownProject(res);
+      return;
+    }
+    const coverage = await (
+      await getCoreAPI().getProjectOpsPort()
+    ).getProjectRequirements(projectId, getProjectsDir());
+    span?.setStatus({ code: SpanStatusCode.OK });
+    json(res, 200, coverage);
+  } catch (e) {
+    logger.error('读取项目需求覆盖失败', {
+      projectId,
+      error: String(e),
+    });
+    await handleError(e, {
+      module: 'project:artifactHandlers',
+      action: 'getRequirements',
+    });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    json(res, 500, { error: '读取项目需求覆盖失败' });
+  } finally {
+    otel.endSpanSafe(span);
+  }
+}
+
 /** POST /v1/projects/:projectId/context — 写入 rules.md type 条目 */
 export async function handleSaveProjectContext(
   req: http.IncomingMessage,

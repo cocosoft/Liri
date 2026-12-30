@@ -72,7 +72,10 @@ function pathCompareKey(p: string): string {
  * @param gitRoot 主仓库根目录
  * @returns 发现但未删除的未注册目录路径（等待人工确认/后续受管清理）
  */
-export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
+export async function pruneOrphanWorktrees(
+  gitRoot: string,
+  options: { reclaimRegistered?: boolean; sanitizeSafeDirectory?: boolean } = {}
+): Promise<string[]> {
   const retained: string[] = [];
 
   // 1. git 侧清理失效注册（仅移除 .git/worktrees 中的失效元数据，不动用户目录）
@@ -151,6 +154,15 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
     }
   }
 
+  // #2676：启动维护时回收已注册但可安全回收的 worktree（已合并/detached 且干净），
+  // 并清理全局 `safe.directory=*` 通配符（测试默认关闭，避免改到开发机全局配置）。
+  if (options.reclaimRegistered === true) {
+    await reclaimStaleRegisteredWorktrees(gitRoot);
+  }
+  if (options.sanitizeSafeDirectory === true) {
+    await sanitizeGlobalSafeDirectory(gitRoot);
+  }
+
   return retained;
 }
 
@@ -165,7 +177,10 @@ export async function pruneWorkspaceResidue(
   let checkedRepos = 0;
   for (const gitRoot of gitRoots) {
     try {
-      const result = await pruneOrphanWorktrees(gitRoot);
+      const result = await pruneOrphanWorktrees(gitRoot, {
+        reclaimRegistered: true,
+        sanitizeSafeDirectory: true,
+      });
       pruned.push(...result);
       checkedRepos++;
     } catch {
@@ -185,6 +200,227 @@ export interface NamespaceWorktree {
   path: string;
   /** 短分支名（`refs/heads/` 已剥离）；detached ⇒ 缺省 */
   branch?: string;
+}
+
+/** #2676：已注册 worktree 条目（`git worktree list --porcelain` 纯解析产物） */
+export interface RegisteredWorktreeInfo {
+  path: string;
+  head?: string;
+  branch?: string;
+  detached: boolean;
+}
+
+/** #2676：解析 `git worktree list --porcelain`（顺序与 git 输出一致，首项为主工作树） */
+export function parseRegisteredWorktrees(
+  porcelain: string
+): RegisteredWorktreeInfo[] {
+  const out: RegisteredWorktreeInfo[] = [];
+  for (const block of porcelain.split(/\r?\n\s*\r?\n/)) {
+    let path: string | undefined;
+    let head: string | undefined;
+    let branch: string | undefined;
+    let detached = false;
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('worktree ')) {
+        path = line.slice('worktree '.length).trim();
+      } else if (line.startsWith('HEAD ')) {
+        head = line.slice('HEAD '.length).trim();
+      } else if (line.startsWith('branch ')) {
+        const ref = line.slice('branch '.length).trim();
+        branch = ref.startsWith('refs/heads/')
+          ? ref.slice('refs/heads/'.length)
+          : ref;
+      } else if (line.trim() === 'detached') {
+        detached = true;
+      }
+    }
+    if (path) {
+      out.push({
+        path,
+        ...(head ? { head } : {}),
+        ...(branch ? { branch } : {}),
+        detached,
+      });
+    }
+  }
+  return out;
+}
+
+/** #2676：已注册 worktree 回收结果 */
+export interface WorktreeReclaimResult {
+  removed: string[];
+  skipped: Array<{
+    path: string;
+    reason:
+      | 'dirty'
+      | 'protected_branch'
+      | 'unmerged'
+      | 'unreadable'
+      | 'remove_failed';
+    detail?: string;
+  }>;
+}
+
+async function tryGit(
+  gitRoot: string,
+  args: string[]
+): Promise<{ ok: boolean; stdout: string }> {
+  try {
+    const { stdout } = await runGit(args, gitRoot);
+    return { ok: true, stdout };
+  } catch {
+    return { ok: false, stdout: '' };
+  }
+}
+
+/**
+ * #2676：回收**已注册**但已无用的 worktree（主工作树与受保护分支除外）。
+ *
+ * 安全边界：
+ * - 只回收「干净」（`git status --porcelain` 为空）且分支/HEAD 已合并进 main/master
+ *   （包含 detached 指向已合并提交）的 worktree；有改动/未跟踪/未合并/不可读一律保留；
+ * - 受保护分支（默认 `main`/`master` + 主工作树当前分支）一律保留并记录；
+ * - 使用非 force 的 `git worktree remove -- <path>`；不删除分支；清理对应 safe.directory 条目。
+ */
+export async function reclaimStaleRegisteredWorktrees(
+  gitRoot: string,
+  options: { protectedBranches?: readonly string[] } = {}
+): Promise<WorktreeReclaimResult> {
+  const result: WorktreeReclaimResult = { removed: [], skipped: [] };
+  const listed = await tryGit(gitRoot, ['worktree', 'list', '--porcelain']);
+  if (!listed.ok) return result;
+  const entries = parseRegisteredWorktrees(listed.stdout);
+  if (entries.length <= 1) return result;
+
+  const main = entries[0]!;
+  const protectedBranches = new Set<string>(
+    options.protectedBranches ?? ['main', 'master']
+  );
+  if (main.branch) protectedBranches.add(main.branch);
+
+  let baseRef: string | undefined;
+  for (const candidate of ['refs/heads/main', 'refs/heads/master']) {
+    const probe = await tryGit(gitRoot, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      candidate,
+    ]);
+    if (probe.ok && probe.stdout.trim()) {
+      baseRef = probe.stdout.trim();
+      break;
+    }
+  }
+  if (!baseRef) baseRef = main.head;
+  if (!baseRef) return result;
+
+  for (const entry of entries.slice(1)) {
+    if (pathCompareKey(entry.path) === pathCompareKey(main.path)) continue;
+    if (entry.branch && protectedBranches.has(entry.branch)) {
+      result.skipped.push({ path: entry.path, reason: 'protected_branch' });
+      logger.warn(
+        'reclaimStaleRegisteredWorktrees: 受保护分支 worktree，保留',
+        {
+          path: entry.path,
+          branch: entry.branch,
+        }
+      );
+      continue;
+    }
+    if (!existsSync(entry.path)) continue;
+    const status = await tryGit(entry.path, ['status', '--porcelain']);
+    if (!status.ok) {
+      result.skipped.push({ path: entry.path, reason: 'unreadable' });
+      continue;
+    }
+    if (status.stdout.trim().length > 0) {
+      result.skipped.push({ path: entry.path, reason: 'dirty' });
+      continue;
+    }
+    const ref = entry.branch ? `refs/heads/${entry.branch}` : entry.head;
+    if (!ref) {
+      result.skipped.push({ path: entry.path, reason: 'unmerged' });
+      continue;
+    }
+    const ancestor = await tryGit(gitRoot, [
+      'merge-base',
+      '--is-ancestor',
+      ref,
+      baseRef,
+    ]);
+    if (!ancestor.ok) {
+      result.skipped.push({ path: entry.path, reason: 'unmerged' });
+      continue;
+    }
+    try {
+      await runGit(['worktree', 'remove', '--', entry.path], gitRoot);
+      await runGit(
+        ['config', '--global', '--unset-all', 'safe.directory', entry.path],
+        gitRoot
+      ).catch(() => {});
+      result.removed.push(entry.path);
+      logger.warn(
+        'reclaimStaleRegisteredWorktrees: 已回收已合并/detached 的干净 worktree',
+        { path: entry.path, branch: entry.branch }
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      result.skipped.push({
+        path: entry.path,
+        reason: 'remove_failed',
+        detail,
+      });
+      logger.warn('reclaimStaleRegisteredWorktrees: 移除失败（保留）', {
+        path: entry.path,
+        error: detail,
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * #2676：清理全局 `safe.directory` 中的 `*` 通配符（全盘绕过 git 仓库所有权校验）。
+ *
+ * 只移除字面量 `*` 条目，其余显式路径原样保留；返回清理后的值列表。
+ */
+export async function sanitizeGlobalSafeDirectory(
+  gitRoot: string
+): Promise<{ removedWildcards: number; values: string[] }> {
+  const readValues = async (): Promise<string[]> => {
+    const r = await tryGit(gitRoot, [
+      'config',
+      '--global',
+      '--get-all',
+      'safe.directory',
+    ]);
+    if (!r.ok) return [];
+    return r.stdout
+      .split(/\r?\n/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+  };
+  const before = await readValues();
+  const wildcardCount = before.filter((value) => value === '*').length;
+  if (wildcardCount === 0) return { removedWildcards: 0, values: before };
+  const unset = await tryGit(gitRoot, [
+    'config',
+    '--global',
+    '--unset-all',
+    'safe.directory',
+    '^\\*$',
+  ]);
+  if (!unset.ok) {
+    logger.warn('sanitizeGlobalSafeDirectory: 移除 safe.directory=* 失败', {
+      removed: wildcardCount,
+    });
+    return { removedWildcards: 0, values: before };
+  }
+  logger.warn(
+    'sanitizeGlobalSafeDirectory: 已移除全局 safe.directory=*（避免全盘绕过 git 仓库所有权校验）',
+    { removed: wildcardCount }
+  );
+  return { removedWildcards: wildcardCount, values: await readValues() };
 }
 
 /**

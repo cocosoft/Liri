@@ -4,17 +4,23 @@
 /**
  * MediaModule — Media 模块生命周期管理
  *
- * 在应用启动时注册 17 个 media 工具到 ToolManager（2026-12-18 新增 document_render）。
+ * T4：不再在 onReady 一次性注册 17 个 media 工具；只加载**已 enabled** 的
+ * `media-image` / `media-video` / `media-audio` 能力包（实际注册由 CapabilityPackRegistry
+ * 完成，工具按子域动态加载，未启用 pack 不加载也不注册）。
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { globalToolManager } from '../core/ToolManager';
 import { handleError } from '@openliri/infra/error';
-import { registerRuntimeToolMeta } from '../runtimeToolMeta';
-import { getCapabilityPackOf, getToolCategory } from '../toolCategories';
+import { capabilityPackRegistry } from '../packs/CapabilityPackRegistry';
 import { MEDIA_TOOL_GOVERNANCE } from '../moduleToolGovernance';
 
 const logger = getLogger('media:module');
+
+const MEDIA_PACK_IDS = [
+  'media-image',
+  'media-video',
+  'media-audio',
+] as const;
 
 export enum MediaModuleStatus {
   UNINITIALIZED = 'uninitialized',
@@ -25,11 +31,8 @@ export enum MediaModuleStatus {
 
 export class MediaModule {
   private status: MediaModuleStatus = MediaModuleStatus.UNINITIALIZED;
-  /**
-   * 2026-11-28（11-26 盘点 §7.5）：运行期元数据登记的撤销函数。
-   *
-   * 与工具注册同生命周期：`onDestroy` 一并撤销（卸载即撤销，不留下"报表里有、注册表里没有"的悬挂项）。
-   */
+  /** 本模块 onReady 触发加载的 pack（onDestroy 时回收；不误卸用户已加载的包） */
+  private loadedPackIds: string[] = [];
   private metaDisposers: Array<() => void> = [];
 
   async onLoad(): Promise<void> {
@@ -38,33 +41,21 @@ export class MediaModule {
 
   async onReady(): Promise<void> {
     try {
-      // T1：领域包改为按需动态加载，core 静态图不再拖入 @openliri/tool-media。
-      const { createMediaModuleTools } = await import('@openliri/tool-media');
-      // A6-1-1：工具构造清单已归位到 @openliri/tool-media（包内不触碰全局单例）；
-      // 本处只做注册与运行期元数据广播的薄适配。
-      for (const tool of createMediaModuleTools()) {
-        globalToolManager.registerTool(tool);
+      const loadedNow: string[] = [];
+      for (const packId of MEDIA_PACK_IDS) {
+        if (capabilityPackRegistry.getState(packId) !== 'enabled') continue;
+        if (await capabilityPackRegistry.load(packId)) {
+          loadedNow.push(packId);
+        }
       }
-
-      // 2026-11-28（11-26 盘点 §7.5）：**声明与报表同源** —— 逐个广播运行期元数据
-      // （风险 / 只读 / 类别 / 包），否则可见性报表里 media_* 的风险恒为 `unknown`。
-      for (const gov of MEDIA_TOOL_GOVERNANCE) {
-        this.metaDisposers.push(
-          registerRuntimeToolMeta(gov.name, {
-            category: getToolCategory(gov.name),
-            pack: getCapabilityPackOf(gov.name) ?? 'media',
-            riskClass: gov.riskClass,
-            readOnly: gov.readOnly,
-            // 2026-12-13：删除类（destructive）⇒ 权限层始终询问，不随「无规则即放行」
-            destructive: gov.destructive,
-            // 2026-12-18：幂等声明（模块工具不在 TOOL_EFFECTS）⇒ 只读重试不再升级审批
-            idempotent: gov.effect.idempotent,
-          })
-        );
-      }
-
+      this.loadedPackIds = loadedNow;
       this.status = MediaModuleStatus.READY;
-      logger.info('MediaModule ready — 17 media tools registered');
+      const count = MEDIA_TOOL_GOVERNANCE.filter((gov) =>
+        capabilityPackRegistry.isToolLoaded(gov.name)
+      ).length;
+      logger.info(
+        `MediaModule ready — ${loadedNow.length} media pack(s) loaded, ${count} media tools registered`
+      );
     } catch (err) {
       await handleError(err, { module: 'media:module', action: 'onReady' });
       this.status = MediaModuleStatus.DEGRADED;
@@ -75,8 +66,11 @@ export class MediaModule {
   }
 
   async onDestroy(): Promise<void> {
-    for (const dispose of this.metaDisposers) dispose();
-    this.metaDisposers = [];
+    for (const packId of this.loadedPackIds) {
+      await capabilityPackRegistry.unload(packId);
+    }
+    this.loadedPackIds = [];
+    for (const dispose of this.metaDisposers.splice(0)) dispose();
     logger.info('MediaModule shutting down...');
     this.status = MediaModuleStatus.SHUTDOWN;
   }
@@ -86,9 +80,12 @@ export class MediaModule {
   }
 
   getCapabilities() {
+    const toolCount = MEDIA_TOOL_GOVERNANCE.filter((gov) =>
+      capabilityPackRegistry.isToolLoaded(gov.name)
+    ).length;
     return {
       status: this.status,
-      toolCount: 17,
+      toolCount,
     };
   }
 }
@@ -97,7 +94,7 @@ export class MediaModule {
  * A6-4-4 batch8：media 模块生命周期单例 helper。
  *
  * 统一承接 `ModuleDefinition.media.onReady/onDestroy` 与 main.ts 显式初始化；
- * 重复/并发调用共享同一 ready Promise，避免 17 个工具与运行期元数据重复注册。
+ * 重复/并发调用共享同一 ready Promise，避免重复加载 pack。
  */
 let mediaModuleInstance: MediaModule | null = null;
 let mediaModuleReadyPromise: Promise<void> | null = null;

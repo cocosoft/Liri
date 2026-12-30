@@ -436,7 +436,10 @@ export class BridgeMain {
       if (!gitRoot) return;
       const pruned = await (
         await resolveBridgePort()
-      ).pruneOrphanWorktrees(gitRoot);
+      ).pruneOrphanWorktrees(gitRoot, {
+        reclaimRegistered: true,
+        sanitizeSafeDirectory: true,
+      });
       if (pruned.length > 0) {
         this.logger.logVerbose(
           `启动扫描发现 ${pruned.length} 个未注册工作树目录（保留待确认）: ${pruned.join(', ')}`

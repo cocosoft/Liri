@@ -48,5 +48,8 @@ export interface BridgePort {
   /** 构造 worktree 管理器（`baseDir` = `BridgeMain` 的 `config.dir`） */
   createWorktreeManager(options: { baseDir: string }): WorktreeManagerPort;
   /** 清理孤儿 worktree（崩溃/异常退出残留）；返回被清理的路径列表 */
-  pruneOrphanWorktrees(gitRoot: string): Promise<string[]>;
+  pruneOrphanWorktrees(
+    gitRoot: string,
+    options?: { reclaimRegistered?: boolean; sanitizeSafeDirectory?: boolean }
+  ): Promise<string[]>;
 }

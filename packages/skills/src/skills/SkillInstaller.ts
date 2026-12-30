@@ -39,7 +39,10 @@ import {
 } from 'fs/promises';
 import { homedir } from 'os';
 import { basename, dirname, extname, isAbsolute, join } from 'path';
-import { resolveUserSkillsDir } from '@openliri/infra/environment';
+import {
+  resolveUserSkillsDir,
+  resolveVendorSkillsDir,
+} from '@openliri/infra/environment';
 import { ErrorSeverity, ValidationError } from '@openliri/infra/error';
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { checkSsrf } from '@openliri/infra/security/ssrf';
@@ -413,6 +416,13 @@ export async function installSkill(
   }
 
   const targetDir = join(resolveUserSkillsDir(), name);
+  // #2673：跨目录查重——同名第三方技能即使未进 registry 也不得静默双装
+  const vendorDir = join(resolveVendorSkillsDir(), name);
+  if (existsSync(vendorDir)) {
+    throw invalid(
+      `技能名「${name}」已被第三方市场技能占用（${vendorDir}），请先卸载或使用其他名称`
+    );
+  }
   const existed = existsSync(targetDir);
   if (existed && input.overwrite !== true) {
     throw invalid(`技能「${name}」已存在；如需覆盖更新请传 overwrite=true`);

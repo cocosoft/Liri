@@ -70,9 +70,9 @@ describe('#1619 任务类别 → 专用预设（含工具面/模型覆盖/提示
     expect(general.map((s) => s.name)).toEqual(schemas.map((s) => s.name));
   });
 
-  it('子代理类型映射到同一预设（explore → research），并共享收窄/提示词', () => {
+  it('子代理类型映射到同一预设（explore → explore），并共享收窄/提示词', () => {
     const preset = resolveRouteTaskPresetForSubagentType('explore');
-    expect(preset?.presetId).toBe('research');
+    expect(preset?.presetId).toBe('explore');
     expect(preset?.promptFragment.trim().length).toBeGreaterThan(0);
     expect(preset?.toolAllowlist).toContain('file_read');
     expect(

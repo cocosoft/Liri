@@ -56,10 +56,17 @@ const cronJobStorePools = new WeakMap<object, PooledCronJobStore>();
 /** 统一 CronJobStore 生命周期：init 后 try/finally close（异常路径也释放连接） */
 async function withCronJobStore<T>(
   create: () => Promise<CronJobStorePort>,
-  fn: (store: CronJobStorePort) => Promise<T>,
-  owner?: object
+  fnOrOwner: ((store: CronJobStorePort) => Promise<T>) | object,
+  maybeOwner?: object | ((store: CronJobStorePort) => Promise<T>)
 ): Promise<T> {
-  if (owner) {
+  // 兼容 (create, fn, owner?) 与 (create, owner, fn) 两种调用形态
+  const fn =
+    typeof fnOrOwner === 'function'
+      ? fnOrOwner
+      : (maybeOwner as (store: CronJobStorePort) => Promise<T>);
+  const owner =
+    typeof fnOrOwner === 'function' ? maybeOwner : fnOrOwner;
+  if (owner && typeof owner === 'object') {
     let pooled = cronJobStorePools.get(owner);
     if (!pooled) {
       const storePromise = (async () => {

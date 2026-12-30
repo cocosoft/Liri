@@ -363,6 +363,9 @@ export class BuiltinCommandLoader implements CommandLoader {
           modulePath: absolutePath,
           aliases: entry.aliases,
           loadedFrom: 'builtin',
+          // #1898：显式声明来源与审批元数据（内置命令与代码同源，不额外审批）
+          source: 'builtin',
+          requiresApproval: false,
           // P3（2026-10-30）：**隐藏 ≠ 删除** —— 未列入顶层清单的命令仍注册、仍可执行
           //（`/budget status` 照旧），只是不出现在 `/help` 与斜杠补全里（`getVisible()`）。
           isHidden: entry.isHidden ?? !isVisibleTopLevel(entry.name),
@@ -455,7 +458,11 @@ export class SkillCommandLoader implements CommandLoader {
           disableModelInvocation: skill.disableModelInvocation,
           userInvocable: skill.userInvocable,
           loadedFrom: 'skill',
-          isHidden: skill.isHidden,
+          // #1898：技能命令显式来源/审批/沙箱元数据与可见性口径
+          source: 'builtin',
+          requiresApproval: false,
+          sandboxLevel: 'readonly',
+          isHidden: skill.isHidden ?? !isVisibleTopLevel(skill.name),
           load: async () => ({
             getPromptForCommand:
               skill.impl.kind === 'prompt'

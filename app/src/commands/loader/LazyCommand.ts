@@ -20,6 +20,9 @@ export class LazyCommand implements Command {
   readonly userInvocable?: boolean;
   readonly loadedFrom?: string;
   readonly isHidden?: boolean;
+  source?: Command['source'];
+  requiresApproval?: boolean;
+  sandboxLevel?: Command['sandboxLevel'];
   readonly getPromptForCommand?: Command['getPromptForCommand'];
 
   private modulePath: string;
@@ -40,6 +43,9 @@ export class LazyCommand implements Command {
     userInvocable?: boolean;
     loadedFrom?: string;
     isHidden?: boolean;
+    source?: Command['source'];
+    requiresApproval?: boolean;
+    sandboxLevel?: Command['sandboxLevel'];
     getPromptForCommand?: Command['getPromptForCommand'];
   }) {
     this.type = metadata.type;
@@ -54,6 +60,9 @@ export class LazyCommand implements Command {
     this.userInvocable = metadata.userInvocable;
     this.loadedFrom = metadata.loadedFrom;
     this.isHidden = metadata.isHidden;
+    this.source = metadata.source;
+    this.requiresApproval = metadata.requiresApproval;
+    this.sandboxLevel = metadata.sandboxLevel;
     this.getPromptForCommand = metadata.getPromptForCommand;
   }
 
@@ -104,6 +113,33 @@ export class LazyCommand implements Command {
         commandInstance = new (command as any)();
       }
 
+      // #1898：模块加载后回填真实 type/description/source/approval/sandbox 元数据
+      if (commandInstance && typeof commandInstance === 'object') {
+        if (
+          typeof commandInstance.type === 'string' &&
+          ['prompt', 'action', 'tool', 'chat', 'local', 'local-jsx'].includes(
+            commandInstance.type
+          )
+        ) {
+          (this as { type: Command['type'] }).type = commandInstance.type;
+        }
+        if (typeof commandInstance.description === 'string') {
+          (this as { description: string }).description =
+            commandInstance.description;
+        }
+        if (
+          commandInstance.source === 'builtin' ||
+          commandInstance.source === 'plugin'
+        ) {
+          this.source = commandInstance.source;
+        }
+        if (typeof commandInstance.requiresApproval === 'boolean') {
+          this.requiresApproval = commandInstance.requiresApproval;
+        }
+        if (typeof commandInstance.sandboxLevel === 'string') {
+          this.sandboxLevel = commandInstance.sandboxLevel;
+        }
+      }
       this.loadedImpl = {
         getPromptForCommand:
           commandInstance.getPromptForCommand?.bind(commandInstance),

@@ -3,7 +3,7 @@
  * 全宽两栏布局：左侧邮箱操作区 + 右侧邮件列表/详情
  */
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { MailIcon } from "../../../assets/icons/navigation";
@@ -50,10 +50,18 @@ export default function OfficeMailPage() {
   const [imapHost, setImapHost] = useState("");
   const [imapPort, setImapPort] = useState("");
 
-  // 写邮件表单
+  // 写邮件表单（issue #632 / #683）
   const [mailTo, setMailTo] = useState("");
+  const [mailCc, setMailCc] = useState("");
   const [mailSubject, setMailSubject] = useState("");
   const [mailBody, setMailBody] = useState("");
+  const [mailMode, setMailMode] = useState<"text" | "html">("text");
+  const [mailAttachments, setMailAttachments] = useState<
+    { path: string; filename?: string }[]
+  >([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const composeRef = useRef<HTMLDivElement>(null);
+  const bodyInputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -259,17 +267,99 @@ export default function OfficeMailPage() {
     }
   }
 
+  const resetCompose = useCallback(() => {
+    setMailTo("");
+    setMailCc("");
+    setMailSubject("");
+    setMailBody("");
+    setMailMode("text");
+    setMailAttachments([]);
+    setAttachmentError(null);
+  }, []);
+
+  const closeCompose = useCallback(() => {
+    setShowCompose(false);
+    resetCompose();
+  }, [resetCompose]);
+
+  /** issue #683：详情页回复/转发，自动回填收件人/主题/引用原文 */
+  const openReplyOrForward = useCallback(
+    (mail: MailItem, mode: "reply" | "forward") => {
+      const plainBody = mail.body || mail.snippet || mail.subject || "";
+      const quote = `\n\n--- 原邮件 ---\n${plainBody}`;
+      const originalSubject = mail.subject || "";
+      if (mode === "reply") {
+        const emailMatch = mail.from.match(/<([^>]+)>/);
+        setMailTo((emailMatch?.[1] ?? mail.from).trim());
+        setMailSubject(
+          /^re:\s*/i.test(originalSubject)
+            ? originalSubject
+            : `Re: ${originalSubject}`,
+        );
+      } else {
+        setMailTo("");
+        setMailSubject(
+          /^fwd?:\s*/i.test(originalSubject)
+            ? originalSubject
+            : `Fwd: ${originalSubject}`,
+        );
+      }
+      setMailCc("");
+      setMailMode("text");
+      setMailBody(quote);
+      setMailAttachments([]);
+      setAttachmentError(null);
+      setSelectedMail(null);
+      setShowCompose(true);
+      setTimeout(() => {
+        composeRef.current?.scrollIntoView?.({
+          behavior: "smooth",
+          block: "nearest",
+        });
+        bodyInputRef.current?.focus();
+      }, 0);
+    },
+    [],
+  );
+
   async function handleSendMail() {
-    if (!mailTo || !mailSubject || !mailBody) return;
+    const content = mailBody.trim();
+    if (!mailTo.trim() || !mailSubject.trim() || !content) {
+      setError(t("office.mailMissingFields", "收件人、主题、正文不能为空"));
+      return;
+    }
     setSaving(true);
     setError(null);
+    const cc = mailCc
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const plainBody =
+      mailMode === "html"
+        ? content
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+            .replace(/<[^>]+>/g, "")
+            .trim() || content
+        : content;
     try {
       // G-6 修复：检查响应 ok，避免发送失败（如 400 密文 AUTH 失败）仍被当作成功
-      const res = await officeService.sendMail({
-        to: mailTo,
-        subject: mailSubject,
-        body: mailBody,
-      });
+      const payload: {
+        to: string;
+        subject: string;
+        body: string;
+        cc?: string[];
+        htmlBody?: string;
+        attachments?: { path: string; filename?: string }[];
+      } = {
+        to: mailTo.trim(),
+        subject: mailSubject.trim(),
+        body: plainBody,
+      };
+      if (cc.length > 0) payload.cc = cc;
+      if (mailMode === "html") payload.htmlBody = content;
+      if (mailAttachments.length > 0) payload.attachments = mailAttachments;
+      const res = await officeService.sendMail(payload);
       if (res?.ok === false) {
         setError(
           (res.error as unknown as { message?: string })?.message ||
@@ -278,9 +368,7 @@ export default function OfficeMailPage() {
         return;
       }
       setShowCompose(false);
-      setMailTo("");
-      setMailSubject("");
-      setMailBody("");
+      resetCompose();
       initMailPage();
     } catch (err) {
       handleClientError(err, {
@@ -292,6 +380,44 @@ export default function OfficeMailPage() {
       setSaving(false);
     }
   }
+
+  /** issue #632：从本机选择附件（优先使用 Tauri/桌面端提供的真实路径） */
+  const handleAttachmentSelect = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files ?? []);
+      if (files.length === 0) return;
+      const invalid: string[] = [];
+      const next = files
+        .map((file) => {
+          const path = (file as File & { path?: string }).path || file.name;
+          if (!path) {
+            invalid.push(file.name);
+            return null;
+          }
+          return { path, filename: file.name };
+        })
+        .filter(
+          (item): item is { path: string; filename: string } => item !== null,
+        );
+      if (invalid.length > 0) {
+        setAttachmentError(
+          t("office.mailAttachmentInvalid", "无法读取附件路径：{{files}}", {
+            files: invalid.join(", "),
+          }),
+        );
+      } else {
+        setAttachmentError(null);
+      }
+      if (next.length > 0) {
+        setMailAttachments((prev) => {
+          const seen = new Set(prev.map((item) => item.path));
+          return [...prev, ...next.filter((item) => !seen.has(item.path))];
+        });
+      }
+      e.target.value = "";
+    },
+    [t],
+  );
 
   /** 打开邮件详情，并在收件箱中标记为已读（失败仅上报，不阻塞阅读） */
   async function handleOpenMail(mail: MailItem) {
@@ -496,7 +622,15 @@ export default function OfficeMailPage() {
             </button>
             <div className="border-t border-gray-200 dark:border-gray-700 my-1" />
             <button
-              onClick={() => setShowCompose(!showCompose)}
+              onClick={() => {
+                if (showCompose) {
+                  closeCompose();
+                } else {
+                  resetCompose();
+                  setShowCompose(true);
+                  setTimeout(() => bodyInputRef.current?.focus(), 0);
+                }
+              }}
               className="w-full px-2 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
             >
               ✏️ {t("office.mailCompose", "写邮件")}
@@ -561,9 +695,12 @@ export default function OfficeMailPage() {
           </div>
         )}
 
-        {/* 写邮件表单 */}
+        {/* 写邮件表单（issue #632 / #683） */}
         {showCompose && (
-          <div className="border-b border-gray-200 dark:border-gray-700 p-4 bg-white dark:bg-gray-900">
+          <div
+            ref={composeRef}
+            className="border-b border-gray-200 dark:border-gray-700 p-4 bg-white dark:bg-gray-900"
+          >
             <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
               {t("office.mailCompose", "写邮件")}
             </h3>
@@ -576,18 +713,101 @@ export default function OfficeMailPage() {
                 className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
               />
               <input
+                value={mailCc}
+                onChange={(e) => setMailCc(e.target.value)}
+                placeholder={t("office.mailCc", "抄送（逗号分隔）")}
+                aria-label={t("office.mailCc", "抄送（逗号分隔）")}
+                className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+              />
+              <input
                 value={mailSubject}
                 onChange={(e) => setMailSubject(e.target.value)}
                 placeholder={t("office.mailSubject", "主题")}
                 className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
               />
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-gray-500 dark:text-gray-400">
+                  {t("office.mailBodyMode", "正文格式")}
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={mailMode === "text"}
+                  onClick={() => setMailMode("text")}
+                  className={`px-2 py-0.5 rounded border ${
+                    mailMode === "text"
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "border-gray-300 dark:border-gray-600"
+                  }`}
+                >
+                  {t("office.mailBodyText", "纯文本")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mailMode === "html"}
+                  onClick={() => setMailMode("html")}
+                  className={`px-2 py-0.5 rounded border ${
+                    mailMode === "html"
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "border-gray-300 dark:border-gray-600"
+                  }`}
+                >
+                  {t("office.mailBodyHtml", "HTML")}
+                </button>
+              </div>
               <textarea
+                ref={bodyInputRef}
                 value={mailBody}
                 onChange={(e) => setMailBody(e.target.value)}
-                placeholder={t("office.mailBody", "正文")}
+                placeholder={
+                  mailMode === "html"
+                    ? t("office.mailHtmlPlaceholder", "HTML 正文")
+                    : t("office.mailBody", "正文")
+                }
                 rows={4}
                 className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
               />
+              <div className="space-y-1">
+                <label className="block text-xs text-gray-500 dark:text-gray-400">
+                  {t("office.mailAttachments", "附件")}
+                </label>
+                <input
+                  type="file"
+                  multiple
+                  aria-label={t("office.mailAttachments", "附件")}
+                  onChange={handleAttachmentSelect}
+                  className="block text-xs"
+                />
+                {attachmentError && (
+                  <p className="text-xs text-red-600 dark:text-red-400">
+                    {attachmentError}
+                  </p>
+                )}
+                {mailAttachments.length > 0 && (
+                  <ul className="text-xs space-y-1">
+                    {mailAttachments.map((att) => (
+                      <li
+                        key={att.path}
+                        className="flex items-center justify-between gap-2 px-2 py-1 rounded border border-gray-200 dark:border-gray-700"
+                      >
+                        <span className="truncate">
+                          {att.filename || att.path}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMailAttachments((prev) =>
+                              prev.filter((item) => item.path !== att.path),
+                            )
+                          }
+                          className="text-red-500 hover:underline shrink-0"
+                        >
+                          {t("office.mailAttachmentRemove", "移除")}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <div className="flex gap-2">
                 <button
                   onClick={handleSendMail}
@@ -599,7 +819,7 @@ export default function OfficeMailPage() {
                     : t("office.mailSend", "发送")}
                 </button>
                 <button
-                  onClick={() => setShowCompose(false)}
+                  onClick={closeCompose}
                   className="px-3 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800"
                 >
                   {t("office.cancel", "取消")}
@@ -658,6 +878,23 @@ export default function OfficeMailPage() {
             </p>
             <div className="border-t border-gray-200 dark:border-gray-700 pt-3 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
               {selectedMail.snippet ?? selectedMail.subject}
+            </div>
+            {/* issue #683：回复 / 转发 */}
+            <div className="flex gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => openReplyOrForward(selectedMail, "reply")}
+                className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                {t("office.mailReply", "回复")}
+              </button>
+              <button
+                type="button"
+                onClick={() => openReplyOrForward(selectedMail, "forward")}
+                className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                {t("office.mailForward", "转发")}
+              </button>
             </div>
             {isInboxResult && (
               <button

@@ -86,8 +86,15 @@ export const officeService = {
   deleteMailConfig: () =>
     http.delete<ApiEnvelope<unknown>>(ENDPOINTS.mail.config),
 
-  sendMail: (p: { to: string; subject: string; body: string }) =>
-    http.post<ApiEnvelope<{ messageId: string }>>(ENDPOINTS.mail.send, p),
+  sendMail: (p: {
+    to: string;
+    subject: string;
+    body: string;
+    cc?: string[];
+    htmlBody?: string;
+    attachments?: { path: string; filename?: string }[];
+    accountId?: string;
+  }) => http.post<ApiEnvelope<{ messageId: string }>>(ENDPOINTS.mail.send, p),
 
   getMailInbox: (limit = 20) =>
     http.get<ApiEnvelope<{ mails: MailItem[] }>>(

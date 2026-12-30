@@ -87,7 +87,16 @@ export class CronDeleteTool {
               );
             }
 
-            await service.delete(id);
+            // #2313：并发删除返回 false 时不得报告成功
+            const deleted = await service.delete(id);
+            if (!deleted) {
+              throw new AppError(
+                `No task with id "${id}"`,
+                ErrorCategory.EXECUTION,
+                ErrorSeverity.HIGH,
+                '1000'
+              );
+            }
 
             const executionTime = ToolUtils.calculateExecutionTime(startTime);
             return ToolUtils.createSuccessResult(

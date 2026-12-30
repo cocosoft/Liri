@@ -112,10 +112,19 @@ export class CronStopTool {
                   }
                 );
               }
-              await service.pause(
+              // #2313：并发删除导致 pause 返回 undefined 时不得报告成功
+              const paused = await service.pause(
                 id,
                 'Agent requested pause via cron_stop tool'
               );
+              if (!paused) {
+                throw new AppError(
+                  `No task with id "${id}"`,
+                  ErrorCategory.EXECUTION,
+                  ErrorSeverity.HIGH,
+                  '1000'
+                );
+              }
 
               return ToolUtils.createSuccessResult(
                 { id, name: existing.name, state: 'paused' },
@@ -142,7 +151,15 @@ export class CronStopTool {
               }
 
               const resumed = await service.resume(id);
-              const nextRunAt = resumed?.nextRunAt ?? '';
+              if (!resumed) {
+                throw new AppError(
+                  `No task with id "${id}"`,
+                  ErrorCategory.EXECUTION,
+                  ErrorSeverity.HIGH,
+                  '1000'
+                );
+              }
+              const nextRunAt = resumed.nextRunAt ?? '';
               return ToolUtils.createSuccessResult(
                 { id, name: existing.name, state: 'scheduled', nextRunAt },
                 {

@@ -278,31 +278,48 @@ export class RecordStore {
 
     await this.dbMutex.run<void>(() => {
       return new Promise((resolve, reject) => {
-        this.db!.run(
-          `INSERT INTO ${RECORDS_TABLE}
-             (record_id, owner_key, record_type, record_key, data, evidence, domain, source_file, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(${conflictTarget}) DO UPDATE SET
-             data = excluded.data,
-             evidence = excluded.evidence,
-             domain = excluded.domain,
-             source_file = excluded.source_file,
-             updated_at = excluded.updated_at`,
-          [
-            id,
-            this.owner(),
-            record.type,
-            record.key,
-            JSON.stringify(record.data),
-            JSON.stringify(record.evidence),
-            record.domain,
-            record.sourceFile,
-            record.createdAt,
-            record.updatedAt,
-          ],
-          (err: Error | null) => {
-            if (err) reject(err);
-            else resolve();
+        const owner = this.owner();
+        // issue #2485：更新既有行时返回持久化的原始 createdAt
+        this.db!.get(
+          `SELECT created_at FROM ${RECORDS_TABLE} WHERE record_type = ? AND record_key = ? AND owner_key = ?`,
+          [record.type, record.key, owner],
+          (selErr: Error | null, row: { created_at?: number } | undefined) => {
+            if (selErr) {
+              reject(selErr);
+              return;
+            }
+            this.db!.run(
+              `INSERT INTO ${RECORDS_TABLE}
+                 (record_id, owner_key, record_type, record_key, data, evidence, domain, source_file, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(${conflictTarget}) DO UPDATE SET
+                 data = excluded.data,
+                 evidence = excluded.evidence,
+                 domain = excluded.domain,
+                 source_file = excluded.source_file,
+                 updated_at = excluded.updated_at`,
+              [
+                id,
+                owner,
+                record.type,
+                record.key,
+                JSON.stringify(record.data),
+                JSON.stringify(record.evidence),
+                record.domain,
+                record.sourceFile,
+                record.createdAt,
+                record.updatedAt,
+              ],
+              (err: Error | null) => {
+                if (err) reject(err);
+                else {
+                  if (typeof row?.created_at === 'number') {
+                    record.createdAt = row.created_at;
+                  }
+                  resolve();
+                }
+              }
+            );
           }
         );
       });

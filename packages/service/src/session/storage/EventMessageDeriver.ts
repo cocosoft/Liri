@@ -475,6 +475,8 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
     case 'assistant/workflow_run_start': {
       const runId = readStr(data.runId);
       const workflow = readStr(data.workflow);
+      // issue #2496：缺关键字段的畸形事件 fail-closed，不建幽灵卡片
+      if (!runId || !workflow || typeof data.startedAt !== 'number') break;
       const planned = Array.isArray(data.steps)
         ? data.steps.filter((s): s is string => typeof s === 'string')
         : [];
@@ -504,6 +506,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
       const stepId = readStr(data.stepId);
+      if (!stepId) break;
       const toolRaw = readStr(data.tool);
       const description = readStr(data.description);
       const steps = asStepRecords(prev.steps);
@@ -539,6 +542,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
       const stepId = readStr(data.stepId);
+      if (!stepId) break;
       const toolRaw = readStr(data.tool);
       const description = readStr(data.description);
       const outcome = toWorkflowStepOutcome(data.outcome);
@@ -576,7 +580,9 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       break;
     }
     case 'assistant/workflow_run_end': {
-      const idx = findWorkflowBlockIndex(blocks, readStr(data.runId));
+      const runId = readStr(data.runId);
+      if (!runId) break;
+      const idx = findWorkflowBlockIndex(blocks, runId);
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
       const stopReason = toWorkflowStopReason(data.stopReason);

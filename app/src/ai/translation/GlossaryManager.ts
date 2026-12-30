@@ -62,7 +62,14 @@ export class GlossaryManager {
   private static instance: GlossaryManager;
 
   /** langPair → term mapping */
-  private glossaries: Map<string, Map<string, string>> = new Map();
+  private glossaries: Map<
+    string,
+    {
+      sourceLang: string;
+      targetLang: string;
+      terms: Map<string, string>;
+    }
+  > = new Map();
   private initialized = false;
 
   private constructor() {}
@@ -134,12 +141,17 @@ export class GlossaryManager {
     };
     const pairKey = this.pairKey(normalized.sourceLang, normalized.targetLang);
 
-    if (!this.glossaries.has(pairKey)) {
-      this.glossaries.set(pairKey, new Map());
+    let pair = this.glossaries.get(pairKey);
+    if (!pair) {
+      pair = {
+        sourceLang: normalized.sourceLang,
+        targetLang: normalized.targetLang,
+        terms: new Map(),
+      };
+      this.glossaries.set(pairKey, pair);
     }
 
-    const langGlossary = this.glossaries.get(pairKey)!;
-
+    const langGlossary = pair.terms;
     const isUpdate = langGlossary.has(normalized.sourceTerm);
     if (!isUpdate && langGlossary.size >= MAX_GLOSSARY_ENTRIES) {
       logger.warning(`术语表已满 (${MAX_GLOSSARY_ENTRIES} 条)，忽略新条目`);
@@ -205,10 +217,14 @@ export class GlossaryManager {
   getAllEntries(): GlossaryEntry[] {
     const result: GlossaryEntry[] = [];
 
-    for (const [pairKey, terms] of this.glossaries) {
-      const [sourceLang, targetLang] = pairKey.split(':');
-      for (const [sourceTerm, targetTerm] of terms) {
-        result.push({ sourceLang, targetLang, sourceTerm, targetTerm });
+    for (const pair of this.glossaries.values()) {
+      for (const [sourceTerm, targetTerm] of pair.terms) {
+        result.push({
+          sourceLang: pair.sourceLang,
+          targetLang: pair.targetLang,
+          sourceTerm,
+          targetTerm,
+        });
       }
     }
 
@@ -223,7 +239,7 @@ export class GlossaryManager {
    */
   buildGlossaryPrompt(sourceLang: string, targetLang: string): string {
     const pairKey = this.pairKey(sourceLang, targetLang);
-    const langGlossary = this.glossaries.get(pairKey);
+    const langGlossary = this.glossaries.get(pairKey)?.terms;
 
     if (!langGlossary || langGlossary.size === 0) {
       return '';
@@ -263,8 +279,8 @@ export class GlossaryManager {
    */
   get size(): number {
     let count = 0;
-    for (const terms of this.glossaries.values()) {
-      count += terms.size;
+    for (const pair of this.glossaries.values()) {
+      count += pair.terms.size;
     }
     return count;
   }
@@ -293,7 +309,7 @@ export class GlossaryManager {
    */
   exportJSON(sourceLang: string, targetLang: string): Record<string, string> {
     const pairKey = this.pairKey(sourceLang, targetLang);
-    const langGlossary = this.glossaries.get(pairKey);
+    const langGlossary = this.glossaries.get(pairKey)?.terms;
 
     if (!langGlossary) return {};
 
@@ -307,7 +323,8 @@ export class GlossaryManager {
   // ── 私有方法 ──────────────────────────────
 
   private pairKey(sourceLang: string, targetLang: string): string {
-    return `${sourceLang}:${targetLang}`;
+    // issue #2504：语言 code 可能含冒号，使用 JSON 元组编码避免歧义
+    return JSON.stringify([sourceLang, targetLang]);
   }
 
   private getStoragePath(): string {

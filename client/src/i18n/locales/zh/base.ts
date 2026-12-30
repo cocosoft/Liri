@@ -1817,6 +1817,24 @@ const zhBase = {
       error: "[错误]",
     },
   },
+  avatar: {
+    regionLabel: "虚拟人状态",
+    hide: "隐藏虚拟形象",
+    collapse: "折叠虚拟形象",
+    expand: "展开虚拟形象",
+    state: {
+      idle: "空闲",
+      listening: "聆听中",
+      thinking: "思考中",
+      tool_running: "执行工具",
+      awaiting_approval: "等待审批",
+      waiting_external: "等待外部",
+      speaking: "说话中",
+      paused: "已暂停",
+      error: "出错",
+      offline: "离线",
+    },
+  },
 };
 
 export default zhBase;

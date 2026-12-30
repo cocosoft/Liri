@@ -1,0 +1,108 @@
+/**
+ * W6：扩展 Badcase 反馈预览面板。
+ *
+ * 只调用宿主脱敏接口生成预览（不上传）；真实轨迹由宿主/会话侧提供 events，
+ * 本组件默认空事件，仅用于工作台入口与用户备注预览。
+ */
+import { useState } from "react";
+
+export interface ExtensionFeedbackPreviewPanelProps {
+  events?: readonly unknown[];
+  requestPreview?: (body: {
+    events: unknown[];
+    note?: string;
+  }) => Promise<string>;
+}
+
+async function defaultRequestPreview(body: {
+  events: unknown[];
+  note?: string;
+}): Promise<string> {
+  const response = await fetch("/v1/extensions/feedback/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => null)) as {
+    feedback?: { json?: unknown };
+    error?: { message?: string };
+  } | null;
+  if (!response.ok) {
+    throw new Error(data?.error?.message ?? "反馈预览生成失败");
+  }
+  return typeof data?.feedback?.json === "string"
+    ? data.feedback.json
+    : JSON.stringify(data?.feedback ?? {});
+}
+
+export default function ExtensionFeedbackPreviewPanel({
+  events = [],
+  requestPreview,
+}: ExtensionFeedbackPreviewPanelProps) {
+  const [note, setNote] = useState("");
+  const [preview, setPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (): Promise<void> => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const body = {
+        events: [...events],
+        ...(note.trim() ? { note: note.trim() } : {}),
+      };
+      const json = await (requestPreview ?? defaultRequestPreview)(body);
+      setPreview(json);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setPreview(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <details
+      data-testid="extension-feedback-preview-panel"
+      className="mb-4 rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700"
+    >
+      <summary className="cursor-pointer text-sm font-semibold">
+        反馈预览（脱敏）
+      </summary>
+      <p className="mt-2 text-gray-500 dark:text-gray-400">
+        预览仅在本机生成脱敏 JSON，不会自动上传；密钥与用户路径会被替换。
+      </p>
+      <textarea
+        aria-label="反馈备注"
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        placeholder="补充问题描述（可选）"
+        className="mt-2 w-full rounded border border-gray-200 p-1.5 text-xs dark:border-gray-700 dark:bg-gray-800"
+        rows={2}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void submit()}
+        className="mt-2 rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-gray-700"
+      >
+        {busy ? "生成中…" : "生成脱敏反馈预览"}
+      </button>
+      {error && (
+        <p role="alert" className="mt-2 text-red-600">
+          {error}
+        </p>
+      )}
+      {preview && (
+        <pre
+          data-testid="extension-feedback-preview-output"
+          className="mt-2 max-h-48 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700"
+        >
+          {preview}
+        </pre>
+      )}
+    </details>
+  );
+}

@@ -103,6 +103,8 @@
       "@openliri/office/*": ["../../packages/office/src/office/*"],
       "@openliri/office-mcp": ["../../packages/office-mcp/src/index.ts"],
       "@openliri/office-mcp/*": ["../../packages/office-mcp/src/*"],
+      "@openliri/media-mcp": ["../../packages/media-mcp/src/index.ts"],
+      "@openliri/media-mcp/*": ["../../packages/media-mcp/src/*"],
       "@openliri/workflow": ["../../packages/workflow/src/workflow/index.ts"],
       "@openliri/workflow/*": ["../../packages/workflow/src/workflow/*"],
       "@openliri/knowledge": ["../../packages/knowledge/src/knowledge/index.ts"],

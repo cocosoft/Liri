@@ -489,7 +489,8 @@ export function createBridgePortFacade(): () => Promise<BridgePort> {
           },
         };
       },
-      pruneOrphanWorktrees: (gitRoot: string) => pruneOrphanWorktrees(gitRoot),
+      pruneOrphanWorktrees: (gitRoot: string, options) =>
+        pruneOrphanWorktrees(gitRoot, options),
     };
   };
 }

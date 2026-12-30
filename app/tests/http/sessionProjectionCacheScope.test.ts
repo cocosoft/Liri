@@ -62,7 +62,7 @@ describe('session projection cache scope', () => {
       };
       const identity = {
         sessionId: 's1',
-        generation: 'g1',
+        generation: 1,
         lastSeq: 1,
         eventCount: 1,
       };

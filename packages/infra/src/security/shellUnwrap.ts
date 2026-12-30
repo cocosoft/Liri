@@ -254,3 +254,124 @@ export function unwrapShellCommand(command: string): UnwrapResult {
 
   return fail('非壳包裹');
 }
+
+/** 只转执行下一条命令的 shell 内建（`command git …` / `builtin git …`） */
+const PASSTHROUGH_BUILTINS = new Set(['command', 'builtin']);
+
+/** PowerShell 的"执行脚本体"开关 */
+const POWERSHELL_SCRIPT_FLAGS = new Set(['-command', '-c', '/c']);
+
+/** `sudo` 里带值的开关（跳过其参数后才能看到真正要执行的命令） */
+const SUDO_VALUE_FLAGS = new Set([
+  '-u',
+  '--user',
+  '-g',
+  '--group',
+  '-p',
+  '--prompt',
+  '-C',
+  '--close-from',
+  '-h',
+  '--host',
+  '-r',
+  '--role',
+  '-t',
+  '--type',
+  '-U',
+  '--other-user',
+  '-T',
+  '--command-timeout',
+]);
+
+/**
+ * 可执行名归一：去目录前缀、去 Windows 可执行扩展名、小写。
+ *
+ * 与 `permission/commandPatterns.normalizeCommandHead` 同口径；此处自持一份是因为
+ * security 层不得反向依赖 permission 层（分层方向约束）。
+ */
+function canonicalExecutableName(token: string): string {
+  return (
+    token
+      .replace(/^["']|["']$/g, '')
+      .split(/[/\\]/)
+      .pop()
+      ?.toLowerCase()
+      .replace(/\.(exe|cmd|bat)$/, '') ?? ''
+  );
+}
+
+/**
+ * 取原始 token（保留反斜杠，引号内整体算一个）。
+ *
+ * 不复用 `tokenize`：后者按 POSIX 语义把 `\` 当转义 ⇒ Windows 路径
+ * （`"C:\Program Files\Git\cmd\git.exe"`）会被吃掉反斜杠，丢失真正的可执行名。
+ */
+function rawTokens(command: string): string[] {
+  const out: string[] = [];
+  const re = /"([^"]*)"|'([^']*)'|[^\s]+/g;
+  let match: RegExpExecArray | null = null;
+  while ((match = re.exec(command)) !== null) {
+    out.push(match[1] ?? match[2] ?? match[0]);
+  }
+  return out;
+}
+
+/**
+ * 危险判定前的命令归一化（#2576 / #2560）—— 让判定看到**实际要执行的命令**。
+ *
+ * 收敛的形态（等价于同一命令）：
+ *   - 壳包裹：`bash -lc "git push …"` / `cmd /c …` / `env …`（复用 `unwrapShellChain`）；
+ *   - 转执行内建：`command git …` / `builtin git …`；
+ *   - 提权包裹：`sudo [-u user] git …`（跳过 sudo 自身开关与带值开关）；
+ *   - PowerShell 脚本体：`powershell -Command "git push …"` ⇒ 取引号内脚本；
+ *   - 可执行名形态：`C:\\…\\git.exe push …` / `/usr/bin/git push …` ⇒ `git push …`。
+ *
+ * **只收紧**：任一步形态不可证（引号未闭合 / 缺值 / 无法解析）⇒ 保持当前文本，
+ * 原判定链照旧，不放大权限。
+ */
+export function canonicalizeCommandForDanger(command: string): string {
+  let current = command.trim();
+  if (!current) return '';
+  // 1. 剥壳（POSIX shell `-c` / `cmd /c` / `env`）
+  current = unwrapShellChain(current).command.trim() || current;
+  const tokens = rawTokens(current);
+  if (tokens.length === 0) return current;
+  let index = 0;
+  let head = canonicalExecutableName(tokens[0] ?? '');
+  // 2. 转执行内建
+  while (PASSTHROUGH_BUILTINS.has(head) && index + 1 < tokens.length) {
+    index += 1;
+    head = canonicalExecutableName(tokens[index] ?? '');
+  }
+  // 3. `sudo` 提权包裹：跳过其开关（含带值开关）后看到真正的命令
+  if (head === 'sudo') {
+    let cursor = index + 1;
+    while (cursor < tokens.length) {
+      const token = tokens[cursor] ?? '';
+      if (token === '--') {
+        cursor += 1;
+        break;
+      }
+      if (!token.startsWith('-')) break;
+      if (SUDO_VALUE_FLAGS.has(token)) cursor += 1; // 跳过该开关的值
+      cursor += 1;
+    }
+    if (cursor < tokens.length) {
+      index = cursor;
+      head = canonicalExecutableName(tokens[index] ?? '');
+    }
+  }
+  // 4. PowerShell 脚本体（仅用于危险判定；脚本仍由 PowerShell 安全链独立判定）
+  if (head === 'powershell' || head === 'pwsh') {
+    for (let i = index + 1; i < tokens.length - 1; i += 1) {
+      const flag = (tokens[i] ?? '').toLowerCase();
+      if (!POWERSHELL_SCRIPT_FLAGS.has(flag)) continue;
+      const script = (tokens[i + 1] ?? '').trim();
+      if (script) return script;
+      break;
+    }
+  }
+  if (!head) return current;
+  // 5. 首 token 归一到可执行名（去目录 / `.exe`），其余保持原样
+  return [head, ...tokens.slice(index + 1)].join(' ');
+}

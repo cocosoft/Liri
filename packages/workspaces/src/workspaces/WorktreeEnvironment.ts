@@ -555,6 +555,7 @@ async function executeWorktreeScript(params: {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: scriptEnv,
+      detached: process.platform !== 'win32',
     });
     const finish = (result: WorktreeEnvironmentRunResult) => {
       if (settled) return;
@@ -564,11 +565,37 @@ async function executeWorktreeScript(params: {
     };
     const timer = setTimeout(() => {
       timedOut = true;
+      // #2578：超时按进程树强杀并立即收尾，不等待孙进程/管道 close
       try {
-        child.kill();
+        if (process.platform === 'win32' && child.pid) {
+          spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+            windowsHide: true,
+            stdio: 'ignore',
+          }).on('error', () => {});
+        } else {
+          try {
+            process.kill(-child.pid!, 'SIGKILL');
+          } catch {
+            child.kill('SIGKILL');
+          }
+        }
       } catch {
-        // @ignore-catch — 超时强杀失败仍由 close/error 收尾
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
       }
+      finish({
+        ran: true,
+        ok: false,
+        reason: 'timeout',
+        exitCode: null as unknown as number,
+        script,
+        stdout,
+        stderr,
+        timedOut: true,
+      });
     }, params.timeoutMs);
     child.stdout?.on('data', (chunk) => {
       stdout = appendBounded(stdout, String(chunk));

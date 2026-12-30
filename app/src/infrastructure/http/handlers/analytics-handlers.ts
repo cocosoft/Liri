@@ -270,6 +270,15 @@ export async function handleHealthReport(
     const memoryThreshold = service.getAlertThresholds().memoryUsage;
     const memoryStatus: 'ok' | 'warning' =
       status.memory.rss > memoryThreshold ? 'warning' : 'ok';
+    // #2609：读取侧跳过的超大事件行必须可见（不再静默丢弃）。
+    let oversizedEventLines = { count: 0, totalBytes: 0 };
+    try {
+      const { getOversizedLineStats } =
+        await import('@modules/session/storage/eventLineParse');
+      oversizedEventLines = getOversizedLineStats();
+    } catch {
+      // @ignore-catch — 统计不可用按 0 展示，不阻断健康报告
+    }
     const components = [
       {
         name: 'system',
@@ -285,6 +294,12 @@ export async function handleHealthReport(
       {
         name: 'session-kernel',
         status: kernelStatus,
+      },
+      {
+        name: 'event-log',
+        status: (oversizedEventLines.count > 0 ? 'warning' : 'ok') as
+          | 'ok'
+          | 'warning',
       },
     ];
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -311,6 +326,10 @@ export async function handleHealthReport(
           disabledSessionCount,
           allowlistSessionCount,
           metrics: kernelHealth.metrics,
+        },
+        // #2609：本进程读取事件日志时跳过的超大行计数（0 ⇒ 无静默丢弃）
+        eventLog: {
+          oversizedLines: oversizedEventLines,
         },
         timestamp: Date.now(),
       })

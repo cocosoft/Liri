@@ -151,18 +151,50 @@ export class GitWorktreeProvider implements WorkspaceProvider {
     stderr: string;
   }> {
     return new Promise((resolvePromise) => {
+      // #2578：隐藏 Windows 窗口并设置超时，避免 git 调用挂起/弹窗
       const child = spawn(this.gitBin, args, {
         stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
       });
       let stdout = '';
       let stderr = '';
+      let settled = false;
+      const finish = (result: {
+        exitCode: number;
+        stdout: string;
+        stderr: string;
+      }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolvePromise(result);
+      };
+      const timer = setTimeout(() => {
+        try {
+          if (process.platform === 'win32' && child.pid) {
+            spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+              windowsHide: true,
+              stdio: 'ignore',
+            }).on('error', () => {});
+          } else {
+            child.kill('SIGKILL');
+          }
+        } catch {
+          // ignore kill failure
+        }
+        finish({
+          exitCode: 124,
+          stdout,
+          stderr: stderr || 'git command timed out',
+        });
+      }, 30_000);
       child.stdout?.on('data', (c) => (stdout += c.toString('utf-8')));
       child.stderr?.on('data', (c) => (stderr += c.toString('utf-8')));
       child.on('error', (e) =>
-        resolvePromise({ exitCode: -1, stdout, stderr: e.message })
+        finish({ exitCode: -1, stdout, stderr: e.message })
       );
       child.on('close', (code) =>
-        resolvePromise({ exitCode: code ?? -1, stdout, stderr })
+        finish({ exitCode: code ?? -1, stdout, stderr })
       );
     });
   }

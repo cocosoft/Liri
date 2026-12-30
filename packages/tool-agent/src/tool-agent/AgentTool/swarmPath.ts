@@ -636,7 +636,8 @@ export async function runSwarmPath(
   // SubTask.id 可选 → 统一补稳定兜底 id，供结果回填与汇总按 id 对齐。
   // 必须在 try 之外：`tasks.map` 不抛，且结算/汇总段（try 之后）仍需读取该清单。
   const swarmTasks = tasks.map((t, idx) => ({
-    id: t.id ?? `task-${idx}`,
+    // issue #2584：与 validateInput 同口径归一 task id（trim 后非空）
+    id: typeof t.id === 'string' && t.id.trim() ? t.id.trim() : `task-${idx}`,
     description: t.description,
     prompt: t.prompt,
     model: t.model,

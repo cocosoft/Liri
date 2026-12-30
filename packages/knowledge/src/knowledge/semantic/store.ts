@@ -34,6 +34,9 @@ import * as path from 'path';
 import { createInterface } from 'readline';
 import type { CodeChunk } from './chunker';
 import { handleError } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('knowledge:semantic');
 
 /** 索引条目 */
 export interface IndexEntry extends CodeChunk {
@@ -76,21 +79,42 @@ const DATA_FILE = 'index.jsonl';
 export async function readIndexMeta(
   indexDir: string
 ): Promise<IndexMeta | null> {
+  let parsed: unknown;
   try {
     const raw = await fs.readFile(path.join(indexDir, META_FILE), 'utf8');
-    const parsed = JSON.parse(raw) as Partial<IndexMeta>;
-    if (!parsed.version || !parsed.dim || !parsed.provider || !parsed.model)
-      return null;
-    return {
-      provider: parsed.provider,
-      model: parsed.model,
-      version: parsed.version,
-      dim: parsed.dim,
-      updatedAt: parsed.updatedAt ?? '',
-    };
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
+  // issue #2554：按 IndexMeta 契约严格校验字段类型，畸形元数据视为无效
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+  const meta = parsed as Record<string, unknown>;
+  if (typeof meta.provider !== 'string' || meta.provider.trim() === '') {
+    return null;
+  }
+  if (typeof meta.model !== 'string' || meta.model.trim() === '') {
+    return null;
+  }
+  if (meta.version !== STORE_VERSION) return null;
+  if (
+    typeof meta.dim !== 'number' ||
+    !Number.isFinite(meta.dim) ||
+    meta.dim <= 0
+  ) {
+    return null;
+  }
+  if (meta.updatedAt !== undefined && typeof meta.updatedAt !== 'string') {
+    return null;
+  }
+  return {
+    provider: meta.provider,
+    model: meta.model,
+    version: STORE_VERSION,
+    dim: meta.dim,
+    updatedAt: typeof meta.updatedAt === 'string' ? meta.updatedAt : '',
+  };
 }
 
 export async function writeIndexMeta(
@@ -108,6 +132,41 @@ export async function writeIndexMeta(
 export async function wipeStoreFiles(indexDir: string): Promise<void> {
   await fs.rm(path.join(indexDir, DATA_FILE), { force: true });
   await fs.rm(path.join(indexDir, META_FILE), { force: true });
+}
+
+/** 有效嵌入向量：非空且所有分量为有限数值 */
+function isValidEmbedding(value: unknown): value is Float32Array {
+  if (!(value instanceof Float32Array) || value.length === 0) return false;
+  for (let i = 0; i < value.length; i++) {
+    if (!Number.isFinite(value[i]!)) return false;
+  }
+  return true;
+}
+
+/**
+ * 校验一批条目的向量维度一致，返回统一维度。
+ * issue #2552：维度不一致/非法向量直接拒绝整批，避免部分写入不可检索条目。
+ */
+function validateEntriesDimension(
+  entries: readonly IndexEntry[],
+  expectedDim = 0
+): number {
+  let dim = expectedDim;
+  for (const entry of entries) {
+    if (!isValidEmbedding(entry.embedding)) {
+      throw new Error(
+        `语义索引条目 ${entry.path} 的向量无效（需为非空有限 Float32Array）`
+      );
+    }
+    if (dim === 0) {
+      dim = entry.embedding.length;
+    } else if (entry.embedding.length !== dim) {
+      throw new Error(
+        `语义索引向量维度不一致（${entry.path}）：期望 ${dim}，实际 ${entry.embedding.length}`
+      );
+    }
+  }
+  return dim;
 }
 
 // ─── SemanticStore 类 ────────────────────────────────────────────────────────
@@ -143,9 +202,7 @@ export class SemanticStore {
    */
   async add(entries: readonly IndexEntry[]): Promise<void> {
     if (entries.length === 0) return;
-    if (this.dim === 0 && entries[0]) {
-      this.dim = entries[0].embedding.length;
-    }
+    this.dim = validateEntriesDimension(entries, this.dim);
 
     const lines: string[] = [];
     for (const entry of entries) {
@@ -213,8 +270,23 @@ export class SemanticStore {
       await streamIndexEntries(
         dataPath,
         (entry) => {
-          this.entries.push(entry);
+          // issue #2552：加载时保证所有条目与当前维度一致，异构条目跳过
+          if (!isValidEmbedding(entry.embedding)) {
+            logger.warn('语义索引条目向量无效，已跳过', {
+              path: entry.path,
+            });
+            return;
+          }
           if (this.dim === 0) this.dim = entry.embedding.length;
+          if (entry.embedding.length !== this.dim) {
+            logger.warn('语义索引条目维度不一致，已跳过', {
+              path: entry.path,
+              expected: this.dim,
+              actual: entry.embedding.length,
+            });
+            return;
+          }
+          this.entries.push(entry);
         },
         (err) => {
           handleError(err, {
@@ -246,9 +318,10 @@ export class SemanticStore {
    */
   async replaceAll(entries: readonly IndexEntry[]): Promise<void> {
     const snapshot = entries.map((e) => e);
+    // 校验必须在改写内存/磁盘前完成（issue #2552：拒绝时不得部分写入）
+    const nextDim = validateEntriesDimension(snapshot);
     this.entries = snapshot;
-    this.dim =
-      snapshot.length > 0 && snapshot[0] ? snapshot[0].embedding.length : 0;
+    this.dim = nextDim;
 
     await fs.mkdir(this.indexDir, { recursive: true });
     const dataPath = path.join(this.indexDir, DATA_FILE);
@@ -257,15 +330,14 @@ export class SemanticStore {
     await writeIndexEntriesStreaming(tmpPath, snapshot);
     await fs.rename(tmpPath, dataPath);
 
-    if (snapshot.length > 0 && this.dim > 0) {
-      await writeIndexMeta(this.indexDir, {
-        provider: this.identity.provider,
-        model: this.identity.model,
-        version: STORE_VERSION,
-        dim: this.dim,
-        updatedAt: new Date().toISOString(),
-      });
-    }
+    // issue #2553：空索引也同步更新 meta（dim=0），不得残留旧维度/时间戳
+    await writeIndexMeta(this.indexDir, {
+      provider: this.identity.provider,
+      model: this.identity.model,
+      version: STORE_VERSION,
+      dim: this.dim,
+      updatedAt: new Date().toISOString(),
+    });
   }
 }
 

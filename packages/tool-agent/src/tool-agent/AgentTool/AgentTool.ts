@@ -811,7 +811,8 @@ export class AgentTool implements Tool {
               message: `tasks[${i}].id must be a non-empty string`,
             };
           }
-          explicitId = task.id;
+          // issue #2584：归一化 task id 后再做重复校验与下游台账键
+          explicitId = task.id.trim();
         }
         const effectiveId = explicitId ?? `task-${i}`;
         if (seenTaskIds.has(effectiveId)) {

@@ -150,3 +150,23 @@ export function isLeanResidentTool(
 ): boolean {
   return getLeanToolNames(platform).includes(toolName);
 }
+
+/**
+ * T2：由 manifest `defaultIn` 派生某工具面档位的默认能力包（声明性选择，不触发加载）。
+ *
+ * - `lean` 与 `standard` 同口径；
+ * - 仅返回默认选择，是否 installed/enabled/loaded 仍由 CapabilityPackRegistry 决定。
+ */
+export function getProfileDefaultPackIds(
+  profile: ToolSurfaceProfile,
+  manifests: readonly {
+    id: string;
+    defaultIn?: readonly ('minimal' | 'standard' | 'full')[];
+  }[]
+): string[] {
+  const effective = profile === 'lean' ? 'standard' : profile;
+  return manifests
+    .filter((manifest) => manifest.defaultIn?.includes(effective))
+    .map((manifest) => manifest.id)
+    .sort();
+}

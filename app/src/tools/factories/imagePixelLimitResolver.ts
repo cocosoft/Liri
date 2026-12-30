@@ -8,8 +8,25 @@
 import { UUID_RE } from '@openliri/kernel';
 import { getToolMediaModule } from './domainToolModule';
 
-export function installImagePixelLimitResolver(): void {
-  getToolMediaModule().ImageGenerateTool.setMaxPixelsResolver(async (modelRef) => {
+interface MaxPixelsResolverHost {
+  setMaxPixelsResolver(
+    resolver: (modelRef?: string) => Promise<{
+      maxPixels: number;
+      label: string;
+    } | null>
+  ): void;
+}
+
+/**
+ * 为给定 `ImageGenerateTool` 构造器安装 maxPixels 读取器。
+ *
+ * T2/T4：按子域加载时只传入已加载的类，避免为安装 resolver 再拉取整个
+ * `@openliri/tool-media` barrel。
+ */
+export function installImagePixelLimitResolverFor(
+  target: MaxPixelsResolverHost
+): void {
+  target.setMaxPixelsResolver(async (modelRef) => {
     if (!modelRef) return null;
     const { modelPricingService } =
       await import('@modules/ai/models/ModelPricingService.js');
@@ -23,4 +40,8 @@ export function installImagePixelLimitResolver(): void {
       label: record.displayName || record.modelId,
     };
   });
+}
+
+export function installImagePixelLimitResolver(): void {
+  installImagePixelLimitResolverFor(getToolMediaModule().ImageGenerateTool);
 }

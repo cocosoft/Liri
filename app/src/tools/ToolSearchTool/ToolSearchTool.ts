@@ -26,6 +26,7 @@ import {
   ARCHIVED_MISC_TOOLS,
   isToolInDisabledCapabilityPack,
 } from '../toolCategories';
+import { isToolDiscoverableByPack } from './toolSearchSupport';
 import { readToolVisibilityOverrides } from '../toolVisibilityOverrides';
 // 2026-11-23：空结果/裁剪可解释性 —— 复用可见性报表（CS01），不再各写一套判定
 import {
@@ -199,7 +200,9 @@ export class ToolSearchTool extends BaseTool<
     // 改动前逐字等价（零行为变更）。
     const overrides = readToolVisibilityOverrides();
     const searchableTools = allTools.filter(
-      (t) => !ARCHIVED_MISC_TOOLS.has(t.name) || overrides[t.name] === 'on'
+      (t) =>
+        isToolDiscoverableByPack(t.name) &&
+        (!ARCHIVED_MISC_TOOLS.has(t.name) || overrides[t.name] === 'on')
     );
     // 2026-11-23：可见性索引（解释"为什么不在本轮清单里"）—— 惰性到真正需要时才建，
     // 但两个分支都要用，这里统一建一次。

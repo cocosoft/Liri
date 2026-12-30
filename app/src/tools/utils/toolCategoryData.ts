@@ -431,6 +431,13 @@ export type CapabilityPack =
 /** 工具面 profile（包元数据的声明维度；运行时读取见 `tools/toolSurfaceProfile.ts`） */
 export type ToolPackProfile = 'minimal' | 'standard' | 'full';
 
+// T2：可选能力包 manifest 类型与三态注册表位于 `tools/packs/`；本表的
+// `CAPABILITY_PACKS` 继续作为旧可见性/kill-switch 兼容视图保留。
+export type {
+  CapabilityPackManifest,
+  CapabilityPackState,
+} from '../packs/types';
+
 interface CapabilityPackSpec {
   /** 用户/灰度的**总开关**（`feature()`）。默认开 ⇒ 是否下发仍由任务类别 + 下方元数据决定 */
   flag: FeatureFlag;

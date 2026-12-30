@@ -37,8 +37,28 @@ import { getSkillRegistryLazy } from '@openliri/tool-agent';
 // 2026-11-07（方案 §6.4）：把命中工具记到会话级「已发现」集 ⇒ 下一轮补进工具定义
 import { recordDiscoveredTools } from '@modules/tool/discoveredTools';
 import { getLogger } from '@openliri/infra/monitoring';
+import { capabilityPackRegistry } from '../packs/CapabilityPackRegistry';
+import { getRuntimeToolMeta } from '../runtimeToolMeta';
 
 export const toolSearchLogger = getLogger('tools:tool_search');
+
+/**
+ * T2：仅 installed+loaded 的 pack 工具可被发现。
+ *
+ * 未 loaded 的 pack 工具通常尚未注册；此判定作为防御层，避免注册表里残留的
+ * 旧实例在卸载后被 `tool_search` 继续检出。
+ */
+export function isToolDiscoverableByPack(toolName: string): boolean {
+  if (!capabilityPackRegistry.ownsTool(toolName)) return true;
+  if (capabilityPackRegistry.isToolLoaded(toolName)) return true;
+  // 非 pack 加载产生的同名测试/兼容工具（没有该 pack 的 runtime meta）不拦截，
+  // 避免把搜索单测/插件注册的探针工具误伤。
+  const owner = capabilityPackRegistry.getManifest(
+    capabilityPackRegistry.listManifests().find((m) => m.tools.includes(toolName))
+      ?.id ?? ''
+  ).id;
+  return getRuntimeToolMeta(toolName)?.pack !== owner;
+}
 
 /**
  * 解析工具名称为可搜索部分

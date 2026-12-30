@@ -71,6 +71,29 @@ describe('AgentOutcomeLedger：事实源本体', () => {
     expect(led.signal('a3', 'general')?.sampleCount).toBe(1);
   });
 
+  test('LRU：record/signal 访问刷新最近使用顺序（issue #2582）', () => {
+    const led = new AgentOutcomeLedger(20, 2);
+    led.record('a', 'general', true);
+    led.record('b', 'general', false);
+    // 持续访问 a（record + signal）⇒ 插入 c 时应淘汰冷桶 b 而非热点 a
+    led.record('a', 'general', true);
+    led.signal('a', 'general');
+    led.record('c', 'general', true);
+    expect(led.size()).toBe(2);
+    expect(led.signal('b', 'general')).toBeUndefined();
+    expect(led.signal('a', 'general')?.sampleCount).toBe(2);
+    expect(led.signal('c', 'general')?.sampleCount).toBe(1);
+
+    // 仅 signal 也刷新 LRU 顺序
+    const led2 = new AgentOutcomeLedger(20, 2);
+    led2.record('x', 'general', true);
+    led2.record('y', 'general', true);
+    led2.signal('x', 'general');
+    led2.record('z', 'general', true);
+    expect(led2.signal('y', 'general')).toBeUndefined();
+    expect(led2.signal('x', 'general')?.sampleCount).toBe(1);
+  });
+
   test('全局实例复用 + 测试重置', () => {
     const a = getAgentOutcomeLedger();
     expect(getAgentOutcomeLedger()).toBe(a);

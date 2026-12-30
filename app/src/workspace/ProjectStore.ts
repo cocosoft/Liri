@@ -102,10 +102,19 @@ export class ProjectStore {
     const newPath = join(this.storeDir, id, 'project.json');
     if (existsSync(newPath)) {
       try {
-        return JSON.parse(readFileSync(newPath, 'utf-8')) as Project;
+        const parsed = JSON.parse(readFileSync(newPath, 'utf-8')) as unknown;
+        // issue #2551：新路径同样校验 project.id 与目录名一致
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed) &&
+          (parsed as { id?: unknown }).id === id
+        ) {
+          return parsed as Project;
+        }
+        logger.warn('跳过 id 与目录名不一致的新格式项目文件', { dir: id });
       } catch {
-        // @ignore-catch 项目 JSON 损坏时按"不存在"处理，不阻断主流程
-        return null;
+        logger.warn('新格式项目文件 JSON 损坏，尝试旧格式回退', { dir: id });
       }
     }
 
@@ -162,45 +171,57 @@ export class ProjectStore {
       const entries = readdirSync(this.storeDir, { withFileTypes: true });
       const projects: Project[] = [];
       const seen = new Set<string>();
-      const existingNewDirs = new Set(
-        entries
-          .filter(
-            (entry) =>
-              entry.isDirectory() &&
-              existsSync(join(this.storeDir, entry.name, 'project.json'))
-          )
-          .map((entry) => entry.name)
-      );
+      const existingNewDirs = new Set<string>();
       const inWorkspace = (project: Project): boolean =>
         !workspaceId || project.workspaceId === workspaceId;
 
+      // 新路径：子目录中的 project.json（issue #2551：校验 id 与目录名一致且合法）
       for (const entry of entries) {
-        // 新路径：子目录中的 project.json
-        if (entry.isDirectory()) {
-          const projectPath = join(this.storeDir, entry.name, 'project.json');
-          if (existsSync(projectPath)) {
-            try {
-              const content = readFileSync(projectPath, 'utf-8');
-              const project = JSON.parse(content) as Project;
-              // 多租户 P3：已认证身份看不到他人项目（本地身份 `canAccessOwnerKey` 恒真）
-              if (
-                inWorkspace(project) &&
-                canAccessOwnerKey(project.ownerKey) &&
-                !seen.has(project.id)
-              ) {
-                projects.push(project);
-                seen.add(project.id);
-              }
-            } catch {
-              // @ignore-catch 单个项目 JSON 损坏时跳过，不阻断列表
-            }
-          }
+        if (!entry.isDirectory()) continue;
+        const projectPath = join(this.storeDir, entry.name, 'project.json');
+        if (!existsSync(projectPath)) continue;
+        if (!isSafePathSegment(entry.name)) {
+          logger.warn('跳过非法目录名的项目目录', { dir: entry.name });
+          continue;
         }
-        // 旧路径：<id>.json 文件（惰性迁移）
-        else if (entry.isFile() && entry.name.endsWith('.json')) {
+        try {
+          const content = readFileSync(projectPath, 'utf-8');
+          const parsed = JSON.parse(content) as unknown;
+          if (
+            !parsed ||
+            typeof parsed !== 'object' ||
+            Array.isArray(parsed) ||
+            (parsed as { id?: unknown }).id !== entry.name
+          ) {
+            logger.warn('跳过 id 与目录名不一致的新格式项目文件', {
+              dir: entry.name,
+            });
+            continue;
+          }
+          const project = parsed as Project;
+          existingNewDirs.add(entry.name);
+          // 多租户 P3：已认证身份看不到他人项目（本地身份 `canAccessOwnerKey` 恒真）
+          if (
+            inWorkspace(project) &&
+            canAccessOwnerKey(project.ownerKey) &&
+            !seen.has(project.id)
+          ) {
+            projects.push(project);
+            seen.add(project.id);
+          }
+        } catch {
+          // @ignore-catch 单个项目 JSON 损坏时跳过，不阻断列表
+        }
+      }
+
+      // 旧路径：<id>.json 文件（惰性迁移）
+      for (const entry of entries) {
+        if (!(entry.isFile() && entry.name.endsWith('.json'))) continue;
+        {
           const legacyPath = join(this.storeDir, entry.name);
           const id = entry.name.replace(/\.json$/, '');
-          // 新路径已有（即使新路径损坏/不可见也不允许旧文件覆盖）或已迁移
+          if (!isSafePathSegment(id)) continue;
+          // 新路径已有合法项目（或已迁移）不允许旧文件覆盖
           if (existingNewDirs.has(id) || seen.has(id)) continue;
 
           try {

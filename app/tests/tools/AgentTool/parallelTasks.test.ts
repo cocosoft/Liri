@@ -138,6 +138,30 @@ describe('AgentTool.tasks[] 并行分支（B-4 护栏）', () => {
     expect(batchRows.every((r) => r.status === 'completed')).toBe(true);
   });
 
+  test('tasks[].id 首尾空白归一后作为台账 taskKey（issue #2584）', async () => {
+    const tool = new AgentTool();
+    installEngine(tool, async (params) => ({
+      output: workerOutput(userPromptOf(params)),
+      completed: true,
+    }));
+
+    const result = await tool.execute({
+      description: '并行执行 A/B',
+      prompt: '总任务',
+      tasks: [
+        { id: ' a ', description: '分析需求 A', prompt: 'p1' },
+        { id: ' b ', description: '设计模块 B', prompt: 'p2' },
+      ],
+    });
+
+    expect(result.status).toBe(ToolExecutionStatus.SUCCESS);
+    const meta = result.metadata as Record<string, unknown>;
+    const batchRows = (await getAgentRunStore().listRuns()).filter(
+      (r) => r.batchId === String(meta['agentId'])
+    );
+    expect(batchRows.map((r) => r.taskKey).sort()).toEqual(['a', 'b']);
+  });
+
   test('worker 失败：FAIL 行逐字一致 + 成功计数只算成功项', async () => {
     const tool = new AgentTool();
     installEngine(tool, async (params) => {

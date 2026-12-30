@@ -3,7 +3,7 @@ import { Database } from '@openliri/infra/external';
 import { DatabaseError, handleError } from '@openliri/infra/error';
 import { resolveDbPath } from '@openliri/infra/environment';
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
-import { TaskStatus } from '@openliri/kernel/taskStatus';
+import { TaskStatus, isTerminalTaskStatus } from '@openliri/kernel/taskStatus';
 import {
   TASKS_SCHEMA,
   FTS5_SCHEMA,
@@ -415,10 +415,15 @@ export class SqliteTaskStore extends SqliteTaskStoreBase implements ITaskStore {
 
   async clearFinishedStates(): Promise<void> {
     return this.withDb(async () => {
+      // issue #2566：终态集合以 isTerminalTaskStatus 为唯一事实源（含 lost）
+      const terminalStatuses =
+        Object.values(TaskStatus).filter(isTerminalTaskStatus);
+      const placeholders = terminalStatuses.map(() => '?').join(', ');
       await new Promise<void>((resolve, reject) => {
         this.db!.run(
           `DELETE FROM ${TABLE_NAMES.TASK_STATES}
-           WHERE status IN ('completed', 'failed', 'killed')`,
+           WHERE status IN (${placeholders})`,
+          terminalStatuses,
           (err) => {
             if (err) reject(err);
             else resolve();

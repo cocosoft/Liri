@@ -203,6 +203,15 @@ describe('listProjectWorktrees', () => {
     expect(unknown.ok).toBe(false);
     expect(unknown.reason).toBe('no_action');
 
+    // issue #2572：原型链键不得被误判为「已配置但无命令」
+    for (const action of ['toString', 'constructor', '__proto__']) {
+      const protoKey = await runProjectWorktreeAction(repo, linked, action, {
+        trusted: true,
+      });
+      expect(protoKey.ok).toBe(false);
+      expect(protoKey.reason).toBe('no_action');
+    }
+
     const invalid = await runProjectWorktreeAction(repo, linked, 'bad name', {
       trusted: true,
     });

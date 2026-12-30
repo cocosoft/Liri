@@ -73,6 +73,7 @@
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentFailureKind.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts",
+      "packages/tool-runtime/src/tool-runtime/shell/shellContract.ts",
       "packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts"
     ],
     "active": [
@@ -648,7 +649,6 @@
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts",
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoTaskPersistence.ts",
       "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts",
-      "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
       "packages/tool-session/src/tool-session/SessionsTool/SessionsTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/PlanTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/schemas.ts",
@@ -1299,6 +1299,7 @@
       "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
       "packages/tool-runtime/src/tool-runtime/python/JsonRpcBridge.ts",
       "packages/tool-runtime/src/tool-runtime/python/StdioBridge.ts",
+      "packages/tool-runtime/src/tool-runtime/shell/shellContract.ts",
       "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts",
       "packages/tool-session/src/tool-session/ChannelTool/ChannelTool.ts",
       "packages/tool-session/src/tool-session/ClipboardTool/ClipboardTool.ts",
@@ -2891,7 +2892,6 @@
       "packages/tool-runtime/src/tool-runtime/bash/BashSemantics.ts",
       "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
       "packages/tool-runtime/src/tool-runtime/bash/types.ts",
-      "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
       "packages/tool-session/src/tool-session/ChannelTool/ChannelTool.ts",
       "packages/tool-task/src/tool-task/TaskTool/TaskStopTool.ts",
       "packages/tool-task/src/tool-task/TraceRecordingTool/TraceRecordingTool.ts",
@@ -2904,8 +2904,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "tool result status aborted added by concurrent task (#2701)",
-  "generatedAt": "2026-12-30T22:41:17.745Z",
+  "reason": "shell contract result statuses added by concurrent task",
+  "generatedAt": "2026-12-30T23:06:07.113Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

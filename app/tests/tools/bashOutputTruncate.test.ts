@@ -34,6 +34,8 @@ describe('bash 输出软截断：阈值与保留形态', () => {
 
     expect(out).toContain('[K-5 output truncated on stdout]');
     expect(out).toContain('soft_limit=200.0KB');
+    expect(out).toContain('输出已截断');
+    expect(out).toContain('head/tail');
     expect(out.startsWith('x')).toBe(true);
     expect(out.endsWith('x')).toBe(true);
     // head(≈180KB) + 提示 + tail(20KB) ⇒ 略高于 200KB，但远小于原文 300KB

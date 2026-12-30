@@ -531,6 +531,12 @@ export class LocalSTTProvider implements STTProvider {
     ) as unknown as ChildProcess;
 
     this._workerProcess = proc;
+    // issue #2154：worker 提前退出时 stdin.write 可能异步触发 EPIPE，必须监听避免未捕获异常
+    proc.stdin?.on('error', (error) => {
+      logger.warn('LocalSTT worker stdin 错误', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
     this._lastModelConfig = {
       model: this.config.model!,
       device: this.config.device!,
@@ -663,26 +669,36 @@ export class LocalSTTProvider implements STTProvider {
    */
   private waitForReady(): Promise<void> {
     return new Promise((resolve, reject) => {
+      // issue #2152：超时/失败必须停掉轮询定时器，避免泄漏
+      let pollTimer: ReturnType<typeof setTimeout> | null = null;
+      const cleanup = (): void => {
+        clearTimeout(timeout);
+        if (pollTimer) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+      };
       const timeout = setTimeout(() => {
+        cleanup();
         reject(new Error('等待工作进程就绪超时（30s）'));
       }, 30_000);
       const check = (): void => {
         if (this._workerReady) {
-          clearTimeout(timeout);
+          cleanup();
           resolve();
           return;
         }
         if (this._workerStartError) {
-          clearTimeout(timeout);
+          cleanup();
           reject(this._workerStartError);
           return;
         }
         if (this._workerProcess?.exitCode !== null) {
-          clearTimeout(timeout);
+          cleanup();
           reject(new Error('工作进程在就绪前已退出'));
           return;
         }
-        setTimeout(check, 100);
+        pollTimer = setTimeout(check, 100);
       };
       check();
     });

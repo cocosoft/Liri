@@ -554,6 +554,8 @@ export class PluginHotloadManager {
         error: error instanceof Error ? error.message : String(error),
         durationMs: Date.now() - reloadLog.startedAt,
       });
+      // issue #2164：重载失败向上抛，调用方不得报告成功
+      throw error;
     }
   }
 
@@ -1050,6 +1052,8 @@ export class PluginHotloadManager {
       logger.error(`❌ Reload with deps failed, rolled back: ${pluginName}`, {
         error: error instanceof Error ? error.message : String(error),
       });
+      // issue #2164：重载失败向上抛，调用方不得报告成功
+      throw error;
     }
   }
 

@@ -87,6 +87,8 @@ function STTTestPage() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
+  /** issue #2172：按真实时钟计算录音时长 */
+  const recordingStartRef = useRef<number>(0);
   // S3.3: 处理计时器
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // S2.1: 一键测试自动转录标记
@@ -114,6 +116,8 @@ function STTTestPage() {
     try {
       setError(null);
       setResult(null);
+      recordingStartRef.current = Date.now();
+      setRecordingTime(0);
       audioChunksRef.current = [];
 
       stream = await navigator.mediaDevices.getUserMedia({
@@ -138,7 +142,7 @@ function STTTestPage() {
         const avg =
           Array.from(dataArray).reduce((a, b) => a + b, 0) / dataArray.length;
         setLevel(avg / 255);
-        setRecordingTime((prev) => prev + 0.1);
+        setRecordingTime((Date.now() - recordingStartRef.current) / 1000);
         rafRef.current = requestAnimationFrame(updateLevel);
       };
       updateLevel();
@@ -491,6 +495,14 @@ function STTTestPage() {
     setTranslatedTargetLang("");
     setTranslationError(null);
     setIsTranslating(false);
+
+    // issue #2174：清除时同步停止流式 STT 采集与连接
+    streamingActiveRef.current = false;
+    setStreamingActive(false);
+    pcmCollectorRef.current?.stop();
+    pcmCollectorRef.current = null;
+    sttStreamRef.current?.finalize();
+    sttStreamRef.current = null;
 
     // S2.5: 关闭 WebSocket
     wsRef.current?.close();

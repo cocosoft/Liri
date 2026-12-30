@@ -252,7 +252,26 @@ export async function handleToggleChannel(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const { enabled } = JSON.parse(body);
+    let parsedToggle: unknown;
+    try {
+      parsedToggle = JSON.parse(body || '{}');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'invalid JSON body' } }));
+      return;
+    }
+    if (
+      !parsedToggle ||
+      typeof parsedToggle !== 'object' ||
+      Array.isArray(parsedToggle)
+    ) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: 'JSON body must be an object' } })
+      );
+      return;
+    }
+    const { enabled } = parsedToggle as { enabled?: unknown };
     const { channelRegistry } = await import('@modules/channels');
     const channel = channelRegistry.get(channelId);
     if (!channel) {
@@ -335,8 +354,26 @@ export async function handleUpdateChannel(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const parsedBody = body ? JSON.parse(body) : {};
-    const { enabled, name, config } = parsedBody;
+    let parsedBody: unknown;
+    try {
+      parsedBody = body.trim() ? JSON.parse(body) : {};
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'invalid JSON body' } }));
+      return;
+    }
+    if (
+      !parsedBody ||
+      typeof parsedBody !== 'object' ||
+      Array.isArray(parsedBody)
+    ) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: 'JSON body must be an object' } })
+      );
+      return;
+    }
+    const { enabled, name, config } = parsedBody as Record<string, unknown>;
 
     // 仅切换启用/禁用
     if (enabled === undefined && name === undefined && config === undefined) {

@@ -233,6 +233,17 @@ export class OAuthClient {
     refreshToken?: string,
     scopes?: string[]
   ): Promise<TokenResponse> {
+    // #2434：新/旧 API 均先校验 refreshToken 非空，避免发送空 refresh_token 请求
+    const incomingRefreshToken =
+      'refreshToken' in configOrParams
+        ? (configOrParams as RefreshTokenParams).refreshToken
+        : refreshToken;
+    if (
+      typeof incomingRefreshToken !== 'string' ||
+      incomingRefreshToken.trim().length === 0
+    ) {
+      throw new OAuthError('Missing refresh token', 'OAUTH_NO_REFRESH_TOKEN');
+    }
     // 新API方式
     if ('refreshToken' in configOrParams) {
       if (!this.config) {

@@ -443,8 +443,7 @@ export class MemdirService {
       let out = '';
       for (const ch of truncated) {
         if (
-          Buffer.byteLength(out + ch, 'utf8') >
-          this.config.maxEntrypointBytes
+          Buffer.byteLength(out + ch, 'utf8') > this.config.maxEntrypointBytes
         ) {
           break;
         }

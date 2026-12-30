@@ -88,8 +88,7 @@ export function renderAvailableSkillsBlock(skills: readonly Skill[]): string {
   const parts: string[] = ['<available_skills>'];
   for (const s of skills) {
     const descRaw = (s.description ?? '').replace(/\s+/gu, ' ').trim();
-    const desc =
-      descRaw.length > 120 ? `${descRaw.slice(0, 119)}…` : descRaw;
+    const desc = descRaw.length > 120 ? `${descRaw.slice(0, 119)}…` : descRaw;
     if (s.routingHint?.trim()) {
       parts.push('  <skill>');
       parts.push(`    <name>${escapeXml(s.name)}</name>`);

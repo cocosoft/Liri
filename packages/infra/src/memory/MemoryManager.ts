@@ -1146,10 +1146,7 @@ export class MemoryManagerImpl
       'memory.limit': normalizedLimit,
     });
     try {
-      const top = await this.searchRelevantMemoriesImpl(
-        query,
-        normalizedLimit
-      );
+      const top = await this.searchRelevantMemoriesImpl(query, normalizedLimit);
       this.observability.recordSearch(top.length);
       span?.setAttribute('memory.results', top.length);
       otel.endSpanSafe(span, SpanStatusCode.OK);
@@ -1782,16 +1779,18 @@ export class MemoryManagerImpl
       >;
       const gaps: string[] = [];
       // #2218：运行时校验字段类型，避免非字符串 .trim / 非数组 .length 抛错
-      if (typeof note.rule !== 'string' || !note.rule.trim())
-        gaps.push('rule');
+      if (typeof note.rule !== 'string' || !note.rule.trim()) gaps.push('rule');
       if (typeof note.whyTrue !== 'string' || !note.whyTrue.trim())
         gaps.push('whyTrue');
       if (!Array.isArray(note.evidenceSeqs) || note.evidenceSeqs.length === 0)
         gaps.push('evidenceSeqs');
       if (!Array.isArray(note.traps) || note.traps.length === 0)
         gaps.push('traps');
-      if (!note.testedAt || !(note.testedAt instanceof Date) ||
-        !Number.isFinite(note.testedAt.getTime()))
+      if (
+        !note.testedAt ||
+        !(note.testedAt instanceof Date) ||
+        !Number.isFinite(note.testedAt.getTime())
+      )
         gaps.push('testedAt');
       for (const field of gaps) {
         missing[field as keyof typeof missing] += 1;

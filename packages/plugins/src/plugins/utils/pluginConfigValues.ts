@@ -75,7 +75,10 @@ export function extractPluginConfigSchema(
       return undefined;
     }
     // #2324：校验嵌套字段形状，畸形 schema 返回 undefined 不污染配置接口/前端
-    if (entry.description !== undefined && typeof entry.description !== 'string') {
+    if (
+      entry.description !== undefined &&
+      typeof entry.description !== 'string'
+    ) {
       return undefined;
     }
     if (entry.required !== undefined && typeof entry.required !== 'boolean') {

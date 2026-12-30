@@ -191,10 +191,7 @@ export class OAuthClient {
       this.config,
       params.code,
       params.codeVerifier,
-      params.redirectUri ||
-        params.redirectUrl ||
-        this.config.redirectUri ||
-        ''
+      params.redirectUri || params.redirectUrl || this.config.redirectUri || ''
     );
   }
 

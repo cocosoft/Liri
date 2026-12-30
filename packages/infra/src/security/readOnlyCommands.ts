@@ -293,18 +293,37 @@ export function isGitReadOnlyCommand(command: string): boolean {
     return (
       rest.length === 0 ||
       rest.every((t) =>
-        ['--list', '-a', '--all', '-r', '--remotes', '-v', '-vv', '--verbose', '--show-current'].includes(t)
+        [
+          '--list',
+          '-a',
+          '--all',
+          '-r',
+          '--remotes',
+          '-v',
+          '-vv',
+          '--verbose',
+          '--show-current',
+        ].includes(t)
       )
     );
   }
   if (subcommand === 'config') {
     let j = 0;
-    while (j < rest.length && ['--global', '--system', '--local', '--worktree'].includes(rest[j]!)) j += 1;
+    while (
+      j < rest.length &&
+      ['--global', '--system', '--local', '--worktree'].includes(rest[j]!)
+    )
+      j += 1;
     if (rest[j] === '--file' || rest[j] === '-f') j += 2;
-    return ['--get', '--get-all', '--get-regexp', '--list', '-l'].includes(rest[j] ?? '');
+    return ['--get', '--get-all', '--get-regexp', '--list', '-l'].includes(
+      rest[j] ?? ''
+    );
   }
   if (subcommand === 'remote') {
-    return rest.length > 0 && ['-v', '--verbose', 'show', 'get-url'].includes(rest[0]!);
+    return (
+      rest.length > 0 &&
+      ['-v', '--verbose', 'show', 'get-url'].includes(rest[0]!)
+    );
   }
   return false;
 }

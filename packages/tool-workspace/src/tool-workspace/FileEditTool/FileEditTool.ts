@@ -21,10 +21,12 @@ let nativeReadFile:
   | null
   | undefined = undefined;
 
-function lazyInitNativeRead(): ((filePath: string) => {
-  content: string;
-  encoding: string;
-}) | null {
+function lazyInitNativeRead():
+  | ((filePath: string) => {
+      content: string;
+      encoding: string;
+    })
+  | null {
   if (nativeReadFile === undefined) {
     try {
       const native = getNativeReadFileBridge();
@@ -88,10 +90,7 @@ function isEditableEncoding(encoding: string): boolean {
   );
 }
 
-function assertEditableEncoding(
-  encoding: string,
-  filePath: string
-): void {
+function assertEditableEncoding(encoding: string, filePath: string): void {
   // #2384：写回固定 UTF-8，拒绝编辑非 UTF-8 文件，避免静默转码破坏原编码
   if (!isEditableEncoding(encoding)) {
     throw new AppError(

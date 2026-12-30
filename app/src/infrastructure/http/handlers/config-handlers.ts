@@ -210,7 +210,23 @@ export async function handleSetConfig(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { value } = JSON.parse(body);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body || '{}');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'invalid JSON body' } }));
+      return;
+    }
+    // #2145：JSON body 必须为普通对象，null/数组/基础类型返回 400
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: 'JSON body must be an object' } })
+      );
+      return;
+    }
+    const { value } = parsed as { value?: unknown };
     // R1（2026-11-17）：`permission` 段只承载 B 体系命令规则 / 信任配置；
     // 工具规则（A 体系）唯一写入口是 `/v1/permissions/rules` ⇒ 混写直接拒绝（不静默落库）。
     if (key === 'permission') {

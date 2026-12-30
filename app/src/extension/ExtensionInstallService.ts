@@ -141,6 +141,37 @@ export class ExtensionInstallService {
     );
   }
 
+  async updateOfficial(id: string): Promise<{
+    ok: boolean;
+    id?: string;
+    errors?: string[];
+    rollbackAvailable?: boolean;
+  }> {
+    const entry = getOfficialPackCatalog().find((item) => item.id === id);
+    if (!entry) return { ok: false, errors: [`unknown official pack: ${id}`] };
+    const dir = entry.dir.startsWith('extensions/')
+      ? entry.dir.slice('extensions/'.length)
+      : entry.dir;
+    try {
+      const raw = readFileSync(
+        join(this.options.extensionsRoot, dir, 'workbench.manifest.json'),
+        'utf8'
+      );
+      return await this.marketplace.update(JSON.parse(raw) as unknown);
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [error instanceof Error ? error.message : String(error)],
+      };
+    }
+  }
+
+  async rollbackOfficial(
+    id: string
+  ): Promise<{ ok: boolean; errors?: string[] }> {
+    return this.marketplace.rollback(id);
+  }
+
   approve(id: string): { ok: boolean; errors?: string[] } {
     const record = this.host
       .list()

@@ -164,7 +164,7 @@ function mapRenderError(err: DocumentRenderError): {
     case 'RENDER_INVALID_ARGUMENT':
       return {
         code: MediaErrorCode.INVALID_ARGUMENT,
-        failureKind: 'invalid_input',
+        failureKind: 'tool_error',
         hint: err.hint,
       };
     case 'RENDER_TIMEOUT':

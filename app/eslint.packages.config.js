@@ -64,6 +64,7 @@ import cfg_vfs from './eslint.vfs.config.js';
 import cfg_workflow from './eslint.workflow.config.js';
 import cfg_workspaces from './eslint.workspaces.config.js';
 import cfg_media_mcp from './eslint.media-mcp.config.js';
+import cfg_mail_calendar_mcp from './eslint.mail-calendar-mcp.config.js';
 import cfg_notebook from './eslint.notebook.config.js';
 import cfg_office_calendar from './eslint.office-calendar.config.js';
 import cfg_office_doc from './eslint.office-doc.config.js';
@@ -120,6 +121,7 @@ export default [
   ...cfg_workflow,
   ...cfg_workspaces,
   ...cfg_media_mcp,
+  ...cfg_mail_calendar_mcp,
   ...cfg_notebook,
   ...cfg_office_calendar,
   ...cfg_office_doc,
@@ -129,5 +131,6 @@ export default [
   ...cfg_workbench_sdk,
   ...cfg_workbench_pack,
 ];
+
 
 

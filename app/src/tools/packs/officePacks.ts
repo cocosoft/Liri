@@ -8,6 +8,7 @@
 import { feature as buildFeature } from 'bun:bundle';
 import type { CapabilityPackLoader, CapabilityPackManifest } from './types';
 import { tryLoadOfficeMcpTools } from './officeMcpBridge';
+import { tryLoadMailCalendarMcpTools } from './mailCalendarMcpBridge';
 
 export const OFFICE_DOC_PACK: CapabilityPackManifest = {
   id: 'office-doc',
@@ -121,6 +122,10 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
 
 const loadOfficeMailCalendarPack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_OFFICE')) return { tools: [] };
+  const mcp = await tryLoadMailCalendarMcpTools();
+  if (mcp && mcp.tools.length > 0) {
+    return { tools: mcp.tools, cleanup: mcp.cleanup };
+  }
   const [mailMod, calendarMod] = await Promise.all([
     buildFeature('DROP_OFFICE')
       ? null

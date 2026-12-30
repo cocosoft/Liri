@@ -23,6 +23,7 @@ import {
 import { detectUnifiedProviders } from '@modules/ai';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { assessMemoryHealth } from '@openliri/infra/diagnostics';
 const logger = getLogger('commands:builtin:doctor:Doctor');
 
 /**
@@ -267,8 +268,8 @@ async function checkConfiguration(): Promise<DiagnosisResult[]> {
  */
 async function checkPerformance(): Promise<DiagnosisResult[]> {
   const memUsage = process.memoryUsage();
-  const heapMB = Math.round(memUsage.heapUsed / 1024 / 1024);
-  const heapTotalMB = Math.round(memUsage.heapTotal / 1024 / 1024);
+  const memory = assessMemoryHealth(memUsage);
+  const heapMB = memory.heapUsedMb;
 
   return [
     {
@@ -279,13 +280,12 @@ async function checkPerformance(): Promise<DiagnosisResult[]> {
     },
     {
       check: '内存使用检查',
-      status: heapMB > 500 ? 'warning' : 'pass',
-      message:
-        heapMB > 500
-          ? `内存使用率较高 (${heapMB}/${heapTotalMB} MB)`
-          : `内存使用正常 (${heapMB}/${heapTotalMB} MB)`,
-      suggestion: heapMB > 500 ? '考虑优化内存使用或增加内存' : undefined,
-      fixCommand: heapMB > 500 ? '/doctor --fix' : undefined,
+      status: memory.highMemory ? 'warning' : 'pass',
+      message: memory.highMemory
+        ? `内存占用较高 (RSS ${memory.rssMb}MB / heap ${heapMB}/${memory.heapTotalMb} MB)`
+        : `内存使用正常 (RSS ${memory.rssMb}MB / heap ${heapMB}/${memory.heapTotalMb} MB)`,
+      suggestion: memory.highMemory ? '考虑优化内存使用或增加内存' : undefined,
+      fixCommand: memory.highMemory ? '/doctor --fix' : undefined,
     },
     {
       check: '缓存效率检查',

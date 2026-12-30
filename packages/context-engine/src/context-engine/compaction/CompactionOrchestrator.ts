@@ -319,6 +319,40 @@ export class CompactionOrchestrator {
   >();
   /** 2026-12-06：后台压缩单飞（同一会话已有在途任务 ⇒ 复用其 Promise，不重复启动） */
   private bgCompactionInFlight = new Map<string, Promise<boolean>>();
+  /** #2694：按会话状态最后访问时间（LRU 淘汰，防长驻进程按历史会话无限累积） */
+  private sessionStateLastSeen = new Map<string, number>();
+  private readonly MAX_SESSION_STATE_ENTRIES = 1000;
+
+  /**
+   * #2694：清理指定会话的压缩退化/反抖动状态（会话删除/归档/重建时调用）。
+   * 不影响当前在途压缩任务的执行本身，仅移除引用与状态，避免旧 degraded 状态污染重建会话。
+   */
+  clearSession(sessionId: string): void {
+    this.consecutiveNoEffect.delete(sessionId);
+    this.consecutiveLowSaving.delete(sessionId);
+    this.degradedUntil.delete(sessionId);
+    this.degradedReason.delete(sessionId);
+    this.sessionStateLastSeen.delete(sessionId);
+    this.bgCompactionInFlight.delete(sessionId);
+  }
+
+  /** #2694：仅测试/健康检查用当前按会话状态条目数 */
+  getTrackedSessionStateSize(): number {
+    return this.sessionStateLastSeen.size;
+  }
+
+  private touchSessionState(sessionId: string): void {
+    const now = Date.now();
+    if (this.sessionStateLastSeen.has(sessionId)) {
+      this.sessionStateLastSeen.delete(sessionId);
+    }
+    this.sessionStateLastSeen.set(sessionId, now);
+    while (this.sessionStateLastSeen.size > this.MAX_SESSION_STATE_ENTRIES) {
+      const oldest = this.sessionStateLastSeen.keys().next().value;
+      if (oldest === undefined) break;
+      this.clearSession(oldest);
+    }
+  }
 
   constructor(options: CompactionOrchestratorOptions = {}) {
     this.tracker = options.tracker ?? null;
@@ -953,6 +987,7 @@ export class CompactionOrchestrator {
     }
   ): Promise<CompactionOutcome> {
     const windowBasis = options?.windowBasis ?? 'model';
+    this.touchSessionState(ctx.sessionId);
     const beforeTokens = decision.rawInputTokens;
     // issue #2616：决策侧 raw 含固定请求 overhead（工具定义等），实测 messages 口径不含；
     // 比较/超预算判定统一补回同一 overhead，避免把口径差异误报为估值偏差。

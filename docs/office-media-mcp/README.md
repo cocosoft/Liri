@@ -99,6 +99,14 @@ bun run scripts/smoke-office-media-mcp.ts
 脚本用独立 MCP Client 依次调用 `initialize → tools/list → resources/list → prompts/list`，
 覆盖 `office-mcp` 与 `media-mcp` 的 image/video/audio 子域。
 
+## 5.1 能力包状态持久化
+
+- `CapabilityPackRegistry` 的 `installed`/`enabled` 意图持久化到
+  `<data>/capability-packs/state.json`；`loaded` 仍为运行期状态。
+- `unload` 只回收运行期工具/进程，不清除已启用意图；重启后由模块（如
+  `MediaModule`）按持久化状态加载已启用 pack。
+- 状态文件缺失或损坏时按未安装处理，不阻断启动。
+
 ## 6. 回滚与开关
 
 - Liri 侧旧 `FEATURE_TOOL_PACK_*` kill-switch 继续生效；关闭后对应 pack 不加载。

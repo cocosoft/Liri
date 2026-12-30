@@ -41,6 +41,7 @@ import { classifyImageGenerationFailure } from './failureKind';
 import type { CostRecord } from './types';
 import { RegistryImageProvider } from './providers/RegistryImageProvider';
 import { ImageUrlHelper } from '../ImageUrlHelper';
+import { getImageSafetyFilter } from './ImageSafetyFilter';
 
 const logger = getLogger('tools:imageGenerate');
 

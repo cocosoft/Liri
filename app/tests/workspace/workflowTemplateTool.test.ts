@@ -241,6 +241,20 @@ describe('workflow:run-template · run', () => {
     expect(res.status).toBe(ToolExecutionStatus.FAILURE);
     expect(String(res.errorOutput)).toContain('boom');
   });
+
+  it('执行抛异常时保留 workflowRun metadata（issue #2549）', async () => {
+    const { tool } = makeTool({
+      runTemplate: async () => {
+        throw Object.assign(new Error('engine failed'), {
+          workflowRun: { runId: 'run_err' },
+        });
+      },
+    });
+    const res = await runTool(tool, { action: 'run', template: 't1' });
+
+    expect(res.status).toBe(ToolExecutionStatus.FAILURE);
+    expect(res.metadata?.workflowRun).toEqual({ runId: 'run_err' });
+  });
 });
 
 describe('workflow:run-template · 参数校验', () => {

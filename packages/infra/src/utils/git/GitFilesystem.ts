@@ -40,11 +40,15 @@ export async function resolveGitDir(
 ): Promise<string | null> {
   const cwd = resolve(startPath ?? process.cwd());
   const cached = resolveGitDirCache.get(cwd);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    // issue #2604：正向缓存命中时校验 gitDir 仍有效；失效则重新解析
+    if (cached !== null && existsSync(cached)) return cached;
+    resolveGitDirCache.delete(cwd);
+  }
 
   const root = findGitRoot(cwd);
   if (!root) {
-    resolveGitDirCache.set(cwd, null);
+    // 非 git 结果不缓存，避免 git init / clone 后识别永久失效
     return null;
   }
 
@@ -56,14 +60,16 @@ export async function resolveGitDir(
       if (content.startsWith('gitdir:')) {
         const rawDir = content.slice('gitdir:'.length).trim();
         const resolved = resolve(root, rawDir);
-        resolveGitDirCache.set(cwd, resolved);
-        return resolved;
+        if (existsSync(resolved)) {
+          resolveGitDirCache.set(cwd, resolved);
+          return resolved;
+        }
+        return null;
       }
     }
     resolveGitDirCache.set(cwd, gitPath);
     return gitPath;
   } catch {
-    resolveGitDirCache.set(cwd, null);
     return null;
   }
 }

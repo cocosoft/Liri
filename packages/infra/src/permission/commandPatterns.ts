@@ -126,9 +126,16 @@ export function hasInlineCodeFlag(command: string): boolean {
     '-encodedcommand',
     '-ec',
   ]);
-  return command
-    .split(/\s+/)
-    .some((token) => flags.has(token.toLowerCase().replace(/^["']/, '')));
+  // #2511：git 的 `-C <dir>` / `-c key=value` 不是"内联代码"，而是切换目录 / 注入配置。
+  // 按内联代码处理会让 `requiresApprovalDespiteSandbox('git -C repo push …')` 返回 false
+  // ⇒ 危险命令在沙箱下免审批。这里按基命令排除，代价只会是多弹一次审批（只收紧）。
+  const isGit =
+    normalizeCommandHead(extractCommandHeadToken(command)) === 'git';
+  return command.split(/\s+/).some((token) => {
+    const flag = token.toLowerCase().replace(/^["']/, '');
+    if (isGit && flag === '-c') return false;
+    return flags.has(flag);
+  });
 }
 
 /**
@@ -247,13 +254,65 @@ export function findDangerousCommandHead(
 export function isDangerousApprovalCommand(command: string): boolean {
   const trimmed = command.trim();
   if (!trimmed) return false;
+  // #2511：先跳过 git 全局选项（`-C <repo>` / `--attr-source <rev>` / `--git-dir=…`），
+  // 否则命令位前缀不再是 `git push …` ⇒ 危险命令被漏判为"非危险"并可进入会话级前缀放行。
+  const normalizedGit = normalizeGitCommand(trimmed);
+  if (normalizedGit === null) return true; // git 形态解析失败（缺值等）⇒ fail-closed
   // 2026-12-08：git 危险配置面（含点号，无法用前缀 token 表达）单独判定
-  if (isDangerousGitConfigSurface(trimmed)) return true;
+  if (isDangerousGitConfigSurface(normalizedGit)) return true;
   // 2026-12-08：`extractCommandHead` 在正则元字符（`.` / `+` …）处截断
   // ⇒ `git checkout .` 会被截成 `git checkout`，漏判硬拦令牌。这里按**字面命令**
   // 再判一次（只认命令位前缀，不扫参数位）。
-  if (startsWithHardDenyToken(trimmed)) return true;
-  return findDangerousCommandHead(`^${escapeRegExp(trimmed)}$`) !== null;
+  if (startsWithHardDenyToken(normalizedGit)) return true;
+  return findDangerousCommandHead(`^${escapeRegExp(normalizedGit)}$`) !== null;
+}
+
+/** git 全局选项（带值）：其后的值是参数（目录 / 修订 / 键值），不是子命令 */
+const GIT_GLOBAL_VALUE_OPTS: ReadonlySet<string> = new Set([
+  '-C',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--attr-source',
+  '-c',
+  '--config-env',
+  '--exec-path',
+  '--super-prefix',
+  '--shallow-file',
+]);
+
+/**
+ * git 命令归一化：跳过全局选项，返回 `git <真实子命令> …`（#2511）。
+ *
+ * - 非 git 命令（含 `git.exe` 以外的任何基命令）⇒ 原样返回；
+ * - git 但解析不出子命令（如 `git -C` 缺值）⇒ `null`（调用方按危险处理，fail-closed）。
+ */
+export function normalizeGitCommand(command: string): string | null {
+  const tokens = command.trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const base = (tokens[0] ?? '').replace(/^["']|["']$/g, '').toLowerCase();
+  if (base !== 'git' && base !== 'git.exe') return command;
+  const out: string[] = ['git'];
+  for (let i = 1; i < tokens.length; i++) {
+    const bare = (tokens[i] ?? '').replace(/^["']|["']$/g, '');
+    if (!bare) continue;
+    if (bare.startsWith('--') && bare.includes('=')) {
+      // `--git-dir=repo` / `--config-env=…`：值内联，直接跳过该全局选项
+      if (GIT_GLOBAL_VALUE_OPTS.has(bare.split('=')[0] ?? '')) continue;
+      out.push(bare);
+      continue;
+    }
+    if (GIT_GLOBAL_VALUE_OPTS.has(bare)) {
+      i += 1; // 跳过紧随其后的值
+      continue;
+    }
+    if (bare.startsWith('-')) {
+      out.push(bare);
+      continue;
+    }
+    out.push(...tokens.slice(i));
+    break;
+  }
+  return out.length > 1 ? out.join(' ') : null;
 }
 
 /** 字面命令是否以某个硬拦令牌开头（命令位判定；纯函数） */

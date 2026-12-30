@@ -96,6 +96,10 @@ export interface CommandContext {
    */
   options?: Record<string, unknown>;
 
+  /** #2488：超时/取消信号（executeWithTimeout 派生 AbortController） */
+  abortSignal?: AbortSignal;
+  abortController?: AbortController;
+
   /**
    * REPL 的 readline 接口（交互式命令用于暂停/恢复输入）
    */

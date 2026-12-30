@@ -13,7 +13,6 @@ import { handleError } from '@openliri/infra/error';
 import { registerRuntimeToolMeta } from '../runtimeToolMeta';
 import { getCapabilityPackOf, getToolCategory } from '../toolCategories';
 import { MEDIA_TOOL_GOVERNANCE } from '../moduleToolGovernance';
-import { createMediaModuleTools } from '@openliri/tool-media';
 
 const logger = getLogger('media:module');
 
@@ -39,6 +38,8 @@ export class MediaModule {
 
   async onReady(): Promise<void> {
     try {
+      // T1：领域包改为按需动态加载，core 静态图不再拖入 @openliri/tool-media。
+      const { createMediaModuleTools } = await import('@openliri/tool-media');
       // A6-1-1：工具构造清单已归位到 @openliri/tool-media（包内不触碰全局单例）；
       // 本处只做注册与运行期元数据广播的薄适配。
       for (const tool of createMediaModuleTools()) {

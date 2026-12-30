@@ -64,6 +64,17 @@ export interface CompactionFailure {
 }
 
 /** 压缩执行结果（P1-2 扩展：success 时携带摘要调用信封供事件重建） */
+/**
+ * INV-EC-B2：采纳判据 —— 压缩"生效"必须真的变小（同估值器前后对比）。
+ * 导出为纯函数便于单测直接钉住这条不变量。
+ */
+export function isCompactionReduction(
+  beforeTokens: number,
+  afterTokens: number
+): boolean {
+  return afterTokens < beforeTokens;
+}
+
 export type CompactionOutcome = {
   messages: ChatMessage[];
   applied: boolean;

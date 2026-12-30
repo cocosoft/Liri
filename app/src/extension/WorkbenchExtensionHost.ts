@@ -1,15 +1,19 @@
 /**
- * T8：WorkbenchExtensionHost — 扩展 manifest 生命周期管理（install/enable/load/unload），
+ * T8/T9：WorkbenchExtensionHost — 扩展 manifest 生命周期管理（install/enable/load/unload），
  * capability grant fail-closed，MCP/技能/导航通过钩子协调，全链路审计。
  *
  * 第三方扩展默认不可信：未声明/未授权的 capability/permission 不得 enable/load；
- * 卸载时调用钩子清理 MCP 子进程/技能/导航/路由（失败不阻塞其他清理）。
+ * 能力声明变更（update）清除旧授权并要求重新批准；卸载时调用钩子清理 MCP 子进程/
+ * 技能/导航/路由（失败不阻塞其他清理）。
  */
 
 import {
+  canonicalizeWorkbenchManifest,
   validateWorkbenchExtensionManifest,
   type WorkbenchExtensionManifest,
 } from '@openliri/workbench-sdk';
+import type { MCPServerConfig } from '@openliri/mcp/types';
+import type { WorkbenchExtensionMcpCoordinator } from './WorkbenchExtensionMcp';
 
 export type WorkbenchExtensionState =
   | 'installed'
@@ -31,7 +35,9 @@ export interface WorkbenchExtensionAuditEvent {
     | 'grant'
     | 'enable'
     | 'load'
-    | 'unload';
+    | 'unload'
+    | 'update'
+    | 'reapprove';
   extensionId: string;
   at: number;
   detail?: string;
@@ -42,12 +48,34 @@ export interface WorkbenchExtensionHostHooks {
   onUnload?: (manifest: WorkbenchExtensionManifest) => void | Promise<void>;
 }
 
+export interface WorkbenchExtensionHostOptions {
+  /** 生产市场要求 integrity.signature/publisher */
+  requireSignature?: boolean;
+  /** 本地开发显式允许未签名扩展 */
+  allowUnsignedDevelopment?: boolean;
+  /** 可注入签名验证（规范 JSON 字节） */
+  verifySignature?: (
+    manifest: WorkbenchExtensionManifest,
+    canonical: string
+  ) => boolean;
+  /** 可选 MCP 生命周期协调（manifest.mcp.servers） */
+  mcp?: {
+    coordinator: WorkbenchExtensionMcpCoordinator;
+    configs: (
+      manifest: WorkbenchExtensionManifest
+    ) => Readonly<Record<string, MCPServerConfig>>;
+  };
+}
+
 export class WorkbenchExtensionHost {
   private readonly records = new Map<string, WorkbenchExtensionRecord>();
   private readonly loaded = new Map<string, WorkbenchExtensionManifest>();
   readonly audit: WorkbenchExtensionAuditEvent[] = [];
 
-  constructor(private readonly hooks: WorkbenchExtensionHostHooks = {}) {}
+  constructor(
+    private readonly hooks: WorkbenchExtensionHostHooks = {},
+    private readonly options: WorkbenchExtensionHostOptions = {}
+  ) {}
 
   private auditEvent(
     action: WorkbenchExtensionAuditEvent['action'],
@@ -60,6 +88,33 @@ export class WorkbenchExtensionHost {
       at: Date.now(),
       ...(detail ? { detail } : {}),
     });
+  }
+
+  private verifyIntegrity(manifest: WorkbenchExtensionManifest): string | null {
+    const canonical = canonicalizeWorkbenchManifest(manifest);
+    if (this.options.verifySignature) {
+      return this.options.verifySignature(manifest, canonical)
+        ? null
+        : 'integrity signature verification failed';
+    }
+    const hasSignature = Boolean(
+      manifest.integrity?.signature && manifest.integrity?.publisher
+    );
+    if (
+      (this.options.requireSignature ?? false) &&
+      !hasSignature &&
+      !(this.options.allowUnsignedDevelopment ?? false)
+    ) {
+      return 'integrity.signature and integrity.publisher are required';
+    }
+    return null;
+  }
+
+  private declaredGrants(manifest: WorkbenchExtensionManifest): Set<string> {
+    return new Set([
+      ...(manifest.capabilities ?? []),
+      ...(manifest.permissions ?? []),
+    ]);
   }
 
   install(raw: unknown): {
@@ -77,6 +132,11 @@ export class WorkbenchExtensionHost {
       return { ok: false, id, errors: validated.errors };
     }
     const manifest = validated.manifest;
+    const integrityError = this.verifyIntegrity(manifest);
+    if (integrityError) {
+      this.auditEvent('reject', manifest.id, integrityError);
+      return { ok: false, id: manifest.id, errors: [integrityError] };
+    }
     if (this.records.has(manifest.id)) {
       const errors = [`extension already installed: ${manifest.id}`];
       this.auditEvent('reject', manifest.id, errors[0]);
@@ -93,6 +153,64 @@ export class WorkbenchExtensionHost {
   }
 
   /**
+   * 更新已安装扩展：能力/权限声明变更必须重新批准（清空 grants）。
+   */
+  async update(
+    raw: unknown
+  ): Promise<{ ok: boolean; id?: string; errors?: string[]; reapprovalRequired?: boolean }> {
+    const validated = validateWorkbenchExtensionManifest(raw);
+    if (!validated.ok || !validated.manifest) {
+      const id =
+        raw && typeof raw === 'object' && typeof (raw as { id?: unknown }).id === 'string'
+          ? (raw as { id: string }).id
+          : '<unknown>';
+      this.auditEvent('reject', id, validated.errors.join('; '));
+      return { ok: false, id, errors: validated.errors };
+    }
+    const manifest = validated.manifest;
+    const existing = this.records.get(manifest.id);
+    if (!existing) {
+      return this.install(manifest);
+    }
+    const integrityError = this.verifyIntegrity(manifest);
+    if (integrityError) {
+      this.auditEvent('reject', manifest.id, integrityError);
+      return { ok: false, id: manifest.id, errors: [integrityError] };
+    }
+    const oldDeclared = this.declaredGrants(existing.manifest);
+    const newDeclared = this.declaredGrants(manifest);
+    const changed =
+      oldDeclared.size !== newDeclared.size ||
+      [...oldDeclared].some((grant) => !newDeclared.has(grant));
+    if (existing.state === 'loaded') {
+      try {
+        await this.hooks.onUnload?.(existing.manifest);
+      } catch {
+        // 更新时旧版本清理失败仍继续替换，但记录审计
+        this.auditEvent('update', manifest.id, 'old cleanup partially failed');
+      }
+      this.options.mcp?.coordinator.unregister(manifest.id);
+      this.loaded.delete(manifest.id);
+    }
+    this.records.set(manifest.id, {
+      manifest,
+      state: 'installed',
+      // 能力声明变更 ⇒ 原授权作废，需重新批准
+      grants: changed ? new Set() : existing.grants,
+      installedAt: existing.installedAt,
+    });
+    this.auditEvent('update', manifest.id, `v${existing.manifest.version} -> v${manifest.version}`);
+    if (changed) {
+      this.auditEvent('reapprove', manifest.id, 'capability/permission set changed');
+    }
+    return {
+      ok: true,
+      id: manifest.id,
+      ...(changed ? { reapprovalRequired: true } : {}),
+    };
+  }
+
+  /**
    * 显式授予 capability/permission（fail-closed：只能授予 manifest 已声明项）。
    */
   grant(
@@ -101,10 +219,7 @@ export class WorkbenchExtensionHost {
   ): { ok: boolean; errors?: string[] } {
     const record = this.records.get(id);
     if (!record) return { ok: false, errors: [`extension not installed: ${id}`] };
-    const declared = new Set([
-      ...(record.manifest.capabilities ?? []),
-      ...(record.manifest.permissions ?? []),
-    ]);
+    const declared = this.declaredGrants(record.manifest);
     const invalid = grants.filter((g) => !declared.has(g));
     if (invalid.length > 0) {
       const errors = [`undeclared grant(s): ${invalid.join(', ')}`];
@@ -119,10 +234,9 @@ export class WorkbenchExtensionHost {
   }
 
   private missingGrants(record: WorkbenchExtensionRecord): string[] {
-    return [
-      ...(record.manifest.capabilities ?? []),
-      ...(record.manifest.permissions ?? []),
-    ].filter((grant) => !record.grants.has(grant));
+    return [...this.declaredGrants(record.manifest)].filter(
+      (grant) => !record.grants.has(grant)
+    );
   }
 
   enable(id: string): { ok: boolean; errors?: string[] } {
@@ -149,15 +263,30 @@ export class WorkbenchExtensionHost {
     if (record.state !== 'enabled') {
       return { ok: false, errors: [`extension not enabled: ${id}`] };
     }
+    const manifest = record.manifest;
+    const mcpServers = manifest.mcp?.servers ?? [];
+    if (this.options.mcp && mcpServers.length > 0) {
+      const registration = this.options.mcp.coordinator.register(
+        id,
+        mcpServers,
+        this.options.mcp.configs(manifest)
+      );
+      if (!registration.ok) {
+        const errors = registration.errors ?? ['MCP registration failed'];
+        this.auditEvent('reject', id, errors.join('; '));
+        return { ok: false, errors };
+      }
+    }
     try {
-      await this.hooks.onLoad?.(record.manifest);
+      await this.hooks.onLoad?.(manifest);
     } catch (error) {
+      this.options.mcp?.coordinator.unregister(id);
       const detail = error instanceof Error ? error.message : String(error);
       this.auditEvent('reject', id, `load failed: ${detail}`);
       return { ok: false, errors: [`load failed: ${detail}`] };
     }
     record.state = 'loaded';
-    this.loaded.set(id, record.manifest);
+    this.loaded.set(id, manifest);
     this.auditEvent('load', id);
     return { ok: true };
   }
@@ -175,6 +304,7 @@ export class WorkbenchExtensionHost {
           `cleanup partially failed: ${error instanceof Error ? error.message : String(error)}`
         );
       }
+      this.options.mcp?.coordinator.unregister(id);
     }
     this.loaded.delete(id);
     this.records.delete(id);

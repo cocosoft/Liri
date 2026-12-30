@@ -7,17 +7,22 @@ import type { WorkbenchExtensionManifest } from '@openliri/workbench-sdk';
 export const WB_EVALS_EXTENSION_ID = 'openliri.wb-evals';
 
 export const WB_EVALS_MANIFEST: WorkbenchExtensionManifest = {
+  manifestVersion: 1,
   id: WB_EVALS_EXTENSION_ID,
   name: '消融评测',
   version: '1.0.0',
-  moduleId: 'evals',
+  moduleId: 'ext.openliri.wb-evals',
   workbench: {
     group: 'modules',
     nav: {
-      labelKey: 'workbench.evals',
+      label: { default: '消融评测', zh: '消融评测', en: 'Evals' },
       icon: 'dashboard',
       order: 40,
-      descriptionKey: 'workbench.evalsDesc',
+      description: {
+        default: 'Ablation evaluation reports',
+        zh: '消融评测报告',
+        en: 'Ablation evaluation reports',
+      },
     },
     ui: {
       mode: 'declarative',

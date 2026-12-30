@@ -131,6 +131,8 @@ export interface CoreApiAppDeps {
     observedLimitHits: number;
   }>;
   moduleEnablementSnapshot?: () => Promise<unknown>;
+  /** T9：工作台已安装扩展快照（含来源/版本/权限/状态） */
+  workbenchExtensions?: () => Promise<unknown>;
   /** 2026-12-27（P1-2）：沙箱配置/探测能力只读门面（infrastructure handler 经此取数） */
   sandboxOps?: () => Promise<SandboxOpsPort>;
   /** 2026-12-27（P1-2）：Git 上下文快照门面（runtime -> context 收口） */

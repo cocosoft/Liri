@@ -130,6 +130,22 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     vfsMountRegistry: createVfsMountRegistryFacade(),
     resourceGovernorSnapshot: createResourceGovernorSnapshotFacade(),
     moduleEnablementSnapshot: createModuleEnablementSnapshotFacade(),
+    workbenchExtensions: async () => {
+      const { workbenchExtensionHost } = await import(
+        '../../extension/WorkbenchExtensionHost'
+      );
+      return workbenchExtensionHost.list().map((record) => ({
+        id: record.manifest.id,
+        name: record.manifest.name,
+        version: record.manifest.version,
+        moduleId: record.manifest.moduleId,
+        state: record.state,
+        enabled: record.state === 'enabled' || record.state === 'loaded',
+        capabilities: [...(record.manifest.capabilities ?? [])],
+        permissions: [...(record.manifest.permissions ?? [])],
+        source: 'local',
+      }));
+    },
     sandboxOps: createSandboxOpsFacade(),
     gitContextSnapshot: createGitContextSnapshotFacade(),
     pathGuardOps: createPathGuardOpsFacade(),

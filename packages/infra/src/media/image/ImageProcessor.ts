@@ -186,7 +186,15 @@ export class ImageProcessor {
     try {
       // Issue #1298：resize 仅支持 png/jpeg/webp，未支持格式必须在写盘前明确失败，
       // 不能静默回退 PNG 造成扩展名与内容不一致。
-      const fmt = options.format ?? 'png';
+      // #2411：未显式指定 format 时按输出扩展名推断，避免 .jpg/.webp 实际写 PNG 字节
+      const ext = output.toLowerCase().split('.').pop() ?? '';
+      const inferredFormat =
+        ext === 'jpg' || ext === 'jpeg'
+          ? 'jpeg'
+          : ext === 'webp'
+            ? 'webp'
+            : 'png';
+      const fmt = options.format ?? inferredFormat;
       if (fmt !== 'png' && fmt !== 'jpeg' && fmt !== 'webp') {
         return {
           success: false,

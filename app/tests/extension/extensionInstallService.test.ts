@@ -137,6 +137,18 @@ describe('ExtensionInstallService（W5/W6）', () => {
     ).toBe('1.0.0');
   });
 
+  it('GitHub 来源默认关闭，显式开发开关未开启时返回结构化错误', async () => {
+    const { service } = createService();
+    const inspected = await service.inspectSource('github:openliri/wb-tts');
+    expect(inspected.ok).toBe(false);
+    if (!inspected.ok) {
+      expect(inspected.errors[0]).toContain('LIRI_ALLOW_GITHUB_PACKS');
+    }
+    const installed = await service.installFromSource('github:openliri/wb-tts');
+    expect(installed.ok).toBe(false);
+    expect(installed.errors?.[0]).toContain('LIRI_ALLOW_GITHUB_PACKS');
+  });
+
   it('未知官方包安装返回结构化错误；卸载可按选项清理作用域数据', async () => {
     const { host, service } = createService();
     expect(service.installOfficial('missing.pack').ok).toBe(false);

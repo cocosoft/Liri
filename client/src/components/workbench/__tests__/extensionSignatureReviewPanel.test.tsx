@@ -39,7 +39,7 @@ describe("ExtensionSignatureReviewPanel（W6）", () => {
     );
     render(<ExtensionSignatureReviewPanel />);
     const panel = await screen.findByTestId("extension-signature-review-panel");
-    expect(panel).toHaveTextContent("发布者：openliri");
+    expect(panel).toHaveTextContent("官方 · 发布者：openliri");
     expect(panel).toHaveTextContent("已声明签名");
     expect(panel).toHaveTextContent("4096 bytes");
     expect(panel).toHaveTextContent("缺少签名");

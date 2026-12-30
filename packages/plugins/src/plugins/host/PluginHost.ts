@@ -377,6 +377,8 @@ export class PluginHost {
       const graph: Record<string, string[]> = {};
       for (const p of plugins) {
         if (demoted.has(p.source)) continue;
+        // #2332：登记已加载插件路径，使 triggerHotload/autoReload 可追踪现有插件
+        hotloadManager.trackPluginPath(p.id, p.path);
         const manifest = (p.manifest ?? {}) as Record<string, unknown>;
         const deps = Array.isArray(manifest.dependencies)
           ? manifest.dependencies.filter(

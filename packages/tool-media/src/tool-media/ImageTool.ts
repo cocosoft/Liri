@@ -8,6 +8,7 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 import * as fs from 'fs';
+import { resolveReadablePath, resolveSafePath } from './MediaPathGuard';
 import * as path from 'path';
 
 import { BaseTool } from '@openliri/tool-base';
@@ -298,6 +299,17 @@ export class ImageTool extends BaseTool {
         };
       }
 
+      // #2410：遗留工具统一接入 MediaPathGuard 读写守卫
+      // 读：只读语义（拦穿越/系统目录，不要求落在受管目录内）
+      const readCheck = resolveReadablePath(params.inputPath);
+      if (!readCheck.valid) {
+        return this.pathBlocked(readCheck.error, params.inputPath);
+      }
+      // 写：显式 outputPath 必须在受管目录白名单内（readFileSync 之前判定）
+      if (params.outputPath) {
+        const writeBlocked = this.guardOutputPath(params.outputPath);
+        if (writeBlocked) return writeBlocked;
+      }
       if (!fs.existsSync(params.inputPath)) {
         logger.warn('ImageTool · 输入文件不存在', {
           inputPath: params.inputPath,
@@ -398,6 +410,8 @@ export class ImageTool extends BaseTool {
     const outputPath =
       params.outputPath ||
       this.generateOutputPath(params.inputPath, '_resized');
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     const result = await imageProcessor.resize(params.inputPath, outputPath, {
       maxWidth: params.width,
       maxHeight: params.height,
@@ -434,6 +448,8 @@ export class ImageTool extends BaseTool {
         `${parsed.name}${sameFormat ? '_converted' : ''}${ext}`
       );
     }
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     const result = await imageProcessor.convert(
       params.inputPath,
       outputPath,
@@ -476,6 +492,8 @@ export class ImageTool extends BaseTool {
     const outputPath =
       params.outputPath ||
       this.generateOutputPath(params.inputPath, '_grayscale');
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     const result = await imageProcessor.resize(params.inputPath, outputPath, {
       grayscale: true,
     });
@@ -501,6 +519,8 @@ export class ImageTool extends BaseTool {
     const outputPath =
       params.outputPath ||
       this.generateOutputPath(params.inputPath, '_cropped');
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     const result = await imageProcessor.crop(params.inputPath, outputPath, {
       x,
       y,
@@ -521,6 +541,8 @@ export class ImageTool extends BaseTool {
     const outputPath =
       params.outputPath ||
       this.generateOutputPath(params.inputPath, '_rotated');
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     const result = await imageProcessor.rotate(
       params.inputPath,
       outputPath,
@@ -540,6 +562,8 @@ export class ImageTool extends BaseTool {
     const outputPath =
       params.outputPath ||
       this.generateOutputPath(params.inputPath, `_flipped_${direction}`);
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     const result = await imageProcessor.flip(
       params.inputPath,
       outputPath,
@@ -565,6 +589,8 @@ export class ImageTool extends BaseTool {
     const outputPath =
       params.outputPath ||
       this.generateOutputPath(params.inputPath, '_watermarked');
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     // 2026-11-21（C5）：选项集与 `media_image_watermark` 对齐（补 `opacity`）
     const result = await imageProcessor.watermark(
       params.inputPath,
@@ -603,6 +629,8 @@ export class ImageTool extends BaseTool {
     const outputPath =
       params.outputPath ||
       this.generateOutputPath(params.inputPath, '_adjusted');
+    const outputBlocked = this.guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     const result = await imageProcessor.adjust(params.inputPath, outputPath, {
       brightness: params.brightness,
       contrast: params.contrast,
@@ -689,6 +717,29 @@ export class ImageTool extends BaseTool {
   }
 
   // ---- 辅助方法 ----
+
+  /**
+   * #2410：读写守卫拒绝的统一失败出口（`failureKind` 沿用 `TOOL_FAILURE_KINDS`
+   * 中 PathGuard 归口 `safety_blocked`，与 `mediaApprovalPreview` 同口径）。
+   */
+  private pathBlocked(error: string | undefined, inputPath: string): ToolResult {
+    logger.warn('ImageTool · 路径被媒体路径守卫拒绝', { inputPath, error });
+    return {
+      success: false,
+      failureKind: 'safety_blocked',
+      error: error ?? `路径不在允许的目录范围内: ${inputPath}`,
+    };
+  }
+
+  /**
+   * 输出（写盘）守卫：显式 `outputPath` 与**默认输出**共用同一判定。
+   * 默认输出由输入同目录拼出，而输入只受"只读语义"约束、可能落在受管目录之外，
+   * 故必须在此对最终输出路径再判一次（并在任何 mkdir/写盘之前）。
+   */
+  private guardOutputPath(outputPath: string): ToolResult | null {
+    const check = resolveSafePath(outputPath);
+    return check.valid ? null : this.pathBlocked(check.error, outputPath);
+  }
 
   /**
    * 生成输出文件路径

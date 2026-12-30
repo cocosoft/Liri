@@ -332,9 +332,11 @@ export function createAgentControlTools(
           );
         }
         const backend = deps.getBackend();
-        const active = (backend?.getActiveAgents() ?? []).find(
-          (a) => a.id === agentId
-        );
+        // #2389：控制面不可用立即 fail-fast，不等待 timeout 伪装 not_found
+        if (!backend) {
+          return fail('wait_agent', 'Agent 控制面不可用', 'env_unavailable');
+        }
+        const active = backend.getActiveAgents().find((a) => a.id === agentId);
         if (active) {
           if (deps.now() - startedAt >= timeoutMs) {
             return ok(

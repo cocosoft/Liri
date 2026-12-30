@@ -40,6 +40,7 @@ import { dispatchMarketplaceMcpRoutes } from './routes/marketplace-mcp-routes';
 import { dispatchAuthAccessRoutes } from './routes/auth-access-routes';
 import { dispatchLlamaRoutes } from './routes/llama-routes';
 import { dispatchSystemRoutes } from './routes/system-routes';
+import { dispatchExtensionRoutes } from './routes/extension-routes';
 import { dispatchGoalRoutes } from './routes/goal-routes';
 // 2026-12-29：消融评测报告只读接口（P2-1 / #1821 报告面）
 import { dispatchEvalRoutes } from './routes/evals-routes';
@@ -172,6 +173,8 @@ export async function dispatchRoute(
   if (await dispatchLlamaRoutes(req, res, url, broadcastEvent, handlerCtx))
     return true;
   if (await dispatchSystemRoutes(req, res, url, broadcastEvent, handlerCtx))
+    return true;
+  if (await dispatchExtensionRoutes(req, res, url, broadcastEvent, handlerCtx))
     return true;
   if (
     await dispatchTranslationRoutes(req, res, url, broadcastEvent, handlerCtx)

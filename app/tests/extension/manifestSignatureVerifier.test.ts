@@ -4,7 +4,10 @@
 import { describe, expect, it } from 'bun:test';
 import { generateKeyPairSync, sign } from 'node:crypto';
 
-import { canonicalizeWorkbenchManifestForSignature } from '@openliri/workbench-sdk';
+import {
+  canonicalizeWorkbenchManifestForSignature,
+  type WorkbenchExtensionManifest,
+} from '@openliri/workbench-sdk';
 import { createEd25519SignatureVerifier } from '../../src/extension/ManifestSignatureVerifier';
 
 function fixture() {
@@ -12,7 +15,7 @@ function fixture() {
   const publicKeyPem = publicKey
     .export({ type: 'spki', format: 'pem' })
     .toString();
-  const manifest = {
+  const manifest: WorkbenchExtensionManifest = {
     manifestVersion: 1,
     id: 'third-party.crm',
     name: 'CRM',

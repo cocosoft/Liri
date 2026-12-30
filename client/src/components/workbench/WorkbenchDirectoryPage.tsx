@@ -131,6 +131,26 @@ export default function WorkbenchDirectoryPage() {
     InstalledExtensionItem[]
   >([]);
 
+  const installOfficialPack = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      const base = `/v1/extensions/official/${encodeURIComponent(id)}`;
+      for (const action of ["install", "approve", "enable"] as const) {
+        const response = await fetch(`${base}/${action}`, { method: "POST" });
+        if (!response.ok) {
+          const body = (await response.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          return {
+            ok: false,
+            error: body?.error?.message ?? `${action} failed`,
+          };
+        }
+      }
+      return { ok: true };
+    },
+    [],
+  );
+
   useEffect(() => {
     let cancelled = false;
     void fetch("/v1/app/info")
@@ -318,6 +338,7 @@ export default function WorkbenchDirectoryPage() {
         <OfficialPacksPanel
           installedIds={installedExtensions.map((extension) => extension.id)}
           onOpenMarket={() => navigate("/market/plugins")}
+          onInstall={installOfficialPack}
         />
 
         {recentEntries.length > 0 && tokens.length === 0 && (

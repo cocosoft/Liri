@@ -12,10 +12,22 @@ export interface ExtensionHostBridgeTransport {
     args: Record<string, unknown>,
     context: { sessionId?: string },
   ): Promise<unknown>;
+  getStorage?(extensionId: string, key: string): Promise<unknown>;
+  setStorage?(extensionId: string, key: string, value: unknown): Promise<void>;
+  deleteStorage?(extensionId: string, key: string): Promise<unknown>;
+  listStorage?(extensionId: string): Promise<unknown>;
+}
+
+const STORAGE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+
+function storageKeyParam(params: Record<string, unknown>): string | null {
+  const key = typeof params.key === "string" ? params.key : "";
+  return STORAGE_KEY_RE.test(key) && !key.includes("..") ? key : null;
 }
 
 export interface ExtensionHostBridgeContext {
   sessionId?: string;
+  extensionId?: string;
   theme?: string;
 }
 
@@ -121,6 +133,76 @@ export async function handleHostBridgeRequest(
         }),
       };
     }
+    if (
+      method === "storage.get" ||
+      method === "storage.set" ||
+      method === "storage.delete"
+    ) {
+      if (!context.extensionId) {
+        return responseError(
+          id,
+          "extension_required",
+          "storage requires extension identity",
+        );
+      }
+      const key = storageKeyParam(params);
+      if (!key) {
+        return responseError(
+          id,
+          "invalid_request",
+          "storage requires safe key",
+        );
+      }
+      if (method === "storage.get") {
+        return {
+          kind: "liri-host-bridge-response",
+          version: 1,
+          id,
+          ok: true,
+          result: await transport.getStorage?.(context.extensionId, key),
+        };
+      }
+      if (method === "storage.set") {
+        if (!("value" in params)) {
+          return responseError(
+            id,
+            "invalid_request",
+            "storage.set requires value",
+          );
+        }
+        await transport.setStorage?.(context.extensionId, key, params.value);
+        return {
+          kind: "liri-host-bridge-response",
+          version: 1,
+          id,
+          ok: true,
+          result: { ok: true },
+        };
+      }
+      return {
+        kind: "liri-host-bridge-response",
+        version: 1,
+        id,
+        ok: true,
+        result: await transport.deleteStorage?.(context.extensionId, key),
+      };
+    }
+    if (method === "storage.list") {
+      if (!context.extensionId) {
+        return responseError(
+          id,
+          "extension_required",
+          "storage requires extension identity",
+        );
+      }
+      return {
+        kind: "liri-host-bridge-response",
+        version: 1,
+        id,
+        ok: true,
+        result: await transport.listStorage?.(context.extensionId),
+      };
+    }
     if (method === "theme.get") {
       return {
         kind: "liri-host-bridge-response",
@@ -157,6 +239,34 @@ export function createDefaultHostBridgeTransport(): ExtensionHostBridgeTransport
         sessionId: context.sessionId,
         arguments: args,
       });
+    },
+    async getStorage(extensionId, key) {
+      const { httpLegacy } = await import("@/services/httpClient");
+      const response = await httpLegacy.get<{ value?: unknown }>(
+        `/v1/extensions/storage/${encodeURIComponent(extensionId)}/${encodeURIComponent(key)}`,
+      );
+      return response.value ?? null;
+    },
+    async setStorage(extensionId, key, value) {
+      const { httpLegacy } = await import("@/services/httpClient");
+      await httpLegacy.put(
+        `/v1/extensions/storage/${encodeURIComponent(extensionId)}/${encodeURIComponent(key)}`,
+        { value },
+      );
+    },
+    async deleteStorage(extensionId, key) {
+      const { httpLegacy } = await import("@/services/httpClient");
+      const response = await httpLegacy.del<{ deleted?: unknown }>(
+        `/v1/extensions/storage/${encodeURIComponent(extensionId)}/${encodeURIComponent(key)}`,
+      );
+      return response.deleted;
+    },
+    async listStorage(extensionId) {
+      const { httpLegacy } = await import("@/services/httpClient");
+      const response = await httpLegacy.get<{ keys?: unknown }>(
+        `/v1/extensions/storage/${encodeURIComponent(extensionId)}`,
+      );
+      return response.keys ?? [];
     },
   };
 }

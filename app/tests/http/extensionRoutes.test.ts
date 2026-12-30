@@ -75,6 +75,10 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         text: '<html/>',
         contentType: 'text/html; charset=utf-8',
       }),
+      getExtensionStorage: async () => 'dark',
+      setExtensionStorage: async () => {},
+      deleteExtensionStorage: async () => true,
+      listExtensionStorage: async () => ['theme'],
       buildFeedbackPreview: async (input: { events: unknown[] }) => ({
         json: JSON.stringify({ eventCount: input.events.length }),
         hit: false,
@@ -146,6 +150,30 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
     ).toBe(true);
     expect(assetRes.statusCode).toBe(200);
     expect(assetRes.payload).toBe('<html/>');
+
+    const storageListRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('GET'),
+        storageListRes,
+        '/v1/extensions/storage/openliri.wb-tts',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(storageListRes.payload).toEqual({ keys: ['theme'] });
+
+    const storageGetRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('GET'),
+        storageGetRes,
+        '/v1/extensions/storage/openliri.wb-tts/theme',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(storageGetRes.payload).toEqual({ value: 'dark' });
 
     const { Readable } = await import('node:stream');
     const feedbackReq = Object.assign(

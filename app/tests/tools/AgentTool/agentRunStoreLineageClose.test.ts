@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe('AgentRunStore 血缘清理/边过滤（issue #2594 / #2595）', () => {
-  test('已关闭子边不再出现在 listChildren/listDescendants', async () => {
+  test('已关闭子边不再出现在 listDescendants（listChildren 保留历史层级）', async () => {
     const store = makeStore();
     await store.startRun({
       toolCallId: 'parent',
@@ -54,7 +54,9 @@ describe('AgentRunStore 血缘清理/边过滤（issue #2594 / #2595）', () => 
       (await store.listChildren('parent')).map((r) => r.toolCallId)
     ).toEqual(['child']);
     await store.closeEdge('child');
-    expect(await store.listChildren('parent')).toEqual([]);
+    expect(
+      (await store.listChildren('parent')).map((r) => r.toolCallId)
+    ).toEqual(['child']);
     expect(await store.listDescendants('parent')).toEqual([]);
   });
 

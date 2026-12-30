@@ -74,6 +74,10 @@ export interface AgentToolProgress {
   toolName?: string;
   /** 当前工具调用 ID */
   toolUseId?: string;
+  /** 工具调用是否成功（issue #2599） */
+  ok?: boolean;
+  /** 工具调用终态（与 TOOL_CALL_END 口径一致） */
+  status?: 'completed' | 'failed';
   /** 并行子 Agent 列表（council 模式） */
   subAgents?: SubAgentProgress[];
 }

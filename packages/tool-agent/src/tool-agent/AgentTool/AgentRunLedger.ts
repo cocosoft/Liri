@@ -334,6 +334,8 @@ export class AgentRunLedger implements AgentRunLedgerPort {
     }
     const limit = Math.max(1, Math.floor(params.limit));
     const weight = AgentRunLedger.normalizeWeight(params.weight);
+    // issue #2376：重复 id 不得覆盖活跃 run
+    if (this.active.has(params.id)) return null;
     if (this.liveCount() + weight > limit) return null;
     const entry = this.register({
       id: params.id,

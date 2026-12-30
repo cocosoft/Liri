@@ -106,6 +106,7 @@ export class SessionSupervisor {
         }
       }
     } catch {
+      // @ignore-catch — 警告状态文件损坏/不可读时按空状态重建（下次告警会重新持久化）
       this.warnedStateFilePath = null;
       this.warnedIdleSessionIds.clear();
     }

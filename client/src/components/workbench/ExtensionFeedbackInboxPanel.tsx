@@ -17,6 +17,7 @@ export default function ExtensionFeedbackInboxPanel() {
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [candidateStatus, setCandidateStatus] = useState<string | null>(null);
 
   const loadItems = useCallback(async (): Promise<void> => {
     try {
@@ -26,7 +27,7 @@ export default function ExtensionFeedbackInboxPanel() {
         : null;
       if (Array.isArray(data?.items)) setItems(data.items);
     } catch {
-      // 收件箱读取失败按空处理，不阻塞工作台
+      // @ignore-catch — 收件箱读取失败按空处理，不阻塞工作台
     }
   }, []);
 
@@ -59,6 +60,28 @@ export default function ExtensionFeedbackInboxPanel() {
     }
   };
 
+  const createCandidate = async (id: string): Promise<void> => {
+    setCandidateStatus(null);
+    try {
+      const response = await fetch(
+        `/v1/extensions/feedback/${encodeURIComponent(id)}/candidate`,
+        { method: "POST" },
+      );
+      const data = (await response.json().catch(() => null)) as {
+        candidate?: { id?: string; result?: string };
+        error?: { message?: string };
+      } | null;
+      if (!response.ok) {
+        throw new Error(data?.error?.message ?? "转为候选失败");
+      }
+      setCandidateStatus(
+        `已转为候选：${data?.candidate?.id ?? ""}（${data?.candidate?.result ?? "created"}）`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const removeItem = async (id: string): Promise<void> => {
     try {
       const response = await fetch(
@@ -72,7 +95,7 @@ export default function ExtensionFeedbackInboxPanel() {
         setContent(null);
       }
     } catch {
-      // 删除失败保留当前列表，用户可重试
+      // @ignore-catch — 删除失败保留当前列表，用户可重试
     }
   };
 
@@ -165,6 +188,24 @@ export default function ExtensionFeedbackInboxPanel() {
             >
               下载反馈 JSON
             </button>
+            {selectedId && (
+              <button
+                type="button"
+                onClick={() => void createCandidate(selectedId)}
+                className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+              >
+                转为 Badcase 候选
+              </button>
+            )}
+            {candidateStatus && (
+              <span
+                role="status"
+                data-testid="feedback-candidate-status"
+                className="text-gray-500"
+              >
+                {candidateStatus}
+              </span>
+            )}
             {copyStatus && (
               <span role="status" className="text-gray-500">
                 {copyStatus}

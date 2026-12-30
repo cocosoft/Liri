@@ -72,6 +72,18 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         calls.push(`source:${source}`);
         return { ok: true, id: 'openliri.wb-tts' };
       },
+      inspectExtensionSource: async (source: string) => ({
+        ok: true as const,
+        id: 'openliri.wb-tts',
+        name: '语音合成',
+        version: '1.0.0',
+        moduleId: 'ext.openliri.wb-tts',
+        capabilities: ['workbench.ui'],
+        permissions: [],
+        publisher: 'openliri',
+        signature: 'present' as const,
+        source: source.trim(),
+      }),
       enable: async (id: string) => {
         calls.push(`enable:${id}`);
         return { ok: true };
@@ -348,6 +360,31 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
     ).toBe(true);
     expect(sourceRes.payload).toEqual({
       result: { ok: true, id: 'openliri.wb-tts' },
+    });
+    const inspectReq = Object.assign(
+      Readable.from([
+        Buffer.from(JSON.stringify({ source: 'file:extensions/wb-tts' })),
+      ]),
+      { method: 'POST', headers: {} }
+    ) as unknown as http.IncomingMessage;
+    const inspectRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        inspectReq,
+        inspectRes,
+        '/v1/extensions/inspect-source',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(inspectRes.statusCode).toBe(200);
+    expect(inspectRes.payload).toMatchObject({
+      inspection: {
+        ok: true,
+        id: 'openliri.wb-tts',
+        publisher: 'openliri',
+        signature: 'present',
+      },
     });
     const candidateRes = fakeResponse();
     expect(

@@ -783,6 +783,7 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
       updateOfficial: (id) => service.updateOfficial(id),
       rollbackOfficial: (id) => service.rollbackOfficial(id),
       installFromSource: (source) => service.installFromSource(source),
+      inspectExtensionSource: (source) => service.inspectSource(source),
       enable: (id) => service.enable(id),
       disable: (id) => service.disable(id),
       uninstall: (id, options) =>

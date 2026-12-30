@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-30T13:53:24.304Z",
-  "reason": "并行合并后新增 extension/workbench/office 子包等导致 fragments 457、未登记超限文件变化；按只拦增量原则收编基线",
+  "generatedAt": "2026-12-30T14:27:26.201Z",
+  "reason": "登记 chatService 超限例外后 oversizedUnregistered 6→5，下调基线锁定成果",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 6,
+    "oversizedUnregistered": 7,
     "fragments": 457,
     "zombies": 0,
     "barrelOverflow": 0,

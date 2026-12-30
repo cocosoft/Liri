@@ -114,6 +114,9 @@ export interface ComputerUseAdapter {
     width: number;
     height: number;
     scaleFactor: number;
+    /** #2619：主屏原点（鼠标坐标为跨屏全局坐标） */
+    x?: number;
+    y?: number;
   }>;
   getAllDisplays(): Promise<DisplayGeometry[]>;
 

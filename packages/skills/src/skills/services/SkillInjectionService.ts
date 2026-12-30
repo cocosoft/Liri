@@ -87,11 +87,19 @@ export function renderAvailableSkillsBlock(skills: readonly Skill[]): string {
   if (skills.length === 0) return '';
   const parts: string[] = ['<available_skills>'];
   for (const s of skills) {
+    const descRaw = (s.description ?? '').replace(/\s+/gu, ' ').trim();
+    const desc =
+      descRaw.length > 120 ? `${descRaw.slice(0, 119)}…` : descRaw;
     if (s.routingHint?.trim()) {
       parts.push('  <skill>');
       parts.push(`    <name>${escapeXml(s.name)}</name>`);
       parts.push(`    <when>${escapeXml(s.routingHint.trim())}</when>`);
+      if (desc) parts.push(`    <desc>${escapeXml(desc)}</desc>`);
       parts.push('  </skill>');
+    } else if (desc) {
+      parts.push(
+        `  <skill><name>${escapeXml(s.name)}</name><desc>${escapeXml(desc)}</desc></skill>`
+      );
     } else {
       parts.push(`  <skill><name>${escapeXml(s.name)}</name></skill>`);
     }
@@ -99,7 +107,7 @@ export function renderAvailableSkillsBlock(skills: readonly Skill[]): string {
   parts.push('</available_skills>');
   parts.push(
     // P1（2026-10-30）：`skills_list` / `skill_view` 已并入 `skill`（op=list|view|run）
-    '用 skill(op="list") 查看全部技能与描述；用 skill(op="view", name=…) 加载完整内容；用 skill(op="run", name=…) 执行技能。'
+    '用 skill(op="list") 查看技能摘要（完整元数据加 compact=false）；用 skill(op="view", name=…) 加载完整内容；用 skill(op="run", name=…) 执行技能。'
   );
   return parts.join('\n');
 }

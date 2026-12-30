@@ -27,6 +27,8 @@ interface BundledSkillDefinition {
   whenToUse?: string;
   /** 2026-12-08：注入块中的一行路由提示（仅 domain 技能；见 SkillInjectionService） */
   routingHint?: string;
+  /** T5：随能力包分发的 pack id（office-* / doc-workflow → office-doc） */
+  pack?: string;
   argumentHint?: string;
   allowedTools?: string[];
   /** 2026-12-08（P1-1）：典型用法示例（真实可照抄的请求；缺失不输出） */
@@ -739,6 +741,9 @@ skill-name/
       'glob',
       'pdf',
       'file_convert',
+      'doc_inspect',
+      'document_render',
+      'media_pdf_extract',
       'image_analysis',
     ],
     examples: ['验收 ~/.pyapp/output/季度总结.pptx'],
@@ -1003,7 +1008,14 @@ skill-name/
     whenToUse:
       '用户询问版式、图表、图片、空白页、字体或渲染效果，或文本抽查不足以回答版式问题时使用。',
     argumentHint: '<文件路径> [页码范围]',
-    allowedTools: ['image_analysis', 'file_read', 'glob', 'bash'],
+    allowedTools: [
+      'doc_inspect',
+      'document_render',
+      'image_analysis',
+      'file_read',
+      'glob',
+      'bash',
+    ],
     examples: ['渲染这份 PPTX 的前 3 页看看版式', '检查这个 PDF 是否有空白页'],
     userInvocable: true,
     async getPromptForCommand(args) {
@@ -1049,7 +1061,7 @@ skill-name/
     whenToUse:
       '生成的 xlsx 含公式但缺少缓存值、修改输入值后需要刷新计算结果，或用户要求重算公式时使用。',
     argumentHint: '<xlsx 文件路径>',
-    allowedTools: ['file_convert', 'file_read', 'glob'],
+    allowedTools: ['file_convert', 'doc_inspect', 'file_read', 'glob'],
     examples: [
       '重算 ~/.pyapp/output/销售统计.xlsx 的公式',
       '刷新这个表格的 SUM 结果',
@@ -1085,7 +1097,13 @@ skill-name/
     routingHint: 'Office 文档导出 PDF（docx/xlsx/pptx → PDF）',
     whenToUse: '用户要求把 Word/Excel/PPT 转成 PDF，或需要 PDF 交付物时使用。',
     argumentHint: '<docx/xlsx/pptx 文件路径>',
-    allowedTools: ['file_convert', 'file_read', 'glob', 'write_project_file'],
+    allowedTools: [
+      'file_convert',
+      'doc_inspect',
+      'file_read',
+      'glob',
+      'write_project_file',
+    ],
     examples: [
       '把 ~/.pyapp/output/季度总结.pptx 导出为 PDF',
       '把这份方案 docx 转成 PDF',
@@ -1214,6 +1232,11 @@ export class BundledSkillLoader extends SkillLoader implements SkillProvider {
         argumentHint: def.argumentHint,
         whenToUse: def.whenToUse,
         routingHint: def.routingHint,
+        pack:
+          def.pack ??
+          (def.name === 'doc-workflow' || def.name.startsWith('office')
+            ? 'office-doc'
+            : undefined),
         examples: def.examples,
         userInvocable: def.userInvocable ?? true,
         disableModelInvocation: false,

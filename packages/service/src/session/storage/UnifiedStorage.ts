@@ -132,6 +132,8 @@ export interface UnifiedSessionStorage {
     sessionId: string,
     options?: UnifiedMessageQueryOptions
   ): Promise<UnifiedMessage[]>;
+  /** #2693：轻量读取消息 id 列表（删除/FTS 清理路径，避免全量反序列化 Message） */
+  getMessageIds?(sessionId: string): Promise<string[]>;
   updateMessage(
     sessionId: string,
     messageId: string,

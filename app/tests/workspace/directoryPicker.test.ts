@@ -12,6 +12,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
+import { resolveScopedWorkspaceRoot } from '@openliri/infra/environment';
 
 import {
   createDirectory,
@@ -59,6 +61,45 @@ describe('DirectoryPicker', () => {
         code: 'not-directory',
       }
     );
+  });
+
+  it('已认证身份：只能列出/新建该身份工作区根内目录', async () => {
+    const dataRoot = makeRoot();
+    const prev = process.env.LIRI_DATA_DIR;
+    process.env.LIRI_DATA_DIR = dataRoot;
+    try {
+      const principal = {
+        tenantId: 'tenant-a',
+        userId: 'user-a',
+        roles: ['user'],
+      };
+      const root = resolveScopedWorkspaceRoot(principal);
+      mkdirSync(root, { recursive: true });
+      const outside = makeRoot();
+
+      await expect(
+        runWithPrincipal(principal, () => listDirectories(outside))
+      ).rejects.toMatchObject({ code: 'forbidden' });
+
+      const listing = await runWithPrincipal(principal, () =>
+        listDirectories()
+      );
+      expect(listing.path).toBe(root);
+      expect(listing.parent).toBeNull();
+      expect(listing.roots).toEqual([{ name: '工作区', path: root }]);
+
+      await expect(
+        runWithPrincipal(principal, () => createDirectory(outside, 'x'))
+      ).rejects.toMatchObject({ code: 'forbidden' });
+
+      const created = await runWithPrincipal(principal, () =>
+        createDirectory(root, 'inside')
+      );
+      expect(created.path).toBe(join(root, 'inside'));
+    } finally {
+      if (prev === undefined) delete process.env.LIRI_DATA_DIR;
+      else process.env.LIRI_DATA_DIR = prev;
+    }
   });
 
   it('新建目录：校验名称，已存在报 conflict，成功返回路径', async () => {

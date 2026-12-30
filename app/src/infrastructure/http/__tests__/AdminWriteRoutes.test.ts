@@ -129,13 +129,37 @@ describe('MCP 写路由纳入管理面（issue #249）', () => {
 
   it('MCP 读接口与前缀撞车不误判', () => {
     expect(requiresAdminApi('GET', '/v1/mcp/tools')).toBe(false);
-    expect(requiresAdminApi('GET', '/v1/mcp/marketplace/installed')).toBe(
-      false
-    );
+    // 2026-12-30（issue #2421）：已安装列表含 env/headers 凭据 ⇒ 管理读。
+    expect(requiresAdminApi('GET', '/v1/mcp/marketplace/installed')).toBe(true);
     expect(requiresAdminApi('PATCH', '/v1/mcp/toolsx/foo')).toBe(false);
     expect(
       requiresAdminApi('POST', '/v1/mcp/marketplace/serversx/s1/install')
     ).toBe(false);
+  });
+});
+
+describe('凭据读/写路由纳入管理面（issue #2418/#2426）', () => {
+  it('通道列表与 TTS Provider 配置读取 ⇒ 管理读', () => {
+    expect(isAdminReadRoute('GET', '/v1/channels')).toBe(true);
+    expect(isAdminReadRoute('GET', '/v1/settings/tts.providerConfigs')).toBe(
+      true
+    );
+    // 同前缀的可观测读接口不被误收窄
+    expect(isAdminReadRoute('GET', '/v1/channels/health')).toBe(false);
+    expect(isAdminReadRoute('GET', '/v1/channels/metrics')).toBe(false);
+    expect(isAdminReadRoute('GET', '/v1/settings/appearance')).toBe(false);
+  });
+
+  it('单通道更新/删除与 TTS 配置写入 ⇒ 管理写', () => {
+    expect(requiresAdminApi('PUT', '/v1/channels/qq')).toBe(true);
+    expect(requiresAdminApi('DELETE', '/v1/channels/qq')).toBe(true);
+    expect(requiresAdminApi('PUT', '/v1/settings/tts.providerConfigs')).toBe(
+      true
+    );
+    // 移动端配对/入站等子面不受影响
+    expect(requiresAdminApi('POST', '/v1/channels/mobile/pairing/verify')).toBe(
+      false
+    );
   });
 });
 

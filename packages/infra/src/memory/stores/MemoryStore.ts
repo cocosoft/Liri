@@ -439,7 +439,10 @@ export class MemoryStoreImpl implements MemoryStore {
       frontmatter.priority = memory.metadata.priority;
     if (memory.metadata.importance !== undefined)
       frontmatter.importance = memory.metadata.importance;
-    if (memory.metadata.expiresAt)
+    if (
+      memory.metadata.expiresAt &&
+      Number.isFinite(memory.metadata.expiresAt.getTime())
+    )
       frontmatter.expiresAt = memory.metadata.expiresAt.toISOString();
     if (memory.metadata.author) frontmatter.author = memory.metadata.author;
     if (memory.metadata.source) frontmatter.source = memory.metadata.source;

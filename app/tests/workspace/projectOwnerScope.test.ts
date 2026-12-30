@@ -36,13 +36,12 @@ afterEach(() => {
   }
 });
 
-/** 建项目：`delaySandbox` ⇒ 不碰用户主目录（默认 sandboxPath 在 ~/Documents 下） */
+/** 建项目：`delaySandbox` ⇒ 不碰用户主目录（默认 sandboxPath 在项目工作区根下） */
 function createProject(name: string, principal?: Principal): string {
   const make = () =>
     store.create({
       workspaceId: 'default',
       name,
-      sandboxPath: join(root, 'sandbox', name),
       delaySandbox: true,
     });
   return (principal ? runWithPrincipal(principal, make) : make()).id;

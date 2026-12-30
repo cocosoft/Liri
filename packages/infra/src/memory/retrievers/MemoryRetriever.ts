@@ -689,7 +689,15 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       const pending = (async () => {
         if (!em) return [];
         const text = `${memory.content} ${memory.metadata.name}`;
-        return (await em.embedOne(text)) ?? [];
+        try {
+          return (await em.embedOne(text)) ?? [];
+        } catch (err) {
+          logger.warn('MMR 单条嵌入失败，降级为空向量', {
+            memoryId: memory.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          return [];
+        }
       })();
       embeddingCache.set(memory.id, pending);
       return pending;
@@ -1621,14 +1629,21 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     }
 
     if (mmr?.enabled) {
-      const queryEmb = (await this.embedPort?.embedOne(query)) ?? [];
-      if (queryEmb.length > 0) {
-        adjusted = await MemoryRetrieverImpl.applyMMR(
-          adjusted,
-          queryEmb,
-          mmr.lambda,
-          limit
-        );
+      try {
+        const queryEmb = (await this.embedPort?.embedOne(query)) ?? [];
+        if (queryEmb.length > 0) {
+          adjusted = await MemoryRetrieverImpl.applyMMR(
+            adjusted,
+            queryEmb,
+            mmr.lambda,
+            limit
+          );
+        }
+      } catch (err) {
+        // #2066：嵌入故障降级保留原排序，避免整个检索失败
+        logger.warn('MMR 重排失败，保留关键词/语义原排序', {
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
 

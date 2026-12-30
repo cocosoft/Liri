@@ -741,9 +741,12 @@ export class AutoMemoryService {
         const similarity = this.calculateSimilarity(content, memory.content);
         if (similarity > 0.85) {
           // 超过 48 小时的内容需要更高阈值才能认定为重复
-          memory.updatedAt = new Date();
-          await this.memoryManager.updateMemory(memory.id, memory);
-          return memory;
+          // #2191：仅更新 updatedAt，避免整条旧快照覆盖并发更新
+          const touchedAt = new Date();
+          await this.memoryManager.updateMemory(memory.id, {
+            updatedAt: touchedAt,
+          });
+          return { ...memory, updatedAt: touchedAt };
         }
         continue;
       }
@@ -751,9 +754,11 @@ export class AutoMemoryService {
       const similarity = this.calculateSimilarity(content, memory.content);
       if (similarity > 0.7) {
         // 更新原记忆的更新时间，标记最近被引用过
-        memory.updatedAt = new Date();
-        await this.memoryManager.updateMemory(memory.id, memory);
-        return memory;
+        const touchedAt = new Date();
+        await this.memoryManager.updateMemory(memory.id, {
+          updatedAt: touchedAt,
+        });
+        return { ...memory, updatedAt: touchedAt };
       }
     }
 

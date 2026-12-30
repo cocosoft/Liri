@@ -7,6 +7,7 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
  */
 
 import * as fs from 'fs';
+import { resolveReadablePath, resolveSafePath } from './MediaPathGuard';
 import * as path from 'path';
 
 import { BaseTool } from '@openliri/tool-base';
@@ -93,6 +94,29 @@ function ensureOutputDir(outputPath: string): void {
   }
 }
 
+/**
+ * #2410：读写守卫拒绝的统一失败出口（`failureKind` 沿用 `TOOL_FAILURE_KINDS`
+ * 中 PathGuard 归口 `safety_blocked`，与 `mediaApprovalPreview` 同口径）。
+ */
+function pathBlocked(error: string | undefined, inputPath: string): ToolResult {
+  logger.warn('MusicTool · 路径被媒体路径守卫拒绝', { inputPath, error });
+  return {
+    success: false,
+    failureKind: 'safety_blocked',
+    error: error ?? `路径不在允许的目录范围内: ${inputPath}`,
+  };
+}
+
+/**
+ * 输出（写盘）守卫：显式 `outputPath` 与**默认输出**共用同一判定。
+ * 默认输出由输入同目录拼出，而输入只受"只读语义"约束、可能落在受管目录之外，
+ * 故必须在此对最终输出路径再判一次（并在任何 mkdir/ffmpeg 之前）。
+ */
+function guardOutputPath(outputPath: string): ToolResult | null {
+  const check = resolveSafePath(outputPath);
+  return check.valid ? null : pathBlocked(check.error, outputPath);
+}
+
 export class MusicTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.music;
 
@@ -168,6 +192,17 @@ export class MusicTool extends BaseTool {
         };
       }
 
+      // #2410：遗留工具统一接入 MediaPathGuard 读写守卫
+      // 读：只读语义（拦穿越/系统目录，不要求落在受管目录内）
+      const readCheck = resolveReadablePath(params.inputPath);
+      if (!readCheck.valid) {
+        return pathBlocked(readCheck.error, params.inputPath);
+      }
+      // 写：显式 outputPath 必须在受管目录白名单内（ffmpeg 之前判定）
+      if (params.outputPath) {
+        const writeBlocked = guardOutputPath(params.outputPath);
+        if (writeBlocked) return writeBlocked;
+      }
       if (!fs.existsSync(params.inputPath)) {
         return {
           failureKind: 'not_found',
@@ -228,6 +263,8 @@ export class MusicTool extends BaseTool {
         `${parsed.name}${sameFormat ? '_converted' : ''}${ext}`
       );
     }
+    const outputBlocked = guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     ensureOutputDir(outputPath);
 
     const ffmpegArgs: string[] = [];
@@ -341,6 +378,8 @@ export class MusicTool extends BaseTool {
 
     const outputPath =
       params.outputPath || buildMusicOutputPath(params.inputPath, '_trimmed');
+    const outputBlocked = guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     ensureOutputDir(outputPath);
 
     const ffmpegArgs: string[] = [];
@@ -401,6 +440,8 @@ export class MusicTool extends BaseTool {
 
     const outputPath =
       params.outputPath || buildMusicOutputPath(params.inputPath, '_volume');
+    const outputBlocked = guardOutputPath(outputPath);
+    if (outputBlocked) return outputBlocked;
     ensureOutputDir(outputPath);
 
     const ffmpegArgs = ['-af', `volume=${params.volume}`];

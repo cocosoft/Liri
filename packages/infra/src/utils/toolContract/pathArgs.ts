@@ -63,3 +63,110 @@ export const PATH_ARG_KEYS: readonly string[] = [
   'new_path',
   'destination',
 ];
+
+/** 一次命中的路径入参；`key` 为**嵌套路径**（如 `operations[0].outputPath`） */
+export interface PathArgMatch {
+  key: string;
+  value: string;
+}
+
+export interface CollectPathArgValuesOptions {
+  /** 递归深度上限（顶层键为 0），默认 6；到上限停止深入，已命中的键照常返回 */
+  maxDepth?: number;
+  /**
+   * 键名判定（缺省 = 与 `keys` **完全相等**、大小写敏感）。
+   * 提供时**覆盖** `keys` —— 供执行层用 `path|file` 子串口径复用同一遍历骨架。
+   */
+  match?: (key: string) => boolean;
+}
+
+const DEFAULT_PATH_ARG_MAX_DEPTH = 6;
+
+/**
+ * 只遍历普通对象 / 数组：`Buffer`、TypedArray、`Date`、函数等直接跳过
+ * （它们的可枚举属性不是"工具入参"，遍历既无意义又昂贵）。
+ */
+function isTraversable(
+  value: unknown
+): value is Record<string, unknown> | unknown[] {
+  if (value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return true;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * **递归**收集入参里的路径字符串（单一遍历骨架，四个消费方共用）。
+ *
+ * 语义：
+ * - 递归遍历对象与数组，`key` 用点号 / 下标表示嵌套位置（`operations[0].outputPath`）；
+ * - 只收**键名命中**且值是非空字符串（trim 后长度 > 0）的项；数组元素本身是字符串时，
+ *   只有父键命中才收集整组（`paths[0]` / `paths[1]` …）；
+ * - 防循环引用（`WeakSet`）+ 深度上限（默认 6），到上限即停止深入；
+ * - 跳过非普通对象；结果按 `key + value` 去重。
+ *
+ * 为什么必须递归：媒体 / 批量工具把真正的落点放在 `operations[]` 里
+ * （issue #2288），只读顶层的实现看不见 ⇒ 边界判定与权限闸可被嵌套入参绕过。
+ */
+export function collectPathArgValues(
+  input: Record<string, unknown>,
+  keys: readonly string[] = PATH_ARG_KEYS,
+  options: CollectPathArgValuesOptions = {}
+): PathArgMatch[] {
+  const maxDepth = options.maxDepth ?? DEFAULT_PATH_ARG_MAX_DEPTH;
+  const keySet = new Set(keys);
+  const isPathKey =
+    options.match ?? ((key: string): boolean => keySet.has(key));
+
+  const matches: PathArgMatch[] = [];
+  const seenEntries = new Set<string>();
+  const seenObjects = new WeakSet<object>();
+
+  const push = (key: string, raw: string): void => {
+    const value = raw.trim();
+    if (!value) return;
+    const dedupeKey = `${key}\u0000${value}`;
+    if (seenEntries.has(dedupeKey)) return;
+    seenEntries.add(dedupeKey);
+    matches.push({ key, value });
+  };
+
+  const walk = (
+    node: unknown,
+    prefix: string,
+    depth: number,
+    parentIsPathKey: boolean
+  ): void => {
+    if (!isTraversable(node)) return;
+    if (seenObjects.has(node)) return; // 防循环引用
+    seenObjects.add(node);
+
+    if (Array.isArray(node)) {
+      for (let index = 0; index < node.length; index += 1) {
+        const item = node[index] as unknown;
+        const itemKey = `${prefix}[${index}]`;
+        if (typeof item === 'string') {
+          if (parentIsPathKey) push(itemKey, item);
+          continue;
+        }
+        if (depth >= maxDepth) continue;
+        walk(item, itemKey, depth + 1, false);
+      }
+      return;
+    }
+
+    for (const [key, value] of Object.entries(node)) {
+      const childKey = prefix ? `${prefix}.${key}` : key;
+      const hit = isPathKey(key);
+      if (typeof value === 'string') {
+        if (hit) push(childKey, value);
+        continue;
+      }
+      if (depth >= maxDepth) continue;
+      walk(value, childKey, depth + 1, hit);
+    }
+  };
+
+  walk(input, '', 0, false);
+  return matches;
+}

@@ -35,6 +35,7 @@ import {
   resolveTempDir,
 } from '@openliri/infra/environment/paths';
 import { isDangerousFile, isInDangerousDirectory } from '../filesystem';
+import { PATH_ARG_KEYS, collectPathArgValues } from '../../utils/toolContract/pathArgs';
 import {
   getReadProtectionReason,
   getWriteProtectionReason,
@@ -79,33 +80,11 @@ export const READ_PATH_GATED_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * 入参里可能承载目标路径的键。
- *
- * 同时容纳 `file_path`（工具定义用）与 `path`（`agentTool` 侧用）两套命名 ——
- * 只取值、不猜语义，命中任一即判定。
+ * 路径入参键的**单一事实源**在 `utils/toolContract/pathArgs`（工具边界 / LRO 守卫 /
+ * 执行器共用同一份，CS01 不另立第二份名单）；本模块只在读类上补 `target`
+ * （`code_analysis` 用它表示分析目标）。
  */
-const PATH_ARG_KEYS = [
-  'file_path',
-  'path',
-  'target_path',
-  'output_path',
-  'source_path',
-  'new_path',
-  'destination',
-  // 生成类工具的命名（`pdf` 用 `filepath`；`image`/`music`/`video`/`canvas` 用 `outputPath`）
-  'filepath',
-  'outputPath',
-  // #2288：补齐 input/output 路径键（媒体工具/嵌套 batch 递归收集）
-  'inputPath',
-  'input_path',
-  'targetPath',
-  'sourcePath',
-  'cwd',
-  'workingDirectory',
-] as const;
-
-/** 读类工具额外的路径键（`code_analysis` 用 `target` 表示分析目标） */
-const READ_PATH_ARG_KEYS = [...PATH_ARG_KEYS, 'target'] as const;
+const READ_PATH_ARG_KEYS = [...PATH_ARG_KEYS, 'target'];
 
 /** 命中受保护路径的结果（`null` ⇒ 未命中，可继续判定） */
 export interface ProtectedWriteHit {
@@ -119,34 +98,15 @@ export interface OutOfWorkspaceHit {
   workspaceRoots: string[];
 }
 
-/** 取入参里的路径候选（去空、去重；非字符串忽略） */
+/** 取入参里的路径候选（去空、按值去重；递归 + 防循环由 `collectPathArgValues` 负责） */
 function collectPathArgs(
   input: Record<string, unknown>,
   keys: readonly string[] = PATH_ARG_KEYS
 ): string[] {
   const out: string[] = [];
-  const keySet = new Set(keys);
-  const seenObjects = new WeakSet<object>();
-  const walk = (value: unknown, depth: number): void => {
-    if (depth > 6 || value === null || typeof value !== 'object') return;
-    if (seenObjects.has(value)) return;
-    seenObjects.add(value);
-    if (Array.isArray(value)) {
-      for (const item of value) walk(item, depth + 1);
-      return;
-    }
-    for (const [key, fieldValue] of Object.entries(
-      value as Record<string, unknown>
-    )) {
-      if (keySet.has(key) && typeof fieldValue === 'string') {
-        const trimmed = fieldValue.trim();
-        if (trimmed.length > 0 && !out.includes(trimmed)) out.push(trimmed);
-      } else if (fieldValue !== null && typeof fieldValue === 'object') {
-        walk(fieldValue, depth + 1);
-      }
-    }
-  };
-  walk(input, 0);
+  for (const { value } of collectPathArgValues(input, keys)) {
+    if (!out.includes(value)) out.push(value);
+  }
   return out;
 }
 

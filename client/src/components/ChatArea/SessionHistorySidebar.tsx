@@ -440,6 +440,17 @@ function SessionHistorySidebar({
     };
   }, [currentSession?.id, loadSessions]);
 
+  // #2431：订阅 session:meta_updated（其他窗口归档/取消归档）并刷新归档列表
+  useEffect(() => {
+    const handler = () => {
+      setArchivedRefreshNonce((n) => n + 1);
+    };
+    sseService.on("session:meta_updated", handler);
+    return () => {
+      sseService.off("session:meta_updated", handler);
+    };
+  }, []);
+
   // 搜索防抖：300ms 去抖
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [contentSearchError, setContentSearchError] = useState<string | null>(

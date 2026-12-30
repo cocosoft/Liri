@@ -5,6 +5,7 @@
  * barrel ⇒ 只启用 image 包不会加载 video/audio 代码。
  */
 
+import { feature as buildFeature } from 'bun:bundle';
 import { installImagePixelLimitResolverFor } from '../factories/imagePixelLimitResolver';
 import type {
   CapabilityPackLoader,
@@ -87,25 +88,31 @@ export const MEDIA_PACK_MANIFESTS: readonly CapabilityPackManifest[] = [
 ];
 
 const loadMediaImagePack: CapabilityPackLoader = async () => {
-  const { createMediaImagePackTools, ImageGenerateTool } = await import(
-    '@openliri/tool-media/mediaImagePackTools'
-  );
-  installImagePixelLimitResolverFor(ImageGenerateTool);
-  return { tools: createMediaImagePackTools() };
+  if (buildFeature('DROP_MEDIA')) return { tools: [] };
+  const mod = buildFeature('DROP_MEDIA')
+    ? null
+    : await import('@openliri/tool-media/mediaImagePackTools');
+  if (!mod) return { tools: [] };
+  installImagePixelLimitResolverFor(mod.ImageGenerateTool);
+  return { tools: mod.createMediaImagePackTools() };
 };
 
 const loadMediaVideoPack: CapabilityPackLoader = async () => {
-  const { createMediaVideoPackTools } = await import(
-    '@openliri/tool-media/mediaVideoPackTools'
-  );
-  return { tools: createMediaVideoPackTools() };
+  if (buildFeature('DROP_MEDIA')) return { tools: [] };
+  const mod = buildFeature('DROP_MEDIA')
+    ? null
+    : await import('@openliri/tool-media/mediaVideoPackTools');
+  if (!mod) return { tools: [] };
+  return { tools: mod.createMediaVideoPackTools() };
 };
 
 const loadMediaAudioPack: CapabilityPackLoader = async () => {
-  const { createMediaAudioPackTools } = await import(
-    '@openliri/tool-media/mediaAudioPackTools'
-  );
-  return { tools: createMediaAudioPackTools() };
+  if (buildFeature('DROP_MEDIA')) return { tools: [] };
+  const mod = buildFeature('DROP_MEDIA')
+    ? null
+    : await import('@openliri/tool-media/mediaAudioPackTools');
+  if (!mod) return { tools: [] };
+  return { tools: mod.createMediaAudioPackTools() };
 };
 
 export const MEDIA_PACK_LOADERS: Readonly<

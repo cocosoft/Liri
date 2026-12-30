@@ -10,6 +10,7 @@
  * - 独立实例状态隔离（测试/回滚），全局单例供 app 运行时使用。
  */
 
+import { feature as buildFeature } from 'bun:bundle';
 import type { FeatureFlag } from '@openliri/kernel';
 import { resolveFeatureGate } from '@modules/query/featureGate';
 import { resolveToolEffect } from '@openliri/tool-base';
@@ -142,9 +143,16 @@ export class CapabilityPackRegistry {
     return this.states.get(owner) === 'loaded';
   }
 
-  /** flag 是否允许该 pack 启用（兼容旧 kill-switch） */
+  /** flag 是否允许该 pack 启用（兼容旧 kill-switch；含编译期裁剪） */
   isFlagAllowed(id: string): boolean {
     this.requireManifest(id);
+    // T6：编译期裁剪的变体不提供 office/media 领域实现
+    // ⚠️ bun:bundle feature() 必须直接出现在 if/三元条件中
+    if (id.startsWith('office')) {
+      if (buildFeature('DROP_OFFICE')) return false;
+    } else if (id.startsWith('media')) {
+      if (buildFeature('DROP_MEDIA')) return false;
+    }
     const rule = this.flagRules.get(id);
     if (!rule) return true;
     const values = rule.flags.map((flag) => resolveFeatureGate(flag));

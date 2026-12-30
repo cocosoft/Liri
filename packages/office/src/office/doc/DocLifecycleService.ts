@@ -473,6 +473,13 @@ export class DocLifecycleService {
           : ToolExecutionStatus.FAILURE;
         return {
           status,
+          ...(success ? { success: true } : { success: false }),
+          ...(success
+            ? {}
+            : {
+                error: runResult.error ?? `工作流 ${workflow} 执行失败`,
+                failureKind: 'tool_error' as const,
+              }),
           data: result,
           output: success
             ? (output ?? `工作流 ${workflow} 执行完成`)
@@ -482,6 +489,9 @@ export class DocLifecycleService {
             workflow,
             completedSteps: runResult.completedSteps,
             workflowRun,
+            ...(success
+              ? {}
+              : { error: runResult.error ?? `工作流 ${workflow} 执行失败` }),
           },
           executionTime: 0,
           executionId: `office_workflow_${Date.now()}`,

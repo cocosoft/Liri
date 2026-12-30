@@ -313,12 +313,12 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
 
   /** 将声明工具名与步骤类型归一为实际调用的工具名 */
   private resolveEffectiveTool(
-    tool: string,
+    tool: string | undefined,
     kind: WorkflowStepSpec['kind'] | undefined
   ): string {
     if (kind === 'agent') return 'agent';
     if (kind === 'team_task') return 'kanban';
-    return tool;
+    return tool ?? '';
   }
 
   /**
@@ -373,24 +373,40 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
       rawReason?: string;
     };
     const readFailure = (value: unknown): StepFailure | null => {
-      if (
-        value === null ||
-        typeof value !== 'object' ||
-        (value as { success?: unknown }).success !== false
-      ) {
-        return null;
-      }
-      const failed = value as {
+      if (value === null || typeof value !== 'object') return null;
+      const raw = value as {
+        success?: unknown;
+        status?: unknown;
         error?: unknown;
         errorOutput?: unknown;
         metadata?: {
+          error?: unknown;
           reason?: unknown;
           pendingApproval?: unknown;
           inboxId?: unknown;
         };
       };
+      if (raw.success === true) return null;
+      // #1902/#1906：对齐统一失败判定，识别 success:false / status:FAILURE / error / metadata.error
+      const metaError =
+        typeof raw.metadata?.error === 'string' &&
+        raw.metadata.error.trim().length > 0
+          ? raw.metadata.error
+          : undefined;
+      const hasError =
+        (typeof raw.error === 'string' && raw.error.trim().length > 0) ||
+        (typeof raw.errorOutput === 'string' &&
+          raw.errorOutput.trim().length > 0) ||
+        metaError !== undefined;
+      const isFailure =
+        raw.success === false ||
+        String(raw.status ?? '').toUpperCase() === 'FAILURE' ||
+        hasError;
+      if (!isFailure) return null;
+      const failed = raw;
       const message =
         (typeof failed.error === 'string' && failed.error) ||
+        metaError ||
         (typeof failed.errorOutput === 'string' && failed.errorOutput) ||
         '工具返回失败结果';
       const rawReason =

@@ -468,22 +468,29 @@ export class ImageGenerateTool extends BaseTool {
 
   /** 全局 Router 实例（懒加载） */
   private static router: ImageGenerationRouter | null = null;
+  /** #2404：Router 缓存创建时间与 TTL，运行期模型/Provider 变更可失效 */
+  private static routerCreatedAt = 0;
+  private static readonly ROUTER_TTL = 5 * 60 * 1000;
 
   /** 获取 Router 实例 */
   private async getRouter(): Promise<ImageGenerationRouter> {
     if (
       ImageGenerateTool.router &&
-      ImageGenerateTool.router.getProviders().length === 0
+      (ImageGenerateTool.router.getProviders().length === 0 ||
+        Date.now() - ImageGenerateTool.routerCreatedAt >
+          ImageGenerateTool.ROUTER_TTL)
     ) {
       logger.info(
-        'ImageGenerateTool.getRouter() · 检测到空 Provider，重建 Router'
+        'ImageGenerateTool.getRouter() · Router 缓存过期或 Provider 为空，重建 Router'
       );
       ImageGenerateTool.router = null;
+      ImageGenerateTool.routerCreatedAt = 0;
     }
 
     if (!ImageGenerateTool.router) {
       logger.info('ImageGenerateTool.getRouter() · 创建 Router（模型驱动）');
       ImageGenerateTool.router = new ImageGenerationRouter();
+      ImageGenerateTool.routerCreatedAt = Date.now();
 
       try {
         const resolvedModel = await getAiRuntimePort().resolveModelRoute(
@@ -578,6 +585,8 @@ export class ImageGenerateTool extends BaseTool {
           module: 'tools:imageGenerate',
           action: '创建Router失败',
         });
+        ImageGenerateTool.router = null;
+        ImageGenerateTool.routerCreatedAt = 0;
         throw error;
       }
     }

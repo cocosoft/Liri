@@ -123,6 +123,21 @@ export class SkillRegistry {
     if (!this.emit('before-register', skill)) {
       return;
     }
+    // #2673：同名不同来源/加载方式的注册冲突显式记录，不再静默覆盖
+    const existing = this.skills.get(skill.name);
+    if (
+      existing &&
+      (existing.source !== skill.source ||
+        existing.loadedFrom !== skill.loadedFrom)
+    ) {
+      logger.warn('SkillRegistry.register 同名技能冲突，后者覆盖前者', {
+        skillName: skill.name,
+        existingSource: existing.source,
+        incomingSource: skill.source,
+        existingLoadedFrom: existing.loadedFrom,
+        incomingLoadedFrom: skill.loadedFrom,
+      });
+    }
     this.skills.set(skill.name, skill);
     // T2.4: 装载时创建技能副作用作用域（卸载时 dispose）
     if (!this.scopes.has(skill.name)) {

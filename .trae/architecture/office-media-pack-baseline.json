@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-30T10:48:07.449Z",
+  "packages": [
+    {
+      "name": "@openliri/office",
+      "files": 105,
+      "srcFiles": 102,
+      "tsFiles": 97,
+      "tsLines": 31510,
+      "bytes": 1047134,
+      "dependencies": {
+        "@openliri/infra": "file:../infra",
+        "@openliri/kernel": "file:../kernel",
+        "@openliri/mcp": "file:../mcp",
+        "@openliri/service": "file:../service",
+        "ical.js": "^2.0.0",
+        "imapflow": "^1.0.0",
+        "nodemailer": "^6.9.0"
+      },
+      "optionalDependencies": {}
+    },
+    {
+      "name": "@openliri/tool-office",
+      "files": 39,
+      "srcFiles": 37,
+      "tsFiles": 37,
+      "tsLines": 11130,
+      "bytes": 371408,
+      "dependencies": {
+        "@openliri/infra": "file:../infra",
+        "@openliri/office": "file:../office",
+        "@openliri/service": "file:../service",
+        "@openliri/tool-base": "file:../tool-base",
+        "mammoth": "^1.12.0",
+        "xlsx": "file:../../vendor/xlsx-0.20.2.tgz"
+      },
+      "optionalDependencies": {}
+    },
+    {
+      "name": "@openliri/tool-media",
+      "files": 78,
+      "srcFiles": 76,
+      "tsFiles": 76,
+      "tsLines": 22941,
+      "bytes": 764882,
+      "dependencies": {
+        "@openliri/infra": "file:../infra",
+        "@openliri/kernel": "file:../kernel",
+        "@openliri/knowledge": "file:../knowledge",
+        "@openliri/service": "file:../service",
+        "@openliri/tool-base": "file:../tool-base",
+        "@openliri/tool-runtime": "file:../tool-runtime",
+        "@openliri/tool-web": "file:../tool-web"
+      },
+      "optionalDependencies": {}
+    }
+  ],
+  "appDependencies": {
+    "dependencyCount": 61,
+    "devDependencyCount": 14,
+    "officeMediaRelated": [
+      "mammoth",
+      "xlsx"
+    ]
+  },
+  "bundle": {
+    "entry": "src/pyapp.ts",
+    "built": true,
+    "included": {
+      "packages/office/": true,
+      "packages/tool-office/": true,
+      "packages/tool-media/": true
+    },
+    "inputCount": 5423
+  }
+}

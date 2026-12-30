@@ -86,6 +86,70 @@ export function parsePlanReviewFields(
   }
   return { ok: true, feedback, rejection };
 }
+/** 校验 work_mode 与 tool_profile（保持原错误文案与顺序） */
+function validateWorkModeAndToolProfile(
+  data: Record<string, unknown>
+): string | null {
+  if (data.work_mode !== undefined && !isWorkMode(data.work_mode)) {
+    return 'work_mode must be "plan" | "do"';
+  }
+  if (data.tool_profile !== undefined) {
+    if (
+      !Array.isArray(data.tool_profile) ||
+      data.tool_profile.some((t: unknown) => typeof t !== 'string')
+    ) {
+      return 'tool_profile must be an array of strings';
+    }
+    const unknown = (data.tool_profile as string[]).filter(
+      (t) => !isKnownToolProfileTag(t)
+    );
+    if (unknown.length > 0) {
+      return `unknown tool_profile tag(s): ${unknown.join(', ')}`;
+    }
+  }
+  return null;
+}
+
+/** 校验 approval/premission_mode/security_tier/autonomy 组合（保持原错误文案与顺序） */
+function validatePermissionSecurityFields(
+  data: Record<string, unknown>
+): string | null {
+  if (
+    data.approval_mode !== undefined &&
+    data.approval_mode !== 'ask' &&
+    data.approval_mode !== 'auto-local'
+  ) {
+    return 'approval_mode must be "ask" | "auto-local"';
+  }
+  const rawPermissionMode = data.permission_mode;
+  if (
+    rawPermissionMode !== undefined &&
+    rawPermissionMode !== null &&
+    (typeof rawPermissionMode !== 'string' ||
+      !(PERMISSION_MODES as readonly string[]).includes(rawPermissionMode))
+  ) {
+    return `permission_mode must be one of: ${PERMISSION_MODES.join(', ')} (or null)`;
+  }
+  const rawSecurityTier = data.security_tier;
+  if (rawSecurityTier !== undefined && !isSecurityTier(rawSecurityTier)) {
+    return `security_tier must be one of: ${SECURITY_TIERS.join(', ')}`;
+  }
+  if (
+    rawSecurityTier !== undefined &&
+    (data.approval_mode !== undefined || rawPermissionMode !== undefined)
+  ) {
+    return 'security_tier cannot be combined with approval_mode or permission_mode';
+  }
+  if (
+    data.autonomy !== undefined &&
+    data.autonomy !== 'interactive' &&
+    data.autonomy !== 'demand'
+  ) {
+    return 'autonomy must be "interactive" | "demand"';
+  }
+  return null;
+}
+
 export async function handleUpdateSessionMeta(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -156,102 +220,23 @@ export async function handleUpdateSessionMeta(
       }
     }
 
-    // 2026-10-04：plan/do 工作模式切换（输入区开关）——边界校验 fail loud，与
-    // chat-handlers 的 work_mode 校验同一套语义（非法值 → 400，不静默忽略）。
-    // 2026-11-24：取值契约在 infra（`utils/workMode`）⇒ 静态引用，不再动态导入 app。
-    if (data.work_mode !== undefined && !isWorkMode(data.work_mode)) {
-      sendBadRequest(res, 'work_mode must be "plan" | "do"');
+    // 工作模式 / tool_profile / 审批 / 权限模式 / 安全三档 / 自主度边界校验（fail loud）
+    const modeFieldError = validateWorkModeAndToolProfile(data);
+    if (modeFieldError) {
+      sendBadRequest(res, modeFieldError);
       return;
     }
-
-    // P4b（2026-10-16）：tool_profile 边界校验 —— 必须是字符串数组，且每个标签**已登记**
-    // （`isKnownToolProfileTag` 的单一事实源 = infra `utils/toolProfileTags` 的标签表；app 侧映射表
-    // 以 `Record<ToolProfileTag, …>` 声明 ⇒ 两侧不一致会编译期报错）。
-    // 同 work_mode 口径：非法值 → 400，**不静默忽略** —— 静默忽略正是本项要修的根因：
-    // 此前本 handler 的字段白名单里没有 toolProfile ⇒ 传了也被丢掉、且无任何提示，
-    // 于是 `session.metadata.toolProfile` 成了「只有读方、没有写方」的休眠入口（TG-4 不可用）。
-    // 2026-11-24：标签表在 infra（`utils/toolProfileTags`）⇒ 静态引用（同 work_mode）。
-    if (data.tool_profile !== undefined) {
-      if (
-        !Array.isArray(data.tool_profile) ||
-        data.tool_profile.some((t: unknown) => typeof t !== 'string')
-      ) {
-        sendBadRequest(res, 'tool_profile must be an array of strings');
-        return;
-      }
-      const unknown = (data.tool_profile as string[]).filter(
-        (t) => !isKnownToolProfileTag(t)
-      );
-      if (unknown.length > 0) {
-        sendBadRequest(
-          res,
-          `unknown tool_profile tag(s): ${unknown.join(', ')}`
-        );
-        return;
-      }
-    }
-
-    // PR-3（2026-10-23）：会话级审批模式 —— 只接受白名单值（非法值 400，不静默忽略）
-    if (
-      data.approval_mode !== undefined &&
-      data.approval_mode !== 'ask' &&
-      data.approval_mode !== 'auto-local'
-    ) {
-      sendBadRequest(res, 'approval_mode must be "ask" | "auto-local"');
+    const permissionFieldError = validatePermissionSecurityFields(data);
+    if (permissionFieldError) {
+      sendBadRequest(res, permissionFieldError);
       return;
     }
-
-    // P1（2026-11-04）：会话级**权限模式**（UI 第三层）—— 只接受 9 档白名单，
-    // 或 `null`（= 清除会话覆盖、跟随进程默认档）。非法值 400，不静默忽略。
     const rawPermissionMode = data.permission_mode;
-    if (
-      rawPermissionMode !== undefined &&
-      rawPermissionMode !== null &&
-      (typeof rawPermissionMode !== 'string' ||
-        !(PERMISSION_MODES as readonly string[]).includes(rawPermissionMode))
-    ) {
-      sendBadRequest(
-        res,
-        `permission_mode must be one of: ${PERMISSION_MODES.join(', ')} (or null)`
-      );
-      return;
-    }
-
-    // 2026-12-19：默认安全三档 preset（仅工作区 / 需确认 / 全开）—— 只接受白名单值；
-    // 底层字段由 `resolveSecurityTier` 单一映射，调用方不得再同时传 approval_mode /
-    // permission_mode（两种写入口并存会静默覆盖，按 400 拒绝）。
     const rawSecurityTier = data.security_tier;
-    if (rawSecurityTier !== undefined && !isSecurityTier(rawSecurityTier)) {
-      sendBadRequest(
-        res,
-        `security_tier must be one of: ${SECURITY_TIERS.join(', ')}`
-      );
-      return;
-    }
-    if (
-      rawSecurityTier !== undefined &&
-      (data.approval_mode !== undefined || rawPermissionMode !== undefined)
-    ) {
-      sendBadRequest(
-        res,
-        'security_tier cannot be combined with approval_mode or permission_mode'
-      );
-      return;
-    }
     const tierPreset =
-      rawSecurityTier !== undefined
+      rawSecurityTier !== undefined && isSecurityTier(rawSecurityTier)
         ? resolveSecurityTier(rawSecurityTier)
         : undefined;
-
-    // B1（2026-11-09）：会话自主度 —— 只接受白名单值（非法值 400，不静默忽略）
-    if (
-      data.autonomy !== undefined &&
-      data.autonomy !== 'interactive' &&
-      data.autonomy !== 'demand'
-    ) {
-      sendBadRequest(res, 'autonomy must be "interactive" | "demand"');
-      return;
-    }
 
     const planReview = parsePlanReviewFields(data);
     if (!planReview.ok) {

@@ -781,6 +781,17 @@ function sameCompactionRange(a: CompactionRange, b: CompactionRange): boolean {
   return true;
 }
 
+/** 收集工具调用终态（tool/result | tool/canceled）；返回该事件是否已被消费 */
+function collectTerminalToolCall(
+  ev: LiriEvent,
+  terminalToolCallIds: Set<string>
+): boolean {
+  if (ev.type !== 'tool/result' && ev.type !== 'tool/canceled') return false;
+  const d = ev.data as { toolCallId?: string };
+  if (d.toolCallId) terminalToolCallIds.add(d.toolCallId);
+  return true;
+}
+
 /**
  * 从事件流聚合 + 投影覆盖派生消息。
  *
@@ -852,16 +863,7 @@ export function deriveMessagesFromEvents(
     // A-3：跳过被压缩区间内的事件（旧消息不回放）
     if (isCompactedSeq(ev.seq)) continue;
     // D8：终态工具收集——无论事件是否参与消息聚合（tool/result 不单独成消息）
-    if (ev.type === 'tool/result') {
-      const d = ev.data as { toolCallId?: string };
-      if (d.toolCallId) terminalToolCallIds.add(d.toolCallId);
-      continue;
-    }
-    if (ev.type === 'tool/canceled') {
-      const d = ev.data as { toolCallId?: string };
-      if (d.toolCallId) terminalToolCallIds.add(d.toolCallId);
-      continue;
-    }
+    if (collectTerminalToolCall(ev, terminalToolCallIds)) continue;
     // D2（2026-08-24）：未知事件类型告警——正常读取路径已由 EventLogStorage.read
     // 过滤（assertEventReadable），此处防御直调 deriveMessagesFromEvents 的场景
     if (!KNOWN_SESSION_EVENT_TYPES.has(ev.type) && ev.ignorable !== true) {

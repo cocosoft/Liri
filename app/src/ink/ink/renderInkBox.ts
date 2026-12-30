@@ -23,6 +23,71 @@ import {
   renderScrolledChildren,
 } from './renderNodeSupport';
 
+/** 标记 box 区域不可选中（fullscreen 文本选择） */
+function applyNoSelectRegion(
+  node: DOMElement,
+  output: Output,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): void {
+  if (!node.style.noSelect) return;
+  const boxX = Math.floor(x);
+  const fromEdge = node.style.noSelect === 'from-left-edge';
+  output.noSelect({
+    x: fromEdge ? 0 : boxX,
+    y: Math.floor(y),
+    width: fromEdge ? boxX + Math.floor(width) : Math.floor(width),
+    height: Math.floor(height),
+  });
+}
+
+/** 计算并应用 overflow 裁剪区域（返回后续滚动分支所需边界） */
+function applyBoxClip(
+  node: DOMElement,
+  yogaNode: LayoutNode,
+  output: Output,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): {
+  isScrollY: boolean;
+  needsClip: boolean;
+  y1: number | undefined;
+  y2: number | undefined;
+} {
+  const overflowX = node.style.overflowX ?? node.style.overflow;
+  const overflowY = node.style.overflowY ?? node.style.overflow;
+  const clipHorizontally = overflowX === 'hidden' || overflowX === 'scroll';
+  const clipVertically = overflowY === 'hidden' || overflowY === 'scroll';
+  const isScrollY = overflowY === 'scroll';
+  const needsClip = clipHorizontally || clipVertically;
+  let y1: number | undefined;
+  let y2: number | undefined;
+  if (needsClip) {
+    const x1 = clipHorizontally
+      ? x + yogaNode.getComputedBorder(LayoutEdge.Left)
+      : undefined;
+    const x2 = clipHorizontally
+      ? x +
+        yogaNode.getComputedWidth() -
+        yogaNode.getComputedBorder(LayoutEdge.Right)
+      : undefined;
+    y1 = clipVertically
+      ? y + yogaNode.getComputedBorder(LayoutEdge.Top)
+      : undefined;
+    y2 = clipVertically
+      ? y +
+        yogaNode.getComputedHeight() -
+        yogaNode.getComputedBorder(LayoutEdge.Bottom)
+      : undefined;
+    output.clip({ x1, x2, y1, y2 });
+  }
+  return { isScrollY, needsClip, y1, y2 };
+}
+
 export function renderInkBoxNode(args: {
   node: DOMElement;
   output: Output;
@@ -64,61 +129,16 @@ export function renderInkBoxNode(args: {
   const boxBackgroundColor =
     node.style.backgroundColor ?? inheritedBackgroundColor;
 
-  // Mark this box's region as non-selectable (fullscreen text
-  // selection). noSelect ops are applied AFTER blits/writes in
-  // output.get(), so this wins regardless of what's rendered into
-  // the region — including blits from prevScreen when the box is
-  // clean (the op is emitted on both the dirty-render path here
-  // AND on the blit fast-path at line ~235 since blitRegion copies
-  // the noSelect bitmap alongside cells).
-  //
-  // 'from-left-edge' extends the exclusion from col 0 so any
-  // upstream indentation (tool prefix, tree lines) is covered too
-  // — a multi-row drag over a diff gutter shouldn't pick up the
-  // `  ⎿  ` prefix on row 0 or the blank cells under it on row 1+.
-  if (node.style.noSelect) {
-    const boxX = Math.floor(x);
-    const fromEdge = node.style.noSelect === 'from-left-edge';
-    output.noSelect({
-      x: fromEdge ? 0 : boxX,
-      y: Math.floor(y),
-      width: fromEdge ? boxX + Math.floor(width) : Math.floor(width),
-      height: Math.floor(height),
-    });
-  }
-
-  const overflowX = node.style.overflowX ?? node.style.overflow;
-  const overflowY = node.style.overflowY ?? node.style.overflow;
-  const clipHorizontally = overflowX === 'hidden' || overflowX === 'scroll';
-  const clipVertically = overflowY === 'hidden' || overflowY === 'scroll';
-  const isScrollY = overflowY === 'scroll';
-
-  const needsClip = clipHorizontally || clipVertically;
-  let y1: number | undefined;
-  let y2: number | undefined;
-  if (needsClip) {
-    const x1 = clipHorizontally
-      ? x + yogaNode.getComputedBorder(LayoutEdge.Left)
-      : undefined;
-
-    const x2 = clipHorizontally
-      ? x +
-        yogaNode.getComputedWidth() -
-        yogaNode.getComputedBorder(LayoutEdge.Right)
-      : undefined;
-
-    y1 = clipVertically
-      ? y + yogaNode.getComputedBorder(LayoutEdge.Top)
-      : undefined;
-
-    y2 = clipVertically
-      ? y +
-        yogaNode.getComputedHeight() -
-        yogaNode.getComputedBorder(LayoutEdge.Bottom)
-      : undefined;
-
-    output.clip({ x1, x2, y1, y2 });
-  }
+  applyNoSelectRegion(node, output, x, y, width, height);
+  const { isScrollY, needsClip, y1, y2 } = applyBoxClip(
+    node,
+    yogaNode,
+    output,
+    x,
+    y,
+    width,
+    height
+  );
 
   if (isScrollY) {
     // Scroll containers follow the ScrollBox component structure:

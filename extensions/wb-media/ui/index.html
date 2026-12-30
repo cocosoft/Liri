@@ -39,6 +39,10 @@
           output.textContent = `收到热键：${data.accelerator ?? ""}`;
           return;
         }
+        if (data && data.kind === "liri-host-bridge-event" && data.event === "extension.close") {
+          output.textContent = "扩展已关闭";
+          return;
+        }
         if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
           output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
           return;

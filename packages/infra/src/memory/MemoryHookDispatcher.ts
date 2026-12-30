@@ -52,16 +52,36 @@ export class MemoryHookDispatcher {
     modifiedMemory?: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>;
   }> {
     try {
-      const { blocked } = await resolveHookChain().execute('memory', {
+      // #2195：传给 Hook 独立草稿，消费 Hook 对 memory 的修改并返回 modifiedMemory
+      const draft = {
+        ...memory,
+        metadata: { ...memory.metadata },
+      } as typeof memory;
+      const execution = (await resolveHookChain().execute('memory', {
         event: 'memory.pre-save',
-        data: { memory, sessionId },
+        data: { memory: draft, sessionId },
         sessionId,
-      });
+      })) as {
+        blocked?: boolean;
+        modifiedMemory?: typeof memory;
+        memory?: typeof memory;
+        data?: { memory?: typeof memory };
+      };
 
-      if (blocked) {
+      if (execution.blocked) {
         return { allowed: false };
       }
 
+      const candidate =
+        execution.data?.memory ?? execution.modifiedMemory ?? execution.memory;
+      const changed =
+        JSON.stringify(candidate ?? draft) !== JSON.stringify(memory);
+      if (changed && candidate !== undefined) {
+        return { allowed: true, modifiedMemory: candidate };
+      }
+      if (changed) {
+        return { allowed: true, modifiedMemory: draft };
+      }
       return { allowed: true };
     } catch (error) {
       await handleError(error, { module: 'memory:hooks', action: 'pre_save' });

@@ -1,0 +1,71 @@
+# 技术设计文档 — {{{title}}}
+
+**作者**: {{{author}}}
+{{#if version}}
+**版本**: {{{version}}}
+{{/if}}
+{{#if date}}
+**日期**: {{{date}}}
+{{/if}}
+{{#if status}}
+**状态**: {{{status}}}
+{{/if}}
+
+---
+
+{{#if content}}
+{{{content}}}
+{{/if}}
+{{#if background}}
+
+## 背景
+
+{{{background}}}
+{{/if}}
+{{#if goals}}
+
+## 目标
+
+{{#each goals}}
+- {{{this}}}
+{{/each}}
+{{/if}}
+{{#if sections}}
+
+{{#each sections}}
+## {{{this.heading}}}
+
+{{{this.body}}}
+
+{{/each}}
+{{/if}}
+{{#if apis}}
+
+## 接口设计
+
+{{#each apis}}
+### {{{this.method}}} {{{this.path}}}
+
+- 描述: {{{this.description}}}
+- 请求体: {{{this.requestBody}}}
+- 响应: {{{this.response}}}
+{{/each}}
+{{/if}}
+{{#if models}}
+
+## 数据模型
+
+{{#each models}}
+### {{{this.name}}}
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+{{#each this.fields}}
+| {{{this.name}}} | {{{this.type}}} | {{{this.description}}} |
+{{/each}}
+{{/each}}
+{{/if}}
+
+---
+
+*由 Liri doc 模块自动生成*

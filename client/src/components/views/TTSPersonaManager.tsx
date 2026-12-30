@@ -4,6 +4,8 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TTSPersonaEditor } from "./TTSPersonaEditor";
 import { http as apiHttp } from "../../services/httpClient";
+import { toastError } from "../../stores/toastStore";
+import { handleClientError } from "../../utils/handleError";
 
 /**
  * TTS 人设管理模块
@@ -51,13 +53,25 @@ export function TTSPersonaManager() {
       const res = await apiHttp.get<TTSPersona[]>("/v1/tts/personas");
       if (res.ok && Array.isArray(res.data)) {
         setPersonas(res.data);
+      } else {
+        const message = t("tts.loadPersonaFailed", "加载人设失败");
+        toastError(new Error(message));
       }
-    } catch {
-      // 后端未就绪时保持空列表
+    } catch (err) {
+      // issue #2231：加载失败可见反馈，不静默保持空列表
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : t("tts.loadPersonaFailed", "加载人设失败");
+      toastError(new Error(message));
+      handleClientError(err, {
+        module: "ui:tts-persona",
+        action: "loadPersonas",
+      });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   /** 加载默认人设 */
   const loadDefaultPersona = useCallback(async () => {
@@ -111,16 +125,27 @@ export function TTSPersonaManager() {
 
   /** 删除人设 */
   const handleDelete = async (id: string) => {
+    if (
+      !window.confirm(
+        t("tts.deletePersonaConfirm", "确定删除该人设吗？此操作不可撤销"),
+      )
+    ) {
+      return;
+    }
     try {
       const res = await apiHttp.delete(`/v1/tts/personas/${id}`);
       if (!res.ok) throw new Error(t("tts.deletePersonaFailed"));
-      await Promise.all([
-        loadPersonas(),
-        loadDefaultPersona(),
-        loadBindings(),
-      ]);
-    } catch {
-      // 静默降级
+      await Promise.all([loadPersonas(), loadDefaultPersona(), loadBindings()]);
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : t("tts.deletePersonaFailed");
+      toastError(new Error(message));
+      handleClientError(err, {
+        module: "ui:tts-persona",
+        action: "deletePersona",
+      });
     }
   };
 
@@ -133,9 +158,19 @@ export function TTSPersonaManager() {
       });
       if (res.ok) {
         setDefaultPersonaId(id);
+      } else {
+        throw new Error(t("tts.setDefaultFailed", "设置默认人设失败"));
       }
-    } catch {
-      // 静默降级
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : t("tts.setDefaultFailed", "设置默认人设失败");
+      toastError(new Error(message));
+      handleClientError(err, {
+        module: "ui:tts-persona",
+        action: "setDefaultPersona",
+      });
     } finally {
       setSettingDefault(null);
     }

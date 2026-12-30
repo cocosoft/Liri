@@ -39,4 +39,25 @@ describe("SessionContextMenu 异常会话恢复", () => {
     );
     expect(screen.queryByTestId("recover-stale-session")).toBeNull();
   });
+
+  it("具备菜单 ARIA 语义且 Escape 触发关闭（issue #2456）", () => {
+    const onClose = vi.fn();
+    render(
+      <SessionContextMenu
+        x={10}
+        y={10}
+        sessionId="s1"
+        isPinned={false}
+        onRename={vi.fn()}
+        onCopyId={vi.fn()}
+        onExport={vi.fn()}
+        onTogglePin={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

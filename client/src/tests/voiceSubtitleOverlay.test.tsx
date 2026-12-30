@@ -65,6 +65,42 @@ describe("VoiceSubtitleOverlay 自动隐藏", () => {
   });
 });
 
+describe("VoiceSubtitleOverlay 翻译异步更新（issue #2216）", () => {
+  it("自动隐藏后翻译状态更新不会重新弹出字幕", async () => {
+    const { container, rerender } = render(
+      <VoiceSubtitleOverlay
+        interimText=""
+        finalText="你好"
+        translatedText=""
+        audioLevel={0}
+        status="done"
+        isDark={false}
+        autoHideTimeout={20}
+      />,
+    );
+    await waitFor(
+      () => {
+        expect(container.firstChild).toBeNull();
+      },
+      { timeout: 1000 },
+    );
+    rerender(
+      <VoiceSubtitleOverlay
+        interimText=""
+        finalText="你好"
+        translatedText="Hello"
+        translationStatus="done"
+        audioLevel={0}
+        status="done"
+        isDark={false}
+        autoHideTimeout={20}
+      />,
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    expect(container.firstChild).toBeNull();
+  });
+});
+
 describe("VoiceSubtitleOverlay 字幕译文展示（Issue #1781）", () => {
   it("同时展示原文与译文行并标注目标语言", async () => {
     const { container } = render(

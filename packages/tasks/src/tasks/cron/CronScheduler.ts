@@ -986,15 +986,32 @@ export class CronScheduler implements SchedulerLifecycle {
             action: '手动执行投递失败',
             context: { jobId: job.id },
           });
+          // issue #2224：投递队列/错误写回失败必须隔离，不能跳过运行日志与后续收尾
           if (this.deliveryQueue) {
-            await this.deliveryQueue.enqueue(
-              job,
-              result,
-              deliveryError,
-              cronRunLogEntryId(job.id, startTime)
-            );
+            try {
+              await this.deliveryQueue.enqueue(
+                job,
+                result,
+                deliveryError,
+                cronRunLogEntryId(job.id, startTime)
+              );
+            } catch (enqueueErr) {
+              handleError(enqueueErr, {
+                module: 'tasks:cron:scheduler',
+                action: '手动执行投递入队失败',
+                context: { jobId: job.id },
+              });
+            }
           }
-          await this.updateJobDeliveryError(job.id, deliveryError);
+          try {
+            await this.updateJobDeliveryError(job.id, deliveryError);
+          } catch (updateErr) {
+            handleError(updateErr, {
+              module: 'tasks:cron:scheduler',
+              action: '手动执行投递错误写回失败',
+              context: { jobId: job.id },
+            });
+          }
         }
       }
       if (this.runLog) {

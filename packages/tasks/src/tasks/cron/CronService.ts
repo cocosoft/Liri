@@ -666,6 +666,28 @@ function isRepeatExhausted(repeat: CronJob['repeat']): boolean {
 const REPEAT_EXHAUSTED_MESSAGE =
   '任务已执行完设定次数，需修改重复次数/调度规则后重新启用';
 
+/** issue #2319：repeat 边界统一校验（times 正整数或 null；completed 非负且不超过 times） */
+function validateRepeatBounds(repeat: CronRepeat): void {
+  if (
+    repeat.times !== null &&
+    (typeof repeat.times !== 'number' ||
+      !Number.isInteger(repeat.times) ||
+      repeat.times < 1)
+  ) {
+    throw new CronValidationError('repeat.times 必须是正整数或 null');
+  }
+  if (
+    typeof repeat.completed !== 'number' ||
+    !Number.isInteger(repeat.completed) ||
+    repeat.completed < 0
+  ) {
+    throw new CronValidationError('repeat.completed 必须是非负整数');
+  }
+  if (repeat.times !== null && repeat.completed > repeat.times) {
+    throw new CronValidationError('repeat.completed 不能大于 repeat.times');
+  }
+}
+
 export function computeScheduleNextRun(
   schedule: CronSchedule,
   nowMs: number = Date.now()
@@ -1054,6 +1076,10 @@ export class CronService {
         times: scheduleRepeatTimes,
         completed: input.repeat?.completed ?? 0,
       };
+      validateRepeatBounds(repeat);
+      if (enabled && isRepeatExhausted(repeat)) {
+        throw new CronValidationError(REPEAT_EXHAUSTED_MESSAGE);
+      }
       const executionMode = normalizeExecutionMode(input.executionMode);
       const job: CronJob = {
         id: explicitId ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
@@ -1172,13 +1198,7 @@ export class CronService {
         ) {
           throw new CronValidationError('repeat.times 必须是正整数或 null');
         }
-        if (
-          typeof completed !== 'number' ||
-          !Number.isInteger(completed) ||
-          completed < 0
-        ) {
-          throw new CronValidationError('repeat.completed 必须是非负整数');
-        }
+        validateRepeatBounds({ times, completed });
         updated.repeat = { times, completed };
       }
       if (patch.maxConsecutiveErrors !== undefined) {
@@ -1278,6 +1298,13 @@ export class CronService {
         }
       }
 
+      validateRepeatBounds(updated.repeat);
+      if (
+        updated.state === CRON_JOB_STATE.scheduled &&
+        isRepeatExhausted(updated.repeat)
+      ) {
+        throw new CronValidationError(REPEAT_EXHAUSTED_MESSAGE);
+      }
       updated.updatedAt = Date.now();
       await this.store.upsertJob(updated);
       this.wake();

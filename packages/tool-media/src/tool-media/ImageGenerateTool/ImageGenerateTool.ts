@@ -470,32 +470,41 @@ export class ImageGenerateTool extends BaseTool {
   private static router: ImageGenerationRouter | null = null;
   /** #2404：Router 缓存创建时间与 TTL，运行期模型/Provider 变更可失效 */
   private static routerCreatedAt = 0;
+  /** issue #2403：缓存 Router 对应的显式请求模型（null = 任务分工默认） */
+  private static routerRequestedModel: string | null = null;
   private static readonly ROUTER_TTL = 5 * 60 * 1000;
 
   /** 获取 Router 实例 */
-  private async getRouter(): Promise<ImageGenerationRouter> {
+  private async getRouter(
+    requestedModel?: string
+  ): Promise<ImageGenerationRouter> {
+    const explicitModel = requestedModel?.trim() || null;
     if (
       ImageGenerateTool.router &&
       (ImageGenerateTool.router.getProviders().length === 0 ||
         Date.now() - ImageGenerateTool.routerCreatedAt >
-          ImageGenerateTool.ROUTER_TTL)
+          ImageGenerateTool.ROUTER_TTL ||
+        // issue #2403：显式 params.model 变化时重建 Router，避免路由到错误 Provider
+        ImageGenerateTool.routerRequestedModel !== explicitModel)
     ) {
       logger.info(
-        'ImageGenerateTool.getRouter() · Router 缓存过期或 Provider 为空，重建 Router'
+        'ImageGenerateTool.getRouter() · Router 缓存过期/Provider 为空/模型覆盖变化，重建 Router'
       );
       ImageGenerateTool.router = null;
       ImageGenerateTool.routerCreatedAt = 0;
+      ImageGenerateTool.routerRequestedModel = null;
     }
 
     if (!ImageGenerateTool.router) {
       logger.info('ImageGenerateTool.getRouter() · 创建 Router（模型驱动）');
       ImageGenerateTool.router = new ImageGenerationRouter();
       ImageGenerateTool.routerCreatedAt = Date.now();
+      ImageGenerateTool.routerRequestedModel = explicitModel;
 
       try {
-        const resolvedModel = await getAiRuntimePort().resolveModelRoute(
-          RouteKey.IMAGE_GENERATE
-        );
+        const resolvedModel =
+          explicitModel ||
+          (await getAiRuntimePort().resolveModelRoute(RouteKey.IMAGE_GENERATE));
         if (!resolvedModel) {
           throw new AppError(
             '未配置生图模型，请在模型管理 → 任务分工中设置生图模型',
@@ -587,6 +596,7 @@ export class ImageGenerateTool extends BaseTool {
         });
         ImageGenerateTool.router = null;
         ImageGenerateTool.routerCreatedAt = 0;
+        ImageGenerateTool.routerRequestedModel = null;
         throw error;
       }
     }
@@ -769,7 +779,7 @@ export class ImageGenerateTool extends BaseTool {
   private async executeWithRouter(
     params: ImageGenerateParams
   ): Promise<ToolResult> {
-    const router = await this.getRouter();
+    const router = await this.getRouter(params.model);
 
     // 2026-12-06：aspectRatio → 显式 size（provider 不会消费 aspectRatio）。
     const effectiveSize = normalizeImageSize({

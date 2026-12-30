@@ -194,6 +194,14 @@ function SessionHistorySidebar({
   /** 2026-12-25：已归档会话视图（后端默认排除归档，仅该 tab 显式拉取） */
   const [archivedSessions, setArchivedSessions] = useState<typeof sessions>([]);
   const [archivedError, setArchivedError] = useState<string | null>(null);
+  // #2177：统一当前作用域会话集合（普通 + 归档按 id 去重），归档视图操作不再漏项
+  const allSessions = useMemo(() => {
+    const byId = new Map<string, (typeof sessions)[number]>();
+    for (const session of [...sessions, ...archivedSessions]) {
+      byId.set(session.id, session);
+    }
+    return [...byId.values()];
+  }, [sessions, archivedSessions]);
   /** 2026-12-25：按会话分区（metadata.section）筛选；"all" 为不筛选 */
   const [sectionFilter, setSectionFilter] = useState(() =>
     readSessionSectionFilter(window.localStorage),
@@ -277,7 +285,7 @@ function SessionHistorySidebar({
   // 会话详情弹窗状态
   const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
   const detailSession = detailSessionId
-    ? sessions.find((s) => s.id === detailSessionId)
+    ? allSessions.find((s) => s.id === detailSessionId)
     : null;
 
   const handleContextMenu = useCallback(
@@ -314,7 +322,7 @@ function SessionHistorySidebar({
     handleExportSession,
     handleExportTranscript,
   } = createSessionSidebarMenuActions({
-    sessions,
+    sessions: allSessions,
     t,
     setContextMenu,
     setEditingId,
@@ -339,7 +347,7 @@ function SessionHistorySidebar({
   };
 
   const isArchived = (sessionId: string): boolean => {
-    const session = sessions.find((s) => s.id === sessionId);
+    const session = allSessions.find((s) => s.id === sessionId);
     if (!session) return false;
     const archived =
       (session as unknown as { archivedAt?: unknown }).archivedAt ??
@@ -422,7 +430,7 @@ function SessionHistorySidebar({
 
   // M1-T1.3：置顶状态读自后端 metadata.pinned（经 flattenSession 展平）
   const isPinned = (sessionId: string): boolean => {
-    return sessions.some((s) => s.id === sessionId && s.pinned);
+    return allSessions.some((s) => s.id === sessionId && s.pinned);
   };
 
   const handleScroll = useCallback(() => {
@@ -889,8 +897,8 @@ function SessionHistorySidebar({
 
   /** P2-3：选中的会话（按当前加载的 sessions 过滤，避免残留已删除 id） */
   const selectedSessionList = useMemo(
-    () => sessions.filter((s) => selectedIds.has(s.id)),
-    [sessions, selectedIds],
+    () => allSessions.filter((s) => selectedIds.has(s.id)),
+    [allSessions, selectedIds],
   );
 
   const allVisibleSelected =
@@ -946,7 +954,7 @@ function SessionHistorySidebar({
       const section = batchSectionInput.trim() || null;
       const expectedRevisions: Record<string, number> = {};
       for (const id of selectedIds) {
-        const current = sessions.find((s) => s.id === id);
+        const current = allSessions.find((s) => s.id === id);
         if (current?.metadataRevision !== undefined) {
           expectedRevisions[id] = current.metadataRevision;
         }
@@ -1903,7 +1911,7 @@ function SessionHistorySidebar({
       <SessionHistoryConfirmDialogs
         deleteTarget={deleteTarget}
         deleteTargetTitle={
-          sessions.find((s) => s.id === deleteTarget)?.title ||
+          allSessions.find((s) => s.id === deleteTarget)?.title ||
           t("chat.untitledSession")
         }
         onConfirmDelete={() => void handleConfirmDelete()}
@@ -1940,7 +1948,7 @@ function SessionHistorySidebar({
           isArchived={isArchived(contextMenu.sessionId)}
           onToggleArchive={handleToggleArchive}
           isAbnormal={(() => {
-            const target = sessions.find((s) => s.id === contextMenu.sessionId);
+            const target = allSessions.find((s) => s.id === contextMenu.sessionId);
             return target ? isAbnormalSession(target) : false;
           })()}
           onRecoverStale={(sessionId) => void handleRecoverStale(sessionId)}

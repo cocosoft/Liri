@@ -38,7 +38,7 @@ function warnMissingOnce(
 ): void {
   const key = `${status}:${sessionId}`;
   if (warnedMissingKeys.has(key)) {
-    logger.debug(message, { ...meta, deduped: true });
+    // issue #2607：重复缺失状态不再输出 debug（避免轮询型扫描刷爆日志）
     return;
   }
   warnedMissingKeys.add(key);

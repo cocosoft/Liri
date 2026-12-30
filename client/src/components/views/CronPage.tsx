@@ -116,9 +116,7 @@ function buildCronPayload(
   const payload: Record<string, unknown> = {
     name: form.name.trim(),
     prompt: form.prompt.trim(),
-    ...(options?.includeEnabled !== false
-      ? { enabled: form.enabled }
-      : {}),
+    ...(options?.includeEnabled !== false ? { enabled: form.enabled } : {}),
     scheduleMode: form.scheduleMode,
     silent: form.silent,
     agentId: form.agentId.trim(),
@@ -264,7 +262,8 @@ function CronPage() {
   const openCreateModal = () => {
     setEditingTask(null);
     setFormConflict(null);
-    setNewCronForm((prev) => ({ ...prev, timezone: appTimezone }));
+    // issue #2277：进入新建始终使用空白表单（保留应用时区），避免沿用最近编辑内容
+    setNewCronForm({ ...createEmptyCronForm(), timezone: appTimezone });
     setShowCreateModal(true);
     loadAgentOptions();
   };

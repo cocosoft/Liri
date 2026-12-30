@@ -1347,6 +1347,15 @@ export class AgentTool implements Tool {
       totalTokens: number;
     };
   }> {
+    // issue #2574：父级已取消时快速失败，不发起 LLM 请求
+    if (context?.abortController?.signal.aborted) {
+      throw new AppError(
+        'Agent 执行已取消（直调路径）',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
     const agentModel = await getAiRuntimePort().resolveModelRoute(
       RouteKey.CHAT
     );
@@ -1386,6 +1395,16 @@ export class AgentTool implements Tool {
           once: true,
         });
     }
+    if (parentSignal?.aborted || abortRegistration.signal.aborted) {
+      parentSignal?.removeEventListener('abort', bridgeParentAbort);
+      abortRegistration.release();
+      throw new AppError(
+        'Agent 执行已取消（直调路径）',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
     let response: Awaited<ReturnType<typeof llmClient.chat>>;
     try {
       const startTime = Date.now();
@@ -1393,6 +1412,15 @@ export class AgentTool implements Tool {
         model: input.model,
         signal: abortRegistration.signal,
       });
+      // issue #2574：provider 忽略 signal 晚到响应时仍以取消为准，不得误报成功
+      if (parentSignal?.aborted || abortRegistration.signal.aborted) {
+        throw new AppError(
+          'Agent 执行已取消（直调路径）',
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH,
+          '1000'
+        );
+      }
       const latencyMs = Date.now() - startTime;
 
       // 债四「换算接线」（2026-10-13）：与 `trackUsage` **同一模型表达式**（数出同源）
@@ -1411,10 +1439,12 @@ export class AgentTool implements Tool {
         turnModel
       );
     } catch (e) {
-      handleError(e, {
-        module: 'tools:agentTool',
-        action: 'runDirectCallLLM',
-      });
+      if (!(parentSignal?.aborted || abortRegistration.signal.aborted)) {
+        handleError(e, {
+          module: 'tools:agentTool',
+          action: 'runDirectCallLLM',
+        });
+      }
       throw e;
     } finally {
       parentSignal?.removeEventListener('abort', bridgeParentAbort);

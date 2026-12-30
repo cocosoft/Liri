@@ -570,8 +570,13 @@ export function createAgentControlTools(
       }
       const descendants = await deps.listDescendants(agentId);
       const ids = [agentId, ...descendants.map((row) => row.toolCallId)];
+      const closed: string[] = [];
       const stopped: string[] = [];
       for (const id of ids) {
+        // issue #2595：已关闭边不再重复报告/停止旧 run
+        const didClose = await deps.closeEdge(id);
+        if (!didClose) continue;
+        closed.push(id);
         if (backend && typeof backend.stopAgent === 'function') {
           let okStop = false;
           try {
@@ -586,13 +591,12 @@ export function createAgentControlTools(
           }
           if (okStop) stopped.push(id);
         }
-        await deps.closeEdge(id);
       }
-      logger.info('子代理关闭', { agentId, closed: ids, stopped });
+      logger.info('子代理关闭', { agentId, closed, stopped });
       return ok(
         'close_agent',
-        { agentId, closed: ids, stopped },
-        `close_agent ${agentId}: closed ${ids.length} (stopped ${stopped.length})`
+        { agentId, closed, stopped },
+        `close_agent ${agentId}: closed ${closed.length} (stopped ${stopped.length})`
       );
     },
     getInfo() {

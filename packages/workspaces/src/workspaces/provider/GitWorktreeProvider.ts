@@ -26,6 +26,7 @@
  * isApplicable：是 git 仓库且（可选）工作区干净。
  */
 import { spawn } from 'child_process';
+import { resolve as resolvePath } from 'path';
 import { WorkspaceGit } from '../WorkspaceGit';
 import { applyWorktreeToProject } from '../apply/WorkspaceApply';
 import type {
@@ -66,7 +67,17 @@ export class GitWorktreeProvider implements WorkspaceProvider {
     return this.options.gitBin ?? 'git';
   }
 
+  /** issue #2593：校验/准备必须绑定同一项目根，避免在 A 建 worktree 回灌到 B */
+  private isSameProjectRoot(projectRoot: string): boolean {
+    const normalize = (value: string): string => {
+      const resolved = resolvePath(value);
+      return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    };
+    return normalize(projectRoot) === normalize(this.options.projectRoot);
+  }
+
   async isApplicable(projectRoot: string): Promise<boolean> {
+    if (!this.isSameProjectRoot(projectRoot)) return false;
     try {
       const top = await this.runGit([
         '-C',
@@ -95,6 +106,11 @@ export class GitWorktreeProvider implements WorkspaceProvider {
   }
 
   async prepare(input: WorkspacePrepareInput): Promise<WorkspaceHandle> {
+    if (!this.isSameProjectRoot(input.projectRoot)) {
+      throw new Error(
+        `GitWorktreeProvider projectRoot mismatch: provider=${this.options.projectRoot}, input=${input.projectRoot}`
+      );
+    }
     const info = await this.git.createWorktree(input.runId);
     return {
       runId: input.runId,

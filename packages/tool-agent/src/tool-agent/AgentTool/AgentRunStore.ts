@@ -501,13 +501,14 @@ export class AgentRunStore {
          session_id = excluded.session_id,
          name = excluded.name,
          agent_type = excluded.agent_type,
-         descriptor_source = COALESCE(excluded.descriptor_source, descriptor_source),
+         -- issue #2594：重跑同 id 时新尝试血缘/来源以本次输入为准，不保留旧尝试值
+         descriptor_source = excluded.descriptor_source,
          batch_id = excluded.batch_id,
          task_key = excluded.task_key,
          owner_pid = excluded.owner_pid,
          owner_started_at = excluded.owner_started_at,
-         parent_agent_id = COALESCE(excluded.parent_agent_id, parent_agent_id),
-         agent_path = COALESCE(excluded.agent_path, agent_path),
+         parent_agent_id = excluded.parent_agent_id,
+         agent_path = excluded.agent_path,
          depth = excluded.depth,
          edge_status = excluded.edge_status,
          started_at = excluded.started_at,
@@ -645,8 +646,10 @@ export class AgentRunStore {
   async listChildren(parentAgentId: string): Promise<AgentRunRow[]> {
     await this.init();
     const rows = await this.all<Record<string, unknown>>(
+      // issue #2595：仅返回仍处于 open 状态的父子边，避免重复计入历史已关闭后代
       `SELECT * FROM ${AGENT_RUNS_TABLE}
-       WHERE parent_agent_id = ? ORDER BY started_at ASC, tool_call_id ASC`,
+       WHERE parent_agent_id = ? AND edge_status = 'open'
+       ORDER BY started_at ASC, tool_call_id ASC`,
       [parentAgentId]
     );
     return rows.map(AgentRunStore.toRow);

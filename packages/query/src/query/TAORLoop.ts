@@ -811,27 +811,31 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       }
     }
 
-    if (this.taorConfig.verifyStrategy === 'AND') {
-      if (!toolVerifyPassed) {
-        logger.warn(
-          'VerifyStrategy=AND: tool verify failed, skipping VerifierAgent'
-        );
-        this.messages.push({
-          role: 'user',
-          content: renderFragment(
-            createFragment({
-              kind: 'system',
-              text: '自动验证未通过（编译/测试失败），请修复后重新执行。',
-            })
-          ),
-          [FRAGMENT_KIND_FIELD]: 'system',
-        } as ChatMessage);
-      }
+    // #2467：修正 AND/OR/TOOL_FIRST 验证分支语义
+    if (this.taorConfig.verifyStrategy === 'AND' && !toolVerifyPassed) {
+      logger.warn(
+        'VerifyStrategy=AND: tool verify failed, skipping VerifierAgent'
+      );
+      this.messages.push({
+        role: 'user',
+        content: renderFragment(
+          createFragment({
+            kind: 'system',
+            text: '自动验证未通过（编译/测试失败），请修复后重新执行。',
+          })
+        ),
+        [FRAGMENT_KIND_FIELD]: 'system',
+      } as ChatMessage);
     } else if (
       this.taorConfig.verifyStrategy === 'TOOL_FIRST' &&
       toolVerifyPassed
     ) {
       // Tool verify 通过，跳过 VerifierAgent（原 continue L1084）
+    } else if (
+      this.taorConfig.verifyStrategy === 'OR' &&
+      toolVerifyPassed
+    ) {
+      // OR：工具验证已通过即可放行，跳过 VerifierAgent
     } else if (this.runtime.verifier) {
       const verificationInput = {
         messages: this.messages.map((m) => ({
@@ -867,9 +871,11 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
           this.stopped = true;
           return { results: [], allSucceeded: false, anyAborted: false };
         }
-        if (verification.verdict === 'REJECT') {
-          logger.warn('验证器拒绝：修改未通过审查', {
+        if (verification.verdict === 'REJECT' || verification.verdict === 'APPROVE') {
+          // #2465：passed=false 即使 verdict=APPROVE 也不得放行
+          logger.warn('验证器未通过：注入反馈', {
             sessionId: this.taorConfig.sessionId,
+            verdict: verification.verdict,
             feedback: verification.feedback,
             cycleCount: this.runtime.verifier.getCycleCount(),
           });

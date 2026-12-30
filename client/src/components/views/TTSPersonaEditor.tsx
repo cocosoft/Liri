@@ -89,7 +89,14 @@ export function TTSPersonaEditor({
         const res =
           await apiHttp.get<Array<{ name: string }>>("/v1/tts/providers");
         if (!cancelled && res.ok && Array.isArray(res.data)) {
-          setProviders(res.data.map((p) => p.name));
+          const names = res.data.map((p) => p.name);
+          setProviders(names);
+          // #2492：当前 provider 不在可用列表时同步切到首个可用 Provider
+          const desiredProvider = persona?.provider ?? "edge";
+          if (names.length > 0 && !names.includes(desiredProvider)) {
+            setProvider(names[0]);
+            setVoice("");
+          }
         }
       } catch {
         // 静默降级

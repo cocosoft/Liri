@@ -325,4 +325,38 @@ describe('P33-a 策略接入 cron sink', () => {
       store.close();
     }
   });
+
+  it('失败后再次成功清除旧 lastError（issue #2351）', async () => {
+    const store = new SourceCursorStore(':memory:');
+    const tickets = makeTicketStore();
+    const pipeline = await startCronTriggerPipeline({
+      store,
+      readTicket: tickets.read,
+      writeTicket: tickets.write,
+      now: () => AT + 1,
+      loadPolicy: disabledPolicy,
+      observePolicyChange: async () => null,
+    });
+
+    try {
+      await pipeline.onJobStart(JOB, AT);
+      await pipeline.onJobEnd(
+        JOB,
+        result({ success: false, error: 'boom' }),
+        AT
+      );
+      await settle();
+      expect(tickets.rows.get(TICKET_ID)?.lastError).toBe('boom');
+      expect(tickets.rows.get(TICKET_ID)?.status).toBe('failed');
+
+      await pipeline.onJobEnd(JOB, result(), AT);
+      await settle();
+      const row = tickets.rows.get(TICKET_ID);
+      expect(row?.status).toBe('completed');
+      expect(row?.lastError).toBeUndefined();
+    } finally {
+      await pipeline.stop();
+      store.close();
+    }
+  });
 });

@@ -117,9 +117,14 @@ export class InsightsEngine {
    * @returns 结构化的洞察结果
    */
   extract(messages: ConversationMessage[]): InsightsResult {
-    const allText = this.concatMessages(messages);
+    // #2726：只对 user/assistant 的最终正文提取洞察（不含 tool 输出/代码块/Markdown 表格/引用），
+    // 并做噪声过滤，避免把表格头、源码行、半句话当成关键事实/待决问题
+    const visibleMessages = messages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .map((m) => ({ ...m, content: this.sanitizeContent(m.content ?? '') }));
+    const allText = this.concatMessages(visibleMessages);
     const assistantOnly = this.concatMessages(
-      messages.filter((m) => m.role === 'assistant')
+      visibleMessages.filter((m) => m.role === 'assistant')
     );
 
     const factPatterns = this.config.factPatterns ?? DEFAULT_FACT_PATTERNS;
@@ -145,6 +150,65 @@ export class InsightsEngine {
    * 提取待处理问题
    * 匹配问句模式
    */
+  /** #2726：清理正文中的代码块、Markdown 表格/引用与源码行片段 */
+  private sanitizeContent(content: string): string {
+    return content
+      .replace(/```[\s\S]*?```/g, '\n')
+      .replace(/`[^`\n]*`/g, ' ')
+      .split(/\r?\n/)
+      .filter((line) => {
+        const t = line.trim();
+        if (!t) return false;
+        if (/^\|.*\|$/.test(t)) return false;
+        if (/^\|?[\s:|-]+\|/.test(t)) return false;
+        if (/^\||\|\s*$/.test(t)) return false;
+        if (/^[（(]?\s*共\s*\d+\s*条/.test(t)) return false;
+        if (t.startsWith('>')) return false;
+        if (/\.\w{1,5}:\d+:/.test(t)) return false;
+        if (/^[\w./-]+:\d+\s/.test(t)) return false;
+        if ((t.startsWith('{') || t.startsWith('[')) && /":/.test(t)) {
+          return false;
+        }
+        return true;
+      })
+      .join('\n');
+  }
+
+  /** #2726：判定候选是否为 Markdown 表格/代码/源码行/半截噪声 */
+  private isNoiseInsightEntry(entry: string): boolean {
+    const t = entry.trim();
+    if (t.length < 4 || t.length > 200) return true;
+    if (/^[|\-:\s]+$/.test(t)) return true;
+    if (
+      t.startsWith('|') ||
+      t.endsWith('|') ||
+      t.startsWith('>') ||
+      t.startsWith('```')
+    ) {
+      return true;
+    }
+    if (/\.\w{1,5}:\d+:/.test(t)) return true;
+    if (/^[\w./-]+:\d+\s/.test(t)) return true;
+    if ((t.startsWith('{') || t.startsWith('[')) && /":/.test(t)) return true;
+    if (/[|]{2,}/.test(t) || /^\s*\|\s*$/.test(t)) return true;
+    if (/^[，。；：、,.!?！？]/.test(t) || /[，,、]$/.test(t)) return true;
+    if (/^[（(]?\s*共\s*\d+\s*条/.test(t)) return true;
+    // Markdown 残片 / 半截句子：不成对引号、未闭合格式、列表/表格残片
+    const openCurly = (t.match(/“/g) ?? []).length;
+    const closeCurly = (t.match(/”/g) ?? []).length;
+    if (openCurly !== closeCurly) return true;
+    if (((t.match(/"/g) ?? []).length & 1) === 1) return true;
+    if (
+      /^(?:\*\*|`|#{1,6}\s)/.test(t) ||
+      /\*\*建议\*\*\s*[:：]\s*\.{0,3}$/.test(t)
+    ) {
+      return true;
+    }
+    if (/^继续\s*\//.test(t) && /”/.test(t)) return true;
+    if (/^[^\s，。；：]{1,6}——/.test(t)) return true;
+    return false;
+  }
+
   private extractPendingQuestions(text: string): string[] {
     const patterns = [
       /[需要还需还应].*?[？?]/g,
@@ -157,8 +221,8 @@ export class InsightsEngine {
     for (const pattern of patterns) {
       const matches = text.matchAll(pattern);
       for (const match of matches) {
-        const q = match[0].trim();
-        if (q.length > 3) {
+        const q = match[0].trim().replace(/\s+/g, ' ');
+        if (!this.isNoiseInsightEntry(q) && q.length > 3) {
           resultSet.add(q);
         }
       }
@@ -178,8 +242,9 @@ export class InsightsEngine {
       const matches = text.matchAll(pattern);
       for (const match of matches) {
         const captured = match[1] || match[0];
-        const cleaned = captured.trim();
-        if (cleaned.length > 1 && cleaned.length < 200) {
+        const cleaned = captured.trim().replace(/\s+/g, ' ');
+        // #2726：过滤表格/代码/源码行/过短过长片段
+        if (cleaned.length > 1 && !this.isNoiseInsightEntry(cleaned)) {
           resultSet.add(cleaned);
         }
       }
@@ -195,37 +260,32 @@ export class InsightsEngine {
   private generateSummary(text: string): string {
     const maxLen = this.config.maxSummaryLength ?? 500;
     const sentences = text
-      .split(/[。！？\n]/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 5);
+      .split(/[。！？!?\n]/)
+      .map((s) => s.trim().replace(/\s+/g, ' '))
+      .filter((s) => s.length > 5 && !this.isNoiseInsightEntry(s));
 
     if (sentences.length === 0) {
       return text.slice(0, maxLen);
     }
 
-    if (sentences.length <= 3) {
-      const result = sentences.join('；');
-      return result.length <= maxLen
-        ? result
-        : result.slice(0, maxLen - 3) + '...';
-    }
-
-    const first = sentences[0];
+    // 保留开头关键句 + 末句；超过上限时仅作字符截断，不生成「N 句省略」原始标记。
+    const selected = sentences.slice(0, 3);
     const last = sentences[sentences.length - 1];
-    const omitted = sentences.length - 2;
-
-    const summary = `${first}…[${omitted} 句省略]…${last}`;
+    if (sentences.length > 3 && last && !selected.includes(last)) {
+      selected.push(last);
+    }
+    const summary = selected.join('；');
     return summary.length <= maxLen
       ? summary
-      : summary.slice(0, maxLen - 3) + '...';
+      : summary.slice(0, maxLen - 1) + '…';
   }
 
   /**
-   * 连接消息文本
+   * 连接消息文本：先过滤行级噪声（代码/表格/源码），避免提取规则命中片段。
    */
   private concatMessages(messages: ConversationMessage[]): string {
     return messages
-      .map((m) => m.content)
+      .map((m) => this.sanitizeContent(m.content))
       .filter(Boolean)
       .join('\n');
   }

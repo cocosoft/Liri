@@ -271,7 +271,14 @@ export async function handleToggleChannel(
       );
       return;
     }
-    const { enabled } = parsedToggle as { enabled?: unknown };
+    const { enabled } = parsedToggle as { enabled?: boolean };
+    if (enabled !== undefined && typeof enabled !== 'boolean') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: 'enabled must be a boolean' } })
+      );
+      return;
+    }
     const { channelRegistry } = await import('@modules/channels');
     const channel = channelRegistry.get(channelId);
     if (!channel) {
@@ -373,7 +380,11 @@ export async function handleUpdateChannel(
       );
       return;
     }
-    const { enabled, name, config } = parsedBody as Record<string, unknown>;
+    const { enabled, name, config } = parsedBody as {
+      enabled?: boolean;
+      name?: string;
+      config?: unknown;
+    };
 
     // 仅切换启用/禁用
     if (enabled === undefined && name === undefined && config === undefined) {

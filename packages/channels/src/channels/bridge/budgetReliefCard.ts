@@ -84,8 +84,39 @@ export function buildBudgetReliefCard(args: {
   };
 }
 
-/** 已发卡会话（进程内去重：同一挂起点不重复刷卡；重启即清，见 spec §3-5） */
-const sentSessions = new Set<string>();
+/** 已发卡会话（进程内去重：同一挂起点不重复刷卡；重启即清，见 spec §3-5）
+ * #2698：增加 TTL 与条数上限，避免长驻 daemon 中成功发送会话无限累积。 */
+const BUDGET_RELIEF_SENT_TTL_MS = 24 * 60 * 60 * 1000;
+const BUDGET_RELIEF_SENT_MAX_ENTRIES = 1000;
+const sentSessions = new Map<string, number>();
+
+function pruneSentSessions(): void {
+  const now = Date.now();
+  for (const [key, at] of sentSessions) {
+    if (now - at > BUDGET_RELIEF_SENT_TTL_MS) sentSessions.delete(key);
+  }
+  while (sentSessions.size > BUDGET_RELIEF_SENT_MAX_ENTRIES) {
+    const oldest = sentSessions.keys().next().value;
+    if (oldest === undefined) break;
+    sentSessions.delete(oldest);
+  }
+}
+
+function markSentSession(sessionId: string): void {
+  sentSessions.set(sessionId, Date.now());
+  pruneSentSessions();
+}
+
+/** #2698：清理指定会话去重标记（预算恢复/会话结束时调用） */
+export function releaseBudgetReliefCardDedupe(sessionId: string): void {
+  sentSessions.delete(sessionId);
+}
+
+/** #2698：当前去重缓存条目数（观测/测试） */
+export function getBudgetReliefCardSentCount(): number {
+  pruneSentSessions();
+  return sentSessions.size;
+}
 
 /**
  * **入站回调已接线**的通道白名单（2026-10-17，Spec `channel-budget-inline-relief.md` §2 D2 风险项）。
@@ -130,6 +161,7 @@ export async function sendBudgetReliefCard(args: {
   resolveOutbound?: (channelName: string) => BudgetReliefOutbound | undefined;
 }): Promise<boolean> {
   if (!isChannelReplyEnabled()) return false;
+  pruneSentSessions();
   if (!args.sessionId || sentSessions.has(args.sessionId)) return false;
 
   let outbound: BudgetReliefOutbound | undefined;
@@ -148,7 +180,7 @@ export async function sendBudgetReliefCard(args: {
     outbound = (plugin as unknown as { outbound?: BudgetReliefOutbound })
       ?.outbound;
   }
-  sentSessions.add(args.sessionId);
+  markSentSession(args.sessionId);
 
   // 降级文案 = **无按钮**版（如实：不谎称可点）
   const plain = `**今日预算已用完**\n${buildBudgetSuspendedNotice({ hasButtons: false })}`;

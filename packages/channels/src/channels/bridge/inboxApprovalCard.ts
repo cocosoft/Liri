@@ -92,8 +92,39 @@ export interface InboxApprovalCardItem {
  */
 export const APPROVAL_CARD_CHANNELS: ReadonlySet<string> = new Set(['mobile']);
 
-/** 已发卡项（进程内去重：同一待审批项不重复刷卡；重启即清） */
-const sentItems = new Set<string>();
+/** 已发卡项（进程内去重：同一待审批项不重复刷卡；重启即清）
+ * #2698：增加 TTL 与条数上限，避免长驻 daemon 中成功发送项无限累积。 */
+const INBOX_APPROVAL_SENT_TTL_MS = 24 * 60 * 60 * 1000;
+const INBOX_APPROVAL_SENT_MAX_ENTRIES = 1000;
+const sentItems = new Map<string, number>();
+
+function pruneSentItems(): void {
+  const now = Date.now();
+  for (const [key, at] of sentItems) {
+    if (now - at > INBOX_APPROVAL_SENT_TTL_MS) sentItems.delete(key);
+  }
+  while (sentItems.size > INBOX_APPROVAL_SENT_MAX_ENTRIES) {
+    const oldest = sentItems.keys().next().value;
+    if (oldest === undefined) break;
+    sentItems.delete(oldest);
+  }
+}
+
+function markSentItem(id: string): void {
+  sentItems.set(id, Date.now());
+  pruneSentItems();
+}
+
+/** #2698：清理指定审批项去重标记（审批完成后调用） */
+export function releaseInboxApprovalCardDedupe(itemId: string): void {
+  sentItems.delete(itemId);
+}
+
+/** #2698：当前去重缓存条目数（观测/测试） */
+export function getInboxApprovalCardSentCount(): number {
+  pruneSentItems();
+  return sentItems.size;
+}
 
 /** 仅供测试：清空去重标记 */
 export function resetInboxApprovalCardForTest(): void {
@@ -164,6 +195,7 @@ export async function sendInboxApprovalCard(args: {
   const { item } = args;
   const channelName = item.channelId;
   if (!channelName || !APPROVAL_CARD_CHANNELS.has(channelName)) return false;
+  pruneSentItems();
   if (sentItems.has(item.id)) return false;
 
   const target = item.channelConversationId ?? item.channelSessionId;
@@ -193,7 +225,7 @@ export async function sendInboxApprovalCard(args: {
     return false;
   }
 
-  sentItems.add(item.id);
+  markSentItem(item.id);
 
   // 降级文案 = **无按钮**版（如实告知可文本回复；不谎称可点）
   const plain = `**审批请求：${item.title}**\n${item.message?.trim() ?? ''}\n若按钮不可用，可回复「同意」或「拒绝」`;

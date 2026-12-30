@@ -40,6 +40,7 @@ import {
   readGrantJournal,
   readIntegrityJournal,
   resetWindowsBashGrantsForTest,
+  runWithWindowsWriteIsolation,
   WINDOWS_BASH_CMD_ENV,
   type IcaclsRunner,
 } from '@openliri/tool-runtime/bash/bashWindowsSandbox';
@@ -1749,5 +1750,87 @@ describe('icacls 失败归因（describeIcaclsFailure，2026-11-07）', () => {
     expect(
       describeIcaclsFailure({ message: 'Command failed: icacls.exe x' })
     ).toBe('Command failed: icacls.exe x');
+  });
+});
+
+describe('#2615 工作区后代 Low 自动恢复后重试一次', () => {
+  const TEST_DATA_DIR = 'C:\\Users\\u\\.pyapp\\data';
+  const runOk = async (): Promise<WinSandboxRunResult> => ({
+    stdout: 'ok',
+    stderr: '',
+    exitCode: 0,
+    timedOut: false,
+    helperFailed: false,
+  });
+  const detection = { available: true } as never;
+
+  it('cwd 严格后代遗留 Low ⇒ 恢复 Medium 并重试成功（不再整条拒绝）', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls({ needWriteOwner: true });
+    icacls.levels.set('C:\\work', 'Medium');
+    icacls.levels.set('C:\\work\\ws', 'Low');
+
+    const outcome = await runWithWindowsWriteIsolation(
+      {
+        program: 'cmd.exe',
+        args: ['/c', 'echo hi'],
+        writableDirs: ['C:\\work', 'C:\\work\\ws'],
+        cwd: 'C:\\work',
+        env: {},
+        timeoutMs: 10_000,
+        maxBufferChars: 10_000,
+      },
+      {
+        runIcacls: icacls.run,
+        journalPath: journal,
+        pathExists: () => true,
+        resolveUserSid,
+        dataDir: TEST_DATA_DIR,
+        detect: () => detection,
+        run: runOk,
+      }
+    );
+
+    expect(outcome.kind).toBe('ran');
+    // 自愈后执行结束，ws 恢复为 Medium（不会残留 Low）
+    expect(icacls.levels.get('C:\\work\\ws')).toBe('Medium');
+  });
+
+  it('cwd 自身 Low（祖先）不自动恢复 ⇒ 仍按 integrity-blocked 拒绝', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\work', 'Low');
+
+    const outcome = await runWithWindowsWriteIsolation(
+      {
+        program: 'cmd.exe',
+        args: ['/c', 'echo hi'],
+        writableDirs: ['C:\\work\\ws'],
+        cwd: 'C:\\work',
+        env: {},
+        timeoutMs: 10_000,
+        maxBufferChars: 10_000,
+      },
+      {
+        runIcacls: icacls.run,
+        journalPath: journal,
+        pathExists: () => true,
+        resolveUserSid,
+        dataDir: TEST_DATA_DIR,
+        detect: () => detection,
+        run: runOk,
+      }
+    );
+
+    expect(outcome.kind).toBe('integrity-blocked');
+    // 不得替用户把 cwd/祖先从 Low 改掉
+    expect(
+      icacls.calls.some(
+        (args) =>
+          args[0] === 'C:\\work' &&
+          args[1] === '/setintegritylevel' &&
+          String(args[2]).includes('Medium')
+      )
+    ).toBe(false);
   });
 });

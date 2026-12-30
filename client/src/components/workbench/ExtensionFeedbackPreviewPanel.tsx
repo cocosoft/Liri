@@ -8,14 +8,18 @@ import { useState } from "react";
 
 export interface ExtensionFeedbackPreviewPanelProps {
   events?: readonly unknown[];
+  /** 当前会话 id；提供时由宿主端读取该会话尾部事件用于脱敏预览 */
+  sessionId?: string;
   requestPreview?: (body: {
-    events: unknown[];
+    events?: unknown[];
+    sessionId?: string;
     note?: string;
   }) => Promise<string>;
 }
 
 async function defaultRequestPreview(body: {
-  events: unknown[];
+  events?: unknown[];
+  sessionId?: string;
   note?: string;
 }): Promise<string> {
   const response = await fetch("/v1/extensions/feedback/preview", {
@@ -37,6 +41,7 @@ async function defaultRequestPreview(body: {
 
 export default function ExtensionFeedbackPreviewPanel({
   events = [],
+  sessionId,
   requestPreview,
 }: ExtensionFeedbackPreviewPanelProps) {
   const [note, setNote] = useState("");
@@ -49,10 +54,15 @@ export default function ExtensionFeedbackPreviewPanel({
     setBusy(true);
     setError(null);
     try {
-      const body = {
-        events: [...events],
-        ...(note.trim() ? { note: note.trim() } : {}),
-      };
+      const body = sessionId
+        ? {
+            sessionId,
+            ...(note.trim() ? { note: note.trim() } : {}),
+          }
+        : {
+            events: [...events],
+            ...(note.trim() ? { note: note.trim() } : {}),
+          };
       const json = await (requestPreview ?? defaultRequestPreview)(body);
       setPreview(json);
     } catch (err) {

@@ -35,4 +35,19 @@ describe("ExtensionFeedbackPreviewPanel（W6）", () => {
       "反馈预览生成失败",
     );
   });
+
+  it("提供 sessionId 时请求宿主读取当前会话尾部事件", async () => {
+    const requestPreview = vi.fn().mockResolvedValue('{"events":[{"seq":1}]}');
+    render(
+      <ExtensionFeedbackPreviewPanel
+        sessionId="session-1"
+        requestPreview={requestPreview}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "生成脱敏反馈预览" }));
+    expect(requestPreview).toHaveBeenCalledWith({ sessionId: "session-1" });
+    expect(
+      await screen.findByTestId("extension-feedback-preview-output"),
+    ).toHaveTextContent('{"events":[{"seq":1}]}');
+  });
 });

@@ -60,6 +60,7 @@ export async function dispatchExtensionRoutes(
       const raw = await readBody(req);
       let body: {
         events?: unknown;
+        sessionId?: unknown;
         note?: unknown;
         maxEvents?: unknown;
       };
@@ -67,6 +68,7 @@ export async function dispatchExtensionRoutes(
         body = raw.trim()
           ? (JSON.parse(raw) as {
               events?: unknown;
+              sessionId?: unknown;
               note?: unknown;
               maxEvents?: unknown;
             })
@@ -76,15 +78,36 @@ export async function dispatchExtensionRoutes(
         json(res, 400, { error: { message: 'invalid JSON body' } });
         return true;
       }
-      if (!Array.isArray(body.events)) {
+      const coreApi = getCoreAPI();
+      let events: unknown[] | null = Array.isArray(body.events)
+        ? body.events
+        : null;
+      if (
+        !events &&
+        typeof body.sessionId === 'string' &&
+        body.sessionId.trim()
+      ) {
+        const limit =
+          typeof body.maxEvents === 'number' && body.maxEvents > 0
+            ? Math.min(Math.floor(body.maxEvents), 200)
+            : 50;
+        const sessionEvents = await coreApi.getSessionEvents(
+          body.sessionId.trim(),
+          { limit, recent: true }
+        );
+        events = sessionEvents.events;
+      }
+      if (!events) {
         json(res, 400, {
-          error: { message: 'feedback preview requires events array' },
+          error: {
+            message: 'feedback preview requires events array or sessionId',
+          },
         });
         return true;
       }
-      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const admin = await coreApi.getWorkbenchExtensionAdmin();
       const feedback = await admin.buildFeedbackPreview({
-        events: body.events,
+        events,
         ...(typeof body.note === 'string' ? { note: body.note } : {}),
         ...(typeof body.maxEvents === 'number'
           ? { maxEvents: body.maxEvents }

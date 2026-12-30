@@ -1564,7 +1564,8 @@ export class CronScheduler implements SchedulerLifecycle {
       pausedJobs: this.pausedJobs,
       completedJobs: this.completedJobs,
       failedJobs: this.failedJobs,
-      queuedJobs: this.pendingJobs.size,
+      // #2475：queuedJobs 表示容量延后的待执行数，不再复用运行中 pendingJobs
+      queuedJobs: this.tickDeferred,
       deliveryLimits: this.getDeliveryLimits(),
       ...(this.catchUpSkipped > 0
         ? { catchUpSkipped: this.catchUpSkipped }

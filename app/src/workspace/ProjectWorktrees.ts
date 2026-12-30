@@ -257,7 +257,13 @@ export async function removeProjectWorktree(
         await runGit([
           '-C',
           targetPath,
+          '-c',
+          'user.name=Liri Snapshot',
+          '-c',
+          'user.email=liri-snapshot@local',
           'commit',
+          '--no-verify',
+          '--no-gpg-sign',
           '-m',
           `snapshot: worktree ${slug} before cleanup`,
         ]);

@@ -341,7 +341,17 @@ export class VoiceService {
       data,
       timestamp: Date.now(),
     };
-    this.listeners.get(type)?.forEach((listener) => listener(event));
+    // #2031：单个监听器异常不得阻断后续监听器或冒泡卡死状态机
+    for (const listener of this.listeners.get(type) ?? []) {
+      try {
+        listener(event);
+      } catch (error) {
+        logger.error('VoiceService · 事件监听器异常', {
+          type,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   }
 
   /**
@@ -514,11 +524,13 @@ export class VoiceService {
       );
     } catch (error) {
       this.isRecording = false;
+      this.emit('stop');
       throw error;
     }
 
     if (!started) {
       this.isRecording = false;
+      this.emit('stop');
     }
     return started;
   }

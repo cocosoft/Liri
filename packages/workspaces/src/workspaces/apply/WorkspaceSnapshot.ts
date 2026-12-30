@@ -38,18 +38,41 @@ interface ProcessResult {
   stderr: string;
 }
 
-function runProcess(bin: string, args: string[]): Promise<ProcessResult> {
+function runProcess(
+  bin: string,
+  args: string[],
+  timeoutMs = 15_000
+): Promise<ProcessResult> {
   return new Promise<ProcessResult>((resolve) => {
+    let settled = false;
+    const finish = (result: ProcessResult): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
     const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // ignore kill failure
+      }
+      finish({
+        exitCode: -1,
+        stdout,
+        stderr: `${stderr}\nsnapshot command timeout`,
+      });
+    }, timeoutMs);
     child.stdout?.on('data', (chunk) => (stdout += chunk.toString('utf-8')));
     child.stderr?.on('data', (chunk) => (stderr += chunk.toString('utf-8')));
     child.on('error', (error) => {
-      resolve({ exitCode: -1, stdout, stderr: error.message });
+      finish({ exitCode: -1, stdout, stderr: error.message });
     });
     child.on('close', (code) => {
-      resolve({ exitCode: code ?? -1, stdout, stderr });
+      finish({ exitCode: code ?? -1, stdout, stderr });
     });
   });
 }
@@ -71,7 +94,13 @@ export async function createWorkspaceSnapshot(
   const commit = await runProcess(gitBin, [
     '-C',
     cwd,
+    '-c',
+    'user.name=Liri Snapshot',
+    '-c',
+    'user.email=liri-snapshot@local',
     'commit',
+    '--no-verify',
+    '--no-gpg-sign',
     '-m',
     `snapshot: ${label}`,
   ]);

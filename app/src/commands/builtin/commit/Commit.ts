@@ -7,7 +7,7 @@
  * 3. 支持多种提交模式
  * 4. 智能生成提交信息
  */
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import type { CommandContext } from '@modules/commands';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
@@ -16,6 +16,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('commands:builtin:commit:Commit');
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 interface CommitResult {
   type: 'text';
@@ -388,22 +389,25 @@ export class CommitCommand {
       };
     }
 
-    let command = 'git commit';
-
-    if (options.noVerify) {
-      command += ' --no-verify';
-    }
-
-    if (options.amend) {
-      command += ' --amend';
-    }
-
-    command += ` -m "${this.escapeMessage(message)}"`;
-
     try {
-      const { stdout, stderr } = await execAsync(command, {
+      if (options.all) {
+        await execFileAsync('git', ['add', '-u'], {
+          timeout: 30_000,
+          windowsHide: true,
+        });
+      }
+      // #1954：提交信息作为单个 argv 传给 git，不经 shell 转义
+      const args = [
+        'commit',
+        ...(options.noVerify ? ['--no-verify'] : []),
+        ...(options.amend ? ['--amend'] : []),
+        '-m',
+        message,
+      ];
+      const { stdout } = await execFileAsync('git', args, {
         timeout: 30_000,
         encoding: 'utf-8',
+        windowsHide: true,
       });
 
       let output = '✅ 提交成功！\n\n';

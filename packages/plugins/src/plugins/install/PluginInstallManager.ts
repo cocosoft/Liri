@@ -4,7 +4,7 @@
  */
 import path from 'path';
 import fs from 'fs';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import {
   AppError,
@@ -31,6 +31,7 @@ const logger = getLogger('plugins:install:PluginInstallManager');
  * `installFromGit` 本就是 async ⇒ 改 `promisify(exec)`，零签名变化。
  */
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * 安装源类型
@@ -485,9 +486,31 @@ export class PluginInstallManager {
     options: InstallOptions,
     targetPath: string
   ): Promise<void> {
-    const cloneUrl = options.version
-      ? `${options.sourcePath}#${options.version}`
-      : options.sourcePath;
+    // #2043：URL/分支校验 + execFile argv，防命令注入与 git 选项注入
+    const source = String(options.sourcePath ?? '').trim();
+    if (!source || source.startsWith('-') || /[\0\r\n]/.test(source)) {
+      throw new AppError(
+        `非法 Git 插件地址: ${source}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'INVALID_SOURCE'
+      );
+    }
+    const version =
+      options.version !== undefined ? String(options.version).trim() : '';
+    if (
+      version &&
+      (version.startsWith('-') ||
+        /\s/.test(version) ||
+        !/^[A-Za-z0-9._/-]+$/.test(version))
+    ) {
+      throw new AppError(
+        `非法 Git 分支/标签: ${version}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'INVALID_VERSION'
+      );
+    }
 
     if (fs.existsSync(targetPath)) {
       if (!options.force) {
@@ -502,9 +525,17 @@ export class PluginInstallManager {
       fs.rmSync(targetPath, { recursive: true, force: true });
     }
 
-    await execAsync(`git clone ${cloneUrl} ${targetPath}`, {
-      timeout: 120000,
-    });
+    await execFileAsync(
+      'git',
+      [
+        'clone',
+        ...(version ? ['--branch', version] : []),
+        '--',
+        source,
+        targetPath,
+      ],
+      { timeout: 120_000, windowsHide: true }
+    );
   }
 
   /**

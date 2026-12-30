@@ -1215,10 +1215,21 @@ export const chatService = {
         // P0-3（2026-12-20）：可恢复中断异常直接交回 streamMessageWithReconnect 重试，
         // 不走下面的错误分类（避免被当成普通网络错误吞掉）。
         if (e instanceof StreamConnectionError) throw e;
-        handleClientError(e, {
-          module: "services:chat",
-          action: "streamMessage-readerLoop",
-        });
+        // #2684：AbortError（切换/停止/接管）与 idle TimeoutError 属正常取消路径，
+        // 不上报 UNHANDLED_ERROR（原实现无条件调用导致日志出现
+        // "signal is aborted without reason (streamMessage-readerLoop)"）。
+        const isAbortLike =
+          (e instanceof DOMException && e.name === "AbortError") ||
+          (e instanceof Error &&
+            e.message.includes("BodyStreamBuffer was aborted"));
+        const isIdleTimeout =
+          e instanceof DOMException && e.name === "TimeoutError";
+        if (!isAbortLike && !isIdleTimeout) {
+          handleClientError(e, {
+            module: "services:chat",
+            action: "streamMessage-readerLoop",
+          });
+        }
         // 无数据超时（readWithIdleTimeout 抛 TimeoutError）——与用户取消（AbortError）区分，
         // 便于日志定位"网络超时"环节：超时需 cancel reader 释放挂起的 read
         if (e instanceof DOMException && e.name === "TimeoutError") {

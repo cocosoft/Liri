@@ -12,8 +12,10 @@ import { createLogger } from "@/utils/logger";
 import i18n from "@/i18n";
 import {
   isCurrentUiSession,
+  markStreamDetached,
   removeStreamController,
 } from "./chat-message-shared";
+import { stopSessionStream } from "@/services/sessionRuntimeService";
 import { setMessagesImpl } from "./chat-message-set-messages";
 import { getHasPendingSave, flushSaveBlocks } from "./chat-history.slice";
 import {
@@ -422,6 +424,13 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
   // P1-21：挂起流 controller 在 pausedStreams 中，必须先于 streamControllers 判定
   if (state.pausedStreams[sessionId]) {
     logger.warn("stopMessage: 挂起中的流被用户放弃", { sessionId });
+    void stopSessionStream(sessionId).catch((e) =>
+      handleClientError(
+        e,
+        { module: "stores:chat:message", action: "stopMessage:stopPausedBackend" },
+        "warn",
+      ),
+    );
     get().abortPausedStream(sessionId);
     return;
   }
@@ -438,6 +447,14 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
     }
 
     controller.abort();
+    // #2684/#2690：显式停止必须立即中止后端；传输断开才进入宽限 detach
+    void stopSessionStream(sessionId).catch((e) =>
+      handleClientError(
+        e,
+        { module: "stores:chat:message", action: "stopMessage:stopBackend" },
+        "warn",
+      ),
+    );
     const nextControllers = removeStreamController(
       get().streamControllers,
       sessionId,
@@ -467,6 +484,59 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
         );
     }
   }
+}
+
+/**
+ * #2684：切换会话时**解除前端订阅**（不视为用户停止）。
+ *
+ * 中止本地 SSE 读取但：
+ * - 不保存 abort checkpoint（用户没有停止本轮）；
+ * - 不消费消息队列（队列属于原会话，切换不应顺带发送）；
+ * - 后端收到连接关闭后经 `clientDisconnectGraceMs` 进入后台继续，切回时由
+ *   `attachSessionStream` 自动接入追平（见 sessionSlice 切换后检查）。
+ */
+export function detachStreamImpl(
+  set: MessageSet,
+  get: MessageGet,
+  sessionId?: string,
+): void {
+  const state = get();
+  const sid =
+    sessionId ||
+    state.messages[0]?.session_id ||
+    state.activeStreamSessionId ||
+    "";
+  if (!sid) return;
+  // 挂起流已不在本地读端消费，保持挂起等待后续接入/恢复（与既有 stopAndFlush 语义一致）
+  if (state.pausedStreams[sid]) return;
+  const controller = state.streamControllers[sid];
+  if (!controller) return;
+  markStreamDetached(controller);
+  controller.abort();
+  const nextControllers = removeStreamController(
+    state.streamControllers,
+    sid,
+    controller,
+  );
+  const uiCurrent = isCurrentUiSession(get, sid);
+  set({
+    isStreaming: Object.keys(nextControllers).length > 0,
+    streamControllers: nextControllers,
+    ...(uiCurrent
+      ? {
+          isSending: false,
+          isInputBlocked: false,
+          streamingStatus: "",
+          executionPhase: null,
+        }
+      : {}),
+    ...(state.activeStreamSessionId === sid
+      ? { activeStreamSessionId: null }
+      : {}),
+  });
+  logger.info("detachStream: 切换会话解除本地订阅（后端可后台继续/attach 追平）", {
+    sessionId: sid,
+  });
 }
 
 /**

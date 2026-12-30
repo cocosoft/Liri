@@ -38,6 +38,7 @@ import {
   removeStreamController,
   hasPendingApprovalCard,
   isCurrentUiSession,
+  isStreamDetached,
 } from "./chat-message-shared";
 import { useTrajectoryStore } from "./trajectoryStore";
 import {
@@ -1244,24 +1245,33 @@ export async function streamMessageImpl(
   } catch (error) {
     // P8: 清除幽灵检测定时器，防止网络断开后旧定时器泄露到新流式
     if (ghostCheckTimer) clearInterval(ghostCheckTimer);
+    const detachedOnSwitch = isStreamDetached(controller);
     // 流异常结束诊断埋点（与正常结束日志字段对齐，便于对照时间线）
-    logger.warn("streamMessage:流异常结束", {
-      sessionId: sid,
-      durationMs: Date.now() - streamStartTime,
-      chunkCount,
-      aborted: controller.signal.aborted,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    handleClientError(
-      error,
+    logger.warn(
+      detachedOnSwitch
+        ? "streamMessage:切换会话解除订阅（后端继续）"
+        : "streamMessage:流异常结束",
       {
-        module: "stores:chat:message",
-        action: "streamMessage",
-        // 根因 D：记录本次请求 payload 的 key 集合（只记键名不记值，便于定位请求结构）
-        payloadKeys: ["content", "sessionId", "workMode", "attachedImages"],
+        sessionId: sid,
+        durationMs: Date.now() - streamStartTime,
+        chunkCount,
+        aborted: controller.signal.aborted,
+        detached: detachedOnSwitch,
+        error: error instanceof Error ? error.message : String(error),
       },
-      "warn",
     );
+    if (!detachedOnSwitch) {
+      handleClientError(
+        error,
+        {
+          module: "stores:chat:message",
+          action: "streamMessage",
+          // 根因 D：记录本次请求 payload 的 key 集合（只记键名不记值，便于定位请求结构）
+          payloadKeys: ["content", "sessionId", "workMode", "attachedImages"],
+        },
+        "warn",
+      );
+    }
     // P2-2: 断线重连 — 非用户取消的中断尝试从检查点恢复消息
     if (!controller.signal.aborted && sessionId) {
       try {
@@ -1310,7 +1320,7 @@ export async function streamMessageImpl(
     // 注：blockBuilder 声明在内层作用域，此处直接操作 store 中 assistant 消息的 blocks。
     // 修复（2026-08-15）：与正常路径一致，tool_call 不再算"可见结果"，保证
     // "工具调用成功 + 无正文"场景也会触发 think-only 转 text 兜底。
-    {
+    if (!detachedOnSwitch) {
       const msgsNow = get().messages;
       const aidxNow = msgsNow.findIndex((m) => m.id === assistantId);
       if (aidxNow !== -1 && !get().error) {
@@ -1406,7 +1416,7 @@ export async function streamMessageImpl(
       isStreaming: nextIsStreamingOnError,
       streamControllers: nextControllers,
     });
-    // 消息排队：即使出错也消费队列（被新流替代时不消费，避免并发双流）
-    if (!supersededOnError) tryDequeue();
+    // 消息排队：即使出错也消费队列（被新流替代时不消费，避免并发双流；解除订阅也不消费）
+    if (!supersededOnError && !detachedOnSwitch) tryDequeue();
   }
 }

@@ -85,7 +85,8 @@ export class MemoryHookDispatcher {
       return { allowed: true };
     } catch (error) {
       await handleError(error, { module: 'memory:hooks', action: 'pre_save' });
-      return { allowed: true };
+      // #2352：Hook 异常 fail-closed，权限/保存前检查失败不得放行
+      return { allowed: false };
     }
   }
 
@@ -127,7 +128,8 @@ export class MemoryHookDispatcher {
       return { allowed: true };
     } catch (error) {
       await handleError(error, { module: 'memory:hooks', action: 'pre_load' });
-      return { allowed: true };
+      // #2352：Hook 异常 fail-closed
+      return { allowed: false };
     }
   }
 

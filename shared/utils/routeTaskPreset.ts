@@ -225,7 +225,8 @@ export function filterToolSchemasByRoutePreset<T extends { name: string }>(
   preset: RouteTaskPreset | undefined
 ): T[] {
   const allowlist = preset?.toolAllowlist;
-  if (!allowlist || allowlist.length === 0) return [...schemas];
+  // issue #2271：显式空白名单返回空集（fail-closed）；仅缺省 undefined 不限制
+  if (allowlist === undefined) return [...schemas];
   const allowed = new Set(allowlist.map((name) => name.toLowerCase()));
   return schemas.filter((schema) => allowed.has(schema.name.toLowerCase()));
 }

@@ -114,6 +114,39 @@ export function parseUnifiedPatch(
 }
 
 /** 把统一 diff 文本原子应用到文件内容（失败不返回部分结果） */
+/**
+ * issue #2264：按实际受影响行计数（公共前后缀之外的变更/增删行），
+ * 同行替换也计为 1，而不是净行数差。
+ */
+export function countChangedLines(oldText: string, newText: string): number {
+  const normalize = (s: string) => s.replace(/\r\n/g, '\n');
+  const oldNorm = normalize(oldText);
+  const newNorm = normalize(newText);
+  if (oldNorm === newNorm) return 0;
+  const oldLines = oldNorm.split('\n');
+  const newLines = newNorm.split('\n');
+  let prefix = 0;
+  while (
+    prefix < oldLines.length &&
+    prefix < newLines.length &&
+    oldLines[prefix] === newLines[prefix]
+  ) {
+    prefix++;
+  }
+  let suffix = 0;
+  while (
+    suffix < oldLines.length - prefix &&
+    suffix < newLines.length - prefix &&
+    oldLines[oldLines.length - 1 - suffix] ===
+      newLines[newLines.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+  const oldMid = oldLines.length - prefix - suffix;
+  const newMid = newLines.length - prefix - suffix;
+  return Math.max(oldMid, newMid);
+}
+
 export function applyUnifiedPatch(
   content: string,
   patch: string,
@@ -177,9 +210,7 @@ export function applyUnifiedPatch(
   const nextContent = usesCRLF
     ? out.join('\n').replace(/\n/g, '\r\n')
     : out.join('\n');
-  const linesChanged = Math.abs(
-    nextContent.split('\n').length - sourceLines.length
-  );
+  const linesChanged = countChangedLines(sourceLines.join('\n'), nextContent);
   return {
     ok: true,
     content: nextContent,

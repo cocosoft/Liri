@@ -16,6 +16,7 @@ import {
 import {
   validateToolOutputShape,
   buildOutputSchemaFailureResult,
+  isValidOutputJsonSchema,
 } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
 import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 import { guardShieldedToolCall } from './shieldGuard';
@@ -294,20 +295,8 @@ function resolveToolOutputSchema(
 ): ToolSchema['output_schema'] {
   // 优先取 `getInfo()` 快照（懒加载工具未解包也能读到），其次取实例字段
   const declared = info.outputJsonSchema ?? tool.outputJsonSchema;
-  const rawType = declared?.type;
-  const types = Array.isArray(rawType)
-    ? rawType
-    : rawType !== undefined
-      ? [rawType]
-      : [];
-  const supported = new Set(['object', 'array', 'string', 'number', 'boolean']);
-  const validTypes =
-    types.length > 0 &&
-    types.every((type) => typeof type === 'string' && supported.has(type));
-  const objectShapeValid =
-    !types.includes('object') ||
-    (typeof declared?.properties === 'object' && declared.properties !== null);
-  if (declared && validTypes && objectShapeValid) {
+  // issue #2448：使用统一形状校验（拒绝 properties 数组、null、缺 type 等畸形声明）
+  if (isValidOutputJsonSchema(declared)) {
     // #1935：防御性拷贝，避免调用方修改 schema 污染工具内部声明
     return cloneSchemaValue(declared) as ToolSchema['output_schema'];
   }
@@ -423,9 +412,9 @@ export class ToolRegistry {
     if (options?.strictOutputSchema === true) {
       const declared =
         tool.getInfo?.().outputJsonSchema ?? tool.outputJsonSchema;
-      if (declared === undefined) {
+      if (!isValidOutputJsonSchema(declared)) {
         throw new AppError(
-          `Tool missing outputJsonSchema declaration: ${tool.name}`,
+          `Tool missing valid outputJsonSchema declaration: ${tool.name}`,
           ErrorCategory.VALIDATION,
           ErrorSeverity.HIGH,
           'TOOL_OUTPUT_SCHEMA_DECLARATION_MISSING'
@@ -640,9 +629,7 @@ export class ToolRegistry {
         // 「模型可见 ⇔ 已落盘」实际不成立，见 `.trae/specs/event-payload-undefined-rootfix.md`）。
         // ⇒ 可选字段一律**有值才写键**（`.trae/specs` 既有约定）。
         // 语义零变更：`undefined` 在 JSON 中与"键不存在"等价（JSON.stringify 本就丢弃）。
-        ...(info.aliases !== undefined
-          ? { aliases: [...info.aliases] }
-          : {}),
+        ...(info.aliases !== undefined ? { aliases: [...info.aliases] } : {}),
         searchTips: [...searchTips],
       };
 

@@ -216,6 +216,8 @@ const DEFAULT_BRIDGE_CONFIG: VoiceBridgeConfig = {
 export class VoiceServiceBridge {
   private config: VoiceBridgeConfig;
   private _isWakeDetectionRunning = false;
+  /** 是否曾显式停止唤醒监听（issue #2559：停止后阻止回调/路由） */
+  private _wakeDetectionStopped = false;
   private metrics: MetricsService;
 
   /** 服务模式子系统 */
@@ -616,6 +618,7 @@ export class VoiceServiceBridge {
     }
 
     this._isWakeDetectionRunning = true;
+    this._wakeDetectionStopped = false;
     logger.info('唤醒词监听已启动');
     // 唤醒词检测由外部转录文本经 checkWakeWord() 触发，不创建空轮询定时器
   }
@@ -625,6 +628,7 @@ export class VoiceServiceBridge {
    */
   stopWakeWordDetection(): void {
     this._isWakeDetectionRunning = false;
+    this._wakeDetectionStopped = true;
     logger.info('唤醒词监听已停止');
   }
 
@@ -642,6 +646,15 @@ export class VoiceServiceBridge {
    * @returns 检测结果
    */
   async checkWakeWord(transcript: string): Promise<WakeDetectionResult> {
+    // issue #2559：已停止监听、或配置了回调但尚未启动时，不得触发回调与命令路由
+    const hasCallback =
+      typeof this.config.wake?.onWakeWordDetected === 'function';
+    if (
+      !this._isWakeDetectionRunning &&
+      (this._wakeDetectionStopped || hasCallback)
+    ) {
+      return { detected: false, matchedTrigger: null, remainingText: null };
+    }
     const result = await detectWakeWord(transcript, this.config.wake?.triggers);
 
     if (result.detected) {

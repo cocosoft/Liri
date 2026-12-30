@@ -85,8 +85,9 @@ export function createMediaDeleteBatchTool(): Tool {
         };
       }
 
-      // 路径安全校验
+      // 路径安全校验（issue #2393：重复路径去重，避免删除计数失真）
       const safePaths: string[] = [];
+      const seenPaths = new Set<string>();
       for (const p of paths) {
         const safe = resolveSafePath(p);
         if (!safe.valid) {
@@ -105,6 +106,8 @@ export function createMediaDeleteBatchTool(): Tool {
             timestamp: Date.now(),
           };
         }
+        if (seenPaths.has(safe.path!)) continue;
+        seenPaths.add(safe.path!);
         safePaths.push(safe.path!);
       }
 

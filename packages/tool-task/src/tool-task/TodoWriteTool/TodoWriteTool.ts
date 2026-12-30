@@ -494,11 +494,43 @@ export class TodoWriteTool extends BaseTool<Record<string, unknown>> {
       default: 'pending',
     },
     {
+      // #2707：write 操作实际接收数组；与 validateInput/execute 契约统一
       name: 'todos',
-      type: 'object',
+      type: 'array',
       description: '用于 write 操作的待办事项数组',
       required: false,
       default: [],
+      items: {
+        type: 'object',
+        description: '待办项 { id?, content, status?, activeForm? }',
+        properties: {
+          id: {
+            name: 'id',
+            type: 'number',
+            description: '待办 ID（可选）',
+            required: false,
+          },
+          content: {
+            name: 'content',
+            type: 'string',
+            description: '待办内容',
+            required: true,
+          },
+          status: {
+            name: 'status',
+            type: 'string',
+            description: 'pending、in_progress、completed',
+            required: false,
+          },
+          activeForm: {
+            name: 'activeForm',
+            type: 'string',
+            description: '现在进行时描述',
+            required: false,
+          },
+        },
+        required: ['content'],
+      },
     },
     {
       name: 'activeForm',

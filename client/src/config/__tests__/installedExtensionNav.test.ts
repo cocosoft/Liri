@@ -56,6 +56,10 @@ describe("已安装扩展导航同步（W5）", () => {
     expect(modules?.items.map((item) => item.id)).toContain(
       "ext-nav:openliri.wb-tts",
     );
+    // 已启用官方扩展接管旧内置入口，避免重复
+    expect(getAllNavEntries().some((entry) => entry.id === "wb-tts")).toBe(
+      false,
+    );
 
     syncInstalledExtensionNavEntries([
       { ...installed[0]!, enabled: false, state: "installed" },
@@ -63,6 +67,9 @@ describe("已安装扩展导航同步（W5）", () => {
     expect(
       getAllNavEntries().filter((entry) => entry.id.startsWith("ext-nav:")),
     ).toHaveLength(0);
+    expect(getAllNavEntries().some((entry) => entry.id === "wb-tts")).toBe(
+      true,
+    );
   });
 
   it("同步扩展 moduleId 注册/清理到模块门控集合", () => {

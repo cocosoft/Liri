@@ -4,11 +4,17 @@
  * 从 `/v1/app/info` 读取宿主已安装扩展 manifest，仅渲染已启用扩展；
  * iframe 使用独立 sandbox + 相对 UI 资源经宿主 `/v1/extensions/official/:id/ui/*` 托管。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 import ExtensionRuntime, {
   type ExtensionRuntimeManifest,
 } from "@/extension/ExtensionRuntime";
+import {
+  createDefaultHostBridgeTransport,
+  handleHostBridgeRequest,
+} from "@/extension/hostBridgeHost";
+import { useRootStore } from "@/stores/root-store";
 
 interface AppInfoExtension {
   id: string;
@@ -23,6 +29,36 @@ export default function ExtensionPage() {
   const { extensionId = "" } = useParams<{ extensionId: string }>();
   const [extension, setExtension] = useState<AppInfoExtension | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const currentSessionId = useRootStore(
+    useShallow((state) => state.currentSessionId),
+  );
+  const transportRef = useRef(createDefaultHostBridgeTransport());
+
+  useEffect(() => {
+    if (!extension) return;
+    const onMessage = (event: MessageEvent): void => {
+      const frame = iframeRef.current;
+      if (!frame || event.source !== frame.contentWindow) return;
+      // sandbox 无 allow-same-origin 时浏览器给出 opaque origin "null"；同源
+      // 非 sandbox 场景允许当前 origin。source 已与目标 iframe 绑定。
+      if (event.origin !== "null" && event.origin !== window.location.origin) {
+        return;
+      }
+      void handleHostBridgeRequest(event.data, transportRef.current, {
+        sessionId: currentSessionId ?? undefined,
+        theme: document.documentElement.classList.contains("dark")
+          ? "dark"
+          : "light",
+      }).then((response) => {
+        if (response) {
+          frame.contentWindow?.postMessage(response, "*");
+        }
+      });
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [extension, currentSessionId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,7 +118,11 @@ export default function ExtensionPage() {
       <h1 className="mb-2 text-base font-semibold">
         {extension.name ?? extension.id}
       </h1>
-      <ExtensionRuntime manifest={manifest} allowedOrigin={allowedOrigin} />
+      <ExtensionRuntime
+        manifest={manifest}
+        allowedOrigin={allowedOrigin}
+        iframeRef={iframeRef}
+      />
     </div>
   );
 }

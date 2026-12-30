@@ -825,12 +825,21 @@ export function clearExtensionNavRegistry(): void {
   extensionNavRegistry.clear();
 }
 
+let extensionReplacedNavIds: ReadonlySet<string> = new Set();
+
+/** W5：已启用官方扩展接管旧内置入口时隐藏对应 core 条目（避免重复入口）。 */
+export function setExtensionReplacedNavIds(ids: Iterable<string>): void {
+  extensionReplacedNavIds = new Set(ids);
+}
+
 /** 动态合并：core + 已安装扩展导航（渲染面统一从这里取）；支持变体领域裁剪 */
 export function getAllNavEntries(): NavEntry[] {
   const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
   const flags = getVariantDropFlags(env);
   const core = CORE_NAV_ENTRIES.filter(
-    (entry) => !isNavEntryDroppedByVariant(entry.id, flags),
+    (entry) =>
+      !isNavEntryDroppedByVariant(entry.id, flags) &&
+      !extensionReplacedNavIds.has(entry.id),
   );
   return [...core, ...extensionNavRegistry.list()];
 }
@@ -886,9 +895,7 @@ export const CORE_LOCKED_NAV_IDS: readonly string[] = [
 function entriesForSurface(surface: NavSurface): NavEntry[] {
   return getAllNavEntries()
     .filter((e) => e.surfaces.includes(surface))
-    .sort(
-      (a, b) => (a.order?.[surface] ?? 0) - (b.order?.[surface] ?? 0),
-    );
+    .sort((a, b) => (a.order?.[surface] ?? 0) - (b.order?.[surface] ?? 0));
 }
 
 /**

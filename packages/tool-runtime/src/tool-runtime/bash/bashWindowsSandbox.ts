@@ -605,6 +605,23 @@ async function preflightGrants(
         continue;
       }
     }
+    // #2615：工作区/目标目录残留 Low 时先尝试自愈为 Medium 再继续授权，
+    // 避免历史残留标签导致正常读写命令整条被 safety_blocked 死锁。
+    try {
+      const healResult = await run(
+        buildIntegrityLevelArgs(dir, 'Medium')
+      );
+      if (healResult.ok) {
+        restoreLevels.set(grantKey(dir), 'Medium');
+        logger.info('bash: windows-grant-preflight-healed-low', {
+          dir,
+          source,
+        });
+        continue;
+      }
+    } catch {
+      // 自愈失败继续走原失败路径
+    }
     failures.push({
       dir,
       kind: 'integrity-low',

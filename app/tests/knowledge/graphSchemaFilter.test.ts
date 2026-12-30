@@ -124,4 +124,41 @@ describe('extractGraph schema 过滤', () => {
     expect(added).toHaveLength(1);
     expect(added[0]!.type).toBe('works_for');
   });
+
+  it('schema edge 缺少 endpoints 时按通配处理不抛错（issue #2276）', async () => {
+    const schema = {
+      entities: new Map([
+        [
+          'person',
+          { kind: 'person', displayName: '人', description: '', fields: {} },
+        ],
+        [
+          'org',
+          { kind: 'org', displayName: '组织', description: '', fields: {} },
+        ],
+      ]),
+      edges: new Map([
+        ['related_to', { type: 'related_to', displayName: '关联' }],
+      ]),
+    };
+    const { graph, added } = captureGraph();
+    const result = await extractGraph(
+      fakeAi([
+        {
+          from: 'd:person:alice',
+          to: 'd:org:acme',
+          type: 'related_to',
+          description: '',
+          strength: 5,
+        },
+      ]),
+      graph,
+      'content',
+      'd',
+      schema as unknown as Parameters<typeof extractGraph>[4]
+    );
+    expect(result?.edges).toHaveLength(1);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.type).toBe('related_to');
+  });
 });

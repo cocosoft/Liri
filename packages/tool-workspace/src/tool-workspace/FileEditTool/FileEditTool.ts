@@ -13,7 +13,7 @@ import { resolveIsolatedFileTarget } from '../utils/isolatedFileIo';
 import { invalidateGrepSearchCache } from '../GrepTool/GrepTool';
 import { runRegisteredOutputGuards } from '@openliri/infra/security/outputGuardRegistry';
 import type { FileOperationResult } from '@openliri/infra/utils/toolContract/ToolResult';
-import { applyUnifiedPatch } from './patch';
+import { applyUnifiedPatch, countChangedLines } from './patch';
 
 // 懒初始化 Rust 原生模块，用于自动检测文件编码
 let nativeReadFile: ((filePath: string) => string) | null | undefined =
@@ -143,15 +143,17 @@ function computeSingleEdit(
   }
 
   const guardedNewString = guardEditDelta(matchNew, filePath);
-  const replacedContent = matchContent.replace(matchOld, guardedNewString);
+  // issue #2262：函数 replacer 避免 new_string 中的 $ 序列被当作替换模板
+  const replacedContent = matchContent.replace(
+    matchOld,
+    () => guardedNewString
+  );
   const newContent = usesCRLF
     ? replacedContent.replace(/\n/g, '\r\n')
     : replacedContent;
   return {
     newContent,
-    linesChanged: Math.abs(
-      guardedNewString.split('\n').length - matchOld.split('\n').length
-    ),
+    linesChanged: countChangedLines(matchOld, guardedNewString),
   };
 }
 
@@ -668,7 +670,8 @@ export class FileEditTool extends BaseTool {
           : readFileWithEncoding(resolvedPath);
         // 2026-11-05：replace_all 先计数 —— 0 命中时 `replaceAll` 会原样写回，
         // 旧实现仍回报 `replaced: true`（假成功）。未命中统一走硬失败。
-        if (countOccurrences(content, oldString) === 0) {
+        const occurrenceCount = countOccurrences(content, oldString);
+        if (occurrenceCount === 0) {
           return this.buildNoMatchFailure(
             context,
             resolvedPath,
@@ -678,10 +681,17 @@ export class FileEditTool extends BaseTool {
           );
         }
         // G-8：edit 面护栏只作用于模型新增 delta（见 guardEditDelta）
+        const guardedNewString = guardEditDelta(
+          newString,
+          input.file_path as string
+        );
+        // issue #2262：函数 replacer 避免 $ 替换模板；issue #2264：返回 linesChanged
         const newContent = content.replaceAll(
           oldString,
-          guardEditDelta(newString, input.file_path as string)
+          () => guardedNewString
         );
+        const linesChanged =
+          occurrenceCount * countChangedLines(oldString, guardedNewString);
         if (isolated) {
           await isolated.io.writeFile(isolated.isolatedPath, newContent);
         } else {
@@ -693,7 +703,7 @@ export class FileEditTool extends BaseTool {
         // 写成功 ⇒ grep 短路缓存失效（否则"写后同 pattern 复查"会回写前的陈旧结果）
         invalidateGrepSearchCache();
         return createToolResult(
-          { filePath: resolvedPath, replaced: true },
+          { filePath: resolvedPath, replaced: true, linesChanged },
           {
             newMessages: [
               {

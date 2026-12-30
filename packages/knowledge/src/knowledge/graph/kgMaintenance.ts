@@ -27,6 +27,30 @@ interface OrphanEdgeRow {
   to_id: string;
 }
 
+function parseEdgeAttributes(
+  raw: KgEdgeRowShape['attributes'],
+  edgeId: string
+): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw;
+  }
+  if (typeof raw !== 'string') return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    logger.warn('图谱边 attributes 非对象，回退空对象', { edgeId });
+    return {};
+  } catch (err) {
+    logger.warn('图谱边 attributes JSON 损坏，回退空对象', {
+      edgeId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return {};
+  }
+}
+
 /** 将数据库行转换为 Edge 对象 */
 export function edgeRowToEdge(row: KgEdgeRowShape): Edge {
   return {
@@ -36,10 +60,7 @@ export function edgeRowToEdge(row: KgEdgeRowShape): Edge {
     type: row.edge_type,
     direction: row.direction,
     domain: row.domain || '',
-    attributes:
-      typeof row.attributes === 'string'
-        ? JSON.parse(row.attributes)
-        : (row.attributes ?? {}),
+    attributes: parseEdgeAttributes(row.attributes, row.edge_id),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

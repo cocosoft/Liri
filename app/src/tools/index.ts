@@ -475,7 +475,7 @@ export {
   isKnownToolProfileTag,
 } from './toolProfile';
 export { checkSsrf, describeSsrfBlock } from '@openliri/tool-web';
-export { ImageUrlHelper } from '@openliri/tool-media/ImageUrlHelper';
+export { ImageUrlHelper } from './domainFacade';
 export { ParallelExecutor } from '@openliri/tool-base/executor/ParallelExecutor';
 export { ToolCallPartitioner } from '@modules/tool/orchestration/Partitioner';
 export { SubAgentEngine, getSubAgentEngine } from '@openliri/tool-agent';
@@ -515,10 +515,13 @@ export { SkillLifecycleManager } from '@openliri/agent/curator/SkillLifecycleMan
 export { notebookManager } from '@openliri/tool-code';
 export { toolCacheManager } from './cache/ToolCacheManager';
 export { createToolScheduler } from './scheduler/ToolScheduler';
-export { getVideoTaskPersistence } from '@openliri/tool-media';
-export { getMediaTemplates } from '@openliri/tool-media';
+export {
+  getVideoTaskPersistence,
+  getMediaTemplates,
+  getConverterEngine,
+  FileTypeDetector,
+} from './domainFacade';
 export { configureCodeRunner } from '@openliri/tool-code';
-export { getConverterEngine, FileTypeDetector } from '@openliri/tool-office';
 export { VERIFICATION_AGENT_DEFINITION } from '@openliri/tool-agent';
 export { STATUSLINE_SETUP_AGENT_DEFINITION } from '@openliri/tool-agent';
 export type {
@@ -527,12 +530,9 @@ export type {
   ConversionOptions,
 } from '@openliri/tool-office';
 
-// 2026-08-30 R03-002 收敛：工具子路径统一出口
-export { CanvasTool } from '@openliri/tool-media';
-export { ImageGenerateTool } from '@openliri/tool-media';
+// 2026-08-30 R03-002 收敛：工具子路径统一出口（T1：领域值导出改走惰性门面/不再静态拖入）
 // 2026-12-06：生图模型 maxPixels 读取器的应用层接线（插件路径也从本模块出口引用）
 export { installImagePixelLimitResolver } from './factories/imagePixelLimitResolver';
-export { ImageAnalysisTool } from '@openliri/tool-media';
 export { CuratorReviewScope, curatorReviewScope } from '@openliri/tool-agent';
 export type {
   ExtendedReviewResult,

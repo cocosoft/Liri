@@ -13,7 +13,7 @@ import './pluginRuntimeTestSetup';
  */
 import { describe, expect, it } from 'bun:test';
 
-import { CanvasTool } from '@modules/tools';
+import { CanvasTool } from '@openliri/tool-media';
 import { getToolRegistry } from '../../src/tools/ToolRegistry';
 import { PluginAPIImpl } from '@openliri/plugins/api/PluginAPI';
 import {

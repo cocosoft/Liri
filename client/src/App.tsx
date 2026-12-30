@@ -27,6 +27,7 @@ import NotificationPanel from "./components/views/NotificationPanel";
 import PendingApprovalsPanel from "./components/views/PendingApprovalsPanel";
 import SettingsPanel from "./components/settings/SettingsPanel";
 import { useInitApp } from "./hooks/useInitApp";
+import { useExtensionHostEvents } from "./hooks/useExtensionHostEvents";
 import { useAutoUpdate } from "./hooks/useAutoUpdate";
 import { useAutoCreateSession } from "./hooks/useAutoCreateSession";
 import SleepConfirmNotice from "./components/common/SleepConfirmNotice";
@@ -118,6 +119,7 @@ function App() {
   const routeElement = useRoutes(routes);
 
   useKeyboard();
+  useExtensionHostEvents();
   useBuddyNotification();
   useNotificationSSE();
   useAutoCreateSession(); // Phase 7: URL 导航 → SessionHub 自动创建模块 session

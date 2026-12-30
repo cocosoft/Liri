@@ -37,6 +37,7 @@ import { LEGACY_ALIAS_TOOL_NAMES } from '../toolNameConstants';
 // 2026-11-23（会话复测 P1）：中文意图词 → 英文词元检索桥
 import { bridgeChineseTerms } from './keywordBridge';
 import { getSkillRegistryLazy } from '@openliri/tool-agent';
+import { capabilityPackRegistry } from '../packs/CapabilityPackRegistry';
 // 2026-11-07（方案 §6.4）：把命中工具记到会话级「已发现」集 ⇒ 下一轮补进工具定义
 import { recordDiscoveredTools } from '@modules/tool/discoveredTools';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -157,7 +158,10 @@ export class ToolSearchTool extends BaseTool<
       .getAll()
       .filter(
         (s) =>
-          s.impl.kind === 'prompt' && !(s.isEnabled && s.isEnabled() === false)
+          s.impl.kind === 'prompt' &&
+          !(s.isEnabled && s.isEnabled() === false) &&
+          // #2705：pack 未 loaded（含 DROP_OFFICE）不返回其技能
+          capabilityPackRegistry.isSkillLoaded(s.name)
       );
     const byName = skills.filter((s) => {
       const name = s.name.toLowerCase();

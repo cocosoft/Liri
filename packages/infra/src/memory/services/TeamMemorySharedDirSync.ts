@@ -279,8 +279,11 @@ export async function appendTeamSyncHistory(
     existing = '';
   }
   const line = `${JSON.stringify({ at: new Date().toISOString(), ...record })}\n`;
+  // #2318：maxLines 边界归一化，0/负数表示不保留历史
+  const keep = Number.isFinite(maxLines) && maxLines > 0 ? Math.floor(maxLines) : 0;
   const lines = (existing + line).split('\n').filter((l) => l.trim());
-  await writeFileAtomic(file, lines.slice(-maxLines).join('\n') + '\n');
+  const kept = keep === 0 ? [] : lines.slice(-keep);
+  await writeFileAtomic(file, kept.length > 0 ? kept.join('\n') + '\n' : '');
 }
 
 /** 冲突候选（manual 语义：只供审阅，不自动改写任何一侧） */

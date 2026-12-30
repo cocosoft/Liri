@@ -139,12 +139,28 @@ export class MemoryProviderEngine {
     for (const p of this.providers.values()) {
       try {
         const block = await withTimeout(
-          p.systemPromptBlock(this.activeSession),
+          p.systemPromptBlock(this.activeSession).catch((err: unknown) => {
+            logger.warn('MemoryProvider systemPromptBlock 失败', {
+              providerId: p.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            return null;
+          }),
           3_000
         );
-        if (block) blocks.push(block);
-      } catch {
-        /* timeout or failure — skip */
+        if (block === null) {
+          logger.warn('MemoryProvider systemPromptBlock 超时或无结果', {
+            providerId: p.id,
+          });
+        } else if (block) {
+          blocks.push(block);
+        }
+      } catch (err) {
+        // #2320：异常/超时必须可观测
+        logger.warn('MemoryProvider systemPromptBlock 调用异常', {
+          providerId: p.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
     return blocks.length > 0 ? getContextFence().wrap(blocks.join('\n\n')) : '';

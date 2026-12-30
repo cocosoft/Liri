@@ -726,6 +726,7 @@ export const createSessionSlice: StateCreator<
       // 当前会话有效但不在已加载页 ⇒ 并入列表以保持高亮（不计入已加载条数）
       if (
         currentSession &&
+        currentSession.metadata?.temporary !== true &&
         resolvedCurrentId === currentSession.id &&
         !sessions.some((s) => s.id === currentSession.id)
       ) {
@@ -749,6 +750,14 @@ export const createSessionSlice: StateCreator<
       const keepRecentLocal: Record<string, SessionRecord> = {};
       for (const [id, rec] of Object.entries(get().sessions)) {
         if (hubSync[id]) continue;
+        // #2721：临时对话不可搜索/不入历史，近日本地宽限不得把它补回持久 sessions
+        const recAny = rec as unknown as {
+          temporary?: boolean;
+          metadata?: { temporary?: boolean };
+        };
+        if (recAny.metadata?.temporary === true || recAny.temporary === true) {
+          continue;
+        }
         if (nowMs - rec.createdAt < RECENT_LOCAL_GRACE_MS) {
           keepRecentLocal[id] = rec;
         }

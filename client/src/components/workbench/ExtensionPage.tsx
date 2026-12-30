@@ -14,6 +14,7 @@ import {
   createDefaultHostBridgeTransport,
   handleHostBridgeRequest,
 } from "@/extension/hostBridgeHost";
+import { buildArtifactContextMessage } from "@/extension/artifactContext";
 import { useRootStore } from "@/stores/root-store";
 
 interface AppInfoExtension {
@@ -135,6 +136,15 @@ export default function ExtensionPage() {
         manifest={manifest}
         allowedOrigin={allowedOrigin}
         iframeRef={iframeRef}
+        onLoad={() => {
+          const message = buildArtifactContextMessage(
+            artifactId,
+            artifactPath,
+          );
+          if (message) {
+            iframeRef.current?.contentWindow?.postMessage(message, "*");
+          }
+        }}
       />
     </div>
   );

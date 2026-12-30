@@ -2,7 +2,14 @@
  * W5/W6：官方扩展包安装服务（目录 → 安装 → 授权 → 启停 → 卸载/清理）。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -81,6 +88,53 @@ describe('ExtensionInstallService（W5/W6）', () => {
       false
     );
     expect(service.readUiAsset('missing.pack', 'index.html').ok).toBe(false);
+  });
+
+  it('检查来源返回签名/权限摘要；更新后可回滚到上一版本', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-ext-root-'));
+    TEMP_DIRS.push(root);
+    cpSync(join(REPO_ROOT, 'extensions', 'wb-tts'), join(root, 'wb-tts'), {
+      recursive: true,
+    });
+    const host = new WorkbenchExtensionHost();
+    const marketplace = new ExtensionMarketplace(host, {
+      requireSignature: true,
+    });
+    const service = new ExtensionInstallService(host, marketplace, {
+      extensionsRoot: root,
+    });
+    const inspection = await service.inspectSource(
+      join(REPO_ROOT, 'extensions', 'wb-tts')
+    );
+    expect(inspection.ok).toBe(true);
+    if (inspection.ok) {
+      expect(inspection.id).toBe('openliri.wb-tts');
+      expect(inspection.publisher).toBe('openliri');
+      expect(inspection.signature).toBe('present');
+      expect(inspection.capabilities).toContain('workbench.ui');
+      expect(inspection.digest).toBeTruthy();
+    }
+
+    expect(service.installOfficial('openliri.wb-tts').ok).toBe(true);
+    const manifestPath = join(root, 'wb-tts', 'workbench.manifest.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+      version: string;
+    };
+    manifest.version = '1.1.0';
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+    const updated = await service.updateOfficial('openliri.wb-tts');
+    expect(updated.ok).toBe(true);
+    expect(updated.rollbackAvailable).toBe(true);
+    expect(
+      host.list().find((record) => record.manifest.id === 'openliri.wb-tts')
+        ?.manifest.version
+    ).toBe('1.1.0');
+    const rolledBack = await service.rollbackOfficial('openliri.wb-tts');
+    expect(rolledBack.ok).toBe(true);
+    expect(
+      host.list().find((record) => record.manifest.id === 'openliri.wb-tts')
+        ?.manifest.version
+    ).toBe('1.0.0');
   });
 
   it('未知官方包安装返回结构化错误；卸载可按选项清理作用域数据', async () => {

@@ -48,6 +48,7 @@ import {
 } from '@openliri/infra/security';
 // R-09（2026-12-05）：写能力命令执行前抓控制面快照（内容不变不重复复制）
 import { snapshotControlPlaneFiles } from '@openliri/infra/environment/controlPlaneBackup';
+import { resolveTempDir } from '@openliri/infra/environment';
 import type { ExecOptions } from 'child_process';
 import { analyzeBashCommandType, isSilentBashCommand } from './BashSemantics';
 // P2-2（2026-11-04）：cmd 内置命令 → 等价命令提示（仅"命令未找到"证据成立时生效）
@@ -278,6 +279,12 @@ export function buildBashSpawnEnv(
   };
   if (opts.isWindows) {
     env['GIT_SSL_BACKEND'] = 'schannel';
+    // issue #2621：TEMP/TMP/TMPDIR 统一指向受管临时目录（与 PowerShell 沙箱一致），
+    // 避免 cmd/bash 与 PowerShell 看到不同 TEMP，导致同一写入在 python/bun 判定不一致。
+    const windowsTemp = resolveTempDir();
+    env['TEMP'] = windowsTemp;
+    env['TMP'] = windowsTemp;
+    env['TMPDIR'] = windowsTemp;
     // 2026-12-27 Phase 41：Windows 上 Python 默认 stdout 使用控制台代码页（GBK/936），
     // 直接 print 中文会 UnicodeEncodeError；默认注入 UTF-8（显式调用方 env 优先）。
     if (env['PYTHONIOENCODING'] === undefined) {

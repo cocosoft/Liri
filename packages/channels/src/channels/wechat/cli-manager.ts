@@ -19,6 +19,7 @@ import fs from 'fs';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { resolvePluginsInstalledDir } from '@openliri/infra/environment';
 const logger = getLogger('channels:wechat:cli-manager');
 
 // ─── 日志工具（独立轻量，不依赖外部 logger） ─────────────
@@ -450,32 +451,48 @@ export class WeixinCliManager extends EventEmitter {
    * 通过 npx 寻找已安装包的入口
    */
   private resolveCliBinPath(): string | null {
-    try {
-      // 尝试 resolve 包入口
-      const pkgJsonPath = require.resolve(`${CLI_PACKAGE}/package.json`);
-      const pkgDir = path.dirname(pkgJsonPath);
-      const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
-
-      // 优先使用 bin 字段，其次 main
-      const entry =
-        (pkg.bin as Record<string, string>)?.[Object.keys(pkg.bin || {})[0]] ||
-        pkg.main ||
-        'index.js';
-
-      const entryPath = path.resolve(pkgDir, entry);
-      if (fs.existsSync(entryPath)) {
-        return entryPath;
+    const resolveFromPackageJson = (pkgJsonPath: string): string | null => {
+      if (!fs.existsSync(pkgJsonPath)) return null;
+      try {
+        const pkgDir = path.dirname(pkgJsonPath);
+        const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
+        // 优先使用 bin 字段，其次 main
+        const entry =
+          (pkg.bin as Record<string, string>)?.[
+            Object.keys(pkg.bin || {})[0]
+          ] ||
+          pkg.main ||
+          'index.js';
+        const entryPath = path.resolve(pkgDir, entry);
+        if (fs.existsSync(entryPath)) return entryPath;
+        const indexPath = path.resolve(pkgDir, 'index.js');
+        if (fs.existsSync(indexPath)) return indexPath;
+      } catch {
+        // 单个候选损坏时继续尝试其他安装位
       }
-
-      // fallback: 直接找 index.js
-      const indexPath = path.resolve(pkgDir, 'index.js');
-      if (fs.existsSync(indexPath)) return indexPath;
-
       return null;
+    };
+
+    const candidates: string[] = [];
+    try {
+      candidates.push(require.resolve(`${CLI_PACKAGE}/package.json`));
     } catch {
-      // require.resolve 失败，尝试通过 npx 路径寻找
-      return null;
+      // require.resolve 找不到时继续查插件安装目录（issue #2169）
     }
+    // 自动/手动安装到应用插件目录时的解析路径
+    candidates.push(
+      path.join(
+        resolvePluginsInstalledDir(),
+        'node_modules',
+        ...CLI_PACKAGE.split('/'),
+        'package.json'
+      )
+    );
+    for (const candidate of candidates) {
+      const resolved = resolveFromPackageJson(candidate);
+      if (resolved) return resolved;
+    }
+    return null;
   }
 
   /** 重置管理器（主要用于测试） */

@@ -1,0 +1,68 @@
+/**
+ * issue #2643：query_logs / model_usage_logs 保留清理调度。
+ *
+ * 默认保留 30 天（LIRI_ANALYTICS_RETENTION_DAYS 可覆盖），启动后执行一次并每 6 小时清理。
+ */
+import { getLogger } from '@openliri/infra/monitoring';
+import { usageStatsService } from '../ai/models/UsageStatsService';
+
+const logger = getLogger('bootstrap:analyticsRetention');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_RETENTION_DAYS = 30;
+const RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+export function resolveAnalyticsRetentionDays(
+  env: NodeJS.ProcessEnv = process.env
+): number {
+  const raw = env.LIRI_ANALYTICS_RETENTION_DAYS?.trim();
+  if (!raw) return DEFAULT_RETENTION_DAYS;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : DEFAULT_RETENTION_DAYS;
+}
+
+export async function runAnalyticsRetentionCleanup(
+  nowMs: number = Date.now(),
+  retentionDays: number = resolveAnalyticsRetentionDays()
+): Promise<{ queryLogsDeleted: number; usageLogsDeleted: number }> {
+  const cutoffMs = nowMs - retentionDays * DAY_MS;
+  let queryLogsDeleted = 0;
+  let usageLogsDeleted = 0;
+  try {
+    const { getQueryLogStore } = await import('@modules/query');
+    queryLogsDeleted = await getQueryLogStore().pruneAll(cutoffMs);
+  } catch (error) {
+    logger.warn('query_logs 清理失败', { error: String(error) });
+  }
+  try {
+    usageLogsDeleted = await usageStatsService.prune(
+      Math.floor(cutoffMs / 1000)
+    );
+  } catch (error) {
+    logger.warn('model_usage_logs 清理失败', { error: String(error) });
+  }
+  if (queryLogsDeleted > 0 || usageLogsDeleted > 0) {
+    logger.info('分析日志保留清理完成', {
+      queryLogsDeleted,
+      usageLogsDeleted,
+      retentionDays,
+    });
+  }
+  return { queryLogsDeleted, usageLogsDeleted };
+}
+
+export function startAnalyticsRetentionSchedule(
+  timers: ReturnType<typeof setInterval>[],
+  env: NodeJS.ProcessEnv = process.env
+): ReturnType<typeof setInterval> {
+  const retentionDays = resolveAnalyticsRetentionDays(env);
+  void runAnalyticsRetentionCleanup(Date.now(), retentionDays);
+  const timer = setInterval(() => {
+    void runAnalyticsRetentionCleanup(Date.now(), retentionDays);
+  }, RETENTION_INTERVAL_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+  timers.push(timer);
+  return timer;
+}

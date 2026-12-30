@@ -246,9 +246,10 @@ export function intersectToolAllowlists(
 }
 
 const SUBAGENT_TYPE_TO_CATEGORY: Readonly<Record<string, RouteTaskCategory>> = {
-  explore: 'research',
+  // #2409：使用已定义的 explore/plan 专用预设
+  explore: 'explore',
   research: 'research',
-  plan: 'agent',
+  plan: 'plan',
   general: 'general',
   coder: 'coding',
   coding: 'coding',

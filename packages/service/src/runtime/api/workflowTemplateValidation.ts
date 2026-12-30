@@ -217,6 +217,19 @@ export function validateWorkflowTemplateSteps(
     ) {
       errors.push(`${prefix}.kind 必须是 tool | agent | team_task`);
     }
+    // #2408：kind 为 tool（缺省）时主步骤必须有非空 tool，避免运行期空工具名失败
+    const effectiveKind =
+      raw.kind === undefined
+        ? 'tool'
+        : typeof raw.kind === 'string' && STEP_KINDS.has(raw.kind)
+          ? raw.kind
+          : undefined;
+    if (
+      effectiveKind === 'tool' &&
+      raw.tool === undefined
+    ) {
+      errors.push(`${prefix}.tool 必须是非空字符串（tool 类型步骤必填）`);
+    }
     if (
       raw.suggestedAgentRole !== undefined &&
       typeof raw.suggestedAgentRole !== 'string'

@@ -172,6 +172,16 @@ export class ExtensionInstallService {
     return this.marketplace.rollback(id);
   }
 
+  async installFromSource(
+    source: string
+  ): Promise<{ ok: boolean; id?: string; errors?: string[] }> {
+    const { fetchGithubPackWithGit } = await import('./GithubPackFetcher');
+    return this.marketplace.installPackFromSource(source, {
+      requireSignature: this.options.requireSignature ?? true,
+      fetchGithubPack: (githubSource) => fetchGithubPackWithGit(githubSource),
+    });
+  }
+
   approve(id: string): { ok: boolean; errors?: string[] } {
     const record = this.host
       .list()

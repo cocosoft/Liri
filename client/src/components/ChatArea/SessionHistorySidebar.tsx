@@ -681,6 +681,15 @@ function SessionHistorySidebar({
     () => scopedSessions.filter((s) => isEmptySession(s)),
     [scopedSessions],
   );
+  /** #2723：清理空会话排除当前正在打开的空会话，避免先删后切造成 404 瀑布 */
+  const clearableEmptySessions = useMemo(
+    () =>
+      emptyScopedSessions.filter(
+        (s) =>
+          s.id !== activeSessionId && s.id !== currentTempSessionId,
+      ),
+    [emptyScopedSessions, activeSessionId, currentTempSessionId],
+  );
 
   const filteredSessions = useMemo(() => {
     let result = scopedSessions;
@@ -1346,7 +1355,7 @@ function SessionHistorySidebar({
    * 失败如实报告（不把部分失败当成功）。
    */
   const handleConfirmClearEmpty = async () => {
-    const ids = emptyScopedSessions.map((s) => s.id);
+    const ids = clearableEmptySessions.map((s) => s.id);
     setShowClearEmptyConfirm(false);
     if (ids.length === 0 || clearingEmpty) return;
     setClearingEmpty(true);
@@ -1879,7 +1888,7 @@ function SessionHistorySidebar({
       {(sessions.length > 0 || emptyScopedSessions.length > 0) && (
         <div className="p-2 border-t border-gray-200 dark:border-gray-700">
           {/* #23：空会话一键清理（默认折叠的空壳会话，用户确认后删除） */}
-          {emptyScopedSessions.length > 0 && (
+          {clearableEmptySessions.length > 0 && (
             <button
               onClick={() => setShowClearEmptyConfirm(true)}
               disabled={clearingEmpty}
@@ -1900,7 +1909,7 @@ function SessionHistorySidebar({
                 />
               </svg>
               {t("chat.clearEmptySessions", {
-                count: emptyScopedSessions.length,
+                count: clearableEmptySessions.length,
               })}
             </button>
           )}
@@ -1938,7 +1947,7 @@ function SessionHistorySidebar({
         onConfirmDelete={() => void handleConfirmDelete()}
         onCancelDelete={handleCancelDelete}
         showClearEmptyConfirm={showClearEmptyConfirm}
-        emptyCount={emptyScopedSessions.length}
+        emptyCount={clearableEmptySessions.length}
         onConfirmClearEmpty={() => void handleConfirmClearEmpty()}
         onCancelClearEmpty={() => setShowClearEmptyConfirm(false)}
         showClearConfirm={showClearConfirm}

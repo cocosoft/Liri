@@ -21,6 +21,7 @@ import { createPdfExtractTool } from '@openliri/tool-media';
 
 import { globalToolManager } from '../../src/tools/core/ToolManager';
 import { MediaModule } from '../../src/tools/media/MediaModule';
+import { capabilityPackRegistry } from '../../src/tools/packs/CapabilityPackRegistry';
 import {
   CALENDAR_TOOL_GOVERNANCE,
   MAIL_TOOL_GOVERNANCE,
@@ -42,11 +43,18 @@ const mediaModule = new MediaModule();
 
 beforeAll(async () => {
   installRuntimeToolRiskBridge();
+  // T4：media 工具按子包加载；doc_inspect/media_pdf_extract/document_render 归 office-doc
+  for (const id of ['media-image', 'media-video', 'office-doc']) {
+    capabilityPackRegistry.install(id);
+    capabilityPackRegistry.enable(id);
+  }
   await mediaModule.onReady();
+  await capabilityPackRegistry.load('office-doc');
 });
 
 afterAll(async () => {
   await mediaModule.onDestroy();
+  await capabilityPackRegistry.unload('office-doc');
   for (const name of MEDIA_TOOL_NAMES) {
     globalToolManager.unregisterTool(name);
   }

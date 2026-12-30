@@ -118,7 +118,10 @@ async function checkOrphanFiles(wikiDir: string): Promise<LintResult[]> {
   for (const file of files) {
     const pageName = basename(file, '.md');
     const relNoExt = file.replace(/\\/g, '/').replace(/\.md$/, '');
-    const candidates = [...new Set([pageName, relNoExt])];
+    // issue #1949：兼容 [[page.md]] 形式的显式扩展名链接
+    const candidates = [
+      ...new Set([pageName, relNoExt, `${pageName}.md`, `${relNoExt}.md`]),
+    ];
     const alt = candidates.map(escapeRegex).join('|');
     // 检查是否被 index.md 以 basename 或相对路径引用
     // 允许 [[页面|别名]] / [[页面#锚点]] 以及目标两侧空白
@@ -168,8 +171,8 @@ async function checkBrokenLinks(wikiDir: string): Promise<LintResult[]> {
     while ((match = linkRegex.exec(withoutCode)) !== null) {
       const target = match[1].split('|')[0].split('#')[0].trim();
       if (!target) continue;
-      // 跳过 index 引用
-      if (target === 'index') continue;
+      // 跳过 index 引用（含显式 index.md）
+      if (target === 'index' || target.toLowerCase() === 'index.md') continue;
       const normalizedTarget = target.replace(/\\/g, '/').replace(/\.md$/i, '');
       // issue #2522：支持 ./ 与 ../ 相对当前页面目录解析，且限制在 wiki 内
       const pageDir = dirname(file);

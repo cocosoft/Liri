@@ -99,8 +99,8 @@ export async function readHeadRef(
       }
       return null;
     }
-    // Detached HEAD: raw SHA
-    if (/^[0-9a-f]{40}$/.test(head)) {
+    // Detached HEAD: raw SHA（兼容 SHA-1 40 位与 SHA-256 64 位）
+    if (/^[0-9a-f]{40,64}$/.test(head)) {
       return { type: 'detached', sha: head };
     }
     return null;
@@ -116,7 +116,7 @@ export async function resolveRef(
   // Try loose ref
   try {
     const sha = (await readFile(join(gitDir, ref), 'utf-8')).trim();
-    if (/^[0-9a-f]{40}$/.test(sha)) return sha;
+    if (/^[0-9a-f]{40,64}$/.test(sha)) return sha;
   } catch (err) {
     // not found as loose ref
 
@@ -139,7 +139,7 @@ export async function resolveRef(
         continue;
       }
       const [sha, refname] = trimmed.split(/\s+/, 2);
-      if (refname === ref && /^[0-9a-f]{40}$/.test(sha)) {
+      if (refname === ref && /^[0-9a-f]{40,64}$/.test(sha)) {
         return sha;
       }
     }
@@ -188,7 +188,29 @@ export async function listBranches(gitDir: string): Promise<string[]> {
   }
 
   await walk(headsDir, '');
-  return branches.sort();
+
+  // issue #1963：合并 packed-refs 中的 refs/heads/* 分支（gc/pack-refs 后仍可见）
+  try {
+    const packed = await readFile(join(gitDir, 'packed-refs'), 'utf-8');
+    for (const line of packed.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('^')) {
+        continue;
+      }
+      const [sha, refname] = trimmed.split(/\s+/, 2);
+      if (
+        refname?.startsWith('refs/heads/') &&
+        /^[0-9a-f]{40,64}$/.test(sha ?? '')
+      ) {
+        const name = refname.slice('refs/heads/'.length);
+        if (isSafeRefName(name)) branches.push(name);
+      }
+    }
+  } catch {
+    // 无 packed-refs 属正常
+  }
+
+  return Array.from(new Set(branches)).sort();
 }
 
 export async function getDefaultBranch(gitDir: string): Promise<string | null> {

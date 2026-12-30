@@ -738,6 +738,68 @@ export class CronJobStore {
     });
   }
 
+  /**
+   * issue #2071：管理面更新仅写管理字段，不整行覆盖并发调度写入的运行字段
+   * （last_run_at / last_status / last_error / running_at_ms / heartbeat_at 等）。
+   */
+  async updateJobManagementFields(
+    job: CronJob,
+    opts: { updateLifecycle: boolean; updateRepeat: boolean }
+  ): Promise<void> {
+    const db = this.ensureDb();
+    const row = cronJobToRow(job);
+    const columns = [
+      'name',
+      'prompt',
+      'schedule',
+      'schedule_display',
+      'silent',
+      'deliver',
+      'model',
+      'provider',
+      'base_url',
+      'agent_id',
+      'workdir',
+      'owner_key',
+      'session_key',
+      'origin',
+      'target',
+      'execution_mode',
+      'updated_at',
+    ].filter((column) => column in row);
+    if (opts.updateLifecycle) {
+      columns.push(
+        'state',
+        'enabled',
+        'paused_at',
+        'paused_reason',
+        'next_run_at'
+      );
+    }
+    if (opts.updateRepeat) {
+      columns.push('repeat_times', 'repeat_completed');
+    }
+    const sets = columns.map((column) => `${column} = ?`).join(', ');
+    const values = columns.map((column) => row[column] ?? null);
+    return new Promise((resolve, reject) => {
+      db.run(
+        `UPDATE ${TABLE_CRON_JOBS} SET ${sets} WHERE id = ?`,
+        [...values, job.id],
+        (err) => {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '部分更新作业管理字段失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve();
+        }
+      );
+    });
+  }
+
   /** #2473：仅更新调度字段（不覆盖并发运行状态/最近执行/nextRunAt），供时区迁移使用 */
   async updateScheduleFields(
     jobId: string,

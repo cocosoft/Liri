@@ -1314,12 +1314,27 @@ export class AgentTool implements Tool {
           this.getBuiltInAgent(resolvedType)?.systemPrompt ||
           this.getDefaultSystemPrompt(resolvedType),
       });
+      // issue #2180：worker 描述符同样应用 #1619 routePreset（提示词/模型/工具白名单）
+      const routePreset = resolveRouteTaskPresetForSubagentType(task.agentType);
+      const presetAllowedTools = routePreset
+        ? intersectToolAllowlists(
+            descriptor.ok ? descriptor.allowedTools : undefined,
+            routePreset.toolAllowlist
+          )
+        : descriptor.ok
+          ? descriptor.allowedTools
+          : undefined;
       resolved.set(
         task.id,
         descriptor.ok
           ? {
-              systemPrompt: descriptor.systemPrompt,
-              model: descriptor.model,
+              systemPrompt: routePreset
+                ? `${descriptor.systemPrompt}\n\n${routePreset.instructions}\n${routePreset.promptFragment}`
+                : descriptor.systemPrompt,
+              model:
+                descriptor.model ??
+                routePreset?.modelOverride?.model ??
+                undefined,
               source: descriptor.source,
               // D-48（2026-09-30）：**已接线** —— 定义侧 `disallowedTools` 随描述符下发，
               // 由 `buildSwarmExecutor` 在**每个 worker 自己的**工具集构造处与批次级
@@ -1328,7 +1343,9 @@ export class AgentTool implements Tool {
               // 现按**每任务精确**裁定：过滤点是 per-task，能取到该任务的描述符）。
               disallowedTools: descriptor.disallowedTools,
               // issue #833：定义侧白名单随 per-task 描述符下发，worker 工具集据此收窄
-              allowedTools: descriptor.allowedTools,
+              allowedTools: presetAllowedTools,
+              // issue #2397：委派授权随描述符传递（决定可继承池是否含 agent）
+              canDelegate: descriptor.canDelegate === true,
             }
           : { error: descriptor.error }
       );
@@ -1343,7 +1360,7 @@ export class AgentTool implements Tool {
       agentLedgerLifecycle: this.agentLedgerLifecycle,
       agentToolPool: this.agentToolPool,
       engine: this.engine,
-      getInheritableToolPool: () => this.getInheritableToolPool(),
+      getInheritableToolPool: (options) => this.getInheritableToolPool(options),
       resolveSwarmTaskDescriptors: (tasks) =>
         this.resolveSwarmTaskDescriptors(tasks),
       // issue #627：worker 信箱与单代理共用 activeMailboxes，供 followup_task 投递
@@ -1595,6 +1612,48 @@ export class AgentTool implements Tool {
       }
       // O5 seam `executeDispatch`：并行批次路径（tasks 非空时统一路由到 AgentSwarm）
       if (agentInput.tasks && agentInput.tasks.length > 0) {
+        // issue #2029：tasks[] 早退前仍需校验顶层 subagent_type 描述符与路由白名单
+        if (agentInput.subagent_type) {
+          const topType = this.getAgentType(agentInput.subagent_type);
+          const topDescriptor = await this.resolveAgentDescriptor({
+            subagentType: agentInput.subagent_type,
+            baseSystemPrompt:
+              this.getBuiltInAgent(topType)?.systemPrompt ||
+              this.getDefaultSystemPrompt(topType),
+          });
+          if (!topDescriptor.ok) {
+            await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+              error: topDescriptor.error,
+            });
+            return this.agentLedgerLifecycle.failureResult(
+              topDescriptor.error,
+              agentId
+            );
+          }
+          const topPreset = resolveRouteTaskPresetForSubagentType(
+            agentInput.subagent_type
+          );
+          const topAllowed = topPreset
+            ? intersectToolAllowlists(
+                topDescriptor.allowedTools,
+                topPreset.toolAllowlist
+              )
+            : topDescriptor.allowedTools;
+          if (
+            topPreset?.toolAllowlist &&
+            Array.isArray(topAllowed) &&
+            topAllowed.length === 0
+          ) {
+            const failMessage = `子代理角色 ${agentInput.subagent_type} 的路由预设工具白名单与角色白名单无交集（fail-closed）`;
+            await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+              error: failMessage,
+            });
+            return this.agentLedgerLifecycle.failureResult(
+              failMessage,
+              agentId
+            );
+          }
+        }
         const swarmParams: RunSwarmPathParams = {
           tasks: agentInput.tasks,
           agentInput,
@@ -1725,6 +1784,18 @@ export class AgentTool implements Tool {
         const roleAgentId = agentInput.subagent_type.trim().toLowerCase();
         if (roleAgentId) {
           this._ledger.setRoleAgentId(agentId, roleAgentId);
+          // issue #2027：原始角色键落盘，供 resume_agent 恢复 DB 角色身份
+          try {
+            const store = getAgentRunStore();
+            if (typeof store.setRoleAgentId === 'function') {
+              await store.setRoleAgentId(agentId, roleAgentId);
+            }
+          } catch (rolePersistError) {
+            logger.warn('AgentTool 角色键落盘失败', {
+              agentId,
+              error: String(rolePersistError),
+            });
+          }
         }
       }
 
@@ -1760,7 +1831,10 @@ export class AgentTool implements Tool {
           systemPrompt,
           isFork,
         });
-      this.activeMailboxes.set(agentId, mailbox);
+      // issue #2074：简单任务直调路径不经过引擎消费信箱，不登记无人消费的 mailbox
+      if (!isSimpleTaskNow) {
+        this.activeMailboxes.set(agentId, mailbox);
+      }
 
       // O5 seam `executeDispatch`：后台路径（run_in_background）
       if (isBackground) {
@@ -2388,7 +2462,29 @@ export class AgentTool implements Tool {
         reason: `未找到活跃子代理信箱: ${agentId}`,
       };
     }
-    return deliverToMailbox(this.activeMailboxes, activeRuns, agentId, content);
+    const direct = deliverToMailbox(
+      this.activeMailboxes,
+      activeRuns,
+      agentId,
+      content
+    );
+    if (direct.delivered) return direct;
+    // issue #2077：活跃批次父行按批次级广播投递到名下全部 worker 信箱
+    const workerMailboxes: AgentMailbox[] = [];
+    for (const [key, mailbox] of this.activeMailboxes) {
+      if (key.startsWith(`${agentId}::`)) workerMailboxes.push(mailbox);
+    }
+    if (workerMailboxes.length > 0) {
+      const text = content.trim();
+      if (!text) {
+        return { delivered: false, queued: false, reason: '消息内容不能为空' };
+      }
+      for (const mailbox of workerMailboxes) {
+        mailbox.push({ role: 'user', content: text });
+      }
+      return { delivered: true, queued: true };
+    }
+    return direct;
   }
 
   /**

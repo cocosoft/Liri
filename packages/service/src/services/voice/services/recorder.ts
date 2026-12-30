@@ -85,6 +85,11 @@ export class Recorder {
     this.config = config;
   }
 
+  /** issue #2010：运行时同步录音配置 */
+  updateConfig(config: Partial<RecorderConfig>): void {
+    this.config = { ...this.config, ...config };
+  }
+
   /** 当前是否正在录音 */
   get isActive(): boolean {
     return this.process !== null && !this.process.killed;
@@ -291,6 +296,18 @@ export class Recorder {
     ];
 
     return new Promise((resolve, reject) => {
+      let settled = false;
+      let failedOver = false;
+      const resolveOnce = (value: boolean): void => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      const rejectOnce = (error: Error): void => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
       const child = spawn('ffmpeg', args, {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -301,31 +318,35 @@ export class Recorder {
       });
       child.stderr?.on('data', () => {});
 
+      child.once('spawn', () => resolveOnce(true));
+
       child.on('close', (code, signal) => {
+        if (failedOver) return;
         this.finalizeStreamClose('ffmpeg', child, code, signal);
         onEnd();
+        if (!settled) resolveOnce(false);
       });
 
       child.on('error', (err) => {
+        failedOver = true;
         logger.warn('FFmpeg · 录音失败，回退到 PowerShell', {
           error: String(err),
         });
-        this.process = null;
+        if (this.process === child) this.process = null;
+        // issue #2013：spawn error 后回退结果必须回传 Promise，失败则 reject
         this.startPowerShellStream(onData, onEnd, options)
-          .then(resolve)
+          .then((result) => resolveOnce(result))
           .catch((psErr) => {
             logger.error('PowerShell 录音回退也失败', {
               error: String(psErr),
             });
-            reject(
+            rejectOnce(
               new Error(
                 `录音失败: FFmpeg(${String(err)}), PowerShell(${String(psErr)})`
               )
             );
           });
       });
-
-      resolve(true);
     });
   }
 

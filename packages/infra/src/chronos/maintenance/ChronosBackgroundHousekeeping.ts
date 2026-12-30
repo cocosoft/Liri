@@ -129,6 +129,8 @@ async function runVerySlowOps(): Promise<void> {
 
 /** 余额告警阈值（单位：CNY） */
 const BALANCE_WARN_THRESHOLD = 10;
+/** issue #2634：按供应商记录上次告警状态，余量未变化时不重复刷屏 */
+const lastBalanceWarningState = new Map<string, string>();
 
 /** 定时刷新所有活跃供应商余额缓存 */
 async function refreshBalancesInBackground(): Promise<void> {
@@ -150,14 +152,25 @@ async function refreshBalancesInBackground(): Promise<void> {
           BALANCE_WARN_THRESHOLD
         );
         // 端口内已按 threshold 落库；此处仅补"余额不足"警告日志
+        const warningState =
+          probe && probe.remaining !== null
+            ? `${probe.remaining.toFixed(2)}:${probe.unit}`
+            : null;
         if (
           probe &&
           probe.remaining !== null &&
           probe.remaining < BALANCE_WARN_THRESHOLD
         ) {
-          logger.warn(
-            `供应商余额不足: ${p.name} (${p.id}) - 剩余 ${probe.remaining.toFixed(2)} ${probe.unit}`
-          );
+          // 仅余额变化时告警，避免每 10 分钟重复刷屏
+          if (lastBalanceWarningState.get(p.id) !== warningState) {
+            lastBalanceWarningState.set(p.id, warningState ?? '');
+            logger.warn(
+              `供应商余额不足: ${p.name} (${p.id}) - 剩余 ${probe.remaining.toFixed(2)} ${probe.unit}`
+            );
+          }
+        } else {
+          // 余额恢复/达到阈值后清除去重状态，后续再次不足可重新告警
+          lastBalanceWarningState.delete(p.id);
         }
       } catch (err) {
         void handleError(err, {

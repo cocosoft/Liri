@@ -135,6 +135,8 @@ export class PCMAudioPlayer {
   private queueRunId: number = 0;
   /** 是否已 close 销毁（close 后 enqueue 不再启动播放，需重新创建实例） */
   private closed: boolean = false;
+  /** issue #1984：当前正在播放的队列项，pause 时需放回队列以便 resume 重播 */
+  private currentItem: QueueItem | null = null;
 
   /** 当前播放器状态 */
   get state(): AudioPlayerState {
@@ -227,6 +229,7 @@ export class PCMAudioPlayer {
    */
   stop(): void {
     this.stopInternal();
+    this.currentItem = null;
     this.queue = [];
     this.cleanupTempDir();
     this.setState('stopped');
@@ -237,7 +240,15 @@ export class PCMAudioPlayer {
    */
   pause(): void {
     if (this._state === 'playing') {
+      // issue #1984：保留当前播放项并放回队首，resume 时重播当前音频
+      const pausedItem = this.currentItem;
+      this.currentItem = null;
+      this.isProcessing = false;
       this.killActiveProcess();
+      this.queueRunId++;
+      if (pausedItem) {
+        this.queue.unshift(pausedItem);
+      }
       this.setState('paused');
     } else if (this._state === 'idle') {
       this.setState('paused');
@@ -299,6 +310,7 @@ export class PCMAudioPlayer {
   close(): void {
     this.closed = true;
     this.stopInternal();
+    this.currentItem = null;
     this.queue = [];
     this.cleanupTempDir();
     this.setState('stopped');
@@ -443,8 +455,16 @@ export class PCMAudioPlayer {
       const item = this.queue.shift();
       if (!item) continue;
 
+      this.currentItem = item;
       this.setState('playing');
-      await this.playChunk(item.data);
+      try {
+        await this.playChunk(item.data);
+      } finally {
+        // pause 已清空 currentItem 并把该项放回队列；此处只清理本次正常完成的项
+        if (this.currentItem === item) {
+          this.currentItem = null;
+        }
+      }
     }
 
     if (this.queueRunId !== runId) return;

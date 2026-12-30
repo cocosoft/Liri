@@ -1230,6 +1230,16 @@ const zhKnowledge = {
     credentialKeepHint: "已配置，留空保存则保留现有 Key",
     credentialClearHint: "将清除已配置的 API Key（保存后生效）",
     credentialClear: "清除 API Key",
+    providerAdvanced: "高级选项",
+    providerFieldModelsUrl: "模型列表 URL（可选）",
+    providerFieldModelsUrlPlaceholder: "留空使用默认模型列表地址",
+    providerFieldCategory: "分类",
+    providerFieldHeaders: "自定义请求头（JSON 对象，可选）",
+    providerFieldHeadersPlaceholder: '{"X-Custom-Header": "value"}',
+    providerHeadersInvalid: "请求头必须是值为字符串的 JSON 对象",
+    providerHeadersConfigured:
+      "已配置请求头：{{keys}}（值不回显，留空保存将保留）",
+    providerHeadersClear: "清除自定义请求头",
   },
   tasks: {
     title: "任务中心",

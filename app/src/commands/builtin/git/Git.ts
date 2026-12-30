@@ -45,6 +45,92 @@ interface ParsedGitArgs {
   positionals: string[];
 }
 
+/** issue #1933：支持的无值 long 选项（不吞后续位置参数） */
+const BOOLEAN_LONG_OPTIONS = new Set([
+  'a',
+  'add',
+  'all',
+  'apply',
+  'cached',
+  'd',
+  'delete',
+  'drop',
+  'graph',
+  'init',
+  'prune',
+  'r',
+  'remotes',
+  'remove',
+  'rename',
+  's',
+  'short',
+  'staged',
+  'stat',
+  'sync',
+  'tag',
+  'update',
+  'v',
+  'verbose',
+  'pop',
+  'force',
+  'f',
+  'help',
+  'h',
+  'list',
+  'detached',
+  'merged',
+  'no-merged',
+  'contains',
+  'points-at',
+  'left-right',
+  'color',
+  'no-color',
+  'quiet',
+  'q',
+  'recursive',
+  'recurse-submodules',
+  'untracked',
+  'ignored',
+  'porcelain',
+  'no-verify',
+  'dry-run',
+  'oneline',
+  'decorate',
+]);
+const VALUE_LONG_OPTIONS = new Set([
+  'file',
+  'format',
+  'limit',
+  'n',
+  'save',
+  'message',
+  'name',
+  'branch',
+  'pattern',
+  'path',
+  'remote',
+  'email',
+  'date',
+  'author',
+  'sort',
+  'count',
+  'depth',
+  'm',
+]);
+const BOOLEAN_SHORT_OPTIONS = new Set([
+  'a',
+  'd',
+  'r',
+  's',
+  'v',
+  'f',
+  'h',
+  'l',
+  'p',
+  'q',
+]);
+const VALUE_SHORT_OPTIONS = new Set(['n', 'm']);
+
 function findGitRoot(startPath: string): string | null {
   let current = resolve(startPath);
   while (true) {
@@ -155,13 +241,13 @@ export class GitCommand {
           return await this.handleStash(gitRoot, options);
 
         case 'remote':
-          return await this.showRemote(gitRoot, options);
+          return await this.showRemote(gitRoot, options, positionals);
 
         case 'worktree':
-          return await this.handleWorktree(gitRoot, options);
+          return await this.handleWorktree(gitRoot, options, positionals);
 
         case 'submodule':
-          return await this.handleSubmodule(gitRoot, options);
+          return await this.handleSubmodule(gitRoot, options, positionals);
 
         case 'tag':
           return await this.showTags(gitRoot, options, positionals);
@@ -206,40 +292,73 @@ export class GitCommand {
       if (token.startsWith('--')) {
         const eq = token.indexOf('=');
         if (eq !== -1) {
-          options[token.slice(2, eq)] = token.slice(eq + 1);
+          const key = token.slice(2, eq);
+          if (!VALUE_LONG_OPTIONS.has(key) && !BOOLEAN_LONG_OPTIONS.has(key)) {
+            throw new Error(`未知选项: --${key}`);
+          }
+          options[key] = token.slice(eq + 1);
           continue;
         }
         const key = token.slice(2);
-        const next = tokens[i + 1];
-        if (next !== undefined && !next.startsWith('-')) {
-          options[key] = next;
-          i++;
-        } else {
-          options[key] = 'true';
+        if (VALUE_LONG_OPTIONS.has(key)) {
+          const next = tokens[i + 1];
+          if (next !== undefined && !next.startsWith('-')) {
+            options[key] = next;
+            i++;
+          } else {
+            options[key] = 'true';
+          }
+          continue;
         }
-        continue;
+        if (BOOLEAN_LONG_OPTIONS.has(key)) {
+          options[key] = 'true';
+          continue;
+        }
+        throw new Error(`未知选项: --${key}`);
       }
       if (token.startsWith('-') && token.length > 1) {
         const body = token.slice(1);
         const eq = body.indexOf('=');
         if (eq !== -1) {
-          options[body.slice(0, eq)] = body.slice(eq + 1);
+          const key = body.slice(0, eq);
+          if (
+            !VALUE_SHORT_OPTIONS.has(key) &&
+            !BOOLEAN_SHORT_OPTIONS.has(key)
+          ) {
+            throw new Error(`未知选项: -${key}`);
+          }
+          options[key] = body.slice(eq + 1);
+          continue;
+        }
+        // 贴写短选项值（-n20）
+        if (body.length > 1 && VALUE_SHORT_OPTIONS.has(body[0]!)) {
+          options[body[0]!] = body.slice(1);
           continue;
         }
         if (body.length > 1 && /^[a-zA-Z]+$/.test(body)) {
           for (const char of body) {
+            if (!BOOLEAN_SHORT_OPTIONS.has(char)) {
+              throw new Error(`未知选项: -${char}`);
+            }
             options[char] = 'true';
           }
           continue;
         }
-        const next = tokens[i + 1];
-        if (next !== undefined && !next.startsWith('-')) {
-          options[body] = next;
-          i++;
-        } else {
-          options[body] = 'true';
+        if (body.length === 1 && VALUE_SHORT_OPTIONS.has(body)) {
+          const next = tokens[i + 1];
+          if (next !== undefined && !next.startsWith('-')) {
+            options[body] = next;
+            i++;
+          } else {
+            options[body] = 'true';
+          }
+          continue;
         }
-        continue;
+        if (body.length === 1 && BOOLEAN_SHORT_OPTIONS.has(body)) {
+          options[body] = 'true';
+          continue;
+        }
+        throw new Error(`未知选项: -${body}`);
       }
       positionals.push(token);
     }
@@ -667,7 +786,8 @@ export class GitCommand {
 
   private async showRemote(
     gitRoot: string,
-    options: Record<string, string>
+    options: Record<string, string>,
+    positionals: string[] = []
   ): Promise<GitResult> {
     const isList = !options.add && !options.remove && !options.rename;
     const isVerbose = Boolean(options.v || options.verbose);
@@ -694,12 +814,63 @@ export class GitCommand {
       return { type: 'text', value: output };
     }
 
+    // issue #1934：实现 remote add/remove/rename（与选项声明一致）
+    const safeRemoteName = (name: string | undefined): string | null =>
+      name && !name.startsWith('-') && /^[A-Za-z0-9._-]+$/.test(name)
+        ? name
+        : null;
+    if (options.add) {
+      const name = safeRemoteName(positionals[0]);
+      const url = positionals[1];
+      if (!name || !url || url.startsWith('-')) {
+        return { type: 'error', value: '用法: /git remote --add <name> <url>' };
+      }
+      const result = await this.execGit(['remote', 'add', name, url], gitRoot);
+      if (!result.ok) {
+        return this.errorResult(result, 'git remote add 执行失败');
+      }
+      return { type: 'text', value: `✅ 已添加远程仓库: ${name} (${url})` };
+    }
+    if (options.remove) {
+      const name = safeRemoteName(positionals[0]);
+      if (!name) {
+        return { type: 'error', value: '用法: /git remote --remove <name>' };
+      }
+      const result = await this.execGit(['remote', 'remove', name], gitRoot);
+      if (!result.ok) {
+        return this.errorResult(result, 'git remote remove 执行失败');
+      }
+      return { type: 'text', value: `✅ 已删除远程仓库: ${name}` };
+    }
+    if (options.rename) {
+      const oldName = safeRemoteName(positionals[0]);
+      const newName = safeRemoteName(positionals[1]);
+      if (!oldName || !newName) {
+        return {
+          type: 'error',
+          value: '用法: /git remote --rename <old> <new>',
+        };
+      }
+      const result = await this.execGit(
+        ['remote', 'rename', oldName, newName],
+        gitRoot
+      );
+      if (!result.ok) {
+        return this.errorResult(result, 'git remote rename 执行失败');
+      }
+      return {
+        type: 'text',
+        value: `✅ 已重命名远程仓库: ${oldName} → ${newName}`,
+      };
+    }
+
     return this.showHelp();
   }
 
   private async handleWorktree(
     gitRoot: string,
-    options: Record<string, string>
+    options: Record<string, string>,
+    positionals: string[] = []
   ): Promise<GitResult> {
     const isList = !options.add && !options.remove && !options.prune;
 
@@ -720,18 +891,82 @@ export class GitCommand {
       return { type: 'text', value: output };
     }
 
+    if (options.prune) {
+      const result = await this.execGit(['worktree', 'prune'], gitRoot);
+      if (!result.ok) {
+        return this.errorResult(result, 'git worktree prune 执行失败');
+      }
+      return { type: 'text', value: '✅ 已清理失效 worktree 记录' };
+    }
+    if (options.add) {
+      if (positionals.length === 0) {
+        return {
+          type: 'error',
+          value: '用法: /git worktree --add <path> [branch]',
+        };
+      }
+      const result = await this.execGit(
+        ['worktree', 'add', ...positionals],
+        gitRoot
+      );
+      if (!result.ok) {
+        return this.errorResult(result, 'git worktree add 执行失败');
+      }
+      return {
+        type: 'text',
+        value: result.stdout
+          ? `✅ 已创建 worktree\n${result.stdout}`
+          : '✅ 已创建 worktree',
+      };
+    }
+    if (options.remove) {
+      if (positionals.length === 0) {
+        return { type: 'error', value: '用法: /git worktree --remove <path>' };
+      }
+      const args = ['worktree', 'remove'];
+      if (options.force) args.push('--force');
+      args.push(...positionals);
+      const result = await this.execGit(args, gitRoot);
+      if (!result.ok) {
+        return this.errorResult(result, 'git worktree remove 执行失败');
+      }
+      return { type: 'text', value: `✅ 已删除 worktree: ${positionals[0]}` };
+    }
+
     return this.showHelp();
   }
 
   private async handleSubmodule(
     gitRoot: string,
-    options: Record<string, string>
+    options: Record<string, string>,
+    positionals: string[] = []
   ): Promise<GitResult> {
     const isInit = Boolean(options.init);
     const isUpdate = Boolean(options.update);
     const isSync = Boolean(options.sync);
     const isStatus = !isInit && !isUpdate && !isSync && !options.add;
 
+    if (options.add) {
+      if (positionals.length === 0) {
+        return {
+          type: 'error',
+          value: '用法: /git submodule --add <repository> [path]',
+        };
+      }
+      const result = await this.execGit(
+        ['submodule', 'add', ...positionals],
+        gitRoot
+      );
+      if (!result.ok) {
+        return this.errorResult(result, 'git submodule add 执行失败');
+      }
+      return {
+        type: 'text',
+        value: result.stdout
+          ? `✅ 已添加子模块\n${result.stdout}`
+          : '✅ 已添加子模块',
+      };
+    }
     if (isStatus || isInit || isUpdate || isSync) {
       const action = isStatus
         ? 'status'
@@ -740,7 +975,15 @@ export class GitCommand {
           : isUpdate
             ? 'update'
             : 'sync';
-      const result = await this.execGit(['submodule', action], gitRoot);
+      const extraPositionals = isStatus
+        ? positionals[0] === 'status'
+          ? positionals.slice(1)
+          : positionals
+        : positionals;
+      const result = await this.execGit(
+        ['submodule', action, ...extraPositionals],
+        gitRoot
+      );
 
       if (!result.ok) {
         return this.errorResult(result, `git submodule ${action} 执行失败`);

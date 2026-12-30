@@ -174,34 +174,54 @@ export class PythonPluginAdapter {
       });
     } catch (error) {
       this.state = 'failed';
+      // issue #2273：initialize 失败必须回收已启动的子进程，避免孤儿进程
+      try {
+        this.guard.destroy();
+      } catch (destroyError) {
+        logger.warn('Python plugin init 失败后销毁子进程异常', {
+          pluginId: this.config.pluginId,
+          error: String(destroyError),
+        });
+      }
       throw error;
     }
   }
 
   /** activate：pull 工具/技能清单并注册进全局 ToolRegistry */
   async activate(): Promise<void> {
-    const [tools, skills] = await Promise.all([
-      this.guard.requestResult<PythonToolInfo[]>('listTools', {}),
-      this.guard.requestResult<PythonSkillInfo[]>('listSkills', {}),
-    ]);
-    this.tools = tools ?? [];
-    this.skills = skills ?? [];
+    try {
+      const [tools, skills] = await Promise.all([
+        this.guard.requestResult<PythonToolInfo[]>('listTools', {}),
+        this.guard.requestResult<PythonSkillInfo[]>('listSkills', {}),
+      ]);
+      this.tools = tools ?? [];
+      this.skills = skills ?? [];
 
-    // 注册工具到全局单例 ToolRegistry（撞名报错，不静默覆盖）
-    const registry = resolvePluginToolRuntimeProvider().getToolRegistry();
-    for (const tool of this.tools) {
-      registry.registerTool(
-        toRegisteredTool(tool, (args) => this.callTool(tool.name, args)),
-        {
-          onConflict: 'error',
-        }
-      );
+      // 注册工具到全局单例 ToolRegistry（撞名报错，不静默覆盖）
+      const registry = resolvePluginToolRuntimeProvider().getToolRegistry();
+      for (const tool of this.tools) {
+        registry.registerTool(
+          toRegisteredTool(tool, (args) => this.callTool(tool.name, args)),
+          {
+            onConflict: 'error',
+          }
+        );
+      }
+      this.state = 'running';
+      logger.info(`Python plugin ${this.config.pluginId} activated`, {
+        tools: this.tools.map((t) => t.name),
+        skills: this.skills.map((s) => s.id),
+      });
+    } catch (error) {
+      // issue #2273：activate 部分注册失败时回滚已注册工具
+      try {
+        this.unregisterTools();
+      } catch {
+        // 回滚清理失败不覆盖原错误
+      }
+      this.state = 'failed';
+      throw error;
     }
-    this.state = 'running';
-    logger.info(`Python plugin ${this.config.pluginId} activated`, {
-      tools: this.tools.map((t) => t.name),
-      skills: this.skills.map((s) => s.id),
-    });
   }
 
   /**

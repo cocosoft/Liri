@@ -184,7 +184,7 @@ export class PluginInstallManager {
         pluginName: options.sourcePath,
         version: options.version || 'unknown',
         installPath: targetPath,
-        error: `目标路径已存在: ${targetPath}`,
+        error: `目标路径已存在: ${targetPath}（安装目录未删除）`,
       };
     }
     this.installPaths.ensureDirectories(this.sanitizeName(options.sourcePath));
@@ -492,7 +492,17 @@ export class PluginInstallManager {
     options: InstallOptions,
     targetPath: string
   ): Promise<void> {
-    await this.npmDistributor.install(options.sourcePath, options.version);
+    // issue #2235：检查 NpmDistributor 安装结果，失败必须中止并回滚
+    const result = await this.npmDistributor.install(
+      options.sourcePath,
+      options.version
+    );
+    if (!result || result.success === false) {
+      throw new Error(
+        result?.error ?? `npm 插件安装失败: ${options.sourcePath}`
+      );
+    }
+    void targetPath;
   }
 
   /**

@@ -77,15 +77,24 @@ function resolveRealApiKey(p: ProviderRecord): string {
     : p.apiKey || '';
 }
 
-/** 脱敏 Provider 记录：不向客户端泄露明文密钥，附 hasKey 状态 */
-function sanitizeProvider(p: ProviderRecord): ProviderRecord & {
+/** 脱敏 Provider 记录：不向客户端泄露明文密钥/自定义 header 值，附状态标记 */
+function sanitizeProvider(p: ProviderRecord): Omit<
+  ProviderRecord,
+  'headers'
+> & {
   hasKey: boolean;
+  hasHeaders: boolean;
+  headerKeys?: string[];
 } {
   const realKey = resolveRealApiKey(p);
+  const { headers, ...rest } = p;
+  const headerKeys = headers ? Object.keys(headers) : [];
   return {
-    ...p,
+    ...rest,
     apiKey: realKey ? MASKED_KEY : undefined,
     hasKey: !!realKey,
+    hasHeaders: headerKeys.length > 0,
+    ...(headerKeys.length > 0 ? { headerKeys } : {}),
   };
 }
 

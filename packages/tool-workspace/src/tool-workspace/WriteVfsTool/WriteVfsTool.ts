@@ -118,7 +118,7 @@ export class WriteVfsTool {
           });
           return await failVfs(error);
         } finally {
-          span?.end();
+          getOTelTracing().endSpanSafe(span);
         }
       },
 

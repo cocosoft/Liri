@@ -67,7 +67,13 @@ export interface SessionMemoryInjection {
 export interface SessionMemorySource {
   getMemoryContext(sessionId: string): string;
   loadMemory(sessionId: string): {
-    items: Array<{ type: string; content: string }>;
+    items: Array<{
+      id?: string;
+      type: string;
+      content: string;
+      title?: string;
+      createdAt?: number;
+    }>;
   };
 }
 
@@ -110,24 +116,68 @@ export function buildSessionMemoryInjection(
 
   const items = source.loadMemory(sessionId).items;
   const counts = new Map<string, number>();
+  const byType = new Map<string, typeof items>();
   for (const item of items) {
     counts.set(item.type, (counts.get(item.type) ?? 0) + 1);
+    const group = byType.get(item.type) ?? [];
+    group.push(item);
+    byType.set(item.type, group);
   }
+  const summaryOf = (item: (typeof items)[number]): string => {
+    const raw = (item.title?.trim() || item.content || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const snippet = raw.length > 80 ? `${raw.slice(0, 80)}…` : raw;
+    const idPart = item.id ? `[${item.id}] ` : '';
+    return `  - ${idPart}${snippet}`;
+  };
   const countLines = TYPE_LABELS.filter(([type]) => counts.has(type)).map(
-    ([type, label]) => `- ${label}：${counts.get(type)} 条`
+    ([type, label]) => {
+      const group = byType.get(type) ?? [];
+      // issue #2626：索引保留每组代表性条目摘要/ID，不再只有分组计数
+      const preview = group.slice(0, 3).map(summaryOf);
+      return [
+        `- ${label}：${counts.get(type)} 条`,
+        ...preview,
+        ...(group.length > preview.length
+          ? [`  - …其余 ${group.length - preview.length} 条`]
+          : []),
+      ].join('\n');
+    }
   );
 
-  const text = [
+  const header = [
     `### 会话记忆索引（超出注入预算）`,
     `本会话已积累 ${items.length} 条记忆，全文约 ${tokens} tokens，超过注入预算 ${maxTokens} tokens，因此只注入索引：`,
     '',
-    ...(countLines.length > 0
-      ? countLines
-      : ['- （结构化条目不可用，请用 recall_memory 检索）']),
+  ];
+  const footer = [
     '',
     '需要具体条目时用 recall_memory 检索（未直接可见时先用 tool_search 查找 recall_memory）。',
     '索引来自记忆库（可能已过期）；与当前事实冲突时以当前为准。',
-  ].join('\n');
+  ];
+  let body =
+    countLines.length > 0
+      ? countLines.join('\n')
+      : '- （结构化条目不可用，请用 recall_memory 检索）';
+  // 索引同样受预算约束：超预算时逐步裁剪条目预览，但不丢失计数与召回提示
+  while (
+    estimateTokens([...header, body, ...footer].join('\n')) > maxTokens &&
+    body.includes('\n  - ')
+  ) {
+    const lines = body.split('\n');
+    let cutAt = -1;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (lines[i]!.startsWith('  - ')) {
+        cutAt = i;
+        break;
+      }
+    }
+    if (cutAt < 0) break;
+    lines.splice(cutAt, 1);
+    body = lines.join('\n');
+  }
+  const text = [...header, body, ...footer].join('\n');
 
   return { text, mode: 'index', itemCount: items.length };
 }

@@ -4,7 +4,12 @@
  */
 
 import { EventEmitter } from 'events';
-import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 import { Tool, type ToolResult } from './types/Tool';
 import { createToolResult } from './types/ToolResult';
 import {
@@ -37,7 +42,13 @@ import {
   getNonDeferredTools,
   shouldEnableToolSearch,
 } from '@openliri/tool/utils/toolSearch';
-import { LazyModuleLoader } from '@openliri/kernel';
+import { LazyModuleLoader, globalEventBus } from '@openliri/kernel';
+import {
+  isModelCompactionEnabled,
+  normalizeModelCompactionSetting,
+  MODEL_COMPACTION_SETTINGS_KEY,
+} from '@openliri/infra/config/modelCompactionSetting';
+import { BUILTIN_TOOL_FACTORIES } from './factories/builtinToolRegistry';
 import { ToolLazyWrapper } from './utils/ToolLazyWrapper';
 import { getBuiltinToolLoaders } from './utils/ToolManagerUtils.js';
 import { ToolDefinitionAdapter } from '@openliri/tool/utils/ToolDefinitionAdapter';
@@ -63,7 +74,11 @@ import type {
   ToolDefinition,
   ToolImplementation,
   ToolRegistration,
+  ToolStats,
+  ToolExecutionContext,
+  ToolExecutionResult,
 } from '@openliri/infra/utils/toolContract/ToolTypes';
+import type { ToolUseContext } from './types/ToolUseContext';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { setToolInstanceResolver } from './toolInstanceResolver';
@@ -111,6 +126,10 @@ export class ToolManager extends EventEmitter {
   private _defaultPolicyContext: PolicyContext = { userRole: 'owner' };
   // F14（2026-11-22）：禁用状态已收口到 ToolRegistry（唯一事实源）
   private _initialized: boolean = false;
+  private _registrationMeta = new Map<
+    string,
+    { registeredAt: Date; updatedAt: Date }
+  >();
 
   /**
    * 构造函数
@@ -130,6 +149,16 @@ export class ToolManager extends EventEmitter {
 
     // 自动注入内置工具加载器（延迟获取，避免与 ToolFactory 的循环依赖）
     this._toolLoaders = getBuiltinToolLoaders();
+
+    // issue #2052：settings.modelCompaction 运行期切换后同步 context_compact 注册
+    globalEventBus.subscribe(
+      'config:changed',
+      (payload?: { key?: unknown; value?: unknown }) => {
+        if (payload?.key === MODEL_COMPACTION_SETTINGS_KEY) {
+          this.syncModelCompactionTool(payload.value);
+        }
+      }
+    );
 
     // A2-a（2026-10-18）：与 ToolRegistry 共享同一默认策略管道；
     // 默认上下文 owner ⇒ GuestReadOnlyPolicy 放行，保持既有行为。
@@ -212,6 +241,35 @@ export class ToolManager extends EventEmitter {
     this._toolsLoaded = true;
 
     profileCheckpoint('tool_manager_load_builtin_tools_end');
+  }
+
+  /** issue #2052：运行期同步模型主动压缩工具的注册状态 */
+  private syncModelCompactionTool(value?: unknown): void {
+    if (!this._toolsLoaded) return;
+    const enabled =
+      value !== undefined
+        ? normalizeModelCompactionSetting(value)
+        : isModelCompactionEnabled();
+    const existing = this.registry.getTool('context_compact');
+    if (enabled && !existing) {
+      try {
+        const creator = (
+          BUILTIN_TOOL_FACTORIES as unknown as Record<
+            string,
+            ((factory: ToolFactory) => Tool) | undefined
+          >
+        ).createContextCompactTool;
+        const tool = creator?.(this.factory);
+        if (tool) this.registry.registerTool(tool);
+      } catch (error) {
+        void handleError(
+          error instanceof Error ? error : new Error(String(error)),
+          { module: 'tools:ToolManager', action: 'syncModelCompactionTool' }
+        );
+      }
+    } else if (!enabled && existing) {
+      this.registry.unregisterTool('context_compact');
+    }
   }
 
   /**
@@ -685,6 +743,90 @@ export class ToolManager extends EventEmitter {
       required: p.required ?? false,
       default: p.default as string | undefined,
     }));
+    const usage = this.registry.getToolUsageStats(info.name);
+    const totalExecutions = usage?.usageCount ?? 0;
+    const successfulExecutions = usage?.successCount ?? 0;
+    const failedExecutions = usage?.failureCount ?? 0;
+    const averageExecutionTime = usage?.averageExecutionTime ?? 0;
+    const stats: ToolStats = {
+      totalExecutions,
+      successfulExecutions,
+      failedExecutions,
+      totalExecutionTime: averageExecutionTime * totalExecutions,
+      averageExecutionTime,
+      ...(usage?.lastUsed ? { lastExecutionTime: usage.lastUsed } : {}),
+    };
+    let times = this._registrationMeta.get(info.name);
+    if (!times) {
+      const now = new Date();
+      times = { registeredAt: now, updatedAt: now };
+      this._registrationMeta.set(info.name, times);
+    }
+    // issue #2165：委托真实 tool.execute 并映射结果，不再返回固定假成功
+    const implementation = async (
+      executionContext: ToolExecutionContext
+    ): Promise<ToolExecutionResult> => {
+      const startTime = new Date();
+      try {
+        const input = (executionContext?.parameters ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const result = await tool.execute(
+          input,
+          executionContext as unknown as ToolUseContext
+        );
+        const endTime = new Date();
+        const executionTime = endTime.getTime() - startTime.getTime();
+        const success = result.success !== false && !result.error;
+        const rawOutput =
+          result.output !== undefined ? result.output : result.content;
+        const output =
+          typeof rawOutput === 'string'
+            ? rawOutput
+            : rawOutput !== undefined
+              ? JSON.stringify(rawOutput)
+              : '';
+        return {
+          success,
+          output,
+          ...(result.error ? { error: result.error } : {}),
+          ...(result.failureKind ? { failureKind: result.failureKind } : {}),
+          executionTime,
+          startTime,
+          endTime,
+          stats: {
+            executionCount: totalExecutions + 1,
+            successfulExecutions: successfulExecutions + (success ? 1 : 0),
+            failedExecutions: failedExecutions + (success ? 0 : 1),
+            averageExecutionTime,
+            totalExecutionTime: averageExecutionTime * totalExecutions,
+          },
+          logs: [],
+        };
+      } catch (error) {
+        const endTime = new Date();
+        const executionTime = endTime.getTime() - startTime.getTime();
+        const message = error instanceof Error ? error.message : String(error);
+        return {
+          success: false,
+          output: '',
+          error: message,
+          failureKind: 'tool_error',
+          executionTime,
+          startTime,
+          endTime,
+          stats: {
+            executionCount: totalExecutions + 1,
+            successfulExecutions,
+            failedExecutions: failedExecutions + 1,
+            averageExecutionTime,
+            totalExecutionTime: averageExecutionTime * totalExecutions,
+          },
+          logs: [],
+        };
+      }
+    };
     return {
       definition: {
         name: info.name,
@@ -695,31 +837,11 @@ export class ToolManager extends EventEmitter {
         config: undefined,
         version: undefined,
       },
-      implementation: async () => ({
-        success: true,
-        output: '',
-        executionTime: 0,
-        startTime: new Date(),
-        endTime: new Date(),
-        stats: {
-          totalExecutions: 0,
-          successfulExecutions: 0,
-          failedExecutions: 0,
-          totalExecutionTime: 0,
-          averageExecutionTime: 0,
-        },
-        logs: [],
-      }),
+      implementation,
       status: this.registry.isToolDisabled(info.name) ? 'disabled' : 'enabled',
-      registeredAt: new Date(),
-      updatedAt: new Date(),
-      stats: {
-        totalExecutions: 0,
-        successfulExecutions: 0,
-        failedExecutions: 0,
-        totalExecutionTime: 0,
-        averageExecutionTime: 0,
-      },
+      registeredAt: times.registeredAt,
+      updatedAt: times.updatedAt,
+      stats,
     };
   }
 }

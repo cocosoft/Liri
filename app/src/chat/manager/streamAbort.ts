@@ -15,6 +15,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { createSystemAbortReason } from '@modules/query';
+import { clearModelCompactionRequest } from '@modules/compaction';
 import { abortSessionPlans } from '../planAbortRegistry.js';
 
 const logger = getLogger('chat:manager');
@@ -37,6 +38,8 @@ export function abortSessionStream(
   host: StreamAbortHost,
   sessionId: string
 ): void {
+  // issue #2050：中止流时清理未消费的模型主动压缩请求，避免跨轮误压缩
+  clearModelCompactionRequest(sessionId);
   // S4/BUG-7 修复（2026-08-23）：停止会话流时顺带中止该会话的活跃计划循环
   // （方案 A：前端现有停止路径自动生效，无需透传 planId）
   abortSessionPlans(sessionId);

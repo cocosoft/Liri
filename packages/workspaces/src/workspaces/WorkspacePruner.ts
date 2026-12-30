@@ -26,6 +26,8 @@
  * - 未注册目录只上报/保留，不再自动 rmSync（可能含用户成果）；
  * - 命名空间内残留工作树仅在干净时非 force 移除，带改动保留，分支默认保留。
  */
+import { mkdirSync, rmSync } from 'fs';
+import { runGitSerialized } from './gitWriteLock';
 import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
 import { existsSync, readdirSync } from 'fs';
@@ -44,11 +46,13 @@ async function runGit(
   args: string[],
   cwd: string
 ): Promise<{ stdout: string; stderr: string }> {
-  const { stdout, stderr } = await execFileAsync('git', args, {
-    cwd,
-    windowsHide: true,
+  return runGitSerialized(cwd, async () => {
+    const { stdout, stderr } = await execFileAsync('git', args, {
+      cwd,
+      windowsHide: true,
+    });
+    return { stdout: String(stdout), stderr: String(stderr) };
   });
-  return { stdout: String(stdout), stderr: String(stderr) };
 }
 
 /** 路径归一化（Windows 反斜杠 → 正斜杠），供 git 输出与 join 结果比较 */
@@ -94,28 +98,57 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
     // @ignore-catch — list 失败（非 git 仓库等）则跳过注册检查
   }
 
-  // 3. 扫描 worktrees 目录：未注册目录只上报/保留，不自动 rmSync（可能含用户成果）
+  // 3. 扫描 worktrees 目录：传统目录保留待确认；.agents/worktrees 受管残留自动清理
   const worktreesDir = join(gitRoot, '..', 'worktrees');
-  if (!existsSync(worktreesDir)) {
-    return retained;
+  if (existsSync(worktreesDir)) {
+    try {
+      const entries = readdirSync(worktreesDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const p = join(worktreesDir, entry.name);
+        if (registered.has(pathCompareKey(p))) continue;
+        retained.push(p);
+        logger.warn(
+          'pruneOrphanWorktrees: 发现未注册目录，保留待确认（不自动删除）',
+          {
+            path: p,
+          }
+        );
+      }
+    } catch {
+      // @ignore-catch — 目录不可读则跳过
+    }
   }
 
-  try {
-    const entries = readdirSync(worktreesDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const p = join(worktreesDir, entry.name);
-      if (registered.has(pathCompareKey(p))) continue;
-      retained.push(p);
-      logger.warn(
-        'pruneOrphanWorktrees: 发现未注册目录，保留待确认（不自动删除）',
-        {
-          path: p,
+  // #2623：.agents/worktrees 下未注册残留目录属于受管隔离区，安全回收并清理 safe.directory
+  const managedDir = join(gitRoot, '.agents', 'worktrees');
+  if (existsSync(managedDir)) {
+    try {
+      const entries = readdirSync(managedDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const p = join(managedDir, entry.name);
+        if (registered.has(pathCompareKey(p))) continue;
+        try {
+          rmSync(p, { recursive: true, force: true });
+          await runGit(
+            ['config', '--global', '--unset-all', 'safe.directory', p],
+            gitRoot
+          ).catch(() => {});
+          logger.warn('pruneOrphanWorktrees: 已清理受管残留目录', {
+            path: p,
+          });
+        } catch (rmErr) {
+          retained.push(p);
+          logger.warn('pruneOrphanWorktrees: 清理受管残留目录失败', {
+            path: p,
+            error: rmErr instanceof Error ? rmErr.message : String(rmErr),
+          });
         }
-      );
+      }
+    } catch {
+      // @ignore-catch — 目录不可读则跳过
     }
-  } catch {
-    // @ignore-catch — 目录不可读则跳过
   }
 
   return retained;
@@ -252,6 +285,10 @@ export async function pruneNamespaceWorktrees(
         continue;
       }
       await runGit(['worktree', 'remove', '--', target.path], gitRoot);
+      await runGit(
+        ['config', '--global', '--unset-all', 'safe.directory', target.path],
+        gitRoot
+      ).catch(() => {});
       removed.push(target.path);
     } catch (error) {
       logger.warn('pruneNamespaceWorktrees: 移除残留 worktree 失败（保留）', {

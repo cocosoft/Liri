@@ -3,7 +3,7 @@
  * Git状态检测器（参考CC源码 context.ts getGitStatus）
  * 提供memoize缓存的Git状态查询，MAX_STATUS_CHARS=2000限制
  */
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -31,8 +31,8 @@ async function checkGitAvailable(): Promise<boolean> {
     await execFileNoThrow('git', ['--version']);
     gitAvailable = true;
   } catch {
-    // @ignore-catch: git detection failure
-    gitAvailable = false;
+    // @ignore-catch: git detection failure；不缓存失败，允许后续恢复
+    return false;
   }
   return gitAvailable;
 }
@@ -150,6 +150,20 @@ async function detectGitInfo(cwd: string): Promise<GitInfo> {
 }
 
 export function getDefaultBranch(gitRoot: string): string {
+  // issue #1999：读取 origin/HEAD 符号引用，失败时回退 main
+  try {
+    const result = execFileSync(
+      'git',
+      ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'],
+      { cwd: gitRoot, timeout: 3000, windowsHide: true, encoding: 'utf-8' }
+    );
+    const branch = String(result)
+      .trim()
+      .replace(/^origin\//, '');
+    if (branch) return branch;
+  } catch {
+    // @ignore-catch — 无 origin/HEAD 或非 git 目录时回退 main
+  }
   return 'main';
 }
 
@@ -173,6 +187,7 @@ export async function execFileNoThrow(
     const { stdout, stderr } = await execFileAsync(command, args, {
       timeout: 5000,
       maxBuffer: 1024 * 1024,
+      windowsHide: true,
       ...options,
     });
     return { stdout, stderr };

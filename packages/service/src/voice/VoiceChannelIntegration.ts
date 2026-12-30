@@ -6,6 +6,7 @@
  */
 
 import { TTSRegistry } from '@openliri/service/services/voice/services/ttsProvider';
+import { PlaybackManager } from '@openliri/service/services/voice/services/playbackManager';
 import {
   detectRuntimeEnvironment,
   isVoiceAvailable,
@@ -53,6 +54,13 @@ export interface VoiceChannelStatus {
 export class VoiceChannelIntegration {
   private config: VoiceChannelConfig;
   private currentProvider: string | null = null;
+  /** issue #2150/#2137：真实播放 TTS 合成结果 */
+  private playbackManager = new PlaybackManager({
+    sampleRate: 24000,
+    channels: 1,
+    bitsPerSample: 16,
+  });
+  private playbackTail: Promise<void> = Promise.resolve();
 
   constructor(config?: VoiceChannelConfig) {
     this.config = {
@@ -92,10 +100,34 @@ export class VoiceChannelIntegration {
           error: result.error,
           provider: providerName,
         });
+        return {
+          success: false,
+          error: result.error,
+        };
+      }
+
+      // issue #2150/#2137：播放合成音频并通过 waitForCompletion 控制是否等待播放结束
+      if (result.audioData && result.audioData.length > 0) {
+        const playback = this.playbackTail
+          .catch(() => {})
+          .then(() =>
+            this.playbackManager.play(result.audioData!, result.audioFormat)
+          );
+        this.playbackTail = playback;
+        if (options.waitForCompletion === true) {
+          await playback;
+        } else {
+          void playback.catch((playErr) => {
+            logger.warn('通道语音异步播放失败', {
+              error:
+                playErr instanceof Error ? playErr.message : String(playErr),
+            });
+          });
+        }
       }
 
       return {
-        success: result.success,
+        success: true,
         error: result.error,
       };
     } catch (error) {

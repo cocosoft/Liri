@@ -157,9 +157,14 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
       startTime: new Date(entry.runAtMs || entry.ts).toLocaleString(locale),
       durationMs: entry.durationMs ?? 0,
       status: failed ? "failed" : "success",
+      // issue #2108：按语言渲染状态，兼容旧中文 summary
       output: failed
-        ? ""
-        : (entry.summary ?? t("cron.historyCompleted", "Completed")),
+        ? `${t("cron.statusFailed", "Failed")}${entry.error ? `: ${entry.error}` : ""}`
+        : entry.summary &&
+            entry.summary !== "执行成功" &&
+            entry.summary !== "ok"
+          ? entry.summary
+          : t("cron.historyCompleted", "Completed"),
       prompt: entry.prompt,
       error: entry.error ?? entry.deliveryError,
       entry,

@@ -41,7 +41,7 @@ export const diffCommand: Command = {
   async load() {
     const diffModule = await import('./Diff.js');
     return {
-      execute: async (args: string) => {
+      execute: async (args: string, context?: { cwd?: string }) => {
         const parts = args.trim().split(/\s+/).filter(Boolean);
         const subcmd = parts[0] || '';
 
@@ -62,7 +62,8 @@ export const diffCommand: Command = {
         }
 
         const stagedOnly = parts.includes('--cached') || parts.includes('-c');
-        const result = await diffModule.getDiff(stagedOnly);
+        // issue #1996：使用当前会话 cwd
+        const result = await diffModule.getDiff(stagedOnly, context?.cwd);
         if (result.files.length === 0) {
           return { success: true, type: 'text', message: '没有发现变更。' };
         }

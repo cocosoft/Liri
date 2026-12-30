@@ -277,6 +277,7 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
       filled = await fillContent(
         outline,
         async (node) => {
+          if (signal?.aborted) return '';
           const content = await p.fillNode(node);
           filledCount += 1;
           emitter.setProgress(
@@ -286,8 +287,11 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
           emitter.emit(p.onProgress);
           return content;
         },
-        { concurrency: p.fillConcurrency }
+        { concurrency: p.fillConcurrency, signal }
       );
+      if (signal?.aborted) {
+        return cancelled()!;
+      }
       // issue #2581：失败节点如实记录，不静默降级
       const fillFailed = filled.failedNodes.filter(
         (node) => !node.startsWith('img:')
@@ -299,6 +303,7 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
       }
       finishStep(STEP_FILL);
     } catch (error) {
+      if (signal?.aborted) return cancelled()!;
       finishStep(STEP_FILL, error);
       emitter.setError(String(error));
       setStage('filling', 'failed', String(error));
@@ -315,9 +320,18 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
     beginStep(STEP_IMAGES);
     try {
       await generateImages(filled, {
-        generateImage: p.generateImage,
+        generateImage: (prompt) => {
+          if (signal?.aborted) {
+            return Promise.reject(new Error('cancelled'));
+          }
+          return p.generateImage(prompt);
+        },
         concurrency: p.imageConcurrency,
+        signal,
       });
+      if (signal?.aborted) {
+        return cancelled()!;
+      }
       const imageFailed = filled.failedNodes.filter((node) =>
         node.startsWith('img:')
       );
@@ -330,6 +344,7 @@ export class DocWorkflowProvider implements WorkflowProviderPort {
       // 配图完成 ⇒ 整个 filling 阶段结束
       setStage('filling', 'completed', '内容填充完成');
     } catch (error) {
+      if (signal?.aborted) return cancelled()!;
       finishStep(STEP_IMAGES, error);
       emitter.setError(String(error));
       setStage('filling', 'failed', String(error));

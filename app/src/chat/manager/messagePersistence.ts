@@ -195,6 +195,44 @@ export class ChatMessagePersistence {
       }
     }
     const session = deps.chatSessions.get(sessionId);
+    // issue #2635：新回合请求前把上一轮 assistant 正文以新 messageId 重放 ⇒
+    // 当会话最后一条仍是同内容的 assistant（中间无新用户/工具消息）时拒绝重复落盘。
+    if (session && message.role === 'assistant' && !options?.forceRepersist) {
+      const textOf = (m: Message): string =>
+        typeof m.content === 'string'
+          ? m.content
+          : Array.isArray(m.content)
+            ? m.content
+                .map((b) =>
+                  b && typeof b === 'object' && 'value' in b
+                    ? String((b as { value?: unknown }).value ?? '')
+                    : ''
+                )
+                .join('')
+            : '';
+      const last = session.messages[session.messages.length - 1];
+      const newText = textOf(message).trim();
+      const hasToolActivity =
+        (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) ||
+        (message.blocks ?? []).some(
+          (b) => (b as { type?: unknown }).type === 'tool_call'
+        );
+      if (
+        last &&
+        last.role === 'assistant' &&
+        last.id !== message.id &&
+        newText.length > 0 &&
+        !hasToolActivity &&
+        textOf(last).trim() === newText
+      ) {
+        logger.warn('chat:忽略重复 assistant 消息重放', {
+          sessionId,
+          messageId: message.id,
+          lastMessageId: last.id,
+        });
+        return;
+      }
+    }
     // D5 消息级模型落盘兜底：assistant 消息未携带 model 时，回填会话当前模型
     if (
       message.role === 'assistant' &&

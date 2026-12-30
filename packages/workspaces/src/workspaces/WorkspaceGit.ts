@@ -35,6 +35,7 @@ import {
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { createWorkspaceSnapshot } from './apply/WorkspaceSnapshot';
+import { runGitSerialized } from './gitWriteLock';
 import type { WorktreeInfo } from './types';
 
 const logger = getLogger('workspaces:git');
@@ -51,11 +52,26 @@ async function runGit(
   args: string[],
   cwd: string
 ): Promise<{ stdout: string; stderr: string }> {
-  const { stdout, stderr } = await execFileAsync('git', args, {
-    cwd,
-    windowsHide: true,
+  // #2623：共享 .git 的 git 操作串行化，避免 FETCH_HEAD/index.lock 并发争用
+  return runGitSerialized(cwd, async () => {
+    const { stdout, stderr } = await execFileAsync('git', args, {
+      cwd,
+      windowsHide: true,
+    });
+    return { stdout: String(stdout), stderr: String(stderr) };
   });
-  return { stdout: String(stdout), stderr: String(stderr) };
+}
+
+/** #2623：从全局 safe.directory 清理已移除 worktree 路径 */
+async function clearSafeDirectory(worktreePath: string): Promise<void> {
+  try {
+    await runGit(
+      ['config', '--global', '--unset-all', 'safe.directory', worktreePath],
+      process.cwd()
+    );
+  } catch {
+    // 条目不存在或配置不可写时忽略
+  }
 }
 
 /**
@@ -115,6 +131,7 @@ export class WorkspaceGit {
     // 分支与目录同源命名（`prefix/<id>`）；此前为 `bridge/bridge-<id>`（重复前缀，已统一）
     const worktreeBranch = `${this.namePrefix}/${safeId}`;
 
+    let worktreeAdded = false;
     try {
       // G2（2026-08-31）：改用 node mkdirSync（跨平台）——原 execSync('mkdir -p')
       // 为 Unix 命令，在 Windows 的 execSync 环境失败，导致 worktree 创建不可用。
@@ -124,6 +141,7 @@ export class WorkspaceGit {
         ['worktree', 'add', '--detach', '--', worktreePath],
         gitRoot
       );
+      worktreeAdded = true;
       await runGit(['checkout', '-b', worktreeBranch], worktreePath);
 
       const worktreeInfo: WorktreeInfo = {
@@ -142,6 +160,25 @@ export class WorkspaceGit {
         { module: 'workspaces:git', action: 'createWorktree' }
       );
       this.removeWorktree(sessionId);
+      // issue #1960：worktree 已创建但后续 checkout 失败时，清理已注册工作树
+      if (worktreeAdded) {
+        try {
+          await runGit(
+            ['worktree', 'remove', '--force', '--', worktreePath],
+            gitRoot
+          );
+          await runGit(['branch', '-D', worktreeBranch], gitRoot);
+        } catch (cleanupError) {
+          logger.warn('createWorktree 失败后清理 worktree 失败', {
+            sessionId,
+            worktreePath,
+            error:
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : String(cleanupError),
+          });
+        }
+      }
       throw error;
     }
   }
@@ -208,6 +245,7 @@ export class WorkspaceGit {
         ['worktree', 'remove', '--', worktreeInfo.worktreePath],
         worktreeInfo.gitRoot
       );
+      await clearSafeDirectory(worktreeInfo.worktreePath);
       this.worktrees.delete(sessionId);
     } catch (error) {
       // @ignore-catch — 保留工作树与映射：清理失败不丢数据，记录错误后可重试/人工处理

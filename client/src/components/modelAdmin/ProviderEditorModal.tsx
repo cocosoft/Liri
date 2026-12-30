@@ -47,9 +47,21 @@ export default function ProviderEditorModal({
   }));
   /** P0 凭据迁移：编辑模式显式清除已配置凭据 */
   const [clearApiKey, setClearApiKey] = useState(false);
+  /** issue #557：headers 为 write-only；编辑时空=保留原值，显式清除或填写 JSON 才变更 */
+  const [headersText, setHeadersText] = useState(() =>
+    initialFormData?.headers
+      ? JSON.stringify(initialFormData.headers, null, 2)
+      : "",
+  );
+  const [clearHeaders, setClearHeaders] = useState(false);
 
   const handleFieldChange = useCallback(
-    (field: keyof ProviderFormData, value: string | boolean) => {
+    (field: keyof ProviderFormData | "headers", value: string | boolean) => {
+      if (field === "headers") {
+        setClearHeaders(false);
+        setHeadersText(typeof value === "string" ? value : "");
+        return;
+      }
       if (field === "apiKey") {
         // 用户重新输入 key 时取消"清除"意图
         setClearApiKey(false);
@@ -68,11 +80,32 @@ export default function ProviderEditorModal({
       toastWarning(t("model.providerBaseUrlRequired"));
       return;
     }
+    let headers: Record<string, string> | undefined;
+    if (headersText.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(headersText);
+        if (
+          !parsed ||
+          typeof parsed !== "object" ||
+          Array.isArray(parsed) ||
+          !Object.values(parsed).every((v) => typeof v === "string")
+        ) {
+          throw new Error("invalid headers");
+        }
+        headers = parsed as Record<string, string>;
+      } catch {
+        toastWarning(t("model.providerHeadersInvalid"));
+        return;
+      }
+    } else if (clearHeaders) {
+      headers = {};
+    }
     onSave({
       ...formData,
       apiKey: clearApiKey ? null : formData.apiKey,
+      ...(headers !== undefined ? { headers } : {}),
     });
-  }, [formData, onSave, clearApiKey, t]);
+  }, [formData, onSave, clearApiKey, clearHeaders, headersText, t]);
 
   return (
     <div
@@ -89,27 +122,77 @@ export default function ProviderEditorModal({
 
         <div className="space-y-3">
           {/* D10：schema 驱动渲染，字段定义见 PROVIDER_FORM_SCHEMA */}
-          {PROVIDER_FORM_SCHEMA.map((field) => (
-            <SchemaFormField
-              key={field.key}
-              field={field}
-              value={formData[field.key]}
-              isDark={isDark}
-              onChange={(v) => handleFieldChange(field.key, v)}
-              credential={
-                field.credentialControl
-                  ? {
-                      hasKey: !!provider?.hasKey,
-                      clearApiKey,
-                      onToggleClear: () => {
-                        setClearApiKey(true);
-                        setFormData((prev) => ({ ...prev, apiKey: "" }));
-                      },
-                    }
-                  : undefined
-              }
-            />
-          ))}
+          {PROVIDER_FORM_SCHEMA.filter((field) => !field.advanced).map(
+            (field) => (
+              <SchemaFormField
+                key={field.key}
+                field={field}
+                value={
+                  field.key === "headers"
+                    ? headersText
+                    : (formData[field.key as keyof ProviderFormData] as
+                        string | boolean | undefined)
+                }
+                isDark={isDark}
+                onChange={(v) => handleFieldChange(field.key, v)}
+                credential={
+                  field.credentialControl
+                    ? {
+                        hasKey: !!provider?.hasKey,
+                        clearApiKey,
+                        onToggleClear: () => {
+                          setClearApiKey(true);
+                          setFormData((prev) => ({ ...prev, apiKey: "" }));
+                        },
+                      }
+                    : undefined
+                }
+              />
+            ),
+          )}
+          <details className="rounded border border-gray-200 dark:border-gray-700 p-2">
+            <summary className="cursor-pointer text-xs font-medium text-gray-600 dark:text-gray-300">
+              {t("model.providerAdvanced")}
+            </summary>
+            <div className="space-y-3 mt-3">
+              {PROVIDER_FORM_SCHEMA.filter((field) => field.advanced).map(
+                (field) => (
+                  <div key={field.key}>
+                    <SchemaFormField
+                      field={field}
+                      value={
+                        field.key === "headers"
+                          ? headersText
+                          : (formData[field.key as keyof ProviderFormData] as
+                              string | boolean | undefined)
+                      }
+                      isDark={isDark}
+                      onChange={(v) => handleFieldChange(field.key, v)}
+                    />
+                    {field.key === "headers" && provider?.hasHeaders && (
+                      <div className="mt-1 flex items-center gap-2 text-[11px] text-gray-500">
+                        <span>
+                          {t("model.providerHeadersConfigured", {
+                            keys: (provider.headerKeys ?? []).join(", "),
+                          })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClearHeaders(true);
+                            setHeadersText("");
+                          }}
+                          className="underline text-red-500"
+                        >
+                          {t("model.providerHeadersClear")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ),
+              )}
+            </div>
+          </details>
         </div>
 
         <div className="flex gap-2 mt-5">

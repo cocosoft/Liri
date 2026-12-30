@@ -45,6 +45,8 @@ export interface CompactionDecision {
   estimateLowerBound: boolean;
   maxTokens: number;
   ratio: number;
+  /** issue #2616：本次决策计入的固定请求 overhead（工具定义等，不计入 messages 实测口径） */
+  inputOverheadTokens?: number;
   /** 决策原因（如消息数兜底强制触发 / 反抖动跳过） */
   reason?: string;
 }
@@ -101,6 +103,8 @@ export interface CompactionDecisionInput {
   messageCount: number;
   /** 反抖动判定结果（compact 档与"已超窗"分支都消费：连续压不动 ⇒ 明确 skip） */
   antiFlapping: boolean;
+  /** issue #2616：固定请求 overhead（校准因子只作用于消息部分，不放大 overhead） */
+  inputOverheadTokens?: number;
 }
 
 /**
@@ -126,9 +130,11 @@ export function decideCompaction(input: CompactionDecisionInput): {
   ratio: number;
   reason?: string;
 } {
-  const calibratedRaw = Math.round(
-    input.uncalibratedTotal * input.calibrationFactor
-  );
+  // issue #2616：overhead 是加性固定开销，不参与校准因子乘法
+  const overhead = Math.max(0, Math.round(input.inputOverheadTokens ?? 0));
+  const messageUncalibrated = Math.max(0, input.uncalibratedTotal - overhead);
+  const calibratedRaw =
+    Math.round(messageUncalibrated * input.calibrationFactor) + overhead;
   // 下界不可被校准因子缩小（因子 <1 时 calibratedRaw 会低于真实下界）
   const calibratedTotal = input.estimateLowerBound
     ? Math.max(calibratedRaw, input.rawInputTokens)

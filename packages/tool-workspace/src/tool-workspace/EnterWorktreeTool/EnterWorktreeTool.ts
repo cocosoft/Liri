@@ -106,9 +106,13 @@ export class EnterWorktreeTool extends BaseTool<
 
   override shouldDefer = true;
 
-  override isEnabled(): boolean {
-    // 检查是否在 git 仓库中（同步 fs 探测：替代 spawn `git rev-parse --git-dir`，避免阻塞事件循环）
-    return isInsideGitRepo();
+  override isEnabled(context?: ToolUseContext): boolean {
+    // issue #2048：优先使用当前会话 cwd，而非进程全局 cwd
+    const ctx = context as
+      | (ToolUseContext & { options?: { cwd?: string }; cwd?: string })
+      | undefined;
+    const cwd = ctx?.options?.cwd ?? ctx?.cwd ?? process.cwd();
+    return isInsideGitRepo(cwd);
   }
 
   override isDestructive(): boolean {

@@ -19,7 +19,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 
 /**
  * 会话**工作区根列表**的合并口径（纯函数，唯一实现）。
@@ -49,7 +49,13 @@ export function mergeWorkspaceRoots(
     /^[a-zA-Z]:[\\/]/.test(p) ||
     p.startsWith('\\\\');
   const normalize = (p: string) => {
-    const trimmed = p.replace(/[\\/]+$/, '');
+    let trimmed = p.replace(/[\\/]+$/, '');
+    // issue #2327：尽量用真实路径归一，符号链接别名不再重复成多个根
+    try {
+      trimmed = realpathSync(trimmed).replace(/[\\/]+$/, '');
+    } catch {
+      // 路径不存在时保留词法归一
+    }
     return isWindowsStylePath(p) ? trimmed.toLowerCase() : trimmed;
   };
   const roots: string[] = [];

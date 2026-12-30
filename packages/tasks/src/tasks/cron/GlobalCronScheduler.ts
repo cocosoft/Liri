@@ -65,10 +65,14 @@ let store: CronJobStore | null = null;
 let runLog: CronRunLog | null = null;
 let activeDeliveryQueue: any = null;
 let initialized = false;
+let ensureInFlight: Promise<CronScheduler> | null = null;
+let storeInFlight: Promise<CronJobStore> | null = null;
 
 /** 获取或初始化调度器存储 */
 async function getStore(): Promise<CronJobStore> {
-  if (!store) {
+  if (store) return store;
+  if (storeInFlight) return storeInFlight;
+  const promise = (async (): Promise<CronJobStore> => {
     const { resolveDbPath } = await import('@openliri/infra/environment');
     // #2147：init 成功后才写入模块缓存；失败关闭并允许下次重试
     const next = new CronJobStore(resolveDbPath());
@@ -79,8 +83,14 @@ async function getStore(): Promise<CronJobStore> {
       throw err;
     }
     store = next;
+    return next;
+  })();
+  storeInFlight = promise;
+  try {
+    return await promise;
+  } finally {
+    if (storeInFlight === promise) storeInFlight = null;
   }
-  return store;
 }
 
 /** 默认的作业执行器 */
@@ -131,119 +141,144 @@ export async function ensureGlobalCronSchedulerStarted(
     }
     return instance;
   }
-
-  const s = await getStore();
-
-  // 使用与 CronJobStore 相同的 db 路径
-  const { resolveDbPath } = await import('@openliri/infra/environment');
-  const rl = new CronRunLog(resolveDbPath());
-  try {
-    await rl.init();
-  } catch (initErr) {
-    // #2147：runLog 初始化失败时关闭已打开的 store/runLog 并清理状态，允许重试
-    await rl.close().catch(() => {});
-    await s.close().catch(() => {});
-    store = null;
-    throw initErr;
-  }
-  runLog = rl;
-
-  // P1-4（2026-12-03）：告警不只写日志 —— 有归属会话时提交结构化 attention，
-  // 让用户能看到「哪个任务连续失败、要不要重试/禁用」。
-  const alertService = new CronAlertService((job, reason, count) => {
-    logger.warn('Cron 告警', {
-      jobName: job.name,
-      reason,
-      consecutiveErrors: count,
-    });
-    notifyCronFailureAttention(job, reason);
-  });
-
-  const minDeliveryIntervalMs = readCronPositiveNumber(
-    'CRON_MIN_DELIVERY_INTERVAL_MS',
-    60_000
-  );
-  const schedulerConfig = {
-    checkIntervalMs: undefined, // CronTimer 自己管理
-    maxParallelJobs: readCronPositiveNumber('CRON_MAX_PARALLEL_JOBS', 3),
-    jobTimeoutMs: readCronPositiveNumber('CRON_JOB_TIMEOUT_MS', 5 * 60_000),
-    minDeliveryIntervalMs,
-    newTargetMinDeliveryIntervalMs: readCronPositiveNumber(
-      'CRON_NEW_TARGET_MIN_DELIVERY_INTERVAL_MS',
-      minDeliveryIntervalMs
-    ),
-    enableLock: false,
-  };
-  const baseExecutor = callbacks?.executeJob ?? defaultExecutor;
-
-  const scheduler = new CronScheduler(
-    s,
-    {
-      // 多租户 P3：租户作业在**归属者身份作用域**内执行 —— 工具 cwd（P3）、存储（P1）、
-      // 事件投递（P2）才都落到作业归属者名下；无归属（本地作业 / 历史数据）⇒ 原样执行。
-      executeJob: (job: CronJob) =>
-        runInCronOwnerScope(job, () => baseExecutor(job)),
-      dispatchDelivery: callbacks?.dispatchDelivery,
-      // P35：作业生命周期钩子（Trigger→Ticket 流水线；未注入 ⇒ 零行为变更）
-      onJobStart: callbacks?.onJobStart,
-      onJobEnd: callbacks?.onJobEnd,
-    },
-    schedulerConfig,
-    deliveryQueue,
-    rl,
-    alertService
-  );
-  instance = scheduler;
-  activeDeliveryQueue = deliveryQueue ?? null;
-
-  try {
-    await scheduler.start();
-  } catch (err) {
-    scheduler.stop();
-    instance = null;
+  if (ensureInFlight) {
+    // issue #2072：并发 ensure 共享同一次启动，额外传入的 DeliveryQueue 关闭避免泄漏
+    const existing = await ensureInFlight;
     if (
-      activeDeliveryQueue &&
-      typeof activeDeliveryQueue.close === 'function'
+      deliveryQueue &&
+      deliveryQueue !== activeDeliveryQueue &&
+      typeof deliveryQueue.close === 'function'
     ) {
       try {
-        await activeDeliveryQueue.close();
+        await deliveryQueue.close();
       } catch {
         // ignore close failure
       }
     }
-    activeDeliveryQueue = null;
-    try {
-      await rl.close();
-    } catch (closeErr) {
-      logger.warn('CronRunLog 关闭失败（启动清理）', {
-        error: closeErr instanceof Error ? closeErr.message : String(closeErr),
-      });
-    }
-    runLog = null;
-    try {
-      await s.close();
-    } catch (closeErr) {
-      logger.warn('CronJobStore 关闭失败（启动清理）', {
-        error: closeErr instanceof Error ? closeErr.message : String(closeErr),
-      });
-    }
-    store = null;
-    throw err;
+    return existing;
   }
-  initialized = true;
-  // A（2026-11-19 真机根因）：CG3 自唤醒的"到期扫描"挂在统一 tick 源上，而 `startCg3` 在
-  // 初始化管线里执行、**早于**本调度器启动 ⇒ 彼时接线必失败且无重试 ⇒ 过期 `pending` 自唤醒
-  // 永不被 `fire()`，前端「⏳ 等待中」常驻（任务早已完成也照样显示）。这里在启动成功后补接
-  // （经 `selfwake/cronBridge` 注册槽，避免与 `Cg3Bootstrap` 形成静态环；幂等由接线方保证）。
-  try {
-    await applySelfWakeCronWire();
-  } catch (err) {
-    logger.warn('CG3 自唤醒接线失败（cron 本体不受影响）', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  const run = (async (): Promise<CronScheduler> => {
+    const s = await getStore();
 
-  return instance;
+    // 使用与 CronJobStore 相同的 db 路径
+    const { resolveDbPath } = await import('@openliri/infra/environment');
+    const rl = new CronRunLog(resolveDbPath());
+    try {
+      await rl.init();
+    } catch (initErr) {
+      // #2147：runLog 初始化失败时关闭已打开的 store/runLog 并清理状态，允许重试
+      await rl.close().catch(() => {});
+      await s.close().catch(() => {});
+      store = null;
+      throw initErr;
+    }
+    runLog = rl;
+
+    // P1-4（2026-12-03）：告警不只写日志 —— 有归属会话时提交结构化 attention，
+    // 让用户能看到「哪个任务连续失败、要不要重试/禁用」。
+    const alertService = new CronAlertService((job, reason, count) => {
+      logger.warn('Cron 告警', {
+        jobName: job.name,
+        reason,
+        consecutiveErrors: count,
+      });
+      notifyCronFailureAttention(job, reason);
+    });
+
+    const minDeliveryIntervalMs = readCronPositiveNumber(
+      'CRON_MIN_DELIVERY_INTERVAL_MS',
+      60_000
+    );
+    const schedulerConfig = {
+      checkIntervalMs: undefined, // CronTimer 自己管理
+      maxParallelJobs: readCronPositiveNumber('CRON_MAX_PARALLEL_JOBS', 3),
+      jobTimeoutMs: readCronPositiveNumber('CRON_JOB_TIMEOUT_MS', 5 * 60_000),
+      minDeliveryIntervalMs,
+      newTargetMinDeliveryIntervalMs: readCronPositiveNumber(
+        'CRON_NEW_TARGET_MIN_DELIVERY_INTERVAL_MS',
+        minDeliveryIntervalMs
+      ),
+      enableLock: false,
+    };
+    const baseExecutor = callbacks?.executeJob ?? defaultExecutor;
+
+    const scheduler = new CronScheduler(
+      s,
+      {
+        // 多租户 P3：租户作业在**归属者身份作用域**内执行 —— 工具 cwd（P3）、存储（P1）、
+        // 事件投递（P2）才都落到作业归属者名下；无归属（本地作业 / 历史数据）⇒ 原样执行。
+        executeJob: (job: CronJob) =>
+          runInCronOwnerScope(job, () => baseExecutor(job)),
+        dispatchDelivery: callbacks?.dispatchDelivery,
+        // P35：作业生命周期钩子（Trigger→Ticket 流水线；未注入 ⇒ 零行为变更）
+        onJobStart: callbacks?.onJobStart,
+        onJobEnd: callbacks?.onJobEnd,
+      },
+      schedulerConfig,
+      deliveryQueue,
+      rl,
+      alertService
+    );
+    instance = scheduler;
+    activeDeliveryQueue = deliveryQueue ?? null;
+
+    try {
+      await scheduler.start();
+    } catch (err) {
+      scheduler.stop();
+      instance = null;
+      if (
+        activeDeliveryQueue &&
+        typeof activeDeliveryQueue.close === 'function'
+      ) {
+        try {
+          await activeDeliveryQueue.close();
+        } catch {
+          // ignore close failure
+        }
+      }
+      activeDeliveryQueue = null;
+      try {
+        await rl.close();
+      } catch (closeErr) {
+        logger.warn('CronRunLog 关闭失败（启动清理）', {
+          error:
+            closeErr instanceof Error ? closeErr.message : String(closeErr),
+        });
+      }
+      runLog = null;
+      try {
+        await s.close();
+      } catch (closeErr) {
+        logger.warn('CronJobStore 关闭失败（启动清理）', {
+          error:
+            closeErr instanceof Error ? closeErr.message : String(closeErr),
+        });
+      }
+      store = null;
+      throw err;
+    }
+    initialized = true;
+    // A（2026-11-19 真机根因）：CG3 自唤醒的"到期扫描"挂在统一 tick 源上，而 `startCg3` 在
+    // 初始化管线里执行、**早于**本调度器启动 ⇒ 彼时接线必失败且无重试 ⇒ 过期 `pending` 自唤醒
+    // 永不被 `fire()`，前端「⏳ 等待中」常驻（任务早已完成也照样显示）。这里在启动成功后补接
+    // （经 `selfwake/cronBridge` 注册槽，避免与 `Cg3Bootstrap` 形成静态环；幂等由接线方保证）。
+    try {
+      await applySelfWakeCronWire();
+    } catch (err) {
+      logger.warn('CG3 自唤醒接线失败（cron 本体不受影响）', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    return instance;
+  })();
+  ensureInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (ensureInFlight === run) ensureInFlight = null;
+  }
 }
 
 /** 唤醒全局调度器（新作业创建后调用） */
@@ -286,10 +321,7 @@ export async function stopGlobalCronScheduler(): Promise<void> {
       store = null;
     }
   }
-  if (
-    activeDeliveryQueue &&
-    typeof activeDeliveryQueue.close === 'function'
-  ) {
+  if (activeDeliveryQueue && typeof activeDeliveryQueue.close === 'function') {
     try {
       await activeDeliveryQueue.close();
     } catch (err) {

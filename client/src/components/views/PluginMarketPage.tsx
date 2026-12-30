@@ -340,12 +340,15 @@ function PluginMarketPage() {
     capabilityStates,
     capabilityErrors,
     capabilityLoadingId,
+    capabilityLoadingIds,
     loadCapabilities,
     saveCapabilities,
     configStates,
     configErrors,
     configLoadingId,
+    configLoadingIds,
     configSavingId,
+    configSavingIds,
     loadConfig,
     saveConfig,
     setQuery,
@@ -569,7 +572,10 @@ function PluginMarketPage() {
                       isDark={isDark}
                       state={capabilityStates[plugin.id]}
                       loadError={capabilityErrors?.[plugin.id]}
-                      loading={capabilityLoadingId === plugin.id}
+                      loading={
+                        capabilityLoadingIds?.[plugin.id] === true ||
+                        capabilityLoadingId === plugin.id
+                      }
                       onSave={(granted) => saveCapabilities(plugin.id, granted)}
                       onRetry={() => void loadCapabilities(plugin.id)}
                     />
@@ -579,8 +585,14 @@ function PluginMarketPage() {
                       isDark={isDark}
                       state={configStates[plugin.id]}
                       error={configErrors?.[plugin.id]}
-                      loading={configLoadingId === plugin.id}
-                      saving={configSavingId === plugin.id}
+                      loading={
+                        configLoadingIds?.[plugin.id] === true ||
+                        configLoadingId === plugin.id
+                      }
+                      saving={
+                        configSavingIds?.[plugin.id] === true ||
+                        configSavingId === plugin.id
+                      }
                       onSave={(values) => saveConfig(plugin.id, values)}
                       onRetry={() => void loadConfig(plugin.id)}
                     />

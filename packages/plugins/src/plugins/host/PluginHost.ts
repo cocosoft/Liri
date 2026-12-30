@@ -171,6 +171,10 @@ export class PluginHost {
 
   private _pluginsDiscovered = false;
   private _pluginsLoaded = false;
+  /** issue #2293：初始化/发现/加载并发单飞 */
+  private _initPromise: Promise<void> | null = null;
+  private _discoverPromise: Promise<void> | null = null;
+  private _loadPromise: Promise<void> | null = null;
 
   /**
    * 构造函数，仅保存配置与端口，不创建任何子系统
@@ -286,10 +290,17 @@ export class PluginHost {
    */
   private async ensurePluginsDiscovered(): Promise<void> {
     if (this._pluginsDiscovered) return;
-
-    await this.loader.initialize();
-
-    this._pluginsDiscovered = true;
+    if (this._discoverPromise) return this._discoverPromise;
+    const promise = (async () => {
+      await this.loader.initialize();
+      this._pluginsDiscovered = true;
+    })();
+    this._discoverPromise = promise;
+    try {
+      await promise;
+    } finally {
+      if (this._discoverPromise === promise) this._discoverPromise = null;
+    }
   }
 
   /**
@@ -297,7 +308,17 @@ export class PluginHost {
    */
   private async ensurePluginsLoaded(): Promise<void> {
     if (this._pluginsLoaded) return;
+    if (this._loadPromise) return this._loadPromise;
+    const promise = this.doEnsurePluginsLoaded();
+    this._loadPromise = promise;
+    try {
+      await promise;
+    } finally {
+      if (this._loadPromise === promise) this._loadPromise = null;
+    }
+  }
 
+  private async doEnsurePluginsLoaded(): Promise<void> {
     await this.ensurePluginsDiscovered();
 
     await this.loader.loadAllPlugins();
@@ -504,8 +525,14 @@ export class PluginHost {
   }
 
   private async ensureInitialized(): Promise<void> {
-    if (!this._isInitialized) {
-      await this.initialize();
+    if (this._isInitialized) return;
+    if (this._initPromise) return this._initPromise;
+    const promise = this.initialize();
+    this._initPromise = promise;
+    try {
+      await promise;
+    } finally {
+      if (this._initPromise === promise) this._initPromise = null;
     }
   }
 

@@ -532,11 +532,13 @@ export class LocalSTTProvider implements STTProvider {
 
     this._workerProcess = proc;
     // issue #2154：worker 提前退出时 stdin.write 可能异步触发 EPIPE，必须监听避免未捕获异常
-    proc.stdin?.on('error', (error) => {
-      logger.warn('LocalSTT worker stdin 错误', {
-        error: error instanceof Error ? error.message : String(error),
+    if (typeof proc.stdin?.on === 'function') {
+      proc.stdin.on('error', (error) => {
+        logger.warn('LocalSTT worker stdin 错误', {
+          error: error instanceof Error ? error.message : String(error),
+        });
       });
-    });
+    }
     this._lastModelConfig = {
       model: this.config.model!,
       device: this.config.device!,

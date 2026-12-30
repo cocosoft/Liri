@@ -171,6 +171,9 @@ const ALLOWED_READONLY_METHODS = new Set([
   // FIX-4（2026-10-27）：纯内存集合/时间转换（无副作用），真机高频误杀
   'containskey',
   'getenumerator',
+  // issue #2639：StreamReader / IDisposable 的纯内存清理方法
+  'close',
+  'dispose',
   'tolocaltime',
   'touniversaltime',
   // 2026-11-13（会话 `session_mwdcivrue74d4838ff`）：DateTime 纯内存算术 ——
@@ -417,7 +420,7 @@ export function explainPowerShellNotAllowed(
     return {
       kind: 'method',
       reason:
-        `检测到方法调用「.${disallowedMethod}(…)」不在只读白名单；允许的纯内存方法：Substring/Trim/Split/Replace/ToLower/ToUpper/StartsWith/EndsWith/Contains/IndexOf/PadLeft/PadRight/ToString/Join/ContainsKey/GetEnumerator/ToLocalTime/ToUniversalTime/AddHours/AddMinutes/AddSeconds/AddDays/AddMonths/AddYears（其余请去掉方法链）` +
+        `检测到方法调用「.${disallowedMethod}(…)」不在只读白名单；允许的纯内存方法：Substring/Trim/Split/Replace/ToLower/ToUpper/StartsWith/EndsWith/Contains/IndexOf/PadLeft/PadRight/ToString/Join/ContainsKey/GetEnumerator/ToLocalTime/ToUniversalTime/AddHours/AddMinutes/AddSeconds/AddDays/AddMonths/AddYears/Close/Dispose（其余请去掉方法链）` +
         `｜等价单条写法：文本检索用「Select-String -Path <文件> -Pattern '<词>'」或「findstr /C:"词" <文件>」；取文件属性用「Get-Item <路径> | Select-Object Length,LastWriteTime」`,
     };
   }

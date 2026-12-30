@@ -147,15 +147,18 @@ export class RollbackIntegration {
     roundId: number,
     scanPaths: string[]
   ): Promise<void> {
+    const wasInitialized = this.initialized;
     this.sessionId = sessionId;
-    this.currentRoundId = roundId;
-    this.scanPaths = scanPaths;
+    if (!wasInitialized) {
+      this.currentRoundId = roundId;
+    }
+    this.scanPaths = Array.from(new Set([...this.scanPaths, ...scanPaths]));
 
-    // 重置追踪器
-    this.tracker.reset();
-
-    // 记录轮次开始时的文件系统快照
-    await this.tracker.recordRoundStart(scanPaths);
+    // issue #2641：若工具已提前触发懒初始化，不重置本轮已记录的追踪
+    if (!wasInitialized) {
+      this.tracker.reset();
+      await this.tracker.recordRoundStart(this.scanPaths);
+    }
     this.initialized = true;
 
     logger.info('回滚：轮次开始', { sessionId, roundId, scanPaths });
@@ -170,10 +173,16 @@ export class RollbackIntegration {
    */
   async onToolBeforeExecute(operation: FileOperation): Promise<void> {
     if (!this.initialized) {
-      logger.warn('onToolBeforeExecute 在 onRoundStart 之前调用，跳过追踪', {
-        path: operation.path,
-      });
-      return;
+      // issue #2641：工具先于 onRoundStart 到达时补做初始化，不跳过追踪
+      logger.warn(
+        'onToolBeforeExecute 在 onRoundStart 之前调用，自动补初始化',
+        {
+          sessionId: this.sessionId,
+          path: operation.path,
+        }
+      );
+      await this.tracker.recordRoundStart(this.scanPaths);
+      this.initialized = true;
     }
 
     await this.tracker.beforeToolOperation(
@@ -235,8 +244,13 @@ export class RollbackIntegration {
    */
   async onRoundEnd(messageSummary: string): Promise<RoundSnapshot | null> {
     if (!this.initialized) {
-      logger.warn('onRoundEnd 在 onRoundStart 之前调用，跳过快照创建');
-      return null;
+      if (this.tracker.getChanges().length === 0) {
+        logger.warn('onRoundEnd 在 onRoundStart 之前调用，跳过快照创建');
+        return null;
+      }
+      // issue #2641：已有变更记录但缺少轮次开始事件时仍应创建快照
+      logger.warn('onRoundEnd 在 onRoundStart 之前调用，补建快照');
+      this.initialized = true;
     }
 
     // Step 1: 检测 Shell 副作用

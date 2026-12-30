@@ -495,7 +495,7 @@ function extractRefspecTarget(refspec: string): string {
 export function parseGitCommand(command: string): ParsedGitCommand {
   const trimmed = command.trim();
   const tokens = tokenize(trimmed);
-  const gitIdx = tokens.findIndex((t) => t === 'git');
+  const gitIdx = tokens.findIndex((t) => isGitExecutableToken(t));
   if (gitIdx === -1) {
     return {
       fullCommand: trimmed,
@@ -597,8 +597,79 @@ export function classifyGitSubcommand(
   return GIT_SUBCOMMANDS.find((s) => s.name === subcommand);
 }
 
+const GIT_WRAPPER_COMMANDS = new Set([
+  'sudo',
+  'doas',
+  'env',
+  'command',
+  'builtin',
+  'exec',
+  'nohup',
+  'time',
+  'nice',
+]);
+
+function isGitExecutableToken(token: string): boolean {
+  const unquoted = token.replace(/^["']|["']$/g, '');
+  const base =
+    unquoted.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase() ?? '';
+  return (
+    base === 'git' ||
+    base === 'git.exe' ||
+    base === 'git.cmd' ||
+    base === 'git.bat'
+  );
+}
+
+/** issue #2045：识别 sudo/env/command/绝对路径/git.exe 包装的 git 命令 */
+function isWrappedGitCommand(tokens: string[]): boolean {
+  let i = 0;
+  while (i < tokens.length) {
+    const raw = tokens[i]!;
+    const lower = raw.toLowerCase();
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(raw)) {
+      i++;
+      continue;
+    }
+    if (GIT_WRAPPER_COMMANDS.has(lower)) {
+      i++;
+      if (lower === 'env') {
+        while (
+          i < tokens.length &&
+          (tokens[i]!.startsWith('-') ||
+            /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i]!))
+        ) {
+          i++;
+        }
+      } else {
+        while (i < tokens.length && tokens[i]!.startsWith('-')) {
+          const flag = tokens[i]!.toLowerCase();
+          i++;
+          if (
+            (lower === 'sudo' || lower === 'doas') &&
+            ['-u', '-g', '-h', '-p', '-c'].includes(flag) &&
+            i < tokens.length
+          ) {
+            i++;
+          }
+        }
+      }
+      continue;
+    }
+    break;
+  }
+  return i < tokens.length && isGitExecutableToken(tokens[i]!);
+}
+
 export function isGitCommand(command: string): boolean {
-  return /^git(?:\s|$)/.test(command.trim().toLowerCase());
+  const trimmed = command.trim();
+  if (!trimmed) return false;
+  if (/^git(?:\s|$)/i.test(trimmed)) return true;
+  try {
+    return isWrappedGitCommand(tokenize(trimmed));
+  } catch {
+    return false;
+  }
 }
 
 function buildValidationResult(

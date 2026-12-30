@@ -115,8 +115,10 @@ export class SmartApprovalObserver {
     }
 
     // 2. Safe command patterns → auto_allow
+    // issue #2061：仅单条简单命令可自动放行；含 ; | & 重定向/命令替换等组合形态需复核
+    const hasCompoundShellSyntax = /[;|&<>`$\n\r]/.test(trimmed);
     for (const { pattern, description } of SAFE_COMMAND_PATTERNS) {
-      if (pattern.test(trimmed)) {
+      if (pattern.test(trimmed) && !hasCompoundShellSyntax) {
         // Check for dangerous flags even in safe commands
         if (containsDangerousFlags(trimmed)) {
           this.needsReviewCount++;

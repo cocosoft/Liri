@@ -1388,10 +1388,34 @@ export class MemoryStoreImpl implements MemoryStore {
     const trashDir = join(this.memoryDir, '.trash');
     await fs.mkdir(trashDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    for (let i = 0; i < paths.length; i++) {
-      const suffix = i === 0 ? '' : `-${i}`;
-      await fs.rename(paths[i], join(trashDir, `${id}-${stamp}${suffix}.md`));
-      getMemoryDriftDetector().remove(paths[i]);
+    const moved: Array<{ from: string; to: string }> = [];
+    try {
+      // #2133：记录已移动副本，任一 rename 失败回滚，避免半归档状态
+      for (let i = 0; i < paths.length; i++) {
+        const suffix = i === 0 ? '' : `-${i}`;
+        const target = join(trashDir, `${id}-${stamp}${suffix}.md`);
+        await fs.rename(paths[i], target);
+        moved.push({ from: paths[i], to: target });
+      }
+    } catch (err) {
+      for (const item of moved.reverse()) {
+        try {
+          await fs.rename(item.to, item.from);
+        } catch (rollbackErr) {
+          storeLogger.warn('归档失败回滚副本 rename 失败', {
+            from: item.to,
+            to: item.from,
+            error:
+              rollbackErr instanceof Error
+                ? rollbackErr.message
+                : String(rollbackErr),
+          });
+        }
+      }
+      throw err;
+    }
+    for (const item of moved) {
+      getMemoryDriftDetector().remove(item.from);
     }
 
     // 与 deleteMemory 相同的收尾：缓存 + 向量

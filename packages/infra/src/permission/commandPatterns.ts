@@ -23,6 +23,9 @@ import {
 // S8-c-2（2026-11-28，§7.4）：基命令登记面（未登记 ⇒ 不得因"写隔离"免审批）
 // 走 bash 子模块的规范出口（R03-002：禁止子目录直连）
 import { classifyCommand } from '../security/bash/index.js';
+// #2576（2026-12-30）：危险判定前先剥壳 / 去转执行内建 / 归一可执行名，
+// 复用 `security/shellUnwrap`（剥壳单一事实源）
+import { canonicalizeCommandForDanger } from '../security/shellUnwrap.js';
 
 /** 高能力解释器（可执行任意代码；A4 解释器守卫同源） */
 export const HIGH_CAPABILITY_INTERPRETERS: ReadonlySet<string> = new Set([
@@ -254,9 +257,11 @@ export function findDangerousCommandHead(
 export function isDangerousApprovalCommand(command: string): boolean {
   const trimmed = command.trim();
   if (!trimmed) return false;
-  // #2511：先跳过 git 全局选项（`-C <repo>` / `--attr-source <rev>` / `--git-dir=…`），
+  // #2576：先归一化到"实际要执行的命令"（壳包裹 / command / sudo / powershell 脚本 / .exe）
+  const canonical = canonicalizeCommandForDanger(trimmed);
+  // #2511：再跳过 git 全局选项（`-C <repo>` / `--attr-source <rev>` / `--git-dir=…`），
   // 否则命令位前缀不再是 `git push …` ⇒ 危险命令被漏判为"非危险"并可进入会话级前缀放行。
-  const normalizedGit = normalizeGitCommand(trimmed);
+  const normalizedGit = normalizeGitCommand(canonical);
   if (normalizedGit === null) return true; // git 形态解析失败（缺值等）⇒ fail-closed
   // 2026-12-08：git 危险配置面（含点号，无法用前缀 token 表达）单独判定
   if (isDangerousGitConfigSurface(normalizedGit)) return true;
@@ -342,7 +347,9 @@ function startsWithHardDenyToken(command: string): string | null {
  */
 export function requiresApprovalDespiteSandbox(command: string): boolean {
   if (!isDangerousApprovalCommand(command)) return false;
-  return !hasInlineCodeFlag(command);
+  // #2576：内联代码判定同样看**归一化后的命令** —— `powershell -Command "git push …"`
+  // 的内联标志属于外层解释器，剥壳后应让"危险命令"本身要求审批。
+  return !hasInlineCodeFlag(canonicalizeCommandForDanger(command));
 }
 
 /**
@@ -384,7 +391,9 @@ export function isBaseCommandRegistered(command: string): boolean {
  * （`git push` / `gh pr merge` 等）才收回永久/会话/前缀档位。
  */
 export function isDangerousPrefixAmplifyingCommand(command: string): boolean {
-  const trimmed = command.trim();
+  // #2576：按**归一化后**的命令取命令头 —— `env git push …` / `command git push …`
+  // 此前看到的是 `env` / `command`（壳内建）⇒ 误判为"精确匹配、不放大"。
+  const trimmed = canonicalizeCommandForDanger(command).trim();
   if (!trimmed) return false;
   const head = normalizeCommandHead(extractCommandHeadToken(trimmed));
   if (isInterpreterCommandHead(head) || isShellBuiltinCommandHead(head)) {

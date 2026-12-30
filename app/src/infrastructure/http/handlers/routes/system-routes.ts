@@ -173,6 +173,13 @@ async function handleAppInfo(
   res: http.ServerResponse
 ): Promise<void> {
   const modules = await getCoreAPI().getModuleEnablementSnapshot();
+  let extensions: unknown[] = [];
+  try {
+    const snapshot = await getCoreAPI().getWorkbenchExtensionsSnapshot();
+    if (Array.isArray(snapshot)) extensions = snapshot;
+  } catch {
+    // @ignore-catch — 扩展快照不可用不阻断 /v1/app/info 基础字段
+  }
   let runtime:
     | {
         pid: number;
@@ -204,6 +211,7 @@ async function handleAppInfo(
     dataDir: resolveDataDir(),
     pyappHome: resolvePyappHome(),
     modules,
+    extensions,
     ...(runtime ? { runtime } : {}),
   });
 }

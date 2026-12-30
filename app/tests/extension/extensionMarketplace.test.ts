@@ -19,13 +19,16 @@ import type { MCPServerConfig } from '@openliri/mcp/types';
 
 function manifest(version = '1.0.0') {
   return {
+    manifestVersion: 1,
     id: 'third-party.crm',
     name: 'CRM',
     version,
-    moduleId: 'crm',
+    moduleId: 'ext.third-party.crm',
     workbench: {
       group: 'modules',
-      nav: { labelKey: 'extensions.crm.title' },
+      nav: {
+        label: { default: 'CRM', zh: '客户管理', en: 'CRM' },
+      },
       ui: {
         mode: 'iframe',
         entry: 'https://plugin-host.example/crm/index.html',
@@ -139,6 +142,69 @@ describe('T9 扩展 MCP 生命周期协调', () => {
     expect(result.ok).toBe(false);
     expect(result.errors?.join(' ')).toContain('launch approval denied');
     expect(calls).toEqual([]);
+  });
+});
+
+describe('T9 扩展 Host 与 MCP 生命周期协调', () => {
+  it('load 注册 manifest.mcp.servers，unload 清理；MCP 注册失败时 load 失败', async () => {
+    const calls: string[] = [];
+    const coordinator = new WorkbenchExtensionMcpCoordinator(
+      {
+        listServers: () => [],
+        addServer: (name) => calls.push(`add:${name}`),
+        removeServer: (name) => calls.push(`remove:${name}`),
+      },
+      () => true
+    );
+    const host = new WorkbenchExtensionHost(undefined, {
+      mcp: {
+        coordinator,
+        configs: () => ({
+          'crm-mcp': { type: 'stdio', command: 'echo', args: [] },
+        }),
+      },
+    });
+    const m = manifest('1.0.0');
+    expect(host.install(m).ok).toBe(true);
+    expect(
+      host.grant(m.id, [
+        ...(m.capabilities ?? []),
+        ...(m.permissions ?? []),
+      ]).ok
+    ).toBe(true);
+    expect(host.enable(m.id).ok).toBe(true);
+    expect((await host.load(m.id)).ok).toBe(true);
+    expect(calls).toEqual(['add:crm-mcp']);
+    expect(await host.unload(m.id)).toBe(true);
+    expect(calls).toEqual(['add:crm-mcp', 'remove:crm-mcp']);
+
+    const deniedCoordinator = new WorkbenchExtensionMcpCoordinator(
+      {
+        listServers: () => [],
+        addServer: () => {},
+        removeServer: () => {},
+      },
+      () => false
+    );
+    const deniedHost = new WorkbenchExtensionHost(undefined, {
+      mcp: {
+        coordinator: deniedCoordinator,
+        configs: () => ({
+          'crm-mcp': { type: 'stdio', command: 'echo', args: [] },
+        }),
+      },
+    });
+    expect(deniedHost.install(m).ok).toBe(true);
+    expect(
+      deniedHost.grant(m.id, [
+        ...(m.capabilities ?? []),
+        ...(m.permissions ?? []),
+      ]).ok
+    ).toBe(true);
+    expect(deniedHost.enable(m.id).ok).toBe(true);
+    const loaded = await deniedHost.load(m.id);
+    expect(loaded.ok).toBe(false);
+    expect(deniedHost.getState(m.id)).toBe('enabled');
   });
 });
 

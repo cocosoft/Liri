@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@openliri/infra": "file:../infra",
-    "@openliri/kernel": "file:../kernel"
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/workbench-sdk": "file:../workbench-sdk"
   }
 }

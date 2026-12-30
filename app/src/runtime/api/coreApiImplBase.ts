@@ -505,6 +505,12 @@ export abstract class CoreAPIImplBase {
     );
   }
 
+  async getWorkbenchExtensionsSnapshot(): Promise<unknown> {
+    const provider = this.appDeps.workbenchExtensions;
+    if (!provider) return [];
+    return provider();
+  }
+
   async getSandboxOps(): Promise<SandboxOpsPort> {
     return this.requireAppFacade('sandboxOps', this.appDeps.sandboxOps);
   }

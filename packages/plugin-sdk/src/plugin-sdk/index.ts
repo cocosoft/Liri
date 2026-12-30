@@ -33,6 +33,16 @@ export {
   validatePluginManifest,
 } from './core';
 
+// T9：Workbench UI 扩展公开契约（兼容类型，不侵入插件运行时）
+export type {
+  WorkbenchExtensionManifest as WorkbenchExtension,
+  WorkbenchExtensionManifest,
+  WorkbenchExtensionNav,
+  WorkbenchExtensionUi,
+  WorkbenchUiMode,
+  LocalizedText,
+} from '@openliri/workbench-sdk';
+
 export type {
   Plugin,
   PluginContext,

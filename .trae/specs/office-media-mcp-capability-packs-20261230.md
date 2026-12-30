@@ -37,7 +37,7 @@
 | T5 技能与文档治理 | ✅ 已落地 | `647a2ad7c`：skill allowedTools 一致性门禁、compact 列表、默认披露基线更新；#2668 等并行修复已合入 |
 | T6 变体裁剪/最终验收 | ✅ 已落地 | `7fbf68dc4` + 本轮：`DROP_OFFICE`/`DROP_MEDIA` 变体与构建脚本；bundle metafile 对 office/office-doc/office-mail/office-calendar/tool-office/tool-media 命中均为 0；独立 MCP 冒烟通过 |
 | T7 核心锁定与动态导航 | ✅ 已落地 | `01881ef79` + `aeb44cf13`：`CORE_NAV_ENTRIES`/`EXTENSIBLE_NAV_SLOTS`/`ExtensionNavRegistry` + 动态模块注册 + 测试 |
-| T8/T9/T10 Workbench 扩展/试点 | ✅ 已落地 | `4772b21be`、`eeae36108`、`2ce9b1cb1`：workbench-sdk/manifest+RPC、ExtensionHost fail-closed、iframe 沙箱、extension grant/MCP/市场回滚审计、wb-evals 试点与度量文档 |
+| T8/T9/T10 Workbench 扩展/试点 | ✅ 已落地 | `4772b21be`、`eeae36108`、`2ce9b1cb1` + R1 补强：workbench-sdk/manifest（manifestVersion/本地化 label/ext moduleId/闭合能力权限/规范字节）、HostBridge capability token、iframe sandbox/CSP、ExtensionHost fail-closed/update 重批/MCP 协调、extension grant/市场回滚审计、/v1/app/info 扩展视图、wb-evals 试点与协议文档 |
 
 > 规则：本表只写 commit/issue 证据，不写感受；§2 的数量基线以 T0 脚本输出 `.trae/architecture/office-media-pack-baseline.json` 为准，不在此手写复制。
 

@@ -3,8 +3,10 @@
 
 // isEmptyAssistantWithoutToolCalls — 空正文 assistant 消息过滤（避免污染 API 上下文）
 import { describe, it, expect } from 'bun:test';
+import { addLogHandler } from '@openliri/infra/monitoring';
 import {
   extractVisibleMessageText,
+  getLocalSession,
   isEmptyAssistantWithoutToolCalls,
 } from '../../src/chat/services/ChatHelper';
 import type { Message } from '@modules/session/types/message.js';
@@ -93,6 +95,34 @@ describe('isEmptyAssistantWithoutToolCalls', () => {
         } as Partial<Message>)
       )
     ).toBe(false);
+  });
+});
+
+describe('getLocalSession cache miss logging (#2737)', () => {
+  it('可选缓存未命中返回 undefined 但不产生 warn 刷屏', () => {
+    const logs: Array<{ level?: unknown; message?: unknown }> = [];
+    const remove = addLogHandler((entry) => {
+      logs.push(entry as { level?: unknown; message?: unknown });
+    });
+    try {
+      const sessions = new Map();
+      expect(getLocalSession(sessions, 'session-missing')).toBeUndefined();
+      expect(getLocalSession(sessions, null)).toBeUndefined();
+      expect(
+        logs.filter(
+          (entry) =>
+            entry.level === 'warn' && entry.message === '缓存未命中'
+        )
+      ).toHaveLength(0);
+    } finally {
+      remove();
+    }
+  });
+
+  it('缓存命中返回会话', () => {
+    const session = { id: 'session-hit' } as never;
+    const sessions = new Map([['session-hit', session]]);
+    expect(getLocalSession(sessions, 'session-hit')).toBe(session);
   });
 });
 

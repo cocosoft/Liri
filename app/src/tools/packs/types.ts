@@ -1,0 +1,44 @@
+/**
+ * 可选能力包三态模型（T2）。
+ *
+ * 状态语义：
+ * - `unloaded`：未安装/未加载（初始态，或 unload 后）
+ * - `installed`：文件/依赖已安装，尚未启用
+ * - `enabled`：用户/策略允许，尚未加载到当前进程
+ * - `loaded`：本进程已动态加载并注册工具/runtime meta
+ *
+ * 只有 `loaded` 才注册工具、出现在 `tool_search` 与 `getToolSchemas`。
+ */
+
+import type { Tool } from '../types/Tool';
+import type { ToolPackProfile } from '../utils/toolCategoryData';
+
+export type CapabilityPackState =
+  | 'installed'
+  | 'enabled'
+  | 'loaded'
+  | 'unloaded';
+
+export interface CapabilityPackManifest {
+  id: string;
+  tools: readonly string[];
+  skills?: readonly string[];
+  risk: 'read' | 'write' | 'high';
+  requires?: readonly string[];
+  npmDependencies?: readonly string[];
+  sidecars?: readonly string[];
+  mcpServer?: string;
+  moduleId?: string;
+  fallback?: 'builtin' | 'none';
+  /** profile 默认选择（声明性；实际加载仍受 enabled/loaded 控制） */
+  defaultIn?: readonly ToolPackProfile[];
+}
+
+export interface CapabilityPackLoadContribution {
+  tools: readonly Tool[];
+  cleanup?: () => void | Promise<void>;
+}
+
+export type CapabilityPackLoader = (
+  manifest: CapabilityPackManifest
+) => Promise<CapabilityPackLoadContribution>;

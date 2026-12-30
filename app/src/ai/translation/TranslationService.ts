@@ -364,7 +364,7 @@ export class TranslationService {
         const chunk = step.value;
         if (typeof chunk === 'string') {
           rawOutput += chunk;
-          yield { type: 'token', token: chunk };
+          // #2500：先缓冲原始 token，待后处理/拒绝校验通过后再输出，避免泄漏前缀/引号/拒绝语
         }
         // 非字符串 chunk（如思考过程），翻译场景忽略
       }
@@ -420,6 +420,9 @@ export class TranslationService {
         'TRANSLATION_EMPTY'
       );
     }
+
+    // #2500：仅在通过后处理/拒绝校验后输出 cleaned token，与 done.result.translatedText 一致
+    yield { type: 'token', token: postResult.cleaned };
 
     const durationMs = Date.now() - startedAt;
 

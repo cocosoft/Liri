@@ -1,0 +1,66 @@
+# PRD — {{#if product}}{{{product}}}{{else}}{{{title}}}{{/if}}
+
+**版本**: {{{version}}}
+**日期**: {{{date}}}
+{{#if pm}}
+**产品经理**: {{{pm}}}
+{{/if}}
+{{#if status}}
+**状态**: {{{status}}}
+{{/if}}
+
+---
+
+{{#if content}}
+{{{content}}}
+{{/if}}
+{{#if summary}}
+
+## 产品概述
+
+{{{summary}}}
+{{/if}}
+{{#if userStories}}
+
+## 用户故事
+
+{{#each userStories}}
+### {{{this.id}}} — {{{this.title}}}
+
+- **作为** {{{this.asA}}}
+- **我想要** {{{this.iWant}}}
+- **以便** {{{this.soThat}}}
+- **验收标准**: {{{this.acceptanceCriteria}}}
+{{/each}}
+{{/if}}
+{{#if features}}
+
+## 功能需求
+
+{{#each features}}
+### {{{this.name}}}
+- **优先级**: {{{this.priority}}}
+- **描述**: {{{this.description}}}
+- **依赖**: {{{this.dependencies}}}
+{{/each}}
+{{/if}}
+{{#if milestones}}
+
+## 里程碑
+
+{{#each milestones}}
+- 🗓 {{{this.date}}} — {{{this.title}}} ({{{this.deliverables}}})
+{{/each}}
+{{/if}}
+{{#if nonFunctional}}
+
+## 非功能需求
+
+{{#each nonFunctional}}
+- **{{{this.category}}}**: {{{this.requirement}}}
+{{/each}}
+{{/if}}
+
+---
+
+*由 Liri doc 模块自动生成*

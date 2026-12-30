@@ -4700,6 +4700,8 @@ const APP_TOOL_INFRA_DIRS: ReadonlySet<string> = new Set([
   'media',
   'monitoring',
   'orchestration',
+  // T2/T3/T4：可选能力包注册表/动态 loader 与 MCP 桥接（app 装配基础设施，非工具实现）
+  'packs',
   'pipeline',
   'policy',
   'progress',
@@ -4735,6 +4737,8 @@ const APP_TOOL_ROOT_FILES: ReadonlySet<string> = new Set([
   'CompatibilityValidator.ts',
   'DependencyGraphScanner.ts',
   'DependencyValidator.ts',
+  // T1：办公/媒体历史同步出口的惰性门面（组合根装配，非工具实现）
+  'domainFacade.ts',
   'FewShotRegistry.ts',
   'FunctionTool.ts',
   'index.ts',

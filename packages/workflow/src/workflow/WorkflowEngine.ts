@@ -273,6 +273,65 @@ export class WorkflowEngine {
         context: { workflow, stepId: step.id },
       });
     };
+    // #2476：空值安全与 kind/params/未知字段形状校验，非法输入抛 WorkflowError
+    const rawStep = step as unknown as Record<string, unknown>;
+    const allowedStepFields = new Set([
+      'id',
+      'description',
+      'tool',
+      'kind',
+      'params',
+      'dependsOn',
+      'timeoutMs',
+      'retry',
+      'when',
+      'else',
+      'outputSchema',
+      'gate',
+      'criteria',
+      'evaluate',
+      'evaluator',
+      'loop',
+      'forEach',
+      'onError',
+    ]);
+    for (const key of Object.keys(rawStep)) {
+      if (!allowedStepFields.has(key)) {
+        fail(`步骤 ${step.id} 含未知字段: ${key}`);
+      }
+    }
+    if (step.kind !== undefined) {
+      if (
+        typeof step.kind !== 'string' ||
+        !['tool', 'agent', 'team_task'].includes(step.kind)
+      ) {
+        fail(`步骤 ${step.id} kind 非法`);
+      }
+    }
+    if (
+      step.params !== undefined &&
+      (!step.params ||
+        typeof step.params !== 'object' ||
+        Array.isArray(step.params))
+    ) {
+      fail(`步骤 ${step.id} params 必须是对象`);
+    }
+    for (const field of [
+      'retry',
+      'when',
+      'gate',
+      'loop',
+      'forEach',
+      'else',
+    ] as const) {
+      const value = rawStep[field];
+      if (
+        value !== undefined &&
+        (!value || typeof value !== 'object' || Array.isArray(value))
+      ) {
+        fail(`步骤 ${step.id} ${field} 必须是对象`);
+      }
+    }
     if (
       step.timeoutMs !== undefined &&
       (!Number.isFinite(step.timeoutMs) || step.timeoutMs <= 0)

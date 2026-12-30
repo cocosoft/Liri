@@ -1,7 +1,7 @@
 /**
  * DocModule 生命周期端口装配（app 侧，A6-1-2c）
  *
- * 包内 `@openliri/office/doc/DocLifecycleService` 不 import `@modules/*`，
+ * 包内 `@openliri/office-doc/DocLifecycleService` 不 import `@modules/*`，
  * 此处把 app 全局单例与动态 `@openliri/mcp/**` 适配为 `DocLifecyclePorts`。
  * MCP 模块仍在每次调用时动态 import，保持既有懒加载时机与失败隔离语义。
  */
@@ -29,7 +29,7 @@ import type {
   DocLifecyclePorts,
   DocToolManagerPort,
   OfficeMcpPort,
-} from '@openliri/office/ports';
+} from '@openliri/office-doc/ports';
 
 const logger = getLogger('doc:lifecyclePorts');
 

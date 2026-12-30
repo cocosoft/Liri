@@ -83,7 +83,7 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
       : import('@openliri/tool-office/FileConvertTool'),
     buildFeature('DROP_OFFICE')
       ? null
-      : import('@openliri/office/doc/edit/OfficeEditTool'),
+      : import('@openliri/office-doc/edit/OfficeEditTool'),
     buildFeature('DROP_OFFICE')
       ? null
       : import('@openliri/tool-media/DocInspectTool'),
@@ -119,8 +119,31 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
   };
 };
 
+const loadOfficeMailCalendarPack: CapabilityPackLoader = async () => {
+  if (buildFeature('DROP_OFFICE')) return { tools: [] };
+  const [mailMod, calendarMod] = await Promise.all([
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/office-mail/mail/tools/MailSendTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/office-calendar/tools/CalendarToolWrap'),
+  ]);
+  if (!mailMod || !calendarMod) return { tools: [] };
+  return {
+    tools: [
+      mailMod.createMailSendTool(),
+      calendarMod.createCalendarAddTool(),
+      calendarMod.createCalendarListTool(),
+      calendarMod.createCalendarUpdateTool(),
+      calendarMod.createCalendarDeleteTool(),
+    ],
+  };
+};
+
 export const OFFICE_PACK_LOADERS: Readonly<
   Record<string, CapabilityPackLoader>
 > = {
   'office-doc': loadOfficeDocPack,
+  'office-mail-calendar': loadOfficeMailCalendarPack,
 };

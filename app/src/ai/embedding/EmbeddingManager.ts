@@ -229,14 +229,53 @@ export class EmbeddingManager {
    * 根据用户在前端"任务分工→嵌入"配置的模型，动态选择嵌入 Provider。
    * 优先级：用户配置 > 本地回退。
    */
+  /** #2686：本地 Ollama 探测状态（启动/首次初始化探测，供状态展示与避免静默失败） */
+  private localProbe: {
+    available: boolean;
+    error?: string;
+    probedAt: number;
+  } | null = null;
+
   async initialize(config?: EmbeddingConfig): Promise<void> {
     if (this.initialized) return;
 
-    // 注册本地提供者（Ollama 等），始终可用
+    // 注册本地提供者（Ollama 等）
     this.providers.set('local', new LocalEmbeddingProvider());
 
     // 从统一模型路由读取用户在前端"任务分工→嵌入"配置的模型
     const resolved = await this._resolveEmbeddingProvider(config);
+    // #2686：默认/降级走 local 时先探测 Ollama，未运行则明确提示语义搜索降级原因
+    if (resolved.type === 'local') {
+      const local = this.providers.get('local');
+      if (local instanceof LocalEmbeddingProvider) {
+        try {
+          const probe = await local.probeOllama();
+          this.localProbe = {
+            available: probe.ok,
+            ...(probe.error ? { error: probe.error } : {}),
+            probedAt: Date.now(),
+          };
+          if (!probe.ok) {
+            logger.warning(
+              '本地嵌入(Ollama)不可用，语义搜索将降级为关键词检索；请启动 Ollama/配置 embedding 模型，或禁用向量搜索',
+              {
+                error: probe.error,
+                model: local.modelName,
+              }
+            );
+          }
+        } catch (err) {
+          this.localProbe = {
+            available: false,
+            error: err instanceof Error ? err.message : String(err),
+            probedAt: Date.now(),
+          };
+          logger.warning('本地嵌入(Ollama)探测失败，语义搜索将降级为关键词检索', {
+            error: this.localProbe.error,
+          });
+        }
+      }
+    }
     if (resolved.type === 'openai' && resolved.apiKey) {
       this.providers.set(
         'openai',
@@ -371,11 +410,83 @@ export class EmbeddingManager {
    * 2026-12-09（P1-4）：嵌入是**非聊天 Provider 调用**中唯一不经工具层
    * （`chat.executeTool.*`）的路径，补 `llm.embedding` span 观察耗时与批量规模。
    */
+  /** #2686：嵌入 Provider 状态（可用/不可用原因/模型），供健康报告/设置页展示 */
+  async getStatus(): Promise<{
+    providerId: string;
+    available: boolean;
+    reason?: string;
+    model?: string;
+    circuit?: EmbeddingCircuitStatus;
+  }> {
+    await this.ensureInitialized();
+    const providerId = this.defaultProviderId;
+    const provider = this.providers.get(providerId);
+    const model = provider?.modelName;
+    if (providerId === 'local' && this.localProbe) {
+      return {
+        providerId,
+        available: this.localProbe.available,
+        ...(this.localProbe.error ? { reason: this.localProbe.error } : {}),
+        ...(model ? { model } : {}),
+        ...(this.circuits.get(providerId)
+          ? { circuit: this.getCircuitStatus(providerId) }
+          : {}),
+      };
+    }
+    let available = false;
+    let reason: string | undefined;
+    try {
+      available = provider ? await provider.isAvailable() : false;
+      if (!provider) reason = `嵌入提供者未注册: ${providerId}`;
+    } catch (err) {
+      reason = err instanceof Error ? err.message : String(err);
+    }
+    return {
+      providerId,
+      available,
+      ...(reason ? { reason } : {}),
+      ...(model ? { model } : {}),
+      ...(this.circuits.get(providerId)
+        ? { circuit: this.getCircuitStatus(providerId) }
+        : {}),
+    };
+  }
+
+  private async assertLocalProbeFreshOrFail(providerId: string): Promise<void> {
+    if (providerId !== 'local' || !this.localProbe) return;
+    const PROBE_TTL_MS = 60_000;
+    if (this.localProbe.available) return;
+    if (Date.now() - this.localProbe.probedAt < PROBE_TTL_MS) {
+      throw new EmbeddingUnavailableError(
+        'local',
+        this.localProbe.probedAt + PROBE_TTL_MS
+      );
+    }
+    // TTL 到期后允许一次真实调用（重新探测 Ollama 是否已启动）
+    const local = this.providers.get('local');
+    if (local instanceof LocalEmbeddingProvider) {
+      const probe = await local.probeOllama().catch(() => ({
+        ok: false,
+        models: [],
+        error: 'probe failed',
+      }));
+      this.localProbe = {
+        available: probe.ok,
+        ...(probe.error ? { error: probe.error } : {}),
+        probedAt: Date.now(),
+      };
+      if (!probe.ok) {
+        throw new EmbeddingUnavailableError('local', Date.now() + PROBE_TTL_MS);
+      }
+    }
+  }
+
   async embed(
     texts: string[],
     options?: EmbeddingOptions & { provider?: string }
   ): Promise<EmbeddingResult> {
     const providerId = options?.provider || this.defaultProviderId;
+    await this.assertLocalProbeFreshOrFail(providerId);
     const provider = await this.getProvider(providerId);
     const otel = getOTelTracing();
 
@@ -407,6 +518,7 @@ export class EmbeddingManager {
     options?: EmbeddingOptions & { provider?: string }
   ): Promise<number[]> {
     const providerId = options?.provider || this.defaultProviderId;
+    await this.assertLocalProbeFreshOrFail(providerId);
     const provider = await this.getProvider(providerId);
     const otel = getOTelTracing();
 

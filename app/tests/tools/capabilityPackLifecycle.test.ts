@@ -154,6 +154,137 @@ describe('CapabilityPackRegistry 三态与动态注册（T2）', () => {
     );
   });
 
+  it('office-mail-calendar pack 动态加载 mail/calendar 工具并登记运行期元数据', async () => {
+    const registry = new CapabilityPackRegistry({ flagRules: {} });
+    try {
+      expect(await registry.load('office-mail-calendar')).toBe(true);
+      for (const name of [
+        'mail:send',
+        'calendar:add',
+        'calendar:list',
+        'calendar:update',
+        'calendar:delete',
+      ]) {
+        expect(getToolRegistry().getTool(name)).toBeDefined();
+        expect(getRuntimeToolMeta(name)?.pack).toBe('office-mail-calendar');
+      }
+    } finally {
+      for (const id of registry.listLoaded()) {
+        await registry.unload(id);
+      }
+    }
+  });
+
+  it('unload 拒绝新调用并 drain 在飞调用后再注销工具', async () => {
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    let startedResolve!: () => void;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    const tool = {
+      name: 'slow_pack_tool',
+      description: 'slow',
+      params: [],
+      execute: async () => {
+        startedResolve();
+        await gate;
+        return { ok: true };
+      },
+      isEnabled: () => true,
+      isReadOnly: () => true,
+      isDestructive: () => false,
+      isConcurrencySafe: () => true,
+    };
+    const registry = new CapabilityPackRegistry({
+      manifests: [{ id: 'slow-pack', tools: ['slow_pack_tool'], risk: 'read' }],
+      loaders: {
+        'slow-pack': async () => ({ tools: [tool as never] }),
+      },
+      flagRules: {},
+      unloadDrainTimeoutMs: 1000,
+    });
+    try {
+      await registry.load('slow-pack');
+      const registered = getToolRegistry().getTool(
+        'slow_pack_tool'
+      ) as unknown as {
+        execute: (input: unknown, ctx: unknown) => Promise<unknown>;
+      };
+      const inFlight = registered.execute({}, {});
+      await started;
+      let unloaded = false;
+      const unloadPromise = registry.unload('slow-pack').then(() => {
+        unloaded = true;
+      });
+      await expect(registered.execute({}, {})).rejects.toThrow(/unloading/u);
+      await Promise.resolve();
+      expect(unloaded).toBe(false);
+      releaseGate();
+      await inFlight;
+      await unloadPromise;
+      expect(unloaded).toBe(true);
+      expect(registry.getState('slow-pack')).toBe('unloaded');
+      expect(getToolRegistry().getTool('slow_pack_tool')).toBeUndefined();
+    } finally {
+      releaseGate();
+      for (const id of registry.listLoaded()) await registry.unload(id);
+    }
+  });
+
+  it('unload 在飞调用超过 drain 超时时间后继续清理', async () => {
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    let startedResolve!: () => void;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    const tool = {
+      name: 'stuck_pack_tool',
+      description: 'stuck',
+      params: [],
+      execute: async () => {
+        startedResolve();
+        await gate;
+        return { ok: true };
+      },
+      isEnabled: () => true,
+      isReadOnly: () => true,
+      isDestructive: () => false,
+      isConcurrencySafe: () => true,
+    };
+    const registry = new CapabilityPackRegistry({
+      manifests: [
+        { id: 'stuck-pack', tools: ['stuck_pack_tool'], risk: 'read' },
+      ],
+      loaders: {
+        'stuck-pack': async () => ({ tools: [tool as never] }),
+      },
+      flagRules: {},
+      unloadDrainTimeoutMs: 20,
+    });
+    try {
+      await registry.load('stuck-pack');
+      const registered = getToolRegistry().getTool(
+        'stuck_pack_tool'
+      ) as unknown as {
+        execute: (input: unknown, ctx: unknown) => Promise<unknown>;
+      };
+      void registered.execute({}, {});
+      await started;
+      await registry.unload('stuck-pack');
+      expect(registry.getState('stuck-pack')).toBe('unloaded');
+      expect(getToolRegistry().getTool('stuck_pack_tool')).toBeUndefined();
+    } finally {
+      releaseGate();
+      for (const id of registry.listLoaded()) await registry.unload(id);
+    }
+  });
+
   it('生效工具加载视图不构造未 loaded pack 工具；loaded 后才出现', async () => {
     const names = loadTools(new ToolFactory(), getBuiltinToolLoaders()).map(
       (tool) => tool.name

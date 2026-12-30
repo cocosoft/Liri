@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 
 import type * as ToolOfficeModule from '@openliri/tool-office';
 import type * as ToolMediaModule from '@openliri/tool-media';
-import type * as OfficeDocLifecycleModule from '@openliri/office/doc/DocLifecycleService';
+import type * as OfficeDocLifecycleModule from '@openliri/office-doc/DocLifecycleService';
 import type * as ToolMediaImageUrlHelperModule from '@openliri/tool-media/ImageUrlHelper';
 
 type ToolOfficeApi = typeof ToolOfficeModule;
@@ -29,7 +29,7 @@ const TOOL_OFFICE_SPECIFIER = ['@openliri', 'tool-office'].join('/');
 const TOOL_MEDIA_SPECIFIER = ['@openliri', 'tool-media'].join('/');
 const OFFICE_DOC_LIFECYCLE_SPECIFIER = [
   '@openliri',
-  'office/doc/DocLifecycleService',
+  'office-doc/DocLifecycleService',
 ].join('/');
 const TOOL_MEDIA_IMAGE_URL_HELPER_SPECIFIER = [
   '@openliri',

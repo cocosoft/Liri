@@ -1064,6 +1064,19 @@ export function resolveTempDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
+ * #2675：会话级受管临时目录（诊断/分析脚本/中间 JSON 默认落点，位于 ~/.pyapp/temp/sessions/<safeSessionId>）。
+ * 项目内仅保留交付物；临时诊断产物不再直接污染项目 01_work/。
+ */
+export function resolveSessionTempDir(
+  sessionId: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  let safeId = String(sessionId ?? '').replace(/[^A-Za-z0-9._-]/g, '_');
+  if (!safeId || safeId === '.' || safeId === '..') safeId = 'session';
+  return join(resolveTempDir(env), 'sessions', safeId);
+}
+
+/**
  * 用户文档模板目录（~/.pyapp/doc-templates/）
  *
  * 存放远程模板注册表安装的 Handlebars 模板与安装索引（不改动随包内置模板）。
@@ -1483,6 +1496,7 @@ export const USER_ATTACHMENTS_DIR = resolveAttachmentsDir();
 export const ATTACHMENTS_DIR = resolveAttachmentsDir();
 export const OUTPUT_DIR = resolveOutputDir();
 export const TEMP_DIR = resolveTempDir();
+export const SESSION_TEMP_DIRS_ROOT = join(TEMP_DIR, 'sessions');
 export const DOWNLOADS_DIR = resolveDownloadsDir();
 export const MEDIA_DIR = resolveMediaDir();
 export const DOCS_DIR = resolveDocsDir();

@@ -32,6 +32,13 @@ describe("ExtensionDiagnosticsPanel（W6）", () => {
           extensionCount: 1,
           loaded: ["openliri.wb-tts"],
           auditEvents: 4,
+          marketplaceAudit: [
+            {
+              action: "install",
+              extensionId: "openliri.wb-tts",
+              at: 1,
+            },
+          ],
           extensions: [
             {
               id: "openliri.wb-tts",
@@ -51,6 +58,10 @@ describe("ExtensionDiagnosticsPanel（W6）", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/扩展 1 个/)).toBeInTheDocument();
     expect(screen.getByText(/审计事件 4 条/)).toBeInTheDocument();
+    expect(screen.getByText(/市场审计 1 条/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/最近市场操作：install:openliri\.wb-tts/),
+    ).toBeInTheDocument();
     expect(screen.getAllByText(/openliri\.wb-tts/).length).toBeGreaterThan(0);
     expect(screen.getByText(/loaded/)).toBeInTheDocument();
     expect(screen.getByText(/授权：tools、workbench\.ui/)).toBeInTheDocument();

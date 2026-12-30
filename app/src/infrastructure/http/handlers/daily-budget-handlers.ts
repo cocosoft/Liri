@@ -360,7 +360,12 @@ export async function handleUpdateDailyBudget(
     let body: Record<string, unknown>;
     try {
       const raw = await readBody(req);
-      body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        json(res, 400, { error: { message: '请求体必须是 JSON 对象' } });
+        return;
+      }
+      body = parsed as Record<string, unknown>;
     } catch {
       json(res, 400, { error: { message: '无效的 JSON 请求体' } });
       return;
@@ -500,7 +505,12 @@ export async function handleSetDailyBudgetKillSwitch(
     let body: Record<string, unknown>;
     try {
       const raw = await readBody(req);
-      body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      const parsed: unknown = raw.trim() ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        json(res, 400, { error: { message: '请求体必须是 JSON 对象' } });
+        return;
+      }
+      body = parsed as Record<string, unknown>;
     } catch {
       json(res, 400, { error: { message: '无效的 JSON 请求体' } });
       return;

@@ -49,6 +49,27 @@ import {
   RUNTIME_HEALTH_LAG_WARN_MS,
   RUNTIME_HEALTH_PROBE_INTERVAL_MS,
 } from './defaults';
+import {
+  resolveBuildIdentity,
+  resolveDiskBuildInfo,
+  evaluateRuntimeVersionDrift,
+  type BuildCommitSource,
+  type BuildIdentity,
+  type DiskBuildInfo,
+  type RuntimeVersionDrift,
+} from './buildIdentity';
+
+export type {
+  BuildCommitSource,
+  BuildIdentity,
+  DiskBuildInfo,
+  RuntimeVersionDrift,
+};
+export {
+  resolveBuildIdentity,
+  resolveDiskBuildInfo,
+  evaluateRuntimeVersionDrift,
+};
 
 const logger = getLogger('infra:runtime-health');
 
@@ -70,6 +91,13 @@ export interface RuntimeHealthSnapshot {
   pid: number;
   /** 探针启动时间（≈进程启动时刻） */
   startedAt: string;
+  /** 进程启动时间戳（ms），供与磁盘构建时间比较 */
+  startedAtMs: number;
+  /** 运行中的应用版本（#2661） */
+  appVersion: string;
+  /** 运行中的构建 commit（短哈希或 `n/a`；#2661） */
+  buildCommit: string;
+  buildCommitSource: BuildCommitSource;
   uptimeMs: number;
   rssMb: number;
   heapUsedMb: number;
@@ -86,6 +114,8 @@ export interface RuntimeHealthProbeOptions {
   staleAfterMs?: number;
   /** 心跳落盘目录，默认 `resolveDataDir()`（测试可注入） */
   dataDir?: string;
+  /** 运行构建身份（默认 `resolveBuildIdentity()`；测试可注入） */
+  buildIdentity?: BuildIdentity;
 }
 
 export interface RuntimeHealthReport {
@@ -101,6 +131,8 @@ const RSS_WARN_THRESHOLDS_MB = [1500, 2000, 3000] as const;
 let timer: ReturnType<typeof setInterval> | null = null;
 let latest: RuntimeHealthSnapshot | null = null;
 let startedAt = new Date().toISOString();
+let startedAtMs = Date.now();
+let runtimeBuild: BuildIdentity | null = null;
 let intervalMs = RUNTIME_HEALTH_PROBE_INTERVAL_MS;
 let staleAfterMs = DEFAULT_STALE_AFTER_MS;
 let dataDir: string | null = null;
@@ -153,6 +185,7 @@ function sample(): RuntimeHealthSnapshot {
   const lag = lastTickAt > 0 ? Math.max(0, now - lastTickAt - intervalMs) : 0;
   lastTickAt = now;
   const usage = process.memoryUsage();
+  const build = runtimeBuild ?? (runtimeBuild = resolveBuildIdentity());
   const snapshot: RuntimeHealthSnapshot = {
     schemaVersion: RUNTIME_HEALTH_SCHEMA_VERSION,
     at: new Date(now).toISOString(),
@@ -160,6 +193,10 @@ function sample(): RuntimeHealthSnapshot {
     staleAfterMs,
     pid: process.pid,
     startedAt,
+    startedAtMs,
+    appVersion: build.appVersion,
+    buildCommit: build.buildCommit,
+    buildCommitSource: build.source,
     uptimeMs: Math.round(process.uptime() * 1000),
     rssMb: toMb(usage.rss),
     heapUsedMb: toMb(usage.heapUsed),
@@ -223,8 +260,11 @@ export function startRuntimeHealthProbe(
       : Math.max(intervalMs * 3, DEFAULT_STALE_AFTER_MS);
   dataDir = options.dataDir ?? resolveDataDir();
   startedAt = new Date().toISOString();
+  startedAtMs = Date.parse(startedAt);
   lastTickAt = 0;
+  // 先转存上一次心跳（同步读），再做可能阻塞的构建身份解析（git spawn），避免在飞异步写抢先覆盖
   preservePreviousHeartbeat(dataDir);
+  runtimeBuild = options.buildIdentity ?? resolveBuildIdentity();
 
   const tick = (): void => {
     const snapshot = sample();
@@ -239,6 +279,51 @@ export function startRuntimeHealthProbe(
     pid: process.pid,
     intervalMs,
     healthFile: healthFile(dataDir),
+    appVersion: runtimeBuild.appVersion,
+    buildCommit: runtimeBuild.buildCommit,
+    buildCommitSource: runtimeBuild.source,
+    startedAt,
+  });
+}
+
+/**
+ * 检查运行进程与磁盘代码/构建是否漂移（#2661）。
+ *
+ * `running` 缺省取当前探针进程启动时的身份；`disk` 缺省按 `projectRoot`
+ * 读取 `build-info.json` 或 `git rev-parse --short HEAD`。纯读取，不修改任何状态。
+ */
+export function inspectRuntimeVersionDrift(
+  options: {
+    running?: {
+      appVersion: string;
+      buildCommit: string;
+      startedAt?: string;
+      startedAtMs?: number;
+    };
+    disk?: DiskBuildInfo;
+    projectRoot?: string;
+  } = {}
+): RuntimeVersionDrift {
+  const build =
+    runtimeBuild ??
+    resolveBuildIdentity(
+      options.projectRoot ? { projectRoot: options.projectRoot } : {}
+    );
+  const running = options.running ?? {
+    appVersion: build.appVersion,
+    buildCommit: build.buildCommit,
+    startedAt,
+    startedAtMs,
+  };
+  const disk =
+    options.disk ??
+    resolveDiskBuildInfo(
+      options.projectRoot ? { projectRoot: options.projectRoot } : {}
+    );
+  return evaluateRuntimeVersionDrift({
+    running,
+    disk,
+    ...(disk.builtAt ? { diskBuiltAt: disk.builtAt } : {}),
   });
 }
 
@@ -250,6 +335,7 @@ export function stopRuntimeHealthProbe(): void {
   }
   latest = null;
   dataDir = null;
+  runtimeBuild = null;
   lastTickAt = 0;
   warnedRssThresholdMb = 0;
   lastLagWarnAt = 0;

@@ -16,7 +16,6 @@
  * **不自动上传**：导出只在本地落盘（`~/.pyapp/diagnostics/`），网络请求为零
  *（断网可用；符合"外部操作需确认"）。
  */
-import { execFileSync } from 'child_process';
 import {
   closeSync,
   existsSync,
@@ -34,9 +33,9 @@ import { APP_VERSION } from '@openliri/infra/constants';
 import {
   resolveLogsDir,
   resolveMemoryDir,
-  resolveProjectRoot,
   resolvePyappHome,
 } from '@openliri/infra/environment';
+import { resolveBuildIdentity } from '@openliri/infra/runtimeHost/buildIdentity';
 import {
   configManager,
   CONFIG_MIGRATION_FAILED_STATE,
@@ -71,54 +70,13 @@ export interface DiagnosticsBundle {
 }
 
 /**
- * 构建提交号（B2，2026-12-14）。
+ * 构建提交号（B2，2026-12-14；#2661 收敛为共享 `resolveBuildIdentity`）。
  *
- * 解析顺序：`LIRI_BUILD_COMMIT`（发布流水线注入）→ 本地仓库 `git rev-parse --short HEAD`
- * （开发机 / 自 build）→ `n/a`。
- *
- * 为什么补 git 兜底：此前**只读 env，而全仓无人设置它** ⇒ 诊断里的 `buildCommit` 恒为 `n/a`，
- * 内测用户反馈崩溃时拿不到 build 身份证（B2 的实证）。
- *
- * 已知边界（如实登记）：**安装包内仍拿不到 SHA** —— 侧车是 `bun build --compile` 产物，
- * 运行时既没有 `.git` 也没有该 env ⇒ 必须由发布流水线在构建期烘入
- * （见 `.trae/specs/release-readiness-gates-20261213.md` §15 问题 8）。本函数不假装覆盖该场景。
+ * 解析顺序：`LIRI_BUILD_COMMIT`（发布流水线注入）→ `build-info.json`（构建期烘入）→
+ * 本地仓库 `git rev-parse --short HEAD`（开发机 / 自 build）→ `n/a`。
  */
 function resolveBuildCommit(): string {
-  const injected = process.env.LIRI_BUILD_COMMIT?.trim();
-  if (injected) return injected;
-  const stamped = readStampedCommit();
-  if (stamped) return stamped;
-  try {
-    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
-      encoding: 'utf-8',
-      windowsHide: true,
-      timeout: 1500,
-    }).trim();
-  } catch {
-    // @ignore-catch —— "没有 git" 是安装包内的正常形态，不是错误；此处只需降级为 n/a
-    return 'n/a';
-  }
-}
-
-/**
- * 读构建期写入的 `build-info.json`（随包资源，位于项目根；见 `app/scripts/gen-build-info.ts`）。
- *
- * 这是**安装包内唯一能拿到 SHA 的通路** —— 编译产物没有 `.git`，也没有构建期环境变量。
- */
-function readStampedCommit(): string | null {
-  try {
-    const file = join(resolveProjectRoot(), 'build-info.json');
-    if (!existsSync(file)) return null;
-    const info = JSON.parse(readFileSync(file, 'utf-8')) as {
-      commitShort?: string;
-      commit?: string;
-    };
-    const value = (info.commitShort || info.commit || '').trim();
-    return value ? value.slice(0, 12) : null;
-  } catch {
-    // @ignore-catch —— 构建信息缺失/损坏只意味着"没有身份证"，不应阻断诊断导出
-    return null;
-  }
+  return resolveBuildIdentity().buildCommit;
 }
 
 /** lastError.message 长度上限（方案硬要求） */

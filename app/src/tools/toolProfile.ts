@@ -58,10 +58,12 @@ const warnedUnknownTags = new Set<string>();
 export function resolveToolProfileCategories(
   profile?: readonly string[]
 ): ToolCategory[] {
-  if (!profile || profile.length === 0) return [];
+  // #2039：运行期入参来自外部 JSON，非数组/非字符串元素安全忽略
+  if (!Array.isArray(profile) || profile.length === 0) return [];
 
   const categories = new Set<ToolCategory>();
   for (const tag of profile) {
+    if (typeof tag !== 'string') continue;
     if (!isKnownToolProfileTag(tag)) {
       if (!warnedUnknownTags.has(tag)) {
         warnedUnknownTags.add(tag);

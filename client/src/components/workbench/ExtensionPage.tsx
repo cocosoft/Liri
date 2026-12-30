@@ -14,6 +14,7 @@ import {
   createDefaultHostBridgeTransport,
   handleHostBridgeRequest,
 } from "@/extension/hostBridgeHost";
+import { buildArtifactContextMessage } from "@/extension/artifactContext";
 import { useRootStore } from "@/stores/root-store";
 
 interface AppInfoExtension {

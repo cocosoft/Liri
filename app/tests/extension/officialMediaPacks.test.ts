@@ -65,6 +65,9 @@ describe('官方低耦合 UI 扩展包（W5）', () => {
       if (pack.dir === 'wb-tts' || pack.dir === 'wb-image') {
         expect(String(html)).toContain('callTool');
       }
+      if (pack.dir === 'wb-image') {
+        expect(String(html)).toContain('liri-host-bridge-event');
+      }
       expect(String(html)).not.toContain('localStorage');
       expect(String(html)).not.toContain('client/src/stores');
       expect(String(html)).not.toContain('apiKey');

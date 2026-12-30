@@ -119,7 +119,8 @@ export default function ExtensionSourceInstallPanel({
       <h3 className="mb-1 text-sm font-semibold">从来源安装扩展</h3>
       <p className="mb-2 text-gray-500 dark:text-gray-400">
         支持本地目录 `file:path` 或 `github:owner/repo[#ref]`；GitHub
-        来源需显式提供并经宿主安全拉取与签名校验。
+        来源默认关闭，需设置 `LIRI_ALLOW_GITHUB_PACKS=1`
+        开发开关，并经宿主安全拉取与签名校验。
       </p>
       <input
         aria-label="扩展来源"

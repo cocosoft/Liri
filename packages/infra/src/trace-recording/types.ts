@@ -51,6 +51,8 @@ export interface TraceRecord {
   };
   /** 错误信息（如有） */
   error?: string;
+  /** 是否因预期中止（用户停止/切会话/abort）而取消 */
+  canceled?: boolean;
   /** 关联的 OpenTelemetry trace ID（集成模式） */
   traceId?: string;
   /** 关联的 OpenTelemetry span ID（集成模式） */

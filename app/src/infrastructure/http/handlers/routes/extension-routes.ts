@@ -192,6 +192,17 @@ export async function dispatchExtensionRoutes(
     if (storageKeyMatch) {
       const id = decodeURIComponent(storageKeyMatch[1]!);
       const key = decodeURIComponent(storageKeyMatch[2]!);
+      if (
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(id) ||
+        id.includes('..') ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(key) ||
+        key.includes('..')
+      ) {
+        json(res, 400, {
+          error: { message: 'invalid extension storage id or key' },
+        });
+        return true;
+      }
       const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
       if (method === 'GET') {
         json(res, 200, { value: await admin.getExtensionStorage(id, key) });
@@ -227,6 +238,13 @@ export async function dispatchExtensionRoutes(
     const storageListMatch = url.match(EXT_STORAGE_LIST_RE);
     if (method === 'GET' && storageListMatch) {
       const id = decodeURIComponent(storageListMatch[1]!);
+      if (
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(id) ||
+        id.includes('..')
+      ) {
+        json(res, 400, { error: { message: 'invalid extension storage id' } });
+        return true;
+      }
       const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
       json(res, 200, { keys: await admin.listExtensionStorage(id) });
       return true;

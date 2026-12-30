@@ -188,6 +188,18 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
     ).toBe(true);
     expect(storageGetRes.payload).toEqual({ value: 'dark' });
 
+    const badStorageRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('GET'),
+        badStorageRes,
+        '/v1/extensions/storage/openliri.wb-tts/..%2Fescape',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(badStorageRes.statusCode).toBe(400);
+
     const { Readable } = await import('node:stream');
     const feedbackReq = Object.assign(
       Readable.from([

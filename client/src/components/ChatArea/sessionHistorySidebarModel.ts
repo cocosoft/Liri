@@ -54,6 +54,29 @@ export const FILTER_LABELS = {
  * 根据会话 source 获取来源显示标签
  * @returns 如 "【QQ】" 格式的标签文字，无 source 时返回空字符串
  */
+/**
+ * #2720：统一生成新会话默认标题（按钮/快捷键共用）。
+ * 使用 chat.newSessionTitle（“新会话 {{n}}”），并基于现有标题递增跳过重名。
+ */
+export function buildNewSessionTitle(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  existingTitles: Iterable<string | undefined>,
+): string {
+  const titles = [...existingTitles].filter(
+    (title): title is string => typeof title === "string" && title.length > 0,
+  );
+  const used = new Set(titles);
+  let n = titles.length + 1;
+  let title = t("chat.newSessionTitle", { n });
+  let guard = 0;
+  while (used.has(title) && guard < 10000) {
+    n += 1;
+    title = t("chat.newSessionTitle", { n });
+    guard += 1;
+  }
+  return title;
+}
+
 export function sourceLabelOf(
   source: string | undefined,
   t: (key: string) => string,

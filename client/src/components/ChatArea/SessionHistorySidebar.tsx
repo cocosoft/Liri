@@ -1172,9 +1172,11 @@ function SessionHistorySidebar({
         return;
       }
     }
-    // 方案 D（2026-09-16）：编号基于全量会话数，避免搜索过滤态新建重名
-    const title =
-      t("chat.newSession") + ` ${Object.keys(rootSessions).length + 1}`;
+    // #2720：与快捷键共用 newSessionTitle 模板/编号逻辑，避免文案分裂与重名
+    const title = buildNewSessionTitle(
+      t,
+      Object.values(rootSessions).map((s) => s.title),
+    );
     try {
       await createSession(title);
       navigate(basePath);

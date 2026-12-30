@@ -85,6 +85,8 @@ export class CommandManager {
         'Failed to initialize command system',
         error instanceof Error ? error : new Error(String(error))
       );
+      // issue #2531：初始化失败向上传播，不打印误导性的成功日志
+      throw error;
     }
 
     logger.info('Command system initialized successfully');

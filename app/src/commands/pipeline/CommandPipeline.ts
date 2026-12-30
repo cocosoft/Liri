@@ -1,4 +1,4 @@
-﻿import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('commands:pipeline:CommandPipeline');
@@ -86,13 +86,16 @@ export class CommandPipeline implements IPipeline {
         ErrorSeverity.HIGH,
         '1000'
       );
-    if (list.find((m) => m.id === middleware.id)) {
-      throw new AppError(
-        `Middleware already registered: ${middleware.id}`,
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        '1000'
-      );
+    // issue #2534：middleware id 全局唯一（跨阶段重复同样拒绝）
+    for (const [stageKey, items] of this.middlewares) {
+      if (items.find((m) => m.id === middleware.id)) {
+        throw new AppError(
+          `Middleware already registered: ${middleware.id} (stage: ${stageKey})`,
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH,
+          '1000'
+        );
+      }
     }
     list.push(middleware);
     list.sort((a, b) => b.priority - a.priority);
@@ -179,10 +182,13 @@ export class CommandPipeline implements IPipeline {
   }
 
   getMiddlewares(stage?: PipelineStage): PipelineMiddleware[] {
-    if (stage) return [...(this.middlewares.get(stage) || [])];
+    // 防御性拷贝：调用方修改返回对象不得污染内部中间件
+    if (stage) {
+      return (this.middlewares.get(stage) || []).map((m) => ({ ...m }));
+    }
     const all: PipelineMiddleware[] = [];
     for (const [, list] of this.middlewares) {
-      all.push(...list);
+      all.push(...list.map((m) => ({ ...m })));
     }
     return all;
   }

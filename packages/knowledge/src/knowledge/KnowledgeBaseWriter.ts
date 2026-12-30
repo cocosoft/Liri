@@ -38,6 +38,7 @@ import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/serv
 import type { EventBus } from '@openliri/kernel';
 import { KnowledgeDedupStrategy } from './KnowledgeDedupStrategy';
 import { parseKnowledgeFrontmatter, yamlQuote } from './frontmatter';
+import { load } from 'js-yaml';
 
 export interface KnowledgeBaseEntry {
   title: string;
@@ -186,10 +187,7 @@ export class KnowledgeBaseWriter {
       if (exists && existing !== null) {
         const existingContent = this.stripFrontmatter(existing);
         const existingFm = parseKnowledgeFrontmatter(existing).frontmatter;
-        const existingTags = (existingFm.tags ?? '')
-          .split(',')
-          .map((t) => t.trim().replace(/^["']|["']$/g, ''))
-          .filter(Boolean);
+        const existingTags = parseFrontmatterTags(existing);
         const tagsEqual =
           existingTags.length === tags.length &&
           existingTags.every((t, i) => t === tags[i]);
@@ -440,6 +438,35 @@ export class KnowledgeBaseWriter {
     }
     return content.trim();
   }
+}
+
+/**
+ * 从已有 frontmatter 结构化读取 tags（issue #2536）：YAML 数组逐项保真，
+ * 兼容旧格式逗号分隔字符串，避免含逗号 tag 被拼/拆失真。
+ */
+function parseFrontmatterTags(content: string): string[] {
+  const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (!match) return [];
+  try {
+    const parsed = load(match[1] ?? '') as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return [];
+    }
+    const rawTags = (parsed as Record<string, unknown>).tags;
+    if (Array.isArray(rawTags)) {
+      return rawTags.map((tag) => String(tag));
+    }
+    if (typeof rawTags === 'string') {
+      return rawTags
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+    }
+  } catch {
+    // @ignore-catch — 非法 YAML 按无 tags 处理
+  }
+  return [];
 }
 
 /**

@@ -1680,8 +1680,6 @@ export class SessionAgentOps {
    * Coordinator 未命中但持久层仍为 pending/running（例如重启遗留）时也收敛为 KILLED。
    */
   async cancelAgentTask(taskId: string): Promise<boolean> {
-    const coordinator = this.deps.getCoordinator();
-    const stopped = coordinator.stopTask(taskId);
     const { getSharedSqliteTaskStore } =
       await import('@modules/tasks/db/sharedTaskStore');
     const { TaskStatus } = await import('@openliri/kernel/taskStatus');
@@ -1705,9 +1703,11 @@ export class SessionAgentOps {
       TaskStatus.RUNNING,
       TaskStatus.BLOCKED,
     ];
-    if (!stopped && !cancellableStatuses.includes(state.status)) {
+    // issue #2518：先校验任务存在/归属/可取消，再执行不可逆的 stopTask
+    if (!cancellableStatuses.includes(state.status)) {
       return false;
     }
+    this.deps.getCoordinator().stopTask(taskId);
 
     const now = Date.now();
     await taskStore.saveTaskState({

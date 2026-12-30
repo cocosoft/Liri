@@ -29,89 +29,127 @@ const MANIFEST_FILENAMES = [
 ];
 
 /** YAML 键值对解析（极简实现，仅支持 plugin.yaml 常用结构） */
-function parseSimpleYaml(text: string): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  const lines = text.split('\n');
-  const stack: Array<{
-    indent: number;
-    key: string;
-    obj: Record<string, unknown>;
-  }> = [{ indent: -1, key: '', obj: result }];
-
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trimEnd();
-    if (trimmed.trim() === '' || trimmed.trim().startsWith('#')) continue;
-
-    const indent = trimmed.length - trimmed.trimStart().length;
-    const content = trimmed.trim();
-
-    while (stack.length > 1 && indent <= stack[stack.length - 1].indent) {
-      stack.pop();
-    }
-
-    if (content.endsWith(':')) {
-      const key = content.slice(0, -1).trim();
-      const newObj: Record<string, unknown> = {};
-      const parent = stack[stack.length - 1].obj;
-      const arr = findParentArray(parent);
-      if (arr !== undefined) {
-        const item: Record<string, unknown> = {};
-        item[key] = newObj;
-        arr.push(item);
-        stack.push({ indent, key, obj: newObj });
-      } else {
-        parent[key] = newObj;
-        stack.push({ indent, key, obj: newObj });
-      }
-    } else if (content.startsWith('- ')) {
-      const listItem = content.slice(2).trim();
-      const parent = stack[stack.length - 1].obj;
-      for (const k of Object.keys(parent)) {
-        if (!Array.isArray(parent[k])) {
-          parent[k] = [];
-        }
-        (parent[k] as unknown[]).push(listItem || {});
-      }
-    } else {
-      const colonIdx = content.indexOf(':');
-      if (colonIdx > 0) {
-        const key = content.slice(0, colonIdx).trim();
-        let value: unknown = content.slice(colonIdx + 1).trim();
-        if (typeof value === 'string') {
-          if (value === 'true') value = true;
-          else if (value === 'false') value = false;
-          else if (/^\d+$/.test(value)) value = parseInt(value, 10);
-          else if (/^\d+\.\d+$/.test(value)) value = parseFloat(value);
-          else if (
-            (value as string).startsWith('"') &&
-            (value as string).endsWith('"')
-          ) {
-            value = (value as string).slice(1, -1);
-          }
-        }
-        const parent = stack[stack.length - 1].obj;
-        const arr = findParentArray(parent);
-        if (arr !== undefined) {
-          const item: Record<string, unknown> = {};
-          item[key] = value;
-          arr.push(item);
-        } else {
-          parent[key] = value;
-        }
-      }
-    }
+function parseYamlScalar(raw: string): unknown {
+  const value = raw.trim();
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  if (value === 'null' || value === '~') return null;
+  if (/^-?\d+$/.test(value)) return parseInt(value, 10);
+  if (/^-?\d+\.\d+$/.test(value)) return parseFloat(value);
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1);
   }
-
-  return result;
+  if (value.startsWith('[') && value.endsWith(']')) {
+    const inner = value.slice(1, -1).trim();
+    if (!inner) return [];
+    return inner
+      .split(',')
+      .map((item) => parseYamlScalar(item.trim()))
+      .filter((item) => item !== '');
+  }
+  return value;
 }
 
-function findParentArray(obj: Record<string, unknown>): unknown[] | undefined {
-  for (const key of Object.keys(obj)) {
-    if (key.startsWith('__array__')) {
-      return obj[key] as unknown[];
-    }
+/**
+ * issue #2285：极简 YAML 解析按缩进层级构建 map/list，列表项只在所属 key 下写入，
+ * 不再把列表项写到父对象所有字段。
+ */
+function parseSimpleYaml(text: string): Record<string, unknown> {
+  const lines: Array<{ indent: number; content: string }> = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const expanded = rawLine.replace(/\t/g, '  ');
+    const trimmed = expanded.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const indent = expanded.length - expanded.trimStart().length;
+    lines.push({ indent, content: trimmed });
   }
-  return undefined;
+  if (lines.length === 0) return {};
+  let idx = 0;
+
+  const parseBlock = (indent: number): unknown => {
+    const first = lines[idx];
+    if (!first) return {};
+    const isList = first.content.startsWith('- ') || first.content === '-';
+    if (isList) {
+      const arr: unknown[] = [];
+      while (idx < lines.length) {
+        const line = lines[idx]!;
+        if (
+          line.indent !== indent ||
+          !(line.content.startsWith('- ') || line.content === '-')
+        ) {
+          break;
+        }
+        const rest = line.content === '-' ? '' : line.content.slice(2).trim();
+        idx++;
+        if (rest === '') {
+          if (idx < lines.length && lines[idx]!.indent > indent) {
+            arr.push(parseBlock(lines[idx]!.indent));
+          } else {
+            arr.push(null);
+          }
+        } else if (rest.includes(':')) {
+          const obj: Record<string, unknown> = {};
+          const colon = rest.indexOf(':');
+          const key = rest.slice(0, colon).trim();
+          const val = rest.slice(colon + 1).trim();
+          if (key) {
+            if (val !== '') obj[key] = parseYamlScalar(val);
+            else if (idx < lines.length && lines[idx]!.indent > indent) {
+              obj[key] = parseBlock(lines[idx]!.indent);
+            } else {
+              obj[key] = {};
+            }
+          }
+          if (idx < lines.length && lines[idx]!.indent > indent) {
+            const nested = parseBlock(lines[idx]!.indent);
+            if (
+              nested &&
+              typeof nested === 'object' &&
+              !Array.isArray(nested)
+            ) {
+              Object.assign(obj, nested as Record<string, unknown>);
+            }
+          }
+          arr.push(obj);
+        } else {
+          arr.push(parseYamlScalar(rest));
+        }
+      }
+      return arr;
+    }
+
+    const map: Record<string, unknown> = {};
+    while (idx < lines.length) {
+      const line = lines[idx]!;
+      if (line.indent !== indent) break;
+      if (line.content.startsWith('- ') || line.content === '-') break;
+      const colon = line.content.indexOf(':');
+      if (colon <= 0) {
+        idx++;
+        continue;
+      }
+      const key = line.content.slice(0, colon).trim();
+      const rest = line.content.slice(colon + 1).trim();
+      idx++;
+      if (rest !== '') {
+        map[key] = parseYamlScalar(rest);
+      } else if (idx < lines.length && lines[idx]!.indent > indent) {
+        map[key] = parseBlock(lines[idx]!.indent);
+      } else {
+        map[key] = {};
+      }
+    }
+    return map;
+  };
+
+  const parsed = parseBlock(lines[0]!.indent);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
 }
 
 /** 查找清单文件路径 */

@@ -6,7 +6,7 @@
  * - 导出 JSON / Markdown
  * - 压缩、查看详情
  */
-import { useRef, useState, useLayoutEffect } from "react";
+import { useRef, useState, useLayoutEffect, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 interface SessionContextMenuProps {
@@ -32,6 +32,8 @@ interface SessionContextMenuProps {
   /** 2026-12-26（Phase 17）：异常会话恢复 */
   isAbnormal?: boolean;
   onRecoverStale?: (sessionId: string) => void;
+  /** issue #2456：键盘 Escape / 关闭菜单回调 */
+  onClose?: () => void;
 }
 
 function SessionContextMenu({
@@ -52,12 +54,57 @@ function SessionContextMenu({
   onToggleArchive,
   isAbnormal = false,
   onRecoverStale,
+  onClose,
 }: SessionContextMenuProps) {
   const { t } = useTranslation();
   // P3-6 修复：菜单位置按实际尺寸钳制到视口内——原实现直接 style={{left:x,top:y}}，
   // 靠右/靠下右键时菜单被窗口裁切（部分按钮不可见/不可点）。
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
+
+  // issue #2456：键盘可访问性（初始聚焦、方向键移动、Escape 关闭）
+  useEffect(() => {
+    const items =
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+    items?.[0]?.focus();
+  }, [x, y, sessionId]);
+
+  useEffect(() => {
+    if (!onClose) return;
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onClose?.();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]',
+      ) ?? [],
+    );
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    const next =
+      current < 0
+        ? delta > 0
+          ? 0
+          : items.length - 1
+        : (current + delta + items.length) % items.length;
+    items[next]?.focus();
+  };
 
   useLayoutEffect(() => {
     const el = menuRef.current;
@@ -75,17 +122,25 @@ function SessionContextMenu({
   return (
     <div
       ref={menuRef}
+      role="menu"
+      aria-label={t("chat.sessionActions", "会话操作")}
+      tabIndex={-1}
       className="fixed z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl py-1 min-w-[160px]"
       style={{ left: pos.left, top: pos.top }}
       onClick={(e) => e.stopPropagation()}
+      onKeyDown={handleMenuKeyDown}
     >
       <button
+        type="button"
+        role="menuitem"
         onClick={() => onRename(sessionId)}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >
         ✏️ {t("chat.renameSession", "重命名")}
       </button>
       <button
+        type="button"
+        role="menuitem"
         onClick={() => onCopyId(sessionId)}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >
@@ -93,6 +148,8 @@ function SessionContextMenu({
       </button>
       {onCopyReference && (
         <button
+          type="button"
+          role="menuitem"
           onClick={() => onCopyReference(sessionId)}
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
@@ -101,6 +158,8 @@ function SessionContextMenu({
       )}
       {onShowDetail && (
         <button
+          type="button"
+          role="menuitem"
           onClick={() => onShowDetail(sessionId)}
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
@@ -109,12 +168,16 @@ function SessionContextMenu({
       )}
       <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
       <button
+        type="button"
+        role="menuitem"
         onClick={() => onExport(sessionId, "json")}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >
         📤 {t("chat.exportMetaAsJson", "导出元数据（JSON）")}
       </button>
       <button
+        type="button"
+        role="menuitem"
         onClick={() => onExport(sessionId, "md")}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >
@@ -122,6 +185,8 @@ function SessionContextMenu({
       </button>
       {onExportTranscript && (
         <button
+          type="button"
+          role="menuitem"
           onClick={() => onExportTranscript(sessionId)}
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
@@ -130,16 +195,23 @@ function SessionContextMenu({
       )}
       {onExportTranscriptMarkdown && (
         <button
+          type="button"
+          role="menuitem"
           onClick={() => onExportTranscriptMarkdown(sessionId)}
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
-          📝 {t("chat.exportTranscriptRedactedMarkdown", "导出脱敏转录（Markdown）")}
+          📝{" "}
+          {t(
+            "chat.exportTranscriptRedactedMarkdown",
+            "导出脱敏转录（Markdown）",
+          )}
         </button>
       )}
       <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
       {isAbnormal && onRecoverStale && (
         <button
           type="button"
+          role="menuitem"
           onClick={() => onRecoverStale(sessionId)}
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors"
           data-testid="recover-stale-session"
@@ -149,6 +221,8 @@ function SessionContextMenu({
       )}
       {onCompact && (
         <button
+          type="button"
+          role="menuitem"
           onClick={() => onCompact(sessionId)}
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
@@ -157,6 +231,8 @@ function SessionContextMenu({
       )}
       {onToggleArchive && (
         <button
+          type="button"
+          role="menuitem"
           onClick={() => onToggleArchive(sessionId)}
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
@@ -167,6 +243,8 @@ function SessionContextMenu({
         </button>
       )}
       <button
+        type="button"
+        role="menuitem"
         onClick={() => onTogglePin(sessionId)}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >

@@ -734,6 +734,7 @@ const enBase = {
     filterRunning: "Running",
     filterPending: "Pending",
     filterAbnormal: "Issues",
+    filterArchived: "Archived",
     /** 2026-12-07 (P2-3): batch management */
     manageSessions: "Manage sessions",
     exitManage: "Done",

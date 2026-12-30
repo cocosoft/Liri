@@ -194,13 +194,34 @@ export default function SessionOrganizationPanel({
         setReloadKey((value) => value + 1);
       }
     };
+    // issue #2055：新侧会话创建事件必须刷新 lineage（事件仅携带新会话 id）
+    const onSessionCreated = (data: unknown): void => {
+      const payload = data as {
+        id?: unknown;
+        parentSessionId?: unknown;
+      } | null;
+      const id = payload?.id;
+      if (typeof id !== "string" || id.length === 0) return;
+      // session:created 事件通常不携带 parentSessionId：面板打开期间一律刷新
+      // 以纳入其他窗口新建的侧会话；若明确属于其他父会话则忽略。
+      if (
+        payload?.parentSessionId === undefined ||
+        payload?.parentSessionId === sessionId ||
+        id === sessionId ||
+        (lineageRef.current?.children ?? []).some((child) => child.id === id)
+      ) {
+        setReloadKey((value) => value + 1);
+      }
+    };
     sseService.on("session:meta_updated", onSessionEvent);
     sseService.on("session:renamed", onSessionEvent);
     sseService.on("session:deleted", onSessionEvent);
+    sseService.on("session:created", onSessionCreated);
     return () => {
       sseService.off("session:meta_updated", onSessionEvent);
       sseService.off("session:renamed", onSessionEvent);
       sseService.off("session:deleted", onSessionEvent);
+      sseService.off("session:created", onSessionCreated);
     };
   }, [sessionId]);
   const currentSession = useSessionStore

@@ -203,6 +203,8 @@ export class PiperTTSProvider implements TTSProvider {
   private config: Required<PiperTTSConfig>;
   private voices: TTSVoice[];
   private abortController: AbortController | null = null;
+  /** issue #1987：并发合成各自持有 controller，stop 需中止全部 */
+  private abortControllers = new Set<AbortController>();
 
   constructor(config: PiperTTSConfig) {
     this.config = {
@@ -536,6 +538,10 @@ export class PiperTTSProvider implements TTSProvider {
    * 停止合成
    */
   stop(): void {
+    for (const controller of this.abortControllers) {
+      controller.abort();
+    }
+    this.abortControllers.clear();
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
@@ -606,6 +612,7 @@ export class PiperTTSProvider implements TTSProvider {
       }
       const controller = new AbortController();
       this.abortController = controller;
+      this.abortControllers.add(controller);
       const { signal } = controller;
       const onExternalAbort = (): void => controller.abort();
       externalSignal?.addEventListener('abort', onExternalAbort, {
@@ -613,6 +620,7 @@ export class PiperTTSProvider implements TTSProvider {
       });
       const cleanup = (): void => {
         externalSignal?.removeEventListener('abort', onExternalAbort);
+        this.abortControllers.delete(controller);
         if (this.abortController === controller) {
           this.abortController = null;
         }

@@ -516,7 +516,10 @@ export class AgentRunStore {
          -- issue #741：同 tool_call_id 重跑视为新一次尝试，清空上次终态结果列
          output_summary = NULL,
          error = NULL,
-         attribution_json = NULL`,
+         attribution_json = NULL,
+         -- issue #2023：重跑重置投递态列，不继承上次尝试
+         delivery_state = 'pending',
+         delivery_attempts = 0`,
       [
         record.toolCallId,
         record.agentId,

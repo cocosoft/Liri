@@ -355,7 +355,8 @@ export class WriteProjectFileTool {
           if (boundaryReject) return boundaryReject;
 
           // source_file 优先：从盘读（0 输出 token）；隔离环境下源文件也可能在环境内
-          let effectiveContent: string;
+          // issue #2628：source_file 以 Buffer 读取/写入，保留二进制文件（docx 等）原始字节
+          let effectiveContent: string | Buffer;
           if (sourceFile && !hasContent) {
             const src = resolve(sourceFile);
             const srcIsolated = resolveIsolatedFileTarget(src);
@@ -373,7 +374,7 @@ export class WriteProjectFileTool {
             try {
               effectiveContent = srcIsolated
                 ? await srcIsolated.io.readFile(srcIsolated.isolatedPath)
-                : readFileSync(src, 'utf-8');
+                : readFileSync(src);
               logger.info(
                 'WriteProjectFileTool: source_file 读取成功，写入项目',
                 {
@@ -399,10 +400,12 @@ export class WriteProjectFileTool {
             await isolated.io.mkdir(dirname(isolated.isolatedPath));
             await isolated.io.writeFile(
               isolated.isolatedPath,
-              effectiveContent
+              typeof effectiveContent === 'string'
+                ? effectiveContent
+                : effectiveContent.toString('utf-8')
             );
           } else {
-            writeFileSync(rawPath, effectiveContent, 'utf-8');
+            writeFileSync(rawPath, effectiveContent);
           }
 
           // T-⑥14 / T-④02（2026-10-03）：**写后回读校验（read-after-write）**。
@@ -414,7 +417,9 @@ export class WriteProjectFileTool {
           // 现以「写前字节数 vs 写后 `statSync().size`」复核；不一致/不可读 ⇒ 显式 FATAL 失败
           // （CS03：失败必须可诊断；CS05：修到根因，不给"看起来成功"的假象）。
           // 2026-10-23（§12.15）：隔离分支用适配器的 `statSize`，同样做字节比对。
-          const expectedBytes = Buffer.byteLength(effectiveContent, 'utf-8');
+          const expectedBytes = Buffer.isBuffer(effectiveContent)
+            ? effectiveContent.length
+            : Buffer.byteLength(effectiveContent, 'utf-8');
           let readBackBytes: number;
           try {
             readBackBytes = isolated

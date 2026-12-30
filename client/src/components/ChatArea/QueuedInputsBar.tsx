@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
+import { toastError } from "../../stores/toastStore";
 
 interface QueuedInput {
   inputId: string;
@@ -37,6 +38,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
       const result = await sessionService.getInputQueue(sessionId);
       setItems(result.items ?? []);
     } catch (err) {
+      toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(
         err,
         { module: "ui:queued-inputs", action: "refresh" },
@@ -59,6 +61,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
       await sessionService.cancelQueuedInput(sessionId, inputId);
       setItems((prev) => prev.filter((item) => item.inputId !== inputId));
     } catch (err) {
+      toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(
         err,
         { module: "ui:queued-inputs", action: "cancel" },
@@ -76,6 +79,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
       await sessionService.startInputQueueItem(sessionId, inputId);
       await refresh();
     } catch (err) {
+      toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(
         err,
         { module: "ui:queued-inputs", action: "start" },
@@ -106,6 +110,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
       setEditingId(null);
       setEditText("");
     } catch (err) {
+      toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(
         err,
         { module: "ui:queued-inputs", action: "update" },
@@ -131,6 +136,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
         next.map((item) => item.inputId),
       );
     } catch (err) {
+      toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(
         err,
         { module: "ui:queued-inputs", action: "reorder" },

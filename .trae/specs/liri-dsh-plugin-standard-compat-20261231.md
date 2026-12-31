@@ -254,7 +254,8 @@
 - 已落 `packages/dsh-compat/README.md`：版本基线、运行时布局、模块职责、Liri 启用方式（`LIRI_DSH_COMPAT_ENABLED=true`）、单测/集成测试 env、DSH 升级步骤（锁版本→更新常量→校验 bridge 依赖 API→更新 fixtures/第三方 bundle→重跑门禁并记录矩阵）、已知边界与未做项。
 - 已完成（2026-12-31 后续）：全新隔离目录真实 npm 自动预置成功（145s，Node v24.22.3/DSH 0.4.0-rc.2）并在新 runtime + 新 profile 上通过 bridge/runtime env-gated 集成测试（2 pass）；新增 `.github/workflows/dsh-compat.yml`（Ubuntu + Node 24.22.3 + pnpm 9.15 准备托管 runtime + 单测 + 真实集成 smoke，YAML 本地校验/`lint:gate-parity` 通过，远端未运行）。
 - 已完成（2026-12-31 续 3）：兼容矩阵自动化（`compatibility.ts` + 单测强制基线对应 verified 条目）与 README 升级/弃用策略；superpowers gate 行为边界文档化。
-- 待做：GitHub 远端 workflow 实跑确认；真正跨多版本 DSH 的矩阵实测（当前仅 `0.4.0-rc.2` verified）。
+- 已完成（2026-12-31 续 11）：多版本矩阵实测——`0.4.1-alpha.1` bridge snapshot/prompt/commands execute + app runtime 代理页面 200，已登记为 verified；`runtimeInspector` 默认接受任意 verified 版本。
+- 待做：GitHub 远端 workflow 实跑确认；为 `0.4.1-alpha.1` 补充更完整回归（superpowers/MCP/guard/headless 渲染等）后再考虑提升为推荐版本。
 
 ---
 

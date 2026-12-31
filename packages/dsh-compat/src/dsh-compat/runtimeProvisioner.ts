@@ -196,7 +196,7 @@ export async function ensureProvisionedRuntime(
   const inspection = await inspectRuntime(paths, {
     runner: options.runner,
     env: options.env,
-    expectedDshVersion: options.dshVersion ?? DSH_COMPAT_DSH_VERSION,
+    ...(options.dshVersion ? { expectedDshVersion: options.dshVersion } : {}),
   });
   if (inspection.ok) {
     return { provisioned: false, inspection };

@@ -25,7 +25,15 @@ export const DSH_COMPAT_TESTED_VERSIONS: readonly DshCompatMatrixEntry[] = [
     nodeEngineRange: '^24.22.3 || >=26.13.1',
     status: 'verified',
     notes:
-      'P0–P3 实测：隔离 profile/bundle、bridge tools/skills/commands/systemPrompt、superpowers、MCP 配置行、guard、proxy、headless 渲染、daemon 启动',
+      'P0–P3 基线实测：隔离 profile/bundle、bridge tools/skills/commands/systemPrompt、superpowers、MCP 配置行、guard、proxy、headless 渲染、daemon 启动',
+  },
+  {
+    dshVersion: '0.4.1-alpha.1',
+    nodeVersion: '24.22.3',
+    nodeEngineRange: '^24.22.3 || >=26.13.1',
+    status: 'verified',
+    notes:
+      '2026-12-31 实测：bridge snapshot(tools 5/skills 4/commands 3)/prompt(8 sections)/commands execute + app runtime/proxy 启动',
   },
 ];
 

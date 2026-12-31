@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { getVerifiedDshVersions } from './compatibility';
 import {
   DSH_COMPAT_DSH_VERSION,
   DSH_COMPAT_NODE_ENGINE_RANGE,
@@ -38,8 +39,12 @@ export async function inspectRuntime(
   options: RuntimeInspectionOptions = {}
 ): Promise<RuntimeInspection> {
   const issues: string[] = [];
-  const expectedDshVersion =
-    options.expectedDshVersion ?? DSH_COMPAT_DSH_VERSION;
+  const verifiedVersions = getVerifiedDshVersions();
+  const acceptedDshVersions = options.expectedDshVersion
+    ? [options.expectedDshVersion]
+    : verifiedVersions.length > 0
+      ? verifiedVersions
+      : [DSH_COMPAT_DSH_VERSION];
   const runner = options.runner ?? defaultProcessRunner;
   const env = options.env ?? process.env;
   const probeTimeoutMs = options.timeoutMs ?? 15000;
@@ -69,10 +74,11 @@ export async function inspectRuntime(
       dshPkgValid = true;
       if (typeof parsed.version === 'string') dshVersion = parsed.version;
       if (typeof parsed.license === 'string') dshLicense = parsed.license;
-      dshVersionMatches = dshVersion === expectedDshVersion;
+      dshVersionMatches =
+        dshVersion !== undefined && acceptedDshVersions.includes(dshVersion);
       if (!dshVersionMatches) {
         issues.push(
-          `DSH 版本不匹配：期望 ${expectedDshVersion}，实际 ${String(dshVersion)}`
+          `DSH 版本不匹配：期望 ${acceptedDshVersions.join(' / ')}，实际 ${String(dshVersion)}`
         );
       }
     } catch (error) {

@@ -35,6 +35,7 @@ import {
   type WindowsWriteIsolationDeps,
 } from '../bash/bashWindowsSandbox';
 import type { WinSandboxRunResult } from '@openliri/sandbox';
+import { buildWindowsShellSandboxEnv } from '../shell/windowsShellSandbox';
 
 const logger = getLogger('tools:PowerShellTool:sandbox');
 const execAsync = promisify(exec);
@@ -327,12 +328,7 @@ export async function runPowerShellInWindowsSandbox(
   } catch {
     // @ignore-catch 建不出临时目录不致命：命令仍可执行，只是写 TEMP 时会被 MIC 拒绝
   }
-  const env = {
-    ...input.env,
-    TEMP: windowsTemp,
-    TMP: windowsTemp,
-    TMPDIR: windowsTemp,
-  };
+  const env = buildWindowsShellSandboxEnv(input.env);
 
   const startedAt = Date.now();
   const outcome = await runWithWindowsWriteIsolation(

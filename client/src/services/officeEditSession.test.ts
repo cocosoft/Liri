@@ -40,6 +40,35 @@ describe("officeEditSessionApi 错误解析", () => {
     }
   });
 
+  it("commit 支持 mode/filename 另存副本参数透传", async () => {
+    postMock.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        success: true,
+        commit: {
+          sessionId: "sess-1",
+          revision: 2,
+          filePath: "/output/a-副本.docx",
+          mode: "copy",
+          savedAsCopy: true,
+        },
+      },
+    });
+    const res = await officeEditSessionApi.commit("sess-1", 2, {
+      mode: "copy",
+      filename: "a-副本.docx",
+    });
+    expect(res.ok).toBe(true);
+    expect(postMock).toHaveBeenCalledWith(
+      expect.stringContaining("/edit-sessions/sess-1/commit"),
+      {
+        expectedRevision: 2,
+        mode: "copy",
+        filename: "a-副本.docx",
+      },
+    );
+  });
+
   it("create / get / discard 成功解包响应", async () => {
     const session = {
       id: "sess-1",

@@ -145,10 +145,20 @@ export interface OfficeEditOperationResult {
   output?: string;
 }
 
+export interface OfficeEditCommitOptions {
+  /** overwrite=发布覆盖原文件（默认）；copy=另存副本（原文件不变，冲突时也可用） */
+  mode?: 'overwrite' | 'copy';
+  /** copy 模式可选文件名（仅文件名，落在输出目录内） */
+  filename?: string;
+}
+
 export interface OfficeEditCommitResult {
   sessionId: string;
   revision: number;
   filePath: string;
+  mode: 'overwrite' | 'copy';
+  savedAsCopy: boolean;
+  originalFilePath: string;
   historyEntryId?: string;
   beforeSha256: string | null;
   afterSha256: string;
@@ -893,11 +903,18 @@ export class OfficeEditSessionService {
 
   async commit(
     sessionId: string,
-    expectedRevision: number
+    expectedRevision: number,
+    options: OfficeEditCommitOptions = {}
   ): Promise<OfficeEditCommitResult> {
+    const mode: 'overwrite' | 'copy' =
+      options.mode === 'copy' ? 'copy' : 'overwrite';
+    const saveAsCopy = mode === 'copy';
     return this.withLock(sessionId, async () => {
       const session = this.requireSession(sessionId);
-      if (session.status !== 'active') {
+      const canCommit =
+        session.status === 'active' ||
+        (saveAsCopy && session.status === 'conflict');
+      if (!canCommit) {
         throw new OfficeEditSessionError(
           session.status === 'conflict' ? 'FILE_CHANGED' : 'COMMIT_FAILED',
           `编辑会话当前状态不可发布：${session.status}`,
@@ -911,7 +928,8 @@ export class OfficeEditSessionService {
           session.revision
         );
       }
-      this.assertBaseUnchanged(session);
+      // 另存副本不改原文件，冲突/外部变更时仍允许保存草稿内容；覆盖发布必须校验原文件指纹
+      if (!saveAsCopy) this.assertBaseUnchanged(session);
       if (!existsSync(session.draftPath)) {
         throw new OfficeEditSessionError(
           'DRAFT_VALIDATION_FAILED',
@@ -942,33 +960,81 @@ export class OfficeEditSessionService {
       }
 
       const guardian = new ExecutionGuardian();
-      const historyRoot = resolveOfficeHistoryRoot(this.outputDir());
+      const outputDir = resolve(this.outputDir());
+      let targetPath = session.filePath;
+      if (saveAsCopy) {
+        const ext = extname(session.fileName);
+        const stem = session.fileName.slice(0, -ext.length) || session.fileName;
+        const desired = (options.filename ?? '').trim();
+        let fileName: string;
+        if (desired) {
+          if (
+            desired.includes('/') ||
+            desired.includes('\\') ||
+            basename(desired) !== desired ||
+            desired === '.' ||
+            desired === '..'
+          ) {
+            throw new OfficeEditSessionError(
+              'INVALID_ARGUMENT',
+              '另存副本 filename 仅支持文件名，不能包含路径',
+              session.revision
+            );
+          }
+          fileName = desired.toLowerCase().endsWith(ext.toLowerCase())
+            ? desired
+            : `${desired}${ext}`;
+        } else {
+          fileName = `${stem}-副本${ext}`;
+        }
+        let candidate = join(outputDir, fileName);
+        if (!isPathWithin(outputDir, candidate)) {
+          throw new OfficeEditSessionError(
+            'FILE_ACCESS_DENIED',
+            '另存副本路径必须在输出目录内',
+            session.revision
+          );
+        }
+        if (existsSync(candidate)) {
+          const baseName = fileName.slice(0, -ext.length);
+          let counter = 2;
+          while (existsSync(candidate)) {
+            candidate = join(outputDir, `${baseName}-${counter}${ext}`);
+            counter += 1;
+          }
+        }
+        targetPath = candidate;
+      }
+      const historyRoot = resolveOfficeHistoryRoot(outputDir);
       let writeResult: Awaited<ReturnType<ExecutionGuardian['guardedWrite']>>;
       try {
+        if (saveAsCopy) mkdirSync(outputDir, { recursive: true });
         writeResult = await guardian.guardedWrite(
           'edit',
-          session.filePath,
+          targetPath,
           async (tmpPath) => {
             mkdirSync(dirname(tmpPath), { recursive: true });
             writeFileSync(tmpPath, readFileSync(session.draftPath));
           },
-          {
-            history: {
-              root: historyRoot,
-              sessionId: `edit-session:${session.id}`,
-              label: '发布编辑草稿',
-              metadata: {
-                editSessionId: session.id,
-                revision: session.revision,
-                saveMode: 'overwrite',
-              },
-            },
-          }
+          saveAsCopy
+            ? undefined
+            : {
+                history: {
+                  root: historyRoot,
+                  sessionId: `edit-session:${session.id}`,
+                  label: '发布编辑草稿',
+                  metadata: {
+                    editSessionId: session.id,
+                    revision: session.revision,
+                    saveMode: 'overwrite',
+                  },
+                },
+              }
         );
       } catch (err) {
         throw new OfficeEditSessionError(
           'COMMIT_FAILED',
-          `发布草稿失败：${err instanceof Error ? err.message : String(err)}`,
+          `${saveAsCopy ? '另存草稿副本' : '发布草稿'}失败：${err instanceof Error ? err.message : String(err)}`,
           session.revision
         );
       }
@@ -980,7 +1046,10 @@ export class OfficeEditSessionService {
       return {
         sessionId: session.id,
         revision: session.revision,
-        filePath: session.filePath,
+        filePath: targetPath,
+        mode,
+        savedAsCopy: saveAsCopy,
+        originalFilePath: session.filePath,
         ...(writeResult.historyEntryId
           ? { historyEntryId: writeResult.historyEntryId }
           : {}),

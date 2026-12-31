@@ -165,7 +165,8 @@ export interface OfficeState {
   redoEditSession: (fileId: string) => Promise<{ ok: boolean; error?: string }>;
   commitEditSession: (
     fileId: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
+    options?: import("../types/office").OfficeEditCommitOptions,
+  ) => Promise<{ ok: boolean; error?: string; filePath?: string }>;
   discardEditSession: (
     fileId: string,
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -545,15 +546,16 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     return { ok: true };
   },
 
-  commitEditSession: async (fileId) => {
+  commitEditSession: async (fileId, options) => {
     const current = get().editSessions[fileId];
     if (!current) return { ok: false, error: "没有可发布的编辑草稿" };
     const res = await officeEditSessionApi.commit(
       current.id,
       current.revision,
+      options,
     );
     if (!res.ok) {
-      if (res.code === "FILE_CHANGED") {
+      if (res.code === "FILE_CHANGED" && options?.mode !== "copy") {
         set((state) => ({
           editSessions: {
             ...state.editSessions,
@@ -565,7 +567,10 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     }
     get().clearEditSession(fileId);
     get().invalidatePreviewCache(fileId);
-    return { ok: true };
+    return {
+      ok: true,
+      ...(res.commit.filePath ? { filePath: res.commit.filePath } : {}),
+    };
   },
 
   discardEditSession: async (fileId) => {

@@ -130,7 +130,36 @@ describe("officeStore 编辑草稿会话", () => {
     const committed = await useOfficeStore
       .getState()
       .commitEditSession("report.docx");
-    expect(committed).toEqual({ ok: true });
+    expect(committed).toEqual({ ok: true, filePath: "/docs/report.docx" });
+    expect(commitMock).toHaveBeenLastCalledWith("sess-1", 1, undefined);
+
+    useOfficeStore.setState({
+      editSessions: { "report.docx": session({ revision: 2 }) },
+    });
+    commitMock.mockResolvedValueOnce({
+      ok: true,
+      commit: {
+        sessionId: "sess-1",
+        revision: 2,
+        filePath: "/output/report-副本.docx",
+        mode: "copy",
+        savedAsCopy: true,
+        originalFilePath: "/docs/report.docx",
+      },
+    });
+    const copied = await useOfficeStore
+      .getState()
+      .commitEditSession("report.docx", { mode: "copy" });
+    expect(copied).toEqual({
+      ok: true,
+      filePath: "/output/report-副本.docx",
+    });
+    expect(commitMock).toHaveBeenLastCalledWith("sess-1", 2, {
+      mode: "copy",
+    });
+    expect(
+      useOfficeStore.getState().editSessions["report.docx"],
+    ).toBeUndefined();
     expect(
       useOfficeStore.getState().editSessions["report.docx"],
     ).toBeUndefined();

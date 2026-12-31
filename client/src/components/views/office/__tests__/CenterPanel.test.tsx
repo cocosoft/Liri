@@ -442,6 +442,18 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         expect(screen.getByTestId("office-draft-commit")).not.toBeDisabled(),
       );
 
+      commit.mockResolvedValueOnce({
+        ok: true,
+        filePath: "/output/report-副本.docx",
+      });
+      fireEvent.click(screen.getByTestId("office-draft-save-copy"));
+      await waitFor(() =>
+        expect(commit).toHaveBeenCalledWith("report.docx", { mode: "copy" }),
+      );
+
+      await waitFor(() =>
+        expect(screen.getByTestId("office-draft-commit")).not.toBeDisabled(),
+      );
       fireEvent.click(screen.getByTestId("office-draft-commit"));
       await waitFor(() => expect(commit).toHaveBeenCalledWith("report.docx"));
       await waitFor(() =>

@@ -387,9 +387,41 @@ export async function handleDocEditSessionCommit(
       });
       return;
     }
+    const modeRaw = body['mode'];
+    if (
+      modeRaw !== undefined &&
+      modeRaw !== 'overwrite' &&
+      modeRaw !== 'copy'
+    ) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'mode 必须为 overwrite 或 copy',
+      });
+      return;
+    }
+    const filenameRaw = body['filename'];
+    if (filenameRaw !== undefined && typeof filenameRaw !== 'string') {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'filename 必须为字符串',
+      });
+      return;
+    }
+    const filename =
+      typeof filenameRaw === 'string' && filenameRaw.trim()
+        ? filenameRaw.trim()
+        : undefined;
     const commit = await getOfficeEditSessionService().commit(
       id,
-      expectedRevision
+      expectedRevision,
+      {
+        ...(modeRaw === 'copy' || modeRaw === 'overwrite'
+          ? { mode: modeRaw }
+          : {}),
+        ...(filename !== undefined ? { filename } : {}),
+      }
     );
     sendJson(res, { success: true, commit });
   } catch (err) {

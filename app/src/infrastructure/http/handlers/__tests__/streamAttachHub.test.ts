@@ -244,7 +244,48 @@ describe('订阅与收口', () => {
     const r = openAttach(SID, 0);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.snapshot.nextSeq).toBe(1);
+    // #2783：无 [DONE] 的 end() 推断 aborted，追加一帧 attach_end
+    expect(r.snapshot.nextSeq).toBe(2);
+    expect(r.snapshot.replay[1]).toContain('"__pyapp_type":"attach_end"');
+  });
+
+  it('#2783 正常终态：保留 [DONE]，meta 带 lastSeq/ended/terminalStatus=done', () => {
+    const run = beginRun(SID, 'run-done');
+    run.publish(frame(0));
+    run.publish('data: [DONE]\n\n');
+    run.end();
+    const r = openAttach(SID, 0);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.snapshot.terminalStatus).toBe('done');
+    expect(r.snapshot.lastSeq).toBe(1);
+    expect(r.snapshot.replay).toEqual([frame(0), 'data: [DONE]\n\n']);
+    const meta = JSON.parse(
+      r.snapshot.metaFrame.replace(/^data: /, '').trim()
+    ) as Record<string, unknown>;
+    expect(meta.lastSeq).toBe(1);
+    expect(meta.ended).toBe(true);
+    expect(meta.terminalStatus).toBe('done');
+  });
+
+  it('#2783 异常/中止终态：追加 attach_end 且不保留伪造的 [DONE]', () => {
+    const run = beginRun(SID, 'run-aborted');
+    run.publish(frame(0));
+    run.publish('data: [DONE]\n\n');
+    run.end({ status: 'aborted', terminationReason: 'client_disconnected' });
+    const r = openAttach(SID, 0);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.snapshot.terminalStatus).toBe('aborted');
+    expect(r.snapshot.terminationReason).toBe('client_disconnected');
+    expect(r.snapshot.replay.join('')).not.toContain('[DONE]');
+    expect(r.snapshot.replay.at(-1)).toContain('"__pyapp_type":"attach_end"');
+    const meta = JSON.parse(
+      r.snapshot.metaFrame.replace(/^data: /, '').trim()
+    ) as Record<string, unknown>;
+    expect(meta.ended).toBe(true);
+    expect(meta.terminalStatus).toBe('aborted');
+    expect(meta.terminationReason).toBe('client_disconnected');
   });
 
   it('hasSubscribers：订阅时有、退订/结束/无 run 时无（宽限期判定用）', () => {

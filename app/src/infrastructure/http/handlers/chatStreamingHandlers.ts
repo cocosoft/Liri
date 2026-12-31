@@ -231,6 +231,8 @@ export async function handleStreamingChat(
   const attachRun = request.session_id
     ? beginRun(request.session_id, responseId)
     : null;
+  let attachTerminalStatus: 'done' | 'aborted' | 'error' = 'done';
+  let attachTerminationReason: string | undefined;
 
   /**
    * 2026-11-18（Spec `.trae/specs/stream-attach-grace.md` §3）：**泵与 HTTP 响应解耦**。
@@ -489,6 +491,8 @@ export async function handleStreamingChat(
         'project:auto_created',
         onAutoProjectCreated
       );
+      attachTerminalStatus = 'aborted';
+      attachTerminationReason = 'client_disconnected';
       streamSpan?.setAttribute(
         'chat.termination_reason',
         'client_disconnected'
@@ -537,6 +541,9 @@ export async function handleStreamingChat(
     if (!detachCtl?.isDetached() && !res.destroyed && !res.writableEnded)
       res.end();
   } catch (err) {
+    attachTerminalStatus = 'error';
+    attachTerminationReason =
+      err instanceof Error ? err.message : 'chat_stream_error';
     // P0-2：异常 ⇒ 结算执行（FAILED）；未开启灰度 ⇒ no-op
     settleExecution(false, err instanceof Error ? err.message : 'unknown');
     getEventNotificationService().off('tool:completed', onToolCompleted);
@@ -578,13 +585,18 @@ export async function handleStreamingChat(
         ],
       })}\n\n`
     );
-    writeFrame('data: [DONE]\n\n');
+    // #2783：异常终态不伪造 [DONE]；由 attach hub 发布 attach_end（error/aborted）
     if (!detachCtl?.isDetached() && !res.destroyed && !res.writableEnded)
       res.end();
   } finally {
     // 2026-11-18（attach）：宽限定时器与 run 收口——三条出口（正常 / 断开 / 异常）统一
     detachCtl?.finish();
-    attachRun?.end();
+    attachRun?.end({
+      status: attachTerminalStatus,
+      ...(attachTerminationReason
+        ? { terminationReason: attachTerminationReason }
+        : {}),
+    });
   }
 }
 

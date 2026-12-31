@@ -13,7 +13,9 @@
  */
 import { globalEventBus } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
-import { readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import type { ChatSession } from '@modules/session/types/session.js';
 import { isLocalLlmEndpoint } from '../ChatHelper';
 // 摘要/目标提取在 `./turnSummary`（本文件组装系统提示时用到目标提取）
@@ -276,9 +278,59 @@ export function countSessionTurns(
   return messages.filter((m) => m.role === 'user').length;
 }
 
+export interface WorkspaceGitState {
+  branch: string;
+  head: string;
+  isLinkedWorktree: boolean;
+  worktreeDirName: string;
+  worktreeBranchMismatch: boolean;
+}
+
+/** #2777：读取工作区真实 git 分支/HEAD，并识别 linked worktree 目录名与分支不一致 */
+export function inspectWorkspaceGitState(
+  workspaceRoot: string
+): WorkspaceGitState | null {
+  try {
+    const runGit = (args: string[]): string =>
+      execFileSync('git', ['-C', workspaceRoot, ...args], {
+        encoding: 'utf8',
+        timeout: 1500,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+    const branch = runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
+    const head = runGit(['rev-parse', '--short', 'HEAD']);
+    if (!branch || !head) return null;
+    let isLinkedWorktree = false;
+    try {
+      isLinkedWorktree = statSync(join(workspaceRoot, '.git')).isFile();
+    } catch {
+      // @ignore-catch — 非 git 目录由前面的命令失败兜底
+    }
+    const worktreeDirName = basename(workspaceRoot);
+    const normalize = (value: string): string =>
+      value.replace(/[\\/]/g, '-').toLowerCase();
+    const worktreeBranchMismatch =
+      isLinkedWorktree &&
+      branch !== 'HEAD' &&
+      normalize(worktreeDirName) !== normalize(branch);
+    return {
+      branch,
+      head,
+      isLinkedWorktree,
+      worktreeDirName,
+      worktreeBranchMismatch,
+    };
+  } catch {
+    // @ignore-catch — 非 git 目录/命令不可用时不注入 git 事实
+    return null;
+  }
+}
+
 export function buildWorkspaceRootSection(
   workspaceRoot?: string,
-  topLevelDirs?: readonly string[]
+  topLevelDirs?: readonly string[],
+  gitState?: WorkspaceGitState | null
 ): string {
   if (!workspaceRoot) return '';
   const lines = [
@@ -286,6 +338,17 @@ export function buildWorkspaceRootSection(
     `- 本会话工具的相对路径基准：\`${workspaceRoot}\``,
     '- 新建/修改产物请写在该目录内（用相对路径）；写到该目录之外会触发人工确认或被拒绝。',
   ];
+  if (gitState) {
+    lines.push(
+      `- 当前 git 分支：\`${gitState.branch}\`，HEAD：\`${gitState.head}\`。提交前请确认所在路径与目标分支一致。`
+    );
+    if (gitState.worktreeBranchMismatch) {
+      lines.push(
+        `- ⚠️ worktree 目录名「${gitState.worktreeDirName}」与当前检出分支「${gitState.branch}」不一致：` +
+          '该工作区实际检出的是当前分支，提交会落在该分支；如误检出请先切换正确分支或切回预期工作区。'
+      );
+    }
+  }
   if (topLevelDirs && topLevelDirs.length > 0) {
     lines.push(
       `- 该目录下的一级目录（只读事实，按名称排序）：${topLevelDirs
@@ -498,7 +561,8 @@ export async function assembleContextualSystemPrompt(
   sessionContext.workspacePath = workspaceRoot;
   const workspaceSection = buildWorkspaceRootSection(
     workspaceRoot,
-    workspaceRoot ? listTopLevelDirs(workspaceRoot) : undefined
+    workspaceRoot ? listTopLevelDirs(workspaceRoot) : undefined,
+    workspaceRoot ? inspectWorkspaceGitState(workspaceRoot) : undefined
   );
   if (workspaceSection) {
     extraDynamicSections.push(

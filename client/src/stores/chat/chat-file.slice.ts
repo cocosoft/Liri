@@ -22,6 +22,15 @@ import { parseToolResultObject } from "./chat-message-shared";
 
 const logger = createLogger("stores:chat:file");
 
+/** #2739：同一项目并发 syncProjectFiles 共享同一在飞请求，避免重复网络与重复错误上报。 */
+const projectFilesInflight = new Map<string, Promise<void>>();
+
+/** #2739：同一 projectId 的项目文件同步请求去重（in-flight 复用同一 Promise） */
+const projectFilesSyncInFlight = new Map<
+  string,
+  { promise: Promise<void>; controller: AbortController }
+>();
+
 /**
  * 判断两个会话文件路径是否指向同一文件（2026-12-03）。
  *
@@ -794,21 +803,41 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
   },
 
   syncProjectFiles: async (projectId) => {
-    try {
-      // 竞态防护：会话切换 / 分页会重建 sessionFiles（新数组引用）⇒ 过期响应直接丢弃
-      const before = get().sessionFiles;
-      const result = await fetchProjectFiles(projectId);
-      if (!result || get().sessionFiles !== before) return;
-      const merged = mergeProjectFiles(before, result);
-      if (merged.length !== before.length) {
-        set({ sessionFiles: merged });
+    // #2739：in-flight 去重，同一 projectId 并发触发复用同一请求
+    const existing = projectFilesSyncInFlight.get(projectId);
+    if (existing) return existing.promise;
+    const controller = new AbortController();
+    const promise = (async (): Promise<void> => {
+      try {
+        // 竞态防护：会话切换 / 分页会重建 sessionFiles（新数组引用）⇒ 过期响应直接丢弃
+        const before = get().sessionFiles;
+        const result = await fetchProjectFiles(projectId, controller.signal);
+        if (!result || get().sessionFiles !== before) return;
+        const merged = mergeProjectFiles(before, result);
+        if (merged.length !== before.length) {
+          set({ sessionFiles: merged });
+        }
+      } catch (e) {
+        // 预期取消/超时不作为 UNHANDLED_ERROR 重复上报
+        const errName = (e as { name?: string } | null)?.name;
+        if (controller.signal.aborted || errName === "AbortError") {
+          logger.debug("syncProjectFiles: 请求已取消/超时（忽略）", {
+            projectId,
+          });
+          return;
+        }
+        handleClientError(
+          e,
+          { module: "stores:chat:file", action: "syncProjectFiles" },
+          "warn",
+        );
+      } finally {
+        if (projectFilesSyncInFlight.get(projectId)?.promise === promise) {
+          projectFilesSyncInFlight.delete(projectId);
+        }
       }
-    } catch (e) {
-      handleClientError(
-        e,
-        { module: "stores:chat:file", action: "syncProjectFiles" },
-        "warn",
-      );
-    }
+    })();
+    projectFilesSyncInFlight.set(projectId, { promise, controller });
+    return promise;
   },
 });

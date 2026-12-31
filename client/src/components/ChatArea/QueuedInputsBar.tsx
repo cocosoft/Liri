@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sessionService } from "../../services/sessionService";
 import { sseService } from "../../services/sseService";
@@ -29,16 +29,41 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [reordering, setReordering] = useState(false);
+  const refreshSeqRef = useRef(0);
+  const sessionIdRef = useRef(sessionId);
+  const isObsoleteError = (err: unknown): boolean => {
+    if (!(err instanceof Error)) return false;
+    if (err.name === "AbortError") return true;
+    const status = (err as { status?: number }).status;
+    if (status === 404 || status === 410) return true;
+    return /abort|aborted|not found|不存在|已删除/i.test(err.message);
+  };
 
   const refresh = useCallback(async () => {
-    if (!sessionId) {
+    const targetSessionId = sessionId;
+    const seq = ++refreshSeqRef.current;
+    if (!targetSessionId) {
       setItems([]);
       return;
     }
     try {
-      const result = await sessionService.getInputQueue(sessionId);
+      const result = await sessionService.getInputQueue(targetSessionId);
+      if (
+        seq !== refreshSeqRef.current ||
+        sessionIdRef.current !== targetSessionId
+      ) {
+        return;
+      }
       setItems(result.items ?? []);
     } catch (err) {
+      // #2746：会话切换/删除后的旧 refresh 结果直接丢弃，不 toast/不上报。
+      if (
+        seq !== refreshSeqRef.current ||
+        sessionIdRef.current !== targetSessionId ||
+        isObsoleteError(err)
+      ) {
+        return;
+      }
       toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(
         err,
@@ -46,6 +71,14 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
         "warn",
       );
     }
+  }, [sessionId]);
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+    refreshSeqRef.current += 1;
+    return () => {
+      refreshSeqRef.current += 1;
+    };
   }, [sessionId]);
 
   useEffect(() => {
@@ -57,7 +90,10 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
       if (!sid || sid === sessionId) void refresh();
     };
     sseService.on("session:input_queue_updated", onQueueUpdated);
-    const timer = window.setInterval(() => void refresh(), 5000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void refresh();
+    }, 5000);
     return () => {
       sseService.off("session:input_queue_updated", onQueueUpdated);
       window.clearInterval(timer);

@@ -45,6 +45,37 @@ export function shouldAbortWhenGraceExpires(hasSubscribers: boolean): boolean {
 /** 断开来源（仅用于日志定位：`close` 事件 / 循环内发现 destroyed） */
 export type DisconnectReason = 'close' | 'loop';
 
+/**
+ * #2748 建议 2：断开宽限期截止时刻登记表（sessionId → deadlineAt ms）。
+ *
+ * 供 `GET /v1/sessions/:id/streaming` 下发剩余宽限时间，前端据此显示
+ * 「连接已断开，xx 秒后中止本轮」倒计时（否则断开后只能静默等 30s 被中止）。
+ * 生命周期与 {@link createGracefulDetach} 的定时器一致：arm 时写入，
+ * 到期 / 有订阅者接管 / finish 时清除。
+ */
+const graceDeadlines = new Map<string, number>();
+
+/**
+ * 当前会话距宽限期截止还剩多少毫秒；未处于断连宽限期（或已过期）⇒ `undefined`。
+ *
+ * 只读辅助：`now` 可注入（测试用）；过期条目顺带清理，避免泄漏。
+ */
+export function getGraceRemainingMs(
+  sessionId: string,
+  now = Date.now()
+): number | undefined {
+  const deadlineAt = graceDeadlines.get(sessionId);
+  if (deadlineAt === undefined) return undefined;
+  const remaining = deadlineAt - now;
+  if (remaining <= 0) {
+    if (graceDeadlines.get(sessionId) === deadlineAt) {
+      graceDeadlines.delete(sessionId);
+    }
+    return undefined;
+  }
+  return remaining;
+}
+
 export interface GracefulDetachOptions {
   /** 宽限期（`CLIENT_DISCONNECT_GRACE_MS`）；`<=0` 关闭该能力 */
   graceMs: number;
@@ -82,6 +113,17 @@ export function createGracefulDetach(
   let detached = false;
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** 本控制器登记的宽限截止时刻（用于精确清理，避免误删同会话新流的登记） */
+  let deadlineAt: number | undefined;
+  const clearDeadline = (): void => {
+    if (
+      deadlineAt !== undefined &&
+      graceDeadlines.get(opts.sessionId) === deadlineAt
+    ) {
+      graceDeadlines.delete(opts.sessionId);
+    }
+    deadlineAt = undefined;
+  };
 
   return {
     isDetached: () => detached,
@@ -90,6 +132,7 @@ export function createGracefulDetach(
       finished = true;
       if (timer) clearTimeout(timer);
       timer = undefined;
+      clearDeadline();
     },
 
     tryDetach(reason: DisconnectReason): boolean {
@@ -101,6 +144,9 @@ export function createGracefulDetach(
 
       detached = true;
       opts.onDetach?.();
+      // #2748 建议 2：登记宽限截止时刻，供 /streaming 状态接口下发剩余倒计时
+      deadlineAt = Date.now() + action.graceMs;
+      graceDeadlines.set(opts.sessionId, deadlineAt);
       logger.info('SSE 客户端断开，进入后台继续（宽限期内等待接入）', {
         sessionId: opts.sessionId,
         graceMs: action.graceMs,
@@ -108,6 +154,7 @@ export function createGracefulDetach(
       });
       timer = setTimeout(() => {
         timer = undefined;
+        clearDeadline();
         if (!shouldAbortWhenGraceExpires(opts.hasSubscribers(opts.sessionId))) {
           logger.info('attach 宽限期结束：已有订阅者接管，本轮继续', {
             sessionId: opts.sessionId,

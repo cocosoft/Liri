@@ -84,6 +84,11 @@ export interface WaitState extends DerivedWaitState {
    */
   attachable?: boolean;
   /**
+   * #2748 建议 2：断连后等待重连/接入的宽限期剩余毫秒数（来自后端 `/streaming`）。
+   * 仅处于宽限期时存在 ⇒ 浮动栏显示倒计时「xx 秒后中止本轮」。
+   */
+  graceRemainingMs?: number;
+  /**
    * 2026-12-02：后端**持久化会话状态**（同一次 `/streaming` 拉取带回）。
    *
    * 浮动栏「等待审批」据此判定（`requires_action`），不再看前端消息里有没有审批卡。
@@ -239,6 +244,9 @@ export function useWaitState(
     seconds,
     remoteStreaming,
     attachable: status?.attachable === true,
+    ...(typeof status?.graceRemainingMs === "number"
+      ? { graceRemainingMs: status.graceRemainingMs }
+      : {}),
     sessionStatus: status?.sessionStatus,
   };
 }

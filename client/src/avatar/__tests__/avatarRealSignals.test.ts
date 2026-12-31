@@ -176,7 +176,7 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
     expect(result.current.state).toBe("idle");
   });
 
-  it("图片附件/视觉工具结果 ⇒ visionFocused；普通新消息回落", async () => {
+  it("实时视觉回合 ⇒ visionFocused；回合结束/普通新消息回落", async () => {
     const userWithImage: Message = {
       id: "u1",
       role: "user",
@@ -192,8 +192,14 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
       useAvatarSignal(undefined, ACTIVE_RUNTIME),
     );
     await act(async () => {});
-    expect(result.current.signal.visionFocused).toBe(true);
+    expect(result.current.signal.visionFocused).toBe(false);
     expect(result.current.state).toBe("idle");
+
+    await act(async () => {
+      useChatStore.setState({ ...streamingFor("s1") });
+    });
+    expect(result.current.signal.visionFocused).toBe(true);
+    expect(result.current.state).toBe("thinking");
 
     const runningVisionBlock: MessageBlock = {
       id: "b1",

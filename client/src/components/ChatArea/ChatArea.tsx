@@ -783,7 +783,10 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
       */}
       <div className="relative flex flex-1 flex-col min-h-0">
         {/* 状态驱动虚拟人：右下浮动、默认关闭、可折叠/隐藏（不占消息流布局） */}
-        <LiriPresenceSlot runtime={wait} />
+        <LiriPresenceSlot
+          runtime={wait}
+          onRetry={() => void handleRetryError()}
+        />
         <div ref={containerRef} className="flex-1 min-h-0 overflow-y-auto">
           <div ref={contentRef}>
             {/* 错误提示（1.10-4：删除文档流重复渲染，保留底部绝对定位浮层版本，始终可见） */}

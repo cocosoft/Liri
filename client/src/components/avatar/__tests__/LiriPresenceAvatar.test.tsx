@@ -94,6 +94,13 @@ describe("LiriPresenceAvatar", () => {
     expect(collapse.tagName).toBe("BUTTON");
     expect(hide.tagName).toBe("BUTTON");
     expect(collapse.getAttribute("aria-expanded")).toBe("true");
+    const root = document.querySelector('[data-avatar-state="idle"]');
+    expect(root?.id).toBeTruthy();
+    expect(collapse.getAttribute("aria-controls")).toBe(root?.id);
+    expect(collapse.className).toContain("h-6");
+    expect(collapse.className).toContain("w-6");
+    expect(hide.className).toContain("h-6");
+    expect(hide.className).toContain("w-6");
     fireEvent.click(collapse);
     fireEvent.click(hide);
     expect(onToggleCollapse).toHaveBeenCalledTimes(1);
@@ -124,5 +131,33 @@ describe("LiriPresenceAvatar", () => {
     expect(container.querySelector('[data-eye-focus="true"]')).not.toBeNull();
     const mouth = container.querySelector('[data-mouth-active="true"]');
     expect(mouth?.getAttribute("data-avatar-amplitude")).toBe("1");
+  });
+
+  it("错误态展示短错误码与重试入口，非错误态不展示", () => {
+    mockReducedMotion(false);
+    const onRetry = vi.fn();
+    const { container, rerender } = render(
+      <LiriPresenceAvatar
+        state="error"
+        errorCode="BACKEND_UNREACHABLE"
+        onRetry={onRetry}
+      />,
+    );
+    const code = container.querySelector(
+      '[data-avatar-error-code="BACKEND_UNREACHABLE"]',
+    );
+    expect(code?.textContent).toBe("BACKEND_UNREACHABLE");
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <LiriPresenceAvatar
+        state="idle"
+        errorCode="BACKEND_UNREACHABLE"
+        onRetry={onRetry}
+      />,
+    );
+    expect(container.querySelector("[data-avatar-error-code]")).toBeNull();
+    expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
   });
 });

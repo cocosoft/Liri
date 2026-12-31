@@ -199,4 +199,24 @@ describe("LiriPresenceSlot", () => {
     expect(useAvatarPreferencesStore.getState().enabled).toBe(false);
     expect(document.querySelector("[data-avatar-state]")).toBeNull();
   });
+
+  it("错误态透传短错误码与重试入口", async () => {
+    useAvatarPreferencesStore.setState({
+      enabled: true,
+      collapsed: false,
+      skin: "liri",
+    });
+    useChatStore.setState({
+      error: "boom",
+      errorCode: "BACKEND_UNREACHABLE",
+    });
+    const onRetry = vi.fn();
+    render(<LiriPresenceSlot runtime={ACTIVE_RUNTIME} onRetry={onRetry} />);
+    await act(async () => {});
+    expect(
+      document.querySelector('[data-avatar-error-code="BACKEND_UNREACHABLE"]'),
+    ).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
 });

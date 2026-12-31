@@ -60,6 +60,11 @@ export interface AvatarSignal {
   visionFocused?: boolean;
 }
 
+/**
+ * 规格优先级表（从高到低）。
+ * 注：`paused` 在 `deriveAvatarState` 中按服务端权威状态提升到 `tool_running`/`thinking`
+ * 之前检查（#2727），此常量保留规格表展示顺序。
+ */
 export const AVATAR_STATE_PRIORITY: readonly AvatarState[] = [
   AVATAR_STATE.OFFLINE,
   AVATAR_STATE.ERROR,

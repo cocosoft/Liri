@@ -505,6 +505,9 @@ describe("PdfPreview 办公草稿协同", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),
     } as unknown as CanvasRenderingContext2D);
+    const scrollSpy = vi
+      .spyOn(HTMLElement.prototype, "scrollIntoView")
+      .mockImplementation(() => {});
     applyInlineEditMock.mockResolvedValue({
       ok: false,
       error: "填写表单字段失败",
@@ -582,6 +585,7 @@ describe("PdfPreview 办公草稿协同", () => {
       expect(screen.getByTestId("pdf-inline-error")).toBeTruthy(),
     );
     await waitFor(() => expect(control.value).toBe("Alice"));
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
   });
 
   it("高亮工具：拖拽绘制页面区域并写入高亮批注", async () => {

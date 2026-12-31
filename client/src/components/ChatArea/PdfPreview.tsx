@@ -15,6 +15,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { PDFDocumentProxy, PDFWorker as PdfJsWorker } from "pdfjs-dist";
@@ -50,6 +51,18 @@ import {
   OFFICE_CONTEXT_MAX_REFS,
 } from "../views/office/officeContext";
 import { fillOfficeChatInput } from "../views/office/officeChatInput";
+import { applyInlineOfficeEdit } from "../views/office/officeInlineEdit";
+
+interface PdfInlineTextEdit {
+  page: number;
+  xPt: number;
+  yPt: number;
+  leftPct: number;
+  topPct: number;
+  text: string;
+  busy: boolean;
+  error?: string;
+}
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -207,6 +220,9 @@ export default function PdfPreview({
   const [outline, setOutline] = useState<PdfOutlineItem[]>([]);
   const [outlinePages, setOutlinePages] = useState<Record<string, number>>({});
   const [pageInput, setPageInput] = useState("1");
+  const [pdfTextEdit, setPdfTextEdit] = useState<PdfInlineTextEdit | null>(
+    null,
+  );
 
   /** 当前页变化时同步页码输入框（滚动翻页/大纲/搜索跳转均可保持一致） */
   useEffect(() => {
@@ -227,6 +243,7 @@ export default function PdfPreview({
     setSearching(false);
     setOutline([]);
     setOutlinePages({});
+    setPdfTextEdit(null);
 
     const releaseWorker = () => {
       if (pdfWorker) {
@@ -459,6 +476,67 @@ export default function PdfPreview({
     goToPage,
     clearPendingFocusAnchor,
   ]);
+
+  const startPdfTextEdit = useCallback(
+    (
+      page: number,
+      point: { x: number; y: number; leftPct: number; topPct: number },
+    ) => {
+      if (!isOfficePreview || !selectedFile) return;
+      setPdfTextEdit({
+        page,
+        xPt: point.x,
+        yPt: point.y,
+        leftPct: point.leftPct,
+        topPct: point.topPct,
+        text: "",
+        busy: false,
+      });
+    },
+    [isOfficePreview, selectedFile],
+  );
+
+  const commitPdfTextEdit = useCallback(async () => {
+    const editing = pdfTextEdit;
+    if (!editing || editing.busy || !selectedFile) return;
+    const text = editing.text.trim();
+    if (!text) {
+      setPdfTextEdit((prev) =>
+        prev
+          ? {
+              ...prev,
+              error: t("office.pdfInlineTextRequired", "请输入要叠加的文字"),
+            }
+          : prev,
+      );
+      return;
+    }
+    setPdfTextEdit((prev) =>
+      prev ? { ...prev, busy: true, error: undefined } : prev,
+    );
+    const result = await applyInlineOfficeEdit(selectedFile, {
+      action: "text_overlay",
+      page: editing.page,
+      text,
+      x: editing.xPt,
+      y: editing.yPt,
+      font_size: 14,
+      color: "#111111",
+    });
+    if (!result.ok) {
+      setPdfTextEdit((prev) =>
+        prev
+          ? {
+              ...prev,
+              busy: false,
+              error: result.error ?? t("office.pdfInlineTextFailed", "文字叠加失败"),
+            }
+          : prev,
+      );
+      return;
+    }
+    setPdfTextEdit(null);
+  }, [pdfTextEdit, selectedFile, t]);
 
   /** 全文搜索：逐页取文本内容聚合命中（大小写不敏感），并定位到首个命中页 */
   useEffect(() => {
@@ -1043,6 +1121,21 @@ export default function PdfPreview({
                 activeOccurrence={
                   activeHit?.page === pageNumber ? activeHit.occurrence : -1
                 }
+                textEdit={
+                  pdfTextEdit && pdfTextEdit.page === pageNumber
+                    ? pdfTextEdit
+                    : null
+                }
+                onPageDoubleClick={
+                  isOfficePreview && selectedFile ? startPdfTextEdit : undefined
+                }
+                onTextEditChange={(text) =>
+                  setPdfTextEdit((prev) =>
+                    prev ? { ...prev, text } : prev,
+                  )
+                }
+                onTextEditSave={() => void commitPdfTextEdit()}
+                onTextEditCancel={() => setPdfTextEdit(null)}
               />
             ))}
           </div>
@@ -1070,6 +1163,14 @@ interface PdfPageProps {
   searchOptions?: SearchMatchOptions;
   /** 本页内当前激活命中序号（-1 表示无） */
   activeOccurrence?: number;
+  textEdit?: PdfInlineTextEdit | null;
+  onPageDoubleClick?: (
+    page: number,
+    point: { x: number; y: number; leftPct: number; topPct: number },
+  ) => void;
+  onTextEditChange?: (text: string) => void;
+  onTextEditSave?: () => void;
+  onTextEditCancel?: () => void;
 }
 
 function PdfPage({
@@ -1079,6 +1180,11 @@ function PdfPage({
   searchQuery = "",
   searchOptions = DEFAULT_SEARCH_MATCH_OPTIONS,
   activeOccurrence = -1,
+  textEdit = null,
+  onPageDoubleClick,
+  onTextEditChange,
+  onTextEditSave,
+  onTextEditCancel,
 }: PdfPageProps) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -1259,6 +1365,34 @@ function PdfPage({
     };
   }, [doc, pageNumber, width, t, visible, renderAttempt]);
 
+  const handlePageDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!onPageDoubleClick) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const offsetX = event.clientX - rect.left;
+    const offsetY = event.clientY - rect.top;
+    if (offsetX < 0 || offsetY < 0 || offsetX > rect.width || offsetY > rect.height) {
+      return;
+    }
+    event.stopPropagation();
+    void (async () => {
+      const page = await doc.getPage(pageNumber);
+      const unscaled = page.getViewport({ scale: 1 });
+      const xPt = Math.round((offsetX / rect.width) * unscaled.width);
+      const yPt = Math.round((1 - offsetY / rect.height) * unscaled.height);
+      const leftPct = (offsetX / rect.width) * 100;
+      const topPct = (offsetY / rect.height) * 100;
+      onPageDoubleClick(pageNumber, {
+        x: Math.max(0, Math.min(unscaled.width, xPt)),
+        y: Math.max(0, Math.min(unscaled.height, yPt)),
+        leftPct,
+        topPct,
+      });
+    })().catch(() => {
+      // @ignore-catch — 单次双击坐标换算失败不影响预览
+    });
+  };
+
   return (
     <div
       ref={hostRef}
@@ -1289,7 +1423,16 @@ function PdfPage({
           </button>
         </div>
       ) : (
-        <div className="relative" style={{ width: `${width}px` }}>
+        <div
+          className="relative"
+          style={{ width: `${width}px` }}
+          title={
+            onPageDoubleClick
+              ? t("office.pdfInlineTextHint", "双击页面位置添加文字")
+              : undefined
+          }
+          onDoubleClick={handlePageDoubleClick}
+        >
           <canvas
             ref={canvasRef}
             className="block w-full bg-white shadow-sm ring-1 ring-black/5"
@@ -1300,6 +1443,69 @@ function PdfPage({
             aria-label={`PDF ${pageNumber}`}
           />
           <div ref={textLayerRef} className="pdf-text-layer" />
+          {textEdit && (
+            <div
+              data-testid="pdf-inline-text-editor"
+              className="absolute z-30 flex w-64 max-w-[90%] flex-col gap-1 rounded-md border border-blue-500 bg-white p-1.5 shadow-lg dark:bg-neutral-900"
+              style={{
+                left: `${textEdit.leftPct}%`,
+                top: `${textEdit.topPct}%`,
+              }}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+            >
+              <textarea
+                data-testid="pdf-inline-text-input"
+                autoFocus
+                value={textEdit.text}
+                disabled={textEdit.busy}
+                rows={2}
+                placeholder={t("office.pdfInlineTextPlaceholder", "输入叠加文字")}
+                aria-label={t("office.pdfInlineTextHint", "双击页面位置添加文字")}
+                onChange={(event) => onTextEditChange?.(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    onTextEditCancel?.();
+                  } else if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    onTextEditSave?.();
+                  }
+                }}
+                className="min-h-[40px] w-full resize-y rounded border border-gray-300 px-1.5 py-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+              />
+              <div className="flex items-center gap-1 text-[10px]">
+                <button
+                  type="button"
+                  data-testid="pdf-inline-text-save"
+                  disabled={textEdit.busy}
+                  onClick={() => onTextEditSave?.()}
+                  className="rounded bg-blue-600 px-1.5 py-0.5 text-white hover:bg-blue-700 disabled:opacity-40"
+                >
+                  {t("office.pdfInlineTextSave", "添加文字")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="pdf-inline-text-cancel"
+                  disabled={textEdit.busy}
+                  onClick={() => onTextEditCancel?.()}
+                  className="rounded border border-gray-300 px-1.5 py-0.5 hover:bg-gray-100 disabled:opacity-40 dark:border-neutral-600 dark:hover:bg-neutral-800"
+                >
+                  {t("common.cancel", "取消")}
+                </button>
+              </div>
+              {textEdit.error && (
+                <div
+                  role="alert"
+                  data-testid="pdf-inline-text-error"
+                  className="text-[10px] text-red-600 dark:text-red-400"
+                >
+                  {textEdit.error}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
       {status !== "ready" && status !== "render-error" && (

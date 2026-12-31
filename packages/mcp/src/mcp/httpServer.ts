@@ -199,6 +199,7 @@ export async function startMcpHttpServer(
       }
       await session.transport.handleRequest(req, res);
     } catch (error) {
+      // @ignore-catch — 已通过 sendJson(500) 返回结构化错误响应（HTTP 边界本地处理）
       sendJson(res, 500, {
         error: 'internal_error',
         message: error instanceof Error ? error.message : String(error),

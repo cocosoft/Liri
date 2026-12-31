@@ -69,6 +69,7 @@ import {
   collectProjectDescendantPaths,
   collectSessionIntegrityRoots,
 } from './windowsIntegrityScan';
+import { readWindowsIntegrityLabelsBatch } from './windowsIntegrityBatchScan';
 import {
   addGrantOwner,
   getCurrentIntegrityOwnerToken,
@@ -1619,7 +1620,7 @@ export interface WindowsIntegrityPosture {
 }
 
 /** 后代完整性扫描的最大并发 icacls 数（保持结果顺序，降低 5000 路径串行耗时） */
-const INTEGRITY_DESCENDANT_SCAN_CONCURRENCY = 16;
+const INTEGRITY_DESCENDANT_SCAN_CONCURRENCY = 64;
 
 async function mapWithConcurrency<T, R>(
   items: readonly T[],
@@ -1705,21 +1706,57 @@ export async function inspectWindowsIntegrityPosture(
         descendants.push(childPath);
       }
     }
-    const resolvedChildren = await mapWithConcurrency(
-      descendants,
-      INTEGRITY_DESCENDANT_SCAN_CONCURRENCY,
-      async (childPath) => {
-        if (!pathExists(childPath)) return null;
-        const resolved = await resolveEffectiveLevelDetailed(
-          childPath,
-          run,
-          memo
-        );
-        return { childPath, resolved };
+    // 生产默认使用单进程 Win32 批量读标签；注入式 runIcacls/非 Windows 回退逐路径。
+    const fastScan =
+      process.platform === 'win32' &&
+      !deps.runIcacls &&
+      descendants.length > 0
+        ? await readWindowsIntegrityLabelsBatch(descendants)
+        : null;
+    const resolveOneChild = async (
+      childPath: string
+    ): Promise<{ childPath: string; resolved: ResolvedIntegrityLevel } | null> => {
+      if (!pathExists(childPath)) return null;
+      const resolved = await resolveEffectiveLevelDetailed(
+        childPath,
+        run,
+        memo
+      );
+      return { childPath, resolved };
+    };
+    let childEntries: Array<{
+      childPath: string;
+      resolved: ResolvedIntegrityLevel;
+    }> = [];
+    if (fastScan) {
+      const lowSet = new Set(
+        fastScan.low.map((p) => normalizePathForCompare(p))
+      );
+      const unreadableSet = new Set(
+        fastScan.unreadable.map((p) => normalizePathForCompare(p))
+      );
+      for (const childPath of descendants) {
+        const key = normalizePathForCompare(childPath);
+        if (unreadableSet.has(key)) {
+          unreadable.push(childPath);
+          continue;
+        }
+        if (!lowSet.has(key)) continue;
+        // 仅对 Low 路径回查来源（通常为 0；避免对全部 Medium 路径逐个 icacls）
+        const entry = await resolveOneChild(childPath);
+        if (entry) childEntries.push(entry);
       }
-    );
-    for (const entry of resolvedChildren) {
-      if (!entry) continue;
+    } else {
+      const resolvedChildren = await mapWithConcurrency(
+        descendants,
+        INTEGRITY_DESCENDANT_SCAN_CONCURRENCY,
+        resolveOneChild
+      );
+      childEntries = resolvedChildren.filter(
+        (entry): entry is NonNullable<typeof entry> => entry !== null
+      );
+    }
+    for (const entry of childEntries) {
       if (entry.resolved.unreadable) {
         unreadable.push(entry.resolved.unreadable);
         continue;

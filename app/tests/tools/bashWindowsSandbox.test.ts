@@ -1280,7 +1280,7 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     const root = mkdtempSync(join(tmpdir(), 'bashwin-scan-concurrency-'));
     try {
       const childFiles = new Set<string>();
-      for (let i = 0; i < 8; i += 1) {
+      for (let i = 0; i < 40; i += 1) {
         const file = join(root, `child-${i}.txt`);
         writeFileSync(file, 'x');
         childFiles.add(file);
@@ -1294,7 +1294,7 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
         if (childFiles.has(args[0])) {
           active += 1;
           maxActive = Math.max(maxActive, active);
-          await new Promise((resolve) => setTimeout(resolve, 15));
+          await new Promise((resolve) => setTimeout(resolve, 20));
           active -= 1;
         }
         return icacls.run(args);
@@ -1306,8 +1306,8 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
         scanProjectDescendants: true,
         pathExists: () => true,
       });
-      expect(maxActive).toBeGreaterThan(1);
-      expect(maxActive).toBeLessThanOrEqual(16);
+      expect(maxActive).toBeGreaterThan(16);
+      expect(maxActive).toBeLessThanOrEqual(64);
       expect(posture.low.map((entry) => entry.path)).toContain(lowChild);
     } finally {
       rmSync(root, { recursive: true, force: true });

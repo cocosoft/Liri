@@ -3,7 +3,7 @@
  *
  * Runs inside the embedded DSH runtime and exposes read/call endpoints over a
  * token-authenticated loopback HTTP server:
- *   GET  /health        -> liveness
+ *   GET  /status        -> liveness
  *   GET  /snapshot      -> DSH tools + skills summaries
  *   POST /tools/call    -> execute one DSH tool via ctx.tools.execute
  *   POST /skills/get    -> load one skill definition body
@@ -112,7 +112,7 @@ export function apply(ctx) {
         return;
       }
       const url = new URL(req.url ?? '/', `http://${host}`);
-      if (req.method === 'GET' && url.pathname === '/health') {
+      if (req.method === 'GET' && url.pathname === '/status') {
         writeJson(res, 200, {
           ok: true,
           name: '@openliri/dsh-bridge',
@@ -247,3 +247,4 @@ export function apply(ctx) {
     };
   }, 'liri-dsh-bridge.server');
 }
+

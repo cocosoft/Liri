@@ -124,7 +124,7 @@ export class DshBridgeClient {
     name?: string;
     pid?: number;
   }> {
-    return this.request('/health');
+    return this.request('/status');
   }
 
   async snapshot(): Promise<DshBridgeSnapshot> {

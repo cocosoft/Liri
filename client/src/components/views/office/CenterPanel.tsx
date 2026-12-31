@@ -157,8 +157,19 @@ export function CenterPanel() {
       activeSession.status === "conflict")
       ? activeSession
       : null;
+  /** 打开文件时校验从 sessionStorage 恢复的草稿会话（失效自动清理/冲突同步） */
+  useEffect(() => {
+    if (!selectedFile) return;
+    const session = useOfficeStore.getState().editSessions[selectedFile.id];
+    if (!session) return;
+    const key = `${selectedFile.id}:${session.id}`;
+    if (validatedDraftRef.current === key) return;
+    validatedDraftRef.current = key;
+    void useOfficeStore.getState().refreshEditSession(selectedFile.id);
+  }, [selectedFile]);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftHistoryOpen, setDraftHistoryOpen] = useState(false);
+  const validatedDraftRef = useRef<string | null>(null);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
     mode: "overwrite" | "copy" | "rebuild";

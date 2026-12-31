@@ -257,6 +257,10 @@ export interface CoreApiAppDeps {
     getMetrics(): Promise<Record<string, unknown>>;
     resetMetrics(): Promise<void>;
   }>;
+  /** 2026-12-31：工具调用诊断快照门面（runtime -> tools 收口） */
+  toolMetricsOps?: () => Promise<{
+    getSnapshot(): Promise<Record<string, unknown>>;
+  }>;
   /** 2026-12-27（P1-2 切片 6）：项目运维端口门面（runtime -> project 收口） */
   projectOps?: () => Promise<ProjectOpsPort>;
   /** 2026-12-27（P1-2 切片 6）：插件管理端口门面（runtime -> plugins 收口） */

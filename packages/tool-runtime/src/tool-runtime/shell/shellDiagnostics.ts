@@ -2,12 +2,17 @@
  * Shell 观测指标（Task 5 / #2713）：按 shellKind / failureKind / code 聚合；
  * aborted 单独计数，不计入 toolErrors。
  */
-import type { ShellFailureKind, ShellKind } from './shellContract';
+import type {
+  ShellExecutionResult,
+  ShellFailureKind,
+  ShellKind,
+} from './shellContract';
+import { SHELL_STATUS_ABORTED } from './shellContract';
 
 export interface ShellDiagnosticEvent {
   toolName?: string;
   shell: ShellKind;
-  status: 'success' | 'error' | 'aborted' | 'timeout';
+  status: ShellExecutionResult['status'];
   failureKind: ShellFailureKind;
   code?: string;
   durationMs: number;
@@ -54,7 +59,7 @@ export function toShellFailureKind(value: string): ShellFailureKind {
     value === 'not_found' ||
     value === 'tool_error' ||
     value === 'timeout' ||
-    value === 'aborted' ||
+    value === SHELL_STATUS_ABORTED ||
     value === 'expected_nonzero_exit'
   ) {
     return value;
@@ -77,7 +82,7 @@ export function recordShellExecution(event: ShellDiagnosticEvent): void {
   if (event.status === 'success') {
     state.success += 1;
     shellBucket.success += 1;
-  } else if (event.status === 'aborted') {
+  } else if (event.status === SHELL_STATUS_ABORTED) {
     state.aborted += 1;
     shellBucket.aborted += 1;
   } else if (event.status === 'timeout') {

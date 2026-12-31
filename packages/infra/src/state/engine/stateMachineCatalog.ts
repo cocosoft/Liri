@@ -760,6 +760,13 @@ export const BOUNDARY_STATE_MACHINES: readonly {
       '**前端 UI 词汇表**（6 态，含 `skipped`，无 `blocked/killed/lost`）≠ 状态机 `TaskStatus`（7 态）⇒ 不合并；如要统一须先将 UI 词汇表改为从 `core/taskStatus` 派生。',
   },
   {
+    id: 'avatarPresence',
+    title: '状态驱动虚拟人展示词汇（AvatarPresence，前端纯派生）',
+    sourceFile: 'client/src/avatar/avatarContract.ts',
+    reason:
+      '**前端纯派生展示词汇**（10 态，主状态单一展示；无持久化、无后端状态机/转移审计）：由 AvatarSignal（会话/语音/TTS/审批/工具/视觉权威源）经 deriveAvatarState 派生；登记为边界条目以纳入状态词汇扫描面并避免与后端会话/工具状态机混同。',
+  },
+  {
     id: 'sessionModelClass',
     title: 'SessionState 类 + SESSION_STATES 集合（会话模型域）',
     sourceFile: 'packages/service/src/session/models/SessionState.ts',

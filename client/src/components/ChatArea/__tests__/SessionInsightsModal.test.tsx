@@ -93,6 +93,7 @@ describe("SessionInsightsModal", () => {
       screen.getByText(
         t("chat.insightsStats", {
           total: 3,
+          visible: 3,
           user: 2,
           assistant: 1,
           tool: 0,

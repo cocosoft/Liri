@@ -60,11 +60,10 @@ describe('insights extraction quality (#2726)', () => {
   it('long conversation summary is bounded and does not use raw sentence-omission marker', () => {
     const content = Array.from(
       { length: 200 },
-      (_, i) => `这是第 ${i + 1} 条正常会话结论，用于验证摘要不会硬截断成省略计数。`,
+      (_, i) =>
+        `这是第 ${i + 1} 条正常会话结论，用于验证摘要不会硬截断成省略计数。`
     ).join('\n');
-    const result = insightsEngine.extract([
-      { role: 'assistant', content },
-    ]);
+    const result = insightsEngine.extract([{ role: 'assistant', content }]);
     expect(result.summary.length).toBeLessThanOrEqual(500);
     expect(result.summary).not.toContain('句省略');
   });

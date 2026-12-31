@@ -60,6 +60,10 @@ const enSettings = {
     apiSecret: "API Secret",
     appearance: "Appearance",
     appearanceDesc: "Configure theme, language, and timezone",
+    showAvatar: "Show avatar",
+    showAvatarDesc:
+      "Show the status avatar at the bottom right of the chat area (off by default; local preference only, no session content stored)",
+    avatarSkin: "Avatar skin",
     applyPort: "Apply Port",
     appPath: "App Path",
     autoReply: "Auto Reply",
@@ -1397,6 +1401,7 @@ const enSettings = {
     sortNextRun: "Next Run",
     batchExecute: "Batch Execute",
     batchDelete: "Batch Delete",
+    batchPartialFailed: "Some task operations failed",
     runNow: "Run Now",
     deleteTask: "Delete Task",
     confirmDelete: "Are you sure you want to delete selected tasks?",

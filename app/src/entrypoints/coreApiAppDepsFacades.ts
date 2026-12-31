@@ -290,6 +290,23 @@ export function createPathGuardOpsFacade(): () => Promise<{
   };
 }
 
+/** 2026-12-31：工具调用诊断快照门面（runtime -> tools 收口） */
+export function createToolMetricsOpsFacade(): () => Promise<{
+  getSnapshot(): Promise<Record<string, unknown>>;
+}> {
+  return async () => {
+    const { getToolInvocationDiagnosticsSnapshot } =
+      await import('@modules/tools');
+    return {
+      getSnapshot: async () =>
+        getToolInvocationDiagnosticsSnapshot() as unknown as Record<
+          string,
+          unknown
+        >,
+    };
+  };
+}
+
 export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
   return async () => {
     return {

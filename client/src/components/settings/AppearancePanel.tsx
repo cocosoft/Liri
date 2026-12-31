@@ -2,6 +2,9 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { ConfigSection, ConfigItem, ToggleConfig } from "./ConfigComponents";
 import { DEFAULT_LOCALE, DEFAULT_TIMEZONE } from "../../constants/locale";
+import { useAvatarPreferencesStore } from "../../stores/avatarPreferencesStore";
+import { normalizeAvatarSkin } from "../../avatar/avatarContract";
+import { AVATAR_SKINS } from "../avatar/avatarSkinRegistry";
 
 interface AppearancePanelProps {
   isDark: boolean;
@@ -33,6 +36,10 @@ function AppearancePanel({
   collapsible,
 }: AppearancePanelProps) {
   const { t, i18n } = useTranslation();
+  const avatarEnabled = useAvatarPreferencesStore((s) => s.enabled);
+  const setAvatarEnabled = useAvatarPreferencesStore((s) => s.setEnabled);
+  const avatarSkin = useAvatarPreferencesStore((s) => s.skin);
+  const setAvatarSkin = useAvatarPreferencesStore((s) => s.setSkin);
 
   const language =
     (config.language as string) || navigator.language || DEFAULT_LOCALE;
@@ -119,6 +126,32 @@ function AppearancePanel({
           {TIMEZONE_OPTIONS.map((tz) => (
             <option key={tz.value} value={tz.value}>
               {tz.label}
+            </option>
+          ))}
+        </select>
+      </ConfigItem>
+      <ConfigItem
+        label={t("settings.showAvatar")}
+        description={t("settings.showAvatarDesc")}
+        isDark={isDark}
+      >
+        <ToggleConfig
+          isDark={isDark}
+          checked={avatarEnabled}
+          onChange={setAvatarEnabled}
+          ariaLabel={t("settings.showAvatar")}
+        />
+      </ConfigItem>
+      <ConfigItem label={t("settings.avatarSkin")} isDark={isDark}>
+        <select
+          aria-label={t("settings.avatarSkin")}
+          value={avatarSkin}
+          onChange={(e) => setAvatarSkin(normalizeAvatarSkin(e.target.value))}
+          className="w-full max-w-sm px-3 py-1.5 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100"
+        >
+          {AVATAR_SKINS.map((skin) => (
+            <option key={skin.id} value={skin.id}>
+              {t(skin.labelKey)}
             </option>
           ))}
         </select>

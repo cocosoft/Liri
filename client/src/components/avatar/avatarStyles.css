@@ -1,0 +1,187 @@
+/* LiriPresenceAvatar — 仅承载 SVG 动画关键帧与 reduced-motion 降级（布局/配色走 Tailwind） */
+
+.liri-avatar {
+  color: #6366f1;
+}
+
+.liri-avatar[data-avatar-state="listening"] {
+  color: #06b6d4;
+}
+
+.liri-avatar[data-avatar-state="thinking"] {
+  color: #8b5cf6;
+}
+
+.liri-avatar[data-avatar-state="tool_running"] {
+  color: #0ea5e9;
+}
+
+.liri-avatar[data-avatar-state="awaiting_approval"] {
+  color: #f59e0b;
+}
+
+.liri-avatar[data-avatar-state="waiting_external"] {
+  color: #14b8a6;
+}
+
+.liri-avatar[data-avatar-state="speaking"] {
+  color: #10b981;
+}
+
+.liri-avatar[data-avatar-state="paused"] {
+  color: #94a3b8;
+}
+
+.liri-avatar[data-avatar-state="error"] {
+  color: #ef4444;
+}
+
+.liri-avatar[data-avatar-state="offline"] {
+  color: #9ca3af;
+}
+
+.liri-avatar__svg {
+  overflow: visible;
+}
+
+.liri-avatar__ear-wave {
+  opacity: 0;
+}
+
+.liri-avatar__mouth {
+  transform-origin: 48px 61px;
+}
+
+.liri-avatar--animated[data-avatar-state="idle"] .liri-avatar__body {
+  animation: liri-breathe 3.2s ease-in-out infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="idle"] .liri-avatar__eyes {
+  animation: liri-blink 4.2s ease-in-out infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="listening"] .liri-avatar__ear-wave {
+  opacity: 1;
+  animation: liri-ear-wave 1.1s ease-in-out infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="thinking"] .liri-avatar__eyes {
+  animation: liri-look 1.8s ease-in-out infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="thinking"] .liri-avatar__badge {
+  animation: liri-dots 1.2s ease-in-out infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="speaking"]
+  .liri-avatar__mouth:not([data-avatar-amplitude]) {
+  animation: liri-mouth 0.32s ease-in-out infinite alternate;
+}
+
+.liri-avatar--animated[data-avatar-state="tool_running"] .liri-avatar__gear {
+  transform-origin: 72px 24px;
+  animation: liri-spin 1.4s linear infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="awaiting_approval"]
+  .liri-avatar__badge {
+  animation: liri-pulse 1.2s ease-in-out infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="waiting_external"]
+  .liri-avatar__waiting-dot {
+  animation: liri-dots 1.2s ease-in-out infinite;
+}
+
+.liri-avatar--animated[data-avatar-state="error"] .liri-avatar__badge {
+  animation: liri-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes liri-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes liri-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes liri-ear-wave {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes liri-look {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes liri-mouth {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes liri-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes liri-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes liri-dots {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liri-avatar,
+  .liri-avatar * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

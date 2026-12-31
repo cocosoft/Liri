@@ -49,12 +49,14 @@ export function classifyWindowsSandboxFailure(
 ): WindowsSandboxFailureClassification {
   const text = String(rawMessage ?? '');
   const lower = text.toLowerCase();
-  if (
+  const lowIntegrity =
     lower.includes('low mandatory') ||
     lower.includes('low 完整性') ||
     text.includes('完整性') ||
-    lower.includes('integrity')
-  ) {
+    /(?:low|label|mandatory|标签)[\s\S]{0,40}integrity|integrity[\s\S]{0,40}(?:low|label|mandatory|标签)/i.test(
+      text
+    );
+  if (lowIntegrity) {
     return {
       failureKind: 'sandbox_integrity_blocked',
       code: 'windows_sandbox_integrity_low',

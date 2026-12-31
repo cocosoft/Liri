@@ -1113,9 +1113,10 @@ async function revokeLabel(
     const wasRecorded = readIntegrityJournal(journalPath).writeOwners.some(
       (entry) => grantKey(entry) === key
     );
-    if (!wasRecorded && sid) {
+    if (sid) {
+      // 即使台账记录过 WO，也以实际 ACL 为准重新校验补授（journal 与真实 ACE 可能漂移）
       const granted = await run(buildWriteOwnerArgs(dir, sid));
-      if (granted.ok) {
+      if (granted.ok && !wasRecorded) {
         addedWriteOwnerHere = true;
         updateIntegrityJournal(journalPath, (journal) =>
           journal.writeOwners.some((entry) => grantKey(entry) === key)

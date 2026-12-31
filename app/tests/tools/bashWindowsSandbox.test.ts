@@ -1077,6 +1077,26 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     ).toBe(false);
   });
 
+  it('revoke：journal 记有 WO 但实际 ACE 缺失（漂移）⇒ 仍补授 WO 恢复 Medium', async () => {
+    const journal = tempJournal();
+    const dir = 'C:\\work\\ws';
+    const icacls = fakeIcacls({ needWriteOwner: true });
+    const session = await beginWindowsBashGrants([dir], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+    expect(session.ok).toBe(true);
+    expect(icacls.writeOwner.has(dir)).toBe(true);
+    // 模拟台账与真实 ACL 漂移：journal 仍记录 WO，但实际 ACE 已丢失
+    icacls.writeOwner.delete(dir);
+    await session.release();
+    expect(icacls.levels.get(dir)).toBe('Medium');
+    expect(icacls.writeOwner.has(dir)).toBe(true);
+  });
+
   it('启动清理恢复失败 ⇒ 保留条目与临时 WO；下次清理重试成功并撤 WO', async () => {
     const journal = tempJournal();
     const dir = 'C:\\a';

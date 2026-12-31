@@ -111,5 +111,8 @@ describe('shell executor shared helpers (Task 5)', () => {
     );
     expect(icacls.failureKind).toBe('env_unavailable');
     expect(icacls.message).toMatch(/可操作|修复|icacls/);
+    expect(
+      classifyWindowsSandboxFailure('integrity probe unavailable').failureKind
+    ).not.toBe('sandbox_integrity_blocked');
   });
 });

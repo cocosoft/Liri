@@ -16,22 +16,43 @@ export interface McpDevRepo {
   entry: string;
 }
 
+export interface McpServerResolution {
+  readonly source: 'installed-package' | 'dev-root' | 'unresolved';
+  readonly path: string | null;
+  readonly devRootConfigured: boolean;
+}
+
+/**
+ * 解析并描述 MCP server 入口来源（用于配置构造 / 诊断 / 可观测性）。
+ */
+export function describeMcpServerResolution(
+  packageSpecifier: string,
+  devRepo?: McpDevRepo
+): McpServerResolution {
+  const devRoot = process.env['LIRI_MCP_DEV_ROOT']?.trim();
+  const devRootConfigured = Boolean(devRoot);
+  try {
+    const resolved = require.resolve(packageSpecifier);
+    if (resolved && existsSync(resolved)) {
+      return { source: 'installed-package', path: resolved, devRootConfigured };
+    }
+  } catch {
+    // @ignore-catch — 包未安装时继续尝试显式开发根
+  }
+  if (devRoot && devRepo) {
+    const candidate = resolve(devRoot, devRepo.repo, devRepo.entry);
+    if (existsSync(candidate)) {
+      return { source: 'dev-root', path: candidate, devRootConfigured };
+    }
+  }
+  return { source: 'unresolved', path: null, devRootConfigured };
+}
+
 export function resolveMcpServerEntry(
   packageSpecifier: string,
   devRepo?: McpDevRepo
 ): string | null {
-  try {
-    const resolved = require.resolve(packageSpecifier);
-    if (resolved && existsSync(resolved)) return resolved;
-  } catch {
-    // @ignore-catch — 包未安装时继续尝试显式开发根
-  }
-  const devRoot = process.env['LIRI_MCP_DEV_ROOT']?.trim();
-  if (devRoot && devRepo) {
-    const candidate = resolve(devRoot, devRepo.repo, devRepo.entry);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
+  return describeMcpServerResolution(packageSpecifier, devRepo).path;
 }
 
 /**
@@ -45,12 +66,17 @@ export function warnMcpAutoStartUnresolved(params: {
   devRepo?: McpDevRepo;
 }): void {
   const devRoot = process.env['LIRI_MCP_DEV_ROOT']?.trim();
+  const resolution = describeMcpServerResolution(
+    params.packageSpecifier,
+    params.devRepo
+  );
   logger.warn(
     `MCP ${params.bridge} 已启用 AUTOSTART，但无法解析 server 入口 ${params.packageSpecifier}，桥接保持禁用`,
     {
       bridge: params.bridge,
       packageSpecifier: params.packageSpecifier,
       autoStartEnv: params.envName,
+      resolutionSource: resolution.source,
       devRepo: params.devRepo?.repo ?? null,
       devEntry: params.devRepo?.entry ?? null,
       devRootConfigured: Boolean(devRoot),

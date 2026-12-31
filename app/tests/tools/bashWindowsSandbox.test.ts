@@ -1796,9 +1796,9 @@ describe('#2615 工作区后代 Low 自动恢复后重试一次', () => {
     expect(icacls.levels.get('C:\\work\\ws')).toBe('Medium');
   });
 
-  it('cwd 自身 Low（祖先）不自动恢复 ⇒ 仍按 integrity-blocked 拒绝', async () => {
+  it('cwd 显式 Low（祖先非 Low）⇒ 自愈 cwd 为 Medium 并重试成功 (#2776)', async () => {
     const journal = tempJournal();
-    const icacls = fakeIcacls();
+    const icacls = fakeIcacls({ needWriteOwner: true });
     icacls.levels.set('C:\\work', 'Low');
 
     const outcome = await runWithWindowsWriteIsolation(
@@ -1822,12 +1822,41 @@ describe('#2615 工作区后代 Low 自动恢复后重试一次', () => {
       }
     );
 
+    expect(outcome.kind).toBe('ran');
+    expect(icacls.levels.get('C:\\work')).toBe('Medium');
+  });
+
+  it('cwd 的上级祖先 Low（源不在 cwd 内）⇒ 不自动恢复，仍按 integrity-blocked 拒绝', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\ancestor', 'Low');
+
+    const outcome = await runWithWindowsWriteIsolation(
+      {
+        program: 'cmd.exe',
+        args: ['/c', 'echo hi'],
+        writableDirs: ['C:\\ancestor\\work'],
+        cwd: 'C:\\ancestor\\work',
+        env: {},
+        timeoutMs: 10_000,
+        maxBufferChars: 10_000,
+      },
+      {
+        runIcacls: icacls.run,
+        journalPath: journal,
+        pathExists: () => true,
+        resolveUserSid,
+        dataDir: TEST_DATA_DIR,
+        detect: () => detection,
+        run: runOk,
+      }
+    );
+
     expect(outcome.kind).toBe('integrity-blocked');
-    // 不得替用户把 cwd/祖先从 Low 改掉
     expect(
       icacls.calls.some(
         (args) =>
-          args[0] === 'C:\\work' &&
+          args[0] === 'C:\\ancestor' &&
           args[1] === '/setintegritylevel' &&
           String(args[2]).includes('Medium')
       )

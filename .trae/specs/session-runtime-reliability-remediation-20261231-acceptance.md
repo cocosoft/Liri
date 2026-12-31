@@ -87,7 +87,7 @@ bun run typecheck
 
 ### 3.3 未执行/待维护窗口事项
 
-1. **live daemon 重启**：当前 daemon 进程（PID 43728，`bun run src/main.ts daemon`）启动早于本批提交，尚未加载 `sessionCwd` API、新指标与 `cleanupStaleWindowsBashGrants` 改动；为避免中断用户/并行会话，本轮未重启。新代码在下次优雅重启后生效；届时启动清理会处理 105 条遗留 `writeOwners`（含 worktree 根 App/package/gitdir 的旧 `(WO)`）。本轮已确认旧 `(WO)` 不阻碍 Low 修复与写授权。
+1. **live daemon 重启**：验收后已对旧 daemon（PID 43728，build `e98f798d4`）执行 `POST /v1/system/shutdown` 优雅关闭；`last-exit.json` 记录 `reason=graceful, code=0, pid=43728, parentPid=52680, message=http_shutdown`（#2784 退出归因已生效）；随后启动新 daemon（PID 52892，build `032fac3c2`，`/v1/app/info` startedAt `2026-12-31T10:04:57.999Z`），`/v1/health/report` = `healthy`，`/v1/diagnostics/sandbox/probe?refresh=1` 返回 `effective=isolated`、`helper.present/runnable=true`。当前磁盘 HEAD 为 `f1b232d2d`（晚于启动），运行中 `032fac3c2` 与磁盘存在 `commit_changed` drift；下次维护窗口再优雅重启即可加载 Task6 heal 修复与最新格式。旧 daemon 遗留的 `writeOwners` 由新代码启动清理路径处理（含 worktree 根/package.json/gitdir 的旧 `(WO)`）。启动清理已观察到旧 journal 对系统 Temp 根的 120s 重试超时，但不阻碍当前 Low 修复/写授权；`scan=1` 全树巡检仍受逐路径 `icacls` 性能限制（见第 4 项）。
 2. **隔离 E2E**：`client/e2e/session-stability.spec.ts` 默认跳过，需要 `STABILITY_E2E=1` + 隔离后端 + 脚本化 SSE LLM 替身；仓库内未找到已入库的替身脚本，本轮未临时搭建/运行。命令保留：
    `cd client && STABILITY_E2E=1 E2E_BACKEND_URL=http://127.0.0.1:18990 bun run test:e2e -- e2e/session-stability.spec.ts`
 3. **daemon 重启/合成中断根因**：由并行 spec `.trae/specs/auto-disconnect-daemon-restart-rca-20261231.md`（#2784）与 `.trae/specs/stream-interruption-recovery-20261231.md`（#2782/#2783）承接；本方案只补失败分型、指标与前端批处理。

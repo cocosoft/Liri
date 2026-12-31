@@ -202,6 +202,12 @@ export async function runShellProcess(
   options: {
     maxOutputChars?: number;
     expectedNonzeroExit?: boolean;
+    /** #Task5：平台适配器可显式传入 spawn 规格（如 PowerShell -EncodedCommand） */
+    spawnSpec?: {
+      program: string;
+      args: string[];
+      options?: SpawnOptions;
+    };
   } = {}
 ): Promise<ShellExecutionResult> {
   const command = request.command;
@@ -218,7 +224,8 @@ export async function runShellProcess(
     };
   }
   const startedAt = Date.now();
-  const spec = shellSpawnSpec(request.shell, command);
+  const spec =
+    options.spawnSpec ?? shellSpawnSpec(request.shell, command);
 
   let child: ChildProcess | undefined;
   try {

@@ -15,9 +15,7 @@
  *
  * 只做**写**隔离：读与网络不受限（与 bash 同口径）。
  */
-import { exec } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { promisify } from 'node:util';
 import {
   resolveAttachmentsDir,
   resolveDownloadsDir,
@@ -36,9 +34,9 @@ import {
 } from '../bash/bashWindowsSandbox';
 import type { WinSandboxRunResult } from '@openliri/sandbox';
 import { buildWindowsShellSandboxEnv } from '../shell/windowsShellSandbox';
+import { runShellProcess } from '../shell/shellExecutor';
 
 const logger = getLogger('tools:PowerShellTool:sandbox');
-const execAsync = promisify(exec);
 
 export interface PowerShellInvocation {
   /** 目标程序（`pwsh`；helper 直接 CreateProcess 它，不经 cmd） */
@@ -468,25 +466,54 @@ export async function runPowerShellCommand(
   if (attempt.kind === 'refused') return attempt;
 
   if (attempt.kind === 'plain') {
-    try {
-      const { stdout, stderr } = await execAsync(input.invocation.commandLine, {
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(input.env)) {
+      if (value !== undefined) env[key] = value;
+    }
+    // Task 5：普通(非沙箱)路径也接入共享执行器（统一 timeout/abort 杀进程树、输出上限）。
+    const result = await runShellProcess(
+      {
+        shell: 'pwsh',
+        command: input.invocation.commandLine,
         cwd: input.cwd,
-        timeout: input.timeoutMs,
-        env: input.env,
-      });
-      return { kind: 'ok', stdout, stderr };
-    } catch (error) {
-      // 超时报文与 stderr 都在 normalizeExecFailure 收口（否则超时会被当成普通失败）
-      const { message, stdout, stderr, exitCode } = normalizeExecFailure(
-        error,
-        input.timeoutMs
-      );
+        timeoutMs: input.timeoutMs,
+        ...(input.signal ? { signal: input.signal } : {}),
+        env,
+      },
+      {
+        maxOutputChars: BASH_EXEC_MAX_BUFFER_BYTES,
+        spawnSpec: {
+          program: input.invocation.program,
+          args: input.invocation.args,
+        },
+      }
+    );
+    if (result.status === 'timeout') {
       executionFailure(
-        message,
-        { stdout, stderr },
-        exitCode !== undefined ? { exitCode } : undefined
+        `Command timed out after ${input.timeoutMs}ms (ETIMEDOUT)`,
+        { stdout: result.stdout, stderr: result.stderr }
       );
     }
+    if (result.status === 'aborted') {
+      executionFailure('Command aborted', {
+        stdout: result.stdout,
+        stderr: result.stderr,
+      });
+    }
+    if (result.exitCode === null) {
+      executionFailure(result.stderr || 'PowerShell 启动失败', {
+        stdout: result.stdout,
+        stderr: result.stderr,
+      });
+    }
+    if (result.exitCode !== 0) {
+      executionFailure(
+        `Command failed: ${input.invocation.commandLine}\n${result.stderr}`,
+        { stdout: result.stdout, stderr: result.stderr },
+        { exitCode: result.exitCode }
+      );
+    }
+    return { kind: 'ok', stdout: result.stdout, stderr: result.stderr };
   }
 
   const { result } = attempt;

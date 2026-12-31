@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   decodeShellOutput,
   normalizeShellFailureKind,
+  runShellProcess,
   truncateShellOutput,
 } from '../shellExecutor';
 import {
@@ -66,6 +67,20 @@ describe('shell executor shared helpers (Task 5)', () => {
     expect(snapshot.aborted).toBe(1);
     expect(snapshot.byShell['windows-cmd']?.total).toBe(1);
     expect(snapshot.byCode.wrong_shell).toBe(1);
+  });
+
+  test('runShellProcess supports adapter spawnSpec override', async () => {
+    const result = await runShellProcess(
+      { shell: 'pwsh', command: 'ignored-display-command' },
+      {
+        spawnSpec: {
+          program: process.execPath,
+          args: ['-e', 'console.log("adapter-ok")'],
+        },
+      }
+    );
+    expect(result.status).toBe('success');
+    expect(result.stdout).toContain('adapter-ok');
   });
 
   test('shared Windows sandbox env and structured failure attribution', () => {

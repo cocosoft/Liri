@@ -954,6 +954,43 @@ export default function PdfPreview({
     const selectionText = window.getSelection()?.toString().trim() ?? "";
     setPdfSelectedText(selectionText.slice(0, 2000));
   };
+  const aiPromptFor = (
+    mode: "ask" | "edit",
+    anchor: ReturnType<typeof currentPdfAnchor>,
+  ) => {
+    if (anchor.selectedText) {
+      return mode === "ask"
+        ? t("office.pdfAskSelectionPrompt", "请帮我分析选中的内容：")
+        : t("office.pdfEditSelectionPrompt", "请按我的要求修改选中的内容：");
+    }
+    if (anchor.region) {
+      const values = {
+        page: currentPage,
+        x: anchor.region.x,
+        y: anchor.region.y,
+        width: anchor.region.width,
+        height: anchor.region.height,
+      };
+      return mode === "ask"
+        ? t(
+            "office.pdfAskRegionPrompt",
+            "请帮我分析第 {{page}} 页选区区域（x:{{x}}, y:{{y}}, {{width}}×{{height}} pt）：",
+            values,
+          )
+        : t(
+            "office.pdfEditRegionPrompt",
+            "请按我的要求修改第 {{page}} 页选区区域（x:{{x}}, y:{{y}}, {{width}}×{{height}} pt）：",
+            values,
+          );
+    }
+    return mode === "ask"
+      ? t("office.pdfAskAiPagePrompt", "请帮我分析第 {{page}} 页的内容：", {
+          page: currentPage,
+        })
+      : t("office.pdfEditPagePrompt", "请按我的要求修改第 {{page}} 页：", {
+          page: currentPage,
+        });
+  };
   const handleAskAiPage = () => {
     if (!selectedFile) return;
     const anchor = currentPdfAnchor();
@@ -963,11 +1000,7 @@ export default function PdfPreview({
       ...(selectedText ? { excerpt: selectedText } : {}),
     });
     if (!addComposerContextRef(ref)) return;
-    fillOfficeChatInput(
-      t("office.pdfAskAiPagePrompt", "请帮我分析第 {{page}} 页的内容：", {
-        page: currentPage,
-      }),
-    );
+    fillOfficeChatInput(aiPromptFor("ask", anchor));
   };
   const handleEditAiPage = () => {
     if (!selectedFile) return;
@@ -978,11 +1011,7 @@ export default function PdfPreview({
       ...(selectedText ? { excerpt: selectedText } : {}),
     });
     if (!addComposerContextRef(ref)) return;
-    fillOfficeChatInput(
-      t("office.pdfEditPagePrompt", "请按我的要求修改第 {{page}} 页：", {
-        page: currentPage,
-      }),
-    );
+    fillOfficeChatInput(aiPromptFor("edit", anchor));
   };
   const navButtonClass =
     "flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700";

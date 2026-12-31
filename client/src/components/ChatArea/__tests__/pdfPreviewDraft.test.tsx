@@ -422,5 +422,21 @@ describe("PdfPreview 办公草稿协同", () => {
         region: { x: 100, y: 640, width: 200, height: 60 },
       }),
     );
+    const input = document.createElement("input");
+    input.setAttribute("data-office-chat-input", "");
+    document.body.appendChild(input);
+    try {
+      fireEvent.click(screen.getByTestId("pdf-ask-ai-edit"));
+      const refs = useOfficeStore.getState().composerRefs;
+      expect(refs[0]?.anchor).toMatchObject({
+        kind: "pdf",
+        page: 1,
+        region: { x: 100, y: 640, width: 200, height: 60 },
+      });
+      expect(input.value).toContain("选区区域");
+      expect(input.value).toContain("x:100");
+    } finally {
+      input.remove();
+    }
   });
 });

@@ -1,0 +1,70 @@
+name: MCP Vendor Refresh
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Liri
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Build dependency bundle
+        working-directory: app
+        run: bun run scripts/build-mcp-deps-bundle.ts
+
+      - name: Check release token
+        id: token
+        env:
+          GH_TOKEN: ${{ secrets.OPENLIRI_RELEASE_TOKEN }}
+        run: |
+          if [ -n "$GH_TOKEN" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::OPENLIRI_RELEASE_TOKEN is not configured; skipping vendor refresh PR"
+          fi
+
+      - name: Refresh vendor bundles and open PRs
+        if: steps.token.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.OPENLIRI_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p .vendor-repos
+          repos=(liri-office-mcp liri-media-mcp liri-browser-mcp liri-notebook-mcp liri-evals-mcp)
+          for repo in "${repos[@]}"; do
+            git clone "https://x-access-token:${GH_TOKEN}@github.com/openliri/${repo}.git" ".vendor-repos/${repo}"
+          done
+          bun app/scripts/sync-mcp-vendor-bundle.ts \
+            --bundle release/mcp-deps --repos-root .vendor-repos --write
+          stamp="$(date -u +%Y%m%d%H%M%S)"
+          for repo in "${repos[@]}"; do
+            dir=".vendor-repos/${repo}"
+            if [ -z "$(git -C "$dir" status --porcelain)" ]; then
+              echo "no vendor changes: ${repo}"
+              continue
+            fi
+            branch="chore/mcp-vendor-refresh-${stamp}"
+            git -C "$dir" config user.name "openliri-bot"
+            git -C "$dir" config user.email "openliri-bot@users.noreply.github.com"
+            git -C "$dir" checkout -b "$branch"
+            git -C "$dir" add vendor
+            git -C "$dir" commit -m "chore(vendor): refresh Liri MCP dependency bundle"
+            git -C "$dir" push origin "$branch"
+            gh pr create --repo "openliri/${repo}" --base main --head "$branch" \
+              --title "chore(vendor): refresh Liri MCP dependency bundle" \
+              --body "Automated vendor refresh from Liri dependency bundle (workflow run ${GITHUB_RUN_ID}). Review hashes and merge if contracts gate is green."
+          done

@@ -171,7 +171,7 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
   - 记录 8 个生态仓当前版本/发布矩阵；
   - 对不兼容变更执行版本 bump + release。
 
-**验收**：shared/vendor 不再依赖人工发现漂移；contracts gate 能阻断过期快照。\n\n**执行结果（P1-1 完成）**：新增 `verify-mcp-shared-manifest.ts` 与 `sync-mcp-vendor-bundle.ts`；前者已接入跨仓 workflow，后者提供 `--check/--write` vendor 刷新；本地 check 通过；自动 PR 仍为可选后续。\n\n**执行结果（P1-1 部分）**：新增 `verify-mcp-shared-manifest.ts`（校验/`--write` 生成 40 文件清单），接入 `mcp-cross-repo.yml`；本地校验 ok。vendor 自动刷新 PR 与版本矩阵仍待后续。
+**验收**：shared/vendor 不再依赖人工发现漂移；contracts gate 能阻断过期快照。\n\n**执行结果（P1-1 完成）**：新增 `verify-mcp-shared-manifest.ts` 与 `sync-mcp-vendor-bundle.ts`；前者已接入跨仓 workflow，后者提供 `--check/--write` vendor 刷新；本地 check 通过；自动 PR workflow 已添加（`mcp-vendor-refresh.yml`，无 token 跳过）。\n\n**执行结果（P1-1 部分）**：新增 `verify-mcp-shared-manifest.ts`（校验/`--write` 生成 40 文件清单），接入 `mcp-cross-repo.yml`；本地校验 ok。vendor 自动刷新 PR 与版本矩阵仍待后续。
 
 ### P1-2：明确 `dsh-compat` 与 `liri-dsh-plugin` 边界
 
@@ -215,6 +215,7 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+
 
 
 

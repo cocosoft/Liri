@@ -1,8 +1,11 @@
 /**
- * DSH 兼容路由（service 层）：为 Workbench 面板提供嵌入式 DSH Web 的会话 URL。
+ * DSH 兼容路由（service 层）：为 Workbench 面板提供嵌入式 DSH Web 的会话状态/URL。
  *
- * GET /v1/dsh-compat/panel —— 默认关闭；启用后按需拉起嵌入 DSH 运行时并返回
- * 带一次性 runtime token 的面板 URL（仅授权调用方/管理面使用）。
+ * GET /v1/dsh-compat/panel —— 默认内建懒启动：
+ * - 首次请求触发按需启动/自动预置，返回 `{ enabled, state: 'starting' }`，客户端轮询；
+ * - 就绪后返回 `{ enabled, state: 'ready', url }`（本地代理 URL，不含 token）；
+ * - `?retry=1` 在 error 状态下手动重试；
+ * - `LIRI_DSH_COMPAT_ENABLED=false` 时返回 `{ enabled:false, state:'disabled' }`。
  */
 
 import type http from 'http';
@@ -18,41 +21,37 @@ export async function dispatchDshCompatRoutes(
 ): Promise<boolean> {
   const method = req.method || 'GET';
   if (!url.startsWith('/v1/dsh-compat')) return false;
-  if (method === 'GET' && url === '/v1/dsh-compat/panel') {
-    const { ensureDshCompatBridge, getDshCompatPanelUrl, isDshCompatEnabled } =
-      await import('@modules/runtime/dshCompatRuntime');
-    if (!isDshCompatEnabled()) {
-      json(res, 200, {
-        enabled: false,
-        reason:
-          'set LIRI_DSH_COMPAT_ENABLED=true to enable the embedded DSH panel',
-      });
-      return true;
-    }
+  const parsed = new URL(url, 'http://127.0.0.1');
+  if (method === 'GET' && parsed.pathname === '/v1/dsh-compat/panel') {
     try {
-      await ensureDshCompatBridge();
-      const panelUrl = getDshCompatPanelUrl();
-      if (!panelUrl) {
-        json(res, 503, {
-          enabled: true,
-          error: { message: 'DSH panel session is not ready' },
-        });
+      const { getDshCompatPanelStatus, requestDshCompatStart } =
+        await import('@modules/runtime/dshCompatRuntime');
+      const retry = parsed.searchParams.get('retry') === '1';
+      const before = getDshCompatPanelStatus();
+      if (!before.enabled) {
+        json(res, 200, before);
         return true;
       }
-      json(res, 200, { enabled: true, url: panelUrl });
+      const status =
+        retry || before.state === 'idle'
+          ? requestDshCompatStart({ retry })
+          : before;
+      json(res, 200, status);
+      return true;
     } catch (error) {
       void handleError(error, {
         module: 'app:http:dsh-compat-routes',
-        action: 'ensureDshCompatBridge',
+        action: 'dshCompatPanelStatus',
       });
-      json(res, 503, {
+      json(res, 500, {
         enabled: true,
+        state: 'error',
         error: {
           message: error instanceof Error ? error.message : String(error),
         },
       });
+      return true;
     }
-    return true;
   }
   json(res, 404, { error: { message: 'not found' } });
   return true;

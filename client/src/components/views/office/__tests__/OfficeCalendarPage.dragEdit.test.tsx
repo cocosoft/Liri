@@ -430,6 +430,8 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
           status: "in_progress",
           priority: 4,
           tags: ["t1", "t2"],
+          allDay: false,
+          recurrence: "",
         },
       );
     });

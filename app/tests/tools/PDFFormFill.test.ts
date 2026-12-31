@@ -5,8 +5,9 @@ import {
   fillPdfFormBuffer,
   getPdfFormFieldsBuffer,
 } from '@openliri/infra/media/doc/pdfPageOperations';
+import { applyPdfEditOperation } from '@openliri/office-pdf';
 
-// 1 页 AcroForm 测试夹具：文本 name、复选框 agree、下拉 choice(A/B)
+// 2 页 AcroForm 测试夹具：name/agree/choice/theme/locked/email + 第 2 页 page2
 const FIXTURE_PATH = join(import.meta.dir, '../fixtures/pdf-form.pdf');
 
 describe('PDF 表单填写（类型化字段）', () => {
@@ -40,6 +41,15 @@ describe('PDF 表单填写（类型化字段）', () => {
     expect(byName.locked?.readOnly).toBe(true);
     expect(byName.locked?.value).toBe('RO');
     expect(byName.email?.required).toBe(true);
+    expect(byName.page2?.widgets?.[0]?.pageIndex).toBe(1);
+  });
+
+  it('fill_form 的 referencePage 指向字段控件实际所在页', async () => {
+    const result = await applyPdfEditOperation(fixture, {
+      action: 'fill_form',
+      fields: { page2: 'second page' },
+    });
+    expect(result.referencePage).toBe(2);
   });
 
   it('复选框 false 可取消勾选；不存在的字段明确失败', async () => {

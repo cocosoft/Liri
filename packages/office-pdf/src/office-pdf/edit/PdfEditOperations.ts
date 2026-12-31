@@ -24,6 +24,7 @@ import {
   duplicatePdfPagesBuffer,
   extractPdfPagesBuffer,
   fillPdfFormBuffer,
+  getPdfFormFieldsBuffer,
   getPdfPageCount,
   insertBlankPagesBuffer,
   insertPdfPagesBuffer,
@@ -478,7 +479,16 @@ export async function applyPdfEditOperation(
         fields,
         bool(operation, ['flatten'], false)
       );
-      referencePage = 1;
+      const filledFields = await getPdfFormFieldsBuffer(resultBuffer);
+      for (const name of Object.keys(fields)) {
+        const pageIndex = filledFields.find((item) => item.name === name)
+          ?.widgets?.[0]?.pageIndex;
+        if (typeof pageIndex === 'number') {
+          referencePage = pageIndex + 1;
+          break;
+        }
+      }
+      referencePage ??= 1;
       detail = 'fill form';
       break;
     }

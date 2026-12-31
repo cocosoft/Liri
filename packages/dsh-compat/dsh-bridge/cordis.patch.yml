@@ -1,0 +1,4 @@
+- insert:
+    - id: liri-dsh-bridge
+      name: '@openliri/dsh-bridge'
+      config: {}

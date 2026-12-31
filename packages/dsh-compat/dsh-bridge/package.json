@@ -1,0 +1,27 @@
+{
+  "name": "@openliri/dsh-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenLiri bridge bundle: exposes DSH tools and skills to Liri over an authenticated loopback HTTP endpoint.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2"
+  }
+}

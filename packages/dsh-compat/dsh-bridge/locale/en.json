@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenLiri bridge",
+    "description": "Exposes DSH tools and skills to the Liri host over an authenticated loopback endpoint."
+  }
+}

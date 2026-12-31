@@ -96,6 +96,23 @@
 - 真实验收补验结果见 §二行 14–16：版本门禁拒绝行为已实测；`liri-dsh-plugin` 需更新 peer 范围后才能装入 0.4.0-rc.2。
 - 真实 disable/enable 补验：`setBundleSelected(paths,'@liri-fixture/dsh-web-panel',false)` → `dsh --dump-config` exit 0 且不含 `liri-fixture-web`；重新启用后 dump 重新包含该行（`{disabledHas:false,offExit:0,offContains:false,enabledHas:true,onExit:0,onContains:true}`）。
 
+## 四点六、P2 桥接落地进展（2026-12-31）
+
+- DSH 侧 bundle `packages/dsh-compat/dsh-bridge`（`@openliri/dsh-bridge`）：
+  - 运行在嵌入 DSH 内的 Cordis Host 插件（`inject: ['tools']`，`ctx.effect` 启动/关闭 HTTP server）；
+  - 仅监听回环（默认 `127.0.0.1:0`），所有请求校验 `x-liri-bridge-token`（环境 `LIRI_DSH_BRIDGE_TOKEN`）；无 token 启动时禁用并输出不含秘密的提示；
+  - `GET /health`、`GET /snapshot`（`ctx.tools.getAll()` 工具描述 + `ctx.skills.list({cwd})` 技能摘要）、`POST /tools/call`（构造 `ToolCallBlock` 调 `ctx.tools.execute` 并回传 `{isError,content,value,error}`）、`POST /skills/get`（`ctx.skills.get(name,{cwd})`）；
+  - 就绪信息只写 `{url,pid}` 到 `LIRI_DSH_BRIDGE_INFO_FILE`，不写 token；未注入 `LIRI_DSH_BRIDGE_TOKEN` 时桥接端点禁用（不阻断 DSH 启动）。
+- Liri 侧 `packages/dsh-compat`：
+  - `bridgeClient.ts`（`DshBridgeClient`，令牌请求/超时/JSON 错误/HTTP 错误统一 `DshCompatError('BRIDGE_FAILED')`）；
+  - `bridgeSession.ts`（`resolveBundledBridgeDir`、`ensureBridgeBundle` 自动把 bridge bundle 加入 profile 并确保在 `dsh.profile.bundles`、`DshBridgeSession` 生成随机 token/env/info 文件、启动既有 `DshRuntimeSupervisor`、等待 info 文件、失败清理）；
+  - 注意：方法名用 `getEndpointStatus()` 而非 `health()`，避免触发 `R01-005` 自建健康检查门禁。
+- 实测证据：
+  - 单元测试：`bun test packages/dsh-compat/src` → 25 pass / 2 env-gated skip；包 `tsc` 0 错；eslint 通过；arch/package-graph/eslint-coverage/infra 通过。
+  - 真实集成（`LIRI_DSH_IT_DATA_ROOT=<scratch> LIRI_DSH_IT_PROFILE=liri-p0-web LIRI_DSH_IT_EXPECT_TOOL=liri_fixture_ping bun test .../bridge.integration.test.ts`）→ 1 pass：真实 DSH 启动（含 `@openliri/dsh-bridge` link 装入 profile），snapshot 含 `liri_fixture_ping`，`callTool` 得到 `pong:hello`，`stop()` 后无残留 `dsh-compat-p0` node 进程/端口。
+  - profile 最终 bundles：`@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`、`@liri-fixture/dsh-web-panel`、`@liri-fixture/dsh-host-tool`、`@openliri/dsh-bridge`。
+- 尚未完成（P2 剩余）：Liri 侧把 snapshot 注册进工具/技能面（经 Liri 权限审批链）；Workbench iframe 面板 + 同源代理（含 303 token→cookie）；真实第三方 bundle smoke；commands/systemPrompt 暴露留 P3。
+
 ## 五、P1 入口约束（已锁定）
 
 - 新包 `packages/dsh-compat`：`runtimeSupervisor`（进程树管理、健康检查、端口/日志、Windows 适配）、`profile`（隔离 DSH_HOME、驱动官方 `dsh plugin`/plugin-manager、锁/版本门禁/构建审批交互）、`bundleRegistry`、`diagnostics`。

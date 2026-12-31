@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenLiri 桥接",
+    "description": "通过带令牌鉴权的本机回环端点向 Liri 宿主暴露 DSH 的工具与技能。"
+  }
+}

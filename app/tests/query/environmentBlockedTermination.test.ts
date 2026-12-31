@@ -218,8 +218,7 @@ class ScriptedLoop extends ReActLoop<
     super({
       maxIterations: 20,
       maxConsecutiveInvalidTurns: 3,
-      maxConsecutiveBlockedTurns:
-        options.maxConsecutiveBlockedTurns ?? 2,
+      maxConsecutiveBlockedTurns: options.maxConsecutiveBlockedTurns ?? 2,
       ...(sessionId ? { sessionId } : {}),
     });
     this.script = script;
@@ -285,30 +284,30 @@ class ScriptedLoop extends ReActLoop<
             failureKind: 'sandbox_integrity_blocked' as const,
           }
         : kind === 'blocked'
-        ? {
-            toolCallId: id,
-            name: 'powershell',
-            status: 'error' as const,
-            // ruleId 只给用户/日志：原因文本里的 `[rule=…]` 会被终止文案带出
-            error: '环境不可用 [rule=rule_1]',
-            failureKind: 'env_unavailable' as const,
-          }
-        : kind === 'pending'
           ? {
-              // 2026-10-31（台账 §16）：越界 + **已提交审批** ⇒ 中性态
               toolCallId: id,
               name: 'powershell',
               status: 'error' as const,
-              error: '路径越界……已提交审批申请，批准后本次调用会被自动重试',
-              failureKind: 'workspace_escape_pending_approval' as const,
+              // ruleId 只给用户/日志：原因文本里的 `[rule=…]` 会被终止文案带出
+              error: '环境不可用 [rule=rule_1]',
+              failureKind: 'env_unavailable' as const,
             }
-          : {
-              toolCallId: id,
-              name: 'powershell',
-              status: 'error' as const,
-              error: '工具内部异常',
-              failureKind: 'tool_error' as const,
-            };
+          : kind === 'pending'
+            ? {
+                // 2026-10-31（台账 §16）：越界 + **已提交审批** ⇒ 中性态
+                toolCallId: id,
+                name: 'powershell',
+                status: 'error' as const,
+                error: '路径越界……已提交审批申请，批准后本次调用会被自动重试',
+                failureKind: 'workspace_escape_pending_approval' as const,
+              }
+            : {
+                toolCallId: id,
+                name: 'powershell',
+                status: 'error' as const,
+                error: '工具内部异常',
+                failureKind: 'tool_error' as const,
+              };
     return { results: [result], allSucceeded: false, anyAborted: false };
   }
 

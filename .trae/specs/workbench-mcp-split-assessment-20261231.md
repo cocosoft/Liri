@@ -177,7 +177,7 @@
 
 - [x] 盘点 `packages/evals` 的 suite 运行、报告、消融与外部命令依赖（evals-mcp 先做不执行命令/不调模型的套件管理/报告/消融规划面）；
 - [x] 确定模型调用/凭据/工作区由宿主注入的端口（MCP 不持有模型凭据、不执行命令）；
-- [x] 独立仓库 `liri-evals-mcp`，暴露低频/low-risk 查询、校验、报告与消融规划工具（run 由宿主后续受控接入）；
+- [x] 独立仓库 `liri-evals-mcp`，暴露低频/low-risk 查询、校验、报告与消融规划工具（run 由宿主后续受控接入）；Liri `evalsMcpBridge` 提供 4 个只读 lazy proxy 工具，按 env 接入 `ToolManager` loader；
 - [x] 禁止在 Server 内硬编码凭据/执行任意命令（运行/模型调用留宿主）；
 - [x] `wb-evals` UI 继续作为官方 UI 扩展（未改 UI）。
 
@@ -222,9 +222,10 @@
 | 2026-12-31 | B0/B1 启动 | Liri 接线已落地 | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`；Liri `402549dee`（browser MCP 优先代理/fallback）；`browser_vision` 宿主分析代理/fallback + 3 测试 |
 | 2026-12-31 | B1 browser-mcp | 进行中（独立仓库/桥接已落地） | `openliri/liri-browser-mcp` `d7cbae6`/`4c2df0c`；Liri `402549dee` |
 | 2026-12-31 | B2 notebook-mcp | 已落地（含 loader 接入） | `openliri/liri-notebook-mcp` `66e97bc`；`liri-mcp-contracts` `c4fe587`；Liri `d35ade3ec` + lazy proxy 工具接入 `ToolManagerUtils`（2 测试） |
-| 2026-12-31 | B3 evals-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `d35ade3ec`（evalsMcpBridge + 测试） |
+| 2026-12-31 | B3 evals-mcp | 已落地（含 loader 接入） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `d35ade3ec` + lazy proxy 工具接入 `ToolManagerUtils`（2 测试） |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
 | 2026-12-31 | B5 统一门禁/发布 | 已落地 | 6 类契约门禁全绿；`openliri/liri-browser-mcp`、`liri-notebook-mcp`、`liri-evals-mcp` 均发布 `v0.1.0`；Liri 桥接测试 4 pass + typecheck 通过；新增跨仓库定时/手动集成 workflow `.github/workflows/mcp-cross-repo.yml`；Liri 提交 `b7907ec81` |
+
 
 
 

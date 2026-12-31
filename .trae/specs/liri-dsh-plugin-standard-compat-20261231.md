@@ -1,7 +1,7 @@
 # Liri 兼容 DSH 插件标准改造方案
 
 > **日期**：2026-12-31
-> **状态**：📝 方案落盘（第六版：待确认项已确认；**P0 已完成**、**P1 基础包与真实运行时托管已落地**、**P2 进行中**（DSH bridge 端点与真实集成已通过，Liri 侧装配/Workbench 面板待完成））
+> **状态**：📝 方案落盘（第七版：待确认项已确认；**P0 已完成**、**P1 已完成**、**P2 基本完成**（bridge/适配器/app 装配/第三方 superpowers 技能与权限链实测通过、liri-dsh-plugin peer 已更新；剩余 Workbench 可视化渲染与同源代理收紧）；进入 P3）
 > **前置**：`.trae/specs/mcp-split-completion-dsh-compat-20261231.md`（C4/K0/K1）、`.trae/specs/liri-kernel-k2-seam-migration-20261231.md`（K2/K3）
 > **参照**：本机 DSH Desktop `0.2.2-rc.5`（`cordis@4.1.0`、`dsh-plugin-manager`/`dsh-mcp-manager`/`dsh-mcp-client@0.2.2-rc.5`）；npm 公开的 `@deepseek-ai/dsh`（MIT，latest `0.4.0-rc.2`，`engines.node: ^24.22.3 || >=26.13.1`，含 `dsh-web-app`、`dsh-plugin-manager`、全部 `dsh-client-ui-*`、SDK/headless profile）；第三方 bundle `@blugart-dev/dsh-superpowers@1.0.1`；`openliri/liri-dsh-plugin@0.1.0`
 
@@ -225,7 +225,8 @@
 - 实测：真实 DSH 0.4.0-rc.2 集成测试 → 启动嵌入运行时含 bridge bundle，`/snapshot` 命中未修改 Host fixture 工具 `liri_fixture_ping`，`callTool` 返回 `pong:hello`，`stop()` 后无残留进程；单测 25 pass（+2 env-gated skip）。
 - 已补充（Liri 适配层）：`dshToolAdapter`（`dsh__<name>`、默认保守风险 `write`、可选 `authorize` 门禁、DSH→Liri ToolResult 映射）、`dshSkillAdapter`（快照+逐条正文加载、warnings 不中断）、`dshWebAuth`（token→303/200+Set-Cookie 会话交换与带 cookie 取页）；实测单元 35 pass，真实集成通过 Liri 适配器调用 `dsh__liri_fixture_ping` 得到 `pong:hello`。
 - 已补充（app 装配 + Workbench 面板）：`@openliri/dsh-compat` 改归 service 层；`app/src/runtime/dshCompatRuntime.ts` 单例门面（feature flag `LIRI_DSH_COMPAT_ENABLED=true` 默认关闭）；`app/src/entrypoints/dshCompatStartup.ts` 在 deferred prefetch 中把 `dsh__*` 工具注册进 `globalToolManager`（走 Liri 权限分档/审批）并把 DSH 技能注册进 `skillRegistry`，shutdown 清理；`GET /v1/dsh-compat/panel`（admin 读）返回嵌入式 DSH Web URL；客户端 `/workbench/dsh` 页面（iframe）+ `wb-dsh` 导航 + i18n + 处置台账。实测：app/client `tsc` 通过、client nav 测试 26 pass、i18n 100%、app eslint 0 错、lint:arch 0 警告；真实嵌入 DSH 经该门面跑通 303→cookie→200 与 snapshot 5 tools；路由实测返回 200/enabled/url。
-- 待完成（P2 后续）：真实第三方 bundle smoke（`dsh-superpowers` 技能出现在 Liri 技能面；`liri-dsh-plugin` 需先更新 peer 范围）；完整应用启动下 deferred prefetch 端到端验证与 Liri 界面 iframe 实际渲染；Workbench 同源代理收紧 token 暴露（当前直连 DSH URL）；`commands` 暂未暴露（`ctx.commands.list` 需 Agent，延后 P3）；`systemPrompt` 条目/P3、MCP 配置行/P3。
+- 已补充（第三方 bundle 与权限链验收）：修复 bridge `inject: ['tools','skills']`；`@blugart-dev/dsh-superpowers@1.0.1` 未修改装入 0.4.0-rc.2，bridge 返回 20 个技能正文，app 装配探针显示 Liri `skillRegistry` 含 `brainstorming`/`test-driven-development`（size=20）且可取 17KB 正文；`globalToolManager` 含 `dsh__liri_fixture_ping` 等 5 个工具，经 `executeTool` 调用返回 `TOOL_APPROVAL_REQUIRED`（Liri 人工审批链生效）；兄弟仓库 `liri-dsh-plugin` peer 范围更新（cordis `>=4.2.1 <5.0.0`、mcp-manager `>=0.3.0-rc.4 <1.0.0`，自身测试 10 pass）后成功装入 0.4.0-rc.2 profile 并通过启动/bridge 集成。
+- 待完成（P2 剩余）：完整应用启动（`init.ts` 全链路）下 deferred prefetch 端到端验证与 Liri 界面 iframe 实际渲染；Workbench 同源代理收紧 token 暴露（当前直连 DSH URL）；真实第三方 UI 插件（非 fixture）渲染验证；`commands` 暂未暴露（`ctx.commands.list` 需 Agent，延后 P3）；`systemPrompt` 条目/P3、MCP 配置行/P3。
 
 ### P3 行为钩子边界与深度集成（C2）
 - 明确并验证 C2 钩子在嵌入 DSH 运行时内生效；评估是否需要把 Liri 侧的工具执行/会话事件代理给 DSH 运行时（更深集成，单独决策）；扩展配置/凭据注入。

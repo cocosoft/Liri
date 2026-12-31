@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
 import { DshBridgeSession, ensureBridgeBundle } from './bridgeSession';
+import { loadDshSkills } from './dshSkillAdapter';
 import { createLiriDshTools } from './dshToolAdapter';
 import { resolveDshRuntimePaths } from './runtimePaths';
 
 const dataRoot = process.env.LIRI_DSH_IT_DATA_ROOT?.trim() ?? '';
 const profileName = process.env.LIRI_DSH_IT_PROFILE?.trim() || 'liri';
 const expectTool = process.env.LIRI_DSH_IT_EXPECT_TOOL?.trim() ?? '';
+const expectSkill = process.env.LIRI_DSH_IT_EXPECT_SKILL?.trim() ?? '';
 const integrationTest = dataRoot ? test : test.skip;
 
 describe('DSH bridge integration (env-gated)', () => {
@@ -47,6 +49,16 @@ describe('DSH bridge integration (env-gated)', () => {
           )) as { success: boolean; output?: string };
           expect(liriResult.success).toBe(true);
           expect(String(liriResult.output)).toContain('pong:hello');
+        }
+        if (expectSkill) {
+          expect(
+            snapshot.skills.some((skill) => skill.name === expectSkill)
+          ).toBe(true);
+          const loaded = await loadDshSkills(client);
+          const skill = loaded.skills.find((item) => item.name === expectSkill);
+          expect(skill !== undefined).toBe(true);
+          expect(skill!.content.length).toBeGreaterThan(20);
+          expect(loaded.warnings).toEqual([]);
         }
         expect(
           JSON.stringify(session.getSupervisor()?.getLogs() ?? [])

@@ -107,6 +107,9 @@ describe('#2745 中止链与互斥锁有界等待', () => {
     const { runStreamMessage } = await import(
       '../../../src/chat/orchestrator/streamMessageFlow.js'
     );
+    const { getMetricsService } = await import('@openliri/infra/monitoring');
+    const mutexWaitCountBefore =
+      getMetricsService().getMetric('session_mutex_wait_ms')?.get()?.count ?? 0;
     const startedAt = Date.now();
     let caught: unknown;
     try {
@@ -124,5 +127,8 @@ describe('#2745 中止链与互斥锁有界等待', () => {
     expect(message).not.toContain('SimpleMutex');
     expect(elapsed).toBeLessThan(1500);
     expect(acquireCalled).toBe(false);
+    expect(
+      getMetricsService().getMetric('session_mutex_wait_ms')?.get()?.count ?? 0
+    ).toBe(mutexWaitCountBefore + 1);
   });
 });

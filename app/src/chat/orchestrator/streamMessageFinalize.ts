@@ -20,7 +20,12 @@
  * - 顺序即契约：第 1 步不可因第 4 步 append 失败而跳过（见原实现注释）。
  */
 
-import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
+import {
+  getLogger,
+  getOTelTracing,
+  observeSessionFinalizeDurationMs,
+  refreshSessionActiveSpansStaleMetric,
+} from '@openliri/infra/monitoring';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { PlainTextCheckpoint } from '../services/PlainTextCheckpoint.js';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
@@ -95,6 +100,7 @@ export async function finalizeStreamFlow(
   } = params;
   const { mutexHeld, governorAdmitted } = ownership;
   const attemptTrace = ownership.attempt;
+  const finalizeStartedAt = Date.now();
 
   // #2750：先完成 request/end + turn/end 兜底落盘，再在 finally 释放会话互斥锁/治理准入，
   // 避免下一轮在新一轮事件落盘前抢到锁导致旧 turn/end 排到新 turn/start 之后。
@@ -160,6 +166,12 @@ export async function finalizeStreamFlow(
       getOTelTracing().endSpan(streamSpan);
     } catch {
       /* span 可能已结束 */
+    }
+    try {
+      observeSessionFinalizeDurationMs(Date.now() - finalizeStartedAt);
+      refreshSessionActiveSpansStaleMetric();
+    } catch {
+      // @ignore-catch — 观测失败不阻断收尾资源释放
     }
   }
 }

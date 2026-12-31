@@ -40,6 +40,19 @@ export {
   createMetricsService,
 } from './metrics/MetricsService.js';
 export {
+  SESSION_STABILITY_METRIC_NAMES,
+  getSessionStabilitySnapshot,
+  observeSessionFinalizeDurationMs,
+  observeSessionMutexWaitMs,
+  recordExpectedAbortErrorMisclassification,
+  recordSessionAbort,
+  recordSessionAttachRecovered,
+  recordSessionViteWatchCrash,
+  refreshSessionActiveSpansStaleMetric,
+  setSessionActiveSpansStale,
+} from './metrics/SessionStabilityMetrics.js';
+export type { SessionStabilitySnapshot } from './metrics/SessionStabilityMetrics.js';
+export {
   getSystemCpuPercentAsync,
   getDiskInfoAsync,
   getProcessCpuPercent,

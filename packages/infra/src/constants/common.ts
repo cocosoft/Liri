@@ -156,6 +156,21 @@ export const STREAM_ATTACH_HEARTBEAT_MS = 15_000;
 export const STREAM_ATTACH_RETENTION_MS = 60_000;
 
 /**
+ * #2745：流式会话互斥锁有界等待 + 内层生成器关闭上限。
+ *
+ * - 等待窗口：中止后旧流 finalize 写 `request/end` / `turn/end` 通常在此窗口内完成，
+ *   让「中止后立即重试」快速成功；仍未释放则抛可读“仍在生成中”提示（不等 SimpleMutex 30s）；
+ * - 关闭上限：消费方 `.return()` 时 await 内层 finally 有界完成，防遗弃锁释放。
+ *
+ * @kind A
+ */
+export const STREAM_MUTEX_WAIT_MS = 1000;
+/** @kind A */
+export const STREAM_MUTEX_POLL_MS = 20;
+/** @kind A */
+export const STREAM_INNER_CLOSE_TIMEOUT_MS = 2000;
+
+/**
  * 供应商「余额/配额不足」（402）短期熔断窗口。
  *
  * 语义：窗口内对同一 provider 直接 fail-fast，不再发注定 402 的请求；

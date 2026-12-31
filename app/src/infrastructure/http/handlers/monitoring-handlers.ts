@@ -39,6 +39,10 @@ import {
 import { handleError } from '@openliri/infra/error';
 import { queryAuditLogs } from '@openliri/infra/security';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import {
+  getSessionStabilitySnapshot,
+  refreshSessionActiveSpansStaleMetric,
+} from '@openliri/infra/monitoring';
 
 // ── 指标数据环形缓冲区 ────────────────────────────────────────────
 
@@ -224,6 +228,7 @@ export async function handleMonitorMetrics(
     pushMetric(memoryHistory, { timestamp: now, value: sysMem });
     pushMetric(appCpuHistory, { timestamp: now, value: appCpu });
     pushMetric(appMemoryHistory, { timestamp: now, value: appMem });
+    refreshSessionActiveSpansStaleMetric(now);
 
     const range = 3600000; // 默认返回最近 1 小时数据
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -236,6 +241,7 @@ export async function handleMonitorMetrics(
         memory: filterMetric(memoryHistory, range), // 系统内存
         appCpu: filterMetric(appCpuHistory, range), // 应用 CPU
         appMemory: filterMetric(appMemoryHistory, range), // 应用内存
+        sessionStability: getSessionStabilitySnapshot(),
       })
     );
   } catch (_err) {

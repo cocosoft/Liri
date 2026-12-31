@@ -12,11 +12,13 @@
  * 单一文案来源：非流式 `chatOrchestratorSendBase` 与流式 `stepAttempt` 共用本模块。
  */
 import type { SimpleMutex } from '@openliri/kernel';
+import {
+  STREAM_MUTEX_POLL_MS,
+  STREAM_MUTEX_WAIT_MS,
+} from '@openliri/infra/constants';
+import { observeSessionMutexWaitMs } from '@openliri/infra/monitoring';
 
-/** 流式入口等待旧流收尾释放锁的上限（ms） */
-export const STREAM_MUTEX_WAIT_MS = 1000;
-/** 等待期间轮询锁状态的间隔（ms） */
-const STREAM_MUTEX_POLL_MS = 20;
+export { STREAM_MUTEX_WAIT_MS };
 
 /** 与非流式 P17 同口径的“上一条回复仍在生成中”可读错误 */
 export function buildSessionBusyError(
@@ -50,19 +52,28 @@ export async function acquireSessionMutexBounded(
   mutex: SimpleMutex,
   waitMs: number = STREAM_MUTEX_WAIT_MS
 ): Promise<void> {
-  const deadline = Date.now() + waitMs;
-  while (isMutexLocked(mutex) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, STREAM_MUTEX_POLL_MS));
-  }
-  if (isMutexLocked(mutex)) {
-    throw buildSessionBusyError(mutex);
-  }
+  const startedAt = Date.now();
   try {
-    await mutex.acquire(Math.max(1, deadline - Date.now()));
-  } catch (err) {
-    if (isSimpleMutexTimeout(err)) {
+    const deadline = startedAt + waitMs;
+    while (isMutexLocked(mutex) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, STREAM_MUTEX_POLL_MS));
+    }
+    if (isMutexLocked(mutex)) {
       throw buildSessionBusyError(mutex);
     }
-    throw err;
+    try {
+      await mutex.acquire(Math.max(1, deadline - Date.now()));
+    } catch (err) {
+      if (isSimpleMutexTimeout(err)) {
+        throw buildSessionBusyError(mutex);
+      }
+      throw err;
+    }
+  } finally {
+    try {
+      observeSessionMutexWaitMs(Date.now() - startedAt);
+    } catch {
+      // @ignore-catch — 观测失败不阻断会话锁获取
+    }
   }
 }

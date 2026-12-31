@@ -21,6 +21,16 @@
 | 观测与健康 | `health/`、`systemgraph/`、`outputGuard/`（类型与注册表，不含实现）、`sleep/`、`protocol/`、`utils/` |
 | 唯一事实源常量 | `ids`、`endpoints`、`productIdentity`、`pricing`、`AppCoreConfig`、`httpPortFallback` |
 
+## K0：ServiceContext 原语（2026-12-31）
+
+`serviceContext.ts` 提供面向后续迁移的最小服务上下文（零 I/O、无上层依赖）：
+`defineService`/`ServiceKey`、父子作用域 `provide`/`get`/`has`、`effect` LIFO 释放、
+`mount(plugin, config)`（`inject` 校验 + 失败回滚）、事件
+`emit`/`parallel`/`serial`/`bail`/`waterfall`。
+
+当前仅作为可复用原语，**不替换**既有 `DIContainer` / `EventBus` / SPI；K1/K2 再决定
+如何将 tools/session/llm/agent 的定义收敛到 seam 与插件组合模型。
+
 ## 明确**不在** core
 
 - 业务域：`session` / `chat` / `query` / `tools` / `channels` / `runtime` / `infrastructure`（service / app 层）；

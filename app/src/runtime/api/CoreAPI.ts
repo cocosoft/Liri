@@ -159,6 +159,9 @@ export interface CoreAPI {
   /** 重置 PathGuard 指标（上一条的写侧对应操作） */
   resetPathGuardMetrics(): Promise<void>;
 
+  /** 工具调用诊断快照（只读，HTTP 路由用；不透明 DTO 仅透传序列化） */
+  getToolMetricsSnapshot(): Promise<Record<string, unknown>>;
+
   // ========== 工作空间（HTTP 路由用；2026-09-30 D-85）==========
 
   /** 列出工作空间条目（字段与 app 层 `WorkspaceStorage.buildEntries()` 对齐并摊平 meta） */

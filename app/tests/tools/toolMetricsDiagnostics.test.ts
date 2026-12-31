@@ -6,6 +6,13 @@ import {
   resetToolMetricsForTest,
 } from '../../src/tools/monitoring/ToolMetrics';
 import { handleToolMetrics } from '../../src/infrastructure/http/handlers/monitoring-handlers';
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import { createToolMetricsOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({ toolMetricsOps: createToolMetricsOpsFacade() })
+);
 
 beforeEach(() => {
   resetToolMetricsForTest();

@@ -38,6 +38,10 @@ import type { LiriEvent } from '@modules/session/types/events';
 // T3 stage 7（2026-11-17）：媒体交付事件随图像结果登记外移至 `./imageResultRegistration`
 // U-02 v2 / P3（2026-10-20）：工作区边界参数字段（与 LRO 共用同一纯函数，实现落 utils 避免 chat↔tasks 环）
 import { PATH_ARG_KEYS } from '@openliri/infra/utils/toolContract';
+import {
+  TOOL_FAILURE_KIND_ABORTED,
+  TOOL_INVOCATION_STATUS,
+} from '@openliri/infra/utils/toolContract/ToolResult';
 // R07-3（2026-10-07）：非幂等工具「重试」判定（唯一实现 = tools/toolEffects）
 // S2-6（2026-10-11）：工具调用统一指标（工具名/结果/耗时/入参字节/估算 tokens）—— 唯一实现 = tools/monitoring
 import {
@@ -703,12 +707,12 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
         isPendingApprovalPayload(latestResult.result);
       const toolStatus: ToolInvocationStatus =
         latestResult === undefined || latestResult.error === undefined
-          ? 'success'
-          : failureKind === 'aborted'
-            ? 'aborted'
+          ? TOOL_INVOCATION_STATUS.SUCCESS
+          : failureKind === TOOL_FAILURE_KIND_ABORTED
+            ? TOOL_INVOCATION_STATUS.ABORTED
             : pendingApproval
-              ? 'pending_approval'
-              : 'error';
+              ? TOOL_INVOCATION_STATUS.PENDING_APPROVAL
+              : TOOL_INVOCATION_STATUS.ERROR;
       const rawMetaCode = (
         latestResult as { metadata?: Record<string, unknown> } | undefined
       )?.metadata?.['code'];

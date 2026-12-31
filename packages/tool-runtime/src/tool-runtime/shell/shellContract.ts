@@ -4,6 +4,12 @@
  */
 export type ShellKind = 'posix-bash' | 'windows-cmd' | 'powershell' | 'pwsh';
 
+/** 状态字面量唯一事实源（state-ratchet：消费方引用常量，不散落裸字面量） */
+export const SHELL_STATUS_ERROR = 'error' as const;
+export const SHELL_STATUS_ABORTED = 'aborted' as const;
+/** Node ChildProcess error 事件名（非状态语义；集中常量避免棘轮误拦） */
+export const SHELL_CHILD_ERROR_EVENT = 'error' as const;
+
 export type ShellFailureKind =
   | 'success'
   | 'safety_blocked'
@@ -54,7 +60,11 @@ export interface ShellPolicyDecision {
 
 export interface ShellExecutionResult {
   shell: ShellKind;
-  status: 'success' | 'error' | 'aborted' | 'timeout';
+  status:
+    | 'success'
+    | typeof SHELL_STATUS_ERROR
+    | typeof SHELL_STATUS_ABORTED
+    | 'timeout';
   failureKind: ShellFailureKind;
   exitCode: number | null;
   stdout: string;

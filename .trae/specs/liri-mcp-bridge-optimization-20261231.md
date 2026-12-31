@@ -79,11 +79,33 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 
 ---
 
+## 二点五、决策固化（2026-12-31，按建议确定）
+
+1. **默认启用/消费策略**：
+   - 未配置/未安装/解析失败时保持内置 fallback，不在本阶段删除 fallback；
+   - 开发模式：显式 `LIRI_MCP_DEV_ROOT` 发现 sibling repos；
+   - 发行模式：声明/安装 `@openliri/*-mcp` 包；
+   - 外部配置：`LIRI_*_MCP_COMMAND` / `LIRI_*_MCP_AUTOSTART` 显式覆盖；
+   - 解析失败在显式 AUTOSTART 时继续 warn（保留 `#2775` 可观测性）。
+2. **shared/vendor 同步**：
+   - 本阶段继续以 GitHub Release tarball + 仓库内 `vendor/manifest.json` 为事实源，不引入 npm publish；
+   - 以 contracts 的 `shared-files.sha256.json` / `vendor-bundle.sha256.json` 与 CI 漂移门禁为主；
+   - 自动刷新 PR 作为 P1 后续增强，不阻塞 P0；
+3. **DSH 兼容边界**：
+   - Liri `packages/dsh-compat` 只做宿主侧协议/类型/shim；
+   - `openliri/liri-dsh-plugin` 独占 DSH Cordis 插件生命周期与 `mcpManager.register`；
+   - 禁止 Liri 侧再实现一套 DSH plugin 注册；
+4. **fallback 收敛**：
+   - 当前阶段保留 fallback 与领域包；P2 再按“真实 MCP E2E 稳定 + 一个发布周期”评估标记 legacy。
+5. **公共层位置**：
+   - 统一运行层放在 `app/src/tools/packs/mcpBridgeCommon.ts`；
+   - 先迁移 6 个 bridge 的配置/连接/工具适配公共逻辑，不改变 wire 工具名/schema。
+
 ## 三、阶段任务
 
 ### P0-1：统一 MCP 桥接运行层（`McpPackBridge`）
 
-- [ ] 在 `app/src/tools/packs/` 新增公共运行层，提供：
+- [x] 在 `app/src/tools/packs/mcpBridgeCommon.ts` 新增公共运行层，提供：
   - env JSON/空白参数解析、command/args 构造；
   - server entry 解析（已安装包 > `LIRI_MCP_DEV_ROOT` 显式开发根）；
   - MCP server 连接/复用/cleanup/超时与错误分类；
@@ -96,16 +118,16 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
     - `backend: 'mcp' | 'builtin'`
     - `degradedReason`
     - failureKind 透传
-- [ ] 迁移 6 个现有 bridge 到公共层；保留每个领域文件只写领域差异：
+- [x] 迁移 6 个现有 bridge 到公共层（配置/连接/工具适配 + notebook/evals lazy proxy）；保留每个领域文件只写领域差异：
   - 工具名/动作映射；
   - readOnly/risk 集合；
   - fallback loader；
   - workspace/env 白名单。
-- [ ] 兼容性门禁：
+- [x] 兼容性门禁：
   - 原有 `officeMcpPack.test.ts`、`mediaPackSplit.test.ts`、`mailCalendarMcpPack.test.ts`、`browserMcpBridge.test.ts`、`notebookMcpBridge.test.ts`、`evalsMcpBridge.test.ts` 全通过；
   - 工具名、顺序、schema 与已发布 contracts 不发生变化（无必要不破坏契约）。
 
-**验收**：bridge 公共逻辑只剩一份；各领域 bridge 代码明显缩短；fallback 行为零回归。
+**验收**：bridge 公共逻辑只剩一份；各领域 bridge 代码明显缩短；fallback 行为零回归。\n\n**执行结果（P0-1）**：已迁移 6 个 bridge；新增 `mcpBridgeCommon.test.ts`（5 pass）与原有 MCP/pack 回归（15 pass / 0 fail）；typecheck baseline 通过。
 
 ### P0-2：真实 MCP-enabled 端到端测试
 
@@ -193,3 +215,4 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+

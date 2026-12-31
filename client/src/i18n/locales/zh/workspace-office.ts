@@ -138,6 +138,12 @@ export const zhWorkspaceOffice = {
   pptxInlineEditUnavailable: "当前演示文稿尚未加载可编辑结构，请重试",
   pdfAskAiPage: "询问 AI 本页",
   pdfAskAiPagePrompt: "请帮我分析第 {{page}} 页的内容：",
+  pdfAskSelectionPrompt: "请帮我分析选中的内容：",
+  pdfEditSelectionPrompt: "请按我的要求修改选中的内容：",
+  pdfAskRegionPrompt:
+    "请帮我分析第 {{page}} 页选区区域（x:{{x}}, y:{{y}}, {{width}}×{{height}} pt）：",
+  pdfEditRegionPrompt:
+    "请按我的要求修改第 {{page}} 页选区区域（x:{{x}}, y:{{y}}, {{width}}×{{height}} pt）：",
   pdfEditPage: "让 AI 修改本页",
   pdfEditPagePrompt: "请按我的要求修改第 {{page}} 页：",
   pdfInlineTextHint: "双击页面位置添加文字",

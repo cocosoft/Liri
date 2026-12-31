@@ -155,6 +155,12 @@ export const enWorkspaceOffice = {
     "Editable presentation structure is not loaded yet; please retry",
   pdfAskAiPage: "Ask AI about page",
   pdfAskAiPagePrompt: "Please analyze page {{page}}: ",
+  pdfAskSelectionPrompt: "Please analyze the selected content: ",
+  pdfEditSelectionPrompt: "Please edit the selected content as requested: ",
+  pdfAskRegionPrompt:
+    "Please analyze the selected region on page {{page}} (x:{{x}}, y:{{y}}, {{width}}×{{height}} pt): ",
+  pdfEditRegionPrompt:
+    "Please edit the selected region on page {{page}} as requested (x:{{x}}, y:{{y}}, {{width}}×{{height}} pt): ",
   pdfEditPage: "Ask AI to edit page",
   pdfEditPagePrompt: "Please edit page {{page}} as requested: ",
   pdfInlineTextHint: "Double-click a page position to add text",

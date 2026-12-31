@@ -16,6 +16,7 @@ import { syncDirectoryBestEffort } from './DurableDirectory';
 const logger = getLogger('session:kernel:projection-snapshot');
 
 const KERNEL_PROJECTION_SNAPSHOT_FILE = '.projection.v1.json';
+const KERNEL_PROJECTION_META_FILE = '.projection.meta.v1.json';
 
 export interface ProjectionSnapshotIdentity {
   formatGeneration: number;
@@ -67,8 +68,63 @@ export function snapshotPathForSession(
   );
 }
 
+/** identity-only 调用方（stats/outline/search 等）使用的轻量元数据文件 */
+export function snapshotMetaPathForSession(
+  rootDir: string,
+  sessionId: string
+): string {
+  return path.join(
+    rootDir,
+    `s_${encodeURIComponent(sessionId)}`,
+    KERNEL_PROJECTION_META_FILE
+  );
+}
+
 function snapshotChecksum(snapshot: SessionProjectionSnapshot): string {
   return createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+}
+
+interface SnapshotHeaderMeta {
+  formatGeneration: number;
+  lastSeq: number;
+  sizeBytes: number;
+  eventCount: number;
+}
+
+function parseSnapshotHeaderMeta(
+  header: string,
+  sessionId: string
+): SnapshotHeaderMeta | null {
+  if (!/"version"\s*:\s*1\b/.test(header)) return null;
+  const sidMatch = /"sessionId"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(header);
+  if (!sidMatch) return null;
+  let decodedSid: string;
+  try {
+    decodedSid = JSON.parse(`"${sidMatch[1]}"`) as string;
+  } catch {
+    return null;
+  }
+  if (decodedSid !== sessionId) return null;
+  const readNumber = (key: string): number | null => {
+    const match = new RegExp(`"${key}"\\s*:\\s*(\\d+)`).exec(header);
+    if (!match) return null;
+    const value = Number.parseInt(match[1], 10);
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  };
+  const formatGeneration = readNumber('formatGeneration');
+  const lastSeq = readNumber('lastSeq');
+  const sizeBytes = readNumber('sizeBytes');
+  const eventCount = readNumber('eventCount');
+  if (
+    formatGeneration === null ||
+    formatGeneration < 1 ||
+    lastSeq === null ||
+    sizeBytes === null ||
+    eventCount === null
+  ) {
+    return null;
+  }
+  return { formatGeneration, lastSeq, sizeBytes, eventCount };
 }
 
 async function syncDir(dir: string): Promise<void> {
@@ -153,6 +209,116 @@ export class SessionProjectionSnapshotStore {
     };
   }
 
+  /**
+   * 轻量读取 identity 元数据（eventCount），不解析完整 snapshot（surface/messages）。
+   *
+   * 优先读取 save() 同步写入的小元数据文件；旧版本只有完整 snapshot 时，
+   * 仅读取文件头部字段（version/sessionId/identity/eventCount）并校验身份，
+   * 避免为 /stats 等只需 eventRevision 的调用解析/校验多 MB 快照。
+   */
+  async loadMeta(
+    sessionId: string,
+    identity: ProjectionSnapshotIdentity
+  ): Promise<{ eventCount: number } | null> {
+    const metaPath = snapshotMetaPathForSession(this.rootDir, sessionId);
+    try {
+      const raw = await fs.readFile(metaPath, 'utf-8');
+      const parsed = JSON.parse(raw) as {
+        version?: unknown;
+        sessionId?: unknown;
+        formatGeneration?: unknown;
+        lastSeq?: unknown;
+        sizeBytes?: unknown;
+        eventCount?: unknown;
+      };
+      if (
+        parsed.version === 1 &&
+        parsed.sessionId === sessionId &&
+        parsed.formatGeneration === identity.formatGeneration &&
+        parsed.lastSeq === identity.lastSeq &&
+        parsed.sizeBytes === identity.sizeBytes &&
+        Number.isInteger(parsed.eventCount) &&
+        (parsed.eventCount as number) >= 0
+      ) {
+        return { eventCount: parsed.eventCount as number };
+      }
+      // 元数据与当前 stat 身份不匹配/损坏：返回 null 由调用方回退，不盲信旧值。
+      return null;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT') {
+        logger.debug('projectionSnapshotMeta: 读取元数据失败，回退头部探测', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const snapshotPath = snapshotPathForSession(this.rootDir, sessionId);
+    let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
+    try {
+      handle = await fs.open(snapshotPath, 'r');
+      const buffer = Buffer.alloc(4096);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      const header = buffer.toString('utf-8', 0, bytesRead);
+      const meta = parseSnapshotHeaderMeta(header, sessionId);
+      if (
+        meta &&
+        meta.formatGeneration === identity.formatGeneration &&
+        meta.lastSeq === identity.lastSeq &&
+        meta.sizeBytes === identity.sizeBytes
+      ) {
+        return { eventCount: meta.eventCount };
+      }
+      return null;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.debug('projectionSnapshotMeta: 读取快照头部失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+      return null;
+    } finally {
+      if (handle) {
+        await handle.close().catch(() => {});
+      }
+    }
+  }
+
+  private async saveMetaUnlocked(
+    sessionId: string,
+    identity: ProjectionSnapshotIdentity,
+    eventCount: number
+  ): Promise<void> {
+    const metaPath = snapshotMetaPathForSession(this.rootDir, sessionId);
+    const record = {
+      version: 1,
+      sessionId,
+      formatGeneration: identity.formatGeneration,
+      lastSeq: identity.lastSeq,
+      sizeBytes: identity.sizeBytes,
+      eventCount,
+    };
+    const tmpPath = `${metaPath}.tmp.${randomUUID()}`;
+    try {
+      await fs.mkdir(path.dirname(metaPath), { recursive: true });
+      await fs.writeFile(tmpPath, JSON.stringify(record), 'utf-8');
+      try {
+        await fs.rename(tmpPath, metaPath);
+      } catch {
+        await fs.rm(metaPath, { force: true }).catch(() => {});
+        await fs.rename(tmpPath, metaPath);
+      }
+    } catch (err) {
+      await fs.rm(tmpPath, { force: true }).catch(() => {});
+      logger.debug('projectionSnapshotMeta: 写入元数据失败（不影响完整快照）', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   async save(
     sessionId: string,
     identity: ProjectionSnapshotIdentity,
@@ -192,6 +358,7 @@ export class SessionProjectionSnapshotStore {
       handle = null;
       await fs.rename(tmpPath, filePath);
       await syncDir(path.dirname(filePath));
+      await this.saveMetaUnlocked(sessionId, identity, eventCount);
     } catch (err) {
       // @ignore-catch — 派生快照写入失败不阻断主流程，仅告警/指标并回退重建
       kernelMetrics.inc(KERNEL_METRIC.snapshotWriteFailed);
@@ -226,8 +393,10 @@ export class SessionProjectionSnapshotStore {
   async remove(sessionId: string): Promise<void> {
     return this.enqueue(sessionId, async () => {
       const filePath = snapshotPathForSession(this.rootDir, sessionId);
+      const metaPath = snapshotMetaPathForSession(this.rootDir, sessionId);
       try {
         await fs.rm(filePath, { force: true });
+        await fs.rm(metaPath, { force: true });
       } catch (err) {
         logger.warn('projectionSnapshot: 删除快照失败', {
           sessionId,

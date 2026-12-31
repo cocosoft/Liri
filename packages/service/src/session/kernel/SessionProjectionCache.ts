@@ -31,9 +31,22 @@ export interface SessionProjectionSnapshot {
   surface: SessionSurfaceProjection;
 }
 
+/** 事件数组内存近似（UTF-16 JSON 字符数 * 2）；用于缓存字节预算 */
+export function estimateEventsMemoryBytes(
+  events: readonly LiriEvent[]
+): number {
+  if (events.length === 0) return 0;
+  try {
+    return JSON.stringify(events).length * 2;
+  } catch {
+    return events.length * 1024;
+  }
+}
+
 export class SessionProjectionCache {
   private events: LiriEvent[] = [];
   private snapshot: SessionProjectionSnapshot | null = null;
+  private eventsBytes = 0;
 
   constructor(initialEvents: readonly LiriEvent[] = []) {
     this.load(initialEvents);
@@ -51,6 +64,7 @@ export class SessionProjectionCache {
       lastSeq = event.seq;
     }
     this.events = [...events];
+    this.eventsBytes = estimateEventsMemoryBytes(events);
     this.snapshot = null;
   }
 
@@ -64,7 +78,12 @@ export class SessionProjectionCache {
       );
     }
     this.events.push(event);
+    this.eventsBytes += estimateEventsMemoryBytes([event]);
     this.snapshot = null;
+  }
+
+  get estimatedBytes(): number {
+    return this.eventsBytes;
   }
 
   invalidate(): void {

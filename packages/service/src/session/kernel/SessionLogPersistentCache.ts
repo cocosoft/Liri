@@ -15,7 +15,7 @@ import type { SessionLogProjectionIdentity } from './SessionLogProjectionCache';
 
 const logger = getLogger('session:kernel:persistent-projection-cache');
 const CACHE_VERSION = 4;
-const DEFAULT_MEMORY_LIMIT = 128;
+const DEFAULT_MEMORY_LIMIT = 32;
 const DEFAULT_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const DEFAULT_COMPRESS_THRESHOLD_BYTES = 64 * 1024;
 const DEFAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;

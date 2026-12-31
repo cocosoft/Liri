@@ -104,6 +104,7 @@ export {
 export {
   makeEventRevision,
   type SessionObservation,
+  type SessionObservationMeta,
 } from './kernel/SessionObservation.js';
 export {
   SessionMessageSnapshotStore,

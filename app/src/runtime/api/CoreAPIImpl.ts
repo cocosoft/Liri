@@ -251,6 +251,45 @@ export class CoreAPIImpl extends CoreAPIImplSessionBase implements CoreAPI {
     };
   }
 
+  async getSessionObservationMeta(
+    sessionId: string
+  ): Promise<import('@modules/session').SessionObservationMeta | null> {
+    const kernelOps = await this.requireAppFacade(
+      'kernelObservationOps',
+      this.appDeps.kernelObservationOps
+    );
+    await this.ensureSessionsLoaded();
+    const kernelMeta = await kernelOps.observeSessionMeta(sessionId);
+    if (kernelMeta) return kernelMeta;
+    // legacy/未切内核会话：轻量计数与 revision，不读完整事件数组
+    const session = await this.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!session) return null;
+    return this.sessionMessagesRead.getLegacyObservationMeta(sessionId);
+  }
+
+  async getSessionObservationLite(sessionId: string): Promise<{
+    observation: import('@modules/session').SessionObservationMeta;
+    liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
+  } | null> {
+    const kernelOps = await this.requireAppFacade(
+      'kernelObservationOps',
+      this.appDeps.kernelObservationOps
+    );
+    await this.ensureSessionsLoaded();
+    const kernelLite = await kernelOps.observeSessionLite(sessionId);
+    if (kernelLite) return kernelLite;
+    const session = await this.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!session) return null;
+    const observation =
+      await this.sessionMessagesRead.getLegacyObservationMeta(sessionId);
+    if (!observation) return null;
+    return { observation, liveTurnSnapshot: null };
+  }
+
   async recoverStaleSession(sessionId: string): Promise<boolean> {
     return this.sessionAgentOps.recoverStaleSession(sessionId);
   }

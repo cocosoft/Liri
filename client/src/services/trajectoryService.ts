@@ -134,7 +134,7 @@ export const trajectoryService = {
       "services:trajectory:getSessionObservation",
       async () => {
         const res = await apiHttp.get<SessionFollowOpening>(
-          ENDPOINTS.session.observation(sessionId),
+          `${ENDPOINTS.session.observation(sessionId)}?meta=1`,
         );
         if (res.ok && res.data) return res.data;
         const msg = extractApiErrorMessage(

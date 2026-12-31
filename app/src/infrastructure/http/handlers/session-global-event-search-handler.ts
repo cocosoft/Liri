@@ -81,9 +81,8 @@ export async function handleSearchAllSessionsEvents(
     const scanObservation = async (
       session: (typeof sessionsToScan)[number]
     ): Promise<void> => {
-      const obsPayload = await coreAPI.getSessionObservation(session.id);
-      if (!obsPayload) return;
-      const observation = obsPayload.observation;
+      const observation = await coreAPI.getSessionObservationMeta(session.id);
+      if (!observation) return;
       identitySignatures.push(
         `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}`
       );

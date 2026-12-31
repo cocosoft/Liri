@@ -60,6 +60,7 @@ import { broadcastSessionEvent } from '../kernel/SessionEventBroadcast';
 import { enqueueFileWrite } from './fileWriteQueue';
 
 import { appendEventLineWithRetry } from './eventAppendRetry';
+import { countEventLogEvents } from './eventLogEventCount';
 export { appendEventLineWithRetry } from './eventAppendRetry';
 import type {
   EventIdxEntry,
@@ -121,9 +122,9 @@ const SNAPSHOT_MAX_EVENTS = 150_000;
  * "≤ SNAPSHOT_HOT_EVENTS" 收敛（与配置上限取 min），冷历史走 events.idx
  * 读盘（D7 已就绪），小会话（≤10K 事件）不受影响（全量覆盖）。
  */
-const SNAPSHOT_HOT_EVENTS = 10_000;
+const SNAPSHOT_HOT_EVENTS = 1_000;
 /** P1-7（2026-08-30）：快照累计字节上限（buildSnapshot 扫描累计 line.length；append 增量按 JSON.stringify 长度近似） */
-const SNAPSHOT_MAX_BYTES = 200 * 1024 * 1024;
+const SNAPSHOT_MAX_BYTES = 16 * 1024 * 1024;
 /** P0-3/P1-5（2026-08-30）：stale/IO 失败后的重建冷却期，防跨实例持续写期间反复全量扫描 */
 const SNAPSHOT_COOLDOWN_MS = 5_000;
 
@@ -176,6 +177,7 @@ export class EventLogStorage {
   private tailSeqInitialized: boolean = false;
   /** 最大 turn 编号（null 表示未初始化，需读盘；重启后恢复计数用） */
   private maxTurn: number | null = null;
+  private eventCountCache: { tailSeq: number; count: number } | null = null;
 
   /**
    * P1-2（2026-08-30）：全量事件快照缓存（对齐 deepseek-harness eventsSnapshot）。
@@ -424,6 +426,17 @@ export class EventLogStorage {
     this.tailSeq = maxSeq;
     this.tailSeqInitialized = true;
     return maxSeq;
+  }
+
+  /** 轻量事件计数（不构建快照）；按 tailSeq 缓存 */
+  async getEventCount(): Promise<number> {
+    const tailSeq = await this.getTailSeq();
+    if (tailSeq <= 0) return 0;
+    const cached = this.eventCountCache;
+    if (cached?.tailSeq === tailSeq) return cached.count;
+    const count = await countEventLogEvents(this.sessionDir, this.filePath, this.openRl);
+    this.eventCountCache = { tailSeq, count };
+    return count;
   }
 
   /**
@@ -1153,9 +1166,12 @@ export class EventLogStorage {
         limit,
       });
     }
+    const skipSnapshotBuild =
+      excludeTypes !== undefined && excludeTypes.length > 0;
     if (
       snapshot === null &&
       fromSeq <= 1 &&
+      !skipSnapshotBuild &&
       !this.snapshotIneligible &&
       Date.now() >= this.snapshotCooldownUntil
     ) {

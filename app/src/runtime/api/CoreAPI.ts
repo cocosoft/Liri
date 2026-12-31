@@ -492,6 +492,18 @@ export interface CoreAPI {
     observation: import('@modules/session').SessionObservation;
     liveTurnSnapshot: LiveTurnSnapshot | null;
   } | null>;
+  /**
+   * identity-only observation：只返回 generation/lastSeq/eventCount/eventRevision，
+   * 不加载完整 summary/surface；供 stats/projection/outline/搜索等缓存身份读取。
+   */
+  getSessionObservationMeta(
+    sessionId: string
+  ): Promise<import('@modules/session').SessionObservationMeta | null>;
+  /** 轻量观察切面：identity meta + liveTurnSnapshot（不含 summary/surface） */
+  getSessionObservationLite(sessionId: string): Promise<{
+    observation: import('@modules/session').SessionObservationMeta;
+    liveTurnSnapshot: LiveTurnSnapshot | null;
+  } | null>;
   getSessionEvents(
     sessionId: string,
     query?: {

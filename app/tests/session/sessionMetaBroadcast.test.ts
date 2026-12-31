@@ -28,6 +28,13 @@ describe('会话 metadata 更新广播 session:meta_updated（Issue #787）', ()
     getSessionObservation: async () => ({
       observation: { lastSeq: 10 },
     }),
+    getSessionObservationMeta: async () => ({
+      sessionId: 's1',
+      generation: 1,
+      lastSeq: 10,
+      eventCount: 1,
+      eventRevision: '1:10:1',
+    }),
     getSessionEvents: async () => ({ events, tailSeq: 10 }),
   };
   const spy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(

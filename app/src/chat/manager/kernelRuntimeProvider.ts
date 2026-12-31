@@ -27,6 +27,7 @@ import {
   type LiveTurnSnapshot,
   type SessionGatewayKernelRead,
   type SessionObservation,
+  type SessionObservationMeta,
   type SessionStats,
   type UnifiedSession,
 } from '@modules/session';
@@ -124,6 +125,61 @@ export class KernelRuntimeProvider {
     await flushKernelRuntimeDurability(this.runtime, sessionId);
   }
 
+  /**
+   * identity-only 读取切面：只返回 generation/lastSeq/eventCount/eventRevision，
+   * 不解析完整 projection snapshot（surface/messages），供 stats/search/outline 等使用。
+   */
+  async observeSessionMeta(
+    sessionId: string
+  ): Promise<SessionObservationMeta | null> {
+    if (!this.getKernelStreamAppend() || !this.runtime) return null;
+    try {
+      return await this.runtime.observeMeta(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
+  }
+
+  private buildLiveTurnSnapshot(events: LiriEvent[]): LiveTurnSnapshot | null {
+    let lastTurnStart = -1;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      if (events[i].type === 'turn/start') {
+        lastTurnStart = i;
+        break;
+      }
+    }
+    const live = new ServerLiveTurnProjection();
+    if (lastTurnStart >= 0) {
+      for (let i = lastTurnStart; i < events.length; i += 1) {
+        live.observeEvent(events[i]);
+      }
+    }
+    return live.snapshot();
+  }
+
+  /**
+   * 轻量读取切面：identity meta + liveTurnSnapshot，不解析完整 surface 快照。
+   * 供 HTTP /observation?meta=1（客户端 follow/详情面板只消费 identity 与 live 状态）。
+   */
+  async observeSessionLite(sessionId: string): Promise<{
+    observation: SessionObservationMeta;
+    liveTurnSnapshot: LiveTurnSnapshot | null;
+  } | null> {
+    if (!this.getKernelStreamAppend() || !this.runtime) return null;
+    try {
+      const observation = await this.runtime.observeMeta(sessionId);
+      const events = await this.runtime.readAllEvents(sessionId);
+      return {
+        observation,
+        liveTurnSnapshot: this.buildLiveTurnSnapshot(events),
+      };
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
+  }
+
   /** 读取切面（Task 2）：observation + 当前未结束 turn 的有界 live 快照（只读） */
   async observeSession(sessionId: string): Promise<{
     observation: SessionObservation;
@@ -133,20 +189,10 @@ export class KernelRuntimeProvider {
     try {
       const observation = await this.runtime.observe(sessionId);
       const events = await this.runtime.readAllEvents(sessionId);
-      let lastTurnStart = -1;
-      for (let i = events.length - 1; i >= 0; i -= 1) {
-        if (events[i].type === 'turn/start') {
-          lastTurnStart = i;
-          break;
-        }
-      }
-      const live = new ServerLiveTurnProjection();
-      if (lastTurnStart >= 0) {
-        for (let i = lastTurnStart; i < events.length; i += 1) {
-          live.observeEvent(events[i]);
-        }
-      }
-      return { observation, liveTurnSnapshot: live.snapshot() };
+      return {
+        observation,
+        liveTurnSnapshot: this.buildLiveTurnSnapshot(events),
+      };
     } catch (err) {
       if (err instanceof SessionNotFoundError) return null;
       throw err;
@@ -211,6 +257,7 @@ export class KernelRuntimeProvider {
       const decision = await runtime.decide(sessionId);
       return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
     };
+    const MAX_KERNEL_MESSAGE_CACHE = 8;
     const messageCache = new Map<
       string,
       { key: string; messages: ReturnType<typeof deriveKernelMessages> }
@@ -229,6 +276,9 @@ export class KernelRuntimeProvider {
         const key = `${events.length}:${lastSeq}:${overlay ? JSON.stringify(overlay) : ''}`;
         const cached = messageCache.get(sessionId);
         if (cached && cached.key === key) {
+          // LRU touch：命中后移到最近使用端
+          messageCache.delete(sessionId);
+          messageCache.set(sessionId, cached);
           return cached.messages.map((message) => ({
             ...message,
             ...(Array.isArray(message.blocks)
@@ -237,11 +287,13 @@ export class KernelRuntimeProvider {
           }));
         }
         const derived = deriveKernelMessages(events, overlay);
-        if (messageCache.size >= 32 && !messageCache.has(sessionId)) {
-          const oldest = messageCache.keys().next().value;
-          if (oldest !== undefined) messageCache.delete(oldest);
-        }
+        messageCache.delete(sessionId);
         messageCache.set(sessionId, { key, messages: derived });
+        while (messageCache.size > MAX_KERNEL_MESSAGE_CACHE) {
+          const oldest = messageCache.keys().next().value;
+          if (oldest === undefined) break;
+          messageCache.delete(oldest);
+        }
         return derived;
       },
     };

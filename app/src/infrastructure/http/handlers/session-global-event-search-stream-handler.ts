@@ -112,9 +112,8 @@ export async function handleStreamAllSessionsEvents(
         if (idx >= sessionsToScan.length) return;
         const session = sessionsToScan[idx];
         try {
-          const obsPayload = await coreAPI.getSessionObservation(session.id);
-          if (!obsPayload) continue;
-          const observation = obsPayload.observation;
+          const observation = await coreAPI.getSessionObservationMeta(session.id);
+          if (!observation) continue;
           identitySignatures.push(
             `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}`
           );

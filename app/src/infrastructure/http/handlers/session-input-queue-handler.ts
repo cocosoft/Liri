@@ -88,14 +88,14 @@ export async function handleGetSessionInputQueue(
     }
     const events = await readSessionQueueEvents(coreAPI, sessionId);
     const all = deriveSessionInputQueue(events);
-    const observation = await coreAPI.getSessionObservation(sessionId);
+    const observation = await coreAPI.getSessionObservationMeta(sessionId);
     sendJsonPayload(
       req,
       res,
       {
         items: all.filter((i) => i.status === SESSION_INPUT_STATUS.queued),
-        eventRevision: observation?.observation.eventRevision,
-        queueRevision: observation?.observation.eventRevision,
+        eventRevision: observation?.eventRevision,
+        queueRevision: observation?.eventRevision,
       },
       200
     );

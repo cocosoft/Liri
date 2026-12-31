@@ -26,13 +26,13 @@ export async function prewarmSessionEventSearchCache(
             : {}),
         })),
       getSessionObservation: async (sessionId) => {
-        const result = await coreAPI.getSessionObservation(sessionId);
+        const result = await coreAPI.getSessionObservationMeta(sessionId);
         return result
           ? {
               observation: {
-                generation: result.observation.generation,
-                lastSeq: result.observation.lastSeq,
-                eventCount: result.observation.eventCount,
+                generation: result.generation,
+                lastSeq: result.lastSeq,
+                eventCount: result.eventCount,
               },
             }
           : null;

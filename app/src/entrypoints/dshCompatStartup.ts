@@ -140,6 +140,12 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
         string,
         { routeId: string; includeBaseUrl: boolean }
       > = {
+        openai: { routeId: 'openai', includeBaseUrl: true },
+        deepseek: { routeId: 'deepseek', includeBaseUrl: true },
+        anthropic: { routeId: 'anthropic', includeBaseUrl: true },
+        google: { routeId: 'google', includeBaseUrl: true },
+        moonshot: { routeId: 'moonshotai', includeBaseUrl: true },
+        grok: { routeId: 'xai', includeBaseUrl: true },
         azure: { routeId: 'azure', includeBaseUrl: true },
         vertex: { routeId: 'google-vertex', includeBaseUrl: false },
         bedrock: { routeId: 'amazon-bedrock', includeBaseUrl: false },

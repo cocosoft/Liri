@@ -246,6 +246,7 @@
 - 用户确认（2026-12-31）：DSH 斜杠命令维持可选 `dsh__slash_command` 工具、默认关闭，不映射进 Liri 原生斜杠命令系统；默认基线保持 `0.4.0-rc.2`；P4 暂不启动（UI 插件走 U1）。
 - 已完成（2026-12-31 续 14）：非 custom 特殊 Provider 凭据 env 映射补 azure/vertex/bedrock（对齐 pi-ai env-api-keys）。
 - 已完成（2026-12-31 续 15）：azure/vertex/bedrock 自动生成 pi-ai catalog 路由行（azure 带 baseURL；vertex/bedrock 继承目录端点/模型；无凭据时省略 apiKeyEnv 支持 ambient）；真实 DB azure provider 端到端验证通过（补丁生成 + DSH 启动 panel 200）；单测 61 pass / 2 skip。
+- 已完成（2026-12-31 续 16）：标准 Provider（openai/deepseek/anthropic/google/moonshot/grok）也自动生成 catalog 行（带 Liri baseURL），Liri ProviderType 全覆盖；实测默认 DB deepseek/google/openai 生成对应行，DSH 启动 warnings 0、panel 200。
 - 剩余：其他非 Liri ProviderType 的自定义网关（手工 extra patch/自定义 Provider 自动生成兜底）；GitHub 远端 Actions 实跑确认（需推送后触发）。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）

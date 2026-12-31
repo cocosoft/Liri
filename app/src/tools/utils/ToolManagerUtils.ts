@@ -346,9 +346,7 @@ function buildBuiltinToolLoaders(
     cond(coreFeature('REPL'), byKey('createREPLTool')),
     cond(coreFeature('NOTEBOOK'), byKey('createNotebookTool')),
     ...(isNotebookMcpConfigured()
-      ? createNotebookMcpProxyTools().map(
-          (tool) => (() => tool) as ToolLoader
-        )
+      ? createNotebookMcpProxyTools().map((tool) => (() => tool) as ToolLoader)
       : []),
     ...(isEvalsMcpConfigured()
       ? createEvalsMcpProxyTools().map((tool) => (() => tool) as ToolLoader)

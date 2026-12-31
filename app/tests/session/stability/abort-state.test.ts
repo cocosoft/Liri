@@ -11,9 +11,7 @@ describe('#2745 abortSessionStream 状态一致性', () => {
   it('中止幂等且不提前删除 controller', () => {
     const svc = getMetricsService();
     const beforeAbort =
-      svc
-        .getMetric('session_abort_total', { reason: 'system' })
-        ?.get() ?? 0;
+      svc.getMetric('session_abort_total', { reason: 'system' })?.get() ?? 0;
     const controller = new AbortController();
     const controllers = new Map<string, AbortController>([
       ['s-abort-state', controller],
@@ -35,9 +33,7 @@ describe('#2745 abortSessionStream 状态一致性', () => {
     expect(controllers.get('s-abort-state')).toBe(controller);
     // 重复 abort 不重复计数
     expect(
-      svc
-        .getMetric('session_abort_total', { reason: 'system' })
-        ?.get()
+      svc.getMetric('session_abort_total', { reason: 'system' })?.get()
     ).toBe(beforeAbort + 1);
   });
 

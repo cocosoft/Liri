@@ -18,7 +18,10 @@ describe('sandbox integrity session scope', () => {
     );
     expect(parsed).toEqual({ cwd: inside, scan: true });
     expect(
-      parseIntegrityScopeQuery(`?cwd=${encodeURIComponent(outside)}`, projectRoot)
+      parseIntegrityScopeQuery(
+        `?cwd=${encodeURIComponent(outside)}`,
+        projectRoot
+      )
     ).toEqual({ error: 'cwd 必须位于项目根目录内' });
   });
 
@@ -30,10 +33,7 @@ describe('sandbox integrity session scope', () => {
       )
     ).toEqual({ includeProjectRoot: true, cwd: inside });
     expect(
-      parseIntegrityRepairOptions(
-        JSON.stringify({ cwd: outside }),
-        projectRoot
-      )
+      parseIntegrityRepairOptions(JSON.stringify({ cwd: outside }), projectRoot)
     ).toEqual({ error: 'cwd 必须位于项目根目录内' });
     expect(
       parseIntegrityRepairOptions(

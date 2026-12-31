@@ -84,4 +84,3 @@ describe('媒体子域拆包（T4）', () => {
     expect(getRuntimeToolMeta('image')).toBeUndefined();
   });
 });
-

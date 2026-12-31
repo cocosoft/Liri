@@ -112,7 +112,10 @@ describe('DiagnoseHandler integrity（#1841）', () => {
         'E:\\repo\\wt',
       ]);
       expect(handled).toBe(true);
-      expect(received).toEqual({ includeProjectRoot: false, cwd: 'E:\\repo\\wt' });
+      expect(received).toEqual({
+        includeProjectRoot: false,
+        cwd: 'E:\\repo\\wt',
+      });
       expect(inspectedCwd).toBe('E:\\repo\\wt');
       expect(logs.join('\n')).toContain('已修复');
     } finally {

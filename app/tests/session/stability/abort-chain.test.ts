@@ -5,7 +5,11 @@
 import { describe, expect, it } from 'bun:test';
 import { SimpleMutex } from '@openliri/kernel';
 import { ChatOrchestrator } from '../../../src/chat/orchestrator/ChatOrchestrator.js';
-import { createTestHost, createTestSession, sleep } from '../../chat/orchestrator/helpers.js';
+import {
+  createTestHost,
+  createTestSession,
+  sleep,
+} from '../../chat/orchestrator/helpers.js';
 import type { Message } from '@modules/session/types/message.js';
 import type { LiriEvent } from '@modules/session/types/events.js';
 
@@ -94,7 +98,8 @@ describe('#2745 中止链与互斥锁有界等待', () => {
         order.push('acquire-called');
         return new Promise<void>((_, reject) => {
           setTimeout(
-            () => reject(new Error('SimpleMutex: acquire timeout after 30000ms')),
+            () =>
+              reject(new Error('SimpleMutex: acquire timeout after 30000ms')),
             1000
           );
         });
@@ -111,9 +116,8 @@ describe('#2745 中止链与互斥锁有界等待', () => {
     });
     host.sessionAbortControllers.set(sessionId, controller);
 
-    const { runStreamMessage } = await import(
-      '../../../src/chat/orchestrator/streamMessageFlow.js'
-    );
+    const { runStreamMessage } =
+      await import('../../../src/chat/orchestrator/streamMessageFlow.js');
     const { getMetricsService } = await import('@openliri/infra/monitoring');
     const mutexWaitCountBefore =
       getMetricsService().getMetric('session_mutex_wait_ms')?.get()?.count ?? 0;

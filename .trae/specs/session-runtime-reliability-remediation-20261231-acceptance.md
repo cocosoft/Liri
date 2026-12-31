@@ -21,6 +21,7 @@
 | E2E 投影修复 | `5d5b2f786` | 回放投影覆盖：投影正文为流式短桩时保留投影富块（status 等）并采用事件聚合完整正文，修复切回会话后正文块停在短桩的 E2E 波动 |
 | 启动清理优化 | `54bf4797b` | `cleanupStaleWindowsBashGrants` 跳过并剪除系统 Temp 根等宽根 `writeOwners`，避免每次启动对 Temp 根 icacls 120s 超时（实测启动 ~20s、台账 `writeOwners` 105→0） |
 | 临时目录清理 | `5a5195e6b` | `cleanupStaleWindowsSandboxTempDirs`：启动清理超 24h 的 `liri-sandbox-*` 叶子目录（跳过当前 pid、不递归跟随 symlink、不阻塞启动） |
+| 扫描性能优化 | `ff1c91334` | Windows 完整性后代扫描改用批量原生 API 路径（`windowsIntegrityBatchScan`），逐路径并发 64 作为回退；worktree `scan=1` 实测 ≈98.9s → ≈3.28s |
 
 > 同期并行落地的相关提交：`939d42457`（timeout host cap 在 execute 阶段拒绝、schema 保持绝对上限）、`0ad05ec23`（#2784 daemon 优雅关闭 drain/exit provenance）等，均未纳入本计划的专门审查范围。
 
@@ -32,14 +33,14 @@
 
 ```powershell
 cd app
-bun test tests/tools/bashWindowsSandbox.test.ts tests/tools/worktreeGitSandboxTargets.test.ts tests/tools/powershellWindowsSandbox.test.ts tests/tools/bashLandlockExec.test.ts tests/sandbox/winSandbox.test.ts tests/chat/shellTimeoutPolicy.test.ts tests/session/stability/stability-metrics.test.ts tests/query/environmentBlockedTermination.test.ts tests/session/eventLogRepairChain.test.ts tests/http/sandboxIntegrityScope.test.ts tests/cli/diagnoseIntegrity.test.ts tests/query/circuitBreakerMessage.test.ts tests/query/reactLoopYield.test.ts tests/chat/toolFailureRecovery.test.ts tests/session/EventMessageDeriver.test.ts
+bun test tests/tools/bashWindowsSandbox.test.ts tests/tools/worktreeGitSandboxTargets.test.ts tests/tools/powershellWindowsSandbox.test.ts tests/tools/bashLandlockExec.test.ts tests/sandbox/winSandbox.test.ts tests/chat/shellTimeoutPolicy.test.ts tests/session/stability/stability-metrics.test.ts tests/query/environmentBlockedTermination.test.ts tests/session/eventLogRepairChain.test.ts tests/http/sandboxIntegrityScope.test.ts tests/cli/diagnoseIntegrity.test.ts tests/query/circuitBreakerMessage.test.ts tests/query/reactLoopYield.test.ts tests/chat/toolFailureRecovery.test.ts tests/session/EventMessageDeriver.test.ts tests/tools/windowsIntegrityBatchScan.test.ts
 bun run typecheck
 cd ../packages/tool-runtime && bun test src/tool-runtime/shell/__tests__/shellExecutor.test.ts src/tool-runtime/shell/__tests__/shellHints.test.ts
 ```
 
 结果：
 
-- 测试：**293 pass / 0 fail**（15 files，930 expect，4.80s）；package shell 测试 **11 pass / 0 fail**。
+- 测试：**295 pass / 0 fail**（16 files，932 expect，5.83s）；package shell 测试 **11 pass / 0 fail**。
 - `bun run typecheck`：**exit 0**（app）；此前 client typecheck 也 exit 0。
 - 失败分类/覆盖相关专项测试：`toolFailureRecovery` / `toolFailureText` / `toolFailureKindWiring` / `toolFailureKindReadout` / `toolFailureClassification` / `toolFailureKindCoverage` **52 pass / 0 fail**。
 - 审查整改新增用例：symlink/junction 越界 cwd 拒绝、恶意 `.git` 指针拒绝、cwd 默认 `scan=true`、commonGitDir Low 修复、heal 显式扫描/WO 重试、shell 新失败分类对齐、`environment_blocked` 指标计数。
@@ -104,10 +105,10 @@ bun run typecheck
 
 ### 3.3 运行态最终验证与剩余事项
 
-1. **live daemon 最终状态**：在宽根清理与临时目录清理提交后再次优雅重启，运行 daemon（`bun run src/main.ts daemon`）加载代码提交 `5a5195e6b`；`/v1/app/info` 返回 `buildCommit=5a5195e6b`、`drift.drifted=false`，启动耗时约 19.8s（不再因 Temp 根 icacls 重试阻塞 120s），`/v1/health/report` = `healthy`，`/v1/diagnostics/sandbox/probe?refresh=1` = `effective:isolated`、`helper.present=true/runnable=true`；`~/.pyapp/data/bash-win-integrity-grants.json` 最终 `entries=[] / writeOwners=[] / owners={}`；`/v1/monitor/metrics.sessionStability` 已包含全部新指标键；`/v1/sandbox/integrity?cwd=<worktree>&scan=0` 返回 `ok:true, low:[], unreadable:[]`。旧 daemon 多次优雅退出记录见 `last-exit.json`（`reason=graceful, message=http_shutdown`）。验收文档提交后若推进了 HEAD，仅产生 docs-only commit 差异，可按需再优雅重启刷新 `buildCommit`。
+1. **live daemon 最终状态**：在批量扫描优化提交后运行 daemon（`bun run src/main.ts daemon`）加载代码提交 `ff1c91334`；`/v1/app/info` 返回 `pid=48056`、`buildCommit=ff1c91334`、`drift.drifted=false`，启动耗时约 16.8s，`/v1/health/report` = `healthy`，`/v1/diagnostics/sandbox/probe?refresh=1` = `effective:isolated`、`helper.present=true/runnable=true`；`~/.pyapp/data/bash-win-integrity-grants.json` 最终 `entries=[] / writeOwners=[] / owners={}`；`/v1/monitor/metrics.sessionStability` 已包含全部新指标键；`/v1/sandbox/integrity?cwd=<worktree>&scan=0` 返回 `ok:true, low:[], unreadable:[]`，`scan=1` 返回 `ok:true, low:0, unreadable:0` 且耗时 ≈3.28s。旧 daemon 多次优雅退出记录见 `last-exit.json`（`reason=graceful, message=http_shutdown`）。验收文档提交后若推进了 HEAD，仅产生 docs-only commit 差异，可按需再优雅重启刷新 `buildCommit`。
 2. **隔离 E2E**：已按 §2.3 完成 **5/5 passed**（临时 `LIRI_HOME` + 外部脚本化 SSE LLM 替身；未触碰用户会话数据）；临时替身脚本未入库，spec 默认跳过。
 3. **daemon 重启/合成中断根因**：由并行 spec `.trae/specs/auto-disconnect-daemon-restart-rca-20261231.md`（#2784）与 `.trae/specs/stream-interruption-recovery-20261231.md`（#2782/#2783）承接；本方案只补失败分型、指标与前端批处理。
-4. **全树扫描性能与深层残留修复**：`GET /v1/sandbox/integrity?cwd=<worktree>` 默认 `scan=true` 仍受 `icacls` 逐路径进程吞吐限制（4980 路径约 98.9s），快速验收使用 `scan=0`，后续应改批量/原生 API 扫描。深层历史 Low 已全部清理：worktree 14,728 项中 9,575 项 Low → 0 Low/0 error；主仓库 20,819 项中 4 项 Low（`output` 下 JSON/TXT）→ 0 Low；二次只读复核均 `low=0`。历史 `writeOwners` 已 105→0，旧 `(WO)` 已撤销，启动清理不再重复 120s icacls 超时。
+4. **全树扫描性能与深层残留修复**：`GET /v1/sandbox/integrity?cwd=<worktree>` 的 `scan=1` 已切换批量/原生 API 扫描路径（`ff1c91334`，`windowsIntegrityBatchScan`；`icacls` 逐路径并发 64 保留为回退），实测 worktree 4980 路径扫描由 ≈98.9s 降至 **≈3.28s**，返回 `ok:true, low:0, unreadable:0`。深层历史 Low 已全部清理：worktree 14,728 项中 9,575 项 Low → 0 Low/0 error；主仓库 20,819 项中 4 项 Low（`output` 下 JSON/TXT）→ 0 Low；二次只读复核均 `low=0`。历史 `writeOwners` 已 105→0，旧 `(WO)` 已撤销，启动清理不再重复 120s icacls 超时。
 
 ### 3.4 审查发现与处置
 
@@ -124,6 +125,6 @@ bun run typecheck
 ## 4. 验收结论
 
 - 根因修复均已落盘并提交：完整性标签泄漏与恢复事务、linked worktree gitdir 授权、专用 Temp 授权收敛、会话/worktree 作用域巡检/修复、工具失败分型与环境阻塞指引、稳定性指标扩展、前端 attach 回放批处理，以及 E2E 暴露的 `EventMessageDeriver` 投影正文覆盖修复。
-- 自动化测试与 typecheck 全部通过（app 293/293、失败分类 52/52、package shell 11/11、client attach 21/21、EventMessageDeriver 相关 46/46）；隔离 E2E **5/5 passed**（2.1m）；运行态实际 Low 文件已修复为 Medium 并通过新巡检确认 `ok:true`。
-- live daemon 已优雅重启加载最新代码（`5a5195e6b`，`drift.drifted=false`，`healthy`，启动约 19.8s，探针 `effective=isolated`，新指标字段与 `cwd` 完整性 API 已上线）；历史 `writeOwners` 105→0，worktree 根/package/gitdir 旧 `(WO)` 已撤销；worktree 4980 个继承残留 Low 已全部恢复 Medium，复扫 `scan=1` 返回 `ok:true, low:0, unreadable:0`。
-- 剩余仅非阻断性能项（`scan=1` 全树扫描约 98.9s/4980 路径）；worktree 与主仓库均已完成只读复核 `low=0`，无残留 Low。
+- 自动化测试与 typecheck 全部通过（app 295/295、失败分类 52/52、package shell 11/11、client attach 21/21、EventMessageDeriver 相关 46/46）；隔离 E2E **5/5 passed**（2.1m）；运行态实际 Low 文件已修复为 Medium 并通过新巡检确认 `ok:true`。
+- live daemon 已优雅重启加载最新代码（`ff1c91334`，`drift.drifted=false`，`healthy`，探针 `effective=isolated`，新指标字段与 `cwd` 完整性 API 已上线）；历史 `writeOwners` 105→0，worktree 根/package/gitdir 旧 `(WO)` 已撤销；worktree 14,728 项与主仓库 20,819 项历史残留 Low 已全部恢复 Medium，复扫 `low=0`。
+- 全树扫描性能已通过批量原生 API 优化（`scan=1` ≈3.28s）；本轮计划记录的阻断项与非阻断 Minor 均已闭环，无剩余功能项。

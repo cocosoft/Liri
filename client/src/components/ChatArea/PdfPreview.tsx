@@ -63,6 +63,7 @@ import {
   PdfFormOverlayLayer,
   initialPdfFormFieldValue,
   type PdfFormFieldValue,
+  type PdfPageViewport,
 } from "./PdfFormOverlayLayer";
 import { officeEditSessionApi } from "../../services/officeEditSession";
 import type { OfficePdfFormField } from "../../types/office";
@@ -1550,10 +1551,8 @@ function PdfPage({
     "unrendered" | "rendering" | "ready" | "render-error"
   >("unrendered");
   const [error, setError] = useState<string | null>(null);
-  const [pageBaseSize, setPageBaseSize] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
+  const [pageBaseViewport, setPageBaseViewport] =
+    useState<PdfPageViewport | null>(null);
   const [highlightDrag, setHighlightDrag] = useState<{
     startX: number;
     startY: number;
@@ -1622,13 +1621,25 @@ function PdfPage({
       if (!target) return;
 
       const unscaled = page.getViewport({ scale: 1 });
-      setPageBaseSize((prev) =>
-        prev &&
-        prev.width === unscaled.width &&
-        prev.height === unscaled.height
+      setPageBaseViewport((prev) => {
+        const transform = Array.isArray(unscaled.transform)
+          ? unscaled.transform
+          : [];
+        const sameTransform =
+          prev &&
+          prev.transform.length === transform.length &&
+          prev.transform.every((value, index) => value === transform[index]);
+        return prev &&
+          prev.width === unscaled.width &&
+          prev.height === unscaled.height &&
+          sameTransform
           ? prev
-          : { width: unscaled.width, height: unscaled.height },
-      );
+          : {
+              width: unscaled.width,
+              height: unscaled.height,
+              transform: [...transform],
+            };
+      });
       const cssScale = Math.max(1, width) / unscaled.width;
       const cssViewport = page.getViewport({ scale: cssScale });
       const viewport = page.getViewport({
@@ -1932,7 +1943,7 @@ function PdfPage({
           />
           <PdfFormOverlayLayer
             pageNumber={pageNumber}
-            pageSize={pageBaseSize}
+            pageViewport={pageBaseViewport}
             fields={formFields}
             values={formValues}
             onChange={(name, value) => onFormFieldChange?.(name, value)}

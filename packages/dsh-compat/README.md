@@ -55,6 +55,7 @@ LIRI_DSH_NPM_COMMAND=npm
   - `LIRI_DSH_COMPAT_HARDENING=false`：不附加加固补丁；
   - `LIRI_DSH_COMPAT_HARDENING=strict`（opt-in）：额外禁用 `ui-plugin-manager`、`plugin-recommendations`、`client-ui-plugin-recommendations`、`ui-settings-account`、`ui-account-notifications`（Liri 为唯一安装/信任入口；可能影响 DSH 面板内账号登录 UI，故不默认启用；未禁用 `deepseek-account`/`plugin-manager` 服务本体）。
   - 实测：默认 5 行与 strict 10 行在 `--dump-config --patch` 中均 `disabled: true`；strict 下 DSH 启动无 warning、代理页面 200、headless Chromium 渲染 0 控制台错误。
+- 模型凭据注入：`dshCompatStartup` 启动时从 Liri `ModelRegistry` 读取已配置 Provider 的 API Key，经 `providerEnv.ts` 映射为 DSH/pi-ai 环境变量（`DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`MOONSHOT_API_KEY`、`XAI_API_KEY`、`SILICONFLOW_API_KEY`）并传入嵌入 DSH 子进程；只注入当前 env 未设置的名字，密钥值不写日志（只记注入的变量名）。可用 `LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS=false` 关闭。若 DSH 自身 `.credentials.yaml` 已存键，按 DSH 规则该存储优先于 env。
 - `app/src/runtime/dshCompatRuntime.ts`：单例门面（`ensureDshCompatBridge` / `getDshCompatPanelUrl` / `stopDshCompatBridge`）。
 - `app/src/entrypoints/dshCompatStartup.ts`：deferred prefetch 中把 `dsh__*` 工具注册进 `globalToolManager`（走 Liri 审批链），把 DSH 技能注册进 `skillRegistry`（同名跳过，不覆盖内置）。
 - `GET /v1/dsh-compat/panel`（admin 读）返回无 token 的代理 URL；客户端 `/workbench/dsh` 页面以 iframe 嵌入（U1）。
@@ -91,4 +92,4 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 - `commands` 仅可读枚举，未映射 DSH 命令执行（`ctx.commands.execute` 需要 DSH Agent）。
 - 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。
 - P4 原生 Liri UI slot 适配（U2）为可选/按需，未实现；UI 插件走 U1 DSH Web 面板。
-- 凭据注入增强/企业合规开关（DSH 遥测/上传/账号页面禁用等）未实现，沿用 ADR 待确认建议默认。
+- 凭据注入：仅做“Liri Provider key → DSH 环境变量”映射（覆盖 DeepSeek/OpenAI/Anthropic/Gemini/Moonshot/xAI/SiliconFlow 常见 Provider，需 Liri 侧 Provider id 与上述映射一致）；Liri 自定义 Provider/企业网关未自动映射（可在 Liri 进程环境中直接提供对应 env，DSH 会继承）。

@@ -53,7 +53,14 @@ export function resolveDshCompatPaths(
   });
 }
 
-export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
+export interface EnsureDshCompatBridgeOptions {
+  /** 额外注入嵌入 DSH 子进程的环境变量（如 Liri 已配置的模型 Provider API Key）。 */
+  env?: Record<string, string>;
+}
+
+export async function ensureDshCompatBridge(
+  options: EnsureDshCompatBridgeOptions = {}
+): Promise<DshCompatBridgeHandle> {
   if (!isDshCompatEnabled()) {
     throw new DshCompatError('DISABLED', 'DSH 兼容未启用');
   }
@@ -75,9 +82,15 @@ export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
           : DSH_HARDENING_DISABLED_ROWS;
       patches.push(ensureHardeningPatch(paths, rows));
     }
+    const extraEnv = options.env ?? {};
+    const sessionEnv =
+      Object.keys(extraEnv).length > 0
+        ? { ...process.env, ...extraEnv }
+        : undefined;
     const session = new DshBridgeSession({
       paths,
       ...(patches.length > 0 ? { patches } : {}),
+      ...(sessionEnv ? { env: sessionEnv } : {}),
     });
     let proxy: DshWebProxy | null = null;
     try {

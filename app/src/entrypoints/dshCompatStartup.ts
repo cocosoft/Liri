@@ -8,7 +8,11 @@
 import * as gracefulShutdownModule from '@openliri/infra/utils/gracefulShutdown';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { createLiriDshTools, loadDshSkills } from '@openliri/dsh-compat';
+import {
+  collectDshProviderEnv,
+  createLiriDshTools,
+  loadDshSkills,
+} from '@openliri/dsh-compat';
 
 const { registerShutdownHandler } = gracefulShutdownModule as unknown as {
   registerShutdownHandler: (handler: () => void) => void;
@@ -57,12 +61,37 @@ async function shutdownDshCompatBridge(): Promise<void> {
   }
 }
 
+async function buildProviderEnv(): Promise<Record<string, string>> {
+  if (process.env['LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS'] === 'false') {
+    return {};
+  }
+  try {
+    const { ModelRegistry } = await import('@modules/ai');
+    const registry = ModelRegistry.getInstance();
+    const env = collectDshProviderEnv((providerId) =>
+      registry.getProviderConfig(providerId)
+    );
+    if (Object.keys(env).length > 0) {
+      logger.info('向嵌入 DSH 注入模型 Provider 环境变量', {
+        envNames: Object.keys(env),
+      });
+    }
+    return env;
+  } catch (error) {
+    logger.warning('读取 Liri Provider 凭据失败（跳过注入）', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return {};
+  }
+}
+
 export async function startDshCompatBridge(): Promise<void> {
   if (process.env['LIRI_DSH_COMPAT_ENABLED'] !== 'true') return;
   try {
     const { ensureDshCompatBridge } =
       await import('@modules/runtime/dshCompatRuntime');
-    const handle = await ensureDshCompatBridge();
+    const providerEnv = await buildProviderEnv();
+    const handle = await ensureDshCompatBridge({ env: providerEnv });
     const snapshot = await handle.client.snapshot();
     const tools = createLiriDshTools(snapshot.tools, handle.client);
     if (tools.length > 0) {

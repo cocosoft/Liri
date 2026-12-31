@@ -22,10 +22,7 @@ export class ReplayUpdateBatcher<T> {
   private cancelScheduled: CancelScheduled | null = null;
   private disposed = false;
   private readonly flushIntervalMs: number;
-  private readonly schedule: (
-    cb: () => void,
-    ms: number,
-  ) => CancelScheduled;
+  private readonly schedule: (cb: () => void, ms: number) => CancelScheduled;
 
   constructor(
     private readonly flush: (items: T[]) => void,

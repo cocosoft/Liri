@@ -332,7 +332,21 @@ describe("OfficePage 发送消息前的会话创建", () => {
     editSessionCreateMock.mockResolvedValue({ ok: true, session });
     editSessionGetMock.mockResolvedValue({
       ok: true,
-      session: { ...session, revision: 1, updatedAt: 2 },
+      session: {
+        ...session,
+        revision: 1,
+        updatedAt: 2,
+        operations: [
+          {
+            revision: 1,
+            origin: "ai" as const,
+            op: "set",
+            summary: "更新段落",
+            timestamp: 2,
+            reference: "[[office:周报.docx#docx:paragraph=2]]",
+          },
+        ],
+      },
     });
     useOfficeStore.setState({
       fileList: [
@@ -374,6 +388,12 @@ describe("OfficePage 发送消息前的会话创建", () => {
     );
     expect(editSessionGetMock).toHaveBeenCalledWith("sess-1");
     expect(useOfficeStore.getState().previewState).toBe("loading");
+    await waitFor(() =>
+      expect(useOfficeStore.getState().pendingFocusAnchor).toEqual({
+        fileId: "周报.docx",
+        target: { kind: "docx", paragraphIndex: 1 },
+      }),
+    );
   });
 
   it("生成覆盖当前引用文件：助手消息标记已更新，保留缩放并刷新预览", async () => {

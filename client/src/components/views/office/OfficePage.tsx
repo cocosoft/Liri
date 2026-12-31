@@ -37,6 +37,8 @@ import {
   type OfficeContextRef,
 } from "./officeContext";
 import { extractOfficeEditCards } from "./officeEditCards";
+import { focusTargetFromEditSession } from "./officeEditFocus";
+import type { OfficeFocusTarget } from "../../../types/office";
 
 const logger = createLogger("components:office:OfficePage");
 
@@ -508,6 +510,7 @@ export default function OfficePage() {
         // 优先按候选文件刷新 session，预览切换到最新草稿 revision。
         let changedDraftFile: { id: string; name: string; path?: string } | null =
           null;
+        let changedFocusTarget: OfficeFocusTarget | null = null;
         for (const candidate of draftCandidates.values()) {
           const previousRevision = priorRevisions.get(candidate.id);
           const refreshed = await useOfficeStore
@@ -519,6 +522,10 @@ export default function OfficePage() {
             refreshed.revision > previousRevision
           ) {
             changedDraftFile = candidate;
+            changedFocusTarget = focusTargetFromEditSession(
+              refreshed,
+              previousRevision,
+            );
           }
         }
         if (changedDraftFile) {
@@ -530,11 +537,31 @@ export default function OfficePage() {
             selectedNow;
           if (draftFile) {
             if (selectedNow?.id === draftFile.id) {
-              useOfficeStore.setState({ selectedFile: draftFile });
+              useOfficeStore.setState({
+                selectedFile: draftFile,
+                ...(changedFocusTarget
+                  ? {
+                      pendingFocusAnchor: {
+                        fileId: draftFile.id,
+                        target: changedFocusTarget,
+                      },
+                    }
+                  : {}),
+              });
+              officeStore.setPreviewState("loading");
+            } else if (changedFocusTarget) {
+              const focused = officeStore.requestPreviewFocus(
+                draftFile.id,
+                changedFocusTarget,
+              );
+              if (!focused) {
+                officeStore.selectFile(draftFile);
+                officeStore.setPreviewState("loading");
+              }
             } else {
               officeStore.selectFile(draftFile);
+              officeStore.setPreviewState("loading");
             }
-            officeStore.setPreviewState("loading");
             if (lastAssistant) {
               officeStore.markChatMessageUpdated(
                 lastAssistant.id,
@@ -695,11 +722,28 @@ export default function OfficePage() {
         }
         if (!appendedAssistantId) return;
         const selectedForDraft = useOfficeStore.getState().selectedFile;
-        if (
-          selectedForDraft &&
-          useOfficeStore.getState().editSessions[selectedForDraft.id]
-        ) {
-          await officeStore.refreshEditSession(selectedForDraft.id);
+        const draftBeforeSync = selectedForDraft
+          ? useOfficeStore.getState().editSessions[selectedForDraft.id]
+          : undefined;
+        if (selectedForDraft && draftBeforeSync) {
+          const previousRevision = draftBeforeSync.revision;
+          const refreshed = await officeStore.refreshEditSession(
+            selectedForDraft.id,
+          );
+          if (refreshed && refreshed.revision > previousRevision) {
+            const target = focusTargetFromEditSession(
+              refreshed,
+              previousRevision,
+            );
+            if (target) {
+              useOfficeStore.setState({
+                pendingFocusAnchor: {
+                  fileId: selectedForDraft.id,
+                  target,
+                },
+              });
+            }
+          }
           officeStore.setPreviewState("loading");
         }
         const beforeFiles = new Map(

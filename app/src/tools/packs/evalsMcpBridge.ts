@@ -30,7 +30,10 @@ function defaultEvalsMcpConfig() {
   return buildStdioMcpConfig({
     bridge: 'evals',
     packageSpecifier: '@openliri/evals-mcp/server',
-    devRepo: { repo: 'liri-evals-mcp', entry: 'packages/evals-mcp/src/server.ts' },
+    devRepo: {
+      repo: 'liri-evals-mcp',
+      entry: 'packages/evals-mcp/src/server.ts',
+    },
     commandEnvNames: ['LIRI_EVALS_MCP_COMMAND'],
     argsEnvNames: ['LIRI_EVALS_MCP_ARGS'],
     autoStartEnvNames: ['LIRI_EVALS_MCP_AUTOSTART'],
@@ -175,7 +178,10 @@ export async function tryLoadEvalsMcpTools(): Promise<EvalsMcpBridgeResult | nul
       EVALS_MCP_SERVER_NAME,
       defaultEvalsMcpConfig
     );
-    const connection = await connectConfiguredMcpServer(EVALS_MCP_SERVER_NAME, config);
+    const connection = await connectConfiguredMcpServer(
+      EVALS_MCP_SERVER_NAME,
+      config
+    );
     if (!connection) return null;
     return {
       tools: connection.tools.map((toolData) =>

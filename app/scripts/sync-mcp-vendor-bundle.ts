@@ -32,7 +32,9 @@ const write = process.argv.includes('--write');
 
 const bundleManifestPath = join(bundleDir, 'manifest.json');
 if (!existsSync(bundleManifestPath)) {
-  console.error(`[mcp-vendor-sync] missing bundle manifest: ${bundleManifestPath}`);
+  console.error(
+    `[mcp-vendor-sync] missing bundle manifest: ${bundleManifestPath}`
+  );
   console.error('  run: cd app && bun run scripts/build-mcp-deps-bundle.ts');
   process.exit(2);
 }
@@ -63,7 +65,7 @@ for (const repoName of readdirSync(reposRoot)) {
   };
   const packages = manifest.packages ?? {};
   let repoChanged = false;
-  for (const [name, entry] of Object.entries(packages)) {
+  for (const entry of Object.values(packages)) {
     if (!entry.file) continue;
     const expected = canonical.get(entry.file);
     if (!expected) continue;
@@ -75,7 +77,9 @@ for (const repoName of readdirSync(reposRoot)) {
       continue;
     }
     if (!write) {
-      findings.push(`${repoName}: ${entry.file} drift (manifest=${entry.sha256 ?? 'none'} bundle=${expected.sha256})`);
+      findings.push(
+        `${repoName}: ${entry.file} drift (manifest=${entry.sha256 ?? 'none'} bundle=${expected.sha256})`
+      );
       continue;
     }
     const source = join(bundleDir, expected.file);
@@ -88,10 +92,7 @@ for (const repoName of readdirSync(reposRoot)) {
     repoChanged = true;
   }
   if (repoChanged) {
-    writeFileSync(
-      manifestPath,
-      `${JSON.stringify(manifest, null, 2)}\n`
-    );
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     changedRepos += 1;
     console.log(`[mcp-vendor-sync] updated ${repoName} vendor manifest`);
   }

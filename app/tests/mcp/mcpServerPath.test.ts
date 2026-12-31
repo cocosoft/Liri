@@ -12,7 +12,8 @@ const dirs: string[] = [];
 const prev = process.env['LIRI_MCP_DEV_ROOT'];
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0))
+    rmSync(dir, { recursive: true, force: true });
   if (prev === undefined) delete process.env['LIRI_MCP_DEV_ROOT'];
   else process.env['LIRI_MCP_DEV_ROOT'] = prev;
 });
@@ -41,8 +42,14 @@ describe('resolveMcpServerEntry', () => {
   it('显式配置 LIRI_MCP_DEV_ROOT 时可解析独立仓库入口', () => {
     const root = mkdtempSync(join(tmpdir(), 'liri-mcp-dev-'));
     dirs.push(root);
-    const entry = join(root, 'liri-missing-mcp', 'packages/missing/src/server.ts');
-    mkdirSync(join(root, 'liri-missing-mcp', 'packages/missing/src'), { recursive: true });
+    const entry = join(
+      root,
+      'liri-missing-mcp',
+      'packages/missing/src/server.ts'
+    );
+    mkdirSync(join(root, 'liri-missing-mcp', 'packages/missing/src'), {
+      recursive: true,
+    });
     writeFileSync(entry, '// test entry\n');
     process.env['LIRI_MCP_DEV_ROOT'] = root;
     expect(

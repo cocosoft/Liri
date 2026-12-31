@@ -46,7 +46,10 @@ describe('mcpBridgeCommon (P0-1)', () => {
     const config = buildStdioMcpConfig({
       bridge: 'test',
       packageSpecifier: '@openliri/missing-test-mcp/server',
-      devRepo: { repo: 'liri-missing-mcp', entry: 'packages/missing/src/server.ts' },
+      devRepo: {
+        repo: 'liri-missing-mcp',
+        entry: 'packages/missing/src/server.ts',
+      },
       commandEnvNames: ['LIRI_TEST_MCP_COMMAND'],
       argsEnvNames: ['LIRI_TEST_MCP_ARGS'],
       autoStartEnvNames: ['LIRI_TEST_MCP_AUTOSTART'],
@@ -67,7 +70,10 @@ describe('mcpBridgeCommon (P0-1)', () => {
       buildStdioMcpConfig({
         bridge: 'test',
         packageSpecifier: '@openliri/missing-test-mcp/server',
-        devRepo: { repo: 'liri-missing-mcp', entry: 'packages/missing/src/server.ts' },
+        devRepo: {
+          repo: 'liri-missing-mcp',
+          entry: 'packages/missing/src/server.ts',
+        },
         commandEnvNames: ['LIRI_TEST_MCP_COMMAND'],
         argsEnvNames: ['LIRI_TEST_MCP_ARGS'],
         autoStartEnvNames: ['LIRI_TEST_MCP_AUTOSTART'],
@@ -78,7 +84,10 @@ describe('mcpBridgeCommon (P0-1)', () => {
       buildStdioMcpConfig({
         bridge: 'test',
         packageSpecifier: '@openliri/missing-test-mcp/server',
-        devRepo: { repo: 'liri-missing-mcp', entry: 'packages/missing/src/server.ts' },
+        devRepo: {
+          repo: 'liri-missing-mcp',
+          entry: 'packages/missing/src/server.ts',
+        },
         commandEnvNames: ['LIRI_TEST_MCP_COMMAND'],
         argsEnvNames: ['LIRI_TEST_MCP_ARGS'],
         autoStartEnvNames: ['LIRI_TEST_MCP_AUTOSTART'],
@@ -93,7 +102,12 @@ describe('mcpBridgeCommon (P0-1)', () => {
         description: 'demo',
         params: [
           { name: 'path', type: 'string', description: 'path', required: true },
-          { name: 'mode', type: 'string', description: 'mode', enum: ['a', 'b'] },
+          {
+            name: 'mode',
+            type: 'string',
+            description: 'mode',
+            enum: ['a', 'b'],
+          },
         ],
       },
       readOnly: true,

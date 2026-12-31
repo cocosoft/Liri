@@ -79,10 +79,7 @@ export function buildStdioMcpConfig(
     spec.packageSpecifier,
     spec.devRepo
   );
-  const serverPath = resolveMcpServerEntry(
-    spec.packageSpecifier,
-    spec.devRepo
-  );
+  const serverPath = resolveMcpServerEntry(spec.packageSpecifier, spec.devRepo);
   const command = envCommand || 'bun';
   const envArgs = splitMcpArgs(
     spec.argsEnvNames
@@ -142,14 +139,11 @@ export async function resolveConfiguredMcpConfig(
   serverName: string,
   fallback: () => ScopedMcpServerConfig | null
 ): Promise<ScopedMcpServerConfig | null> {
-  const { getMCPServerManager } = await import(
-    '@openliri/mcp/MCPServerManager'
-  );
+  const { getMCPServerManager } =
+    await import('@openliri/mcp/MCPServerManager');
   const manager = getMCPServerManager();
   const configured = manager.getServer(serverName)?.getConfig();
-  return (
-    (configured as ScopedMcpServerConfig | undefined) ?? fallback()
-  );
+  return (configured as ScopedMcpServerConfig | undefined) ?? fallback();
 }
 
 export async function connectConfiguredMcpServer(
@@ -157,17 +151,15 @@ export async function connectConfiguredMcpServer(
   config: ScopedMcpServerConfig | null
 ): Promise<McpConnectionResult | null> {
   if (!config) return null;
-  const { mcpConnectionManager } = await import(
-    '@openliri/mcp/MCPConnectionManager'
-  );
+  const { mcpConnectionManager } =
+    await import('@openliri/mcp/MCPConnectionManager');
   let client = mcpConnectionManager.getSdkClient(serverName);
   let tools = mcpConnectionManager.getServerTools(serverName);
   let cleanup: (() => Promise<void>) | undefined;
 
   if (!client) {
-    const { approveMcpServerLaunch } = await import(
-      '@openliri/mcp/serverLaunchGate'
-    );
+    const { approveMcpServerLaunch } =
+      await import('@openliri/mcp/serverLaunchGate');
     if (!approveMcpServerLaunch(serverName, config, 'builtin')) return null;
     const { reconnectMcpServerImpl } = await import('@openliri/mcp/client');
     const result = await reconnectMcpServerImpl(serverName, config);
@@ -300,8 +292,7 @@ export function createMcpToolAdapter(
     getClient as never,
     () => true
   );
-  const canonical =
-    options.canonicalNames?.[toolData.name] ?? toolData.name;
+  const canonical = options.canonicalNames?.[toolData.name] ?? toolData.name;
   const readOnly = options.readOnlyTools.has(canonical);
   const aliases = new Set<string>();
   if (canonical !== toolData.name) aliases.add(toolData.name);

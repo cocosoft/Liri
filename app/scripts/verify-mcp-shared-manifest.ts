@@ -11,7 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 function arg(name: string): string | undefined {
   const idx = process.argv.indexOf(name);
@@ -23,7 +23,11 @@ const sharedRoot = join(repoRoot, 'shared');
 const contractsRoot = resolve(
   arg('--contracts') ?? join(repoRoot, '..', 'liri-mcp-contracts')
 );
-const manifestPath = join(contractsRoot, 'contracts', 'shared-files.sha256.json');
+const manifestPath = join(
+  contractsRoot,
+  'contracts',
+  'shared-files.sha256.json'
+);
 const write = process.argv.includes('--write');
 
 function walk(dir: string): string[] {
@@ -43,9 +47,7 @@ for (const kindEntry of readdirSync(sharedRoot, { withFileTypes: true })) {
   const kind = kindEntry.name;
   const kindDir = join(sharedRoot, kind);
   for (const file of walk(kindDir)) {
-    const rel = file
-      .slice(kindDir.length + 1)
-      .replace(/\\/gu, '/');
+    const rel = file.slice(kindDir.length + 1).replace(/\\/gu, '/');
     files[`${kind}/${rel}`] = createHash('sha256')
       .update(readFileSync(file))
       .digest('hex');

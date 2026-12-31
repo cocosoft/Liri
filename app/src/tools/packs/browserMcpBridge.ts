@@ -48,7 +48,10 @@ function defaultBrowserMcpConfig() {
   });
 }
 
-function createAdapter(toolData: SerializedTool, getClient: () => unknown): Tool {
+function createAdapter(
+  toolData: SerializedTool,
+  getClient: () => unknown
+): Tool {
   return createMcpToolAdapter(toolData, getClient, {
     serverName: BROWSER_MCP_SERVER_NAME,
     readOnlyTools: BROWSER_MCP_READ_ONLY_TOOLS,
@@ -216,4 +219,3 @@ export async function tryLoadBrowserMcpTools(): Promise<BrowserMcpBridgeResult |
     return null;
   }
 }
-

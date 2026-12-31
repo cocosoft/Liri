@@ -100,6 +100,10 @@ export {
   type DshCompatMatrixEntry,
 } from './compatibility';
 export {
+  resolveExtraPatchPaths,
+  type ResolveExtraPatchPathsOptions,
+} from './extraPatches';
+export {
   DSH_PROVIDER_ENV_MAPPINGS,
   collectDshProviderEnv,
   type DshProviderConfigLike,

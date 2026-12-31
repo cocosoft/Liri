@@ -46,7 +46,25 @@ LIRI_DSH_COMPAT_ENABLED=true
 LIRI_DSH_COMPAT_AUTO_PROVISION=true
 # 可选：自定义 npm 可执行命令（默认 npm）
 LIRI_DSH_NPM_COMMAND=npm
+# 可选：额外 DSH --patch 覆盖层文件（多个用平台路径分隔符分隔；加固补丁之外再追加）
+LIRI_DSH_COMPAT_EXTRA_PATCHES=C:\path\to\gateway.patch.yml
 ```
+
+- **自定义 Provider/企业网关（无需改代码）**：通过 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 传入 DSH 原生 patch，例如用 `@deepseek-ai/dsh-llm-pi-ai/provider` provider 行添加自定义 OpenAI 兼容网关（不覆盖 `providers` 字典，保留内置路由）：
+  ```yaml
+  - insert:
+      - id: llm-pi-ai-liri-gateway
+        name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+        config:
+          provider: liri-gateway
+          displayName: Liri Gateway
+          apiKeyEnv: LIRI_GATEWAY_API_KEY
+          api: openai-completions
+          baseURL: https://gateway.example/v1
+          models:
+            - id: my-model
+  ```
+  凭据两种方式：在 Liri 进程环境中提供 `LIRI_GATEWAY_API_KEY`（DSH 子进程继承），或在 DSH Web 的 Models 页面保存（存到隔离 profile 的 `.credentials.yaml`）。启动器 `LiriDshCompatStartup`/runtime 会校验补丁文件存在，缺失抛 `INVALID_ARGUMENT`。
 
 - 自动预置（`runtimeProvisioner.ts`）：`ensureProvisionedRuntime` 先 fail-closed 校验托管运行时；仅当 `LIRI_DSH_COMPAT_AUTO_PROVISION=true` 时执行：用 npm 安装平台对应的 `node-<platform>-<arch>@24.22.3`（如 Windows x64 为 `node-win-x64`）并复制 `bin/node(.exe)` 到布局，再在 runtime 根目录安装 `@deepseek-ai/dsh@0.4.0-rc.2`（均带 `--ignore-scripts --no-audit --no-fund`），最后 `inspectRuntime` 复验。需要本机有可用的 npm 与网络；失败抛 `PROVISION_FAILED` 并带 npm 诊断。
 
@@ -103,4 +121,4 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 - `commands` 仅可读枚举，未映射 DSH 命令执行（`ctx.commands.execute` 需要 DSH Agent）。
 - 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。
 - P4 原生 Liri UI slot 适配（U2）为可选/按需，未实现；UI 插件走 U1 DSH Web 面板。
-- 凭据注入：仅做“Liri Provider key → DSH 环境变量”映射（覆盖 DeepSeek/OpenAI/Anthropic/Gemini/Moonshot/xAI/SiliconFlow 常见 Provider，需 Liri 侧 Provider id 与上述映射一致）；Liri 自定义 Provider/企业网关未自动映射（可在 Liri 进程环境中直接提供对应 env，DSH 会继承）。
+- 凭据注入：仅做“Liri Provider key → DSH 环境变量”映射（覆盖 DeepSeek/OpenAI/Anthropic/Gemini/Moonshot/xAI(grok)/SiliconFlow 常见 Provider，需 Liri 侧 Provider id 与上述映射一致）；Liri 自定义 Provider/企业网关不自动生成 DSH provider 行，需用 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 提供 `@deepseek-ai/dsh-llm-pi-ai/provider` 覆盖层（见上）并自备对应 `apiKeyEnv` 环境变量。

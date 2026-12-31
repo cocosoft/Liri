@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,7 @@ import {
 import { collectSessionIntegrityRoots } from '@openliri/tool-runtime/bash/windowsIntegrityScan';
 import {
   buildWindowsShellSandboxEnv,
+  cleanupStaleWindowsSandboxTempDirs,
   resolveWindowsSandboxTempDir,
 } from '@openliri/tool-runtime/shell/windowsShellSandbox';
 
@@ -181,6 +183,34 @@ describe('linked worktree gitdir 写授权', () => {
 });
 
 describe('Windows 沙箱专用 Temp 与裸 Temp 根拒绝', () => {
+  it('清理历史 liri-sandbox-*：删除超龄目录，保留当前 pid / 新鲜目录 / 非沙箱目录', () => {
+    const base = mkdtempSync(join(tmpdir(), 'liri-temp-cleanup-'));
+    try {
+      const oldDir = join(base, 'liri-sandbox-111');
+      const freshDir = join(base, 'liri-sandbox-222');
+      const currentDir = join(base, `liri-sandbox-${process.pid}`);
+      const otherDir = join(base, 'other');
+      for (const dir of [oldDir, freshDir, currentDir, otherDir]) {
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, 'probe.txt'), 'x');
+      }
+      const oldDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      utimesSync(oldDir, oldDate, oldDate);
+      utimesSync(currentDir, oldDate, oldDate);
+      const removed = cleanupStaleWindowsSandboxTempDirs({
+        baseTmp: base,
+        maxAgeMs: 60 * 60 * 1000,
+      });
+      expect(removed).toContain(resolve(oldDir));
+      expect(existsSync(oldDir)).toBe(false);
+      expect(existsSync(freshDir)).toBe(true);
+      expect(existsSync(currentDir)).toBe(true);
+      expect(existsSync(otherDir)).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   it('resolveWindowsSandboxTempDir 指向 liri-sandbox-<pid>，buildWindowsShellSandboxEnv 注入 TEMP/TMP/TMPDIR', () => {
     const pid = 424242;
     const expected = resolve(tmpdir(), `liri-sandbox-${pid}`);

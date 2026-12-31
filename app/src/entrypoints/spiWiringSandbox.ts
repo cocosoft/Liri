@@ -217,6 +217,16 @@ export async function registerSandboxSpis(
         const { getLogger: getSandboxLogger } =
           await import('@openliri/infra/monitoring/logs/Logger');
         try {
+          const {
+            cleanupStaleWindowsSandboxTempDirs,
+          } = await import('@openliri/tool-runtime/shell/windowsShellSandbox');
+          const removedTemps = cleanupStaleWindowsSandboxTempDirs();
+          if (removedTemps.length > 0) {
+            getSandboxLogger('sandbox:posture').info(
+              'windows-sandbox 临时目录清理（24h 前遗留）',
+              { removed: removedTemps }
+            );
+          }
           const { cleanupStaleWindowsBashGrants, healWindowsIntegrityPosture } =
             await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
           const cleanup = await cleanupStaleWindowsBashGrants();

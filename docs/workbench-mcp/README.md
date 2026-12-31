@@ -14,7 +14,7 @@
 | `openliri/liri-notebook-mcp` | `notebook_read`、`notebook_write_cell`、`notebook_convert`、`notebook_validate` | `notebookMcpBridge`：4 个 lazy proxy 工具；内置 `notebook` 保留 | `notebook` |
 | `openliri/liri-evals-mcp` | `eval_list_suites`、`eval_validate_suite`、`eval_report`、`eval_ablation_plan`、`eval_run_suite`（宿主 allow flag） | `evalsMcpBridge`：4 只读 + 1 受控 run lazy proxy 工具 | `evals` |
 
-所有 MCP 仓库均已发布 `v0.1.0` release tarball，并接入共享 reusable gate
+所有 MCP 仓库均已发布 release tarball（office/media/notebook/mcp-http `v0.1.0`；browser/evals 含后续增强为 `v0.1.1`），并接入共享 reusable gate
 `openliri/liri-mcp-contracts/.github/workflows/mcp-gate.yml`。
 
 ## Liri 启用方式（env）
@@ -69,3 +69,4 @@ cd app && bun test tests/mcp/browserMcpBridge.test.ts tests/mcp/notebookMcpBridg
 
 跨仓库自动集成 workflow：`.github/workflows/mcp-cross-repo.yml`
 （手动触发、每日定时、相关路径变更触发；对 6 个仓库执行 install / typecheck / test / contracts / smoke）。
+

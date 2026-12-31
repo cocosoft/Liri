@@ -5,20 +5,28 @@
  * 关闭/折叠状态持久化到本机偏好，不改语音/TTS 实际功能。
  */
 import { useAvatarPreferencesStore } from "../../stores/avatarPreferencesStore";
-import { useAvatarSignal } from "../../avatar/useAvatarSignal";
+import {
+  useAvatarSignal,
+  type AvatarRuntimeSlice,
+} from "../../avatar/useAvatarSignal";
 import { LiriPresenceAvatar } from "./LiriPresenceAvatar";
 
-export function LiriPresenceSlot() {
-  const enabled = useAvatarPreferencesStore((s) => s.enabled);
-  if (!enabled) return null;
-  return <EnabledLiriPresenceSlot />;
+interface LiriPresenceSlotProps {
+  /** ChatArea 已计算的等待态切片（单一拉取点；不重复轮询） */
+  runtime?: AvatarRuntimeSlice;
 }
 
-function EnabledLiriPresenceSlot() {
+export function LiriPresenceSlot({ runtime }: LiriPresenceSlotProps) {
+  const enabled = useAvatarPreferencesStore((s) => s.enabled);
+  if (!enabled) return null;
+  return <EnabledLiriPresenceSlot runtime={runtime} />;
+}
+
+function EnabledLiriPresenceSlot({ runtime }: LiriPresenceSlotProps) {
   const collapsed = useAvatarPreferencesStore((s) => s.collapsed);
   const setCollapsed = useAvatarPreferencesStore((s) => s.setCollapsed);
   const setEnabled = useAvatarPreferencesStore((s) => s.setEnabled);
-  const { state, signal } = useAvatarSignal();
+  const { state, signal } = useAvatarSignal(undefined, runtime);
 
   return (
     <div className="pointer-events-none absolute bottom-16 right-4 z-20 max-sm:bottom-14 max-sm:right-2">

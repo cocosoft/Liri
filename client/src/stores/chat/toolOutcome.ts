@@ -16,6 +16,9 @@
 
 import { TOOL_FAILURE_KIND } from "@shared/types";
 
+/** 运行中工具结果态取值（消费方引用常量，避免散落状态字面量） */
+export const TOOL_OUTCOME_RUNNING = "running" as const;
+
 /** 工具调用结果态（展示层唯一词汇表） */
 export type ToolOutcome =
   | "pending_approval"

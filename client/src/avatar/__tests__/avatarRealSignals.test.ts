@@ -8,19 +8,9 @@ import { useChatStore } from "../../stores/chat";
 import { usePendingApprovalsStore } from "../../stores/pendingApprovalsStore";
 import { useVoiceStore } from "../../stores/voiceStore";
 import { useBackendStore } from "../../stores/backendStore";
-
-const mocks = vi.hoisted(() => ({ getSessionRuntimeStatus: vi.fn() }));
-
-vi.mock("../../services/sessionService", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../services/sessionService")>();
-  return {
-    ...actual,
-    getSessionRuntimeStatus: mocks.getSessionRuntimeStatus,
-  };
-});
-
 import { useAvatarSignal } from "../useAvatarSignal";
+
+const ACTIVE_RUNTIME = { sessionStatus: "active" } as const;
 
 interface FakeAudioInstance {
   src: string;
@@ -55,6 +45,14 @@ function makeSession(id: string): Session {
   };
 }
 
+function streamingFor(sessionId: string) {
+  return {
+    isStreaming: true,
+    streamControllers: { [sessionId]: new AbortController() },
+    activeStreamSessionId: sessionId,
+  };
+}
+
 function collectSources(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -76,6 +74,7 @@ beforeEach(() => {
   useChatStore.setState({
     messages: [],
     error: null,
+    errorCode: null,
     isStreaming: false,
     streamControllers: {},
     activeStreamSessionId: null,
@@ -99,11 +98,6 @@ beforeEach(() => {
     status: { running: true, port: null },
     error: null,
   });
-  mocks.getSessionRuntimeStatus.mockReset();
-  mocks.getSessionRuntimeStatus.mockResolvedValue({
-    streaming: false,
-    sessionStatus: "idle",
-  });
 });
 
 afterEach(() => {
@@ -115,7 +109,9 @@ afterEach(() => {
 
 describe("useAvatarSignal — 眼/耳/口真实信号", () => {
   it("录音/唤醒监听 true ⇒ listening；stop/失败回落 idle", async () => {
-    const { result } = renderHook(() => useAvatarSignal());
+    const { result } = renderHook(() =>
+      useAvatarSignal(undefined, ACTIVE_RUNTIME),
+    );
     await act(async () => {});
 
     await act(async () => {
@@ -143,7 +139,9 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
   });
 
   it("TTS 播放开始 ⇒ speaking；结束/错误/停止立即回落", async () => {
-    const { result } = renderHook(() => useAvatarSignal());
+    const { result } = renderHook(() =>
+      useAvatarSignal(undefined, ACTIVE_RUNTIME),
+    );
     await act(async () => {});
 
     await act(async () => {
@@ -190,7 +188,9 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
       ],
     };
     useChatStore.setState({ messages: [userWithImage] });
-    const { result } = renderHook(() => useAvatarSignal());
+    const { result } = renderHook(() =>
+      useAvatarSignal(undefined, ACTIVE_RUNTIME),
+    );
     await act(async () => {});
     expect(result.current.signal.visionFocused).toBe(true);
     expect(result.current.state).toBe("idle");
@@ -219,6 +219,7 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
             blocks: [runningVisionBlock],
           } as Message,
         ],
+        ...streamingFor("s1"),
       });
     });
     expect(result.current.signal.visionFocused).toBe(true);
@@ -236,6 +237,9 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
             blocks: [],
           } as Message,
         ],
+        isStreaming: false,
+        streamControllers: {},
+        activeStreamSessionId: null,
       });
     });
     expect(result.current.signal.visionFocused).toBe(false);
@@ -247,7 +251,9 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
       error: "SECRET_PROMPT /secret/path/to/file.ts",
       errorCode: "BACKEND_UNREACHABLE",
     });
-    const { result } = renderHook(() => useAvatarSignal());
+    const { result } = renderHook(() =>
+      useAvatarSignal(undefined, ACTIVE_RUNTIME),
+    );
     await act(async () => {});
     expect(result.current.state).toBe("error");
     expect(result.current.signal.error).toBe("BACKEND_UNREACHABLE");
@@ -269,7 +275,9 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
       value: { getUserMedia },
     });
     try {
-      const { result, unmount } = renderHook(() => useAvatarSignal());
+      const { result, unmount } = renderHook(() =>
+        useAvatarSignal(undefined, ACTIVE_RUNTIME),
+      );
       await act(async () => {});
       await act(async () => {
         useVoiceStore.setState({ isRecording: true });

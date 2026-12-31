@@ -33,8 +33,6 @@ describe("avatarContract — 状态契约", () => {
       [{ voiceListening: true }, "listening"],
       [{ toolRunning: true }, "tool_running"],
       [{ streaming: true }, "thinking"],
-      [{ sessionStatus: "running" }, "thinking"],
-      [{ sessionStatus: "active" }, "thinking"],
       [{ sessionStatus: "paused" }, "paused"],
       [{}, "idle"],
       [{ sessionStatus: "idle" }, "idle"],
@@ -42,6 +40,14 @@ describe("avatarContract — 状态契约", () => {
     for (const [signal, expected] of cases) {
       expect(deriveAvatarState(signal)).toBe(expected);
     }
+  });
+
+  it("持久化 active/running 是正常静止态，不伪造 thinking", () => {
+    expect(deriveAvatarState({ sessionStatus: "active" })).toBe("idle");
+    expect(deriveAvatarState({ sessionStatus: "running" })).toBe("idle");
+    expect(
+      deriveAvatarState({ sessionStatus: "active", streaming: true }),
+    ).toBe("thinking");
   });
 
   it("高优先级状态压过低优先级状态", () => {

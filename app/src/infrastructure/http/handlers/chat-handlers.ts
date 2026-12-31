@@ -43,7 +43,10 @@ import {
   hasSubscribers,
   openAttach,
 } from './streamAttachHub';
-import { createGracefulDetach } from './streamDisconnectGrace';
+import {
+  createGracefulDetach,
+  getGraceRemainingMs,
+} from './streamDisconnectGrace';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -94,12 +97,18 @@ export async function handleSessionStreamingStatus(
      * 前端只在该字段为 true 时才显示「接入」，避免给出注定失败的动作。
      */
     const attachable = hasAttachableRun(sessionId);
+    /**
+     * #2748 建议 2：断开后所处 attach 宽限期的剩余毫秒数（未处于宽限期 ⇒ 不下发）。
+     * 前端据此在浮动栏显示「连接已断开，xx 秒后中止本轮」倒计时，而不是静默等 30s 被中止。
+     */
+    const graceRemainingMs = getGraceRemainingMs(sessionId);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         sessionId,
         streaming,
         attachable,
+        ...(graceRemainingMs !== undefined ? { graceRemainingMs } : {}),
         ...(yieldState ? { yieldState } : {}),
         ...(pendingWake ? { pendingWake } : {}),
         ...(sessionStatus ? { sessionStatus } : {}),

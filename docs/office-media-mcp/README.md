@@ -91,6 +91,9 @@ MEDIA_MCP_DOMAIN=image bun run packages/media-mcp/src/server.ts
 
 ## 5. 独立冒烟
 
+> 远程部署（Streamable HTTP / Docker / GitHub Actions）见
+> [remote-deployment.md](remote-deployment.md)。
+
 ```bash
 # 应用目录内运行（需要 app/node_modules 的 MCP SDK）
 bun run scripts/smoke-office-media-mcp.ts

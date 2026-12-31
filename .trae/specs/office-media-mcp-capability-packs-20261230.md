@@ -35,7 +35,7 @@
 | T3 Office MCP | ✅ 已落地 | `5c8b46345`：`packages/office-mcp/` + `officeMcpBridge` + `app/tests/mcp/officeMcpPack.test.ts`；`ab1bf57f7`：office-mcp 补齐 `doc_inspect`/`media_pdf_extract` 与 pack 工具清单 parity（含 `filePath`/`input` 工作区路径校验） |
 | T4 媒体分 pack + media MCP | ✅ 已落地 | `682aef13d`：image/video/audio pack 拆分 + `packages/media-mcp/` + 相关回归更新；`43082c38c`：`mediaMcpBridge`（image/video/audio 子域 MCP 优先 + env 启动/回退）接入三媒体 pack + 测试/文档 |
 | T5 技能与文档治理 | ✅ 已落地 | `647a2ad7c`：skill allowedTools 一致性门禁、compact 列表、默认披露基线更新；#2668 等并行修复已合入 |
-| T6 变体裁剪/最终验收 | ✅ 已落地 | `7fbf68dc4`、`2bb0d9942`、`15069d8fd`、`e73cae964`：`DROP_OFFICE`/`DROP_MEDIA` 变体与构建脚本；bundle metafile 对 office/office-doc/office-mail/office-calendar/tool-office/tool-media 命中均为 0；独立 MCP 冒烟通过；`lint:arch` / `lint:infra` 均通过（含超长文件拆分与子包状态枚举登记） |
+| T6 变体裁剪/最终验收 | ✅ 已落地 | `7fbf68dc4`、`2bb0d9942`、`15069d8fd`、`e73cae964`：`DROP_OFFICE`/`DROP_MEDIA` 变体与构建脚本；bundle metafile 对 office/office-doc/office-mail/office-calendar/tool-office/tool-media 命中均为 0；独立 MCP 冒烟通过；`lint:arch` / `lint:infra` 均通过（含超长文件拆分与子包状态枚举登记）；`776297181`：office/media-mcp 可部署 Streamable HTTP 传输（Bearer 鉴权/healthz/会话）+ 测试/独立 smoke/Dockerfile/GitHub Actions/远程部署文档 |
 | T7 核心锁定与动态导航 | ✅ 已落地 | `01881ef79` + `aeb44cf13`：`CORE_NAV_ENTRIES`/`EXTENSIBLE_NAV_SLOTS`/`ExtensionNavRegistry` + 动态模块注册 + 测试 |
 | T8/T9/T10 Workbench 扩展/试点 | ✅ 已落地 | `4772b21be`、`eeae36108`、`2ce9b1cb1` + R1 补强：workbench-sdk/manifest（manifestVersion/本地化 label/ext moduleId/闭合能力权限/规范字节）、HostBridge capability token、iframe sandbox/CSP、ExtensionHost fail-closed/update 重批/MCP 协调、extension grant/市场回滚审计、/v1/app/info 扩展视图、wb-evals 试点与协议文档 |
 

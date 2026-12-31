@@ -1,0 +1,66 @@
+name: MCP HTTP Smoke
+
+on:
+  push:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.trae/**'
+  pull_request:
+    branches: [ main, develop ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.trae/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  mcp-http-smoke:
+    name: MCP Streamable HTTP Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Bun (checkout + install + cache)
+      uses: ./.github/actions/setup-bun
+      with:
+        project: app
+
+    - name: HTTP transport tests
+      run: bun test tests/mcp/mcpHttpTransport.test.ts --timeout 60000
+
+    - name: Start HTTP servers and run independent MCP client smoke
+      shell: bash
+      env:
+        MCP_HTTP_AUTH_TOKEN: ci-smoke-token
+      run: |
+        set -euo pipefail
+        bun run ../packages/office-mcp/src/httpServer.ts > /tmp/office-http.log 2>&1 &
+        OFFICE_PID=$!
+        MEDIA_MCP_DOMAIN=image MEDIA_MCP_HTTP_PORT=3334 \
+          bun run ../packages/media-mcp/src/httpServer.ts > /tmp/media-http.log 2>&1 &
+        MEDIA_PID=$!
+        trap 'kill "${OFFICE_PID}" "${MEDIA_PID}" 2>/dev/null || true' EXIT
+
+        for _ in $(seq 1 30); do
+          if curl -fsS http://127.0.0.1:3333/healthz >/dev/null \
+            && curl -fsS http://127.0.0.1:3334/healthz >/dev/null; then
+            break
+          fi
+          sleep 1
+        done
+        curl -fsS http://127.0.0.1:3333/healthz
+        curl -fsS http://127.0.0.1:3334/healthz
+        bun run scripts/smoke-mcp-http.ts http://127.0.0.1:3333/mcp
+        bun run scripts/smoke-mcp-http.ts http://127.0.0.1:3334/mcp

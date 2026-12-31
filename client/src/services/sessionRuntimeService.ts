@@ -33,6 +33,11 @@ export interface SessionRuntimeStatus {
    * 缺省（旧后端）按 `false` 处理（不显示注定失败的动作）。
    */
   attachable?: boolean;
+  /**
+   * #2748 建议 2：客户端断开后 attach 宽限期的剩余毫秒数（仅处于宽限期时下发；
+   * 旧后端/不在宽限期 ⇒ undefined）。前端据此展示「xx 秒后中止本轮」倒计时。
+   */
+  graceRemainingMs?: number;
   yieldState?: "waiting" | "unresolved";
   /** 待触发唤醒（多条时取 `triggerAt` 最早的一条；`triggerAt` 仅 timer 类才有） */
   pendingWake?: {
@@ -55,6 +60,7 @@ export async function getSessionRuntimeStatus(
   const res = await apiHttp.get<{
     streaming?: boolean;
     attachable?: boolean;
+    graceRemainingMs?: number;
     yieldState?: "waiting" | "unresolved";
     sessionStatus?: string;
     pendingWake?: {
@@ -67,6 +73,11 @@ export async function getSessionRuntimeStatus(
   return {
     streaming: res.data?.streaming === true,
     attachable: res.data?.attachable === true,
+    // #2748 建议 2：断连宽限剩余时间（缺省/非正数 ⇒ 不提供，不造默认值）
+    ...(typeof res.data?.graceRemainingMs === "number" &&
+    res.data.graceRemainingMs > 0
+      ? { graceRemainingMs: res.data.graceRemainingMs }
+      : {}),
     yieldState: res.data?.yieldState,
     // 2026-12-02：持久化会话状态（缺省 ⇒ 不提供，调用方按未知处理；不造默认值）
     ...(typeof res.data?.sessionStatus === "string"

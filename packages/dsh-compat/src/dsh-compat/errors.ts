@@ -14,6 +14,7 @@ export type DshCompatErrorCode =
   | 'STARTUP_TIMEOUT'
   | 'STOP_FAILED'
   | 'BRIDGE_FAILED'
+  | 'PROXY_FAILED'
   | 'DISABLED'
   | 'INVALID_ARGUMENT';
 

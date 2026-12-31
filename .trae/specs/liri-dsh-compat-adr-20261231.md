@@ -133,7 +133,11 @@
     - 以 `LIRI_HOME=<scratch>/pyapp-home LIRI_DATA_DIR=<scratch> LIRI_DSH_COMPAT_ENABLED=true LIRI_DSH_PROFILE=liri-p0-web bun run src/main.ts daemon --http-port 39211` 启动完整应用；
     - 日志出现 `runtime:dshCompat DSH 兼容运行时已启动` 与 `entrypoints:dshCompat DSH 兼容桥接已装配 tools:5 skills:5 warnings:0`；`GET /v1/dsh-compat/panel` → 200 `{enabled:true,url:含 token}`；`POST /v1/system/shutdown` → 202，随后 39211/DSh 面板端口监听清零、进程 exit 0（shutdown 清理生效）。
     - 发现并修复：DSH 技能 `office` 与 Liri 内置技能同名会覆盖内置技能（日志 warning `同名技能冲突，后者覆盖前者`）；`dshCompatStartup` 现于注册前检查 `skillRegistry.has(name)`，同名即跳过并 warning，不覆盖既有 Liri 技能。
-  - 未验证/限制：Liri 界面 iframe 实际渲染（无浏览器控制）；直连 DSH 端口时 token 会出现在面板 URL（P3 同源代理收紧）；真实第三方 UI 插件（dsh.client 非 fixture）渲染未验证。
+  - 面板 token 收紧（本地回环代理，2026-12-31 补充）：
+    - 新增 `packages/dsh-compat/src/dsh-compat/dshWebProxy.ts`（`DshWebProxy`）：服务端用 DSH runtime token 换取 `Set-Cookie` 会话，仅监听 `127.0.0.1:0`；浏览器访问 `http://127.0.0.1:<proxyPort>/`（**URL 不含 token**）；代理注入后端会话 cookie、转发 HTTP 与 WebSocket upgrade，并把 Host/Origin 改写为 DSH 后端自身回环 origin 以满足 DSH browser-trust fence；`stop()` 关闭升级连接与监听端口。
+    - `app/src/runtime/dshCompatRuntime.ts` 已接入：`ensureDshCompatBridge` 启动 proxy，`getDshCompatPanelUrl()` 返回 proxy URL（无 token）；`stopDshCompatBridge` 先停 proxy 再停 DSH。
+    - 实测：真实 DSH 经 app runtime 得到 `http://127.0.0.1:<port>/`（`hasLiveToken:false`）；经 proxy 取页面 200 且含 `__DSH_BOOT__`；带 Origin 访问 `/api/` 返回 404（fence 已放行，非 401/403）；`stop()` 后 proxy 端口拒绝连接。单元测试覆盖 cookie 注入/Host-Origin 改写/WebSocket 升级（101 + 双向管道 + cookie 注入）/无效 token/HTTPS 拒绝/停止关闭端口；包测试 39 pass + 2 env-gated skip。
+  - 未验证/限制：Liri 界面 iframe 实际渲染（无浏览器控制）；真实第三方 UI 插件（dsh.client 非 fixture）在 Liri 面板中渲染未验证（HTML/预加载 bundle 已验证，代理页面已可服务）。
 
 ## 五、P1 入口约束（已锁定）
 

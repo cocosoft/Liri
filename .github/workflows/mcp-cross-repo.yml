@@ -10,6 +10,8 @@ on:
       - 'app/src/tools/packs/notebookMcpBridge.ts'
       - 'app/src/tools/packs/evalsMcpBridge.ts'
       - 'app/scripts/build-mcp-deps-bundle.ts'
+      - 'app/scripts/verify-mcp-shared-hashes.ts'
+      - 'shared/**'
       - '.github/workflows/mcp-cross-repo.yml'
 
 concurrency:
@@ -60,6 +62,9 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+
+      - name: Verify shared-* hash parity with main shared/
+        run: bun app/scripts/verify-mcp-shared-hashes.ts --root .cross-repos --shared shared
 
       - name: Contract and smoke matrix
         shell: bash

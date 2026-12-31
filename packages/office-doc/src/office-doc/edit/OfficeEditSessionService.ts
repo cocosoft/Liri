@@ -313,7 +313,15 @@ export class OfficeEditSessionService {
 
   async get(sessionId: string): Promise<OfficeEditSession | null> {
     const session = this.getMutable(sessionId);
-    return session ? cloneSession(session) : null;
+    if (!session) return null;
+    if (session.status === 'active') {
+      try {
+        this.assertBaseUnchanged(session);
+      } catch {
+        // @ignore-catch — assertBaseUnchanged 已把会话置为 conflict 并持久化；此处仅返回最新状态
+      }
+    }
+    return cloneSession(session);
   }
 
   findActiveByFile(filePath: string): OfficeEditSession | null {

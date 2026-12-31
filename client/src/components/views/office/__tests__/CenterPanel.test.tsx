@@ -129,6 +129,95 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     }
   });
 
+  it("活动草稿外部变化：提前标记冲突，保留草稿预览并允许另存副本", async () => {
+    const refreshSpy = vi.fn(async () => {
+      useOfficeStore.setState((state) => ({
+        fileList: state.fileList.map((item) =>
+          item.id === "report.docx" ? { ...item, mtime: 2000 } : item,
+        ),
+        selectedFile: state.selectedFile
+          ? { ...state.selectedFile, mtime: 2000 }
+          : null,
+      }));
+    });
+    const conflictSession = {
+      id: "sess-1",
+      filePath: "/docs/report.docx",
+      fileName: "report.docx",
+      format: "docx" as const,
+      draftPath: "/output/.office-drafts/sess-1/report.docx",
+      draftRelativePath: ".office-drafts/sess-1/report.docx",
+      revision: 1,
+      status: "conflict" as const,
+      createdAt: 1,
+      updatedAt: 2,
+      operations: [],
+    };
+    const refreshSession = vi.fn(async (fileId: string) => {
+      useOfficeStore.setState((state) => {
+        const current = state.editSessions[fileId];
+        return current
+          ? { editSessions: { ...state.editSessions, [fileId]: conflictSession } }
+          : state;
+      });
+      return conflictSession;
+    });
+    const originalRefresh = useOfficeStore.getState().refreshFileList;
+    const originalRefreshSession = useOfficeStore.getState().refreshEditSession;
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("report.docx"),
+        previewState: "success",
+        fileList: [file("report.docx")],
+        editSessions: {
+          "report.docx": {
+            id: "sess-1",
+            filePath: "/docs/report.docx",
+            fileName: "report.docx",
+            format: "docx",
+            draftPath: "/output/.office-drafts/sess-1/report.docx",
+            draftRelativePath: ".office-drafts/sess-1/report.docx",
+            revision: 1,
+            status: "active",
+            createdAt: 1,
+            updatedAt: 1,
+            operations: [],
+          },
+        },
+        refreshFileList: refreshSpy,
+        refreshEditSession: refreshSession,
+      });
+      render(<CenterPanel />);
+      await waitFor(() =>
+        expect(screen.getByTestId("docx-preview")).toHaveAttribute(
+          "data-has-source",
+          "1",
+        ),
+      );
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() =>
+        expect(refreshSession).toHaveBeenCalledWith("report.docx"),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("office-draft-status")).toHaveTextContent(
+          "草稿冲突",
+        ),
+      );
+      expect(screen.queryByTestId("preview-stale-banner")).toBeNull();
+      expect(screen.getByTestId("office-draft-commit")).toBeDisabled();
+      expect(screen.getByTestId("office-draft-save-copy")).not.toBeDisabled();
+      expect(screen.getByTestId("docx-preview")).toHaveAttribute(
+        "data-has-source",
+        "1",
+      );
+    } finally {
+      useOfficeStore.setState({
+        refreshFileList: originalRefresh,
+        refreshEditSession: originalRefreshSession,
+      });
+    }
+  });
+
   it("同名覆盖进入 loading 后同步 mtime 基准，不误报外部变更条", async () => {
     const refreshSpy = vi.fn(async () => {
       useOfficeStore.setState((state) => ({

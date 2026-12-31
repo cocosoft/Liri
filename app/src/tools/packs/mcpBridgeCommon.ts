@@ -12,10 +12,15 @@ import type {
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
 import {
+  describeMcpServerResolution,
   resolveMcpServerEntry,
   warnMcpAutoStartUnresolved,
   type McpDevRepo,
+  type McpServerResolution,
 } from './mcpServerPath';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('tools:mcpBridge');
 
 export interface McpBridgeResult {
   tools: Tool[];
@@ -70,6 +75,10 @@ export function buildStdioMcpConfig(
   );
   if (!envCommand && !autoStart) return null;
 
+  const resolution = describeMcpServerResolution(
+    spec.packageSpecifier,
+    spec.devRepo
+  );
   const serverPath = resolveMcpServerEntry(
     spec.packageSpecifier,
     spec.devRepo
@@ -104,6 +113,16 @@ export function buildStdioMcpConfig(
     const value = process.env[name];
     if (value) env[name] = value;
   }
+  const source = envCommand ? 'env-command' : resolution.source;
+  logger.info(`MCP bridge ${spec.bridge} enabled`, {
+    bridge: spec.bridge,
+    source,
+    command,
+    args,
+    resolvedPath: resolution.path,
+    devRootConfigured: resolution.devRootConfigured,
+    forwardEnvKeys: Object.keys(env).sort(),
+  });
   return {
     type: 'stdio',
     command,

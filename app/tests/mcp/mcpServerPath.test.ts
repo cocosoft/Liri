@@ -3,7 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { resolveMcpServerEntry } from '../../src/tools/packs/mcpServerPath';
+import {
+  describeMcpServerResolution,
+  resolveMcpServerEntry,
+} from '../../src/tools/packs/mcpServerPath';
 
 const dirs: string[] = [];
 const prev = process.env['LIRI_MCP_DEV_ROOT'];
@@ -23,6 +26,16 @@ describe('resolveMcpServerEntry', () => {
         entry: 'packages/missing/src/server.ts',
       })
     ).toBeNull();
+    expect(
+      describeMcpServerResolution('@openliri/__missing_mcp_test__/server', {
+        repo: 'liri-missing-mcp',
+        entry: 'packages/missing/src/server.ts',
+      })
+    ).toEqual({
+      source: 'unresolved',
+      path: null,
+      devRootConfigured: false,
+    });
   });
 
   it('显式配置 LIRI_MCP_DEV_ROOT 时可解析独立仓库入口', () => {
@@ -38,5 +51,15 @@ describe('resolveMcpServerEntry', () => {
         entry: 'packages/missing/src/server.ts',
       })
     ).toBe(entry);
+    expect(
+      describeMcpServerResolution('@openliri/__missing_mcp_test__/server', {
+        repo: 'liri-missing-mcp',
+        entry: 'packages/missing/src/server.ts',
+      })
+    ).toEqual({
+      source: 'dev-root',
+      path: entry,
+      devRootConfigured: true,
+    });
   });
 });

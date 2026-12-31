@@ -146,18 +146,18 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 
 ### P0-3：MCP 默认启用与消费策略
 
-- [ ] 固化策略（建议）：
+- [x] 固化策略（建议）：
   - **开发模式**：支持 `LIRI_MCP_DEV_ROOT` 自动发现 sibling repos；缺少目录时明确报告状态；
   - **发行模式**：通过声明/安装 `@openliri/*-mcp` 包启用；未安装则明确 fallback；
   - **外部配置**：`LIRI_*_MCP_COMMAND` / `AUTOSTART` 显式覆盖；
-- [ ] 增加运行期可观测：
+- [x] 增加运行期可观测：
   - 能力包工具 metadata 中保留 `backend` / `degradedReason`；
   - 诊断/日志明确 `resolveMcpServerEntry` 解析结果与失败原因（不要只静默 fallback）；
-- [ ] 更新 `docs/workbench-mcp/README.md`：
+- [x] 更新 `docs/workbench-mcp/README.md`：
   - 写清三种模式、示例命令、autostart 所需前置条件；
   - 避免“默认 MCP-first”与实际不符的表述。
 
-**验收**：默认/开发/发行路径都有可复现验证，状态可观测。
+**验收**：默认/开发/发行路径都有可复现验证，状态可观测。\n\n**执行结果（P0-3）**：新增 `describeMcpServerResolution`（installed-package/dev-root/unresolved）与 `MCP bridge <name> enabled` info 日志（source/args/resolvedPath/forwardEnvKeys）；显式 AUTOSTART 未解析 warn 补充 resolutionSource；`docs/workbench-mcp/README.md` 固化三种消费模式；测试 13 pass / typecheck baseline 通过。
 
 ### P1-1：shared/vendor 自动同步与发布流
 
@@ -215,5 +215,6 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+
 
 

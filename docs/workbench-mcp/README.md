@@ -17,6 +17,26 @@
 所有 MCP 仓库均已发布 release tarball（office/media/notebook/mcp-http `v0.1.0`；browser/evals 含后续增强为 `v0.1.1`），并接入共享 reusable gate
 `openliri/liri-mcp-contracts/.github/workflows/mcp-gate.yml`。
 
+## Liri 启用策略（已固化）
+
+三种消费模式，默认**未配置时回退内置 fallback**，不做隐式本地源码解析：
+
+1. **开发模式（sibling checkout）**
+   - 设置 `LIRI_MCP_DEV_ROOT=E:\PY\Documents\CODES`；
+   - 再按需设置 `LIRI_<X>_MCP_AUTOSTART=true`；
+   - 解析顺序：已安装 `@openliri/*-mcp` 包 → `LIRI_MCP_DEV_ROOT/<repo>/<entry>` → 未解析（回退内置并 warn）。
+2. **发行模式（安装包）**
+   - 安装对应 `@openliri/*-mcp` 包并设置 `LIRI_<X>_MCP_AUTOSTART=true`（或宿主 MCP 配置）；
+   - 不依赖 sibling 仓库路径。
+3. **外部/显式命令**
+   - `LIRI_<X>_MCP_COMMAND` / `LIRI_<X>_MCP_ARGS` 直接覆盖（最高优先级）；
+   - 适合测试、灰度、自定义部署。
+
+可观测性：
+- 启用时会打印 `MCP bridge <name> enabled` 日志（source=env-command/dev-root/installed-package、command/args、resolvedPath、devRootConfigured、forwardEnvKeys）；
+- `LIRI_<X>_MCP_AUTOSTART=true` 但入口无法解析时输出 warn（含 resolutionSource/devRepo/devRoot hint）；
+- office/media 能力包加载结果保留 `backend: 'mcp' | 'builtin'` 与 `degradedReason: 'mcp_unavailable'`。
+
 ## Liri 启用方式（env）
 
 ### Browser MCP

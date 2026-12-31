@@ -37,13 +37,17 @@ Workbench 面板。设计与验收记录见：
 | `dshToolAdapter.ts` / `dshSkillAdapter.ts` | DSH 工具→Liri Tool（默认保守风险 `write`，可选 `authorize` 门禁）、技能摘要→正文加载 |
 | `runtime.integration.test.ts` / `bridge.integration.test.ts` | env 门控真实运行时集成测试 |
 
-## Liri 侧启用（默认关闭）
+## Liri 侧启用（默认内建懒启动，A 方案）
+
+DSH 兼容随 Liri 默认打包内置，面板入口（`/workbench/dsh`，导航 `wb-dsh`）默认可见；**kernel 零改动**。
 
 ```bash
-LIRI_DSH_COMPAT_ENABLED=true
+# 默认（未设置）：内建懒启动 —— 启动时不后台下载/拉起 DSH；首次打开 /workbench/dsh 面板时按需准备/启动
+# 可选：LIRI_DSH_COMPAT_ENABLED=true   启动即装配（deferred prefetch 阶段拉起运行时并注册工具/技能）
+#      LIRI_DSH_COMPAT_ENABLED=false  显式关闭（面板返回 disabled）
 # 可选：LIRI_DSH_PROFILE=liri（默认）
-# 可选：运行时缺失/版本不匹配时自动经 npm 预置托管 Node + DSH（默认关闭，fail-closed）
-LIRI_DSH_COMPAT_AUTO_PROVISION=true
+# 自动预置：懒启动时默认允许（除非显式 false）；显式 eager 模式下默认关闭、需 AUTO_PROVISION=true 才允许
+LIRI_DSH_COMPAT_AUTO_PROVISION=false
 # 可选：自定义 npm 可执行命令（默认 npm）
 LIRI_DSH_NPM_COMMAND=npm
 # 可选：额外 DSH --patch 覆盖层文件（多个用平台路径分隔符分隔；加固补丁之外再追加）
@@ -51,6 +55,9 @@ LIRI_DSH_COMPAT_EXTRA_PATCHES=C:\path\to\gateway.patch.yml
 # 可选：把 DSH 斜杠命令暴露为 Liri 工具 dsh__slash_command（默认关闭；write 风险，走 Liri 审批链）
 LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true
 ```
+
+- 懒启动流程：`GET /v1/dsh-compat/panel` 首次请求触发按需启动并返回 `{enabled:true,state:'starting'}`；客户端面板每 1.5s 轮询，直到 `{enabled:true,state:'ready',url}` 后加载 iframe；启动/预置失败返回 `state:'error'`（面板显示错误 + 重试按钮，重试带 `?retry=1`）；`LIRI_DSH_COMPAT_ENABLED=false` 返回 `{enabled:false,state:'disabled'}`。工具/技能装配在懒启动完成时执行（仅打开面板后才注册进 Liri）。
+- 实测（A 方案）：已有 runtime 时默认无 env 启动仅日志 `DSH 兼容面板已内置（按需启动）`、首次 panel 返回 `starting`、轮询后 `ready` 且代理页 200/`__DSH_BOOT__`、装配 `tools:5 skills:4 warnings:0`；`=false` 返回 disabled；空数据目录 + 默认懒启动首次打开自动预置 Node/DSH（约 229s）后 `ready`、页面 200、`tools:4 skills:4 warnings:0`；空目录 + `LIRI_DSH_COMPAT_AUTO_PROVISION=false` 进入 `state:'error'` 并给出 `RUNTIME_MISSING` 提示可重试。
 
 - **启用 `dsh-superpowers` gate（示例）**：superpowers bundle 的 gate 行默认 `disabled: true` 且 `gate: false`。用 extra patch 启用（override 的 `config` 会整体替换，需写全要保留的字段）：
   ```yaml
@@ -101,7 +108,7 @@ LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true
   - 特殊类型：`azure`→`azure`（带 Liri baseURL）、`vertex`→`google-vertex`、`bedrock`→`amazon-bedrock`（就近目录端点，不带 Liri baseURL）；
   - 标准/azure 行携带 Liri baseURL（自定义网关端点生效），行不写 `models`（继承 pi-ai 已安装目录协议/模型）；有凭据或 env 时写 `apiKeyEnv`，否则省略以允许 pi-ai ambient discovery；与自定义 Provider 行合并为同一 `- insert:` 补丁文件。
   - 实测：真实 DB azure provider 端到端生成 `llm-pi-ai-liri-azure`（provider/apiKeyEnv/baseURL），DSH `tools:5 skills:4 warnings:0`、panel 200；默认初始化 DB 的 deepseek/google/openai 也生成对应 catalog 行（无 key 时省略 apiKeyEnv），DSH 启动警告 0、panel 200。
-- **Liri 自定义 Provider 自动生成 DSH 路由（含真实 DB 端到端验证）**：同一启动阶段扫描 Liri DB 中启用中的 `providerType: 'custom' | 'ollama' | 'llamacpp'` 供应商，结合 `modelPricingService.getModelsByProviderId` 取其启用模型，由 `providerPatch.ts` 生成 `@deepseek-ai/dsh-llm-pi-ai/provider` 覆盖层（route key `liri-custom-<id>`、默认 `api: openai-completions`、`baseURL`/自定义 `headers`/模型列表）；API Key 不进补丁文件，改为对应环境变量 `LIRI_DSH_LIRI_CUSTOM_<ID>_API_KEY` 经子进程 env 注入；补丁写入 `<dataRoot>/dsh-compat/liri-providers.patch.yml`（mode 0600）并排在加固补丁之后、`LIRI_DSH_COMPAT_EXTRA_PATCHES` 之前（用户 extra patch 可覆盖）；缺 baseUrl/模型/凭据的自定义 Provider 会被跳过并记 warning。`LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS=false` 同时关闭标准 env 映射与自定义 Provider 生成。启动时序：若面板路由早于 deferred prefetch 先启动 bridge，则本次启动不带 provider 环境/补丁（下次启动生效）。**真实 DB 端到端实测**：经 `POST /v1/providers`（`providerType: custom` + custom headers）与 `POST /v1/models`（绑定 providerId）写入临时库后重启 daemon，日志 `生成 DSH 自定义 Provider 覆盖层 {providers:[{routeKey:'liri-custom-<id>', modelCount:1}]}` + `向嵌入 DSH 注入模型 Provider 环境变量`，生成 `<dataRoot>/dsh-compat/liri-providers.patch.yml`（row/provider/apiKeyEnv/headers/model 均正确），DSH 启动桥接 `tools:5/skills:4/warnings:0`、代理页面 200。
+- **Liri 自定义 Provider 自动生成 DSH 路由（含真实 DB 端到端验证）**：同一启动阶段扫描 Liri DB 中启用中的 `providerType: 'custom' | 'ollama' | 'llamacpp'` 供应商，结合 `modelPricingService.getModelsByProviderId` 取其启用模型，由 `providerPatch.ts` 生成 `@deepseek-ai/dsh-llm-pi-ai/provider` 覆盖层（route key `liri-custom-<id>`、默认 `api: openai-completions`、`baseURL`/自定义 `headers`/模型列表）；API Key 不进补丁文件，改为对应环境变量 `LIRI_DSH_LIRI_CUSTOM_<ID>_API_KEY` 经子进程 env 注入；补丁写入 `<dataRoot>/dsh-compat/liri-providers.patch.yml`（mode 0600）并排在加固补丁之后、`LIRI_DSH_COMPAT_EXTRA_PATCHES` 之前（用户 extra patch 可覆盖）；缺 baseUrl/模型/凭据的自定义 Provider 会被跳过并记 warning。`LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS=false` 同时关闭标准 env 映射与自定义 Provider 生成。启动时序：懒启动与 eager 装配都经由 `dshCompatStartup` 完成 provider 环境/补丁构建后启动，因此首次懒启动同样携带 provider 覆盖层；若面板早于 deferred prefetch 注册懒启动器前请求，客户端轮询会在懒启动器注册后触发启动。**真实 DB 端到端实测**：经 `POST /v1/providers`（`providerType: custom` + custom headers）与 `POST /v1/models`（绑定 providerId）写入临时库后重启 daemon，日志 `生成 DSH 自定义 Provider 覆盖层 {providers:[{routeKey:'liri-custom-<id>', modelCount:1}]}` + `向嵌入 DSH 注入模型 Provider 环境变量`，生成 `<dataRoot>/dsh-compat/liri-providers.patch.yml`（row/provider/apiKeyEnv/headers/model 均正确），DSH 启动桥接 `tools:5/skills:4/warnings:0`、代理页面 200。
 - `app/src/runtime/dshCompatRuntime.ts`：单例门面（`ensureDshCompatBridge` / `getDshCompatPanelUrl` / `stopDshCompatBridge`）。
 - `app/src/entrypoints/dshCompatStartup.ts`：deferred prefetch 中把 `dsh__*` 工具注册进 `globalToolManager`（走 Liri 审批链），把 DSH 技能注册进 `skillRegistry`（同名跳过，不覆盖内置）。
 - `GET /v1/dsh-compat/panel`（admin 读）返回无 token 的代理 URL；客户端 `/workbench/dsh` 页面以 iframe 嵌入（U1）。

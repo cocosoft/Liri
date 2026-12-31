@@ -1,5 +1,7 @@
 /**
- * DSH 兼容启动装配（entry 层，feature-flagged 默认关闭）：
+ * DSH 兼容启动装配（entry 层，默认内建懒启动）：
+ * 未设置 `LIRI_DSH_COMPAT_ENABLED` 时仅注册懒启动器（首次打开面板触发）；
+ * `=true` 启动即装配；`=false` 关闭。
  * 把嵌入 DSH 运行时内未修改 Host 插件贡献的工具/技能注册进 Liri 工具面/技能面。
  * 工具仍走 Liri 既有 ToolRegistry 风险分档与审批链（适配器默认分档 write）。
  */
@@ -246,97 +248,128 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
   return { env, ...(providerPatch ? { providerPatch } : {}) };
 }
 
-export async function startDshCompatBridge(): Promise<void> {
-  if (process.env['LIRI_DSH_COMPAT_ENABLED'] !== 'true') return;
-  try {
-    const { ensureDshCompatBridge } =
-      await import('@modules/runtime/dshCompatRuntime');
-    const providerSetup = await buildDshProviderSetup();
-    const handle = await ensureDshCompatBridge({
-      env: providerSetup.env,
-      ...(providerSetup.providerPatch
-        ? { providerPatch: providerSetup.providerPatch }
-        : {}),
+let startupPromise: Promise<void> | null = null;
+
+async function runDshCompatStartup(options: { lazy?: boolean }): Promise<void> {
+  const { ensureDshCompatBridge } =
+    await import('@modules/runtime/dshCompatRuntime');
+  const providerSetup = await buildDshProviderSetup();
+  const handle = await ensureDshCompatBridge({
+    env: providerSetup.env,
+    ...(providerSetup.providerPatch
+      ? { providerPatch: providerSetup.providerPatch }
+      : {}),
+    ...(options.lazy
+      ? {
+          autoProvision:
+            process.env['LIRI_DSH_COMPAT_AUTO_PROVISION'] !== 'false',
+        }
+      : {}),
+  });
+  const snapshot = await handle.client.snapshot();
+  const tools = createLiriDshTools(snapshot.tools, handle.client);
+  const exposeCommandTool =
+    process.env['LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL'] === 'true';
+  const commandTool = exposeCommandTool
+    ? createLiriDshCommandTool(handle.client)
+    : null;
+  if (commandTool && tools.some((tool) => tool.name === commandTool.name)) {
+    logger.warning('DSH 命令工具名与已桥接工具冲突，跳过注册', {
+      toolName: commandTool.name,
     });
-    const snapshot = await handle.client.snapshot();
-    const tools = createLiriDshTools(snapshot.tools, handle.client);
-    const exposeCommandTool =
-      process.env['LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL'] === 'true';
-    const commandTool = exposeCommandTool
-      ? createLiriDshCommandTool(handle.client)
-      : null;
-    if (commandTool && tools.some((tool) => tool.name === commandTool.name)) {
-      logger.warning('DSH 命令工具名与已桥接工具冲突，跳过注册', {
-        toolName: commandTool.name,
-      });
-    }
-    const allTools = commandTool ? [...tools, commandTool] : tools;
-    if (allTools.length > 0) {
-      const { globalToolManager } = await import('../tools/index.js');
-      for (const tool of allTools) {
-        if (
-          commandTool &&
-          tool.name === commandTool.name &&
-          tools.some((existing) => existing.name === tool.name)
-        ) {
-          continue;
-        }
-        globalToolManager.registerTool(tool);
+  }
+  const allTools = commandTool ? [...tools, commandTool] : tools;
+  if (allTools.length > 0) {
+    const { globalToolManager } = await import('../tools/index.js');
+    for (const tool of allTools) {
+      if (
+        commandTool &&
+        tool.name === commandTool.name &&
+        tools.some((existing) => existing.name === tool.name)
+      ) {
+        continue;
       }
-      registeredToolNames = allTools
-        .filter(
-          (tool) =>
-            !(
-              commandTool &&
-              tool.name === commandTool.name &&
-              tools.some((existing) => existing.name === tool.name)
-            )
-        )
-        .map((tool) => tool.name);
+      globalToolManager.registerTool(tool);
     }
-    const { skills, warnings } = await loadDshSkills(handle.client);
-    if (skills.length > 0) {
-      const { skillRegistry, SkillSource, SkillLoadMethod } =
-        await import('@modules/skills');
-      for (const skill of skills) {
-        if (skillRegistry.has(skill.name)) {
-          logger.warning('跳过与现有 Liri 技能同名的 DSH 技能', {
-            skillName: skill.name,
-          });
-          continue;
-        }
-        skillRegistry.register({
-          name: skill.name,
-          description: skill.description,
-          source: SkillSource.THIRD_PARTY,
-          loadMethod: SkillLoadMethod.ADAPTER,
-          loadedFrom: 'dsh',
-          userInvocable: true,
-          ...(skill.whenToUse !== undefined
-            ? { whenToUse: skill.whenToUse }
-            : {}),
-          impl: {
-            kind: 'prompt',
-            getPromptForCommand: async () => [
-              { type: 'text', text: skill.content },
-            ],
-          },
+    registeredToolNames = allTools
+      .filter(
+        (tool) =>
+          !(
+            commandTool &&
+            tool.name === commandTool.name &&
+            tools.some((existing) => existing.name === tool.name)
+          )
+      )
+      .map((tool) => tool.name);
+  }
+  const { skills, warnings } = await loadDshSkills(handle.client);
+  if (skills.length > 0) {
+    const { skillRegistry, SkillSource, SkillLoadMethod } =
+      await import('@modules/skills');
+    for (const skill of skills) {
+      if (skillRegistry.has(skill.name)) {
+        logger.warning('跳过与现有 Liri 技能同名的 DSH 技能', {
+          skillName: skill.name,
         });
-        registeredSkillNames.push(skill.name);
+        continue;
       }
-    }
-    if (!shutdownRegistered) {
-      registerShutdownHandler(() => {
-        void shutdownDshCompatBridge();
+      skillRegistry.register({
+        name: skill.name,
+        description: skill.description,
+        source: SkillSource.THIRD_PARTY,
+        loadMethod: SkillLoadMethod.ADAPTER,
+        loadedFrom: 'dsh',
+        userInvocable: true,
+        ...(skill.whenToUse !== undefined
+          ? { whenToUse: skill.whenToUse }
+          : {}),
+        impl: {
+          kind: 'prompt',
+          getPromptForCommand: async () => [
+            { type: 'text', text: skill.content },
+          ],
+        },
       });
-      shutdownRegistered = true;
+      registeredSkillNames.push(skill.name);
     }
-    logger.info('DSH 兼容桥接已装配', {
-      tools: registeredToolNames.length,
-      skills: registeredSkillNames.length,
-      warnings: warnings.length + (snapshot.warnings?.length ?? 0),
+  }
+  if (!shutdownRegistered) {
+    registerShutdownHandler(() => {
+      void shutdownDshCompatBridge();
     });
+    shutdownRegistered = true;
+  }
+  logger.info('DSH 兼容桥接已装配', {
+    tools: registeredToolNames.length,
+    skills: registeredSkillNames.length,
+    warnings: warnings.length + (snapshot.warnings?.length ?? 0),
+  });
+}
+
+export async function startDshCompatBridge(
+  options: { lazy?: boolean } = {}
+): Promise<void> {
+  const flag = process.env['LIRI_DSH_COMPAT_ENABLED']?.trim().toLowerCase();
+  if (flag === 'false') return;
+  try {
+    const { registerDshCompatLazyStarter } =
+      await import('@modules/runtime/dshCompatRuntime');
+    registerDshCompatLazyStarter(() => startDshCompatBridge({ lazy: true }));
+    if (!options.lazy && flag !== 'true') {
+      logger.info('DSH 兼容面板已内置（按需启动）');
+      return;
+    }
+    if (startupPromise) return startupPromise;
+    const run = runDshCompatStartup(options);
+    startupPromise = run;
+    try {
+      await run;
+    } catch (error) {
+      if (startupPromise === run) startupPromise = null;
+      throw error;
+    }
   } catch (error) {
+    if (options.lazy) throw error;
     void handleError(error, {
       module: 'entrypoints:dshCompat',
       action: 'startDshCompatBridge',

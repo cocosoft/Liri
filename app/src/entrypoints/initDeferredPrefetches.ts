@@ -777,7 +777,7 @@ export async function runDeferredPrefetches(
           });
         }
       })(),
-      // DSH 兼容桥接（默认关闭：LIRI_DSH_COMPAT_ENABLED=true 时装配嵌入 DSH 工具/技能）
+      // DSH 兼容桥接（默认内建懒启动：未设置时仅注册懒启动器；LIRI_DSH_COMPAT_ENABLED=true 启动即装配；false 关闭）
       (async () => {
         try {
           const { startDshCompatBridge } =

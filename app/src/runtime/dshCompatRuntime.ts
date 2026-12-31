@@ -2,7 +2,8 @@
  * DSH 兼容运行时单例门面（service 层）：按需拉起嵌入的 DSH 运行时 + bridge，
  * 供入口层（工具/技能装配）与 HTTP 路由（Workbench 面板 URL）共享同一会话。
  *
- * 默认关闭：只有 `LIRI_DSH_COMPAT_ENABLED=true` 时才启动嵌入运行时。
+ * 默认内建懒启动：`LIRI_DSH_COMPAT_ENABLED` 未设置时，首次打开面板才按需启动；
+ * `=true` 为启动即装配；`=false` 显式关闭。
  * 数据目录经 `@openliri/infra/environment` 解析；运行时/bridge 细节在 `@openliri/dsh-compat`。
  */
 
@@ -37,11 +38,100 @@ export interface DshCompatBridgeHandle {
 
 let bridgeHandle: DshCompatBridgeHandle | null = null;
 let pendingBridge: Promise<DshCompatBridgeHandle> | null = null;
+let lazyStarter: (() => Promise<void>) | null = null;
+let lazyStartInFlight: Promise<void> | null = null;
+let lastBridgeError: string | null = null;
 
+export type DshCompatRuntimeState =
+  | 'disabled'
+  | 'idle'
+  | 'starting'
+  | 'ready'
+  | 'error';
+
+export interface DshCompatPanelStatus {
+  enabled: boolean;
+  state: DshCompatRuntimeState;
+  url?: string;
+  error?: { message: string };
+  reason?: string;
+}
+
+/**
+ * 默认（未设置）为内建懒启动模式：面板入口可用，首次打开面板时按需启动；
+ * `LIRI_DSH_COMPAT_ENABLED=true` 为启动即装配；`false` 为显式关闭。
+ */
 export function isDshCompatEnabled(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
-  return env['LIRI_DSH_COMPAT_ENABLED'] === 'true';
+  return env['LIRI_DSH_COMPAT_ENABLED']?.trim().toLowerCase() !== 'false';
+}
+
+export function isDshCompatEager(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return env['LIRI_DSH_COMPAT_ENABLED']?.trim().toLowerCase() === 'true';
+}
+
+export function registerDshCompatLazyStarter(
+  starter: () => Promise<void>
+): void {
+  lazyStarter = starter;
+}
+
+export function getDshCompatPanelStatus(
+  env: NodeJS.ProcessEnv = process.env
+): DshCompatPanelStatus {
+  if (!isDshCompatEnabled(env)) {
+    return {
+      enabled: false,
+      state: 'disabled',
+      reason: 'DSH 兼容已通过 LIRI_DSH_COMPAT_ENABLED=false 关闭',
+    };
+  }
+  if (bridgeHandle) {
+    return { enabled: true, state: 'ready', url: bridgeHandle.panelUrl };
+  }
+  if (pendingBridge || lazyStartInFlight) {
+    return { enabled: true, state: 'starting' };
+  }
+  if (lastBridgeError) {
+    return {
+      enabled: true,
+      state: 'error',
+      error: { message: lastBridgeError },
+    };
+  }
+  return { enabled: true, state: 'idle' };
+}
+
+export function requestDshCompatStart(
+  options: { retry?: boolean } = {}
+): DshCompatPanelStatus {
+  const current = getDshCompatPanelStatus();
+  if (
+    current.state !== 'idle' &&
+    !(options.retry && current.state === 'error')
+  ) {
+    return current;
+  }
+  if (options.retry) lastBridgeError = null;
+  if (!lazyStarter) {
+    return { enabled: true, state: 'starting' };
+  }
+  const starter = lazyStarter;
+  const run = (async () => {
+    try {
+      await starter();
+    } catch (error) {
+      lastBridgeError = error instanceof Error ? error.message : String(error);
+    }
+  })();
+  lazyStartInFlight = run;
+  void run.finally(() => {
+    if (lazyStartInFlight === run) lazyStartInFlight = null;
+  });
+  return { enabled: true, state: 'starting' };
 }
 
 export function resolveDshCompatPaths(
@@ -60,6 +150,8 @@ export interface EnsureDshCompatBridgeOptions {
   env?: Record<string, string>;
   /** 由 Liri 自定义 Provider 生成的 DSH `llm-pi-ai/provider` 覆盖层 YAML（空则忽略）。 */
   providerPatch?: string;
+  /** 覆盖自动预置行为；未指定时仅 `LIRI_DSH_COMPAT_AUTO_PROVISION=true` 才自动预置。 */
+  autoProvision?: boolean;
 }
 
 export async function ensureDshCompatBridge(
@@ -71,9 +163,13 @@ export async function ensureDshCompatBridge(
   if (bridgeHandle) return bridgeHandle;
   if (pendingBridge) return pendingBridge;
   const task = (async (): Promise<DshCompatBridgeHandle> => {
+    lastBridgeError = null;
     const paths = resolveDshCompatPaths();
+    const shouldAutoProvision =
+      options.autoProvision ??
+      process.env['LIRI_DSH_COMPAT_AUTO_PROVISION'] === 'true';
     await ensureProvisionedRuntime(paths, {
-      autoProvision: process.env['LIRI_DSH_COMPAT_AUTO_PROVISION'] === 'true',
+      autoProvision: shouldAutoProvision,
     });
     await ensureBridgeBundle(paths);
     const hardeningMode =
@@ -136,6 +232,9 @@ export async function ensureDshCompatBridge(
   pendingBridge = task;
   try {
     return await task;
+  } catch (error) {
+    lastBridgeError = error instanceof Error ? error.message : String(error);
+    throw error;
   } finally {
     if (pendingBridge === task) pendingBridge = null;
   }
@@ -154,6 +253,8 @@ export async function stopDshCompatBridge(): Promise<void> {
   const handle = bridgeHandle;
   bridgeHandle = null;
   pendingBridge = null;
+  lazyStartInFlight = null;
+  lastBridgeError = null;
   if (!handle) return;
   try {
     await handle.proxy.stop();

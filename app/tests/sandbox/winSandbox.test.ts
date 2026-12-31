@@ -5,6 +5,8 @@
 //
 // 只覆盖**纯逻辑**；真机行为由 `bun run verify:win-sandbox`（步骤 3 之后）与 CI windows job 覆盖。
 import { beforeEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   WIN_SANDBOX_HELPER_BIN_NAME,
@@ -92,6 +94,39 @@ describe('resolveWinSandboxHelperPath', () => {
     expect(
       resolveWinSandboxHelperPath({ platform: 'darwin', projectDir: PROJECT })
     ).toBe(WIN_SANDBOX_HELPER_BIN_NAME);
+  });
+
+  it('git linked worktree 缺本地 bin ⇒ 回退到主工作树 bin/win-sandbox-run.exe', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-win-helper-'));
+    try {
+      const main = join(root, 'main');
+      const worktree = join(root, 'worktree');
+      const gitDir = join(main, '.git', 'worktrees', 'wt');
+      mkdirSync(gitDir, { recursive: true });
+      writeFileSync(join(gitDir, 'commondir'), '../..\n');
+      mkdirSync(worktree, { recursive: true });
+      writeFileSync(join(worktree, '.git'), `gitdir: ${gitDir}\n`);
+      mkdirSync(join(main, 'bin'), { recursive: true });
+      const mainHelper = join(main, 'bin', WIN_SANDBOX_HELPER_BIN_NAME);
+      writeFileSync(mainHelper, 'stub');
+
+      const candidates = resolveWinSandboxHelperCandidates({
+        platform: 'win32',
+        projectDir: worktree,
+        env: {},
+      });
+      expect(candidates).toContain(mainHelper);
+      expect(
+        resolveWinSandboxHelperPath({
+          platform: 'win32',
+          projectDir: worktree,
+          env: {},
+          exists: (p) => p === mainHelper,
+        })
+      ).toBe(mainHelper);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

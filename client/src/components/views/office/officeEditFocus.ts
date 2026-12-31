@@ -5,6 +5,15 @@
 import type { OfficeEditSession, OfficeFocusTarget } from "../../../types/office";
 import { splitOfficeMessageSegments } from "./officeContext";
 
+export function focusTargetFromReference(
+  reference: string | undefined,
+): OfficeFocusTarget | null {
+  if (!reference) return null;
+  const segments = splitOfficeMessageSegments(reference);
+  const locator = segments.find((segment) => segment.type === "locator");
+  return locator && locator.type === "locator" ? locator.target : null;
+}
+
 export function focusTargetFromEditSession(
   session: Pick<OfficeEditSession, "operations">,
   previousRevision: number,
@@ -13,10 +22,8 @@ export function focusTargetFromEditSession(
     const operation = session.operations[i];
     if (!operation) continue;
     if (operation.revision <= previousRevision) continue;
-    if (!operation.reference) continue;
-    const segments = splitOfficeMessageSegments(operation.reference);
-    const locator = segments.find((segment) => segment.type === "locator");
-    if (locator && locator.type === "locator") return locator.target;
+    const target = focusTargetFromReference(operation.reference);
+    if (target) return target;
   }
   return null;
 }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { focusTargetFromEditSession } from "../officeEditFocus";
+import {
+  focusTargetFromEditSession,
+  focusTargetFromReference,
+} from "../officeEditFocus";
 
 function sessionWith(reference?: string, revision = 1) {
   return {
@@ -47,6 +50,14 @@ describe("focusTargetFromEditSession", () => {
         0,
       ),
     ).toEqual({ kind: "pdf", page: 2 });
+  });
+
+  it("focusTargetFromReference 直接解析单个 reference", () => {
+    expect(
+      focusTargetFromReference("[[office:a.pdf#pdf:page=4]]"),
+    ).toEqual({ kind: "pdf", page: 4 });
+    expect(focusTargetFromReference(undefined)).toBeNull();
+    expect(focusTargetFromReference("plain text")).toBeNull();
   });
 
   it("忽略旧 revision 与无 reference/无法解析的操作", () => {

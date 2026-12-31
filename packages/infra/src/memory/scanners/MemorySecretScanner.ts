@@ -127,7 +127,11 @@ const SECRET_RULES: SecretRule[] = [
   },
   {
     id: 'bearer-token',
-    source: '(?:Bearer|Basic)\\s+[a-zA-Z0-9_\\-]+',
+    // #2769：收紧 Bearer/Basic 规则，避免把文档/代码中的 "Bearer auth"、
+    // "Bearer token"、"Basic auth"、"Bearer functionality" 等普通短语当作凭据；
+    // 仍匹配长度 ≥12 的真实凭据（含 JWT/base64/随机串/带分隔符 token）。
+    source:
+      '(?:Bearer|Basic)\\s+(?!(?:auth(?:entication|orization)?|token|tokens|functionality|credentials?|flow|mode|scheme|header|headers|support|usage|example|format|parameter|value|prefix|word|required|based)\\b)[A-Za-z0-9._~+/=-]{12,}',
   },
   {
     id: 'jwt-token',

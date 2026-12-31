@@ -330,6 +330,8 @@ export function upsertMarkdownTitle(content: string, title: string): string {
 
 export const NOTE_AUDIT_MAX_BYTES = 1024 * 1024;
 export const NOTE_AUDIT_KEEP_LINES = 4000;
+/** #2794：Markdown 详情单文件读取上限（与外部导入发现路径 10MB 同量级） */
+export const MAX_MARKDOWN_DETAIL_BYTES = 10 * 1024 * 1024;
 
 export async function rotateNoteAuditIfNeeded(
   auditPath: string
@@ -625,6 +627,12 @@ export async function readMarkdownDetail(
   const info = await stat(canonicalPath);
   if (!info.isFile()) {
     throw new MarkdownNoteError('Markdown path is not a file', 400);
+  }
+  if (info.size > MAX_MARKDOWN_DETAIL_BYTES) {
+    throw new MarkdownNoteError(
+      `Markdown file too large (${info.size} bytes; max ${MAX_MARKDOWN_DETAIL_BYTES})`,
+      413
+    );
   }
   const cached = markdownDetailCache.get(canonicalPath);
   if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {

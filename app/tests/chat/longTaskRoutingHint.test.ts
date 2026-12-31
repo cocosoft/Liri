@@ -64,17 +64,25 @@ describe('LRO-11：执行模式可见文案', () => {
 });
 
 /** 协调器桩依赖（不触真实项目/文件） */
-function makeCoordinator(hints: string[]) {
+function makeCoordinator(
+  hints: string[],
+  options: {
+    onPersist?: (session: ChatSession) => Promise<void>;
+    metas?: Array<Record<string, unknown> | undefined>;
+  } = {}
+) {
   const coordinator = new PdcaLaunchCoordinator({
     launchingSessions: new Set<string>(),
     getPdcaLauncher: () => null,
     shouldUsePlanDrivenLoop: () => true,
     shouldUseCodeMode: () => false,
     appendStreamEvent: async () => undefined,
-    persistSessionMetadata: async () => {},
+    persistSessionMetadata:
+      options.onPersist ?? (async () => undefined),
     recentUserText: () => '帮我做个超级玛丽两关',
-    notifyUser: (_sid, text) => {
+    notifyUser: (_sid, text, metadata) => {
       hints.push(text);
+      options.metas?.push(metadata);
     },
   });
   return coordinator;
@@ -123,6 +131,49 @@ describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
       consumedTurns: 38,
     });
     expect(hints).toHaveLength(0);
+  });
+
+  it('已提示状态写入 session.metadata 并跨重启不重复提示', async () => {
+    const hints1: string[] = [];
+    const persisted: ChatSession[] = [];
+    const coordinator1 = makeCoordinator(hints1, {
+      onPersist: async (session) => {
+        persisted.push(session);
+      },
+    });
+    const session = makeSession({ projectId: 'proj_1' });
+    await coordinator1.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 41,
+    });
+    expect(hints1).toHaveLength(1);
+    expect(
+      (session.metadata as unknown as { longTaskHinted?: unknown })
+        .longTaskHinted
+    ).toBe(true);
+    expect(persisted.length).toBeGreaterThan(0);
+
+    // 模拟 daemon 重启：新协调器（内存 Set 为空）读取同一会话 metadata 不应再提示
+    const hints2: string[] = [];
+    const coordinator2 = makeCoordinator(hints2);
+    await coordinator2.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 42,
+    });
+    expect(hints2).toHaveLength(0);
+  });
+
+  it('提示以任务消息投递（isTaskMessage=true，不进入正文/模型上下文）', async () => {
+    const hints: string[] = [];
+    const metas: Array<Record<string, unknown> | undefined> = [];
+    const coordinator = makeCoordinator(hints, { metas });
+    await coordinator.onLongTaskSignal(makeSession({ projectId: 'proj_1' }), {
+      pendingTodoCount: 3,
+      consumedTurns: 20,
+    });
+    expect(hints).toHaveLength(1);
+    expect(metas[0]?.isTaskMessage).toBe(true);
+    expect(metas[0]?.taskType).toBe('pdca-mode');
   });
 
   it('裸会话升级 ⇒ 透传 forceDecompose=true（不再被长度门降级为单步）', async () => {

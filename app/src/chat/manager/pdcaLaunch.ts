@@ -151,8 +151,27 @@ export class PdcaLaunchCoordinator {
       // P2（2026-12-06）：不只打印提示——给出**显式选择**（继续 / 升级 /goal / 收尾），
       // 避免用户不知道该回复什么而让长任务继续无边界空转。每会话只提示一次（防刷屏）。
       // #1874：未完成待办为 0（通常上一轮已交付总结）时不再机械催选，仅保留 debug 日志。
-      if (fact.pendingTodoCount > 0 && !this._longTaskHinted.has(session.id)) {
+      const alreadyHinted =
+        (session.metadata as { longTaskHinted?: unknown } | undefined)
+          ?.longTaskHinted === true;
+      if (
+        fact.pendingTodoCount > 0 &&
+        !this._longTaskHinted.has(session.id) &&
+        !alreadyHinted
+      ) {
         this._longTaskHinted.add(session.id);
+        // #2792：提示状态持久化（跨重启只提示一次）；提示按任务消息投递，
+        // 避免被当作普通助手正文进入模型上下文/覆盖本轮答案。
+        (session.metadata as { longTaskHinted?: boolean }).longTaskHinted =
+          true;
+        try {
+          await this.deps.persistSessionMetadata(session);
+        } catch (err) {
+          logger.warn('pdca:long_task_hint_metadata_persist_failed', {
+            sessionId: session.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
         this.deps.notifyUser?.(
           session.id,
           `🧭 检测到长任务信号（未完成待办 ${fact.pendingTodoCount} 个 / 已耗 ${fact.consumedTurns} 轮）。` +
@@ -160,7 +179,7 @@ export class PdcaLaunchCoordinator {
             '- 回复「继续」：在当前对话循环继续推进；\n' +
             '- 发送 `/goal start <描述>`：改为分步执行 + 逐步验收；\n' +
             '- 回复「先收尾」：我立即汇总当前进展与未完成项。',
-          { taskType: 'pdca-mode', isTaskMessage: false }
+          { taskType: 'pdca-mode', isTaskMessage: true, longTaskHint: true }
         );
       }
       return;

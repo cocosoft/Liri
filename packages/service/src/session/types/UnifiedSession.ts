@@ -137,6 +137,8 @@ export interface SessionMetadata {
    * 结构化标记（非字符串）⇒ 跨重启保持「最多问 1 次」；与 `models/SessionMetadata.ts` 对齐。
    */
   demandAskUsed?: boolean;
+  /** #2792：本会话已投递过长任务信号提示（跨重启不重复提示） */
+  longTaskHinted?: boolean;
   /**
    * P1-1（2026-11-04）：会话模式（前端「模式」下拉随消息下发 `chat_mode` 后落到此处）。
    *

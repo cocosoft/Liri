@@ -9,6 +9,7 @@ import { useOfficeStore } from "../../../stores/officeStore";
 export interface InlineOfficeEditResult {
   ok: boolean;
   error?: string;
+  code?: string;
 }
 
 export async function applyInlineOfficeEdit(
@@ -18,9 +19,25 @@ export async function applyInlineOfficeEdit(
   try {
     const result = await officeApi.editDoc(file.path ?? file.name, operation);
     if (!result.ok) {
+      if (
+        result.code === "FILE_CHANGED" ||
+        result.code === "REVISION_CONFLICT"
+      ) {
+        const store = useOfficeStore.getState();
+        const refreshed = await store.refreshEditSession(file.id);
+        if (!refreshed && result.code === "FILE_CHANGED") {
+          const current = useOfficeStore.getState().editSessions[file.id];
+          if (current) {
+            useOfficeStore
+              .getState()
+              .setEditSession({ ...current, status: "conflict" });
+          }
+        }
+      }
       return {
         ok: false,
         error: result.error ?? "页内编辑失败",
+        ...(result.code ? { code: result.code } : {}),
       };
     }
     const store = useOfficeStore.getState();

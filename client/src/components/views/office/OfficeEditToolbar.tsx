@@ -473,6 +473,14 @@ export function OfficeEditToolbar({
         const message = result.error || t("office.editToolFailed", "编辑失败");
         setFormError(message);
         onError?.(message);
+        if (
+          result.code === "FILE_CHANGED" ||
+          result.code === "REVISION_CONFLICT"
+        ) {
+          await useOfficeStore
+            .getState()
+            .refreshEditSession(fileName);
+        }
         return;
       }
       const headline =

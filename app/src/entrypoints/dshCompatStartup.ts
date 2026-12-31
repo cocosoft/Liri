@@ -89,8 +89,13 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
         .getProviderManager()
         .listProviders({ isActive: true });
       const inputs: LiriCustomProviderInput[] = [];
+      const autoRouteProviderTypes: readonly string[] = [
+        'custom',
+        'ollama',
+        'llamacpp',
+      ];
       for (const record of records) {
-        if (record.providerType !== 'custom') continue;
+        if (!autoRouteProviderTypes.includes(record.providerType)) continue;
         try {
           const config = ai.recordToConfig(record);
           const models = (

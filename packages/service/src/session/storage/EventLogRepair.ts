@@ -37,7 +37,10 @@ import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { recordSyntheticInterrupt } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
 import { splitJsonLine } from './eventLineParse';
-import { quarantineOversizedEventLines } from './oversizedEventLineQuarantine';
+import {
+  cleanupQuarantinedEventArtifactsForFile,
+  quarantineOversizedEventLines,
+} from './oversizedEventLineQuarantine';
 import {
   INTERRUPTED_TOOL_FAILURE_KIND,
   INTERRUPTED_TOOL_RESULT_TEXT,
@@ -137,7 +140,7 @@ export interface EventLogRepairDeps {
   readonly filePath: string;
   exists(): boolean;
   /** 重置 tail 状态（宿主：`tailSeq = 0` / `tailSeqInitialized = false` / `maxTurn = null`） */
-  resetTailState(): void;
+  resetTailState(): void | Promise<void>;
   getTailSeq(force?: boolean): Promise<number>;
   writePersistedTailSeq(seq: number): Promise<void>;
   /** 逐行读接口（宿主 `createReadlineInterface(file?)` 的结构子集） */
@@ -244,8 +247,8 @@ export class EventLogRepair {
     if (!torn) return false;
     try {
       await fs.truncate(this.deps.filePath, offset);
-      // 重置 tailSeq：截断后重新扫描真实最大 seq
-      this.deps.resetTailState();
+      // 重置 tailSeq + 失效 idx：截断/重写后重新扫描真实最大 seq
+      await this.deps.resetTailState();
       // P1-2：文件被截断，快照失效
       this.deps.clearSnapshotCache();
       const realTail = await this.deps.getTailSeq(true);
@@ -418,6 +421,21 @@ export class EventLogRepair {
     // 先置标记再执行——防递归（修复内部 read() 再次进入）
     this._repairChecked = true;
     try {
+      // #2786：顺手回收该会话过期的隔离产物（失败不阻断读取）
+      try {
+        const cleaned = await cleanupQuarantinedEventArtifactsForFile(
+          this.deps.filePath
+        );
+        if (cleaned.removedFiles > 0) {
+          logger.info('event-log: 已清理过期隔离产物', {
+            sessionId: this.deps.sessionId,
+            removedFiles: cleaned.removedFiles,
+            freedBytes: cleaned.freedBytes,
+          });
+        }
+      } catch {
+        // @ignore-catch — 清理失败不影响读取
+      }
       // #2683：先隔离存量超大行（流式、保留备份/外置原始行），避免后续每次读取/启动
       // 重复分配与解析 25MB+ 脏行；修复后重置 tail 状态并持久化真实尾 seq。
       let oversizedQuarantined = false;
@@ -427,7 +445,7 @@ export class EventLogRepair {
         );
         if (quarantined.changed) {
           oversizedQuarantined = true;
-          this.deps.resetTailState();
+          await this.deps.resetTailState();
           this.deps.clearSnapshotCache();
           const realTail = await this.deps.getTailSeq(true);
           await this.deps.writePersistedTailSeq(realTail);

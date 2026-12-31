@@ -1,0 +1,38 @@
+# session_my4y4ezt932923542e 会话分析与问题修复（2026-12-31）
+
+## 1. 分析范围与证据
+
+- 目标会话：`session_my4y4ezt932923542e`（legacy 会话，`C:\Users\csdnc\.pyapp\data\sessions\57971aa3\session_my4y4ezt932923542e`）。
+- 只读分析：会话事件（~6,150 事件 / 17 turn）、`session.json`、`messages.jsonl`、daemon 日志及会话产出的复核报告 `output/session-pain-points-recheck-20261231.md`；未改写用户会话数据。
+- 真机目录佐证：`session_my28dbtof392e026fc` 的 `events.jsonl` 4,444,547 B（5349 行，seq 唯一空洞 5329→5332）、`events.idx` 19 条；隔离产物 78.82 MB `.bak-oversized-*` + 74.58 MB `.oversized-*.jsonl`；`session_my6pksam3f71d141f2` 残留 10.87 MB `events.jsonl.quarantine-*.tmp`。
+
+## 2. 已确认并修复的问题
+
+### #2786 隔离产物无回收路径（含残留 `.tmp`）
+
+- 根因：`oversizedEventLineQuarantine` 只写 `<file>.bak-oversized-<ts>` / `<file>.oversized-<ts>.jsonl`，失败路径不清理 `<file>.quarantine-<ts>.tmp`；全仓无 TTL/目录清扫。
+- 修复：
+  - 新增 `cleanupQuarantinedEventArtifactsForFile` / `cleanupQuarantinedEventArtifactsInSessionsRoot`，按 mtime 清理过期产物（备份/外置行 7 天，残留 tmp 1 小时），失败路径同时回收临时文件；
+  - `EventLogRepair.ensureRepairChecked` 会话修复时顺手清扫；
+  - `SessionGateway.initialize` 启动时异步清扫 sessions 根（不阻塞启动）。
+  - 单测：`app/tests/session/oversizedQuarantineCleanup.test.ts`。
+
+### #2787 隔离重写后不失效 events.idx + idx seek 缺行首校验
+
+- 根因：`EventLogRepair` 隔离分支仅 `resetTailState + clearSnapshotCache`，不删除 `events.idx` 也不重置内存索引；`clearSnapshotCache` 不触碰 idx；`findIdxStartOffset` 直接返回 `byteOffset`，未校验行首。
+- 修复：
+  - 新增 `eventLogRepairState.ts`：`resetTailState` 同步重置 tail/idx 内存状态（`idxEntries/idxLoaded/idxEntriesLoaded/idxTailSeq/idxBytesTotal/idxBatch*/readBoundary` 等）并删除 `events.idx`；
+  - `findIdxStartOffset` 增加 `isLineStart(byteOffset)` 校验，失败回退全扫；
+  - `EventLogRepairDeps.resetTailState` 支持异步并 await。
+  - 单测：`app/tests/session/quarantineIdxInvalidation.test.ts`（覆盖隔离行位于索引区间之前、非法 byteOffset 两种场景）。
+
+## 3. 复核后未作为缺陷提交的项
+
+- **报告堵点 B（seq 空洞导致 kernel 读链硬报错）**：实测当前 `migrateLegacyEventsToKernel` 写入时省略旧 seq、由 `JsonlSessionPersistence` 重新连续分配（`nextSeq`）；对 `session_my28` 5349 事件迁移后 kernel 读链 `count=5349, lastSeq=5349, gaps=[]`，**未复现**该问题，不提交缺陷 issue。
+- **报告堵点 D（元层面运行观察）**：全盘递归扫描、轮次预算偏紧、依赖阻断降级、探针脚本预算属体验/编排策略建议（当前 `MAX_PROBE_SCRIPTS_PER_SESSION` 已为 30）；记录为后续独立评估项。
+- **会话尾部中断**：11:32:13Z 的外部请求关闭 + 11:32:16Z graceful shutdown 导致 turn 16/17 收口与 PDCA `pdca_mybhi228` 重启回执；属于运行态重启影响（前一任务重启 daemon 期间），非本会话存储缺陷。
+
+## 4. 验证
+
+- 相关回归：`app/tests/session` 中隔离/索引/修复/存储/迁移 8 文件共 **54 pass / 0 fail**；
+- `service` / `app` typecheck 通过；`lint-architecture` 通过（R04 文件行数合规）。

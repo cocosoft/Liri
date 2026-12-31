@@ -158,7 +158,7 @@
 - [x] 在 `openliri/liri-browser-mcp` 建立独立仓库与 `packages/browser-mcp`；
 - [x] 实现 MCP tools/resources/prompts + stdio/HTTP 入口；
 - [x] 宿主侧 `browserMcpBridge`/能力包：`wrapBrowserToolWithMcpFallback` 接入 `createBrowserTool`，MCP 未配置/失败时回退内置 `BrowserTool`；`browser_vision` 暂保留内置完整视觉分析；
-- [~] 浏览器 session/profile/下载/上传路径仅由宿主配置注入；PlaywrightDriver 已有 URL/SSRF/会话策略，更细的 profile/下载/上传端口待补；
+- [~] 浏览器 session/profile/下载/上传路径仅由宿主配置注入；PlaywrightDriver 已有 URL/SSRF/会话策略，`browser_vision` 已完成 MCP 截图 + 宿主视觉分析；更细的 profile/下载/上传端口待补；
 - [x] 契约加入 `liri-mcp-contracts`（browser-mcp.json + kind browser 校验）。
 
 **验收**：独立仓库 CI 通过；Liri 开关启用时可经 MCP 完成 navigate/screenshot/eval；MCP 不可用自动回退并标记 `backend/degradedReason`；安全测试覆盖越界下载/上传与危险脚本审批。
@@ -219,12 +219,13 @@
 
 | 日期 | 任务 | 状态 | 提交 / 证据 |
 |---|---|---|---|
-| 2026-12-31 | B0/B1 启动 | Liri 接线已落地 | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`；Liri `402549dee`（MCP 优先代理/fallback + 2 测试） |
+| 2026-12-31 | B0/B1 启动 | Liri 接线已落地 | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`；Liri `402549dee`（browser MCP 优先代理/fallback）；`browser_vision` 宿主分析代理/fallback + 3 测试 |
 | 2026-12-31 | B1 browser-mcp | 进行中（独立仓库/桥接已落地） | `openliri/liri-browser-mcp` `d7cbae6`/`4c2df0c`；Liri `402549dee` |
 | 2026-12-31 | B2 notebook-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-notebook-mcp` `66e97bc`；`liri-mcp-contracts` `c4fe587`；Liri `d35ade3ec`（notebookMcpBridge + 测试） |
 | 2026-12-31 | B3 evals-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `d35ade3ec`（evalsMcpBridge + 测试） |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
 | 2026-12-31 | B5 统一门禁/发布 | 已落地 | 6 类契约门禁全绿；`openliri/liri-browser-mcp`、`liri-notebook-mcp`、`liri-evals-mcp` 均发布 `v0.1.0`；Liri 桥接测试 4 pass + typecheck 通过；Liri 提交 `b7907ec81` |
+
 
 
 

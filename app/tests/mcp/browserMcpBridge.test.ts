@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import {
   tryLoadBrowserMcpTools,
   wrapBrowserToolWithMcpFallback,
+  wrapBrowserVisionToolWithMcpFallback,
 } from '../../src/tools/packs/browserMcpBridge';
 
 const envKeys = [
@@ -47,5 +48,26 @@ describe('browser-mcp 桥接（B1）', () => {
     const result = await wrapped.execute({ action: 'get_tabs' }, {} as never);
     expect((result as { data?: { ok?: boolean } }).data?.ok).toBe(true);
     expect(calls.length).toBe(1);
+  });
+
+  it('未配置 MCP 时 browser_vision 代理回退内置视觉工具', async () => {
+    for (const key of envKeys) {
+      previous.set(key, process.env[key]);
+      delete process.env[key];
+    }
+    const builtin = {
+      name: 'browser_vision',
+      execute: async () => ({
+        success: true,
+        data: { analysis: 'builtin analysis' },
+      }),
+    } as never;
+    const wrapped = wrapBrowserVisionToolWithMcpFallback(builtin);
+    expect(wrapped.name).toBe('browser_vision');
+    const result = (await wrapped.execute(
+      { prompt: 'x' },
+      {} as never
+    )) as { data?: { analysis?: string } };
+    expect(result.data?.analysis).toBe('builtin analysis');
   });
 });

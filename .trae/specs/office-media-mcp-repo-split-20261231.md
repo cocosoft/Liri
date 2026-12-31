@@ -149,11 +149,11 @@ liri-office-mcp/
 
 ### T4：Liri 侧薄适配与去重
 
-- [ ] `officeMcpBridge` / `mediaMcpBridge` / `mailCalendarMcpBridge` 保持协议适配，不包含 Server 实现；
-- [ ] 处理桥接默认 server 路径：配置命令 > 已安装包 bin > 远程 URL（`MCPServerManager`）；
-- [ ] 移除 Liri 中已迁移的 MCP Server 源码依赖与 `app/tsconfig.json` 路径条目（保留领域包 fallback 与扩展 UI）；
-- [ ] 更新 `officeMediaPackTrim`、`officeMediaPackBoundary`、`mcp` 相关测试和文档引用；
-- [ ] 更新 `.github/workflows/mcp-http.yml`（移交给新仓库；Liri 侧仅保留集成测试）；
+- [x] `officeMcpBridge` / `mediaMcpBridge` / `mailCalendarMcpBridge` 保持协议适配，不包含 Server 实现；
+- [x] 处理桥接默认 server 路径：配置命令 > 已安装包 bin > 远程 URL（`mcpServerPath.ts` + `MCPServerManager`）；
+- [x] 移除 Liri 中已迁移的 MCP Server 源码依赖与 `app/tsconfig.json` 路径条目（保留领域包 fallback 与扩展 UI）；
+- [x] 更新 `officeMediaPackTrim`、`officeMediaPackBoundary`、`mcp` 相关测试和文档引用；
+- [x] 更新 `.github/workflows/mcp-http.yml`（移交给新仓库；Liri 侧仅保留集成测试）；
 - [ ] 增加 Liri 集成回归：安装新仓库发布包后，office/media pack 能 MCP 优先执行，MCP 不可用时回退内置 fallback 并带 `backend/degradedReason`。
 
 **验收**：Liri CI 全绿；Liri 不再维护 MCP Server 实现副本；`lint:package-graph` / `lint:arch` 通过。
@@ -214,8 +214,9 @@ liri-office-mcp/
 | 2026-12-31 | T1 mcp-http 独立 | 已落地 | `refactor(mcp-http): extract shared Streamable HTTP transport package (T1)` |
 | 2026-12-31 | T2 发布准备 | 已落地 | `b75cba87d`；`v0.1.0-deps` release bundle；`app/scripts/build-mcp-deps-bundle.ts` |
 | 2026-12-31 | T3 新仓库迁移 | 已落地 | `openliri/liri-office-mcp` `0854a74`（迁移 4 个包 + tests/scripts/docs/CI/release/Dockerfile + vendor bundle） |
-| — | T4 Liri 薄适配 | 待执行 | — |
+| 2026-12-31 | T4 Liri 薄适配 | 已落地 | `492f7a408`；新仓库 `0854a74` + `b15628a`；Liri 删除 4 个 MCP Server 源包与重复测试/脚本，保留领域 fallback 与薄桥接 |
 | — | T5 可选深化 | 待执行 | — |
+
 
 
 

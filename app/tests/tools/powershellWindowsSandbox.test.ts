@@ -479,7 +479,7 @@ describe('runPowerShellInWindowsSandbox', () => {
     ).toBe('sandbox_write_denied');
   });
 
-  test('buildPowerShellSandboxRefusalResult：完整性拦截 → safety_blocked，helper 缺失 → env_unavailable', () => {
+  test('buildPowerShellSandboxRefusalResult：完整性拦截 → sandbox_integrity_blocked，helper 缺失 → env_unavailable', () => {
     const integrity = buildPowerShellSandboxRefusalResult(
       {
         kind: 'refused',
@@ -489,7 +489,7 @@ describe('runPowerShellInWindowsSandbox', () => {
       },
       5
     );
-    expect(integrity.failureKind).toBe('safety_blocked');
+    expect(integrity.failureKind).toBe('sandbox_integrity_blocked');
     expect(integrity.metadata?.errorCode).toBe('G1A_WIN_INTEGRITY_BLOCKED');
     expect(
       (integrity.metadata as Record<string, unknown> | undefined)

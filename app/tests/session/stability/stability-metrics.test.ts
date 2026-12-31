@@ -12,10 +12,14 @@ import {
   getSessionStabilitySnapshot,
   observeSessionFinalizeDurationMs,
   observeSessionMutexWaitMs,
+  recordCircuitBreaker,
   recordExpectedAbortErrorMisclassification,
+  recordSandboxIntegrityDenied,
   recordSessionAbort,
   recordSessionAttachRecovered,
+  recordSyntheticInterrupt,
   recordSessionViteWatchCrash,
+  recordToolFailure,
   refreshSessionActiveSpansStaleMetric,
   setSessionActiveSpansStale,
 } from '@openliri/infra/monitoring';
@@ -124,6 +128,26 @@ describe('Task 7 会话稳定性指标', () => {
     expect(getSessionStabilitySnapshot().expectedAbortErrorsTotal).toBe(
       before + 1
     );
+  });
+
+  it('运行时可靠性指标：工具失败/完整性拒绝/熔断/合成中断及 runtimeStartedAt', () => {
+    recordToolFailure('bash', 'sandbox_integrity_blocked');
+    recordToolFailure('bash', 'sandbox_integrity_blocked');
+    recordToolFailure('powershell', 'tool_error');
+    recordSandboxIntegrityDenied('bash');
+    recordCircuitBreaker('invalid_turns');
+    recordCircuitBreaker('invalid_turns');
+    recordSyntheticInterrupt('interrupted');
+
+    const snapshot = getSessionStabilitySnapshot();
+    expect(snapshot.toolFailuresByKind).toEqual({
+      'bash:sandbox_integrity_blocked': 2,
+      'powershell:tool_error': 1,
+    });
+    expect(snapshot.sandboxIntegrityDeniedTotal).toBe(1);
+    expect(snapshot.circuitBreakersByReason).toEqual({ invalid_turns: 2 });
+    expect(snapshot.syntheticInterruptsByReason).toEqual({ interrupted: 1 });
+    expect(snapshot.runtimeStartedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it('activeSpans stale 指标可刷新，session_vite_watch_crash 作为 dev 门禁辅助计数可读', () => {

@@ -35,6 +35,8 @@ export const TOOL_FAILURE_KINDS = [
   'permission_denied',
   /** 安全分析器 / PathGuard / 预处理拦截 */
   'safety_blocked',
+  /** Windows 写隔离完整性标签（Low）自检拒绝（环境阻塞，可按修复指引恢复） */
+  'sandbox_integrity_blocked',
   /** 依赖缺失、能力未就绪（如沙箱 helper 不可用） */
   'env_unavailable',
   /**

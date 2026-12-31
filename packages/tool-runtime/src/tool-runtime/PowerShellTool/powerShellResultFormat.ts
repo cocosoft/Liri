@@ -80,12 +80,18 @@ export function resolvePowerShellFailureKind(params: {
   exitCode?: number;
   isTimeout: boolean;
   sandboxInitDenied: boolean;
+  /** 沙箱初始化拒绝的具体原因：Low 完整性标签 ⇒ 专用环境阻塞分类 */
+  integrityBlocked?: boolean;
   sandboxWriteDenied: boolean;
   readOnly?: boolean;
   stderr?: string;
 }): ToolFailureKind {
   if (params.isTimeout) return 'tool_error';
-  if (params.sandboxInitDenied) return 'safety_blocked';
+  if (params.sandboxInitDenied) {
+    return params.integrityBlocked === true
+      ? 'sandbox_integrity_blocked'
+      : 'safety_blocked';
+  }
   if (params.sandboxWriteDenied) return 'sandbox_write_denied';
   if (
     params.exitCode === 1 &&
@@ -118,7 +124,9 @@ export function buildPowerShellSandboxRefusalResult(
   const integrityBlocked = runResult.reason === 'integrity-blocked';
   return createFailureResult(runResult.message, {
     executionTime,
-    failureKind: integrityBlocked ? 'safety_blocked' : 'env_unavailable',
+    failureKind: integrityBlocked
+      ? 'sandbox_integrity_blocked'
+      : 'env_unavailable',
     metadata: {
       errorCategory: 'security',
       errorCode: runResult.errorCode,

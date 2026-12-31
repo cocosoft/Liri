@@ -1366,6 +1366,8 @@ export class PowerShellTool extends BaseTool {
       // 结构化错误码（不是退出码 / 命令失败），回执必须保留它并归入安全拦截。
       const rawCode = (error as { code?: unknown }).code;
       const sandboxInitDenied = isSandboxInitDeniedError(error);
+      const integrityBlocked =
+        sandboxInitDenied && String(rawCode) === 'G1A_WIN_INTEGRITY_BLOCKED';
 
       // 排查锚点：powershell 失败时必须记录命令、超时配置、错误分类与耗时，
       // 否则日志只有"权限通过"，circuit_breaker 触发时无法定位是超时/命令错误/输出过大。
@@ -1424,6 +1426,7 @@ export class PowerShellTool extends BaseTool {
           : {}),
         isTimeout,
         sandboxInitDenied,
+        integrityBlocked,
         sandboxWriteDenied,
         readOnly: this.isReadOnly({ command: String(input.command ?? '') }),
         stderr: errWithStreams.stderr ?? '',

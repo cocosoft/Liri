@@ -13,6 +13,7 @@ export const SHELL_CHILD_ERROR_EVENT = 'error' as const;
 export type ShellFailureKind =
   | 'success'
   | 'safety_blocked'
+  | 'sandbox_integrity_blocked'
   | 'permission_denied'
   | 'env_unavailable'
   | 'not_found'

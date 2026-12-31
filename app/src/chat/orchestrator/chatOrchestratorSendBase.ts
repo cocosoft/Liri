@@ -46,6 +46,7 @@ import {
 import { isAbortReason } from '@openliri/infra/error/abortReason';
 import { getOutputGuardRegistry } from '@openliri/infra/security/outputGuardRegistry';
 import { SimpleMutex } from '@openliri/kernel';
+import { buildSessionBusyError } from '../services/sessionMutexAcquire.js';
 import {
   appendOutputGuardAudit,
   notifyOutputGuardResult,
@@ -271,10 +272,7 @@ export abstract class ChatOrchestratorSendBase extends ChatOrchestratorCommandBa
     // 2026-10-19（CI 修复）：判据由"持有时长 > 0"改为"锁被持有" —— 后者与时钟分辨率无关。
     // 原判据在 acquire 与本次判定落在同一毫秒时恒为 0 ⇒ 放行后等满 30s（macOS 实测超时）。
     if (mutex.isLocked()) {
-      const heldSec = Math.round(mutex.getHeldDurationMs() / 1000);
-      throw new Error(
-        `上一条回复仍在生成中（已执行约 ${heldSec} 秒，可能是长任务或工具调用）。请等待其完成，或点击"停止"后再发送新消息。`
-      );
+      throw buildSessionBusyError(mutex);
     }
 
     // A5（2026-10-05）：准入登记（非流式路径；开关关闭时治理器内部 no-op）

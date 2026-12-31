@@ -177,6 +177,35 @@ async function raceStreamHeartbeat<T>(
   }
 }
 
+/** 内层流生成器关闭上限（#2745：有界等待 finalize，避免遗弃 finally / 永久挂起） */
+const INNER_STREAM_CLOSE_TIMEOUT_MS = 2000;
+
+/**
+ * 关闭内层生成器并等待其 finally 收尾；超过上限返回 `true`（由调用方记录告警并释放作用域）。
+ * 绝不向外抛错（孤儿 rejection 已消费）。
+ */
+async function closeInnerStream<T>(
+  gen: AsyncGenerator<unknown, T, unknown>,
+  timeoutMs: number
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const closed = await Promise.race([
+      gen.return(undefined as never).then(
+        () => false,
+        () => false
+      ),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), timeoutMs);
+        (timer as unknown as { unref?: () => void }).unref?.();
+      }),
+    ]);
+    return closed;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 // 2026-10-19（CI 断环）：宿主端口已下沉到叶子模块 `./ChatOrchestratorHost`。
 import type {
   ChatOrchestratorDeps,
@@ -821,13 +850,22 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
       // **不关内层**，`runStreamMessage` 会**被遗弃在挂起点** ⇒ 其 `finally`（**唯一**
       // `mutex.release()` 点 + `endInteractionSpan` + 兜底检查点落盘 + `endSpan`）
       // **永不执行**（实测：Bun 下遗弃的 async generator 即使 3× 强制 GC 也不补跑 finally）。
-      // 与上游 `CoreAPIImpl.chatStream` / `chat-handlers` 的 `generator.return()` 形成闭环。
-      // 挂 noop catch 防孤儿 rejection（KB-INTERRUPT-ORPHAN 同口径）；正常完成时 `.return()`
-      // 对已结束的生成器是 no-op。
-      void gen
-        .return(undefined as never)
-        .catch(() => {})
-        .finally(() => scopedStreamHost.dispose());
+      // #2745：不能 fire-and-forget（消费方会立刻返回，旧 finalize 仍在写事件/持锁）；
+      // 这里 await 内层 finally 有界完成，超时才记录告警并释放作用域。
+      try {
+        const timedOut = await closeInnerStream(
+          gen,
+          INNER_STREAM_CLOSE_TIMEOUT_MS
+        );
+        if (timedOut) {
+          logger.warn('streamMessage: 内层生成器关闭超时，已释放作用域', {
+            sessionId,
+            timeoutMs: INNER_STREAM_CLOSE_TIMEOUT_MS,
+          });
+        }
+      } finally {
+        scopedStreamHost.dispose();
+      }
     }
   }
 

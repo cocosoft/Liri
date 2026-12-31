@@ -249,6 +249,9 @@ export function useNotificationSSE() {
       void syncLatest();
       loadCounts();
       void usePendingApprovalsStore.getState().load({ silent: true });
+      // #2748：SSE 重连成功 ⇒ 立即重拉当前会话运行态；若仍在后台跑（attachable），
+      // 由 ChatArea 的自动接入逻辑接管，避免 30s 宽限期满被服务端中止本轮。
+      useChatStore.getState().nudgeRuntimeProbe();
     };
 
     sseService.on("notification:new", onNew);

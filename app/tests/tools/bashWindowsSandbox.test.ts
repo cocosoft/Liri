@@ -1256,6 +1256,72 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     expect(heal.posture.ok).toBe(false);
   });
 
+  it('heal：目标文件 Low 且 ACL 缺 WO ⇒ 补 WO 重试恢复 Medium 后撤 WO', async () => {
+    const root = 'C:\\work';
+    const target = 'C:\\work\\app\\package.json';
+    const icacls = fakeIcacls();
+    icacls.levels.set(target, 'Low');
+    const run: IcaclsRunner = async (args) => {
+      if (
+        args[1] === '/setintegritylevel' &&
+        args[0] === target &&
+        !icacls.writeOwner.has(target)
+      ) {
+        return { ok: false, stdout: '', stderr: 'Access is denied.' };
+      }
+      return icacls.run(args);
+    };
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: root,
+      sessionCwd: target,
+      includeProjectRoot: true,
+      scanProjectDescendants: false,
+      pathExists: () => true,
+      platform: 'win32',
+      resolveUserSid,
+    });
+    expect(heal.repaired).toContain(target);
+    expect(heal.posture.ok).toBe(true);
+    expect(icacls.levels.get(target)).toBe('Medium');
+    expect(icacls.writeOwner.has(target)).toBe(false);
+  });
+
+  it('heal：scanProjectDescendants=false 时 includeProjectRoot 不隐式全树扫描', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bashwin-heal-scan-'));
+    try {
+      const child = join(root, 'child.txt');
+      writeFileSync(child, 'x');
+      const icacls = fakeIcacls();
+      icacls.levels.set(child, 'Low');
+      const common = {
+        runIcacls: icacls.run,
+        dataDir: join(root, 'data'),
+        projectRoot: root,
+        includeProjectRoot: true,
+        pathExists: () => true,
+        platform: 'win32' as const,
+        resolveUserSid,
+      };
+      const noScan = await healWindowsIntegrityPosture({
+        ...common,
+        scanProjectDescendants: false,
+      });
+      expect(noScan.repaired).not.toContain(child);
+      expect(icacls.levels.get(child)).toBe('Low');
+
+      const scan = await healWindowsIntegrityPosture({
+        ...common,
+        scanProjectDescendants: true,
+      });
+      expect(scan.repaired).toContain(child);
+      expect(icacls.levels.get(child)).toBe('Medium');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('linked worktree sessionCwd：解析 gitdir、巡检 Low 文件并修复为 Medium', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bashwin-linked-wt-'));
     try {

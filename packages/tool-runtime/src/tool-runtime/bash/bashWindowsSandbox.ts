@@ -1744,8 +1744,7 @@ export async function healWindowsIntegrityPosture(
   const pathExists = deps.pathExists ?? existsSync;
   const projectRoot = deps.projectRoot ?? resolveProjectRoot();
   const sessionCwd = deps.sessionCwd;
-  const scanDescendants =
-    deps.includeProjectRoot === true || deps.scanProjectDescendants === true;
+  const scanDescendants = deps.scanProjectDescendants === true;
   const posture = await inspectWindowsIntegrityPosture({
     runIcacls: run,
     dataDir,
@@ -1863,9 +1862,27 @@ export async function healWindowsIntegrityPosture(
         });
         continue;
       }
-      const rootResult = await run(
+      let rootResult = await run(
         buildIntegrityLevelArgs(matchedRoot, 'Medium')
       );
+      if (!rootResult.ok) {
+        // 显式 Low 文件常不含 WRITE_OWNER ⇒ 先临时补 (WO) 再重试；成功/失败都撤掉 ACE
+        const sid = await (deps.resolveUserSid ?? defaultUserSidResolver)();
+        if (sid) {
+          const granted = await run(buildWriteOwnerArgs(matchedRoot, sid));
+          if (granted.ok) {
+            try {
+              rootResult = await run(
+                buildIntegrityLevelArgs(matchedRoot, 'Medium')
+              );
+            } finally {
+              await run(buildRemoveWriteOwnerArgs(matchedRoot, sid));
+            }
+          } else {
+            rootResult = granted;
+          }
+        }
+      }
       if (!rootResult.ok) {
         failures.push({
           path: matchedRoot,

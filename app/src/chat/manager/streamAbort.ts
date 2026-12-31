@@ -60,18 +60,21 @@ export function abortSessionStream(
   })();
   const controller = host.getAbortController(sessionId);
   if (controller) {
-    logger.info('req.on(close) 触发 — 中止会话流', { sessionId });
-    // 二期 O2-1（2026-09-24）：本路径由 **HTTP 连接关闭（页面刷新/断线/请求中止）** 触发，
-    // 属**系统侧**中止 —— 显式带 reason 声明来源，避免被记成"用户主动放弃"
-    //（并据此把 Goal 落成 `system_aborted` 而非 `user_aborted`）。
-    // ② 加固（2026-09-25，`.trae/specs/system-abort-reason-hardening.md`）：用**工厂**
-    // 传 Error 形态 reason（带真实栈）—— 该 reason 若在下游外泄，栈可定位遗漏的 catch；
-    // 每次新实例（禁止共享单例，否则栈全指向模块加载点）。
-    controller.abort(createSystemAbortReason());
-    // P2 修复（AB-2）：中止后立即清理条目，防止 isSessionStreaming() 恒 true
-    // （幽灵块永久误报）。正常路径由 `_finalizeStreamMessage` 删除，此处兜底幂等；
-    // 若内层生成器被遗弃、`_finalizeStreamMessage` 永不执行，旧条目也会在此清理。
-    host.deleteAbortControllerIfSame(sessionId, controller);
+    if (!controller.signal.aborted) {
+      logger.info('req.on(close) 触发 — 中止会话流', { sessionId });
+      // 二期 O2-1（2026-09-24）：本路径由 **HTTP 连接关闭（页面刷新/断线/请求中止）** 触发，
+      // 属**系统侧**中止 —— 显式带 reason 声明来源，避免被记成"用户主动放弃"
+      //（并据此把 Goal 落成 `system_aborted` 而非 `user_aborted`）。
+      // ② 加固（2026-09-25，`.trae/specs/system-abort-reason-hardening.md`）：用**工厂**
+      // 传 Error 形态 reason（带真实栈）—— 该 reason 若在下游外泄，栈可定位遗漏的 catch；
+      // 每次新实例（禁止共享单例，否则栈全指向模块加载点）。
+      controller.abort(createSystemAbortReason());
+    }
+    // #2745：**不再在 abort 入口立即删除 controller**。
+    // 仅清 controller 会把「已中止但仍在 finalize（写 request/end、turn/end、持锁）」误报为
+    // 空闲（isSessionStreaming=false 而 mutex.isLocked=true），下一条消息随即撞锁等满 30s。
+    // controller 统一由流收尾 `_finalizeStreamMessage` 按同一实例清理；期间
+    // isSessionStreaming / streaming / attachable 与真实运行态保持同源。
   }
 }
 

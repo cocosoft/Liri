@@ -109,6 +109,7 @@ import { buildAttemptResult, runAttemptOnce } from './attemptRunner.js';
 // A5（2026-10-05）：跨会话资源治理准入点
 import { getResourceGovernor } from '@modules/resourceGovernor';
 import { DEFAULT_REQUEST_PRIORITY } from '@shared/types/request-priority';
+import { acquireSessionMutexBounded } from '../services/sessionMutexAcquire.js';
 // B5-2㊸/㊹ 合一：THINKING_BATCH_* 的**消费点**已随 chunk 泵外移 `./streamMessageChunkPump`
 import {
   createChunkPumpState,
@@ -472,7 +473,8 @@ export async function* runStepAttempt(
         priority: options?.priority ?? DEFAULT_REQUEST_PRIORITY,
       });
       ownership.governorAdmitted = true;
-      await mutex.acquire();
+      // #2745：旧流中止后 finalize 可能仍在写事件，给有界等待窗口；超时快速抛可读提示，不等 30s
+      await acquireSessionMutexBounded(mutex);
       ownership.mutexHeld = true;
     }
 

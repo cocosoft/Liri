@@ -10,6 +10,8 @@ const profileName = process.env.LIRI_DSH_IT_PROFILE?.trim() || 'liri';
 const expectTool = process.env.LIRI_DSH_IT_EXPECT_TOOL?.trim() ?? '';
 const expectSkill = process.env.LIRI_DSH_IT_EXPECT_SKILL?.trim() ?? '';
 const expectMcpTool = process.env.LIRI_DSH_IT_EXPECT_MCP_TOOL?.trim() ?? '';
+const expectDeniedTool =
+  process.env.LIRI_DSH_IT_EXPECT_DENIED_TOOL?.trim() ?? '';
 const integrationTest = dataRoot ? test : test.skip;
 
 describe('DSH bridge integration (env-gated)', () => {
@@ -30,6 +32,9 @@ describe('DSH bridge integration (env-gated)', () => {
         expect(Array.isArray(snapshot.tools)).toBe(true);
         expect(Array.isArray(snapshot.skills)).toBe(true);
         expect(Array.isArray(snapshot.commands)).toBe(true);
+        const prompt = await client.getPrompt();
+        expect(Array.isArray(prompt.sections)).toBe(true);
+        expect(Array.isArray(prompt.contexts)).toBe(true);
         if (expectTool) {
           const descriptor = snapshot.tools.find(
             (tool) => tool.name === expectTool
@@ -72,6 +77,15 @@ describe('DSH bridge integration (env-gated)', () => {
           });
           expect(result.isError).toBe(false);
           expect(JSON.stringify(result.content)).toContain('mcp:hello');
+        }
+        if (expectDeniedTool) {
+          const denied = await client.callTool(expectDeniedTool, {
+            message: 'hello',
+          });
+          expect(denied.isError).toBe(true);
+          expect(JSON.stringify(denied.content)).toContain(
+            'denied by liri fixture guard'
+          );
         }
         expect(
           JSON.stringify(session.getSupervisor()?.getLogs() ?? [])

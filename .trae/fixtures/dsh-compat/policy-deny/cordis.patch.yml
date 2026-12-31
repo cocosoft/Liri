@@ -1,0 +1,4 @@
+- insert:
+    - id: liri-fixture-policy-deny
+      name: '@liri-fixture/dsh-policy-deny'
+      config: {}

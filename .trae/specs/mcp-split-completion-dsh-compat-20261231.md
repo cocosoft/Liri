@@ -176,7 +176,40 @@ DSH mcp-client / mcp-manager / tools / resources
 
 ---
 
-## 四、建议决策（待确认）
+## 四、会话复盘（`session_myay243za3d8441186`）补充发现
+
+> 复盘来源：`~/.pyapp/data/checkpoints/checkpoint-session_myay243za3d8441186-*.json`（完整 450 消息检查点）与当前仓库复核。会话当时因 Windows 沙箱 helper 缺失/worktree Low integrity 无法跑命令，部分结论为静态推断；本方案按**当前复核结果**标注修正。
+
+### 对原结论的修正/补充
+
+1. **typecheck 漏检范围当前为 19 个包**（会话当时为 22 个，其中 3 个已随 `office-mcp/media-mcp/mail-calendar-mcp` 迁出主仓）：
+   - 当前 `packages/*` 中 29 个包使用 `covered by app/tsconfig.json` 占位脚本；
+   - `app/tsconfig.json` include 覆盖 28 个包；**19 个占位包不在 include**：`notebook, office-calendar, office-doc, office-mail, tool-agent, tool-browser, tool-code, tool-desktop, tool-mcp, tool-media, tool-office, tool-runtime, tool-session, tool-task, tool-web, tool-workspace, workbench-ext-evals, workbench-pack, workbench-sdk`。
+   - 根因仍是 `a889a4eda` 过度使用占位脚本；这是本次会话发现中优先级最高、修复成本最低的问题。
+2. **独立仓 typecheck 的 `any` 打穿**：`liri-office-mcp/tsconfig.typecheck.json` 将 `@openliri/tool-office/*`、`@openliri/tool-media/*`、`@openliri/office/*` 映射到 `types/any-module.d.ts`；当前复核确认 media/browser 仓也有相同 any-module 映射，browser 另有手写 `browser-tool.d.ts` stub。
+   - 与 typecheck 占位问题合并看：**主仓漏检 + 独立仓 any 打穿 = CI 绿色不代表跨仓接口语义正确**。
+3. **vendor/shared 漂移门禁缺失**：会话抽样发现 `shared-*` 当时 hash 一致，但无自动校验；`vendor/manifest.json` 仅记录 hash，gate 未校验。当前各仓库 vendor 数量复核：office 17、browser 18、media 17 个 tgz（会话早期为 18/19，后续变更减少）；office/browser/media 仍是宿主快照依赖，notebook/evals 已收敛到 `mcp-http` 轻依赖。
+4. **`mcp-deps-bundle.yml` 覆盖不足**：触发 `push.paths` 仅 6 条，未覆盖 bundle 中 kernel/service/sandbox/mcp/tool-web/tool-runtime/knowledge/notebook/office-doc/tool-base 等成员；发布只上传到 `openliri/liri-office-mcp`，其他仓靠人工同步。
+5. **主仓收口残留**：会话列出的幽灵 fallback、死 eslint configs、`modules-to-layers`、state-literal baseline、部署 Dockerfile、README 换行损坏，当前复核仍全部存在；空目录当前仅剩 `node_modules` 壳。
+6. **Liri 默认 autostart 仍不可解析**：`app/package.json` 无 `@openliri/*-mcp` 依赖，6 个 bridge 仍回退到已删除的 `packages/*` 路径；`resolveMcpServerEntry` 在默认配置下返回 `null`。
+7. **Windows 沙箱运行时缺陷**：会话中 bash/powershell 因 `win-sandbox-run.exe` 缺失 + worktree 目录 Low integrity label 被 fail-closed 拒绝，连续失败触发 circuit breaker，导致 PDCA 输出文件缺失；这是工具链/环境可恢复性问题，不是 MCP 拆分本身逻辑问题。
+8. **未完成验证项**：会话未能在当时实跑 7 仓 typecheck/test/smoke、Actions 运行结果、vendor hash 全量比对；本轮已在本地用 `bun` 运行过 6 仓矩阵与契约门禁（见前文），但 GitHub Actions 实际运行、全量 shared hash 校验仍待补。
+
+### 已提交 Issue 清单
+
+| Issue | 仓库 | 对应发现 |
+|---|---|---|
+| [#2756](https://github.com/cocosoft/Liri/issues/2756) | `cocosoft/Liri` | 29 占位 typecheck / 19 包不在 include |
+| [#2757](https://github.com/cocosoft/Liri/issues/2757) | `cocosoft/Liri` | 默认 AUTOSTART 幽灵 fallback + 未声明拆出包依赖 |
+| [#2758](https://github.com/cocosoft/Liri/issues/2758) | `cocosoft/Liri` | 空目录/部署/eslint/layer/docs 收口残留 |
+| [#2759](https://github.com/cocosoft/Liri/issues/2759) | `cocosoft/Liri` | 依赖 bundle 触发路径/发布目标不完整 + shared 副本无 hash 门禁 |
+| [#2760](https://github.com/cocosoft/Liri/issues/2760) | `cocosoft/Liri` | Windows 沙箱 helper 缺失 + worktree Low integrity fail-closed |
+| [#1](https://github.com/openliri/liri-office-mcp/issues/1) | `openliri/liri-office-mcp` | typecheck `any-module` 打穿宿主类型 |
+| [#1](https://github.com/openliri/liri-mcp-contracts/issues/1) | `openliri/liri-mcp-contracts` | shared-* 副本与 vendor manifest hash 漂移门禁 |
+
+> 更新建议：将 #2756 纳入 C0/C1 优先级；#2757/#2758 纳入 C0；#2759/#contracts#1 纳入 C1；#2760 作为独立 sandbox 修复任务；#office#1 纳入 C2 前的独立仓 typecheck 修复。
+
+## 五、建议决策（待确认）
 
 1. **收口优先**：先做 C0/C1，确认 Liri 不再依赖幽灵本地路径、发布/版本可追踪；
 2. **DSH 兼容采用“MCP 协议 + 独立适配 bundle”**，不改造每个 MCP Server 为 Cordis 包；
@@ -186,7 +219,7 @@ DSH mcp-client / mcp-manager / tools / resources
 
 ---
 
-## 五、验收与回滚
+## 六、验收与回滚
 
 - C0：空目录/残留引用清零；`bun run typecheck:baseline`、`lint:package-graph`、相关测试通过；所有 autostart 路径可解析。
 - C1：Liri 安装后 `resolveMcpServerEntry` 命中；6 仓库跨仓库 workflow 全绿。

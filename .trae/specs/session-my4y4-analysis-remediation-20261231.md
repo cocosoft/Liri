@@ -32,6 +32,27 @@
   - `EventLogRepairDeps.resetTailState` 支持异步并 await。
   - 单测：`app/tests/session/quarantineIdxInvalidation.test.ts`（覆盖隔离行位于索引区间之前、非法 byteOffset 两种场景）。
 
+### #2789 隔离产物清理缺少周期调度
+
+- 根因：仅 `SessionGateway.initialize` 启动一次 + `EventLogRepair` 单会话读取时清扫，常驻 daemon 中超期产物没有释放上限。
+- 修复：`runArtifactRetention()` 纳入 `cleanupQuarantinedEventArtifactsInSessionsRoot`（复用既有 5 分钟 `ensureArtifactRetentionScheduler` 节拍），新增报告字段 `quarantineArtifacts`；测试注入 `dirs` 时须显式注入 `sessions` 避免误扫生产。
+- 单测：`oversizedQuarantineCleanup.test.ts` 新增 `runArtifactRetention` 周期路径清理断言。
+
+### #2790 events.idx 因重启丢失部分批而永久断档
+
+- 证据：目标会话 `events.jsonl` 8126 行 seq 1–8126 完全连续，但 `events.idx` 存在 `4711→5478`、`5733→6136`、`7159→7168` 三处断档；根因是批量计数仅在内存、进程退出丢弃部分批，重启后新批从当前 seq 起，旧未索引尾部永久成空洞。
+- 修复：新增 `eventLogIdxRepair.ts`：
+  - 加载 idx 时校验首段/连续性/尾部；连续但落后于事件尾时把未索引尾部重新装回内存批（`idxBatchStartSeq/Offset/Count`），续满 256 后自然合并落盘（保持既有 `readBySeq`/锚点契约）；
+  - 首段缺失/中间断档/索引超前时原子重建完整 idx；
+  - idx 完全缺失保持既有"续页锚点/逐行"降级语义，不在读路径重建整表。
+- 单测：`eventIdxGapRepair.test.ts` 覆盖跨重启部分批续折与历史中间断档重建；`tests/session` 全量通过。
+
+### #2791 大仓库根 Windows 写隔离 icacls 整树传播超时
+
+- 证：目标会话在 `E:\PY\Documents\CODES\PY_APP`（约 48 万文件）下 `bash`/`powershell` 全部 `sandbox_denied: init`（`icacls 超时 120s`），会话只能退回 file_read/grep。
+- 修复：新增 `windowsGrantTargetFilter.ts`（有界 BFS 扫描，默认阈值 10,000 条目，仅缓存超大判定）；`runWithWindowsWriteIsolation` 在授权前过滤超大目标，仅保留命令推导写目标/受管落点，跳过项记录日志；未覆盖写由 MIC fail-closed 拒绝。
+- 单测：`windowsGrantTargetFilter.test.ts` 覆盖有界扫描与 PowerShell 写隔离过滤超大 cwd；真机主仓扫描 root 判定为超大并仅保留 `output`/`app/src` 等具体目标。
+
 ## 3. 复核后未作为缺陷提交的项
 
 - **报告堵点 B（seq 空洞导致 kernel 读链硬报错）**：实测当前 `migrateLegacyEventsToKernel` 写入时省略旧 seq、由 `JsonlSessionPersistence` 重新连续分配（`nextSeq`）；对 `session_my28` 5349 事件迁移后 kernel 读链 `count=5349, lastSeq=5349, gaps=[]`，**未复现**该问题，不提交缺陷 issue。
@@ -40,6 +61,7 @@
 
 ## 4. 验证
 
-- 相关回归：`app/tests/session` 中隔离/索引/修复/存储/迁移 8 文件共 **54 pass / 0 fail**；`tests/session` 全量 1060 pass / 0 fail；
+- 相关回归：`app/tests/session` 中隔离/索引/修复/存储/迁移 8 文件共 **54 pass / 0 fail**；`tests/session` 全量 **1063 pass / 0 fail**（227 files）；
 - 中止升级回归：`streamMessageToolLoop` + longTask 相关 4 文件 **34 pass / 0 fail**；
-- `service` / `app` typecheck 通过；`lint-architecture` 通过（R04 文件行数合规）。
+- 工具侧回归：`windowsGrantTargetFilter` / `bashWindowsSandbox` / `powershellWindowsSandbox` / `worktreeGitSandboxTargets` 等定向通过；全 `tests/tools` 存在与本次无关的存量失败（媒体/ffmpeg/工具 schema 等）；
+- `service` / `tool-runtime` / `app` typecheck 通过；`lint-architecture` 通过（R04 文件行数合规）。

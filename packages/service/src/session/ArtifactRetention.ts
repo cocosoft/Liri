@@ -44,6 +44,7 @@ import {
 } from '@openliri/infra/environment';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import { pruneOrphanFtsShards } from './maintenance/FTSIndexMaintenance';
+import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine';
 
 const logger = getLogger('session:artifact-retention');
 
@@ -152,6 +153,8 @@ export interface ArtifactRetentionReport {
   knowledgeLegacyAutoIngest: RetentionStats;
   /** 2026-12-26（Phase 23）：backups 根目录手动迁移快照清理统计 */
   manualBackups: RetentionStats;
+  /** #2789：会话超大行隔离产物（过期备份/外置行/残留 tmp）周期清理统计 */
+  quarantineArtifacts: RetentionStats;
   /** 2026-12-26（Phase 33）：终态计划文件清理统计 */
   plans: RetentionStats;
   eventLoopBlocks: RetentionStats;
@@ -726,6 +729,27 @@ export async function runArtifactRetention(
         bytesFreed: ftsResult.removedBytes,
       };
     }
+    // #2789：会话超大行隔离产物按既有制品保留节拍周期回收；测试传 dirs 时需显式注入 sessions，避免误扫生产。
+    let quarantineArtifacts = emptyStats();
+    const quarantineSessionsDir = params.dirs
+      ? params.dirs.sessions
+      : resolveDataSubDir('sessions');
+    if (quarantineSessionsDir) {
+      try {
+        const cleaned = await cleanupQuarantinedEventArtifactsInSessionsRoot(
+          quarantineSessionsDir,
+          { now }
+        );
+        quarantineArtifacts = {
+          deleted: cleaned.removedFiles,
+          bytesFreed: cleaned.freedBytes,
+        };
+      } catch (err) {
+        logger.warn('隔离产物周期清理失败（下一轮重试）', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
     // 2026-12-26（Phase 8）：旧迁移回滚备份目录按龄保留。
     const migrationsDir = params.dirs
       ? params.dirs.migrations
@@ -792,6 +816,7 @@ export async function runArtifactRetention(
       migrations,
       knowledgeLegacyAutoIngest,
       manualBackups,
+      quarantineArtifacts,
       plans,
       eventLoopBlocks,
       inbox,
@@ -811,6 +836,7 @@ export async function runArtifactRetention(
       migrations.deleted +
       knowledgeLegacyAutoIngest.deleted +
       manualBackups.deleted +
+      quarantineArtifacts.deleted +
       plans.deleted +
       eventLoopBlocks.deleted +
       inbox.deleted;
@@ -833,6 +859,7 @@ export async function runArtifactRetention(
         migrations: withMb(migrations),
         knowledgeLegacyAutoIngest: withMb(knowledgeLegacyAutoIngest),
         manualBackups: withMb(manualBackups),
+        quarantineArtifacts: withMb(quarantineArtifacts),
         plans: withMb(plans),
         eventLoopBlocks: withMb(eventLoopBlocks),
         inbox,

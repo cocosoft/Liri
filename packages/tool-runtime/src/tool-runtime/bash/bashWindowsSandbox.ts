@@ -70,6 +70,7 @@ import {
   collectSessionIntegrityRoots,
 } from './windowsIntegrityScan';
 import { readWindowsIntegrityLabelsBatch } from './windowsIntegrityBatchScan';
+import { filterOversizedWindowsGrantTargets } from './windowsGrantTargetFilter';
 import {
   addGrantOwner,
   getCurrentIntegrityOwnerToken,
@@ -1131,6 +1132,8 @@ export interface WindowsWriteIsolationDeps extends WindowsBashGrantDeps {
   detect?: () => WindowsSandboxCapability;
   /** helper 执行器（默认 `runWithWinSandbox`；测试可注入） */
   run?: (input: WinSandboxRunInput) => Promise<WinSandboxRunResult>;
+  /** #2791：超大授权目标判定（默认有界扫描；测试可注入） */
+  isOversizedGrantDir?: (dir: string) => Promise<boolean>;
 }
 
 /**
@@ -1235,7 +1238,20 @@ export async function runWithWindowsWriteIsolation(
     };
   }
 
-  let session = await beginWindowsBashGrants(input.writableDirs, deps);
+  // #2791：超大目录（如数十万文件的大仓库根）递归 icacls 会超时；不进入授权清单，
+  // 仅保留命令推导的具体写目标 + 受管落点；未覆盖的写由 MIC 拒绝（fail-closed）。
+  const grantTargets = await filterOversizedWindowsGrantTargets(
+    input.writableDirs,
+    { isOversized: deps.isOversizedGrantDir }
+  );
+  if (grantTargets.skipped.length > 0) {
+    logger.info('bash: windows-grant-skip-oversized-targets', {
+      cwd: input.cwd,
+      skipped: grantTargets.skipped,
+      keptCount: grantTargets.kept.length,
+    });
+  }
+  let session = await beginWindowsBashGrants(grantTargets.kept, deps);
   // #2615：工作区后代遗留 Low ⇒ 先尝试恢复 Medium 后重试一次（仅限 cwd 严格后代）
   if (!session.ok && session.blocked) {
     const healed = await healWorkspaceDescendantLowTargets(

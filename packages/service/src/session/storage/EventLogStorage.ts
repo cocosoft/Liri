@@ -62,6 +62,7 @@ import { enqueueFileWrite } from './fileWriteQueue';
 import { appendEventLineWithRetry } from './eventAppendRetry';
 import { countEventLogEvents } from './eventLogEventCount';
 import { resetEventLogTailAndIdx, type EventLogRepairState } from './eventLogRepairState';
+import { repairEventLogIdxForHost, type EventLogIdxRepairHost } from './eventLogIdxRepair';
 export { appendEventLineWithRetry } from './eventAppendRetry';
 import type {
   EventIdxEntry,
@@ -797,27 +798,24 @@ export class EventLogStorage {
   // ─── P3-8 事件字节索引（2026-09-02，v4 方案 B-1/D7）─────────────────────
 
   /**
-   * 惰性加载 .idx 索引 + 写路径字节偏移对齐（append/read 前各调一次）。
-   *
-   * 对齐语义：
-   *   - idx 文件存在 → 逐行解析区间条目入 idxEntries，idxTailSeq = 末区间 toSeq；
-   *     idxBytesTotal = 事件文件当前实际大小（对齐），尾部未索引区域（G-2 落后）
-   *     由 read 的"超出 idx 覆盖回退逐行"兜底，后续 append 从对齐值正确累计偏移。
-   *   - idx 文件缺失（重启后尚未折叠/从未落盘）→ idxBytesTotal 对齐事件文件大小，
-   *     idxTailSeq = tailSeq（语义：全部视为未索引尾部，读路径回退逐行直至新索引折叠）。
-   *
-   * 失败（读 idx 损坏）→ idxEntries 置空 + idxLoaded=true，读路径回退逐行（§13 降级）。
+   * 惰性加载 .idx 索引 + 字节偏移对齐（append/read 前各调一次）。
+   * 加载后修复重启导致的部分批/历史断档（#2790）；idx 损坏时置空并回退逐行（§13 降级）。
    */
   private async ensureIdxLoaded(): Promise<void> {
     if (this.idxLoaded) return;
     this.idxLoaded = true;
     try {
+      let diskTailSeq = 0;
       if (existsSync(this.filePath)) {
         const st = await fs.stat(this.filePath);
         this.idxBytesTotal = st.size;
-        this.idxTailSeq = await this.getTailSeq(false, false).catch(() => 0);
+        diskTailSeq = await this.getTailSeq(false, false).catch(() => 0);
+        this.idxTailSeq = diskTailSeq;
       }
       await this.loadIdxEntries();
+      if (existsSync(this.filePath)) {
+        await repairEventLogIdxForHost(this as unknown as EventLogIdxRepairHost, this.filePath, this.idxFilePath, diskTailSeq);
+      }
       if (this.idxEntries.length > 0) {
         // 有 .idx：同步锚点 = 末区间 toSeq（覆盖上面按 tailSeq 的兜底值）
         this.idxTailSeq = this.idxEntries[this.idxEntries.length - 1].toSeq;

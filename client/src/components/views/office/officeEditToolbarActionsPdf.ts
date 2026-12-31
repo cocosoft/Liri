@@ -256,6 +256,33 @@ export const PDF_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "pdfMergeInto",
+    labelKey: "office.editActPdfMergeInto",
+    labelDefault: "合并其他 PDF",
+    fields: [
+      {
+        name: "source_filepaths",
+        labelKey: "office.editFieldPdfMergeFiles",
+        labelDefault: "其他 PDF 路径（每行一个，输出目录内）",
+        type: "textarea",
+        prop: false,
+        placeholder: "C:\\\\path\\\\output\\\\appendix.pdf",
+      },
+    ],
+    build: (values) => {
+      const sourceFilepaths = str(values, "source_filepaths")
+        .split(/[\n,，;；]+/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+      if (sourceFilepaths.length === 0) {
+        return { error: "请至少填写一个要合并的 PDF 路径" };
+      }
+      return {
+        input: { action: "merge", source_filepaths: sourceFilepaths },
+      };
+    },
+  },
+  {
     key: "pdfCrop",
     labelKey: "office.editActPdfCrop",
     labelDefault: "裁剪页面",

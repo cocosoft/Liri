@@ -10,6 +10,7 @@
  * 不支持 PDF 原文字流原地编辑、真脱敏、证书签名、merge/split 多产物（明确失败）。
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { isPathWithin } from '@openliri/infra/environment';
 import {
   addPdfAnnotationBuffer,
@@ -26,6 +27,7 @@ import {
   getPdfPageCount,
   insertBlankPagesBuffer,
   insertPdfPagesBuffer,
+  mergePdfBuffers,
   PdfPageOperationError,
   reorderPdfPagesBuffer,
   rotatePdfPagesBuffer,
@@ -38,6 +40,8 @@ import { parsePdfPageSelection } from '@openliri/infra/media/pdf/PdfPageSelectio
 export interface PdfEditOperationOptions {
   /** 允许读取的外部文件根目录（image_path / source_filepath 等） */
   allowedRoots?: string[];
+  /** 当前草稿对应的原文件路径（merge 时用于过滤主文件，避免重复合并） */
+  primaryFilePath?: string;
 }
 
 export interface PdfEditOperationResult {
@@ -540,11 +544,40 @@ export async function applyPdfEditOperation(
       detail = 'annotation';
       break;
     }
-    case 'merge':
+    case 'merge': {
+      const rawList = Array.isArray(operation['source_filepaths'])
+        ? operation['source_filepaths']
+        : Array.isArray(operation['filepaths'])
+          ? operation['filepaths']
+          : [];
+      const primary = options.primaryFilePath
+        ? resolve(options.primaryFilePath)
+        : undefined;
+      const extraPaths = rawList
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .map((item) => resolve(item))
+        .filter((item) => !primary || item !== primary);
+      if (extraPaths.length === 0) {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          'merge 需要至少一个其他 PDF 文件（source_filepaths 或 filepaths）'
+        );
+      }
+      const extraBuffers = extraPaths.map((extraPath) => {
+        assertAllowedPath(extraPath, options, 'filepaths');
+        return readFileSync(extraPath);
+      });
+      resultBuffer = await mergePdfBuffers([buffer, ...extraBuffers]);
+      referencePage = 1;
+      detail = 'merge';
+      break;
+    }
     case 'split':
       throw new PdfPageOperationError(
         'INVALID_ARGUMENT',
-        `${action} 会生成多个文件/多源合并，暂不支持共享草稿单文件会话；请使用页面操作或 extract_pages`
+        'split 会生成多个文件，暂不支持共享草稿单文件会话；请使用 extract_pages 提取所需页面'
       );
     default:
       throw new PdfPageOperationError(

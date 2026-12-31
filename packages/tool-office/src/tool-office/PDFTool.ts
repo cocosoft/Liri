@@ -1333,15 +1333,18 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         );
       }
       if (isOrganizeAction) {
-        if (
-          this.sessionToolPort &&
-          action !== 'merge' &&
-          action !== 'split' &&
-          typeof input['filepath'] === 'string' &&
-          input['filepath'].trim()
-        ) {
+        const sessionTarget =
+          typeof input['filepath'] === 'string' && input['filepath'].trim()
+            ? resolve(input['filepath'])
+            : action === 'merge' &&
+                Array.isArray(input.filepaths) &&
+                typeof input.filepaths[0] === 'string' &&
+                input.filepaths[0].trim()
+              ? resolve(input.filepaths[0])
+              : '';
+        if (this.sessionToolPort && action !== 'split' && sessionTarget) {
           const delegated = await this.sessionToolPort.applyFromTool(
-            resolve(input['filepath']),
+            sessionTarget,
             input,
             {
               ...(context?.toolUseId

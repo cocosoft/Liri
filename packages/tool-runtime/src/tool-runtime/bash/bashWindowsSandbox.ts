@@ -1405,8 +1405,9 @@ export interface WindowsWriteIsolationDeps extends WindowsBashGrantDeps {
  * 形成无法自愈的死锁。
  *
  * 边界（security：只收紧不放宽）：
- * - 只处理 `integrity-low` 失败项，且**提供显式 Low 标签的路径**必须是 `cwd` 的严格后代
- *   （cwd 自身或工作区外祖先为 Low ⇒ 不自愈，仍按原 fail-closed 拒绝）；
+ * - 只处理 `integrity-low` 失败项，且**提供显式 Low 标签的路径**必须是 `cwd` 自身或其后代
+ *   （cwd 显式 Low 且祖先不是 Low ⇒ 允许恢复 Medium，解决 linked worktree 根 Low 死锁；
+ *   祖先为 Low 仍按原 fail-closed 拒绝，避免替用户改工作区外标签）；
  * - 只做 Low → Medium（恢复该路径本级显式标签）；需要时按既有 `healWindowsIntegrityPosture`
  *   同法临时补 (WO) 再撤掉；
  * - 任一步失败即不自愈（调用方按原 integrity-blocked 拒绝）。
@@ -1418,6 +1419,10 @@ async function healWorkspaceDescendantLowTargets(
 ): Promise<string[]> {
   if (!cwd) return [];
   const cwdKey = normalizePathForCompare(cwd);
+  const isWithinOrSelf = (path: string): boolean => {
+    const key = normalizePathForCompare(path);
+    return key === cwdKey || key.startsWith(`${cwdKey}\\`);
+  };
   const isStrictDescendant = (path: string): boolean => {
     const key = normalizePathForCompare(path);
     return key !== cwdKey && key.startsWith(`${cwdKey}\\`);
@@ -1428,9 +1433,9 @@ async function healWorkspaceDescendantLowTargets(
   const seen = new Set<string>();
   for (const failure of failures) {
     if (failure.kind !== 'integrity-low') continue;
-    if (!isStrictDescendant(failure.dir)) continue;
-    // Low 可能来自祖先：只有**显式标签所在路径**在工作区内才自愈；
-    // cwd 本身或其上级为 Low ⇒ 保持原拒绝（不把 Low 当恢复目标）。
+    if (!isWithinOrSelf(failure.dir)) continue;
+    // Low 可能来自祖先：只有**显式标签所在路径**为 cwd 自身或其后代才自愈；
+    // cwd 的上级祖先为 Low ⇒ 保持原拒绝（不把工作区外祖先当恢复目标）。
     const resolved = await resolveEffectiveLevelDetailed(
       failure.dir,
       run,
@@ -1438,8 +1443,10 @@ async function healWorkspaceDescendantLowTargets(
     );
     if (resolved.level !== 'Low') continue;
     const source = resolved.source ?? failure.dir;
-    if (!isStrictDescendant(source)) continue;
-    const key = normalizePathForCompare(source);
+    const sourceKey = normalizePathForCompare(source);
+    // 显式标签在 cwd 自身（sourceKey===cwdKey）或后代才恢复；祖先 Low 仍拒绝
+    if (!isWithinOrSelf(source) || (!isStrictDescendant(source) && sourceKey !== cwdKey)) continue;
+    const key = sourceKey;
     if (seen.has(key)) continue;
     seen.add(key);
     targets.push(source);
@@ -1465,7 +1472,10 @@ async function healWorkspaceDescendantLowTargets(
     }
     if (result.ok) {
       healed.push(dir);
-      logger.info('bash: workspace-low-auto-heal', { path: dir });
+      logger.info('bash: workspace-low-auto-heal', {
+        path: dir,
+        scope: normalizePathForCompare(dir) === cwdKey ? 'cwd-root' : 'descendant',
+      });
     } else {
       logger.warn('bash: workspace-low-auto-heal-failed', {
         path: dir,
@@ -1978,74 +1988,12 @@ export async function cleanupStaleWindowsBashGrants(
   return { restored, failures };
 }
 
-/** 命令转交用的环境变量名（见 `buildWindowsBashInvocation` 的引号说明） */
-export const WINDOWS_BASH_CMD_ENV = 'LIRI_BASH_CMD';
-
-export interface WindowsBashInvocation {
-  program: string;
-  args: string[];
-  env: Record<string, string>;
-}
-
-/**
- * 按 `cmd` 的 `%NAME%` 语法展开环境变量（大小写不敏感；未定义的**原样保留**）。
- *
- * 为什么要自己做：命令文本经**环境变量**转交（见 `buildWindowsBashInvocation`），
- * cmd 对 `%LIRI_BASH_CMD%` 的展开是**单遍**的 ⇒ 值里的 `%TEMP%` 不会再展开。
- * 交给 `call` 做第二遍又会把重定向目标弄坏（真机实测 `call echo hi > %TEMP%\x` 报
- * "The system cannot find the path specified"）⇒ 先在 Node 侧展开能解析的，
- * 只把**动态变量**（`%CD%` / `%ERRORLEVEL%` 等不在 env 里的）留给 `call`。
- */
-export function expandWindowsEnvVars(
-  command: string,
-  env: Record<string, string | undefined>
-): string {
-  const lowered = new Map<string, string | undefined>();
-  for (const [key, value] of Object.entries(env)) {
-    lowered.set(key.toLowerCase(), value);
-  }
-  return command.replace(/%([^%\s]+)%/g, (match, name: string) => {
-    const value = lowered.get(name.toLowerCase());
-    return value === undefined ? match : value;
-  });
-}
-
-/**
- * 构造 `win-sandbox-run.exe -- cmd.exe …` 的**内层**程序/参数（纯函数）。
- *
- * ⚠️ **不能**把命令直接作为 argv 交给 helper：helper 的 `build_command_line` 会把含空格的参数
- * 整体加引号、并把内部的 `"` 转义成 `\"`，而 `cmd.exe` 不认反斜杠转义
- * ⇒ 真机实测 `echo "a b"` 输出 `\"a b\"`、`node -e "…"` 静默失败。
- * 因此改由**环境变量**转交命令文本（环境块是 UTF-16，且不经 argv 引号规则）：
- * - 先在 Node 侧展开 `%VAR%`（`expandWindowsEnvVars`，避免 `call` 弄坏重定向）；
- * - 仍有残留 `%`（动态变量如 `%ERRORLEVEL%`）⇒ `cmd /d /s /c call %LIRI_BASH_CMD%`（第二遍展开）；
- * - 无残留 ⇒ `cmd /d /s /c %LIRI_BASH_CMD%`（一遍展开，保真度最高）。
- */
-export function buildWindowsBashInvocation(input: {
-  command: string;
-  env?: Record<string, string | undefined>;
-  comspec?: string;
-  /**
-   * 转交命令文本用的环境变量名（缺省 `LIRI_BASH_CMD`）。
-   *
-   * 2026-11-27（SG-1）：REPL 的 `.cmd/.bat` 包裹（`repl/replSandboxSpawn.ts`）复用本函数，
-   * 传入自己的变量名，避免两类工具的会话日志/环境里出现同名不同义的键。
-   */
-  envVarName?: string;
-}): WindowsBashInvocation {
-  const env = input.env ?? {};
-  // `ComSpec` 走**传入的 child env**（不直接读 process.env，R05-012）
-  const program = input.comspec?.trim() || env.ComSpec?.trim() || 'cmd.exe';
-  const command = expandWindowsEnvVars(input.command, env);
-  const envVarName = input.envVarName ?? WINDOWS_BASH_CMD_ENV;
-  const placeholder = `%${envVarName}%`;
-  const script = command.includes('%') ? `call ${placeholder}` : placeholder;
-  return {
-    program,
-    args: ['/d', '/s', '/c', script],
-    env: { [envVarName]: command },
-  };
-}
+export {
+  WINDOWS_BASH_CMD_ENV,
+  buildWindowsBashInvocation,
+  expandWindowsEnvVars,
+} from './bashWindowsInvocation';
+export type { WindowsBashInvocation } from './bashWindowsInvocation';
 
 export {
   isWindowsAccessDenied,

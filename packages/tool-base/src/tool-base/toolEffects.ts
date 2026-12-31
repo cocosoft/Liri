@@ -106,6 +106,7 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
     discriminator: 'target_format',
     byOperation: { md: NONE },
   },
+  file_delete: LOCAL,
   file_edit: LOCAL,
   file_read: NONE,
   file_write: LOCAL,

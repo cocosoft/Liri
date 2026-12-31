@@ -15,6 +15,7 @@ export const TOOL_CATEGORY_ENTRIES = {
   read_project_file: 'file_read',
   // ── file 文件写入/转换 ──
   file_write: 'file',
+  file_delete: 'file',
   file_edit: 'file',
   file_convert: 'file',
   write_project_file: 'file',

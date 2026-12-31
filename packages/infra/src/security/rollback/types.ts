@@ -34,6 +34,9 @@ export type FileChangeType =
   | 'renamed'
   | 'moved';
 
+/** 文件变更类型 = deleted 的运行时常量（唯一事实源，避免调用方散落状态字面量） */
+export const FILE_CHANGE_DELETED = 'deleted' as const satisfies FileChangeType;
+
 /** 扫描状态 */
 export type ScanStatus = 'complete' | 'partial';
 

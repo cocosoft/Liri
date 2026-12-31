@@ -392,6 +392,17 @@ function extractPathLikeCandidates(text: string): string[] {
   for (const token of text.split(/[\s;|&<>()=,]+/)) {
     if (/[\\/]/.test(token)) add(token);
   }
+  // P1（#2795）：内联脚本（python -c / node -e）里的路径常嵌在原始字符串/成对引号内，
+  // 上面的成对引号扫描只认“同种引号且无嵌套”，会漏掉 `p=r'C:\...'` 这类写法。
+  // 直接按路径片段形态补充扫描（禁止从 URL 协议中间起匹配）。
+  const pathFragment =
+    /(?<![A-Za-z0-9+.-])(?:[A-Za-z]:[\\/]|\\\\|(?:\.{1,2}[\\/])|[A-Za-z0-9_.-]+[\\/])[^'"`\r\n\s;,|&<>()=\[\]]*/g;
+  let fragment: RegExpExecArray | null;
+  while ((fragment = pathFragment.exec(text)) !== null) {
+    if (fragment[0].includes('/') || fragment[0].includes('\\')) {
+      add(fragment[0]);
+    }
+  }
   return [...out];
 }
 

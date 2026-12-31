@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 83 | 72 | 11 | 0 |
+| 内建工具 | 84 | 73 | 11 | 0 |
 
 ## 消息通道
 
@@ -92,6 +92,7 @@
 | `cron` | core | `app/tests/chronos/cron.test.ts`（测试文件名） | read · pass |
 | `doc_generate` | core | `app/tests/tools/docGenerateExportPdf.test.ts`（测试文件名） | write · pass |
 | `file_convert` | core | `app/tests/tools/FileConvertTool.test.ts`（测试文件名） | read · pass |
+| `file_delete` | core | `app/tests/tools/fileDeleteTool.test.ts`（测试文件名） | write · pass |
 | `file_edit` | core | `app/tests/tools/fileEditAciRegression.test.ts`（测试文件名） | write · pass |
 | `file_read` | core | `app/tests/tools/FileReadTool.test.ts`（测试文件名） | read · pass |
 | `file_write` | core | `app/tests/tools/fileWriteReadBeforeWrite.test.ts`（测试文件名） | write · pass |
@@ -116,7 +117,7 @@
 | `lsp` | core | `app/tests/tools/lspEnvHint.test.ts`（测试文件名） | write · pass |
 | `mcp_auth` | core | `app/tests/oauth/mcpAuthExpiredTokenCleanup.test.ts`（测试文件名） | external · pass |
 | `mcp_resource` | core | `app/tests/vfs/mcpResourcesDriver.test.ts`（测试文件名） | read · pass |
-| `mcp_tool` | core | `app/tests/mcp/mcpToolRegistrationPath.test.ts`（测试文件名） | external · pass |
+| `mcp_tool` | core | `app/tests/mcp/fixtures/mcpToolFixtureServer.ts`（测试文件名） | external · pass |
 | `monitor` | core | `app/tests/http/monitoringLogsHandlers.test.ts`（测试文件名） | write · pass |
 | `music` | core | `app/tests/tools/musicToolDefaultOutputPaths.test.ts`（测试文件名） | write · pass |
 | `notebook` | core | `app/tests/http/notebookAuditConcurrency.test.ts`（测试文件名） | write · pass |

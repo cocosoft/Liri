@@ -55,6 +55,7 @@ export {
   FILE_WRITE_TOOL_NAME,
   getWriteToolDescription,
 } from './FileWriteTool/prompt';
+export { FileDeleteTool } from './FileDeleteTool/FileDeleteTool';
 export {
   FileEditTool,
   editFile,
@@ -95,6 +96,11 @@ export {
 } from './GrepTool/schemas';
 export { GlobTool } from './search/GlobTool';
 export { glob, globAsync, type GlobResult } from './GlobTool/GlobTool';
+export {
+  findBasenameCandidates,
+  formatMissingPathCandidateHint,
+  type MissingPathCandidateOptions,
+} from './utils/missingPathCandidates';
 export {
   resolveIsolatedFileTarget,
   type IsolatedFileTarget,

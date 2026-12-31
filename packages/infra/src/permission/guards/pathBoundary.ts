@@ -49,6 +49,7 @@ import {
 /** 受本闸约束的写类工具（其余工具零行为变更） */
 export const WRITE_PATH_GATED_TOOLS: ReadonlySet<string> = new Set([
   'file_write',
+  'file_delete',
   'file_edit',
   'write_project_file',
   // 2026-11-27（覆盖率补齐）：生成类工具同样接受**用户给的输出路径**，此前不在写闸里

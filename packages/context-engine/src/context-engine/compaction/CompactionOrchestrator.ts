@@ -618,7 +618,8 @@ export class CompactionOrchestrator {
         if (ctx.sessionId) {
           if (finalResult.applied) {
             if (decision.decision === 'trigger') {
-              if (savingPercent < COMPACTION_LOW_SAVING_PERCENT) {
+              // #2797：skipTier3Sync 只跑 Tier1/2（Tier3 后台执行），低收益不进入降级冷却
+              if (!options?.skipTier3Sync && savingPercent < COMPACTION_LOW_SAVING_PERCENT) {
                 const nextLow =
                   (this.consecutiveLowSaving.get(ctx.sessionId) ?? 0) + 1;
                 this.consecutiveLowSaving.set(ctx.sessionId, nextLow);
@@ -645,7 +646,7 @@ export class CompactionOrchestrator {
                   this.degradedReason.delete(ctx.sessionId);
                   this.consecutiveNoEffect.delete(ctx.sessionId);
                 }
-              } else {
+              } else if (!options?.skipTier3Sync) {
                 this.consecutiveLowSaving.delete(ctx.sessionId);
                 this.consecutiveNoEffect.delete(ctx.sessionId);
                 this.degradedUntil.delete(ctx.sessionId);

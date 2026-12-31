@@ -885,6 +885,25 @@ describe('collectWorkspaceWriteTargetsForCommand（P0-5）', () => {
     }
   });
 
+  it('内联 Python 原始字符串路径（python -c os.remove）也能推导出文件与父目录', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-write-inline-'));
+    try {
+      const workDir = join(root, '01_work');
+      mkdirSync(workDir, { recursive: true });
+      const victim = join(workDir, 'tmp_none.txt');
+      writeFileSync(victim, 'x');
+      const targets = collectWorkspaceWriteTargetsForCommand(
+        `python -c "import os; p=r'${victim}'; os.remove(p) if os.path.exists(p) else None"`,
+        [],
+        root
+      ).map((t) => resolve(t));
+      expect(targets).toContain(resolve(victim));
+      expect(targets).toContain(resolve(workDir));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('相对脚本路径 + 脚本内「目录字面量 + 文件名」→ 推导出既有目标文件', () => {
     const root = mkdtempSync(join(tmpdir(), 'liri-write-script-'));
     try {

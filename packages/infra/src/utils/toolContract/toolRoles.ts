@@ -73,6 +73,7 @@ export function isExecutionToolName(name: string): boolean {
 
 const FILE_WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
   'file_write',
+  'file_delete',
   'file_edit',
   'write_to_file',
   'replace_in_file',

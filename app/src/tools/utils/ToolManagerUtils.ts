@@ -233,6 +233,7 @@ function buildBuiltinToolLoaders(
     byKey('createBashTool'),
     byKey('createFileReadTool'),
     byKey('createFileWriteTool'),
+    byKey('createFileDeleteTool'),
     byKey('createFileEditTool'),
     packKey('createFileConvertTool'),
     byKey('createGrepTool'),

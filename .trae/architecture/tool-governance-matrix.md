@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **112** 个 · pass 112 · accepted-gap 0 · gap 0
+> 实测工具 **113** 个 · pass 113 · accepted-gap 0 · gap 0
 
 ## shell（5）
 
@@ -18,8 +18,8 @@
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
 | `broadcast` | external | none | — / external / derived:effects | no | — | — | — | pass |
-| `browser` | external | none | external / external / declared:dynamic | no | 100000 | — | — | pass |
-| `browser_vision` | external | none | external / external / declared:static | no | — | — | — | pass |
+| `browser` | external | none | external / external / declared:dynamic | no | 100000 | — | yes | pass |
+| `browser_vision` | external | none | external / external / declared:static | no | — | — | yes | pass |
 | `camera` | local | none | external / external / declared:dynamic | no | — | — | yes | pass |
 | `channel` | external | none | — / external / derived:effects | no | — | — | — | pass |
 | `computer_use` | external | none | external / external / declared:dynamic | no | — | — | — | pass |
@@ -31,7 +31,7 @@
 | `mail:send` | external | none | external / external / declared:module | no | — | — | — | pass |
 | `office:workflow` | external | none | external / external / declared:module | no | — | — | — | pass |
 
-## write（58）
+## write（59）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -43,6 +43,7 @@
 | `context_compact` | local | none | — / write / derived:effects | no | 2000 | — | — | pass |
 | `create_project` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `doc_generate` | local | none | — / write / derived:effects | no | — | — | — | pass |
+| `file_delete` | local | file-io | — / write / derived:effects | no | 4000 | yes | — | pass |
 | `file_edit` | local | file-io | — / write / derived:effects | no | — | yes | — | pass |
 | `file_write` | local | file-io | — / write / derived:effects | no | 10000 | yes | — | pass |
 | `image` | local | none | — / write / derived:effects | no | — | — | — | pass |

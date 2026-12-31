@@ -27,8 +27,10 @@ import type {
 import type { ChatSession } from '@modules/session/types/session.js';
 import {
   FILE_WRITE_TOOL_NAME,
+  FILE_DELETE_TOOL_NAME,
   FILE_EDIT_TOOL_NAME,
 } from '@openliri/infra/constants';
+import { FILE_CHANGE_DELETED } from '@openliri/infra/security';
 
 const logger = getLogger('chat:toolExecution');
 
@@ -100,7 +102,11 @@ export async function trackFileOpBeforeExecute(
   const toolName = toolCall.name;
   const sessionId = toolCall.sessionId;
 
-  if (toolName !== FILE_WRITE_TOOL_NAME && toolName !== FILE_EDIT_TOOL_NAME) {
+  if (
+    toolName !== FILE_WRITE_TOOL_NAME &&
+    toolName !== FILE_DELETE_TOOL_NAME &&
+    toolName !== FILE_EDIT_TOOL_NAME
+  ) {
     return;
   }
 
@@ -120,7 +126,8 @@ export async function trackFileOpBeforeExecute(
     // D7 三期（2026-11-14）：带上工具名 ⇒ 副作用流水可按「工具 → 文件变更」归属
     const op: FileOperation = {
       path: absPath,
-      type: 'modified',
+      type:
+        toolName === FILE_DELETE_TOOL_NAME ? FILE_CHANGE_DELETED : 'modified',
       toolName,
       ...(runningStep
         ? { planId: runningStep.planId, stepId: runningStep.stepId }
@@ -151,7 +158,10 @@ export async function trackFileOpBeforeExecute(
         if (parentIntegration) {
           const op: FileOperation = {
             path: absPath,
-            type: 'modified',
+            type:
+              toolName === FILE_DELETE_TOOL_NAME
+                ? FILE_CHANGE_DELETED
+                : 'modified',
             toolName,
             ...(runningStep
               ? { planId: runningStep.planId, stepId: runningStep.stepId }

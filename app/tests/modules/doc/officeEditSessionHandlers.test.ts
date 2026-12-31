@@ -11,6 +11,7 @@ import {
   handleDocEditSessionGet,
   handleDocEditSessionApplyOperation,
   handleDocEditSessionUndo,
+  handleDocEditSessionRedo,
   handleDocEditSessionCommit,
   handleDocEditSessionDiscard,
 } from '@modules/doc/api/officeEditSessionHandlers';
@@ -141,6 +142,25 @@ describe('office edit-session HTTP handlers', () => {
     payload = out.read();
     expect(payload.status).toBe(200);
     expect((payload.body.result as { revision: number }).revision).toBe(0);
+
+    req = mockReq({
+      url: `/v1/doc/edit-sessions/${session.id}/redo`,
+      body: { expectedRevision: 0 },
+    });
+    out = mockRes();
+    await handleDocEditSessionRedo(req, out.res);
+    payload = out.read();
+    expect(payload.status).toBe(200);
+    expect((payload.body.result as { revision: number; redone?: boolean }).revision).toBe(1);
+    expect((payload.body.result as { redone?: boolean }).redone).toBe(true);
+
+    req = mockReq({
+      url: `/v1/doc/edit-sessions/${session.id}/undo`,
+      body: { expectedRevision: 1 },
+    });
+    out = mockRes();
+    await handleDocEditSessionUndo(req, out.res);
+    expect(out.read().status).toBe(200);
 
     req = mockReq({
       url: `/v1/doc/edit-sessions/${session.id}/operations`,

@@ -98,6 +98,12 @@ export interface OfficeEditOperationRecord {
   sourceToolUseId?: string;
 }
 
+export interface OfficeEditRedoRecord {
+  revision: number;
+  operation: OfficeEditOperationRecord;
+  snapshotPath: string;
+}
+
 export interface OfficeEditSession {
   id: string;
   filePath: string;
@@ -112,6 +118,8 @@ export interface OfficeEditSession {
   createdAt: number;
   updatedAt: number;
   operations: OfficeEditOperationRecord[];
+  /** 撤销后的可重做记录（新编辑会清空） */
+  redoStack: OfficeEditRedoRecord[];
 }
 
 export interface OfficeEditOperationInput {
@@ -128,6 +136,7 @@ export interface OfficeEditOperationResult {
   revision: number;
   applied: boolean;
   undone?: boolean;
+  redone?: boolean;
   changeSummary?: OfficeChangeSummary;
   reference?: string;
   output?: string;
@@ -262,6 +271,7 @@ export class OfficeEditSessionService {
       ) {
         return null;
       }
+      if (!Array.isArray(session.redoStack)) session.redoStack = [];
       if (!isPathWithin(this.draftRootDir(), session.draftPath)) return null;
       return session;
     } catch {
@@ -371,6 +381,7 @@ export class OfficeEditSessionService {
       createdAt: now,
       updatedAt: now,
       operations: [],
+      redoStack: [],
     };
     this.sessions.set(id, session);
     this.persist(session);
@@ -529,6 +540,12 @@ export class OfficeEditSessionService {
     const now = this.now();
     session.revision += 1;
     session.updatedAt = now;
+    // 新编辑使既有 redo 分支失效
+    session.redoStack = [];
+    rmSync(join(dirname(session.draftPath), 'redo'), {
+      recursive: true,
+      force: true,
+    });
     session.operations.push({
       revision: session.revision,
       origin: input.origin,
@@ -692,11 +709,33 @@ export class OfficeEditSessionService {
           '草稿撤销快照缺失，无法撤销'
         );
       }
+      const undoneOperation = session.operations[session.operations.length - 1];
+      if (!undoneOperation) {
+        throw new OfficeEditSessionError(
+          'INVALID_ARGUMENT',
+          '没有可撤销的草稿操作'
+        );
+      }
+      const redoDir = join(dirname(session.draftPath), 'redo');
+      mkdirSync(redoDir, { recursive: true });
+      const redoSnapshot = join(
+        redoDir,
+        `${session.revision}${extname(session.draftPath)}`
+      );
+      copyFileSync(session.draftPath, redoSnapshot);
       copyFileSync(snapshot, session.draftPath);
       session.revision = previousRevision;
       session.operations = session.operations.filter(
         (item) => item.revision <= previousRevision
       );
+      session.redoStack = [
+        ...session.redoStack,
+        {
+          revision: undoneOperation.revision,
+          operation: undoneOperation,
+          snapshotPath: redoSnapshot,
+        },
+      ];
       session.updatedAt = this.now();
       this.persist(session);
       return {
@@ -704,6 +743,61 @@ export class OfficeEditSessionService {
         revision: session.revision,
         applied: false,
         undone: true,
+      };
+    });
+  }
+
+  async redo(
+    sessionId: string,
+    expectedRevision: number
+  ): Promise<OfficeEditOperationResult> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      if (session.status !== 'active') {
+        throw new OfficeEditSessionError(
+          session.status === 'conflict' ? 'FILE_CHANGED' : 'EDIT_FAILED',
+          `编辑会话当前状态不可重做：${session.status}`,
+          session.revision
+        );
+      }
+      if (expectedRevision !== session.revision) {
+        throw new OfficeEditSessionError(
+          'REVISION_CONFLICT',
+          `草稿版本已变化：期望 ${expectedRevision}，当前 ${session.revision}`,
+          session.revision
+        );
+      }
+      const record = session.redoStack[session.redoStack.length - 1];
+      if (!record) {
+        throw new OfficeEditSessionError(
+          'INVALID_ARGUMENT',
+          '没有可重做的草稿操作'
+        );
+      }
+      if (!existsSync(record.snapshotPath)) {
+        throw new OfficeEditSessionError(
+          'DRAFT_VALIDATION_FAILED',
+          '草稿重做快照缺失，无法重做'
+        );
+      }
+      this.assertBaseUnchanged(session);
+      copyFileSync(record.snapshotPath, session.draftPath);
+      session.revision = record.revision;
+      session.operations = [...session.operations, record.operation];
+      session.redoStack = session.redoStack.slice(0, -1);
+      session.updatedAt = this.now();
+      this.persist(session);
+      return {
+        sessionId: session.id,
+        revision: session.revision,
+        applied: true,
+        redone: true,
+        ...(record.operation.changeSummary
+          ? { changeSummary: record.operation.changeSummary }
+          : {}),
+        ...(record.operation.reference
+          ? { reference: record.operation.reference }
+          : {}),
       };
     });
   }

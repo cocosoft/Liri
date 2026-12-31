@@ -10,8 +10,9 @@ import * as XLSX from "xlsx";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 const downloadMock = vi.hoisted(() => vi.fn());
+const editDocMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../services/officeApi", () => ({
-  officeApi: { downloadDoc: downloadMock },
+  officeApi: { downloadDoc: downloadMock, editDoc: editDocMock },
 }));
 
 import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
@@ -545,6 +546,12 @@ describe("XlsxRenderer 表格预览", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
     downloadMock.mockReset();
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({
+      ok: true,
+      filePath: "/docs/demo.xlsx",
+      output: "已在共享草稿应用",
+    });
     downloadMock.mockResolvedValue({
       ok: true,
       data: new Blob([makeWorkbookBuffer()]),
@@ -567,6 +574,68 @@ describe("XlsxRenderer 表格预览", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("页内编辑：双击单元格/公式单元格输入并提交 set / set_formula", async () => {
+    useOfficeStore.setState({ selectedFile: file, previewCache: {} });
+    try {
+      const { container } = render(<XlsxRenderer file={file} />);
+      await screen.findByText("苹果");
+      const cell = container.querySelector('[data-cell="0:0"]')!;
+      fireEvent.doubleClick(cell);
+      const input = (await screen.findByTestId(
+        "xlsx-inline-editor",
+      )) as HTMLInputElement;
+      expect(input.value).toBe("名称");
+      fireEvent.change(input, { target: { value: "新名称" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      await waitFor(() =>
+        expect(editDocMock).toHaveBeenCalledWith("/docs/demo.xlsx", {
+          op: "set",
+          path: "/汇总/A1",
+          props: { value: "新名称" },
+        }),
+      );
+
+      fireEvent.doubleClick(container.querySelector('[data-cell="1:1"]')!);
+      const formulaInput = (await screen.findByTestId(
+        "xlsx-inline-editor",
+      )) as HTMLInputElement;
+      expect(formulaInput.value).toBe("=SUM(10,2)");
+      fireEvent.change(formulaInput, { target: { value: "=SUM(1,2)" } });
+      fireEvent.keyDown(formulaInput, { key: "Enter" });
+      await waitFor(() =>
+        expect(editDocMock).toHaveBeenCalledWith("/docs/demo.xlsx", {
+          op: "set_formula",
+          path: "/汇总/B2",
+          props: { formula: "=SUM(1,2)" },
+        }),
+      );
+    } finally {
+      useOfficeStore.setState({ selectedFile: null });
+    }
+  });
+
+  it("页内编辑失败：展示错误并保留输入框", async () => {
+    editDocMock.mockResolvedValueOnce({
+      ok: false,
+      error: "单元格值非法",
+    });
+    useOfficeStore.setState({ selectedFile: file, previewCache: {} });
+    try {
+      const { container } = render(<XlsxRenderer file={file} />);
+      await screen.findByText("苹果");
+      fireEvent.doubleClick(container.querySelector('[data-cell="0:0"]')!);
+      const input = (await screen.findByTestId("xlsx-inline-editor")) as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "坏值" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(
+        await screen.findByTestId("xlsx-inline-edit-error"),
+      ).toHaveTextContent("单元格值非法");
+      expect(screen.getByTestId("xlsx-inline-editor")).toBeTruthy();
+    } finally {
+      useOfficeStore.setState({ selectedFile: null });
+    }
   });
 
   it("渲染首个 sheet 并可切换工作表 tab", async () => {
@@ -1425,6 +1494,30 @@ describe("XlsxRenderer 表格预览", () => {
         },
       });
       expect(input.value).toBe("请帮我分析选区「汇总!A1」：");
+    } finally {
+      input.remove();
+    }
+  });
+
+  it("选区提供「让 AI 修改」入口：预填修改指令并携带选区引用", async () => {
+    const input = document.createElement("input");
+    input.setAttribute("data-office-chat-input", "");
+    document.body.appendChild(input);
+    useOfficeStore.setState({
+      selectedFile: file,
+      composerRefs: [],
+      previewAnchor: null,
+    });
+    try {
+      const { container } = render(<XlsxRenderer file={file} />);
+      await screen.findByText("苹果");
+      fireEvent.click(container.querySelector('[data-cell="0:0"]')!);
+      fireEvent.click(await screen.findByTestId("xlsx-ask-ai-edit"));
+      expect(input.value).toBe("请按我的要求修改选区「汇总!A1」：");
+      expect(useOfficeStore.getState().composerRefs[0]).toMatchObject({
+        source: "selection",
+        anchor: { kind: "xlsx", sheetName: "汇总", range: "A1" },
+      });
     } finally {
       input.remove();
     }

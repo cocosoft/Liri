@@ -7,6 +7,11 @@ import type { XlsxRendererViewState } from "./XlsxRenderer";
 export function XlsxRendererView({ state }: { state: XlsxRendererViewState }) {
   const {
     t,
+    inlineEdit,
+    startCellInlineEdit,
+    setInlineEditValue,
+    commitCellInlineEdit,
+    cancelCellInlineEdit,
     nameBoxEditing,
     nameBoxValue,
     setNameBoxValue,
@@ -17,6 +22,7 @@ export function XlsxRendererView({ state }: { state: XlsxRendererViewState }) {
     selection,
     isOfficePreview,
     handleAskAiSelection,
+    handleEditAiSelection,
     composerRefs,
     OFFICE_CONTEXT_MAX_REFS,
     copyResult,
@@ -170,6 +176,18 @@ export function XlsxRendererView({ state }: { state: XlsxRendererViewState }) {
             {t("office.xlsxAskAiSelection", "询问 AI 关于选区")}
           </button>
         )}
+        {selection && isOfficePreview && (
+          <button
+            type="button"
+            data-testid="xlsx-ask-ai-edit"
+            onClick={handleEditAiSelection}
+            disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+            title={t("office.xlsxEditSelection", "让 AI 修改选区")}
+            className="shrink-0 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-600 hover:bg-indigo-100 disabled:opacity-40 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
+          >
+            {t("office.xlsxEditSelection", "让 AI 修改")}
+          </button>
+        )}
         {copyResult && (
           <span
             role="status"
@@ -241,6 +259,16 @@ export function XlsxRendererView({ state }: { state: XlsxRendererViewState }) {
           className="shrink-0 border-b border-amber-200 bg-amber-50 px-2 py-1 text-[11px] leading-relaxed text-amber-700"
         >
           {formulaWarningHint}
+        </div>
+      )}
+
+      {inlineEdit?.error && (
+        <div
+          role="alert"
+          data-testid="xlsx-inline-edit-error"
+          className="shrink-0 border-b border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-600 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300"
+        >
+          {inlineEdit.error}
         </div>
       )}
 
@@ -850,6 +878,12 @@ export function XlsxRendererView({ state }: { state: XlsxRendererViewState }) {
                             });
                           }
                         }}
+                        onDoubleClick={(event) => {
+                          event.stopPropagation();
+                          if (isOfficePreview) {
+                            startCellInlineEdit(r, c);
+                          }
+                        }}
                         className={`relative overflow-hidden text-ellipsis whitespace-nowrap border px-2 py-1 cursor-cell
                           ${sheet.showGridLines === false ? "border-transparent" : "border-gray-200"}
                           ${cell?.numeric ? "text-right" : ""}
@@ -864,7 +898,34 @@ export function XlsxRendererView({ state }: { state: XlsxRendererViewState }) {
                           }
                         `}
                       >
-                        {clipWrapContent ? (
+                        {inlineEdit &&
+                        inlineEdit.r === r &&
+                        inlineEdit.c === c ? (
+                          <input
+                            data-testid="xlsx-inline-editor"
+                            autoFocus
+                            value={inlineEdit.value}
+                            disabled={inlineEdit.busy}
+                            aria-label={t("office.xlsxInlineEdit", "编辑单元格")}
+                            onChange={(event) =>
+                              setInlineEditValue(event.target.value)
+                            }
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => event.stopPropagation()}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                            onKeyDown={(event) => {
+                              event.stopPropagation();
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void commitCellInlineEdit();
+                              } else if (event.key === "Escape") {
+                                event.preventDefault();
+                                cancelCellInlineEdit();
+                              }
+                            }}
+                            className="absolute inset-0 z-20 h-full w-full rounded border border-blue-500 bg-white px-1 text-xs text-gray-800 outline-none dark:bg-neutral-800 dark:text-gray-100"
+                          />
+                        ) : clipWrapContent ? (
                           <div
                             data-xlsx-clip="true"
                             style={{

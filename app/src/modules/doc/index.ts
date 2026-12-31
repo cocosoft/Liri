@@ -63,6 +63,7 @@ export {
   handleDocEditSessionGet,
   handleDocEditSessionApplyOperation,
   handleDocEditSessionUndo,
+  handleDocEditSessionRedo,
   handleDocEditSessionCommit,
   handleDocEditSessionDiscard,
 } from './api/officeEditSessionHandlers';

@@ -315,6 +315,53 @@ export async function handleDocEditSessionUndo(
   }
 }
 
+export async function handleDocEditSessionRedo(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const id = extractSessionId(req, 'redo');
+    if (!id) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SESSION_NOT_FOUND',
+        message: '编辑会话不存在',
+      });
+      return;
+    }
+    const body = await readJsonObject(req, res);
+    if (!body) return;
+    const expectedRevision = readExpectedRevision(body);
+    if (expectedRevision === null) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'expectedRevision 必填且必须为整数',
+      });
+      return;
+    }
+    const result = await getOfficeEditSessionService().redo(
+      id,
+      expectedRevision
+    );
+    sendJson(res, { success: true, result });
+  } catch (err) {
+    if (err instanceof OfficeEditSessionError) {
+      sendSessionError(res, err);
+      return;
+    }
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'doc_edit_session_redo',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '重做草稿操作失败',
+    });
+  }
+}
+
 export async function handleDocEditSessionCommit(
   req: http.IncomingMessage,
   res: http.ServerResponse

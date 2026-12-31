@@ -162,6 +162,7 @@ export interface OfficeState {
   /** 从服务端重新读取现有草稿会话（AI 工具/人工工具栏编辑后刷新预览） */
   refreshEditSession: (fileId: string) => Promise<OfficeEditSession | null>;
   undoEditSession: (fileId: string) => Promise<{ ok: boolean; error?: string }>;
+  redoEditSession: (fileId: string) => Promise<{ ok: boolean; error?: string }>;
   commitEditSession: (
     fileId: string,
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -515,6 +516,31 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         },
       },
     }));
+    get().invalidatePreviewCache(fileId);
+    return { ok: true };
+  },
+
+  redoEditSession: async (fileId) => {
+    const current = get().editSessions[fileId];
+    if (!current) return { ok: false, error: "没有可重做的编辑草稿" };
+    const res = await officeEditSessionApi.redo(current.id, current.revision);
+    if (!res.ok) return { ok: false, error: res.error };
+    const refreshed = await officeEditSessionApi.get(current.id);
+    if (refreshed.ok) {
+      set((state) => ({
+        editSessions: {
+          ...state.editSessions,
+          [refreshed.session.fileName]: refreshed.session,
+        },
+      }));
+    } else {
+      set((state) => ({
+        editSessions: {
+          ...state.editSessions,
+          [fileId]: { ...current, revision: res.result.revision },
+        },
+      }));
+    }
     get().invalidatePreviewCache(fileId);
     return { ok: true };
   },

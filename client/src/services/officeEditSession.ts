@@ -149,6 +149,24 @@ export const officeEditSessionApi = {
     return { ok: true, result: parsed.result };
   },
 
+  redo: async (
+    id: string,
+    expectedRevision: number,
+  ): Promise<EditSessionApiResult<{ result: OfficeEditOperationResult }>> => {
+    const res = (await http.post<Envelope>(
+      ENDPOINTS.doc.editSessionRedo(id),
+      { expectedRevision },
+    )) as unknown as HttpResponseLike;
+    const parsed = unwrap(res, "result") as
+      | { ok: true; result?: OfficeEditOperationResult }
+      | { ok: false; error: string; code?: string };
+    if (!parsed.ok) return parsed;
+    if (!parsed.result) {
+      return { ok: false, error: "重做草稿响应缺少 result" };
+    }
+    return { ok: true, result: parsed.result };
+  },
+
   commit: async (
     id: string,
     expectedRevision: number,

@@ -61,6 +61,7 @@ import {
   OFFICE_CONTEXT_MAX_REFS,
 } from "../officeContext";
 import { fillOfficeChatInput } from "../officeChatInput";
+import { applyInlineOfficeEdit } from "../officeInlineEdit";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -291,6 +292,16 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     paragraphIndex?: number;
     x: number;
     y: number;
+  } | null>(null);
+  /** 页内段落编辑（双击段落进入所见即所得输入层） */
+  const [inlineEdit, setInlineEdit] = useState<{
+    paragraphIndex: number;
+    text: string;
+    x: number;
+    y: number;
+    width: number;
+    busy: boolean;
+    error?: string;
   } | null>(null);
   const useOfficeCache = !source;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -677,6 +688,67 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     });
   };
 
+  /** 双击段落：在该位置打开页内文本编辑层，提交后写入共享草稿并重渲染 */
+  const handleDocxDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!isOfficePreview || source) return;
+    const root = bodyRef.current;
+    if (!root) return;
+    const target = event.target as HTMLElement | null;
+    const block = target?.closest(DOCX_QUOTE_BLOCK_SELECTOR) as HTMLElement | null;
+    if (!block || !root.contains(block)) return;
+    if (block.tagName === "TD" || block.tagName === "TH") {
+      setInlineEdit(null);
+      return;
+    }
+    const blocks = Array.from(root.querySelectorAll(DOCX_QUOTE_BLOCK_SELECTOR));
+    const paragraphIndex = blocks.indexOf(block);
+    if (paragraphIndex < 0) return;
+    const rect = block.getBoundingClientRect();
+    setSelectionQuote(null);
+    window.getSelection()?.removeAllRanges();
+    setInlineEdit({
+      paragraphIndex,
+      text: (block.textContent ?? "").trim(),
+      x: Math.max(8, rect.left),
+      y: Math.max(8, rect.top),
+      width: Math.max(180, Math.min(rect.width, window.innerWidth - 24)),
+      busy: false,
+    });
+  };
+
+  const commitDocxInlineEdit = async () => {
+    const editing = inlineEdit;
+    if (!editing || editing.busy) return;
+    const originalText = (
+      bodyRef.current?.querySelectorAll<HTMLElement>(
+        DOCX_QUOTE_BLOCK_SELECTOR,
+      )[editing.paragraphIndex]?.textContent ?? ""
+    ).trim();
+    if (editing.text === originalText) {
+      setInlineEdit(null);
+      return;
+    }
+    setInlineEdit((prev) => (prev ? { ...prev, busy: true, error: undefined } : prev));
+    const result = await applyInlineOfficeEdit(file, {
+      op: "set",
+      path: `/body/p[${editing.paragraphIndex + 1}]`,
+      props: { text: editing.text },
+    });
+    if (!result.ok) {
+      setInlineEdit((prev) =>
+        prev
+          ? {
+              ...prev,
+              busy: false,
+              error: result.error ?? t("office.docxInlineEditFailed", "段落编辑失败"),
+            }
+          : prev,
+      );
+      return;
+    }
+    setInlineEdit(null);
+  };
+
   const handleQuoteDocxSelection = () => {
     const quote = selectionQuote;
     if (!quote || !isOfficePreview) return;
@@ -697,6 +769,31 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     if (!addComposerContextRef(ref)) return;
     fillOfficeChatInput(
       t("office.docxQuoteSelectionPrompt", "请帮我解释这段选中内容："),
+    );
+    setSelectionQuote(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
+  const handleEditDocxSelection = () => {
+    const quote = selectionQuote;
+    if (!quote || !isOfficePreview) return;
+    if (composerRefs.length >= OFFICE_CONTEXT_MAX_REFS) return;
+    const ref = contextRefFromFile(
+      file,
+      quote.page !== undefined || quote.paragraphIndex !== undefined
+        ? {
+            kind: "docx",
+            ...(quote.page !== undefined ? { page: quote.page } : {}),
+            ...(quote.paragraphIndex !== undefined
+              ? { paragraphIndex: quote.paragraphIndex }
+              : {}),
+          }
+        : null,
+      { source: "selection", excerpt: quote.text },
+    );
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t("office.docxEditSelectionPrompt", "请按我的要求修改这段选中内容："),
     );
     setSelectionQuote(null);
     window.getSelection()?.removeAllRanges();
@@ -748,6 +845,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         data-testid="docx-preview-scroll"
         onClick={handleDocxContentClick}
         onMouseUp={captureDocxSelection}
+        onDoubleClick={handleDocxDoubleClick}
       >
         <div
           ref={bodyRef}
@@ -1042,23 +1140,102 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           </button>
         )}
       </div>
-      {selectionQuote && isOfficePreview && (
-        <button
-          type="button"
-          data-testid="docx-quote-selection"
-          disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={handleQuoteDocxSelection}
-          style={{ left: selectionQuote.x, top: selectionQuote.y }}
-          title={
-            composerRefs.length >= OFFICE_CONTEXT_MAX_REFS
-              ? t("office.contextRefLimit", "单条消息最多引用 5 个文件")
-              : t("office.docxQuoteSelection", "引用给 AI")
-          }
-          className="fixed z-50 rounded-md bg-blue-600 px-2 py-1 text-xs text-white shadow-md hover:bg-blue-700 disabled:opacity-40"
+      {inlineEdit && isOfficePreview && (
+        <div
+          data-testid="docx-inline-editor"
+          className="fixed z-50 flex flex-col gap-1 rounded-md border border-blue-400 bg-white p-1.5 shadow-lg dark:border-blue-700 dark:bg-neutral-900"
+          style={{ left: inlineEdit.x, top: inlineEdit.y, width: inlineEdit.width }}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
         >
-          {t("office.docxQuoteSelection", "引用给 AI")}
-        </button>
+          <textarea
+            data-testid="docx-inline-editor-input"
+            autoFocus
+            value={inlineEdit.text}
+            disabled={inlineEdit.busy}
+            aria-label={t("office.docxInlineEdit", "编辑段落文本")}
+            onChange={(event) =>
+              setInlineEdit((prev) =>
+                prev ? { ...prev, text: event.target.value } : prev,
+              )
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setInlineEdit(null);
+              } else if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                void commitDocxInlineEdit();
+              }
+            }}
+            rows={2}
+            className="min-h-[48px] w-full resize-y rounded border border-gray-300 px-1.5 py-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+          />
+          <div className="flex items-center gap-1 text-[10px] text-gray-500">
+            <button
+              type="button"
+              data-testid="docx-inline-editor-save"
+              disabled={inlineEdit.busy}
+              onClick={() => void commitDocxInlineEdit()}
+              className="rounded bg-blue-600 px-1.5 py-0.5 text-white hover:bg-blue-700 disabled:opacity-40"
+            >
+              {t("office.docxInlineEditSave", "应用修改")}
+            </button>
+            <button
+              type="button"
+              data-testid="docx-inline-editor-cancel"
+              disabled={inlineEdit.busy}
+              onClick={() => setInlineEdit(null)}
+              className="rounded border border-gray-300 px-1.5 py-0.5 hover:bg-gray-100 disabled:opacity-40 dark:border-neutral-600 dark:hover:bg-neutral-800"
+            >
+              {t("common.cancel", "取消")}
+            </button>
+            <span className="text-gray-400">
+              {t("office.docxInlineEditHint", "Enter 应用 · Shift+Enter 换行 · Esc 取消")}
+            </span>
+          </div>
+          {inlineEdit.error && (
+            <div
+              role="alert"
+              data-testid="docx-inline-editor-error"
+              className="text-[10px] text-red-600 dark:text-red-400"
+            >
+              {inlineEdit.error}
+            </div>
+          )}
+        </div>
+      )}
+      {selectionQuote && isOfficePreview && (
+        <>
+          <button
+            type="button"
+            data-testid="docx-quote-selection"
+            disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={handleQuoteDocxSelection}
+            style={{ left: selectionQuote.x, top: selectionQuote.y }}
+            title={
+              composerRefs.length >= OFFICE_CONTEXT_MAX_REFS
+                ? t("office.contextRefLimit", "单条消息最多引用 5 个文件")
+                : t("office.docxQuoteSelection", "引用给 AI")
+            }
+            className="fixed z-50 rounded-md bg-blue-600 px-2 py-1 text-xs text-white shadow-md hover:bg-blue-700 disabled:opacity-40"
+          >
+            {t("office.docxQuoteSelection", "引用给 AI")}
+          </button>
+          <button
+            type="button"
+            data-testid="docx-edit-selection"
+            disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={handleEditDocxSelection}
+            style={{ left: selectionQuote.x, top: selectionQuote.y + 30 }}
+            title={t("office.docxEditSelection", "让 AI 修改选中内容")}
+            className="fixed z-50 rounded-md bg-indigo-600 px-2 py-1 text-xs text-white shadow-md hover:bg-indigo-700 disabled:opacity-40"
+          >
+            {t("office.docxEditSelection", "让 AI 修改")}
+          </button>
+        </>
       )}
     </div>
   );

@@ -29,6 +29,16 @@ window.__ModuleLoader__.load({
             LiriFixtureBadge
           )
         );
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register(
+            {
+              name: 'shell.overlay',
+              id: 'liri-fixture-badge-overlay',
+              order: 5,
+            },
+            LiriFixtureBadge
+          )
+        );
       },
     };
   },

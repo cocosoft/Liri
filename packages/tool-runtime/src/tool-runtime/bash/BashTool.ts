@@ -253,12 +253,6 @@ const BashInputSchema = z.strictObject({
     ),
   cwd: z.string().optional().describe('工作目录'),
   env: z.record(z.string()).optional().describe('环境变量'),
-}).superRefine((value, ctx) => {
-  // #2781：参数校验阶段按当前宿主上限 fail-fast，避免模型传大值后才在 execute 被拒
-  const message = validateShellTimeoutRequest(value.timeout);
-  if (message) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-  }
 });
 
 // G18（2026-10-11）：`DANGEROUS_COMMANDS` / `DANGEROUS_PATTERNS` / `ALLOWED_COMMANDS` /

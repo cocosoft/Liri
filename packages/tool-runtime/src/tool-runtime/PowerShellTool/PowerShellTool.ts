@@ -859,12 +859,6 @@ const PowerShellInputSchema = z.strictObject({
     .string()
     .optional()
     .describe('排除模式：从输出中排除包含此文本的行（简单文本匹配，非正则）'),
-}).superRefine((value, ctx) => {
-  // #2781：参数校验阶段按当前宿主上限 fail-fast
-  const message = validateShellTimeoutRequest(value.timeout);
-  if (message) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-  }
 });
 
 /**

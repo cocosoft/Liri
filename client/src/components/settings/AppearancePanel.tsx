@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { ConfigSection, ConfigItem, ToggleConfig } from "./ConfigComponents";
 import { DEFAULT_LOCALE, DEFAULT_TIMEZONE } from "../../constants/locale";
 import { useAvatarPreferencesStore } from "../../stores/avatarPreferencesStore";
-import { AVATAR_SKIN, type AvatarSkinId } from "../../avatar/avatarContract";
+import { normalizeAvatarSkin } from "../../avatar/avatarContract";
+import { AVATAR_SKINS } from "../avatar/avatarSkinRegistry";
 
 interface AppearancePanelProps {
   isDark: boolean;
@@ -145,15 +146,14 @@ function AppearancePanel({
         <select
           aria-label={t("settings.avatarSkin")}
           value={avatarSkin}
-          onChange={(e) => setAvatarSkin(e.target.value as AvatarSkinId)}
+          onChange={(e) => setAvatarSkin(normalizeAvatarSkin(e.target.value))}
           className="w-full max-w-sm px-3 py-1.5 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100"
         >
-          <option value={AVATAR_SKIN.LIRI}>
-            {t("settings.avatarSkinLiri")}
-          </option>
-          <option value={AVATAR_SKIN.BUDDY}>
-            {t("settings.avatarSkinBuddy")}
-          </option>
+          {AVATAR_SKINS.map((skin) => (
+            <option key={skin.id} value={skin.id}>
+              {t(skin.labelKey)}
+            </option>
+          ))}
         </select>
       </ConfigItem>
     </ConfigSection>

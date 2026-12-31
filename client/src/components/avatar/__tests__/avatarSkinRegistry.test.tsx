@@ -55,6 +55,49 @@ describe("avatarSkinRegistry", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("Buddy 皮肤保留状态提示，折叠/reduced-motion 仍由共享外壳处理", () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+    const { container, rerender } = render(
+      <AvatarSkinRenderer skinId={AVATAR_SKIN.BUDDY} state="speaking" />,
+    );
+    expect(container.querySelector('[data-buddy-skin="true"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-avatar-state-cue="speaking"]'),
+    ).not.toBeNull();
+    expect(
+      container
+        .querySelector('[data-avatar-state="speaking"]')
+        ?.getAttribute("data-animated"),
+    ).toBe("false");
+
+    rerender(
+      <AvatarSkinRenderer
+        skinId={AVATAR_SKIN.BUDDY}
+        state="speaking"
+        collapsed
+      />,
+    );
+    expect(container.querySelector('[data-buddy-skin="true"]')).toBeNull();
+    expect(
+      container.querySelector(
+        '[data-avatar-state="speaking"][data-collapsed="true"]',
+      ),
+    ).not.toBeNull();
+  });
+
   it("Buddy 皮肤只复用 BuddySVG 视觉组件，不依赖 Buddy 成长状态", () => {
     const files = [
       resolve(__dirname, "../BuddyPresenceAvatar.tsx"),

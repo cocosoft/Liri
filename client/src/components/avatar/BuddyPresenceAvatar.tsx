@@ -14,6 +14,7 @@ import {
   type BuddyRarity,
   type BuddySpecies,
 } from "@shared/types/buddy";
+import { AVATAR_STATE, type AvatarState } from "../../avatar/avatarContract";
 import BuddySVG from "../Buddy/BuddySVG";
 import {
   LiriPresenceAvatar,
@@ -29,7 +30,21 @@ const BUDDY_SKIN_LOOK = {
   shiny: false,
 };
 
+/** 非 idle 状态的紧凑视觉提示（皮肤切换不丢“一眼可辨”） */
+const STATE_CUE: Partial<Record<AvatarState, string>> = {
+  [AVATAR_STATE.LISTENING]: "👂",
+  [AVATAR_STATE.THINKING]: "💭",
+  [AVATAR_STATE.TOOL_RUNNING]: "⚙",
+  [AVATAR_STATE.AWAITING_APPROVAL]: "⏳",
+  [AVATAR_STATE.WAITING_EXTERNAL]: "⏳",
+  [AVATAR_STATE.SPEAKING]: "💬",
+  [AVATAR_STATE.PAUSED]: "⏸",
+  [AVATAR_STATE.ERROR]: "⚠",
+  [AVATAR_STATE.OFFLINE]: "⚡",
+};
+
 export function BuddyPresenceAvatar(props: LiriPresenceAvatarProps) {
+  const cue = STATE_CUE[props.state];
   return (
     <LiriPresenceAvatar
       {...props}
@@ -38,11 +53,19 @@ export function BuddyPresenceAvatar(props: LiriPresenceAvatarProps) {
           data-avatar-visual="buddy"
           data-buddy-skin="true"
           aria-hidden="true"
-          className="flex h-14 w-14 items-center justify-center overflow-hidden"
+          className="relative flex h-14 w-14 items-center justify-center overflow-hidden"
         >
           <div className="scale-75">
             <BuddySVG {...BUDDY_SKIN_LOOK} size={44} />
           </div>
+          {cue && (
+            <span
+              data-avatar-state-cue={props.state}
+              className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/90 text-[10px] shadow-sm dark:bg-gray-900/90"
+            >
+              {cue}
+            </span>
+          )}
         </div>
       }
     />

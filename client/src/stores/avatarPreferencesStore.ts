@@ -4,7 +4,11 @@
  * D1：默认关闭，用户开启后持久化；关闭后由 LiriPresenceSlot 卸载展示层与订阅。
  */
 import { create } from "zustand";
-import { AVATAR_SKIN, type AvatarSkinId } from "../avatar/avatarContract";
+import {
+  AVATAR_SKIN,
+  normalizeAvatarSkin,
+  type AvatarSkinId,
+} from "../avatar/avatarContract";
 
 export const AVATAR_PREFERENCE_STORAGE_KEY = "liri-avatar-preference-v1";
 
@@ -28,10 +32,6 @@ function defaultPreference(): AvatarPreference {
   return { ...DEFAULT_AVATAR_PREFERENCE };
 }
 
-function parseSkin(value: unknown): AvatarSkinId {
-  return value === AVATAR_SKIN.BUDDY ? AVATAR_SKIN.BUDDY : AVATAR_SKIN.LIRI;
-}
-
 export function parseAvatarPreference(raw: string | null): AvatarPreference {
   if (!raw) return defaultPreference();
   try {
@@ -43,7 +43,7 @@ export function parseAvatarPreference(raw: string | null): AvatarPreference {
     return {
       enabled: record.enabled === true,
       collapsed: record.collapsed === true,
-      skin: parseSkin(record.skin),
+      skin: normalizeAvatarSkin(record.skin),
     };
   } catch {
     // @ignore-catch — 偏好损坏时安全回退默认关闭
@@ -105,13 +105,14 @@ export const useAvatarPreferencesStore = create<AvatarPreferencesState>(
       set({ collapsed });
     },
     setSkin: (skin) => {
+      const normalized = normalizeAvatarSkin(skin);
       const next = {
         enabled: get().enabled,
         collapsed: get().collapsed,
-        skin,
+        skin: normalized,
       };
       persistAvatarPreference(next);
-      set({ skin });
+      set({ skin: normalized });
     },
   }),
 );

@@ -186,6 +186,8 @@ export const zhWorkspaceOffice = {
   draftOriginAi: "AI",
   draftOriginUser: "人工",
   draftHistoryLocate: "定位",
+  draftHistoryUndoTo: "回退到此步",
+  draftUndoneTo: "已回退到第 {{revision}} 步",
   editGroupPdfPages: "页面",
   editGroupPdfOverlay: "叠加",
   editActPdfRotate: "旋转页面",

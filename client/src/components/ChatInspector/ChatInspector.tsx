@@ -665,7 +665,6 @@ function ChatInspector() {
   // （`bash` 等通用写路径不会产生 tool_call 结果路径）。切会话 / 流结束 / 分页 / 切 Tab 时刷新。
   const projectId = useSessionStore((s) => s.currentSession?.projectId);
   const activeSessionId = useChatStore((s) => s.messages[0]?.session_id);
-  const messageCount = useChatStore((s) => s.messages.length);
   const isStreaming = useChatStore((s) => s.isStreaming);
   const syncProjectFiles = useChatStore((s) => s.syncProjectFiles);
 
@@ -677,16 +676,17 @@ function ChatInspector() {
     [t],
   );
 
-  // 项目 sandbox 文件同步：会话/消息列表/流状态/当前 Tab 变化时刷新一次（幂等合并）
+  // #2739：项目文件同步仅在面板打开且处于文件 Tab 时，随会话/流状态/切 Tab 触发；
+  // 不再跟随 messageCount 每条消息刷新，避免长会话流式期间请求放大
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || !isOpen || activeTab !== "files") return;
     void syncProjectFiles(projectId);
   }, [
     projectId,
     activeSessionId,
-    messageCount,
     isStreaming,
     activeTab,
+    isOpen,
     syncProjectFiles,
   ]);
 

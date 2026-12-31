@@ -197,19 +197,19 @@ export function createToolResultMessageImpl(
       ? `${abortText}\n\n---\n\n${resultJson}`
       : abortText
     : expectedNonzeroExit
-    ? payloadText.trim().length > 0
-      ? payloadText
-      : expectedNonzeroFallback ||
-        '命令以非零退出结束（检查/测试未通过），无额外输出。'
-    : hasError
-      ? payloadText.length === 0 || payloadIsSameAsError
-        ? errorPrefix
-        : `${errorPrefix}\n\n---\n\n${resultJson}`
-      : tristate === 'empty-success'
-        ? EMPTY_SUCCESS_TOOL_RESULT_TEXT
-        : // 空串兜底：`toolResultPayloadText` 对 `undefined`（函数/symbol 等不可序列化值）
-          // 仍返回 undefined；此时三态已判为 empty-success，正常不会走到这里
-          (resultJson ?? '');
+      ? payloadText.trim().length > 0
+        ? payloadText
+        : expectedNonzeroFallback ||
+          '命令以非零退出结束（检查/测试未通过），无额外输出。'
+      : hasError
+        ? payloadText.length === 0 || payloadIsSameAsError
+          ? errorPrefix
+          : `${errorPrefix}\n\n---\n\n${resultJson}`
+        : tristate === 'empty-success'
+          ? EMPTY_SUCCESS_TOOL_RESULT_TEXT
+          : // 空串兜底：`toolResultPayloadText` 对 `undefined`（函数/symbol 等不可序列化值）
+            // 仍返回 undefined；此时三态已判为 empty-success，正常不会走到这里
+            (resultJson ?? '');
   // P1-C（2026-12-06）：首行状态标记 —— 模型一眼区分「事实结果 / 空输出 / 失败」。
   // 审批挂起不是终态（批准后会产出真正结果）⇒ 不加标记，避免被误读为已完成。
   const marker = resolveMarkerForToolResult(toolResult, hasError, tristate);
@@ -252,41 +252,41 @@ export function createToolResultMessageImpl(
           },
         }
       : hasError
-      ? {
-          status: MessageStatus.FAILED,
-          metadata: {
-            ...(options?.metadata ?? {}),
-            // F30（2026-11-22）：落工具名 ⇒ 持久化侧可按工具声明的结果上限
-            ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
-            isError: true,
-            // 2026-11-01：三态落盘为可审计标记（`error` / `success` / `empty-success`），
-            // 让"空转"可被度量（统计 empty-success 占比），而不只是靠模型行为反推。
-            toolResultState: tristate,
-            ...(toolResult.failureKind
-              ? { failureKind: toolResult.failureKind }
-              : {}),
-            ...imagesMetadata,
-          },
-        }
-      : {
-          metadata: {
-            ...(options?.metadata ?? {}),
-            ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
-            toolResultState: tristate,
-            ...imagesMetadata,
-            // 2026-12-01（§8）：**非失败形态的结构化归因也要落盘** ——
-            // `not_found` 按 INV-EC-O2 不置 isError（事实性回答），此前只在 hasError
-            // 分支写 failureKind ⇒ `MessageToEventMigrator` 读不到，事件层恒缺该分类
-            // （实测全库 `"failureKind":"not_found"` 0 条）。
-            ...(toolResult.failureKind
-              ? { failureKind: toolResult.failureKind }
-              : {}),
-            // 2026-12-01：审批挂起落显式标记 —— 下游（统计/UI/续跑）据此跳过，
-            // 不再把"等待审批"当已完成工具。
-            ...(tristate === 'pending-approval'
-              ? { pendingApproval: true }
-              : {}),
-          },
-        }),
+        ? {
+            status: MessageStatus.FAILED,
+            metadata: {
+              ...(options?.metadata ?? {}),
+              // F30（2026-11-22）：落工具名 ⇒ 持久化侧可按工具声明的结果上限
+              ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
+              isError: true,
+              // 2026-11-01：三态落盘为可审计标记（`error` / `success` / `empty-success`），
+              // 让"空转"可被度量（统计 empty-success 占比），而不只是靠模型行为反推。
+              toolResultState: tristate,
+              ...(toolResult.failureKind
+                ? { failureKind: toolResult.failureKind }
+                : {}),
+              ...imagesMetadata,
+            },
+          }
+        : {
+            metadata: {
+              ...(options?.metadata ?? {}),
+              ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
+              toolResultState: tristate,
+              ...imagesMetadata,
+              // 2026-12-01（§8）：**非失败形态的结构化归因也要落盘** ——
+              // `not_found` 按 INV-EC-O2 不置 isError（事实性回答），此前只在 hasError
+              // 分支写 failureKind ⇒ `MessageToEventMigrator` 读不到，事件层恒缺该分类
+              // （实测全库 `"failureKind":"not_found"` 0 条）。
+              ...(toolResult.failureKind
+                ? { failureKind: toolResult.failureKind }
+                : {}),
+              // 2026-12-01：审批挂起落显式标记 —— 下游（统计/UI/续跑）据此跳过，
+              // 不再把"等待审批"当已完成工具。
+              ...(tristate === 'pending-approval'
+                ? { pendingApproval: true }
+                : {}),
+            },
+          }),
   });
 }

@@ -10,7 +10,8 @@
         "client/src/components/ChatArea/ToolExecutionGroup.tsx",
         "client/src/components/ChatArea/ToolCallGroup.tsx",
         "client/src/components/ChatArea/ToolInlineTags.tsx",
-        "client/src/components/ChatInspector/LogTab.tsx"
+        "client/src/components/ChatInspector/LogTab.tsx",
+        "client/src/avatar/useAvatarSignal.ts"
       ],
       "note": "6 态：pending_approval / running / completed / failed / interrupted / unknown；判定顺序固定，组头与工具卡共用"
     },
@@ -40,6 +41,23 @@
         "client/src/components/ChatArea/usePdcaStartEntry.ts"
       ],
       "note": "pdca:stage:complete / fail 为终态，不得再判『编排进行中』"
+    },
+    {
+      "concept": "avatar.state",
+      "owner": "avatar",
+      "implementation": "client/src/avatar/avatarContract.ts#deriveAvatarState",
+      "consumers": [
+        "client/src/avatar/useAvatarSignal.ts",
+        "client/src/components/avatar/LiriPresenceSlot.tsx"
+      ],
+      "note": "状态驱动虚拟人单一主状态派生；paused 为权威覆盖，active/running 持久化态不伪造 thinking"
+    },
+    {
+      "concept": "avatar.vision_focus",
+      "owner": "avatar",
+      "implementation": "client/src/avatar/useAvatarSignal.ts#selectVisionFocused",
+      "consumers": ["client/src/components/avatar/LiriPresenceSlot.tsx"],
+      "note": "只读：最新用户附图/视觉工具/结果图 ⇒ 眼睛聚焦，不读取图像内容"
     }
   ]
 }

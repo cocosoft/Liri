@@ -41,7 +41,8 @@ afterEach(() => {
 });
 
 describe("voiceStore.startRecording 错误状态", () => {
-  it("startSession 成功后清除 connectWebSocket 残留的未接入错误", async () => {
+  it("已有连接 + startSession 成功后清除残留错误并进入录音", async () => {
+    useVoiceStore.setState({ wsConnected: true, error: "未接入" });
     const startSpy = vi
       .spyOn(voiceService, "startSession")
       .mockResolvedValue({ id: "session-1" } as never);
@@ -55,6 +56,7 @@ describe("voiceStore.startRecording 错误状态", () => {
   });
 
   it("startSession 失败时保持 isRecording=false 且报错", async () => {
+    useVoiceStore.setState({ wsConnected: true });
     vi.spyOn(voiceService, "startSession").mockRejectedValue(
       new Error("session failed"),
     );
@@ -63,5 +65,17 @@ describe("voiceStore.startRecording 错误状态", () => {
 
     expect(useVoiceStore.getState().isRecording).toBe(false);
     expect(useVoiceStore.getState().error).toContain("session failed");
+  });
+
+  it("WS 连接失败时不调用 startSession 并回滚 isRecording", async () => {
+    const startSpy = vi
+      .spyOn(voiceService, "startSession")
+      .mockResolvedValue({ id: "session-1" } as never);
+
+    await useVoiceStore.getState().startRecording();
+
+    expect(startSpy).not.toHaveBeenCalled();
+    expect(useVoiceStore.getState().isRecording).toBe(false);
+    expect(useVoiceStore.getState().error).toBe("实时语音连接失败");
   });
 });

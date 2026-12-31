@@ -59,6 +59,10 @@ const zhSettings = {
     apiSecret: "API 密钥（保密）",
     appearance: "外观",
     appearanceDesc: "配置界面主题、语言和时区",
+    showAvatar: "显示虚拟形象",
+    showAvatarDesc:
+      "在聊天区右下角显示状态虚拟人（默认关闭；仅保存本机偏好，不保存会话内容）",
+    avatarSkin: "虚拟人皮肤",
     applyPort: "应用端口",
     appPath: "应用路径",
     autoReply: "自动回复",
@@ -1327,6 +1331,7 @@ const zhSettings = {
     sortNextRun: "下次运行",
     batchExecute: "批量执行",
     batchDelete: "批量删除",
+    batchPartialFailed: "部分任务操作失败",
     runNow: "立即执行",
     deleteTask: "删除任务",
     confirmDelete: "确定要删除选中的任务吗？",

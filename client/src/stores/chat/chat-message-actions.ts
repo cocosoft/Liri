@@ -26,6 +26,7 @@ import {
 } from "./sessionScope";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 import { EventBasedStreamAggregator } from "./streaming/EventBasedStreamAggregator";
+import { ReplayUpdateBatcher } from "./streaming/replayUpdateBatcher";
 
 const logger = createLogger("stores:chat:message");
 
@@ -808,11 +809,11 @@ export async function attachStreamImpl(
   await attachAggregator.init([], sid, {
     assistantMessageId: attachAssistantId,
   });
-  const applyReplayChunk = (chunk: Parameters<
-    EventBasedStreamAggregator["appendChunk"]
-  >[0]): void => {
+  type ReplayChunk = Parameters<EventBasedStreamAggregator["appendChunk"]>[0];
+  const applyReplayBatch = (batch: ReplayChunk[]): void => {
+    if (batch.length === 0) return;
     if (!isCurrentUiSession(get, sid)) return;
-    attachAggregator.appendChunk(chunk);
+    for (const chunk of batch) attachAggregator.appendChunk(chunk);
     if (!isScopeCurrent(scope, get())) return;
     const derived = attachAggregator.deriveMessages();
     const derivedAssistant = [...derived]
@@ -835,6 +836,10 @@ export async function attachStreamImpl(
       set({ messages: [...current, nextMessage] });
     }
   };
+  // #2785：高频回放按 16ms 批次更新 messages，首帧立即 flush 保持增量可见性；
+  // error/done/早退前 flushNow，finally dispose 清理定时器。
+  const replayBatcher = new ReplayUpdateBatcher<ReplayChunk>(applyReplayBatch);
+  let firstReplayFlushed = false;
 
   let failure: string | null = null;
   let attachFromSeq: number | undefined;
@@ -860,6 +865,7 @@ export async function attachStreamImpl(
           continue;
         }
         if (chunk.type === "attach_end") {
+          replayBatcher.flushNow();
           if (chunk.runId) attachRunId = chunk.runId;
           if (typeof chunk.lastSeq === "number") attachLastSeq = chunk.lastSeq;
           if (chunk.attachStatus === "error") {
@@ -905,6 +911,7 @@ export async function attachStreamImpl(
             });
           }
         } else if (chunk.type === "error") {
+          replayBatcher.flushNow();
           const meta = chunk._meta ?? {};
           const nextSeq = meta.nextSeq;
           const errorCode = chunk.errorCode ?? "UNKNOWN";
@@ -937,9 +944,14 @@ export async function attachStreamImpl(
           }
         } else {
           // #2770：text / thinking / tool_call / tool_completed / done 等实时回放帧
-          applyReplayChunk(chunk);
+          replayBatcher.push(chunk);
+          if (!firstReplayFlushed) {
+            firstReplayFlushed = true;
+            replayBatcher.flushNow();
+          }
         }
       }
+      replayBatcher.flushNow();
       if (retryAfterCursorGap) {
         attachFromSeq = retryAfterCursorGap.fromSeq;
         attachRunId = retryAfterCursorGap.runId;
@@ -1016,6 +1028,8 @@ export async function attachStreamImpl(
       });
     }
   } finally {
+    replayBatcher.flushNow();
+    replayBatcher.dispose();
     const nextControllers = removeStreamController(
       get().streamControllers,
       sid,

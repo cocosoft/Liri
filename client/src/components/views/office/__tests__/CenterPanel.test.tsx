@@ -162,8 +162,12 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       });
       return conflictSession;
     });
+    const discard = vi.fn().mockResolvedValue({ ok: true });
+    const ensureSession = vi.fn().mockResolvedValue(null);
     const originalRefresh = useOfficeStore.getState().refreshFileList;
     const originalRefreshSession = useOfficeStore.getState().refreshEditSession;
+    const originalDiscard = useOfficeStore.getState().discardEditSession;
+    const originalEnsure = useOfficeStore.getState().ensureEditSession;
     try {
       useOfficeStore.setState({
         selectedFile: file("report.docx"),
@@ -186,6 +190,8 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         },
         refreshFileList: refreshSpy,
         refreshEditSession: refreshSession,
+        discardEditSession: discard,
+        ensureEditSession: ensureSession,
       });
       render(<CenterPanel />);
       await waitFor(() =>
@@ -210,10 +216,31 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         "data-has-source",
         "1",
       );
+
+      fireEvent.click(screen.getByTestId("office-draft-rebuild"));
+      expect(screen.getByTestId("office-draft-dialog")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("office-draft-dialog-cancel"));
+      expect(discard).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("office-draft-rebuild"));
+      fireEvent.click(screen.getByTestId("office-draft-dialog-confirm"));
+      await waitFor(() =>
+        expect(discard).toHaveBeenCalledWith("report.docx"),
+      );
+      await waitFor(() =>
+        expect(ensureSession).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: "report.docx",
+            name: "report.docx",
+            path: "/docs/report.docx",
+          }),
+        ),
+      );
     } finally {
       useOfficeStore.setState({
         refreshFileList: originalRefresh,
         refreshEditSession: originalRefreshSession,
+        discardEditSession: originalDiscard,
+        ensureEditSession: originalEnsure,
       });
     }
   });

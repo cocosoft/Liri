@@ -151,9 +151,9 @@ export function CenterPanel() {
       ? activeSession
       : null;
   const [draftBusy, setDraftBusy] = useState(false);
-  /** 发布/另存副本确认弹窗 */
+  /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
-    mode: "overwrite" | "copy";
+    mode: "overwrite" | "copy" | "rebuild";
     filename: string;
   } | null>(null);
 
@@ -329,6 +329,11 @@ export function CenterPanel() {
     setDraftDialog({ mode: "copy", filename: `${stem}-副本${ext}` });
   }, [selectedFile, draftBusy]);
 
+  const openDraftRebuildDialog = useCallback(() => {
+    if (!selectedFile || draftBusy) return;
+    setDraftDialog({ mode: "rebuild", filename: "" });
+  }, [selectedFile, draftBusy]);
+
   const handleDraftConfirm = useCallback(async () => {
     if (!selectedFile || draftBusy || !draftDialog) return;
     const filename = draftDialog.filename.trim();
@@ -340,6 +345,35 @@ export function CenterPanel() {
     }
     setDraftBusy(true);
     try {
+      if (draftDialog.mode === "rebuild") {
+        const discarded = await useOfficeStore
+          .getState()
+          .discardEditSession(selectedFile.id);
+        if (!discarded.ok) {
+          showActionError(
+            discarded.error ??
+              t("office.draftDiscardFailed", "放弃草稿失败"),
+          );
+          return;
+        }
+        setDraftDialog(null);
+        showActionNotice(
+          t(
+            "office.draftRebuilt",
+            "已放弃冲突草稿并基于最新文件重建",
+          ),
+        );
+        await handleRefreshPreview();
+        const current = useOfficeStore.getState().selectedFile;
+        if (current) {
+          await useOfficeStore.getState().ensureEditSession({
+            id: current.id,
+            name: current.name,
+            ...(current.path ? { path: current.path } : {}),
+          });
+        }
+        return;
+      }
       const result =
         draftDialog.mode === "copy"
           ? await useOfficeStore
@@ -852,6 +886,17 @@ export function CenterPanel() {
             >
               {t("office.draftRedo", "重做一步")}
             </button>
+            {activeSession.status === "conflict" && (
+              <button
+                type="button"
+                data-testid="office-draft-rebuild"
+                disabled={draftBusy}
+                onClick={openDraftRebuildDialog}
+                className="rounded border border-amber-300 px-1.5 py-0.5 hover:bg-amber-100 disabled:opacity-40 dark:border-amber-800 dark:hover:bg-amber-900/40"
+              >
+                {t("office.draftRebuild", "基于最新文件重建")}
+              </button>
+            )}
             <button
               type="button"
               data-testid="office-draft-save-copy"
@@ -895,7 +940,9 @@ export function CenterPanel() {
           aria-label={
             draftDialog.mode === "copy"
               ? t("office.draftCopyDialogTitle", "另存草稿副本")
-              : t("office.draftPublishConfirmTitle", "确认覆盖发布草稿")
+              : draftDialog.mode === "rebuild"
+                ? t("office.draftRebuildConfirmTitle", "基于最新文件重建草稿")
+                : t("office.draftPublishConfirmTitle", "确认覆盖发布草稿")
           }
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
         >
@@ -903,7 +950,9 @@ export function CenterPanel() {
             <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
               {draftDialog.mode === "copy"
                 ? t("office.draftCopyDialogTitle", "另存草稿副本")
-                : t("office.draftPublishConfirmTitle", "确认覆盖发布草稿")}
+                : draftDialog.mode === "rebuild"
+                  ? t("office.draftRebuildConfirmTitle", "基于最新文件重建草稿")
+                  : t("office.draftPublishConfirmTitle", "确认覆盖发布草稿")}
             </h3>
             <p className="mt-2 whitespace-pre-line text-xs text-gray-600 dark:text-gray-300">
               {draftDialog.mode === "copy"
@@ -911,11 +960,16 @@ export function CenterPanel() {
                     "office.draftCopyDialogMessage",
                     "副本将保存到输出目录，原文件保持不变；文件名冲突会自动追加序号。",
                   )
-                : t(
-                    "office.draftPublishConfirmMessage",
-                    "将用当前草稿覆盖原文件：{{path}}\n发布时原子写入并保留历史备份，可在历史中撤销。",
-                    { path: selectedFile.path ?? selectedFile.name },
-                  )}
+                : draftDialog.mode === "rebuild"
+                  ? t(
+                      "office.draftRebuildConfirmMessage",
+                      "将放弃当前冲突草稿并基于最新原文件重新创建编辑草稿；未另存的草稿修改将丢失（可先另存副本）。",
+                    )
+                  : t(
+                      "office.draftPublishConfirmMessage",
+                      "将用当前草稿覆盖原文件：{{path}}\n发布时原子写入并保留历史备份，可在历史中撤销。",
+                      { path: selectedFile.path ?? selectedFile.name },
+                    )}
             </p>
             {draftDialog.mode === "copy" && (
               <label className="mt-3 block text-xs text-gray-700 dark:text-gray-300">
@@ -964,7 +1018,9 @@ export function CenterPanel() {
               >
                 {draftDialog.mode === "copy"
                   ? t("office.draftCopyConfirmButton", "保存副本")
-                  : t("office.draftPublishConfirmButton", "确认覆盖发布")}
+                  : draftDialog.mode === "rebuild"
+                    ? t("office.draftRebuildConfirmButton", "放弃并重建")
+                    : t("office.draftPublishConfirmButton", "确认覆盖发布")}
               </button>
             </div>
           </div>

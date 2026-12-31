@@ -111,7 +111,7 @@ export const zhWorkspaceOffice = {
   editCardNoTextDiff: "文本级内容未变化（仅字节/元数据变化）",
   draftEditingStatus: "草稿编辑中 · 第 {{revision}} 步 · 原文件未修改",
   draftConflict:
-    "草稿冲突：原文件已被外部修改，可另存副本或放弃草稿后重新编辑",
+    "草稿冲突：原文件已被外部修改，可另存副本、放弃草稿或基于最新文件重建",
   draftUndo: "撤销一步",
   draftRedo: "重做一步",
   draftPublish: "发布到原文件",
@@ -159,6 +159,12 @@ export const zhWorkspaceOffice = {
   draftCopyFilenameLabel: "副本文件名",
   draftCopyNameRequired: "请填写副本文件名",
   draftCopyConfirmButton: "保存副本",
+  draftRebuild: "基于最新文件重建",
+  draftRebuilt: "已放弃冲突草稿并基于最新文件重建",
+  draftRebuildConfirmTitle: "基于最新文件重建草稿",
+  draftRebuildConfirmMessage:
+    "将放弃当前冲突草稿并基于最新原文件重新创建编辑草稿；未另存的草稿修改将丢失（可先另存副本）。",
+  draftRebuildConfirmButton: "放弃并重建",
   editGroupPdfPages: "页面",
   editGroupPdfOverlay: "叠加",
   editActPdfRotate: "旋转页面",

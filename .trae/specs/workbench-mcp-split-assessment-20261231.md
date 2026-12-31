@@ -224,7 +224,8 @@
 | 2026-12-31 | B2 notebook-mcp | 已落地（含 loader 接入） | `openliri/liri-notebook-mcp` `66e97bc`；`liri-mcp-contracts` `c4fe587`；Liri `d35ade3ec` + lazy proxy 工具接入 `ToolManagerUtils`（2 测试） |
 | 2026-12-31 | B3 evals-mcp | 已落地（含 loader 接入） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `d35ade3ec` + lazy proxy 工具接入 `ToolManagerUtils`（2 测试） |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
-| 2026-12-31 | B5 统一门禁/发布 | 已落地 | 6 类契约门禁全绿；`openliri/liri-browser-mcp`、`liri-notebook-mcp`、`liri-evals-mcp` 均发布 `v0.1.0`；Liri 桥接测试 4 pass + typecheck 通过；新增跨仓库定时/手动集成 workflow `.github/workflows/mcp-cross-repo.yml`；Liri 提交 `b7907ec81` |
+| 2026-12-31 | B5 统一门禁/发布 | 已落地 | 本地 6 仓库矩阵全通过（mcp-http 2 pass、office 9 pass、media 5 pass、browser 6 pass、notebook 5 pass、evals 4 pass，typecheck/contracts/smoke 均通过）；6 类契约门禁全绿；`openliri/liri-browser-mcp`、`liri-notebook-mcp`、`liri-evals-mcp` 均发布 `v0.1.0`；Liri 桥接测试 4 pass + typecheck 通过；新增跨仓库定时/手动集成 workflow `.github/workflows/mcp-cross-repo.yml`；Liri 提交 `b7907ec81` |
+
 
 
 

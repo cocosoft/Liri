@@ -16,10 +16,10 @@ jobs:
       - name: Checkout Liri
         uses: actions/checkout@v4
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Bun (app + workspace)
+        uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.4
+          project: app
 
       - name: Build dependency bundle
         working-directory: app

@@ -47,7 +47,8 @@
 
 import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   resolveDataDir,
@@ -696,7 +697,38 @@ export type GrantFailureKind =
   | 'icacls'
   | 'journal'
   | 'control-plane'
-  | 'integrity-low';
+  | 'integrity-low'
+  | 'oversized-root';
+
+/**
+ * #2763：授权目标是否过大/过宽（盘根、用户主目录、项目根的父目录/多仓库父目录）。
+ * 对这些目录执行递归 icacls 会触发整树 ACL 传播（120s 超时）并扩大安全面 ⇒ 快速拒绝。
+ */
+export function detectBroadGrantRoot(
+  dir: string,
+  projectRoot: string = resolveProjectRoot()
+): string | null {
+  const resolved = resolve(dir);
+  const root = parse(resolved).root;
+  if (resolved.toLowerCase() === resolve(root).toLowerCase()) {
+    return '盘根目录';
+  }
+  const home = resolve(homedir());
+  if (
+    resolved.toLowerCase() === home.toLowerCase() ||
+    resolved.toLowerCase() === resolve(home, '..').toLowerCase()
+  ) {
+    return '用户主目录/用户目录';
+  }
+  const project = resolve(projectRoot);
+  if (resolved.toLowerCase() !== project.toLowerCase()) {
+    const rel = relative(resolved, project);
+    if (rel && !rel.startsWith('..') && !isAbsolute(rel)) {
+      return '项目根的祖先/多仓库父目录';
+    }
+  }
+  return null;
+}
 
 /** 失败原因（目录 + 可读错误） */
 export interface WindowsBashGrantFailure {
@@ -1212,6 +1244,32 @@ export async function beginWindowsBashGrants(
       },
     };
   }
+  // #2763：超大/过宽授权目录快速失败（盘根/用户主目录/项目父目录），绝不进入递归 icacls
+  const broadRootFailures: WindowsBashGrantFailure[] = [];
+  for (const dir of targets) {
+    const broadReason = detectBroadGrantRoot(dir);
+    if (broadReason) {
+      broadRootFailures.push({
+        dir,
+        kind: 'oversized-root',
+        error:
+          `${dir}: 授权目标范围过大（${broadReason}），拒绝递归 icacls 修改完整性标签；` +
+          '请在会话绑定的工作区目录内执行，或拆分到具体子目录后重试',
+      });
+    }
+  }
+  if (broadRootFailures.length > 0) {
+    return {
+      ok: false,
+      granted: [],
+      failures: broadRootFailures,
+      skipped: [],
+      blocked: true,
+      release: async () => {
+        // 未改动任何标签
+      },
+    };
+  }
   // R-01/R-04：**先预检全部目标，再动任何标签**（顺序不可颠倒，见 `preflightGrants` 注释）
   const preflight = await preflightGrants(
     targets,
@@ -1222,7 +1280,9 @@ export async function beginWindowsBashGrants(
   );
   const blocked = preflight.failures.some(
     (failure) =>
-      failure.kind === 'control-plane' || failure.kind === 'integrity-low'
+      failure.kind === 'control-plane' ||
+      failure.kind === 'integrity-low' ||
+      failure.kind === 'oversized-root'
   );
   if (preflight.failures.length > 0) {
     return {
@@ -1285,7 +1345,9 @@ export async function beginWindowsBashGrants(
     skipped,
     blocked: failures.some(
       (failure) =>
-        failure.kind === 'control-plane' || failure.kind === 'integrity-low'
+        failure.kind === 'control-plane' ||
+        failure.kind === 'integrity-low' ||
+        failure.kind === 'oversized-root'
     ),
     release: () => releaseGrants(granted, run, journalPath, pathExists),
   };

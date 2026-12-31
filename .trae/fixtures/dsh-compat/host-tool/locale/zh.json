@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri Host 插件夹具",
+    "description": "注册 liri_fixture_ping 工具，用于验证 DSH Host 插件加载。"
+  }
+}

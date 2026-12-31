@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri fixture web panel",
+    "description": "Renders a badge in the DSH web conversation composer dock to validate UI plugin loading."
+  }
+}

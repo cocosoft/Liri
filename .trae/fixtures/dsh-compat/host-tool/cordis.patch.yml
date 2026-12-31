@@ -1,0 +1,4 @@
+- insert:
+    - id: liri-fixture-host
+      name: '@liri-fixture/dsh-host-tool'
+      config: {}

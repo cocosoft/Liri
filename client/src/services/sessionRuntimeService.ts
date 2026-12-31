@@ -52,6 +52,13 @@ export interface SessionRuntimeStatus {
    * 与侧栏徽标是两套判据）。未知/脏值原样透传但不参与判定。
    */
   sessionStatus?: SessionStatus;
+  /** #2783：attach 运行/终态摘要（供断线续传前探测） */
+  runId?: string;
+  lastSeq?: number;
+  ended?: boolean;
+  terminalStatus?: "done" | "aborted" | "error";
+  terminalReason?: string;
+  runEndReason?: string;
 }
 
 export async function getSessionRuntimeStatus(
@@ -63,6 +70,12 @@ export async function getSessionRuntimeStatus(
     graceRemainingMs?: number;
     yieldState?: "waiting" | "unresolved";
     sessionStatus?: string;
+    runId?: string;
+    lastSeq?: number;
+    ended?: boolean;
+    terminalStatus?: "done" | "aborted" | "error";
+    terminalReason?: string;
+    runEndReason?: string;
     pendingWake?: {
       kind?: "timer" | "completion" | "event";
       triggerAt?: number;
@@ -82,6 +95,26 @@ export async function getSessionRuntimeStatus(
     // 2026-12-02：持久化会话状态（缺省 ⇒ 不提供，调用方按未知处理；不造默认值）
     ...(typeof res.data?.sessionStatus === "string"
       ? { sessionStatus: res.data.sessionStatus as SessionStatus }
+      : {}),
+    ...(typeof res.data?.runId === "string"
+      ? { runId: res.data.runId }
+      : {}),
+    ...(typeof res.data?.lastSeq === "number"
+      ? { lastSeq: res.data.lastSeq }
+      : {}),
+    ...(typeof res.data?.ended === "boolean"
+      ? { ended: res.data.ended }
+      : {}),
+    ...(res.data?.terminalStatus === "done" ||
+    res.data?.terminalStatus === "aborted" ||
+    res.data?.terminalStatus === "error"
+      ? { terminalStatus: res.data.terminalStatus }
+      : {}),
+    ...(typeof res.data?.terminalReason === "string"
+      ? { terminalReason: res.data.terminalReason }
+      : {}),
+    ...(typeof res.data?.runEndReason === "string"
+      ? { runEndReason: res.data.runEndReason }
       : {}),
     // 缺字段即"无待触发"（不造默认值）；createdAt 缺失视为非法条目、整条丢弃
     ...(pw && pw.kind && typeof pw.createdAt === "number"

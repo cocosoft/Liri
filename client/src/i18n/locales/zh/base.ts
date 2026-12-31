@@ -1566,6 +1566,9 @@ const zhBase = {
     analyzeTheseImages: "请分析以下图片",
     // 流式响应中断（chatService 可恢复中断的兜底文案）
     streamInterrupted: "流式响应中断",
+    attachTransportInterrupted: "连接中断，正在尝试续传…",
+    streamRunAborted: "本轮已在后台中止",
+    streamRunFailed: "本轮执行失败",
     // App：知识库文档追加到对话的消息前缀
     knowledgeDocRef: "[知识库文档: {{title}}]",
     // WorkflowRunCard（工作流 run 聚合卡片）

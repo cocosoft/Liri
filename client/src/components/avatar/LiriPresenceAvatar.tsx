@@ -4,9 +4,10 @@
  * 纯展示组件：只接收 state / amplitude / visionFocused / 折叠与关闭回调，
  * 不读取 store、不启动麦克风/摄像头、不发起网络请求、不引入 Live2D 依赖。
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AVATAR_STATE, type AvatarState } from "../../avatar/avatarContract";
+import { usePrefersReducedMotion } from "../../hooks/usePrefersReducedMotion";
 import "./avatarStyles.css";
 
 export interface LiriPresenceAvatarProps {
@@ -25,27 +26,6 @@ export interface LiriPresenceAvatarProps {
   className?: string;
   /** 可选视觉皮肤节点（不改变状态/控件/可访问性） */
   visual?: ReactNode;
-}
-
-function usePrefersReducedMotion(): boolean {
-  const readPreference = (): boolean => {
-    if (typeof window === "undefined") return false;
-    if (typeof window.matchMedia !== "function") return false;
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  };
-  const [reduced, setReduced] = useState(readPreference);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setReduced(query.matches);
-    setReduced(query.matches);
-    query.addEventListener?.("change", onChange);
-    return () => query.removeEventListener?.("change", onChange);
-  }, []);
-
-  return reduced;
 }
 
 function clampAmplitude(value: number | undefined): number | undefined {

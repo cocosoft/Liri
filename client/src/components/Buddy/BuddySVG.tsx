@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { usePrefersReducedMotion } from "../../hooks/usePrefersReducedMotion";
 import {
   SPECIES_MAP,
   HAT_MAP,
@@ -79,19 +80,21 @@ function BuddySVG({
   const r = size * 0.42;
   const emojiSize = size * 0.48;
   const eyeSize = size * 0.14;
+  const reducedMotion = usePrefersReducedMotion();
 
-  // 闪光粒子位置
+  // 闪光粒子位置（reduced-motion 时不渲染 SMIL 动画粒子）
   const sparkles = useMemo(() => {
-    if (!shiny) return [];
+    if (!shiny || reducedMotion) return [];
     return Array.from({ length: 6 }, (_, i) => ({
       x: cx + Math.cos((i * Math.PI) / 3) * r * 1.15,
       y: cy + Math.sin((i * Math.PI) / 3) * r * 1.15,
       delay: i * 0.3,
     }));
-  }, [shiny, cx, cy, r]);
+  }, [shiny, reducedMotion, cx, cy, r]);
 
   return (
     <svg
+      data-buddy-svg="true"
       width={size + 20}
       height={size + 30}
       viewBox={`0 0 ${size + 20} ${size + 30}`}

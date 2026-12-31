@@ -1,8 +1,8 @@
 /**
- * BuddyPresenceAvatar — 可选 Buddy 视觉皮肤
+ * BuddySkinVisual — 可选 Buddy 视觉节点
  *
  * 只复用 `BuddySVG` 视觉组件，不读取 Buddy 成长/梦境/游戏 store；
- * 状态、无障碍标签、折叠/关闭控件继续由 LiriPresenceAvatar 外壳提供。
+ * 状态语义、无障碍标签、折叠/关闭/错误码控件统一由 LiriPresenceAvatar 外壳提供。
  */
 import {
   BUDDY_EYES,
@@ -16,10 +16,6 @@ import {
 } from "@shared/types/buddy";
 import { AVATAR_STATE, type AvatarState } from "../../avatar/avatarContract";
 import BuddySVG from "../Buddy/BuddySVG";
-import {
-  LiriPresenceAvatar,
-  type LiriPresenceAvatarProps,
-} from "./LiriPresenceAvatar";
 
 /** 皮肤静态外观（不随 Buddy 成长状态变化） */
 const BUDDY_SKIN_LOOK = {
@@ -43,31 +39,30 @@ const STATE_CUE: Partial<Record<AvatarState, string>> = {
   [AVATAR_STATE.OFFLINE]: "⚡",
 };
 
-export function BuddyPresenceAvatar(props: LiriPresenceAvatarProps) {
-  const cue = STATE_CUE[props.state];
+export interface BuddySkinVisualProps {
+  state: AvatarState;
+}
+
+export function BuddySkinVisual({ state }: BuddySkinVisualProps) {
+  const cue = STATE_CUE[state];
   return (
-    <LiriPresenceAvatar
-      {...props}
-      visual={
-        <div
-          data-avatar-visual="buddy"
-          data-buddy-skin="true"
-          aria-hidden="true"
-          className="relative flex h-14 w-14 items-center justify-center overflow-hidden"
+    <div
+      data-avatar-visual="buddy"
+      data-buddy-skin="true"
+      aria-hidden="true"
+      className="relative flex h-14 w-14 items-center justify-center overflow-hidden"
+    >
+      <div className="scale-75">
+        <BuddySVG {...BUDDY_SKIN_LOOK} size={44} />
+      </div>
+      {cue && (
+        <span
+          data-avatar-state-cue={state}
+          className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/90 text-[10px] shadow-sm dark:bg-gray-900/90"
         >
-          <div className="scale-75">
-            <BuddySVG {...BUDDY_SKIN_LOOK} size={44} />
-          </div>
-          {cue && (
-            <span
-              data-avatar-state-cue={props.state}
-              className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/90 text-[10px] shadow-sm dark:bg-gray-900/90"
-            >
-              {cue}
-            </span>
-          )}
-        </div>
-      }
-    />
+          {cue}
+        </span>
+      )}
+    </div>
   );
 }

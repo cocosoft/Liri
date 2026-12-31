@@ -194,6 +194,9 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const [slideSvgs, setSlideSvgs] = useState<string[]>([]);
   const [slideCount, setSlideCount] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+  const lastFileIdRef = useRef<string | null>(null);
   const [focusHighlightTick, setFocusHighlightTick] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
   const [hiddenSlides, setHiddenSlides] = useState<boolean[]>([]);
@@ -413,8 +416,11 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     commentsRef.current = [];
 
     setSlideSvgs([]);
+    const sameFile = lastFileIdRef.current === file.id;
+    const restoreIndex = sameFile ? activeIndexRef.current : 0;
+    lastFileIdRef.current = file.id;
     setSlideCount(0);
-    setActiveIndex(0);
+    setActiveIndex(restoreIndex);
     setSearchOpen(false);
     setSearchQuery("");
     setActiveMatchIndex(-1);
@@ -454,6 +460,9 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             commentsRef.current = cachedMeta.comments;
             setSlideSvgs(cachedMeta.pages);
             setSlideCount(cachedMeta.slideCount);
+            setActiveIndex(
+              Math.min(restoreIndex, Math.max(0, cachedMeta.slideCount - 1)),
+            );
             setNotes(cachedMeta.notes);
             setHiddenSlides(cachedMeta.hiddenSlides);
             setComments(cachedMeta.comments);
@@ -538,8 +547,10 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         setHiddenSlides(slideHidden);
         setComments(slideComments);
         setSlideSvgs(new Array<string>(count).fill(""));
-        // 首屏只渲染当前页（index 0）；其余页由缩略图视口/搜索/翻页按需渲染
-        ensureSlide(0, { persistNow: true });
+        const safeIndex = Math.min(restoreIndex, Math.max(0, count - 1));
+        setActiveIndex(safeIndex);
+        // 首屏只渲染当前页；其余页由缩略图视口/搜索/翻页按需渲染
+        ensureSlide(safeIndex, { persistNow: true });
         setLoading(false);
         if (useOfficeCache) setPreviewState("success");
       } catch (err) {

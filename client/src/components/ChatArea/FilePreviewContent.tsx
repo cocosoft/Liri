@@ -51,6 +51,8 @@ interface FilePreviewContentProps {
   onContentZoomChange?: (zoom: number) => void;
   /** 共享草稿相对路径（PDF 草稿预览） */
   pdfDraftPath?: string;
+  /** 草稿 revision：变化时原地重载并保留 PDF 当前页 */
+  pdfDraftRevision?: number;
 }
 
 /**
@@ -70,6 +72,7 @@ function FilePreviewContent({
   contentZoom,
   onContentZoomChange,
   pdfDraftPath,
+  pdfDraftRevision,
 }: FilePreviewContentProps) {
   const { t } = useTranslation();
   const paging = usePreviewPaging(file);
@@ -145,6 +148,7 @@ function FilePreviewContent({
             contentZoom={effectiveZoom}
             onZoomChange={handleZoomChange}
             draftRelativePath={pdfDraftPath}
+            draftRevision={pdfDraftRevision}
           />
           {!zoomControlled && (
             <PreviewZoomOverlay

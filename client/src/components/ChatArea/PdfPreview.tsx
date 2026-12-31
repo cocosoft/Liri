@@ -77,6 +77,8 @@ interface PdfPreviewProps {
   onZoomChange?: (zoom: number) => void;
   /** 共享草稿相对路径（办公模块有活动 PDF 草稿时读取草稿预览） */
   draftRelativePath?: string;
+  /** 草稿 revision：变化时原地重载草稿并尽量保留当前页 */
+  draftRevision?: number;
 }
 
 type LoadState =
@@ -185,6 +187,7 @@ export default function PdfPreview({
   contentZoom = 100,
   onZoomChange,
   draftRelativePath,
+  draftRevision,
 }: PdfPreviewProps) {
   const { t } = useTranslation();
   const selectedFile = useOfficeStore((state) => state.selectedFile);
@@ -210,6 +213,10 @@ export default function PdfPreview({
   const [containerWidth, setContainerWidth] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
+  const loadedPathRef = useRef<string | null>(null);
+  const pendingRestorePageRef = useRef<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   usePreviewFindShortcut(state.kind === "ready", searchInputRef, () =>
@@ -246,8 +253,10 @@ export default function PdfPreview({
     let nativeWorker: Worker | null = null;
     let pdfWorker: PdfJsWorker | null = null;
     docRef.current = null;
+    const isSameDocumentReload = loadedPathRef.current === file.path;
+    const restorePage = isSameDocumentReload ? currentPageRef.current : 1;
     setState({ kind: "loading" });
-    setCurrentPage(1);
+    if (!isSameDocumentReload) setCurrentPage(1);
     setSearchMatches([]);
     setActiveMatch(-1);
     setSearching(false);
@@ -303,6 +312,9 @@ export default function PdfPreview({
           return;
         }
         docRef.current = doc;
+        loadedPathRef.current = file.path;
+        pendingRestorePageRef.current =
+          isSameDocumentReload && restorePage > 1 ? restorePage : null;
         setState({ kind: "ready", doc });
       } catch (err) {
         releaseWorker();
@@ -338,7 +350,25 @@ export default function PdfPreview({
         releaseWorker();
       }
     };
-  }, [file.path, draftRelativePath, t, reloadTick]);
+  }, [file.path, draftRelativePath, draftRevision, t, reloadTick]);
+
+  /** 草稿原地刷新后恢复刷新前的 PDF 页码 */
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    const page = pendingRestorePageRef.current;
+    if (page === null) return;
+    pendingRestorePageRef.current = null;
+    const target = Math.min(page, state.doc.numPages);
+    const timer = window.setTimeout(() => {
+      const el = containerRef.current;
+      const node = el?.querySelector<HTMLElement>(
+        `[data-pdf-page="${target}"]`,
+      );
+      node?.scrollIntoView?.({ block: "start" });
+      setCurrentPage(target);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [state]);
 
   /** 跟随容器尺寸变化重算 Fit width 基准 */
   useEffect(() => {

@@ -118,10 +118,10 @@ liri-office-mcp/
 
 ### T1：共享 HTTP 传输层独立为 `@openliri/mcp-http`
 
-- [ ] 在 Liri 仓库新增 `packages/mcp-http`（或把 `httpServer.ts` 从 `packages/mcp` 拆出并保留兼容 re-export）；
-- [ ] 包导出：`startMcpHttpServer`、`HttpMcpServerOptions`、`HttpMcpServerHandle`；`office-mcp` / `media-mcp` 改依赖它；
-- [ ] 测试迁移至该包（或 Liri 集成测试保留）；确保无 `app/src` 导入；
-- [ ] 更新 `lint:package-graph` 与发布清单。
+- [x] 在 Liri 仓库新增 `packages/mcp-http`（或把 `httpServer.ts` 从 `packages/mcp` 拆出并保留兼容 re-export）；
+- [x] 包导出：`startMcpHttpServer`、`HttpMcpServerOptions`、`HttpMcpServerHandle`；`office-mcp` / `media-mcp` 改依赖它；
+- [x] 测试迁移至该包（或 Liri 集成测试保留）；确保无 `app/src` 导入；
+- [x] 更新 `lint:package-graph` 与发布清单。
 
 **验收**：`bun test app/tests/mcp/mcpHttpTransport.test.ts` 通过；包图无新增环/未声明依赖。
 
@@ -211,9 +211,10 @@ liri-office-mcp/
 | 日期 | 任务 | 状态 | 提交 / 证据 |
 |---|---|---|---|
 | 2026-12-31 | T0 决策冻结 | 仓库已创建 | `https://github.com/openliri/liri-office-mcp`（bootstrap: docs: bootstrap liri-office-mcp repository） |
-| — | T1 mcp-http 独立 | 待执行 | — |
+| 2026-12-31 | T1 mcp-http 独立 | 已落地 | `refactor(mcp-http): extract shared Streamable HTTP transport package (T1)` |
 | — | T2 发布准备 | 待执行 | — |
 | — | T3 新仓库迁移 | 待执行 | — |
 | — | T4 Liri 薄适配 | 待执行 | — |
 | — | T5 可选深化 | 待执行 | — |
+
 

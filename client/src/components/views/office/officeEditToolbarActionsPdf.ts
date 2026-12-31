@@ -199,6 +199,63 @@ export const PDF_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "pdfExtract",
+    labelKey: "office.editActPdfExtract",
+    labelDefault: "提取页面（仅保留所选页）",
+    fields: [
+      {
+        name: "pages",
+        labelKey: "office.editFieldPdfPages",
+        labelDefault: "保留页码范围（如 1 / 1-2 / 1,3）",
+        prop: false,
+      },
+    ],
+    build: (values) => {
+      const pages = str(values, "pages");
+      if (!pages) return { error: "请填写要保留的页码范围" };
+      return { input: { action: "extract_pages", pages } };
+    },
+  },
+  {
+    key: "pdfInsertPages",
+    labelKey: "office.editActPdfInsertPages",
+    labelDefault: "插入外部页面",
+    fields: [
+      {
+        name: "source_filepath",
+        labelKey: "office.editFieldPdfSourceFile",
+        labelDefault: "源 PDF 文件路径（输出目录内）",
+        prop: false,
+      },
+      {
+        name: "pages",
+        labelKey: "office.editFieldPdfSourcePages",
+        labelDefault: "源页码（如 all / 1-2 / 1,3）",
+        prop: false,
+        defaultValue: "all",
+      },
+      {
+        name: "after_page",
+        labelKey: "office.editFieldPdfAfterPage",
+        labelDefault: "插入在该页之后（0=开头，留空=末尾）",
+        type: "number",
+        prop: false,
+      },
+    ],
+    build: (values) => {
+      const sourceFilepath = str(values, "source_filepath");
+      if (!sourceFilepath) return { error: "请填写源 PDF 文件路径" };
+      const input: Record<string, unknown> = {
+        action: "insert_pages",
+        source_filepath: sourceFilepath,
+        pages: str(values, "pages") || "all",
+      };
+      const after = numberOrUndefined(str(values, "after_page"));
+      if (after !== undefined) input.after_page = after;
+      return { input };
+    },
+  },
+  {
     key: "pdfCrop",
     labelKey: "office.editActPdfCrop",
     labelDefault: "裁剪页面",

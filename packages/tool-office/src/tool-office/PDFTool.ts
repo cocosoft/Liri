@@ -36,6 +36,7 @@ import {
   addPdfWatermarkBuffer,
   cropPdfPagesBuffer,
   deletePdfPagesBuffer,
+  duplicatePdfPagesBuffer,
   getPdfPageCount,
   insertBlankPagesBuffer,
   insertPdfPagesBuffer,
@@ -86,6 +87,7 @@ const PDF_ORGANIZE_ACTIONS = [
   'watermark',
   'page_numbers',
   'set_metadata',
+  'duplicate_pages',
   'split',
   'crop',
   'insert_blank_page',
@@ -1013,7 +1015,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
   };
   description =
     'Generate simple PDF documents from text content, or convert a local file directly to PDF, ' +
-    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form / stamp / annotation) with vector page copy. ' +
+    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / duplicate_pages / text_overlay / image_overlay / fill_form / stamp / annotation) with vector page copy. ' +
     'When the source content already exists on disk (e.g. a markdown/html/text file), ' +
     'you MUST pass content_file instead of reciting the full content — ' +
     'avoids output token explosion and long-content JSON truncation.' +
@@ -1029,7 +1031,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), set_metadata (filepath + title/author/subject/keywords), text_overlay (filepath + text + page/x/y), image_overlay (filepath + image_path + page/x/y/width/height), fill_form (filepath + fields + flatten?), stamp (filepath + text + page/x/y/color/rotation?), annotation (filepath + annotation_type=highlight|note + page/x/y/width/height [+ text]). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
+        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), duplicate_pages (filepath + pages + after_page?), set_metadata (filepath + title/author/subject/keywords), text_overlay (filepath + text + page/x/y), image_overlay (filepath + image_path + page/x/y/width/height), fill_form (filepath + fields + flatten?), stamp (filepath + text + page/x/y/color/rotation?), annotation (filepath + annotation_type=highlight|note + page/x/y/width/height [+ text]). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
       required: true,
       enum: [
         'generate',
@@ -1045,6 +1047,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         'watermark',
         'page_numbers',
         'set_metadata',
+        'duplicate_pages',
         'text_overlay',
         'image_overlay',
         'fill_form',
@@ -1099,7 +1102,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'pages',
       type: 'string',
       description:
-        'For extract_pages/rotate/delete_pages/watermark/page_numbers/crop: 1-based page selection, e.g. "1-3", "1,4,7-9", "3-", "all" (default all for watermark/page_numbers/crop); for insert_pages: source PDF page selection (default all)',
+        'For extract_pages/rotate/delete_pages/duplicate_pages/watermark/page_numbers/crop: 1-based page selection, e.g. "1-3", "1,4,7-9", "3-", "all" (default all for watermark/page_numbers/crop); for insert_pages: source PDF page selection (default all)',
       required: false,
     },
     {
@@ -1326,7 +1329,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       const isLegacyAction = action === 'extract' || action === 'info';
       if (!isDeclaredAction && !isOrganizeAction && !isLegacyAction) {
         return pdfFailure(
-          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form / stamp / annotation（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / duplicate_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form / stamp / annotation（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
         );
       }
       if (isOrganizeAction) {
@@ -1730,6 +1733,19 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
           });
           break;
         }
+        case 'duplicate_pages': {
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            false
+          );
+          resultBuffer = await duplicatePdfPagesBuffer(
+            sourceBuffer,
+            selected,
+            typeof input.after_page === 'number' ? input.after_page : undefined
+          );
+          break;
+        }
         case 'insert_blank_page': {
           resultBuffer = await insertBlankPagesBuffer(sourceBuffer, {
             afterPage:
@@ -1796,6 +1812,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         rotate: 'rotated',
         reorder: 'reordered',
         delete_pages: 'deleted',
+        duplicate_pages: 'duplicated',
         crop: 'cropped',
         insert_blank_page: 'inserted',
         insert_pages: 'inserted',

@@ -173,6 +173,23 @@ describe('PDFTool 常用编辑', () => {
     expect(text.pagesText?.[1] ?? '').toContain('OVERLAY-NOTE');
   });
 
+  it('duplicate_pages：复制指定页并插入到 after_page 之后', async () => {
+    const r = await tool.execute(
+      {
+        action: 'duplicate_pages',
+        filepath: pdfPath,
+        pages: '1',
+        after_page: 2,
+        filename: 'duplicated.pdf',
+      },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const data = r.data as { filePath: string; pages: number };
+    expect(data.pages).toBe(3);
+    expect(await getPdfPageCount(readFileSync(data.filePath))).toBe(3);
+  });
+
   it('stamp / annotation：叠加印章框与高亮/便签批注', async () => {
     const stamp = await tool.execute(
       {

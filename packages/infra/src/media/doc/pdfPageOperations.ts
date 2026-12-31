@@ -1147,6 +1147,32 @@ export async function insertBlankPagesBuffer(
   return savePdf(doc);
 }
 
+/** 复制当前 PDF 内指定页面并插入到指定位置（afterPage 之后；默认追加到末尾）。 */
+export async function duplicatePdfPagesBuffer(
+  buffer: Buffer,
+  pages: number[] | 'all',
+  afterPage?: number
+): Promise<Buffer> {
+  const doc = await loadPdf(buffer);
+  const total = doc.getPageCount();
+  const targetAfter = afterPage ?? total;
+  if (!Number.isInteger(targetAfter) || targetAfter < 0 || targetAfter > total) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `after_page 必须在 0–${total} 之间（收到 ${String(afterPage)}）`
+    );
+  }
+  const sourcePages = resolveTargetPages(doc, pages);
+  const copied = await doc.copyPages(
+    doc,
+    sourcePages.map((pageNumber) => pageNumber - 1)
+  );
+  copied.forEach((page, index) => {
+    doc.insertPage(targetAfter + index, page);
+  });
+  return savePdf(doc);
+}
+
 export interface PdfInsertPagesOptions {
   /** 源 PDF 页码选择；默认全部 */
   pages?: number[] | 'all';

@@ -20,6 +20,7 @@ import {
   addPdfWatermarkBuffer,
   cropPdfPagesBuffer,
   deletePdfPagesBuffer,
+  duplicatePdfPagesBuffer,
   extractPdfPagesBuffer,
   fillPdfFormBuffer,
   getPdfPageCount,
@@ -264,6 +265,16 @@ export async function applyPdfEditOperation(
       });
       referencePage = firstPageOf(pages);
       detail = 'crop';
+      break;
+    }
+    case 'duplicate_pages':
+    case 'copy_pages': {
+      const pages = await resolvePages(operation['pages'], totalPages, false);
+      const afterPage = num(operation, ['after_page', 'afterPage']);
+      resultBuffer = await duplicatePdfPagesBuffer(buffer, pages, afterPage);
+      referencePage =
+        afterPage !== undefined && afterPage > 0 ? afterPage + 1 : 1;
+      detail = 'duplicate pages';
       break;
     }
     case 'insert_blank_page':

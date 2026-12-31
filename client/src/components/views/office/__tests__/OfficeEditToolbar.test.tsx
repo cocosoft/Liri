@@ -30,6 +30,7 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     const pdfView = render(<OfficeEditToolbar fileName="report.pdf" />);
     expect(screen.getByTestId("office-edit-toolbar")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfRotate")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-pdfDuplicate")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfWatermark")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfImageOverlay")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfFillForm")).toBeTruthy();

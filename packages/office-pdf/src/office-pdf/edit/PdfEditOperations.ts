@@ -461,11 +461,17 @@ export async function applyPdfEditOperation(
           'fill_form 需要 fields 对象（字段名 → 值）'
         );
       }
-      const fields: Record<string, string> = {};
+      const fields: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(
         rawFields as Record<string, unknown>
       )) {
-        if (value !== undefined && value !== null) fields[key] = String(value);
+        if (value !== undefined && value !== null) fields[key] = value;
+      }
+      if (Object.keys(fields).length === 0) {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          'fill_form 需要至少一个字段值'
+        );
       }
       resultBuffer = await fillPdfFormBuffer(
         buffer,

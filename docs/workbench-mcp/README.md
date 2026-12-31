@@ -97,6 +97,31 @@ DSH 兼容要点（依据 DSH `docs/subsystems/mcp.md` / `mcp-client/README.md`�
 - `liri-evals-mcp` 的 `eval_run_suite` 在 DSH 侧仍只由 server 内部 `EVALS_MCP_ALLOW_RUN=true` 放行，DSH 审批策略应额外限制该工具调用；
 - DSH 插件包（Cordis bundle）适配层已建仓：`openliri/liri-dsh-plugin`（`openliri-mcp`，`inject: [mcpManager]`，通过 `ctx.mcpManager.register(name, entry)` 注册各 MCP server；支持 stdio/streamable-http 配置校验、预设与 dispose 回滚）。
 
+## 版本矩阵（当前）
+
+| 仓库 | package version | Release/tag |
+|---|---|---|
+| `liri-office-mcp` | `0.1.0` | `v0.1.0-deps`（依赖 bundle） |
+| `liri-media-mcp` | `0.1.0` | 初始发布 |
+| `liri-mcp-http` | `0.1.0` | `v0.1.0` |
+| `liri-notebook-mcp` | `0.1.0` | `v0.1.0` |
+| `liri-browser-mcp` | `0.1.1` | `v0.1.1` |
+| `liri-evals-mcp` | `0.1.1` | `v0.1.1` |
+| `liri-dsh-plugin` | `0.1.0` | 未发 tag |
+| `liri-mcp-contracts` | —（契约仓） | 以 commit 为准 |
+
+版本不一致是有意保留（browser/evals 含后续增强）；发版前需同步更新本矩阵与 canonical hash。
+
+## DSH 兼容层职责边界
+
+| 层 | 位置 | 职责 |
+|---|---|---|
+| Liri 宿主兼容层 | `packages/dsh-compat` | 托管 Node/DSH 运行时、profile/bundle 管理、子进程监督、DSH Web 代理、能力桥接（dsh tools/skills/commands → Liri）；**不**在进程内实现 Cordis plugin / `mcpManager.register` |
+| DSH 插件适配 bundle | `openliri/liri-dsh-plugin` | Cordis 插件 `openliri-mcp`：`inject: ['mcpManager']`，通过 `ctx.mcpManager.register` 在 DSH 内注册 OpenLiri MCP servers；负责 DSH bundle patch/locale/dispose |
+| Liri MCP 桥接层 | `app/src/tools/packs/*McpBridge.ts` | Liri 宿主侧 MCP 优先/内置 fallback、工具适配、审批/风险元数据 |
+
+门禁：`app/tests/mcp/dshCompatBoundary.test.ts` 断言 `packages/dsh-compat/src` 不 import `@deepseek-ai/cordis`、不调用 `mcpManager.register`、不引用 `liri-dsh-plugin`。
+
 ## 安全边界
 
 - MCP Server 不持有 Liri DB 直连、模型凭据、审批/沙箱权限；

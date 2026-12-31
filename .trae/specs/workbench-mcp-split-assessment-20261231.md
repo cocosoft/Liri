@@ -148,7 +148,7 @@
 - [x] 确认首批只做 `browser-mcp`，还是同时启动 `notebook-mcp` / `evals-mcp`（首批执行 `browser-mcp`）；
 - [x] 确认 `browser-mcp` 的部署形态：stdio + Streamable HTTP，默认复用宿主注入的本地 Playwright/Chrome/Edge；
 - [x] 确认浏览器 profile/下载目录/凭据由宿主注入的端口契约（截图落宿主 workspace artifacts，profile/网络策略由宿主/驱动配置）；
-- [ ] 确认 `notebook-mcp` / `evals-mcp` 的仓库名与发布渠道（沿用 `liri-*-mcp` + GitHub Release tarball / 可选 GitHub Packages）。
+- [x] 确认 `notebook-mcp` / `evals-mcp` 的仓库名与发布渠道：`openliri/liri-notebook-mcp`、`openliri/liri-evals-mcp`（沿用 `liri-*-mcp` + vendor/release 模式）。
 
 **验收**：决策写入本文件执行记录，无未决安全边界项。
 
@@ -219,12 +219,13 @@
 
 | 日期 | 任务 | 状态 | 提交 / 证据 |
 |---|---|---|---|
-| 2026-12-31 | B0/B1 启动 | 进行中（Liri 接线已落地） | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`（browser contract）；Liri `browserMcpBridge` + `wrapBrowserToolWithMcpFallback` 接入 `createBrowserTool` + 2 测试 |
+| 2026-12-31 | B0/B1 启动 | Liri 接线已落地 | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`；Liri `402549dee`（MCP 优先代理/fallback + 2 测试） |
 | 2026-12-31 | B1 browser-mcp | 进行中（独立仓库/桥接已落地） | `openliri/liri-browser-mcp` `d7cbae6`/`4c2df0c`；Liri `402549dee` |
-| 2026-12-31 | B2 notebook-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-notebook-mcp`；`liri-mcp-contracts` `c4fe587`；Liri `notebookMcpBridge` + 测试 |
-| 2026-12-31 | B3 evals-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `evalsMcpBridge` + 测试 |
+| 2026-12-31 | B2 notebook-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-notebook-mcp` `66e97bc`；`liri-mcp-contracts` `c4fe587`；Liri `d35ade3ec`（notebookMcpBridge + 测试） |
+| 2026-12-31 | B3 evals-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `d35ade3ec`（evalsMcpBridge + 测试） |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
-| — | B5 统一收口 | 待执行 | — |
+| 2026-12-31 | B5 统一门禁 | 已通过初验 | 6 类契约门禁全绿（office/media/mcp-http/browser/notebook/evals）；Liri 3 个桥接测试 4 pass + typecheck 通过 |
+
 
 
 

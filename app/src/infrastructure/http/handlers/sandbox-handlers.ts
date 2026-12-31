@@ -32,7 +32,8 @@
  */
 
 import type http from 'http';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { sendError, readRequestBody } from './handler-utils';
 import { configManager } from '@openliri/infra/config';
 import { resolveProjectRoot } from '@openliri/infra/environment';
@@ -64,6 +65,46 @@ export type IntegrityScopeQuery =
   | { cwd?: string; scan: boolean }
   | { error: string };
 
+/** 解析最近存在祖先的 realpath，避免 symlink/junction 把作用域逃出 projectRoot */
+function canonicalizeIntegrityPath(input: string): string {
+  const abs = resolve(input);
+  let probe = abs;
+  const suffix: string[] = [];
+  for (;;) {
+    try {
+      const real = realpathSync(probe);
+      return suffix.length === 0 ? real : resolve(real, ...suffix.reverse());
+    } catch {
+      const parent = resolve(probe, '..');
+      if (parent === probe) return abs;
+      const part = relative(parent, probe);
+      if (part) suffix.push(part);
+      probe = parent;
+    }
+  }
+}
+
+function isWithinCanonicalRoot(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return (
+    rel === '' ||
+    (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`))
+  );
+}
+
+/** cwd 相对路径按 projectRoot 解析；规范化后必须仍在 projectRoot 内 */
+function resolveScopedIntegrityCwd(
+  rawCwd: string,
+  projectRoot: string
+): { path: string } | { error: string } {
+  const root = canonicalizeIntegrityPath(resolve(projectRoot));
+  const target = canonicalizeIntegrityPath(resolve(projectRoot, rawCwd));
+  if (!isWithinCanonicalRoot(root, target)) {
+    return { error: 'cwd 必须位于项目根目录内' };
+  }
+  return { path: target };
+}
+
 export function parseIntegrityScopeQuery(
   rawUrl: string | undefined,
   projectRoot: string
@@ -75,17 +116,18 @@ export function parseIntegrityScopeQuery(
     return { error: '非法请求 URL' };
   }
   const rawCwd = url.searchParams.get('cwd')?.trim();
-  const scan =
-    url.searchParams.get('scan') === '1' ||
-    url.searchParams.get('scan') === 'true';
-  if (!rawCwd) return { scan };
-  const cwd = resolve(rawCwd);
-  const root = resolve(projectRoot);
-  const rel = relative(root, cwd);
-  if (rel.startsWith('..') || isAbsolute(rel)) {
-    return { error: 'cwd 必须位于项目根目录内' };
-  }
-  return { cwd, scan };
+  const scanParam = url.searchParams.get('scan');
+  const explicitScan =
+    scanParam === '1' || scanParam === 'true'
+      ? true
+      : scanParam === null
+        ? undefined
+        : false;
+  if (!rawCwd) return { scan: explicitScan === true };
+  const scoped = resolveScopedIntegrityCwd(rawCwd, projectRoot);
+  if ('error' in scoped) return scoped;
+  // 带 cwd 的巡检默认扫描子孙，避免只检查 worktree 根返回假绿
+  return { cwd: scoped.path, scan: explicitScan ?? true };
 }
 
 export function parseIntegrityRepairOptions(
@@ -121,13 +163,9 @@ export function parseIntegrityRepairOptions(
   const includeProjectRoot = parsed.includeProjectRoot === true;
   const rawCwd = typeof parsed.cwd === 'string' ? parsed.cwd.trim() : '';
   if (!rawCwd) return { includeProjectRoot };
-  const cwd = resolve(rawCwd);
-  const root = resolve(projectRoot);
-  const rel = relative(root, cwd);
-  if (rel.startsWith('..') || isAbsolute(rel)) {
-    return { error: 'cwd 必须位于项目根目录内' };
-  }
-  return { includeProjectRoot, cwd };
+  const scoped = resolveScopedIntegrityCwd(rawCwd, projectRoot);
+  if ('error' in scoped) return scoped;
+  return { includeProjectRoot, cwd: scoped.path };
 }
 
 export async function handleGetSandboxIntegrity(

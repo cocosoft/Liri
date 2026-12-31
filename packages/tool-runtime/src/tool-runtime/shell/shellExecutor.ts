@@ -44,6 +44,11 @@ export function normalizeShellFailureKind(
   if (
     text.includes('low mandatory level') ||
     text.includes('完整性') ||
+    text.includes('integrity')
+  ) {
+    return 'sandbox_integrity_blocked';
+  }
+  if (
     text.includes('safety_blocked') ||
     (/access is denied/.test(text) && text.includes('sandbox'))
   ) {

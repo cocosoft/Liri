@@ -9,6 +9,7 @@ import {
   getShellDiagnostics,
   recordShellExecution,
   resetShellDiagnosticsForTest,
+  toShellFailureKind,
 } from '../shellDiagnostics';
 import {
   buildWindowsShellSandboxEnv,
@@ -94,8 +95,17 @@ describe('shell executor shared helpers (Task 5)', () => {
     const low = classifyWindowsSandboxFailure(
       'Low Mandatory Level integrity label on workspace'
     );
-    expect(low.failureKind).toBe('safety_blocked');
+    expect(low.failureKind).toBe('sandbox_integrity_blocked');
     expect(low.message).toMatch(/icacls|完整性/);
+    expect(toShellFailureKind('sandbox_integrity_blocked')).toBe(
+      'sandbox_integrity_blocked'
+    );
+    expect(
+      normalizeShellFailureKind({
+        exitCode: 1,
+        errorMessage: 'Low Mandatory Level integrity label',
+      })
+    ).toBe('sandbox_integrity_blocked');
     const icacls = classifyWindowsSandboxFailure(
       'icacls failed: Access is denied'
     );

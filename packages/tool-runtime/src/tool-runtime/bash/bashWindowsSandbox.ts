@@ -1848,35 +1848,34 @@ export async function healWindowsIntegrityPosture(
       const rootSourceKey = normalizePathForCompare(rootSource);
       if (attemptedSources.has(rootSourceKey)) continue;
       attemptedSources.add(rootSourceKey);
-      if (
-        rootSourceKey !== normalizePathForCompare(matchedRoot) &&
-        !repairScopeRoots.some(
-          (root) =>
-            normalizePathForCompare(root) ===
-            normalizePathForCompare(rootSource)
-        )
-      ) {
+      const sourceScopeRoot = repairScopeRoots.find(
+        (root) =>
+          normalizePathForCompare(root) === normalizePathForCompare(rootSource)
+      );
+      if (!sourceScopeRoot) {
         failures.push({
           path: low.path,
           error: `根 Low 来自作用域之外的祖先（${rootSource}）⇒ 需用户在 Medium/High 终端修复`,
         });
         continue;
       }
+      // 修复 Low 的真实来源（祖先显式标签），而不是只改被继承污染的 matchedRoot
+      const repairTarget = sourceScopeRoot;
       let rootResult = await run(
-        buildIntegrityLevelArgs(matchedRoot, 'Medium')
+        buildIntegrityLevelArgs(repairTarget, 'Medium')
       );
       if (!rootResult.ok) {
         // 显式 Low 文件常不含 WRITE_OWNER ⇒ 先临时补 (WO) 再重试；成功/失败都撤掉 ACE
         const sid = await (deps.resolveUserSid ?? defaultUserSidResolver)();
         if (sid) {
-          const granted = await run(buildWriteOwnerArgs(matchedRoot, sid));
+          const granted = await run(buildWriteOwnerArgs(repairTarget, sid));
           if (granted.ok) {
             try {
               rootResult = await run(
-                buildIntegrityLevelArgs(matchedRoot, 'Medium')
+                buildIntegrityLevelArgs(repairTarget, 'Medium')
               );
             } finally {
-              await run(buildRemoveWriteOwnerArgs(matchedRoot, sid));
+              await run(buildRemoveWriteOwnerArgs(repairTarget, sid));
             }
           } else {
             rootResult = granted;
@@ -1885,17 +1884,17 @@ export async function healWindowsIntegrityPosture(
       }
       if (!rootResult.ok) {
         failures.push({
-          path: matchedRoot,
+          path: repairTarget,
           error:
             rootResult.error ??
             (rootResult.stderr.trim() || 'icacls 恢复完整性标签失败'),
         });
         continue;
       }
-      repaired.push(matchedRoot);
+      repaired.push(repairTarget);
       logger.info('bash: windows-integrity-heal', {
-        path: matchedRoot,
-        scope: projectScopeRoots.includes(matchedRoot)
+        path: repairTarget,
+        scope: projectScopeRoots.includes(repairTarget)
           ? 'project-root'
           : 'session-root',
       });

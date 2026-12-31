@@ -1330,6 +1330,7 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
       const gitDir = join(main, '.git', 'worktrees', 'wt');
       mkdirSync(gitDir, { recursive: true });
       writeFileSync(join(gitDir, 'commondir'), '../..\n');
+      writeFileSync(join(gitDir, 'HEAD'), 'ref: refs/heads/wt\n');
       mkdirSync(join(worktree, 'app'), { recursive: true });
       writeFileSync(join(worktree, '.git'), `gitdir: ${gitDir}\n`);
       const pkg = join(worktree, 'app', 'package.json');
@@ -1343,9 +1344,11 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
       expect(roots).toContain(resolve(main));
       expect(roots).toContain(resolve(worktree));
       expect(roots).toContain(resolve(gitDir));
+      expect(roots).toContain(resolve(join(main, '.git')));
 
       const icacls = fakeIcacls();
       icacls.levels.set(pkg, 'Low');
+      icacls.levels.set(join(main, '.git'), 'Low');
       const dataDir = join(root, 'data');
       const posture = await inspectWindowsIntegrityPosture({
         runIcacls: icacls.run,
@@ -1370,8 +1373,10 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
         resolveUserSid,
       });
       expect(heal.repaired).toContain(pkg);
+      expect(heal.repaired).toContain(join(main, '.git'));
       expect(heal.posture.ok).toBe(true);
       expect(icacls.levels.get(pkg)).toBe('Medium');
+      expect(icacls.levels.get(join(main, '.git'))).toBe('Medium');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

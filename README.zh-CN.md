@@ -375,6 +375,7 @@ bun run service:dev       # 开发模式（无需编译，直接 bun run）
 | [🧩 插件开发](app/docs/插件系统/index.md) | 插件 SDK 与市场 |
 | [💻 开发指南](app/docs/开发指南/index.md) | 二次开发 |
 | [🏗 架构设计](app/docs/概念与架构/architecture.md) | 系统架构 |
+| [🔐 隐私政策](app/docs/法律/privacy-policy.md) | 数据处理、存储、共享与用户权利 |
 
 ---
 

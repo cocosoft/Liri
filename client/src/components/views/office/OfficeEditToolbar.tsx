@@ -502,6 +502,17 @@ export function OfficeEditToolbar({
     return {};
   };
 
+  const buildPdfFieldsTemplate = (
+    fields: OfficePdfFormField[],
+  ): Record<string, unknown> => {
+    const template: Record<string, unknown> = {};
+    for (const field of fields) {
+      template[field.name] =
+        field.value ?? (field.type === "checkbox" ? false : "");
+    }
+    return template;
+  };
+
   const addPdfFormField = (field: OfficePdfFormField) => {
     setValues((prev) => {
       const current = parsePdfFieldsJson(prev.fields ?? "");
@@ -517,16 +528,19 @@ export function OfficeEditToolbar({
     });
   };
 
+  const updatePdfFormField = (name: string, value: unknown) => {
+    setValues((prev) => {
+      const current = parsePdfFieldsJson(prev.fields ?? "");
+      current[name] = value;
+      return { ...prev, fields: JSON.stringify(current, null, 2) };
+    });
+  };
+
   const fillPdfFieldsTemplate = () => {
     if (!pdfFields) return;
-    const template: Record<string, unknown> = {};
-    for (const field of pdfFields) {
-      template[field.name] =
-        field.value ?? (field.type === "checkbox" ? false : "");
-    }
     setValues((prev) => ({
       ...prev,
-      fields: JSON.stringify(template, null, 2),
+      fields: JSON.stringify(buildPdfFieldsTemplate(pdfFields), null, 2),
     }));
   };
 
@@ -564,6 +578,10 @@ export function OfficeEditToolbar({
         return;
       }
       setPdfFields(res.fields);
+      setValues((prev) => ({
+        ...prev,
+        fields: JSON.stringify(buildPdfFieldsTemplate(res.fields), null, 2),
+      }));
     } catch (err) {
       setPdfFieldsError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -776,19 +794,90 @@ export function OfficeEditToolbar({
                   data-testid="office-edit-pdf-fields"
                   className="flex flex-col gap-1"
                 >
-                  {pdfFields.map((field) => (
-                    <button
-                      key={field.name}
-                      type="button"
-                      data-testid={`office-edit-pdf-field-${field.name}`}
-                      onClick={() => addPdfFormField(field)}
-                      className="truncate rounded px-1 py-0.5 text-left text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                      title={`${field.name} (${field.type})`}
-                    >
-                      {field.name}{" "}
-                      <span className="text-gray-400">({field.type})</span>
-                    </button>
-                  ))}
+                  {pdfFields.map((field) => {
+                    const current = parsePdfFieldsJson(
+                      values.fields ?? "",
+                    );
+                    const currentValue = current[field.name];
+                    const inputClass =
+                      "min-w-0 flex-1 rounded border border-gray-300 px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100";
+                    return (
+                      <div
+                        key={field.name}
+                        className="flex items-center gap-1"
+                      >
+                        <button
+                          type="button"
+                          data-testid={`office-edit-pdf-field-${field.name}`}
+                          onClick={() => addPdfFormField(field)}
+                          className="max-w-[45%] shrink-0 truncate rounded px-1 py-0.5 text-left text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                          title={`${field.name} (${field.type})`}
+                        >
+                          {field.name}{" "}
+                          <span className="text-gray-400">
+                            ({field.type})
+                          </span>
+                        </button>
+                        {field.type === "checkbox" ? (
+                          <input
+                            type="checkbox"
+                            data-testid={`office-edit-pdf-field-control-${field.name}`}
+                            checked={Boolean(currentValue)}
+                            onChange={(event) =>
+                              updatePdfFormField(
+                                field.name,
+                                event.target.checked,
+                              )
+                            }
+                            className="h-3 w-3"
+                          />
+                        ) : field.options && field.options.length > 0 ? (
+                          <select
+                            data-testid={`office-edit-pdf-field-control-${field.name}`}
+                            value={
+                              typeof currentValue === "string"
+                                ? currentValue
+                                : ""
+                            }
+                            onChange={(event) =>
+                              updatePdfFormField(
+                                field.name,
+                                event.target.value,
+                              )
+                            }
+                            className={inputClass}
+                          >
+                            <option value="" />
+                            {field.options.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            data-testid={`office-edit-pdf-field-control-${field.name}`}
+                            value={
+                              typeof currentValue === "string"
+                                ? currentValue
+                                : currentValue === undefined ||
+                                    currentValue === null
+                                  ? ""
+                                  : String(currentValue)
+                            }
+                            onChange={(event) =>
+                              updatePdfFormField(
+                                field.name,
+                                event.target.value,
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                   <button
                     type="button"
                     data-testid="office-edit-pdf-fill-template"

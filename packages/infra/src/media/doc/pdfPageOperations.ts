@@ -947,6 +947,8 @@ export interface PdfFormFieldInfo {
   name: string;
   type: 'text' | 'checkbox' | 'dropdown' | 'radio' | 'optionList' | 'other';
   value?: string | boolean | string[];
+  /** dropdown / radio / optionList 的候选值 */
+  options?: string[];
 }
 
 /** 读取 PDF AcroForm 字段清单与当前值（无表单返回空数组）。 */
@@ -965,13 +967,28 @@ export async function getPdfFormFieldsBuffer(
         return { name, type: 'checkbox', value: field.isChecked() };
       }
       if (field instanceof PDFDropdown) {
-        return { name, type: 'dropdown', value: field.getSelected() };
+        return {
+          name,
+          type: 'dropdown',
+          value: field.getSelected(),
+          options: field.getOptions(),
+        };
       }
       if (field instanceof PDFRadioGroup) {
-        return { name, type: 'radio', value: field.getSelected() ?? '' };
+        return {
+          name,
+          type: 'radio',
+          value: field.getSelected() ?? '',
+          options: field.getOptions(),
+        };
       }
       if (field instanceof PDFOptionList) {
-        return { name, type: 'optionList', value: field.getSelected() };
+        return {
+          name,
+          type: 'optionList',
+          value: field.getSelected(),
+          options: field.getOptions(),
+        };
       }
       return { name, type: 'other' };
     })

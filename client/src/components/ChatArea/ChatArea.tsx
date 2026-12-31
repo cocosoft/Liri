@@ -80,6 +80,11 @@ import { useNavigate } from "react-router-dom";
 
 const logger = createLogger("components:chatArea");
 
+/** #2748：刷新/断线重连后自动接入后台运行流的尝试上限（防止 404/失败时热循环） */
+const AUTO_ATTACH_MAX_ATTEMPTS = 2;
+/** #2748：自动接入失败后的重试间隔（ms） */
+const AUTO_ATTACH_RETRY_DELAY_MS = 1500;
+
 function ChatArea({ fluid = false }: { fluid?: boolean }) {
   useSideChatShortcut();
   const { t } = useTranslation();
@@ -312,6 +317,59 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   // 本组件统一订阅会话等待态（含低频轮询）后下传，避免 YieldNoticeBar 与 StatusFloatBar
   // 各自请求同一端点；`waiting` 文案由浮动栏承载，`unresolved` 仍走独立提示条。
   const wait = useWaitState(currentSid, isStreaming, runtimeProbeNonce);
+
+  // #2748：页面刷新 / SSE 断线重连后自动接入仍在后台运行的会话流。
+  // 此前仅 `switchChatSession` 会自动 attach（sessionSlice）；重载后只显示手动「接入」按钮，
+  // 30s 宽限期满服务端就中止本轮 ⇒ 会话随时中断。等待态轮询/重连探测命中
+  // `remoteStreaming && attachable` 时自动接入；有界重试，避免 404/失败热循环。
+  const attachSessionStream = useChatStore((s) => s.attachSessionStream);
+  const autoAttachRef = useRef<{ sid: string; attempts: number }>({
+    sid: "",
+    attempts: 0,
+  });
+  useEffect(() => {
+    const activeSid = currentSid ?? "";
+    const canAutoAttach =
+      !!currentSid &&
+      !isStreaming &&
+      !!wait?.remoteStreaming &&
+      !!wait?.attachable;
+    if (!canAutoAttach) {
+      // 会话变化 / 已不再可接入 ⇒ 重置尝试预算（attach 进行中 isStreaming=true 时保留计数）
+      if (autoAttachRef.current.sid !== activeSid || !wait?.attachable) {
+        autoAttachRef.current = { sid: activeSid, attempts: 0 };
+      }
+      return;
+    }
+    if (!currentSid) return;
+    if (autoAttachRef.current.sid !== currentSid) {
+      autoAttachRef.current = { sid: currentSid, attempts: 0 };
+    }
+    const state = autoAttachRef.current;
+    if (state.attempts >= AUTO_ATTACH_MAX_ATTEMPTS) return;
+    const attempt = state.attempts;
+    const sid = currentSid;
+    const timer = window.setTimeout(
+      () => {
+        if (autoAttachRef.current !== state) return;
+        if (selectIsSessionStreaming(useChatStore.getState(), sid)) return;
+        state.attempts = attempt + 1;
+        logger.info("autoAttach: 自动接入后台运行的会话流（#2748）", {
+          sessionId: sid,
+          attempt: attempt + 1,
+        });
+        void attachSessionStream(sid);
+      },
+      attempt === 0 ? 0 : AUTO_ATTACH_RETRY_DELAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    currentSid,
+    isStreaming,
+    wait?.remoteStreaming,
+    wait?.attachable,
+    attachSessionStream,
+  ]);
 
   /**
    * RC-4（2026-12-07）：会话是否**空闲**（无在跑回合 / 无等待 / 非后台运行 / 非待审批）。

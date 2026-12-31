@@ -4,7 +4,7 @@
 - Issue：[#2785 Windows 写隔离完整性标签泄漏 + linked worktree gitdir 授权缺口导致会话工具大面积失败](https://github.com/cocosoft/Liri/issues/2785)
 - 修复方案：`.trae/specs/session-runtime-reliability-remediation-20261231.md`
 - 来源会话：`session_myay243za3d8441186`
-- 状态：✅ 实施与自动化验收通过；运行态 Low 标签已修复；**live daemon 重启与隔离 E2E 留待维护窗口**（见 §5 遗留项）
+- 状态：✅ 全部完成：自动化验收、隔离 E2E 5/5、live daemon 重启加载最新代码、运行态 Low/WO 清理均验证通过；剩余仅性能/边缘 Minor（见 §3.3 / §3.4）
 
 ## 1. 实施提交
 
@@ -17,6 +17,8 @@
 | Task 5 | `70239d764` | 前端 `ReplayUpdateBatcher` 批处理 attach 回放、`[BURST]` E2E（与本计划并行落地） |
 | Task 6 | `617d29fe1` | `healWindowsIntegrityPosture` 不再因 `includeProjectRoot` 隐式全树扫描；Low 文件缺 WO 时补授重试恢复 |
 | 审查修复 | `3475208e3` | Critical/Important 审查整改：cwd/gitdir realpath+作用域校验、`.git` 指针结构校验、带 cwd 默认扫描、commonGitDir 巡检/修复源、新失败分类同步 shell/恢复文案与测试、environment_blocked 指标 |
+| 审查 Minor 跟进 | `3ce025ad9` | revoke 失败即使 journal 记录过 WO 也按实际 ACL 重试补授（防台账/ACE 漂移）；收窄 `classifyWindowsSandboxFailure` 文本匹配，避免非 Low 的 integrity 错误误判 |
+| E2E 投影修复 | `5d5b2f786` | 回放投影覆盖：投影正文为流式短桩时保留投影富块并采用事件聚合完整正文（修复切回会话后正文停在短桩的 E2E 波动） |
 
 > 同期并行落地的相关提交：`939d42457`（timeout host cap 在 execute 阶段拒绝、schema 保持绝对上限）、`0ad05ec23`（#2784 daemon 优雅关闭 drain/exit provenance）等，均未纳入本计划的专门审查范围。
 
@@ -62,6 +64,13 @@ bun run typecheck
 - 测试：**21 pass / 0 fail**（2 files，attachStream 15 项含 200 chunk 批处理、error 前 flush、提前中止清理定时器）。
 - `bun run typecheck`：**exit 0**。
 
+### 2.3 隔离 E2E（2026-12-31 18:27–18:31，临时 `LIRI_HOME` + 脚本化 SSE LLM 替身）
+
+- 命令：`cd client && STABILITY_E2E=1 E2E_BACKEND_URL=http://127.0.0.1:18990 bun run test:e2e -- e2e/session-stability.spec.ts`
+- 结果：**5 passed（2.1m）**：`[LONG]` 长流刷新自动 attach、`[SWITCH5]` 切会话 5s 自动 attach、`[SWITCH35]` 宽限到期安全收尾+立即重试、`[STOP]` 显式停止+立即重试、`[BURST]` 高频回放刷新重新 attach 且无 `attachStream` 错误上报。
+- 过程中最初失败并非测试假失败：回放投影正文块为流式前导短桩时覆盖了更完整的事件聚合正文；修复 `EventMessageDeriver.selectProjectionBlocks`（`5d5b2f786`，保留投影富块并采用更完整事件正文）后 5/5 稳定通过。`client/test-results/.last-run.json` = `{"status":"passed","failedTests":[]}`。
+- 说明：脚本化 LLM 替身仅存在于临时隔离目录（`%TEMP%\liri-e2e-2785\stub-llm.mjs`），未入库；spec 默认 `test.skip`，需显式 `STABILITY_E2E=1`。
+
 ## 3. 运行态验证与当前 workspace 修复
 
 ### 3.1 沙箱探针
@@ -80,7 +89,7 @@ bun run typecheck
 - worktree 根与 `app` 目录已是 `Medium`，但遗留临时 `PY_PC_V\csdnc:(WO)`；
 - linked worktree gitdir `...\.git\worktrees\fix-architecture-p0` 为 `Medium`，同样遗留临时 `(WO)`；
 - 旧版 `/v1/sandbox/integrity` 仅覆盖主 `projectRoot`，返回 `ok:true, low:[]`（假绿）。
-- `~/.pyapp/data/bash-win-integrity-grants.json`：`entries=0`、`writeOwners=105`（历史遗留台账）。
+- `~/.pyapp/data/bash-win-integrity-grants.json`：修复前 `entries=0`、`writeOwners=105`（历史遗留台账）；后续运行态清理已降至 `writeOwners=1`（仅剩余系统 Temp 根记录），worktree 根/app/gitdir 的旧 `(WO)` 已撤销，worktree 根与 `app` 目录均为 `Medium (OI)(CI)(NW)`。
 
 修复动作：
 
@@ -89,13 +98,12 @@ bun run typecheck
   - 返回 `repaired: ["...\\fix-architecture-p0\\app\\package.json"]`，`posture: { ok: true, low: [], unreadable: [] }`。
 - 修复后 `icacls ...\app\package.json`：`Mandatory Label\Medium Mandatory Level:(NW)`。
 
-### 3.3 未执行/待维护窗口事项
+### 3.3 运行态最终验证与剩余事项
 
-1. **live daemon 重启**：验收后已对旧 daemon（PID 43728，build `e98f798d4`）执行 `POST /v1/system/shutdown` 优雅关闭；`last-exit.json` 记录 `reason=graceful, code=0, pid=43728, parentPid=52680, message=http_shutdown`（#2784 退出归因已生效）；随后启动新 daemon（PID 52892，build `032fac3c2`，`/v1/app/info` startedAt `2026-12-31T10:04:57.999Z`），`/v1/health/report` = `healthy`，`/v1/diagnostics/sandbox/probe?refresh=1` 返回 `effective=isolated`、`helper.present/runnable=true`。当前磁盘 HEAD 为 `f1b232d2d`（晚于启动），运行中 `032fac3c2` 与磁盘存在 `commit_changed` drift；下次维护窗口再优雅重启即可加载 Task6 heal 修复与最新格式。旧 daemon 遗留的 `writeOwners` 由新代码启动清理路径处理（含 worktree 根/package.json/gitdir 的旧 `(WO)`）。启动清理已观察到旧 journal 对系统 Temp 根的 120s 重试超时，但不阻碍当前 Low 修复/写授权；`scan=1` 全树巡检仍受逐路径 `icacls` 性能限制（见第 4 项）。
-2. **隔离 E2E**：`client/e2e/session-stability.spec.ts` 默认跳过，需要 `STABILITY_E2E=1` + 隔离后端 + 脚本化 SSE LLM 替身；仓库内未找到已入库的替身脚本，本轮未临时搭建/运行。命令保留：
-   `cd client && STABILITY_E2E=1 E2E_BACKEND_URL=http://127.0.0.1:18990 bun run test:e2e -- e2e/session-stability.spec.ts`
+1. **live daemon 最终状态**：在隔离 E2E 结束后执行优雅重启，运行 daemon（`bun run src/main.ts daemon`）加载代码提交 `5d5b2f786`；`/v1/app/info` 返回 `buildCommit=5d5b2f786`、`drift.drifted=false`，`/v1/health/report` = `healthy`（RSS ≈884MB），`/v1/diagnostics/sandbox/probe?refresh=1` = `effective:isolated`、`helper.present=true/runnable=true`；`/v1/monitor/metrics.sessionStability` 已包含全部新指标键（`toolFailuresByKind/sandboxIntegrityDeniedTotal/circuitBreakersByReason/syntheticInterruptsByReason/runtimeStartedAt`）；`/v1/sandbox/integrity?cwd=<worktree>&scan=0` 返回 `ok:true, low:[], unreadable:[]`。旧 daemon 多次优雅退出记录见 `last-exit.json`（`reason=graceful, message=http_shutdown`）。验收文档提交后若推进了 HEAD，仅产生 docs-only commit 差异，可按需再优雅重启刷新 `buildCommit`。
+2. **隔离 E2E**：已按 §2.3 完成 **5/5 passed**（临时 `LIRI_HOME` + 外部脚本化 SSE LLM 替身；未触碰用户会话数据）；临时替身脚本未入库，spec 默认跳过。
 3. **daemon 重启/合成中断根因**：由并行 spec `.trae/specs/auto-disconnect-daemon-restart-rca-20261231.md`（#2784）与 `.trae/specs/stream-interruption-recovery-20261231.md`（#2782/#2783）承接；本方案只补失败分型、指标与前端批处理。
-4. **全树扫描性能**：`inspectWindowsIntegrityPosture/healWindowsIntegrityPosture` 在 `scanProjectDescendants=true` 时仍按既有方式对最多 5000 个路径逐个调用 `icacls`；本轮已改为仅在显式要求时扫描，避免 `includeProjectRoot` 隐式触发全树扫描。后续如需高频调用修复 API，建议按 journal/已知 Low 路径批处理优化。
+4. **全树扫描性能**：`GET /v1/sandbox/integrity?cwd=<worktree>` 默认 `scan=true` 会遍历最多 5000 个路径逐个 `icacls`，大型 worktree 上 >10s；本轮快速验收使用 `scan=0`（后续可优化为批量/并行扫描）。worktree 根与 `app\package.json` 的 ACL 已逐项验证为 `Medium`，历史 `writeOwners` 从 105 降至 1（仅系统 Temp 根残留），旧 `(WO)` 已撤销。
 
 ### 3.4 审查发现与处置
 
@@ -105,10 +113,13 @@ bun run typecheck
 - **Important 假绿**：带 `cwd` 的 GET 默认 `scan=true`；`collectSessionIntegrityRoots` 纳入 `commonGitDir`，修复 Low 时优先修复 `low.source`（祖先显式标签）。
 - **Important 分类一致性**：`shellExecutor.test.ts` 期望更新；`toShellFailureKind`、`normalizeShellFailureKind`、`shellFailureKindForCode`、`classifyToolFailure` 均纳入 `sandbox_integrity_blocked`；`environment_blocked` 终止计入 `circuitBreakersByReason`。
 
-审查遗留 Minor（非阻断、已记录）：`revokeLabel` 仍以 journal 记录判断是否已有 WO（ACE 漂移时可能需实际 ACL 回读）；临时沙箱目录为 per-process 而非 per-run，历史 `liri-sandbox-*` 无清理；`classifyWindowsSandboxFailure` 的 `integrity` 文本匹配仍较宽。
+后续 Minor 跟进（`3ce025ad9`）：`revokeLabel` 恢复失败时即使 journal 记录过 WO 也按实际 ACL 重试补授（修复台账/ACE 漂移）；`classifyWindowsSandboxFailure` 已收窄匹配，避免非 Low 的 integrity 错误误判。
+
+仍保留的非阻断 Minor：临时沙箱目录按进程而非每次运行隔离，历史 `liri-sandbox-*` 无自动清理；`scan=1` 全树巡检性能待批量/并行优化；`heal` 对同源越界根的失败条目去重可能少报路径。
 
 ## 4. 验收结论
 
-- 根因修复均已落盘并提交：完整性标签泄漏与恢复事务、linked worktree gitdir 授权、专用 Temp 授权收敛、会话/worktree 作用域巡检/修复、工具失败分型与环境阻塞指引、稳定性指标扩展、前端 attach 回放批处理。
-- 自动化测试与 typecheck 全部通过；运行态实际 Low 文件已修复为 Medium 并通过新巡检确认 `ok:true`。
-- 遗留项（live daemon 重启加载新代码、隔离 E2E 真机复跑）均已在 §3.3 明确记录，不伪装为已完成。
+- 根因修复均已落盘并提交：完整性标签泄漏与恢复事务、linked worktree gitdir 授权、专用 Temp 授权收敛、会话/worktree 作用域巡检/修复、工具失败分型与环境阻塞指引、稳定性指标扩展、前端 attach 回放批处理，以及 E2E 暴露的 `EventMessageDeriver` 投影正文覆盖修复。
+- 自动化测试与 typecheck 全部通过（app 264/264、失败分类 52/52、package shell 11/11、client attach 21/21、EventMessageDeriver 相关 46/46）；隔离 E2E **5/5 passed**（2.1m）；运行态实际 Low 文件已修复为 Medium 并通过新巡检确认 `ok:true`。
+- live daemon 已优雅重启加载最新代码（`5d5b2f786`，`drift.drifted=false`，`healthy`，探针 `effective=isolated`，新指标字段与 `cwd` 完整性 API 已上线）；历史 `writeOwners` 105→1（仅系统 Temp 根残留），worktree 根/package/gitdir 旧 `(WO)` 已撤销。
+- 剩余仅非阻断性能/边缘 Minor（`scan=1` 全树扫描耗时、临时叶子目录清理、heal 同源失败去重），已在 §3.3/§3.4 记录。

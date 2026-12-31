@@ -623,6 +623,10 @@ export class FileRegistry {
     );
 
     // #2744：5 条全表统计合并为单条条件聚合，避免同步 SQLite 多次扫描阻塞事件循环。
+    // 筛选条件（listFiles 的 source/storeZone/search/时间范围等）必须与列表查询同源，
+    // 否则筛选后的 stats 会错误回落到全量统计。
+    const whereClause =
+      baseConditions.length > 0 ? baseConditions.join(' AND ') : '1 = 1';
     const statsRow = await this.getAsync<{
       totalFiles: number;
       totalSize: number;
@@ -642,8 +646,8 @@ export class FileRegistry {
               COALESCE(SUM(CASE WHEN store_zone = 'media' THEN 1 ELSE 0 END), 0) AS mediaCount,
               COALESCE(SUM(CASE WHEN store_zone = 'media' THEN size ELSE 0 END), 0) AS mediaSize
        FROM ${FILES_TABLE}
-       WHERE is_deleted = 0`,
-      [todayStart]
+       WHERE ${whereClause}`,
+      [todayStart, ...baseParams]
     );
 
     return {

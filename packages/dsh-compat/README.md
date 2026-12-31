@@ -32,7 +32,7 @@ Workbench 面板。设计与验收记录见：
 | `dshCli.ts` / `profileManager.ts` | `ensureProfile`、manifest 读写、`setBundleSelected`、`addBundle`/`removeBundle`（固定 `-w`） |
 | `runtimeSupervisor.ts` | 启动 `node dsh/bin --profile --no-open --host 127.0.0.1 --port 0`，解析就绪 URL，日志/状态 token 全量脱敏，Windows 进程树终止 |
 | `dshWebAuth.ts` / `dshWebProxy.ts` | 服务端 token→cookie 交换；本地回环代理（无 token URL，HTTP + WebSocket 转发，Host/Origin 改写满足 fence） |
-| `dsh-bridge/`（bundle） | 运行在 DSH 内的 Host 插件：`/status`、`/snapshot`（tools/skills/commands）、`/prompt`、`/tools/call`、`/skills/get`，`x-liri-bridge-token` 鉴权 |
+| `dsh-bridge/`（bundle） | 运行在 DSH 内的 Host 插件：`/status`、`/snapshot`（tools/skills/commands）、`/prompt`、`/commands/execute`、`/tools/call`、`/skills/get`，`x-liri-bridge-token` 鉴权
 | `bridgeClient.ts` / `bridgeSession.ts` | 客户端；`ensureBridgeBundle` 自动装入 bridge bundle 并启动会话 |
 | `dshToolAdapter.ts` / `dshSkillAdapter.ts` | DSH 工具→Liri Tool（默认保守风险 `write`，可选 `authorize` 门禁）、技能摘要→正文加载 |
 | `runtime.integration.test.ts` / `bridge.integration.test.ts` | env 门控真实运行时集成测试 |

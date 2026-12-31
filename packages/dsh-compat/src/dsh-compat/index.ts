@@ -4,6 +4,7 @@ export {
   DshBridgeClient,
   type DshBridgeClientOptions,
   type DshBridgeCommandDescriptor,
+  type DshBridgeCommandResult,
   type DshBridgePromptContext,
   type DshBridgePromptSection,
   type DshBridgePromptSnapshot,

@@ -19,7 +19,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export const name = 'liri-dsh-bridge';
-export const inject = ['tools', 'skills', 'commands', 'systemPrompt'];
+export const inject = ['tools', 'skills', 'commands', 'systemPrompt', 'agents'];
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
@@ -228,6 +228,58 @@ export function apply(ctx) {
           ...(outcome.value !== undefined ? { value: outcome.value } : {}),
           ...(outcome.error ? { error: outcome.error } : {}),
         });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/commands/execute') {
+        const body = await readJsonBody(req);
+        const line = typeof body.line === 'string' ? body.line.trim() : '';
+        if (!line) {
+          writeJson(res, 400, { error: 'line is required' });
+          return;
+        }
+        if (
+          typeof ctx.agents?.create !== 'function' ||
+          typeof ctx.commands?.execute !== 'function'
+        ) {
+          writeJson(res, 501, { error: 'commands execution unavailable' });
+          return;
+        }
+        const cwd =
+          typeof body.cwd === 'string' && body.cwd.trim()
+            ? body.cwd.trim()
+            : process.cwd();
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+          controller.abort(new Error('command execution timed out'));
+        }, 30000);
+        let handle;
+        try {
+          handle = await ctx.agents.create({ meta: { cwd } });
+          const execution = await ctx.commands.execute(
+            handle.agent,
+            line,
+            [],
+            controller.signal
+          );
+          if (!execution) {
+            writeJson(res, 200, { executed: false });
+            return;
+          }
+          writeJson(res, 200, {
+            executed: true,
+            commandId: execution.commandId,
+            result: execution.result,
+          });
+        } finally {
+          clearTimeout(timer);
+          if (handle) {
+            try {
+              await handle.dispose();
+            } catch {
+              // ignore ephemeral agent cleanup failures
+            }
+          }
+        }
         return;
       }
       if (req.method === 'POST' && url.pathname === '/skills/get') {

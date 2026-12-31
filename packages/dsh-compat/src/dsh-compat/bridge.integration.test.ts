@@ -35,6 +35,18 @@ describe('DSH bridge integration (env-gated)', () => {
         const prompt = await client.getPrompt();
         expect(Array.isArray(prompt.sections)).toBe(true);
         expect(Array.isArray(prompt.contexts)).toBe(true);
+        const unknownCommand = await client.executeCommand(
+          '/liri-unknown-command'
+        );
+        expect(unknownCommand.executed).toBe(false);
+        if (
+          snapshot.commands.some((command) => command.name === 'permission')
+        ) {
+          const permission = await client.executeCommand('/permission');
+          expect(permission.executed).toBe(true);
+          expect(permission.result?.kind).toBe('success');
+          expect(String(permission.result?.text)).toContain('current preset');
+        }
         if (expectTool) {
           const descriptor = snapshot.tools.find(
             (tool) => tool.name === expectTool

@@ -117,6 +117,16 @@ describe('DshBridgeClient', () => {
           }),
         };
       }
+      if (request.method === 'POST' && request.path === '/commands/execute') {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            executed: true,
+            commandId: 'cmd-1',
+            result: { kind: 'success', text: 'command done' },
+          }),
+        };
+      }
       if (request.method === 'GET' && request.path === '/prompt') {
         return {
           status: 200,
@@ -142,6 +152,10 @@ describe('DshBridgeClient', () => {
     expect(snapshot.cwd).toBe('/workspace');
     const skill = await client.getSkill('tdd');
     expect(skill?.content).toBe('body');
+    const command = await client.executeCommand('/permission');
+    expect(command.executed).toBe(true);
+    expect(command.commandId).toBe('cmd-1');
+    expect(command.result?.text).toBe('command done');
     const prompt = await client.getPrompt();
     expect(prompt.sections[0]!.name).toBe('tool:ping');
     expect(prompt.contexts[0]!.name).toBe('cwd');

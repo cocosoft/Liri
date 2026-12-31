@@ -44,14 +44,35 @@ export interface AttachSink {
   close(): void;
 }
 
+export type AttachTerminalStatus = 'done' | 'aborted' | 'error';
+
+export interface AttachTerminalInfo {
+  status: AttachTerminalStatus;
+  terminationReason?: string;
+}
+
+export interface AttachRunStatus {
+  runId: string;
+  nextSeq: number;
+  /** 最后一帧序号（无帧 ⇒ -1） */
+  lastSeq: number;
+  ended: boolean;
+  terminalStatus?: AttachTerminalStatus;
+  terminationReason?: string;
+}
+
 export interface AttachSnapshot {
   runId: string;
   /** 回放起点（= 请求的 from_seq） */
   fromSeq: number;
   /** 已发布帧总数（下一个帧的序号） */
   nextSeq: number;
+  /** 最后一帧序号（无帧 ⇒ -1） */
+  lastSeq: number;
   /** 本轮是否已结束（true ⇒ 回放完即可关闭，不必订阅） */
   ended: boolean;
+  terminalStatus?: AttachTerminalStatus;
+  terminationReason?: string;
   /** 首帧（`attach_meta`） */
   metaFrame: string;
   /** 回放帧：`replay[i]` 的序号 = `fromSeq + i` */
@@ -86,7 +107,7 @@ export interface RunHandle {
   /** 主链路每写出**一帧**后调用（含尾部帧与 `[DONE]`）；本方法不抛 */
   publish(frame: string): void;
   /** 本轮结束（成功 / 异常 / 客户端断开，三条出口都要调用）；幂等 */
-  end(): void;
+  end(info?: Partial<AttachTerminalInfo>): void;
 }
 
 interface RunEntry {
@@ -97,6 +118,8 @@ interface RunEntry {
   nextSeq: number;
   bytes: number;
   ended: boolean;
+  terminalStatus?: AttachTerminalStatus;
+  terminationReason?: string;
   sinks: Set<AttachSink>;
   cleanupTimer?: ReturnType<typeof setTimeout>;
 }
@@ -122,6 +145,10 @@ export function beginRun(sessionId: string, runId: string): RunHandle {
   const prev = runs.get(sessionId);
   if (prev) {
     prev.ended = true;
+    if (!prev.terminalStatus) {
+      prev.terminalStatus = 'aborted';
+      prev.terminationReason = 'superseded';
+    }
     if (prev.cleanupTimer) clearTimeout(prev.cleanupTimer);
     for (const sink of [...prev.sinks]) closeSinkQuietly(sink);
     prev.sinks.clear();
@@ -178,8 +205,80 @@ export function beginRun(sessionId: string, runId: string): RunHandle {
         });
       }
     },
-    end(): void {
+    end(info?: Partial<AttachTerminalInfo>): void {
       if (runs.get(sessionId) !== entry || entry.ended) return;
+      const lastFrame = entry.frames[entry.frames.length - 1] ?? '';
+      const hasDone = lastFrame.replace(/\s+/g, '').endsWith('data:[DONE]');
+      const hasErrorFrame = entry.frames.some((frame) =>
+        frame.includes('"__pyapp_type":"error"')
+      );
+      const status: AttachTerminalStatus =
+        info?.status ??
+        (hasErrorFrame ? 'error' : hasDone ? 'done' : 'aborted');
+      entry.terminalStatus = status;
+      entry.terminationReason = info?.terminationReason;
+      // 异常/中止终态不得保留会伪装正常完成的 [DONE] 帧
+      if (status !== 'done') {
+        while (entry.frames.length > 0) {
+          const tail = entry.frames[entry.frames.length - 1] ?? '';
+          if (!tail.replace(/\s+/g, '').endsWith('data:[DONE]')) break;
+          entry.frames.pop();
+          entry.nextSeq--;
+          entry.bytes = Math.max(0, entry.bytes - tail.length);
+        }
+      }
+      const terminalSeqBefore = entry.nextSeq - 1;
+      // 正常终态：确保保留一条既有 [DONE] 帧（不伪造正常结束帧）
+      if (status === 'done' && !hasDone) {
+        const doneFrame = 'data: [DONE]\n\n';
+        entry.frames.push(doneFrame);
+        entry.nextSeq++;
+        entry.bytes += doneFrame.length;
+        for (const sink of [...entry.sinks]) {
+          try {
+            if (!sink.write(terminalSeqBefore + 1, doneFrame)) {
+              entry.sinks.delete(sink);
+            }
+          } catch {
+            entry.sinks.delete(sink);
+          }
+        }
+      }
+      // 异常/中止终态：显式 attach_end 帧（保留期回放与实时订阅都可见）
+      if (status !== 'done') {
+        const lastSeq = entry.nextSeq - 1;
+        const attachEndFrame = `data: ${JSON.stringify({
+          __pyapp_type: 'attach_end',
+          runId: entry.runId,
+          status,
+          ...(entry.terminationReason
+            ? { terminationReason: entry.terminationReason }
+            : {}),
+          lastSeq,
+        })}\n\n`;
+        const seq = entry.nextSeq;
+        entry.frames.push(attachEndFrame);
+        entry.nextSeq++;
+        entry.bytes += attachEndFrame.length;
+        while (
+          entry.frames.length > ATTACH_MAX_FRAMES ||
+          entry.bytes > ATTACH_MAX_BYTES
+        ) {
+          const dropped = entry.frames.shift();
+          if (dropped === undefined) break;
+          entry.bytes -= dropped.length;
+          entry.baseSeq++;
+        }
+        for (const sink of [...entry.sinks]) {
+          try {
+            if (!sink.write(seq, attachEndFrame)) {
+              entry.sinks.delete(sink);
+            }
+          } catch {
+            entry.sinks.delete(sink);
+          }
+        }
+      }
       entry.ended = true;
       for (const sink of [...entry.sinks]) closeSinkQuietly(sink);
       entry.sinks.clear();
@@ -216,6 +315,24 @@ export function hasSubscribers(sessionId: string): boolean {
 export function hasAttachableRun(sessionId: string): boolean {
   const entry = runs.get(sessionId);
   return entry !== undefined && !entry.ended;
+}
+
+/** #2783：供 /streaming 探测与 attach_meta 使用的运行/终态摘要（无 run ⇒ null） */
+export function getAttachRunStatus(sessionId: string): AttachRunStatus | null {
+  const entry = runs.get(sessionId);
+  if (!entry) return null;
+  return {
+    runId: entry.runId,
+    nextSeq: entry.nextSeq,
+    lastSeq: entry.nextSeq - 1,
+    ended: entry.ended,
+    ...(entry.terminalStatus
+      ? { terminalStatus: entry.terminalStatus }
+      : {}),
+    ...(entry.terminationReason
+      ? { terminationReason: entry.terminationReason }
+      : {}),
+  };
 }
 
 /**
@@ -286,18 +403,34 @@ export function openAttach(
     };
   }
 
+  const lastSeq = entry.nextSeq - 1;
   return {
     ok: true,
     snapshot: {
       runId: entry.runId,
       fromSeq,
       nextSeq: entry.nextSeq,
+      lastSeq,
       ended: entry.ended,
+      ...(entry.terminalStatus
+        ? { terminalStatus: entry.terminalStatus }
+        : {}),
+      ...(entry.terminationReason
+        ? { terminationReason: entry.terminationReason }
+        : {}),
       metaFrame: `data: ${JSON.stringify({
         __pyapp_type: 'attach_meta',
         runId: entry.runId,
         fromSeq,
         nextSeq: entry.nextSeq,
+        lastSeq,
+        ended: entry.ended,
+        ...(entry.terminalStatus
+          ? { terminalStatus: entry.terminalStatus }
+          : {}),
+        ...(entry.terminationReason
+          ? { terminationReason: entry.terminationReason }
+          : {}),
       })}\n\n`,
       replay: entry.frames.slice(fromSeq - entry.baseSeq),
     },

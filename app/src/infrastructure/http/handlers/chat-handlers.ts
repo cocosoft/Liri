@@ -42,6 +42,7 @@ import {
   hasAttachableRun,
   hasSubscribers,
   openAttach,
+  getAttachRunStatus,
 } from './streamAttachHub';
 import {
   clearGraceDeadlineOnAttach,
@@ -103,12 +104,32 @@ export async function handleSessionStreamingStatus(
      * 前端据此在浮动栏显示「连接已断开，xx 秒后中止本轮」倒计时，而不是静默等 30s 被中止。
      */
     const graceRemainingMs = getGraceRemainingMs(sessionId);
+    const attachStatus = getAttachRunStatus(sessionId);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         sessionId,
         streaming,
         attachable,
+        ...(attachStatus
+          ? {
+              runId: attachStatus.runId,
+              lastSeq: attachStatus.lastSeq,
+              ended: attachStatus.ended,
+              ...(attachStatus.terminalStatus
+                ? {
+                    terminalStatus: attachStatus.terminalStatus,
+                    terminalReason: attachStatus.terminalStatus,
+                  }
+                : {}),
+              ...(attachStatus.terminationReason
+                ? {
+                    terminationReason: attachStatus.terminationReason,
+                    runEndReason: attachStatus.terminationReason,
+                  }
+                : {}),
+            }
+          : {}),
         ...(graceRemainingMs !== undefined ? { graceRemainingMs } : {}),
         ...(yieldState ? { yieldState } : {}),
         ...(pendingWake ? { pendingWake } : {}),
@@ -443,6 +464,8 @@ export async function handleResumeChat(
   });
 
   let streamHadError = false;
+  let resumeTerminalStatus: 'done' | 'aborted' | 'error' = 'done';
+  let resumeTerminationReason: string | undefined;
   let keepalive: ReturnType<typeof setInterval> | undefined;
   try {
     const coreAPI = getCoreAPI();
@@ -470,12 +493,18 @@ export async function handleResumeChat(
     while (!result.done) {
       if (res.destroyed || res.writableEnded) {
         // 宽限期内转入后台继续泵；grace=0 时保持既有"断开即停"
-        if (!detachCtl.tryDetach('loop')) break;
+        if (!detachCtl.tryDetach('loop')) {
+          resumeTerminalStatus = 'aborted';
+          resumeTerminationReason = 'client_disconnected';
+          break;
+        }
       }
 
       const value = result.value as string | ChatStreamChunk;
       if (typeof value !== 'string' && value.type === 'error') {
         streamHadError = true;
+        resumeTerminalStatus = 'error';
+        resumeTerminationReason = value.errorCode ?? 'stream_error';
       }
       // P1 修复：统一 OpenAI 兼容包装（此前对象 chunk 平铺发送，前端解析丢失内容）
       const data = serializeResumeChunk(value);
@@ -493,6 +522,9 @@ export async function handleResumeChat(
       writeFrame('data: [DONE]\n\n');
     }
   } catch (err) {
+    resumeTerminalStatus = 'error';
+    resumeTerminationReason =
+      err instanceof Error ? err.message : 'resume_failed';
     await handleError(err, { module: 'infra:http', action: 'resume_chat' });
     if (detachCtl.isDetached() || (!res.destroyed && !res.writableEnded)) {
       writeFrame(
@@ -506,7 +538,12 @@ export async function handleResumeChat(
       keepalive = undefined;
     }
     detachCtl.finish();
-    attachRun.end();
+    attachRun.end({
+      status: streamHadError ? 'error' : resumeTerminalStatus,
+      ...(resumeTerminationReason
+        ? { terminationReason: resumeTerminationReason }
+        : {}),
+    });
     if (!detachCtl.isDetached() && !res.destroyed && !res.writableEnded) {
       res.end();
     }

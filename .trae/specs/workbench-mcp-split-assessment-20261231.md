@@ -145,21 +145,21 @@
 
 ### B0：方案确认与契约冻结
 
-- [ ] 确认首批只做 `browser-mcp`，还是同时启动 `notebook-mcp` / `evals-mcp`；
-- [ ] 确认 `browser-mcp` 的部署形态：本地 Playwright sidecar、远程 CDP，或二者都支持；
-- [ ] 确认浏览器 profile/下载目录/凭据由宿主注入的端口契约；
+- [x] 确认首批只做 `browser-mcp`，还是同时启动 `notebook-mcp` / `evals-mcp`（首批执行 `browser-mcp`）；
+- [x] 确认 `browser-mcp` 的部署形态：stdio + Streamable HTTP，默认复用宿主注入的本地 Playwright/Chrome/Edge；
+- [x] 确认浏览器 profile/下载目录/凭据由宿主注入的端口契约（截图落宿主 workspace artifacts，profile/网络策略由宿主/驱动配置）；
 - [ ] 确认 `notebook-mcp` / `evals-mcp` 的仓库名与发布渠道（沿用 `liri-*-mcp` + GitHub Release tarball / 可选 GitHub Packages）。
 
 **验收**：决策写入本文件执行记录，无未决安全边界项。
 
 ### B1：`browser-mcp` 拆分（P1）
 
-- [ ] 盘点 `packages/tool-browser` 的 BrowserTool/BrowserVisionTool/PlaywrightDriver 依赖，抽离 `app/src` 耦合；
-- [ ] 在 `openliri/liri-browser-mcp` 建立独立仓库与 `packages/browser-mcp`；
-- [ ] 实现 MCP tools/resources/prompts + stdio/HTTP 入口；
-- [ ] 宿主侧 `browserMcpBridge`/能力包：MCP 优先、失败回退内置 `tool-browser`；
-- [ ] 浏览器 session/profile/下载/上传路径仅由宿主配置注入；所有导航/脚本/文件操作仍走审批与沙箱；
-- [ ] 契约加入 `liri-mcp-contracts`（工具名/schema、`workspace_escape`、401/healthz）。
+- [x] 盘点 `packages/tool-browser` 的 BrowserTool/BrowserVisionTool/PlaywrightDriver 依赖，抽离 `app/src` 耦合（browser-mcp 直接复用 PlaywrightDriver，避免 app 层 tool-runtime/query 依赖）；
+- [x] 在 `openliri/liri-browser-mcp` 建立独立仓库与 `packages/browser-mcp`；
+- [x] 实现 MCP tools/resources/prompts + stdio/HTTP 入口；
+- [~] 宿主侧 `browserMcpBridge`/能力包：桥接模块已落地；内置 loader 的 MCP 优先装载/回退接线待继续；
+- [~] 浏览器 session/profile/下载/上传路径仅由宿主配置注入；PlaywrightDriver 已有 URL/SSRF/会话策略，更细的 profile/下载/上传端口待补；
+- [x] 契约加入 `liri-mcp-contracts`（browser-mcp.json + kind browser 校验）。
 
 **验收**：独立仓库 CI 通过；Liri 开关启用时可经 MCP 完成 navigate/screenshot/eval；MCP 不可用自动回退并标记 `backend/degradedReason`；安全测试覆盖越界下载/上传与危险脚本审批。
 
@@ -219,9 +219,10 @@
 
 | 日期 | 任务 | 状态 | 提交 / 证据 |
 |---|---|---|---|
-| — | B0 方案确认 | 待执行 | — |
+| 2026-12-31 | B0/B1 启动 | 进行中 | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`（browser contract）；Liri `browserMcpBridge` + 测试 |
 | — | B1 browser-mcp | 待执行 | — |
 | — | B2 notebook-mcp | 待执行 | — |
 | — | B3 evals-mcp | 待执行 | — |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
 | — | B5 统一收口 | 待执行 | — |
+

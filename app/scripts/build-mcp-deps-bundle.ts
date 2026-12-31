@@ -62,6 +62,7 @@ const requiredRoots = [
   '@openliri/tool-office',
   '@openliri/tool-media',
   '@openliri/infra',
+  '@openliri/tool-browser',
 ];
 const included = new Map<string, PackageJson>();
 const queue = [...requiredRoots];
@@ -214,3 +215,4 @@ process.stdout.write(
     Object.keys(manifest.vendor).length
   } vendor tarball(s) -> ${outDir}\n`
 );
+

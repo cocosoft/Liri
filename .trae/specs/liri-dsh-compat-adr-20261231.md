@@ -139,6 +139,13 @@
     - 实测：真实 DSH 经 app runtime 得到 `http://127.0.0.1:<port>/`（`hasLiveToken:false`）；经 proxy 取页面 200 且含 `__DSH_BOOT__`；带 Origin 访问 `/api/` 返回 404（fence 已放行，非 401/403）；`stop()` 后 proxy 端口拒绝连接。单元测试覆盖 cookie 注入/Host-Origin 改写/WebSocket 升级（101 + 双向管道 + cookie 注入）/无效 token/HTTPS 拒绝/停止关闭端口；包测试 39 pass + 2 env-gated skip。
   - 未验证/限制：Liri 界面 iframe 实际渲染（无浏览器控制）；真实第三方 UI 插件（dsh.client 非 fixture）在 Liri 面板中渲染未验证（HTML/预加载 bundle 已验证，代理页面已可服务）。
 
+## 四点八、P3 起步进展（2026-12-31）
+
+- **commands 曝光**：`dsh-bridge` 注入改为 `['tools','skills','commands']`；`/snapshot` 新增 `commands` 数组（经 `ctx.commands.list(undefined)` 只读枚举名称/描述/input；失败仅记 `warnings`）。实测 web profile 返回 3 个命令（`export`、`feedback`、`permission`）；仅适配器可读，**未**把 DSH 命令执行映射进 Liri 命令系统（`ctx.commands.execute` 需要 DSH Agent，留待后续/单独决策）。
+- **MCP 配置行桥接（C0 + MCP）**：新增 config-only fixture bundle `.trae/fixtures/dsh-compat/mcp-config`（仅 `cordis.patch.yml` 插入 `@deepseek-ai/dsh-mcp-client` 行，`!!js process.execPath` + 仓库内最小 stdio MCP server fixture `.trae/fixtures/dsh-compat/mcp-server/index.mjs`）。实测装入 `liri-mcp-test` profile 后，DSH 自动连接 MCP server 并把工具注册进 `ctx.tools`；bridge `/snapshot` 出现含 `fixture_echo` 的工具，`callTool` 返回 `mcp:hello`（集成测试 env：`LIRI_DSH_IT_PROFILE=liri-mcp-test LIRI_DSH_IT_EXPECT_MCP_TOOL=fixture_echo` 通过）；`warnings: []`。注：fixture 依赖 `workspaceRoot=repo根` 解析脚本相对路径，真实部署应使用显式 command/args。
+- 包测试更新为 39 pass / 2 env-gated skip；包 `tsc` 0 错。
+- 未做（P3 剩余）：`systemPrompt` 条目枚举/透传；C2 行为钩子（如 superpowers gate）在 DSH 面板内与 DSH 行为等价验证；Liri 主 agent loop 与 DSH 运行时边界文档化（已在 ADR §七记录，待最终确认）。
+
 ## 五、P1 入口约束（已锁定）
 
 - 新包 `packages/dsh-compat`：`runtimeSupervisor`（进程树管理、健康检查、端口/日志、Windows 适配）、`profile`（隔离 DSH_HOME、驱动官方 `dsh plugin`/plugin-manager、锁/版本门禁/构建审批交互）、`bundleRegistry`、`diagnostics`。

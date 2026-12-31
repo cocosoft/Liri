@@ -1,0 +1,10 @@
+- insert:
+    - id: liri-fixture-mcp-client
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: liri_fixture_mcp
+        transport: stdio
+        command: !!js process.execPath
+        args:
+          - !!js process.cwd() + '/.trae/fixtures/dsh-compat/mcp-server/index.mjs'
+        failOnStartupError: false

@@ -1,0 +1,27 @@
+{
+  "name": "@liri-fixture/dsh-mcp-config",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Config-only DSH bundle fixture: mounts one @deepseek-ai/dsh-mcp-client stdio server row.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2"
+  }
+}

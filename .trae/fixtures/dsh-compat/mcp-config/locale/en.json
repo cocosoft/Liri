@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri fixture MCP config",
+    "description": "Config-only DSH bundle mounting a fixture MCP stdio server through @deepseek-ai/dsh-mcp-client."
+  }
+}

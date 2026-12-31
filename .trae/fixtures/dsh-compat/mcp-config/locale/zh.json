@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri MCP 配置型 bundle 夹具",
+    "description": "仅通过 @deepseek-ai/dsh-mcp-client 配置行挂载 fixture MCP stdio 服务。"
+  }
+}

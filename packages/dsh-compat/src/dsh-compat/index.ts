@@ -3,6 +3,7 @@
 export {
   DshBridgeClient,
   type DshBridgeClientOptions,
+  type DshBridgeCommandDescriptor,
   type DshBridgeSkillDefinition,
   type DshBridgeSkillSummary,
   type DshBridgeSnapshot,

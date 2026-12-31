@@ -22,9 +22,16 @@ export interface DshBridgeSkillDefinition extends DshBridgeSkillSummary {
   content: string;
 }
 
+export interface DshBridgeCommandDescriptor {
+  name: string;
+  description?: string;
+  input?: Record<string, unknown>;
+}
+
 export interface DshBridgeSnapshot {
   tools: DshBridgeToolDescriptor[];
   skills: DshBridgeSkillSummary[];
+  commands: DshBridgeCommandDescriptor[];
   cwd?: string;
   warnings?: string[];
 }
@@ -132,6 +139,7 @@ export class DshBridgeClient {
     return {
       tools: Array.isArray(raw.tools) ? raw.tools : [],
       skills: Array.isArray(raw.skills) ? raw.skills : [],
+      commands: Array.isArray(raw.commands) ? raw.commands : [],
       ...(typeof raw.cwd === 'string' ? { cwd: raw.cwd } : {}),
       ...(Array.isArray(raw.warnings) ? { warnings: raw.warnings } : {}),
     };

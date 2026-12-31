@@ -1,0 +1,23 @@
+{
+  "name": "@openliri/dsh-compat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri 嵌入 DSH 运行时兼容层 —— 托管运行时路径/版本校验、隔离 profile 与 bundle 管理、子进程监督（P1）。层归属 app：只依赖 Node 内建 API，由 app 注入 dataRoot；entry / ui 不得依赖本包（R00-002 待登记）。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/dsh-compat/index.ts",
+      "import": "./src/dsh-compat/index.ts"
+    },
+    "./*": {
+      "types": "./src/dsh-compat/*.ts",
+      "import": "./src/dsh-compat/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@openliri/infra": "file:../infra"
+  }
+}

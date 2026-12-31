@@ -1,0 +1,60 @@
+/** Liri 嵌入 DSH 运行时兼容层（P1：运行时校验 / profile 与 bundle 管理 / 子进程监督）。 */
+
+export {
+  DSH_COMPAT_DSH_VERSION,
+  DSH_COMPAT_NODE_ENGINE_RANGE,
+  DSH_COMPAT_NODE_VERSION,
+  DSH_DEFAULT_PROFILE_NAME,
+  DSH_PROFILE_NAME_PATTERN,
+  DSH_PROFILE_TEMPLATE,
+  DSH_RESERVED_PROFILE_NAMES,
+} from './constants';
+export {
+  createDshEnv,
+  runDshCli,
+  type DshCliOptions,
+  type DshCliResult,
+} from './dshCli';
+export { DshCompatError, type DshCompatErrorCode } from './errors';
+export { isProcessAlive, terminateProcessTree } from './processControl';
+export {
+  defaultProcessRunner,
+  type ProcessRunRequest,
+  type ProcessRunResult,
+  type ProcessRunner,
+} from './processRunner';
+export {
+  addBundle,
+  ensureProfile,
+  readProfileManifest,
+  removeBundle,
+  setBundleSelected,
+  type DshBundleCommandResult,
+  type DshProfileManifest,
+} from './profileManager';
+export {
+  resolveDshRuntimePaths,
+  validateProfileName,
+  type DshRuntimePaths,
+} from './runtimePaths';
+export {
+  inspectRuntime,
+  type RuntimeInspection,
+  type RuntimeInspectionOptions,
+} from './runtimeInspector';
+export {
+  DshRuntimeSupervisor,
+  parseDshWebReadyUrl,
+  redactSecrets,
+  type DshRuntimeConnectInfo,
+  type DshRuntimeLogEntry,
+  type DshRuntimeState,
+  type DshRuntimeStatus,
+  type DshRuntimeSupervisorOptions,
+} from './runtimeSupervisor';
+export {
+  isSupportedNodeVersion,
+  parseNodeVersion,
+  satisfiesNodeEngine,
+  type SemverTuple,
+} from './version';

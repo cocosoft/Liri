@@ -80,7 +80,9 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 
 ## 已知边界/未做项
 
-- 自动预置依赖本机 npm + 网络；离线/无 npm 环境需按上面的布局手动准备托管 Node 与 DSH 包。完整的新机器自动预置联网路径尚未在本会话端到端实跑（已用注入 runner 单测验证参数/布局/幂等/失败路径，并在已有 scratch runtime 上验证 `provisioned:false/ok:true`）。
+- 自动预置依赖本机 npm + 网络；离线/无 npm 环境需按上面的布局手动准备托管 Node 与 DSH 包。已在全新隔离目录实跑联网预置（Windows，真实 npm）：`provisionRuntime` 返回 `{provisioned:true, ok:true, nodeVersion:'v24.22.3', dshVersion:'0.4.0-rc.2'}`，耗时约 145s；随后在该新 runtime 上用全新 profile 跑通 env-gated bridge/runtime 集成测试（2 pass）。
+- CI：`.github/workflows/dsh-compat.yml`（`workflow_dispatch` + 相关路径 push/PR）执行包单测 + 真实运行时集成 smoke（Ubuntu + Node 24.22.3 + pnpm 9.15，按托管布局准备 runtime）；YAML 已本地校验、`lint:gate-parity` 通过，但 GitHub 远端实际运行未在本会话验证。
+- superpowers gate：其 guard 明确跳过“无可推导 session 的直接工具调用”（避免无状态误拒）；bridge 直调没有 DSH Agent/Session，因此该 gate 不会拦截桥接直调；DSH 面板内 agent 会话仍由 DSH 自身管线执行该 gate。通用 guard/pre-execute 对桥接生效已由 `policy-deny` fixture 验证。
 
 - `commands` 仅可读枚举，未映射 DSH 命令执行（`ctx.commands.execute` 需要 DSH Agent）。
 - 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。

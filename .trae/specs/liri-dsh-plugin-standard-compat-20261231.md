@@ -223,7 +223,8 @@
 ### P2 Host 能力桥接（C1）与 WebUI 面板（U1）🟡 进行中（2026-12-31，证据见 ADR §四点六）
 - 已完成（本轮）：DSH 侧桥接 bundle `packages/dsh-compat/dsh-bridge`（`@openliri/dsh-bridge`，loopback HTTP + `x-liri-bridge-token`；`GET /snapshot` 返回 tools/skills 摘要、`POST /tools/call` 经 `ctx.tools.execute` 执行、`POST /skills/get` 读技能正文；info 文件只写 `{url,pid}` 不写 token）；Liri 侧 `DshBridgeClient`（`getEndpointStatus`/`snapshot`/`getSkill`/`callTool`，超时与 `DshCompatError('BRIDGE_FAILED')`）、`ensureBridgeBundle`（自动装入隔离 profile 并选中）、`DshBridgeSession`（生成一次性 token/env/就绪文件等待/失败清理）。
 - 实测：真实 DSH 0.4.0-rc.2 集成测试 → 启动嵌入运行时含 bridge bundle，`/snapshot` 命中未修改 Host fixture 工具 `liri_fixture_ping`，`callTool` 返回 `pong:hello`，`stop()` 后无残留进程；单测 25 pass（+2 env-gated skip）。
-- 待完成（P2 后续）：Liri 侧工具/技能注册适配与 app 装配（权限审批链不得绕过）；Workbench iframe 面板 + 同源反向代理（处理 303 token→cookie）；`commands` 暂未暴露（`ctx.commands.list` 需 Agent，延后 P3）；`systemPrompt` 条目/P3、MCP 配置行/P3；真实第三方 bundle（`dsh-superpowers`、`liri-dsh-plugin` 需先更新 peer 范围）smoke。
+- 已补充（Liri 适配层）：`dshToolAdapter`（`dsh__<name>`、默认保守风险 `write`、可选 `authorize` 门禁、DSH→Liri ToolResult 映射）、`dshSkillAdapter`（快照+逐条正文加载、warnings 不中断）、`dshWebAuth`（token→303/200+Set-Cookie 会话交换与带 cookie 取页）；实测单元 35 pass，真实集成通过 Liri 适配器调用 `dsh__liri_fixture_ping` 得到 `pong:hello`。
+- 待完成（P2 后续）：把适配后的工具/技能注册进 Liri `ToolManager`/`SkillRegistry` 并接入 app 启动装配（权限审批链不得绕过、feature flag）；Workbench iframe 面板 + 同源反向代理（使用 `dshWebAuth` 处理 303 token→cookie）；`commands` 暂未暴露（`ctx.commands.list` 需 Agent，延后 P3）；`systemPrompt` 条目/P3、MCP 配置行/P3；真实第三方 bundle（`dsh-superpowers`、`liri-dsh-plugin` 需先更新 peer 范围）smoke。
 
 ### P3 行为钩子边界与深度集成（C2）
 - 明确并验证 C2 钩子在嵌入 DSH 运行时内生效；评估是否需要把 Liri 侧的工具执行/会话事件代理给 DSH 运行时（更深集成，单独决策）；扩展配置/凭据注入。

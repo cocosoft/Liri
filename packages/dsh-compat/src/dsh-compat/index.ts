@@ -11,6 +11,29 @@ export {
   type DshBridgeToolError,
 } from './bridgeClient';
 export {
+  DEFAULT_DSH_TOOL_PREFIX,
+  createLiriDshTool,
+  createLiriDshTools,
+  mapDshToolDescriptor,
+  toLiriDshToolName,
+  toLiriToolResult,
+  type DshLiriToolCallContext,
+  type DshLiriToolDescriptor,
+  type DshLiriToolOptions,
+  type DshLiriToolResult,
+  type DshLiriToolRiskClass,
+} from './dshToolAdapter';
+export {
+  loadDshSkills,
+  type DshLiriSkill,
+  type LoadDshSkillsResult,
+} from './dshSkillAdapter';
+export {
+  exchangeDshWebToken,
+  fetchDshWebPage,
+  type DshWebAuthResult,
+} from './dshWebAuth';
+export {
   DSH_BRIDGE_PACKAGE_NAME,
   DshBridgeSession,
   ensureBridgeBundle,

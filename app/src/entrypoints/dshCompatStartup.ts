@@ -11,6 +11,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   buildCustomProviderPatch,
   collectDshProviderEnv,
+  createLiriDshCommandTool,
   createLiriDshTools,
   loadDshSkills,
   type LiriCustomProviderInput,
@@ -174,12 +175,39 @@ export async function startDshCompatBridge(): Promise<void> {
     });
     const snapshot = await handle.client.snapshot();
     const tools = createLiriDshTools(snapshot.tools, handle.client);
-    if (tools.length > 0) {
+    const exposeCommandTool =
+      process.env['LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL'] === 'true';
+    const commandTool = exposeCommandTool
+      ? createLiriDshCommandTool(handle.client)
+      : null;
+    if (commandTool && tools.some((tool) => tool.name === commandTool.name)) {
+      logger.warning('DSH 命令工具名与已桥接工具冲突，跳过注册', {
+        toolName: commandTool.name,
+      });
+    }
+    const allTools = commandTool ? [...tools, commandTool] : tools;
+    if (allTools.length > 0) {
       const { globalToolManager } = await import('../tools/index.js');
-      for (const tool of tools) {
+      for (const tool of allTools) {
+        if (
+          commandTool &&
+          tool.name === commandTool.name &&
+          tools.some((existing) => existing.name === tool.name)
+        ) {
+          continue;
+        }
         globalToolManager.registerTool(tool);
       }
-      registeredToolNames = tools.map((tool) => tool.name);
+      registeredToolNames = allTools
+        .filter(
+          (tool) =>
+            !(
+              commandTool &&
+              tool.name === commandTool.name &&
+              tools.some((existing) => existing.name === tool.name)
+            )
+        )
+        .map((tool) => tool.name);
     }
     const { skills, warnings } = await loadDshSkills(handle.client);
     if (skills.length > 0) {

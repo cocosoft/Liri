@@ -48,6 +48,8 @@ LIRI_DSH_COMPAT_AUTO_PROVISION=true
 LIRI_DSH_NPM_COMMAND=npm
 # 可选：额外 DSH --patch 覆盖层文件（多个用平台路径分隔符分隔；加固补丁之外再追加）
 LIRI_DSH_COMPAT_EXTRA_PATCHES=C:\path\to\gateway.patch.yml
+# 可选：把 DSH 斜杠命令暴露为 Liri 工具 dsh__slash_command（默认关闭；write 风险，走 Liri 审批链）
+LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true
 ```
 
 - **启用 `dsh-superpowers` gate（示例）**：superpowers bundle 的 gate 行默认 `disabled: true` 且 `gate: false`。用 extra patch 启用（override 的 `config` 会整体替换，需写全要保留的字段）：
@@ -138,7 +140,7 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 - CI：`.github/workflows/dsh-compat.yml`（`workflow_dispatch` + 相关路径 push/PR）执行包单测 + 真实运行时集成 smoke（Ubuntu + Node 24.22.3 + pnpm 9.15，按托管布局准备 runtime）；YAML 已本地校验、`lint:gate-parity` 通过，但 GitHub 远端实际运行未在本会话验证。
 - superpowers gate：其 guard 明确跳过“无可推导 session 的直接工具调用”（避免无状态误拒）；bridge 直调没有 DSH Agent/Session，因此该 gate 不会拦截桥接直调。DSH 面板内 agent 会话仍由 DSH 自身管线执行该 gate：需要插件行启用（bundle 默认 `disabled: true`）且 config `gate: true`（默认 false 为 observe-only）；它只拦截 DSH 的 `write`/`edit` 类工具并依据该会话日志里是否加载过 skill 判定。通用 guard/pre-execute 对桥接生效已由 `policy-deny` fixture 验证；桥接调用的权限仍由 Liri 工具的审批链保证（默认风险 `write`，实测 `TOOL_APPROVAL_REQUIRED`）。
 
-- `commands`：`/snapshot` 枚举 + `/commands/execute` 执行（每次调用创建临时 DSH Agent → `ctx.commands.execute(handle.agent, line, [], signal)`（30s 超时）→ dispose，返回 `{executed, commandId, result}`；未知命令 `executed:false`）；客户端 `DshBridgeClient.executeCommand(line,{cwd?})`。**未**把 DSH 命令映射为 Liri 斜杠命令或模型可调用工具（桥接 API 内部使用，避免绕过 Liri 审批链）。实测 `/permission` 返回 `current preset workspace-write (...)`。
+- `commands`：`/snapshot` 枚举 + `/commands/execute` 执行（每次调用创建临时 DSH Agent → `ctx.commands.execute(handle.agent, line, [], signal)`（30s 超时）→ dispose，返回 `{executed, commandId, result}`；未知命令 `executed:false`）；客户端 `DshBridgeClient.executeCommand(line,{cwd?})`。设置 `LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true` 时额外注册 Liri 工具 `dsh__slash_command`（`riskClass: write`、非只读/破坏性/非并发安全，参数 `{line, cwd?}`，成功/错误/未执行映射为 Liri ToolResult；走 Liri 审批链；若与已桥接 DSH 工具同名会跳过并记 warning）。默认关闭，DSH 斜杠命令不自动映射进 Liri 斜杠命令系统。实测 `/permission` 返回 `current preset workspace-write (...)`；启用该开关后完整 daemon 启动日志 `tools:6`（原 5 + 命令工具）、`/v1/dsh-compat/panel` 200。
 - 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。
 - P4 原生 Liri UI slot 适配（U2）为可选/按需，未实现；UI 插件走 U1 DSH Web 面板。
 - 凭据注入：标准 Provider 走“Liri Provider key → DSH 环境变量”映射（覆盖 DeepSeek/OpenAI/Anthropic/Gemini/Moonshot/xAI(grok)/SiliconFlow 常见 Provider，需 Liri 侧 Provider id 与上述映射一致）；Liri `custom` 类型 Provider 自动生成 `liri-custom-*` 路由（仅 OpenAI-compatible 默认协议，模型来自该 Provider 已启用模型）；其他非标准 Provider/企业网关仍可用 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 手工提供 `@deepseek-ai/dsh-llm-pi-ai/provider` 覆盖层。

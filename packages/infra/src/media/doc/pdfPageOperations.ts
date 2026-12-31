@@ -672,27 +672,48 @@ export async function addPdfImageOverlayBuffer(
   const embedded = lower.endsWith('.png')
     ? await doc.embedPng(imageBytes)
     : await doc.embedJpg(imageBytes);
-  const width = options.width !== undefined ? options.width : embedded.width;
-  const height =
-    options.height !== undefined ? options.height : embedded.height;
-  if (
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    throw new PdfPageOperationError(
-      'INVALID_ARGUMENT',
-      'width/height 必须是正数（pt）'
-    );
-  }
+  const validateDim = (value: number | undefined, label: string) => {
+    if (value === undefined) return;
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `${label} 必须是正数（pt）`
+      );
+    }
+  };
+  validateDim(options.width, 'width');
+  validateDim(options.height, 'height');
   const targets =
     options.pages !== undefined
       ? resolveTargetPages(doc, options.pages)
       : resolveTargetPages(doc, [options.page ?? 1]);
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
-    page.drawImage(embedded, { x, y, width, height, opacity });
+    let width = options.width;
+    let height = options.height;
+    if (width === undefined && height === undefined) {
+      const pageSize = page.getSize();
+      const maxWidth = Math.max(24, pageSize.width * 0.5);
+      const maxHeight = Math.max(24, pageSize.height * 0.5);
+      const scale = Math.min(
+        1,
+        maxWidth / embedded.width,
+        maxHeight / embedded.height
+      );
+      width = embedded.width * scale;
+      height = embedded.height * scale;
+    } else if (width !== undefined && height === undefined) {
+      height = width * (embedded.height / embedded.width);
+    } else if (height !== undefined && width === undefined) {
+      width = height * (embedded.width / embedded.height);
+    }
+    page.drawImage(embedded, {
+      x,
+      y,
+      width: width!,
+      height: height!,
+      opacity,
+    });
   }
   return savePdf(doc);
 }

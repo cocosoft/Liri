@@ -12,6 +12,8 @@ import {
   DshCompatError,
   DSH_DEFAULT_PROFILE_NAME,
   DshWebProxy,
+  DSH_HARDENING_DISABLED_ROWS,
+  DSH_STRICT_HARDENING_DISABLED_ROWS,
   ensureBridgeBundle,
   ensureHardeningPatch,
   ensureProvisionedRuntime,
@@ -63,9 +65,16 @@ export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
       autoProvision: process.env['LIRI_DSH_COMPAT_AUTO_PROVISION'] === 'true',
     });
     await ensureBridgeBundle(paths);
-    const hardeningEnabled =
-      process.env['LIRI_DSH_COMPAT_HARDENING'] !== 'false';
-    const patches = hardeningEnabled ? [ensureHardeningPatch(paths)] : [];
+    const hardeningMode =
+      process.env['LIRI_DSH_COMPAT_HARDENING']?.trim().toLowerCase() ?? '';
+    const patches: string[] = [];
+    if (hardeningMode !== 'false') {
+      const rows =
+        hardeningMode === 'strict'
+          ? DSH_STRICT_HARDENING_DISABLED_ROWS
+          : DSH_HARDENING_DISABLED_ROWS;
+      patches.push(ensureHardeningPatch(paths, rows));
+    }
     const session = new DshBridgeSession({
       paths,
       ...(patches.length > 0 ? { patches } : {}),

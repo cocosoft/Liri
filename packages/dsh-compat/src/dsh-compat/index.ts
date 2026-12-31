@@ -94,6 +94,7 @@ export {
 } from './runtimeInspector';
 export {
   DSH_HARDENING_DISABLED_ROWS,
+  DSH_STRICT_HARDENING_DISABLED_ROWS,
   ensureHardeningPatch,
   hardeningPatchPath,
   renderHardeningPatch,

@@ -14,6 +14,20 @@ export const DSH_HARDENING_DISABLED_ROWS: readonly string[] = [
   'session-telemetry-otel',
 ];
 
+/**
+ * 严格加固（opt-in，`LIRI_DSH_COMPAT_HARDENING=strict`）：在默认基础上额外禁用
+ * DSH 侧插件安装/推荐 UI 与账号设置/通知 UI（Liri 为唯一安装/信任入口；可能影响
+ * DSH 面板内账号登录体验，故不默认启用）。
+ */
+export const DSH_STRICT_HARDENING_DISABLED_ROWS: readonly string[] = [
+  ...DSH_HARDENING_DISABLED_ROWS,
+  'ui-plugin-manager',
+  'plugin-recommendations',
+  'client-ui-plugin-recommendations',
+  'ui-settings-account',
+  'ui-account-notifications',
+];
+
 export function renderHardeningPatch(
   rows: readonly string[] = DSH_HARDENING_DISABLED_ROWS
 ): string {

@@ -150,6 +150,7 @@
 - **systemPrompt 条目曝光**：`dsh-bridge` 注入增加 `systemPrompt`；新增 `GET /prompt` 调 `ctx.systemPrompt.assemble({})`，返回 `sections`（name/order/text/complete）与 `contexts`（name/text）及 `warnings`；客户端 `DshBridgeClient.getPrompt()`。实测 `liri-p0-web`：8 个 section（如 `harness:identity`、`deployment:persona-prefix`、`team:policy`、`ui:deliverable-file-references`、`harness:source`）、6 个 context、`warnings: []`。
 - **C2 行为钩子验证（guard）**：新增 fixture bundle `.trae/fixtures/dsh-compat/policy-deny`（Host 插件通过 `ctx.tools.guard` 拒绝 `liri_fixture_ping`）。装入 `liri-policy-test` profile（含 host-tool fixture）后，经 bridge `callTool('liri_fixture_ping')` 返回 `isError:true` 且内容含 `denied by liri fixture guard`（集成测试 env `LIRI_DSH_IT_EXPECT_DENIED_TOOL=liri_fixture_ping` 通过）。说明 bridge 经 `ctx.tools.execute` 执行工具，DSH 的 pre-execute/guard 行为钩子对桥接调用生效（C2 语义保留在 DSH 侧）。
 - 未做（P3 剩余）：`commands` 执行映射（需 DSH Agent）；superpowers gate 具体策略在面板内的逐条等价文档；配置/凭据注入增强；Liri 主 agent loop 与 DSH 运行时边界最终确认（ADR §七已记录默认边界）。
+- P5 文档落盘：`packages/dsh-compat/README.md`（版本基线、布局、模块、启用、测试 env、升级步骤、已知边界）；CI 真实 bundle smoke / 兼容矩阵自动化留待后续。
 
 ## 五、P1 入口约束（已锁定）
 

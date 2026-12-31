@@ -26,12 +26,57 @@ export function formatDraftHistoryText(
   return lines.join("\n");
 }
 
-export function downloadDraftHistoryText(text: string, fileName: string): void {
-  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+/** 以结构化 JSON 导出草稿操作记录（保留 changeSummary / reference / timestamp）。 */
+export function formatDraftHistoryJson(
+  session: Pick<OfficeEditSession, "fileName" | "revision" | "operations">,
+): string {
+  return JSON.stringify(
+    {
+      fileName: session.fileName,
+      revision: session.revision,
+      operations: (session.operations as OfficeEditOperationRecord[]).map(
+        (operation) => ({
+          revision: operation.revision,
+          origin: operation.origin,
+          op: operation.op,
+          summary: operation.summary,
+          timestamp: operation.timestamp,
+          ...(operation.changeSummary
+            ? { changeSummary: operation.changeSummary }
+            : {}),
+          ...(operation.reference
+            ? { reference: operation.reference }
+            : {}),
+          ...(operation.sourceToolUseId
+            ? { sourceToolUseId: operation.sourceToolUseId }
+            : {}),
+        }),
+      ),
+    },
+    null,
+    2,
+  );
+}
+
+function downloadTextFile(
+  text: string,
+  fileName: string,
+  mimeType: string,
+  suffix: string,
+): void {
+  const blob = new Blob([text], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${fileName.replace(/\.[^.]+$/, "")}-draft-history.txt`;
+  anchor.download = `${fileName.replace(/\.[^.]+$/, "")}-draft-history.${suffix}`;
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+export function downloadDraftHistoryText(text: string, fileName: string): void {
+  downloadTextFile(text, fileName, "text/plain;charset=utf-8", "txt");
+}
+
+export function downloadDraftHistoryJson(text: string, fileName: string): void {
+  downloadTextFile(text, fileName, "application/json;charset=utf-8", "json");
 }

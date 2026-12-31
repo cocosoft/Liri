@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  downloadDraftHistoryJson,
   downloadDraftHistoryText,
+  formatDraftHistoryJson,
   formatDraftHistoryText,
 } from "../officeDraftHistoryExport";
 
@@ -51,6 +53,72 @@ describe("formatDraftHistoryText", () => {
       operations: [],
     });
     expect(text).toBe("a.pdf · 草稿修订历史 (revision 0)");
+  });
+
+  it("JSON 导出保留操作元数据字段", () => {
+    const parsed = JSON.parse(
+      formatDraftHistoryJson({
+        fileName: "a.pdf",
+        revision: 1,
+        operations: [
+          {
+            revision: 1,
+            origin: "ai",
+            op: "annotation",
+            summary: "添加高亮",
+            timestamp: 123,
+            reference: "[[office:a.pdf#pdf:page=1]]",
+            changeSummary: {
+              mode: "coarse",
+              changed: true,
+              summary: "添加高亮",
+            },
+          },
+        ],
+      }),
+    ) as {
+      fileName: string;
+      revision: number;
+      operations: Array<Record<string, unknown>>;
+    };
+    expect(parsed.fileName).toBe("a.pdf");
+    expect(parsed.revision).toBe(1);
+    expect(parsed.operations[0]).toMatchObject({
+      revision: 1,
+      origin: "ai",
+      op: "annotation",
+      summary: "添加高亮",
+      timestamp: 123,
+      reference: "[[office:a.pdf#pdf:page=1]]",
+      changeSummary: {
+        mode: "coarse",
+        changed: true,
+        summary: "添加高亮",
+      },
+    });
+  });
+
+  it("下载 JSON 生成 json 后缀文件", () => {
+    const createObjectURL = vi.fn(() => "blob:json");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+    });
+    let downloadedName = "";
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloadedName = this.download;
+      });
+    downloadDraftHistoryJson("{}", "report.pdf");
+    expect(downloadedName).toBe("report-draft-history.json");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:json");
+    clickSpy.mockRestore();
   });
 
   it("下载记录生成 txt 并释放对象 URL", () => {

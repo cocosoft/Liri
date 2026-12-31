@@ -201,6 +201,7 @@ export const zhWorkspaceOffice = {
   draftHistoryDiff: "差异",
   draftHistoryCopy: "复制记录",
   draftHistoryExport: "导出记录",
+  draftHistoryExportJson: "导出 JSON",
   draftHistoryCopied: "操作记录已复制",
   draftHistoryCopyFailed: "复制操作记录失败",
   draftUndoneTo: "已回退到第 {{revision}} 步",

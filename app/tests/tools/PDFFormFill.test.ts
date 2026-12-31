@@ -1,0 +1,41 @@
+import { beforeAll, describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  fillPdfFormBuffer,
+  getPdfFormFieldsBuffer,
+} from '@openliri/infra/media/doc/pdfPageOperations';
+
+// 1 页 AcroForm 测试夹具：文本 name、复选框 agree、下拉 choice(A/B)
+const FIXTURE_PATH = join(import.meta.dir, '../fixtures/pdf-form.pdf');
+
+describe('PDF 表单填写（类型化字段）', () => {
+  let fixture: Buffer;
+
+  beforeAll(() => {
+    fixture = readFileSync(FIXTURE_PATH);
+  });
+
+  it('支持文本、复选框、下拉字段并按类型读回', async () => {
+    const filled = await fillPdfFormBuffer(fixture, {
+      name: 'Alice',
+      agree: true,
+      choice: 'B',
+    });
+    const fields = await getPdfFormFieldsBuffer(filled);
+    const byName = Object.fromEntries(fields.map((f) => [f.name, f]));
+    expect(byName.name?.value).toBe('Alice');
+    expect(byName.agree?.value).toBe(true);
+    expect(byName.choice?.value).toEqual(['B']);
+    expect(byName.choice?.options).toEqual(['A', 'B']);
+  });
+
+  it('复选框 false 可取消勾选；不存在的字段明确失败', async () => {
+    const unchecked = await fillPdfFormBuffer(fixture, { agree: false });
+    const fields = await getPdfFormFieldsBuffer(unchecked);
+    expect(fields.find((f) => f.name === 'agree')?.value).toBe(false);
+    await expect(
+      fillPdfFormBuffer(fixture, { missing: 'x' }),
+    ).rejects.toThrow(/不存在字段/);
+  });
+});

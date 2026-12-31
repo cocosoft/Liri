@@ -722,9 +722,44 @@ export async function addPdfImageOverlayBuffer(
  * 填写 PDF 已有 AcroForm 文本字段（仅对已存在字段赋值；未找到字段时报错）。
  * flatten=true 时将表单值压平进页面内容（不可再编辑）。
  */
+export type PdfFormFieldValue =
+  | string
+  | number
+  | boolean
+  | string[]
+  | null
+  | undefined;
+
+function normalizeCheckboxValue(value: unknown): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (Array.isArray(value)) {
+    return value.some((item) => normalizeCheckboxValue(item));
+  }
+  if (typeof value === 'string') {
+    return /^(?:true|1|yes|on|checked)$/i.test(value.trim());
+  }
+  return false;
+}
+
+function normalizeStringList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item).trim())
+      .filter((item) => item.length > 0);
+  }
+  if (value === undefined || value === null) return [];
+  const text = String(value).trim();
+  return text ? [text] : [];
+}
+
+/**
+ * 填写 PDF 已有 AcroForm 字段（文本/复选框/下拉/单选/多选列表）。
+ * flatten=true 时将表单值压平进页面内容（不可再编辑）。
+ */
 export async function fillPdfFormBuffer(
   buffer: Buffer,
-  fields: Record<string, string>,
+  fields: Record<string, unknown>,
   flatten = false
 ): Promise<Buffer> {
   const entries = Object.entries(fields ?? {});
@@ -741,7 +776,40 @@ export async function fillPdfFormBuffer(
         `PDF 表单不存在字段：${name}`
       );
     }
-    form.getTextField(name).setText(String(value));
+    try {
+      const field = form.getField(name);
+      if (field instanceof PDFTextField) {
+        field.setText(
+          value === undefined || value === null ? '' : String(value)
+        );
+      } else if (field instanceof PDFCheckBox) {
+        if (normalizeCheckboxValue(value)) field.check();
+        else field.uncheck();
+      } else if (field instanceof PDFDropdown) {
+        const selected = normalizeStringList(value);
+        if (selected.length === 0) field.clear();
+        else field.select(selected);
+      } else if (field instanceof PDFRadioGroup) {
+        const selected = normalizeStringList(value);
+        if (selected.length === 0) field.clear();
+        else field.select(selected[0]!);
+      } else if (field instanceof PDFOptionList) {
+        const selected = normalizeStringList(value);
+        if (selected.length === 0) field.clear();
+        else field.select(selected);
+      } else {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          `不支持填写的表单字段类型：${name}`
+        );
+      }
+    } catch (err) {
+      if (err instanceof PdfPageOperationError) throw err;
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `填写表单字段 ${name} 失败：${err instanceof Error ? err.message : String(err)}`
+      );
+    }
   }
   if (flatten) form.flatten();
   return savePdf(doc);

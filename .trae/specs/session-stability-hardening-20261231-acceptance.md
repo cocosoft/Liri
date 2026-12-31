@@ -22,7 +22,7 @@
 | T5 Vite watcher | 完成（真实 watcher 冒烟） | 复核确认 Vite 7/chokidar 3 使用 `{dot:true}`，原 `**/*.tmpdir/**` 已可覆盖点开头 `.xxx.tmpdir`；改为真实 Vite middlewareMode watcher 冒烟测试（临时目录正/负对照，不依赖未声明 picomatch），并补 `setup.ts` 的 node 环境兼容（`20b6e36aa` + 后续修复提交） |
 | T6 长会话清洗/慢查询 | 完成 | 既有 #2743/#2744；新增 FileRegistry 聚合统计测试并修复 `computeStats` 未沿用 `listFiles` 筛选条件的问题；QueryLogStore 500 条聚合测试 <200ms（`1fd0c9c46`） |
 | T7 可观测与门禁 | 完成（vite 崩溃为 dev 辅助） | 新增 `packages/infra/src/monitoring/metrics/SessionStabilityMetrics.ts`，复用 `MetricsService`：`session_abort_total{reason,user/system}`、`session_mutex_wait_ms`（毫秒桶）、`session_finalize_duration_ms`、`session_attach_recovered_total`、`expected_abort_errors_total`、`session_active_spans_stale`、`session_vite_watch_crash`（dev 门禁辅助计数，非运行时埋点）；接入 abort/mutex/finalize/attach/stale span/`sendApiError` 预期中止误分类边界；`GET /v1/monitor/metrics` 增加 `sessionStability` 快照（`5238474b9` + 后续修复提交） |
-| T8 daemon 重建/验收 | 完成（源码重启 + 隔离真机长流 E2E + 只读回放） | 期间源码 daemon 曾为 `pid=24652`；隔离 E2E 时临时停用户 daemon、用临时 `LIRI_HOME` 在 18990 启动隔离后端，结束后清理隔离进程并恢复用户 daemon `pid=24788`（`bun run src/main.ts daemon`，app 目录）。恢复后 `/v1/health/report` 为 `degraded`（仅 memory warning，RSS ~1.13GB/阈值 1GB；与基线同类，system/session-kernel/event-log ok）、`/v1/diagnostics.buildCommit=2d82e171c`、`/v1/monitor/metrics.sessionStability` 已返回（新代码已加载）、`session_my6pksam3f71d141f2` 为 `streaming=false`/`attachable=false`/`status=idle`。新增 Playwright `e2e/session-stability.spec.ts` 真机 4/4 通过；`session_my6pk` 只读回放 22,403 事件 seq 连续、查询前后 `updatedAt` 不变；Playwright `e2e/session-remediation.spec.ts` 既有 smoke 1 passed |
+| T8 daemon 重建/验收 | 完成（源码重启 + 隔离真机长流 E2E + 只读回放） | 期间源码 daemon 曾为 `pid=24652`；隔离 E2E 时临时停用户 daemon、用临时 `LIRI_HOME` 在 18990 启动隔离后端，结束后清理隔离进程并恢复用户 daemon `pid=24788`（`bun run src/main.ts daemon`，app 目录）。恢复后曾短暂为 `degraded`（仅 memory warning，RSS ~1.13GB/阈值 1GB；system/session-kernel/event-log ok），稳定后 `/v1/health/report` 返回 `healthy`（memory ok）；`/v1/diagnostics.buildCommit=2d82e171c`、`/v1/monitor/metrics.sessionStability` 已返回（新代码已加载）、`session_my6pksam3f71d141f2` 为 `streaming=false`/`attachable=false`/`status=idle`。新增 Playwright `e2e/session-stability.spec.ts` 真机 4/4 通过；`session_my6pk` 只读回放 22,403 事件 seq 连续、查询前后 `updatedAt` 不变；Playwright `e2e/session-remediation.spec.ts` 既有 smoke 1 passed |
 
 > 说明：`/v1/monitor/metrics` 的 `sessionStability` 新字段在重启前不存在，是“新代码已加载”的直接证据；`buildCommit` 在源码运行模式下由 `git rev-parse` 动态解析，单看 commit 号不能证明加载，需结合接口字段与重启进程时间。
 
@@ -48,7 +48,7 @@
    - 隔离后端 + 替身就绪后：`cd client && STABILITY_E2E=1 E2E_BACKEND_URL=http://127.0.0.1:18990 bun run test:e2e -- e2e/session-stability.spec.ts`
 2. **`lint:consts` 存量红（与本次无关）**：当前 `lint:consts` 因其它任务新增的 `packages/mcp-http`、`packages/media-mcp/src/httpServer.ts`、`packages/office-mcp/src/httpServer.ts` 中 `127.0.0.1`/`localhost` 字面量使棘轮计数超过基线（13→16 / 13→14）；本次新增常量已通过 `lint:consts-bare`。未修改这些无关文件，避免与并行任务冲突。
 3. **`session_my6pk` 历史事件回放（只读完成）**：已只读拉取全量 22,403 事件并校验 seq 连续、无重复/缺失与收尾分布，查询前后 `updatedAt` 不变；未对用户会话数据做任何重放写入/改写。历史 `request/end=error` 5 条与 `system_aborted` 等属于修复前基线，修复后新指标已可查询（`sessionStability`）。
-4. **恢复后用户 daemon 健康状态说明**：`/v1/health/report` 当前为 `degraded`，唯一原因是 memory warning（RSS ~1.13GB 略高于 1GB 阈值，system/session-kernel/event-log 均为 ok）；该状态与整改前基线同属内存告警类别，未阻断会话读取/回放/E2E。
+4. **恢复后用户 daemon 健康状态说明**：隔离 E2E 后重新启动用户 daemon（`pid=24788`），只读回放全量事件后曾短暂出现 memory warning（RSS ~1.13GB 略高于 1GB 阈值，system/session-kernel/event-log 均为 ok），随后稳定为 `/v1/health/report = healthy`（memory ok）；该波动与整改前基线同类，未阻断会话读取/回放/E2E。
 
 ## 5. 验收矩阵对应
 

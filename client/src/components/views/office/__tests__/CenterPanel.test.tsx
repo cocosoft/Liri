@@ -610,6 +610,66 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     }
   });
 
+  it("草稿操作记录：展示人工/AI 步骤并支持点击定位高亮", async () => {
+    const original = useOfficeStore.getState();
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("report.docx"),
+        previewState: "success",
+        fileList: [file("report.docx")],
+        pendingFocusAnchor: null,
+        editSessions: {
+          "report.docx": {
+            id: "sess-1",
+            filePath: "/docs/report.docx",
+            fileName: "report.docx",
+            format: "docx",
+            draftPath: "/output/.office-drafts/sess-1/report.docx",
+            draftRelativePath: ".office-drafts/sess-1/report.docx",
+            revision: 2,
+            status: "active",
+            createdAt: 1,
+            updatedAt: 2,
+            operations: [
+              {
+                revision: 1,
+                origin: "user",
+                op: "set",
+                summary: "人工修改标题",
+                timestamp: 1,
+              },
+              {
+                revision: 2,
+                origin: "ai",
+                op: "set",
+                summary: "AI 修改正文",
+                timestamp: 2,
+                reference: "[[office:report.docx#docx:paragraph=2]]",
+              },
+            ],
+          },
+        },
+      });
+      render(<CenterPanel />);
+      fireEvent.click(screen.getByTestId("office-draft-history-toggle"));
+      const history = screen.getByTestId("office-draft-history");
+      expect(history).toHaveTextContent("人工");
+      expect(history).toHaveTextContent("AI");
+      expect(history).toHaveTextContent("AI 修改正文");
+      expect(screen.getByTestId("office-draft-history-locate-1")).toBeDisabled();
+      fireEvent.click(screen.getByTestId("office-draft-history-locate-2"));
+      expect(useOfficeStore.getState().pendingFocusAnchor).toEqual({
+        fileId: "report.docx",
+        target: { kind: "docx", paragraphIndex: 1 },
+      });
+    } finally {
+      useOfficeStore.setState({
+        editSessions: original.editSessions,
+        pendingFocusAnchor: original.pendingFocusAnchor,
+      });
+    }
+  });
+
   it("选中普通文本文件走 GenericFileRenderer，旧版 .doc 显示不支持提示", () => {
     useOfficeStore.setState({
       selectedFile: file("note.txt"),

@@ -181,6 +181,11 @@ export const zhWorkspaceOffice = {
   draftRebuildConfirmMessage:
     "将放弃当前冲突草稿并基于最新原文件重新创建编辑草稿；未另存的草稿修改将丢失（可先另存副本）。",
   draftRebuildConfirmButton: "放弃并重建",
+  draftHistory: "操作记录",
+  draftHistoryEmpty: "暂无草稿操作",
+  draftOriginAi: "AI",
+  draftOriginUser: "人工",
+  draftHistoryLocate: "定位",
   editGroupPdfPages: "页面",
   editGroupPdfOverlay: "叠加",
   editActPdfRotate: "旋转页面",

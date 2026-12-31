@@ -198,6 +198,11 @@ export const enWorkspaceOffice = {
   draftRebuildConfirmMessage:
     "This discards the conflicting draft and creates a new draft from the latest original file. Unsaved draft changes will be lost (save a copy first if needed).",
   draftRebuildConfirmButton: "Discard & rebuild",
+  draftHistory: "History",
+  draftHistoryEmpty: "No draft operations yet",
+  draftOriginAi: "AI",
+  draftOriginUser: "User",
+  draftHistoryLocate: "Locate",
   editGroupPdfPages: "Pages",
   editGroupPdfOverlay: "Overlay",
   editActPdfRotate: "Rotate pages",

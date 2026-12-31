@@ -14,6 +14,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GenericFileRenderer } from "./renderers/GenericFileRenderer";
 import FileTypeIcon from "../../ChatArea/FileTypeIcon";
 import { formatFileSize } from "../../../utils/format";
+import { focusTargetFromReference } from "./officeEditFocus";
 import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
@@ -151,6 +152,7 @@ export function CenterPanel() {
       ? activeSession
       : null;
   const [draftBusy, setDraftBusy] = useState(false);
+  const [draftHistoryOpen, setDraftHistoryOpen] = useState(false);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
     mode: "overwrite" | "copy" | "rebuild";
@@ -862,6 +864,15 @@ export function CenterPanel() {
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
+              data-testid="office-draft-history-toggle"
+              aria-expanded={draftHistoryOpen}
+              onClick={() => setDraftHistoryOpen((value) => !value)}
+              className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+            >
+              {t("office.draftHistory", "操作记录")}
+            </button>
+            <button
+              type="button"
               data-testid="office-draft-undo"
               disabled={
                 draftBusy ||
@@ -931,6 +942,69 @@ export function CenterPanel() {
           </div>
         </div>
       )}
+
+      {draftHistoryOpen &&
+        activeSession &&
+        selectedFile &&
+        (activeSession.revision > 0 ||
+          activeSession.status === "conflict") && (
+          <div
+            data-testid="office-draft-history"
+            className="max-h-44 shrink-0 overflow-y-auto border-b border-blue-200 bg-blue-50/70 px-3 py-1.5 text-[11px] text-gray-700 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-gray-300"
+          >
+            {activeSession.operations.length === 0 ? (
+              <div className="text-gray-500 dark:text-gray-400">
+                {t("office.draftHistoryEmpty", "暂无草稿操作")}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {[...activeSession.operations]
+                  .reverse()
+                  .map((operation) => {
+                    const target = focusTargetFromReference(
+                      operation.reference,
+                    );
+                    return (
+                      <div
+                        key={`${operation.revision}:${operation.timestamp}`}
+                        data-testid={`office-draft-history-step-${operation.revision}`}
+                        className="flex items-center gap-1.5"
+                      >
+                        <span className="shrink-0 font-mono text-[10px] text-blue-700 dark:text-blue-300">
+                          #{operation.revision}
+                        </span>
+                        <span className="shrink-0 rounded bg-blue-100 px-1 text-[10px] dark:bg-blue-900/50">
+                          {operation.origin === "ai"
+                            ? t("office.draftOriginAi", "AI")
+                            : t("office.draftOriginUser", "人工")}
+                        </span>
+                        <span
+                          className="min-w-0 flex-1 truncate"
+                          title={operation.summary}
+                        >
+                          {operation.summary || operation.op}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid={`office-draft-history-locate-${operation.revision}`}
+                          disabled={!target}
+                          onClick={() => {
+                            if (!target) return;
+                            useOfficeStore
+                              .getState()
+                              .requestPreviewFocus(selectedFile.id, target);
+                          }}
+                          className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                        >
+                          {t("office.draftHistoryLocate", "定位")}
+                        </button>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        )}
 
       {draftDialog && selectedFile && (
         <div

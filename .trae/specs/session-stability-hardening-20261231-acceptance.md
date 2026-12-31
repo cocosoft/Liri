@@ -37,6 +37,7 @@
 - Playwright smoke：`cd client && bun run test:e2e -- e2e/session-remediation.spec.ts` → **1 passed**（最终 daemon 重启后复跑）。
 - 真机长流 E2E（隔离环境，未触碰用户会话数据）：`STABILITY_E2E=1 E2E_BACKEND_URL=http://127.0.0.1:18990 bun run test:e2e -- e2e/session-stability.spec.ts` → **4 passed（2.0m）**：① `[LONG]` 65s 长流中刷新页面，不手动接入，自动 attach 追平并完成 `LONG_OK`（无中断/空回复）；② 切会话离开 5s 返回，自动 attach 追平 `SWITCH5_OK`；③ 切会话离开 35s（>30s 宽限）后端 `request/end=aborted` 安全收尾、无空 error 气泡/SimpleMutex，立即重试 `RETRY_OK` <5s；④ 显式停止后立即重试 `QUICK_OK` <5s。隔离后端使用临时 `LIRI_HOME` + 本地脚本化 SSE LLM 替身（标记与行为见 spec 注释），结束后已停止隔离后端/替身/独立 Vite 并恢复用户 daemon。
 - `session_my6pk` 只读事件回放审计：分页拉取 `session_my6pksam3f71d141f2` 全量 **22,403** 条事件（tailSeq=22403），seq 1..22403 连续、无重复/缺失；`request/end` 1269（success 1262 / aborted 2 / error 5 历史）、`turn/end` 47（completed 28 / system_aborted 4 / approval_expired 1 / environment_blocked 2 / superseded_by_user_input 1 / 未标注 10）、error 类型事件 0；查询前后 `updatedAt` 一致（未改写用户数据）。
+- 全量 Playwright E2E：`cd client && bun run test:e2e` → **16 passed / 5 skipped**（`session-stability.spec.ts` 默认跳过）；并发压测 `--repeat-each=2` → **32 passed / 10 skipped**。排查并修复：`session-lazy-blocks.spec.ts` 点击会话行后未等异步切换完成，误点旧会话的“加载更早过程”按钮导致目标 blocks 响应 20s 超时（现按 `#session-item-<id>` 选择并等主标题切换）；`task-center.spec.ts` 应用初始化等待从 10s 对齐到 20s（trace 实证并发冷启动时 phase3 `/v1/sessions` 请求可能超过 10s）。
 - 稳定性指标端点：最终重启后 `GET /v1/monitor/metrics` → `sessionStability: { abortByReason:{}, mutexWaitMs:null, finalizeDurationMs:null, attachRecoveredTotal:0, expectedAbortErrorsTotal:0, activeSpansStale:0, viteWatchCrash:0 }`。
 - 审查修复（fresh-context reviewer）：Critical「有界取锁失败/超时不清理 controller」→ controller 清理收敛到 `finalizeStreamFlow` 的 finally（`releaseStreamOwnership` 之后）并为失败路径补测试；Important「正常收尾先删 controller 后释锁」→ 移除 `_finalizeStreamMessage` 提前删除；「attach 只清登记未取消旧定时器」→ `GracefulDetachController.notifyAttached` 取消定时器，订阅者离开后由 `tryDetach` 重新计宽限并补回归；「Vite 匹配语义误判」→ 改为真实 Vite/chokidar watcher 冒烟；「预期中止门禁无生产接线 / reason 无法区分用户停止」→ `sendApiError` 误分类边界埋点、`abortSessionStream(..., 'user')` 分维；「毫秒指标落入秒桶」→ MetricsService 支持自定义桶并给 `*_ms` 传毫秒桶。`session_vite_watch_crash` 明确为 dev 门禁辅助计数（非运行时埋点，dev 门禁以真实 watcher 冒烟为准）。
 
@@ -49,6 +50,7 @@
 2. **`lint:consts` 存量红（与本次无关）**：当前 `lint:consts` 因其它任务新增的 `packages/mcp-http`、`packages/media-mcp/src/httpServer.ts`、`packages/office-mcp/src/httpServer.ts` 中 `127.0.0.1`/`localhost` 字面量使棘轮计数超过基线（13→16 / 13→14）；本次新增常量已通过 `lint:consts-bare`。未修改这些无关文件，避免与并行任务冲突。
 3. **`session_my6pk` 历史事件回放（只读完成）**：已只读拉取全量 22,403 事件并校验 seq 连续、无重复/缺失与收尾分布，查询前后 `updatedAt` 不变；未对用户会话数据做任何重放写入/改写。历史 `request/end=error` 5 条与 `system_aborted` 等属于修复前基线，修复后新指标已可查询（`sessionStability`）。
 4. **恢复后用户 daemon 健康状态说明**：隔离 E2E 后重新启动用户 daemon（`pid=24788`），只读回放全量事件后曾短暂出现 memory warning（RSS ~1.13GB 略高于 1GB 阈值，system/session-kernel/event-log 均为 ok），随后稳定为 `/v1/health/report = healthy`（memory ok）；该波动与整改前基线同类，未阻断会话读取/回放/E2E。
+5. **全量 E2E 并发内存峰值观察（后续可选优化）**：6 workers 并发执行轨迹/懒加载等重历史会话用例时，后端 RSS 曾升至 ~2.5GB，并出现一次 `/v1/sessions` 请求 10s 未返回（trace 实证，已用 20s 应用就绪预算消除用例误报）；并发结束后回落至 ~974MB / healthy。大历史会话并发读取的内存与延迟可作为后续性能优化项，不影响本次稳定性验收结论。
 
 ## 5. 验收矩阵对应
 

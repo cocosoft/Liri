@@ -252,4 +252,42 @@ describe("useWaitState（轮询策略）", () => {
     expect(result.current.waiting).toBe(false);
     expect(result.current.unresolved).toBe(false);
   });
+
+  it("切换会话时旧会话运行态不泄漏到新会话（防误 auto attach 旧流/污染新会话）", async () => {
+    let resolveOld!: (v: unknown) => void;
+    let resolveNew!: (v: unknown) => void;
+    mocks.getSessionRuntimeStatus
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNew = resolve;
+          }),
+      );
+
+    const { result, rerender } = renderHook(
+      ({ sid }) => useWaitState(sid, false),
+      { initialProps: { sid: "old" } },
+    );
+    await act(async () => {
+      resolveOld({ streaming: true, attachable: true });
+    });
+    expect(result.current.remoteStreaming).toBe(true);
+    expect(result.current.attachable).toBe(true);
+
+    rerender({ sid: "new" });
+    // 新会话请求尚未返回：不得继续沿用旧会话的 streaming/attachable
+    expect(result.current.remoteStreaming).toBe(false);
+    expect(result.current.attachable).toBe(false);
+
+    await act(async () => {
+      resolveNew({ streaming: false, attachable: false });
+    });
+    expect(result.current.remoteStreaming).toBe(false);
+  });
 });

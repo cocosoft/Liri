@@ -44,6 +44,7 @@ import ApprovalExpiredNoticeBar, {
   findExpiredApprovalMessageId,
 } from "./ApprovalExpiredNoticeBar";
 import { useChatInspectorStore } from "@/stores/chatInspectorStore";
+import { useRootStore } from "@/stores/root-store";
 // PR-3c（2026-10-23）：全局信任级别提示（配置了 defaultTrustLevel 才出现；2026-11-19 起可关闭、按级别记忆）
 import GlobalTrustNoticeBar from "./GlobalTrustNoticeBar";
 import RuntimeVersionDriftBar from "./RuntimeVersionDriftBar";
@@ -317,6 +318,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   // 本组件统一订阅会话等待态（含低频轮询）后下传，避免 YieldNoticeBar 与 StatusFloatBar
   // 各自请求同一端点；`waiting` 文案由浮动栏承载，`unresolved` 仍走独立提示条。
   const wait = useWaitState(currentSid, isStreaming, runtimeProbeNonce);
+  const switching = useRootStore((s) => s.switching);
 
   // #2748：页面刷新 / SSE 断线重连后自动接入仍在后台运行的会话流。
   // 此前仅 `switchChatSession` 会自动 attach（sessionSlice）；重载后只显示手动「接入」按钮，
@@ -331,6 +333,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
     const activeSid = currentSid ?? "";
     const canAutoAttach =
       !!currentSid &&
+      !switching &&
       !isStreaming &&
       !!wait?.remoteStreaming &&
       !!wait?.attachable;
@@ -365,6 +368,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
     return () => window.clearTimeout(timer);
   }, [
     currentSid,
+    switching,
     isStreaming,
     wait?.remoteStreaming,
     wait?.attachable,

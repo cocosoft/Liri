@@ -14,7 +14,7 @@ import type {
   ScopedMcpServerConfig,
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
-import { resolveMcpServerEntry } from './mcpServerPath';
+import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
 
 interface MailCalendarSendInput {
   to: string | string[];
@@ -96,7 +96,15 @@ function defaultMailCalendarMcpConfig(): ScopedMcpServerConfig | null {
         : serverPath
           ? ['run', serverPath]
           : [];
-  if (!envCommand && !serverPath) return null;
+  if (!envCommand && !serverPath) {
+    warnMcpAutoStartUnresolved({
+      bridge: 'mail-calendar',
+      packageSpecifier: '@openliri/mail-calendar-mcp/server',
+      envName: 'LIRI_MAIL_CALENDAR_MCP_AUTOSTART',
+      devRepo: { repo: 'liri-office-mcp', entry: 'packages/mail-calendar-mcp/src/server.ts' },
+    });
+    return null;
+  }
 
   return {
     type: 'stdio',

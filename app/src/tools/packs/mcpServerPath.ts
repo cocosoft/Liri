@@ -6,8 +6,10 @@
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { getLogger } from '@openliri/infra/monitoring';
 
 const require = createRequire(import.meta.url);
+const logger = getLogger('tools:mcpBridge');
 
 export interface McpDevRepo {
   repo: string;
@@ -30,4 +32,31 @@ export function resolveMcpServerEntry(
     if (existsSync(candidate)) return candidate;
   }
   return null;
+}
+
+/**
+ * #2775：显式 AUTOSTART=true 但 server entry 未解析时给出可操作 warn，
+ * 避免桥接静默返回 null 导致整组工具消失且无法从日志区分“未启用/解析失败”。
+ */
+export function warnMcpAutoStartUnresolved(params: {
+  bridge: string;
+  packageSpecifier: string;
+  envName: string;
+  devRepo?: McpDevRepo;
+}): void {
+  const devRoot = process.env['LIRI_MCP_DEV_ROOT']?.trim();
+  logger.warn(
+    `MCP ${params.bridge} 已启用 AUTOSTART，但无法解析 server 入口 ${params.packageSpecifier}，桥接保持禁用`,
+    {
+      bridge: params.bridge,
+      packageSpecifier: params.packageSpecifier,
+      autoStartEnv: params.envName,
+      devRepo: params.devRepo?.repo ?? null,
+      devEntry: params.devRepo?.entry ?? null,
+      devRootConfigured: Boolean(devRoot),
+      devRoot: devRoot || null,
+      hint:
+        '请安装对应 @openliri/*-mcp 包、设置 LIRI_MCP_DEV_ROOT 指向独立仓库父目录，或显式设置对应 LIRI_*_MCP_COMMAND',
+    }
+  );
 }

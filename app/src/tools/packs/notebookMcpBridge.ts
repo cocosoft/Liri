@@ -12,11 +12,11 @@ import type {
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
 
-import { resolveMcpServerEntry } from './mcpServerPath';
+import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
 
 export const NOTEBOOK_MCP_SERVER_NAME = 'notebook-mcp';
 
-const READ_ONLY_TOOLS = new Set(['notebook_read', 'notebook_validate']);
+const NOTEBOOK_MCP_READ_ONLY_TOOLS = new Set(['notebook_read', 'notebook_validate']);
 
 export interface NotebookMcpBridgeResult {
   tools: Tool[];
@@ -54,7 +54,15 @@ function defaultNotebookMcpConfig(): ScopedMcpServerConfig | null {
         : serverPath
           ? ['run', serverPath]
           : [];
-  if (!envCommand && !serverPath) return null;
+  if (!envCommand && !serverPath) {
+    warnMcpAutoStartUnresolved({
+      bridge: 'notebook',
+      packageSpecifier: '@openliri/notebook-mcp/server',
+      envName: 'LIRI_NOTEBOOK_MCP_AUTOSTART',
+      devRepo: { repo: 'liri-notebook-mcp', entry: 'packages/notebook-mcp/src/server.ts' },
+    });
+    return null;
+  }
   return {
     type: 'stdio',
     command,
@@ -75,7 +83,7 @@ function createAdapter(toolData: SerializedTool, getClient: () => unknown): Tool
     getClient as never,
     () => true
   );
-  const readOnly = READ_ONLY_TOOLS.has(toolData.name);
+  const readOnly = NOTEBOOK_MCP_READ_ONLY_TOOLS.has(toolData.name);
   return {
     name: toolData.name,
     description: wrapper.description,

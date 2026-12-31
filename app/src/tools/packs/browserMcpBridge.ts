@@ -15,11 +15,11 @@ import type {
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
 
-import { resolveMcpServerEntry } from './mcpServerPath';
+import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
 
 export const BROWSER_MCP_SERVER_NAME = 'browser-mcp';
 
-const READ_ONLY_TOOLS = new Set(['browser_vision']);
+const BROWSER_MCP_READ_ONLY_TOOLS = new Set(['browser_vision']);
 
 export interface BrowserMcpBridgeResult {
   tools: Tool[];
@@ -58,7 +58,15 @@ function defaultBrowserMcpConfig(): ScopedMcpServerConfig | null {
         : serverPath
           ? ['run', serverPath]
           : [];
-  if (!envCommand && !serverPath) return null;
+  if (!envCommand && !serverPath) {
+    warnMcpAutoStartUnresolved({
+      bridge: 'browser',
+      packageSpecifier: '@openliri/browser-mcp/server',
+      envName: 'LIRI_BROWSER_MCP_AUTOSTART',
+      devRepo: { repo: 'liri-browser-mcp', entry: 'packages/browser-mcp/src/server.ts' },
+    });
+    return null;
+  }
 
   return {
     type: 'stdio',
@@ -95,7 +103,7 @@ function createAdapter(
     () => true
   );
   const canonical = toolData.name;
-  const readOnly = READ_ONLY_TOOLS.has(canonical);
+  const readOnly = BROWSER_MCP_READ_ONLY_TOOLS.has(canonical);
   const aliases = new Set<string>(
     (wrapper.aliases ?? []).filter((alias) => alias !== canonical)
   );

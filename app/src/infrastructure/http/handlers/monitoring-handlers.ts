@@ -260,9 +260,7 @@ export async function handleToolMetrics(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { getToolInvocationDiagnosticsSnapshot } =
-      await import('@modules/tools');
-    const snapshot = getToolInvocationDiagnosticsSnapshot();
+    const snapshot = await getCoreAPI().getToolMetricsSnapshot();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(snapshot));
   } catch (error) {

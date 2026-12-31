@@ -12,6 +12,11 @@ import type {
   ShellFailureKind,
   ShellRequest,
 } from './shellContract';
+import {
+  SHELL_CHILD_ERROR_EVENT,
+  SHELL_STATUS_ABORTED,
+  SHELL_STATUS_ERROR,
+} from './shellContract';
 
 export interface NormalizeShellFailureInput {
   aborted?: boolean;
@@ -26,7 +31,7 @@ export interface NormalizeShellFailureInput {
 export function normalizeShellFailureKind(
   input: NormalizeShellFailureInput
 ): ShellFailureKind {
-  if (input.aborted) return 'aborted';
+  if (input.aborted) return SHELL_STATUS_ABORTED;
   if (input.timedOut) return 'timeout';
   if (input.errorCode) {
     const code = input.errorCode.toUpperCase();
@@ -207,7 +212,7 @@ export async function runShellProcess(
   if (!command.trim()) {
     return {
       shell: request.shell,
-      status: 'error',
+      status: SHELL_STATUS_ERROR,
       failureKind: 'tool_error',
       exitCode: null,
       stdout: '',
@@ -233,7 +238,7 @@ export async function runShellProcess(
     const err = error as NodeJS.ErrnoException;
     return {
       shell: request.shell,
-      status: 'error',
+      status: SHELL_STATUS_ERROR,
       failureKind: normalizeShellFailureKind({
         errorCode: err.code,
         errorMessage: err.message,
@@ -279,12 +284,12 @@ export async function runShellProcess(
       maxChars: options.maxOutputChars,
     });
     const status: ShellExecutionResult['status'] = aborted
-      ? 'aborted'
+      ? SHELL_STATUS_ABORTED
       : timedOut
         ? 'timeout'
         : exitCode === 0
           ? 'success'
-          : 'error';
+          : SHELL_STATUS_ERROR;
     const failureKind = normalizeShellFailureKind({
       aborted,
       timedOut,
@@ -347,7 +352,7 @@ export async function runShellProcess(
     stderrChunks.push(buffer);
     stderrBytes += buffer.length;
   });
-  child.on('error', (error: NodeJS.ErrnoException) => {
+  child.on(SHELL_CHILD_ERROR_EVENT, (error: NodeJS.ErrnoException) => {
     finish(null, { errorCode: error.code, errorMessage: error.message });
   });
   child.on('close', (code) => {

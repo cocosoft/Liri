@@ -15,6 +15,8 @@ import {
 import { z } from 'zod';
 import { BaseTool } from '@openliri/tool-base';
 import {
+  TOOL_AUDIT_UNKNOWN_SESSION,
+  TOOL_PROGRESS_STAGE_COMPLETED,
   ToolResult,
   createToolResult,
 } from '@openliri/infra/utils/toolContract/ToolResult';
@@ -1335,7 +1337,7 @@ export class PowerShellTool extends BaseTool {
 
       // F5 修复：操作审计日志
       completeSecuritySystem.auditAction({
-        sessionId: context.toolUseId || 'unknown',
+        sessionId: context.toolUseId || TOOL_AUDIT_UNKNOWN_SESSION,
         action: 'powershell_execute',
         actor: 'system',
         target: command.substring(0, 200),
@@ -1466,7 +1468,7 @@ export class PowerShellTool extends BaseTool {
         data: {
           percentage: 100,
           message: 'PowerShell 命令执行完成',
-          stage: 'completed',
+          stage: TOOL_PROGRESS_STAGE_COMPLETED,
         },
       });
 

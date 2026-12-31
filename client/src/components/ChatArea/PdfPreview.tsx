@@ -269,6 +269,8 @@ export default function PdfPreview({
     values: pdfFormValues,
     handleChange: handlePdfFormFieldChange,
     handleCommit: commitPdfFormField,
+    failedFieldPage: pdfFormFailedPage,
+    clearFailedFieldPage,
   } = usePdfFormFields({
     selectedFile,
     activeSession: activePdfSession,
@@ -518,11 +520,21 @@ export default function PdfPreview({
       const page = Math.min(Math.max(1, target), totalPages);
       const node = el.querySelector<HTMLElement>(`[data-pdf-page="${page}"]`);
       if (!node) return;
-      node.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (typeof node.scrollIntoView === "function") {
+        node.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
       setCurrentPage(page);
     },
     [totalPages],
   );
+
+  /** 表单填写失败时跳转并高亮字段所在页 */
+  useEffect(() => {
+    if (pdfFormFailedPage === null) return;
+    goToPage(pdfFormFailedPage);
+    setPdfFocusHighlightPage(pdfFormFailedPage);
+    clearFailedFieldPage();
+  }, [pdfFormFailedPage, goToPage, clearFailedFieldPage]);
 
   /** 办公模块：上报 PDF 当前页/选区/区域锚点供 AI 文件上下文使用 */
   useEffect(() => {

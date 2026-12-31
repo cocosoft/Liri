@@ -29,6 +29,7 @@ export function usePdfFormFields({
   const { t } = useTranslation();
   const [fields, setFields] = useState<OfficePdfFormField[]>([]);
   const [values, setValues] = useState<Record<string, PdfFormFieldValue>>({});
+  const [failedFieldPage, setFailedFieldPage] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,16 +79,33 @@ export function usePdfFormFields({
             ...prev,
             [name]: initialPdfFormFieldValue(field),
           }));
+          const pageIndex = field.widgets?.[0]?.pageIndex;
+          setFailedFieldPage(
+            typeof pageIndex === "number" ? pageIndex + 1 : null,
+          );
         }
         onError(
           result.error ?? t("office.pdfFormFieldFailed", "填写表单字段失败"),
         );
         return;
       }
+      setFailedFieldPage(null);
       onError(null);
     },
     [fields, onError, selectedFile, t],
   );
 
-  return { fields, values, handleChange, handleCommit };
+  const clearFailedFieldPage = useCallback(
+    () => setFailedFieldPage(null),
+    [],
+  );
+
+  return {
+    fields,
+    values,
+    handleChange,
+    handleCommit,
+    failedFieldPage,
+    clearFailedFieldPage,
+  };
 }

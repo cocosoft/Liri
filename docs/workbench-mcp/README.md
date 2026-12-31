@@ -142,6 +142,26 @@ bun app/scripts/verify-mcp-shared-manifest.ts --contracts ../liri-mcp-contracts 
 
 门禁：`app/tests/mcp/dshCompatBoundary.test.ts` 断言 `packages/dsh-compat/src` 不 import `@deepseek-ai/cordis`、不调用 `mcpManager.register`、不引用 `liri-dsh-plugin`。
 
+## Fallback 保留策略与退出条件（P2-1 评估基线）
+
+当前阶段**不删除** Liri 内置 fallback 与领域包；以下为后续评估 legacy 的基线记录：
+
+| 能力 | Liri fallback 路径 | 保留原因 | 后续退出/降级条件 |
+|---|---|---|---|
+| office | `office-doc` pack + `officePacks` fallback | 离线/未安装 MCP 时仍需文档编辑/转换；office 领域包是跨仓上游 | 连续发布周期真实 MCP E2E 稳定 + 用户可在离线模式明确使用内置；才评估标 legacy |
+| media | `mediaPacks` image/video/audio builtin tools | 媒体处理需求高频，fallback 保证无 MCP 时可用 | 三子域 MCP E2E 稳定；保留离线 fallback 或迁移为单独本地 provider |
+| mail-calendar | `mailCalendarMcpBridge` in-process host adapter + office-mail/calendar 内置 | in-process adapter 是当前主链，不依赖外部进程 | MCP 连接/凭据链路稳定且默认启用后，再评估 in-process adapter 是否仅保留 fallback |
+| browser | `BrowserTool` / `BrowserVisionTool`（`packages/tool-browser`） | MCP 未启用时仍可操作浏览器；host 侧视觉分析仍依赖 `analyzeImageBuffer` | browser MCP E2E 稳定 + profile/download/upload 策略明确后，才评估移除或标 legacy |
+| notebook | `NotebookToolAdapter`（多 action）+ `packages/notebook` | 与独立 `notebook-mcp` 的单文件工具面不同；现有多 action UI/状态依赖内置 adapter | 当独立 `notebook-mcp` 覆盖 create/open/addCell/export 等现有 action 或 UI 迁移完成后评估 |
+| evals | `packages/evals` 现有评测引擎 | `eval_run_suite` 仅执行 workspace runner，模型调用/基线/凭据仍在宿主；内置引擎是当前主链 | 宿主审批/模型凭据与 evals MCP run 集成并通过一个发布周期后再评估 |
+
+退出条件统一要求：
+
+1. 至少一个发布周期真实 MCP-enabled E2E（含失败/降级/审批）持续绿；
+2. 文档/默认配置明确说明 MCP 为默认或显式启用路径；
+3. 不破坏离线可用性与用户数据迁移；
+4. 删除前保留回滚开关与迁移说明。
+
 ## 安全边界
 
 - MCP Server 不持有 Liri DB 直连、模型凭据、审批/沙箱权限；

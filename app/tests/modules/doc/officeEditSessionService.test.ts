@@ -254,6 +254,30 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     expect(existsSync(session.draftPath)).toBe(true);
   });
 
+  it('get：原文件外部变化时提前标记 conflict，草稿保留待另存/放弃', async () => {
+    const service = makeService();
+    const session = await service.create(source);
+    const replacement = createNativeDocx(
+      '外部修改2',
+      '# 外部2\n\n外部正文2',
+      dir
+    ).filePath;
+    writeFileSync(source, readFileSync(replacement));
+
+    const detected = await service.get('sess-1');
+    expect(detected?.status).toBe('conflict');
+    expect(existsSync(session.draftPath)).toBe(true);
+    expect(readFileSync(source).equals(readFileSync(replacement))).toBe(true);
+
+    let err: unknown;
+    try {
+      await service.commit('sess-1', 0);
+    } catch (e) {
+      err = e;
+    }
+    expect((err as OfficeEditSessionError).code).toBe('FILE_CHANGED');
+  });
+
   it('支持 xlsx / pptx 原生编辑并持久化会话元数据', async () => {
     const xlsxSource = createNativeXlsx(
       '表格',

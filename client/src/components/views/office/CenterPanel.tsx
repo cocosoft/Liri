@@ -145,7 +145,11 @@ export function CenterPanel() {
     ? editSessions[selectedFile.id] ?? null
     : null;
   const activeDraft =
-    activeSession && activeSession.status === "active" ? activeSession : null;
+    activeSession &&
+    (activeSession.status === "active" ||
+      activeSession.status === "conflict")
+      ? activeSession
+      : null;
   const [draftBusy, setDraftBusy] = useState(false);
   /** 发布/另存副本确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
@@ -448,7 +452,17 @@ export function CenterPanel() {
     const latest = useOfficeStore
       .getState()
       .fileList.find((item) => item.id === current.id);
-    if (latest && latest.mtime !== known) setStaleChange(true);
+    if (latest && latest.mtime !== known) {
+      const state = useOfficeStore.getState();
+      if (state.editSessions[current.id]) {
+        const refreshed = await state.refreshEditSession(current.id);
+        if (refreshed?.status === "conflict") {
+          setStaleChange(false);
+          return;
+        }
+      }
+      setStaleChange(true);
+    }
   }, [refreshFileList, refreshing]);
 
   useEffect(() => {

@@ -105,6 +105,27 @@ describe("officeStore 编辑草稿会话", () => {
     ).toBeUndefined();
   });
 
+  it("refreshEditSession：服务端返回 conflict 时更新状态并失效预览缓存", async () => {
+    useOfficeStore.setState({
+      editSessions: { "report.docx": session({ revision: 1 }) },
+      previewCache: { "report.docx": { html: "<p>x</p>", timestamp: 1 } },
+    });
+    getMock.mockResolvedValueOnce({
+      ok: true,
+      session: session({ revision: 1, status: "conflict", updatedAt: 2 }),
+    });
+    const refreshed = await useOfficeStore
+      .getState()
+      .refreshEditSession("report.docx");
+    expect(refreshed?.status).toBe("conflict");
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.status).toBe(
+      "conflict",
+    );
+    expect(
+      useOfficeStore.getState().previewCache["report.docx"],
+    ).toBeUndefined();
+  });
+
   it("undo / commit / discard：更新或清理会话并失效预览缓存", async () => {
     useOfficeStore.setState({
       editSessions: { "report.docx": session({ revision: 2 }) },

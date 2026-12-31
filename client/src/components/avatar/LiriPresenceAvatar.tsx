@@ -4,7 +4,7 @@
  * 纯展示组件：只接收 state / amplitude / visionFocused / 折叠与关闭回调，
  * 不读取 store、不启动麦克风/摄像头、不发起网络请求、不引入 Live2D 依赖。
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AVATAR_STATE, type AvatarState } from "../../avatar/avatarContract";
 import "./avatarStyles.css";
@@ -15,9 +15,13 @@ export interface LiriPresenceAvatarProps {
   amplitude?: number;
   /** 视觉输入聚焦（仅眼睛反馈，不改变主状态） */
   visionFocused?: boolean;
+  /** 短错误码（仅 error 态展示；不接收原始错误正文） */
+  errorCode?: string;
   collapsed?: boolean;
   onClose?: () => void;
   onToggleCollapse?: () => void;
+  /** 错误态重试入口（可选；复用现有重试链路） */
+  onRetry?: () => void;
   className?: string;
   /** 可选视觉皮肤节点（不改变状态/控件/可访问性） */
   visual?: ReactNode;
@@ -53,13 +57,16 @@ export function LiriPresenceAvatar({
   state,
   amplitude,
   visionFocused = false,
+  errorCode,
   collapsed = false,
   onClose,
   onToggleCollapse,
+  onRetry,
   className = "",
   visual,
 }: LiriPresenceAvatarProps) {
   const { t } = useTranslation();
+  const regionId = useId();
   const reducedMotion = usePrefersReducedMotion();
   const animated =
     !reducedMotion &&
@@ -74,6 +81,7 @@ export function LiriPresenceAvatar({
 
   return (
     <div
+      id={regionId}
       role="group"
       aria-label={t("avatar.regionLabel")}
       data-avatar-state={state}
@@ -315,19 +323,43 @@ export function LiriPresenceAvatar({
           >
             {label}
           </span>
+          {state === AVATAR_STATE.ERROR && errorCode && (
+            <span
+              data-avatar-error-code={errorCode}
+              aria-hidden="true"
+              title={errorCode}
+              className="max-w-24 truncate font-mono text-[9px] text-red-500 dark:text-red-400"
+            >
+              {errorCode}
+            </span>
+          )}
         </>
       )}
 
-      {(onToggleCollapse || onClose) && (
+      {(onToggleCollapse ||
+        onClose ||
+        (state === AVATAR_STATE.ERROR && onRetry)) && (
         <div className="absolute -right-1 -top-1 flex items-center gap-0.5">
+          {state === AVATAR_STATE.ERROR && onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              aria-label={t("common.retry")}
+              title={t("common.retry")}
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-gray-200 bg-white text-xs leading-none text-gray-600 shadow-sm hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+            >
+              ↻
+            </button>
+          )}
           {onToggleCollapse && (
             <button
               type="button"
               onClick={onToggleCollapse}
               aria-label={collapsed ? t("avatar.expand") : t("avatar.collapse")}
               aria-expanded={!collapsed}
+              aria-controls={regionId}
               title={collapsed ? t("avatar.expand") : t("avatar.collapse")}
-              className="flex h-5 w-5 items-center justify-center rounded-full border border-gray-200 bg-white text-[10px] leading-none text-gray-600 shadow-sm hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-gray-200 bg-white text-xs leading-none text-gray-600 shadow-sm hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
             >
               {collapsed ? "+" : "−"}
             </button>
@@ -338,7 +370,7 @@ export function LiriPresenceAvatar({
               onClick={onClose}
               aria-label={t("avatar.hide")}
               title={t("avatar.hide")}
-              className="flex h-5 w-5 items-center justify-center rounded-full border border-gray-200 bg-white text-[10px] leading-none text-gray-600 shadow-sm hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-gray-200 bg-white text-xs leading-none text-gray-600 shadow-sm hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
             >
               ×
             </button>

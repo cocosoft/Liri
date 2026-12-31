@@ -71,13 +71,16 @@ function hasVisionContextInAssistant(message: Message): boolean {
 }
 
 /**
- * 只读派生视觉聚焦：当前会话最新上下文为本轮用户附图，或最新 assistant
- * 含视觉工具/结果图片时聚焦眼睛；不读取图像内容、不启动摄像头。
+ * 只读派生视觉聚焦：仅在实时流式回合中，当前会话最新上下文为本轮用户附图，
+ * 或最新 assistant 含视觉工具/结果图片时聚焦眼睛；回合结束即回落。
+ * 不读取图像内容、不启动摄像头。
  */
 export function selectVisionFocused(
   messages: ReadonlyArray<Message>,
   sessionId?: string,
+  isStreaming = false,
 ): boolean {
+  if (!isStreaming) return false;
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
     if (sessionId && message.session_id && message.session_id !== sessionId) {
@@ -151,7 +154,7 @@ export function useAvatarSignal(
     selectHasRunningTool(s.messages, activeSessionId, streaming),
   );
   const visionFocused = useChatStore((s) =>
-    selectVisionFocused(s.messages, activeSessionId),
+    selectVisionFocused(s.messages, activeSessionId, streaming),
   );
   const chatError = useChatStore((s) => s.error);
   const chatErrorCode = useChatStore((s) => s.errorCode);

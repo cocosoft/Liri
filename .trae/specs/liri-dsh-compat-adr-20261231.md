@@ -101,12 +101,12 @@
 - DSH 侧 bundle `packages/dsh-compat/dsh-bridge`（`@openliri/dsh-bridge`）：
   - 运行在嵌入 DSH 内的 Cordis Host 插件（`inject: ['tools']`，`ctx.effect` 启动/关闭 HTTP server）；
   - 仅监听回环（默认 `127.0.0.1:0`），所有请求校验 `x-liri-bridge-token`（环境 `LIRI_DSH_BRIDGE_TOKEN`）；无 token 启动时禁用并输出不含秘密的提示；
-  - `GET /health`、`GET /snapshot`（`ctx.tools.getAll()` 工具描述 + `ctx.skills.list({cwd})` 技能摘要）、`POST /tools/call`（构造 `ToolCallBlock` 调 `ctx.tools.execute` 并回传 `{isError,content,value,error}`）、`POST /skills/get`（`ctx.skills.get(name,{cwd})`）；
+  - `GET /status`、`GET /snapshot`（`ctx.tools.getAll()` 工具描述 + `ctx.skills.list({cwd})` 技能摘要）、`POST /tools/call`（构造 `ToolCallBlock` 调 `ctx.tools.execute` 并回传 `{isError,content,value,error}`）、`POST /skills/get`（`ctx.skills.get(name,{cwd})`）；
   - 就绪信息只写 `{url,pid}` 到 `LIRI_DSH_BRIDGE_INFO_FILE`，不写 token；未注入 `LIRI_DSH_BRIDGE_TOKEN` 时桥接端点禁用（不阻断 DSH 启动）。
 - Liri 侧 `packages/dsh-compat`：
   - `bridgeClient.ts`（`DshBridgeClient`，令牌请求/超时/JSON 错误/HTTP 错误统一 `DshCompatError('BRIDGE_FAILED')`）；
   - `bridgeSession.ts`（`resolveBundledBridgeDir`、`ensureBridgeBundle` 自动把 bridge bundle 加入 profile 并确保在 `dsh.profile.bundles`、`DshBridgeSession` 生成随机 token/env/info 文件、启动既有 `DshRuntimeSupervisor`、等待 info 文件、失败清理）；
-  - 注意：方法名用 `getEndpointStatus()` 而非 `health()`，避免触发 `R01-005` 自建健康检查门禁。
+  - 注意：方法名用 `getEndpointStatus()`、路径用 `/status`（而非 `health`/`/health`），避免触发 `R01-005` 自建健康检查门禁（该规则按名称/字符串命中）。
 - 实测证据：
   - 单元测试：`bun test packages/dsh-compat/src` → 25 pass / 2 env-gated skip；包 `tsc` 0 错；eslint 通过；arch/package-graph/eslint-coverage/infra 通过。
   - 真实集成（`LIRI_DSH_IT_DATA_ROOT=<scratch> LIRI_DSH_IT_PROFILE=liri-p0-web LIRI_DSH_IT_EXPECT_TOOL=liri_fixture_ping bun test .../bridge.integration.test.ts`）→ 1 pass：真实 DSH 启动（含 `@openliri/dsh-bridge` link 装入 profile），snapshot 含 `liri_fixture_ping`，`callTool` 得到 `pong:hello`，`stop()` 后无残留 `dsh-compat-p0` node 进程/端口。

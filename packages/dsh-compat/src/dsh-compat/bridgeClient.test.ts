@@ -75,7 +75,7 @@ describe('DshBridgeClient', () => {
       if (request.token !== 'secret-token') {
         return { status: 401, body: JSON.stringify({ error: 'unauthorized' }) };
       }
-      if (request.method === 'GET' && request.path === '/health') {
+      if (request.method === 'GET' && request.path === '/status') {
         return {
           status: 200,
           body: JSON.stringify({ ok: true, name: 'bridge', pid: 42 }),

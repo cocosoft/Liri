@@ -92,7 +92,9 @@ describe('buildStreamApiMessages', () => {
         );
       }
       expect(
-        logs.filter((entry) => entry.message === 'compaction:历史污染清洗（发送前防御）')
+        logs.filter(
+          (entry) => entry.message === 'compaction:历史污染清洗（发送前防御）'
+        )
       ).toHaveLength(1);
       expect(sanitizedCallbacks).toBe(1);
     } finally {

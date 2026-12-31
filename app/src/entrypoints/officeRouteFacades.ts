@@ -83,6 +83,14 @@ async function dispatchOfficeDocRoutes(
       return true;
     }
     if (
+      method === 'GET' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/form-fields$/.test(pathname)
+    ) {
+      const { handleDocEditSessionFormFields } = await import('@modules/doc');
+      await handleDocEditSessionFormFields(req, res);
+      return true;
+    }
+    if (
       method === 'POST' &&
       /^\/v1\/doc\/edit-sessions\/[^/]+\/operations$/.test(pathname)
     ) {

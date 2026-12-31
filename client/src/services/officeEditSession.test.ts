@@ -69,6 +69,28 @@ describe("officeEditSessionApi 错误解析", () => {
     );
   });
 
+  it("formFields 读取 PDF 表单字段列表", async () => {
+    getMock.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        success: true,
+        fields: [
+          { name: "name", type: "text", value: "张三" },
+          { name: "agree", type: "checkbox", value: true },
+        ],
+      },
+    });
+    const res = await officeEditSessionApi.formFields("sess-1");
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.fields).toHaveLength(2);
+      expect(res.fields[0]).toMatchObject({ name: "name", type: "text" });
+    }
+    expect(getMock).toHaveBeenCalledWith(
+      expect.stringContaining("/edit-sessions/sess-1/form-fields"),
+    );
+  });
+
   it("create / get / discard 成功解包响应", async () => {
     const session = {
       id: "sess-1",

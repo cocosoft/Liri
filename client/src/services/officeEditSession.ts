@@ -9,6 +9,7 @@ import type {
   OfficeEditCommitResult,
   OfficeEditOperationResult,
   OfficeEditSession,
+  OfficePdfFormField,
 } from "../types/office";
 
 export type EditSessionApiResult<T> =
@@ -20,6 +21,7 @@ interface Envelope {
   session?: OfficeEditSession;
   result?: OfficeEditOperationResult;
   commit?: OfficeEditCommitResult;
+  fields?: OfficePdfFormField[];
   error?: { code?: string; message?: string } | string;
   message?: string;
 }
@@ -166,6 +168,19 @@ export const officeEditSessionApi = {
       return { ok: false, error: "重做草稿响应缺少 result" };
     }
     return { ok: true, result: parsed.result };
+  },
+
+  formFields: async (
+    id: string,
+  ): Promise<EditSessionApiResult<{ fields: OfficePdfFormField[] }>> => {
+    const res = (await http.get<Envelope>(
+      ENDPOINTS.doc.editSessionFormFields(id),
+    )) as unknown as HttpResponseLike;
+    const parsed = unwrap(res, "fields") as
+      | { ok: true; fields?: OfficePdfFormField[] }
+      | { ok: false; error: string; code?: string };
+    if (!parsed.ok) return parsed;
+    return { ok: true, fields: parsed.fields ?? [] };
   },
 
   commit: async (

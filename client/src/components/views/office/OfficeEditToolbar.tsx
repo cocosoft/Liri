@@ -48,6 +48,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { officeApi } from "../../../services/officeApi";
+import { officeEditSessionApi } from "../../../services/officeEditSession";
+import type {
+  OfficeEditSession,
+  OfficePdfFormField,
+} from "../../../types/office";
 import {
   actionsForFile,
   type ActionDef,
@@ -410,6 +415,17 @@ export function OfficeEditToolbar({
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [popoverLeft, setPopoverLeft] = useState(4);
+  const [pdfFields, setPdfFields] = useState<OfficePdfFormField[] | null>(
+    null,
+  );
+  const [pdfFieldsLoading, setPdfFieldsLoading] = useState(false);
+  const [pdfFieldsError, setPdfFieldsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (activeKey !== "pdfFillForm") {
+      setPdfFields(null);
+      setPdfFieldsError(null);
+    }
+  }, [activeKey]);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const actions = useMemo(() => actionsForFile(fileName), [fileName]);
@@ -471,6 +487,88 @@ export function OfficeEditToolbar({
     setValues(initialValues(action.fields, ctx));
     setFormError(null);
     setNotice(null);
+  };
+
+  const parsePdfFieldsJson = (raw: string): Record<string, unknown> => {
+    if (!raw.trim()) return {};
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // @ignore-catch — 非法 JSON 由提交校验提示
+    }
+    return {};
+  };
+
+  const addPdfFormField = (field: OfficePdfFormField) => {
+    setValues((prev) => {
+      const current = parsePdfFieldsJson(prev.fields ?? "");
+      if (!(field.name in current)) {
+        current[field.name] =
+          field.type === "checkbox"
+            ? Boolean(field.value)
+            : typeof field.value === "string"
+              ? field.value
+              : "";
+      }
+      return { ...prev, fields: JSON.stringify(current, null, 2) };
+    });
+  };
+
+  const fillPdfFieldsTemplate = () => {
+    if (!pdfFields) return;
+    const template: Record<string, unknown> = {};
+    for (const field of pdfFields) {
+      template[field.name] =
+        field.value ?? (field.type === "checkbox" ? false : "");
+    }
+    setValues((prev) => ({
+      ...prev,
+      fields: JSON.stringify(template, null, 2),
+    }));
+  };
+
+  const handleLoadPdfFormFields = async () => {
+    if (pdfFieldsLoading) return;
+    setPdfFieldsLoading(true);
+    setPdfFieldsError(null);
+    try {
+      let session: OfficeEditSession | null | undefined =
+        useOfficeStore.getState().editSessions[fileName];
+      if (!session) {
+        const selected = useOfficeStore.getState().selectedFile;
+        const file =
+          selected && selected.name === fileName
+            ? selected
+            : {
+                id: fileName,
+                name: fileName,
+                ...(filePath ? { path: filePath } : {}),
+              };
+        session = await useOfficeStore.getState().ensureEditSession(file);
+      }
+      if (!session) {
+        setPdfFieldsError(
+          t(
+            "office.pdfFormFieldsSessionFailed",
+            "无法创建草稿会话以读取表单字段",
+          ),
+        );
+        return;
+      }
+      const res = await officeEditSessionApi.formFields(session.id);
+      if (!res.ok) {
+        setPdfFieldsError(res.error);
+        return;
+      }
+      setPdfFields(res.fields);
+    } catch (err) {
+      setPdfFieldsError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPdfFieldsLoading(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -638,6 +736,71 @@ export function OfficeEditToolbar({
               />
             </label>
           ))}
+          {activeAction.key === "pdfFillForm" && (
+            <div className="flex flex-col gap-1 rounded border border-gray-200 p-1.5 text-[11px] dark:border-gray-700">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-gray-500 dark:text-gray-400">
+                  {t("office.pdfFormFieldsTitle", "PDF 表单字段")}
+                </span>
+                <button
+                  type="button"
+                  data-testid="office-edit-pdf-fetch-fields"
+                  disabled={pdfFieldsLoading}
+                  onClick={() => void handleLoadPdfFormFields()}
+                  className="rounded border border-gray-300 px-1.5 py-0.5 text-[10px] hover:bg-gray-100 disabled:opacity-40 dark:border-gray-600 dark:hover:bg-gray-700"
+                >
+                  {pdfFieldsLoading
+                    ? t("office.pdfFormFieldsLoading", "读取中…")
+                    : t("office.pdfFormFieldsFetch", "读取表单字段")}
+                </button>
+              </div>
+              {pdfFieldsError && (
+                <div
+                  role="alert"
+                  data-testid="office-edit-pdf-fields-error"
+                  className="text-red-600 dark:text-red-400"
+                >
+                  {pdfFieldsError}
+                </div>
+              )}
+              {pdfFields && pdfFields.length === 0 && (
+                <div
+                  data-testid="office-edit-pdf-fields-empty"
+                  className="text-gray-500 dark:text-gray-400"
+                >
+                  {t("office.pdfFormFieldsEmpty", "未发现 AcroForm 字段")}
+                </div>
+              )}
+              {pdfFields && pdfFields.length > 0 && (
+                <div
+                  data-testid="office-edit-pdf-fields"
+                  className="flex flex-col gap-1"
+                >
+                  {pdfFields.map((field) => (
+                    <button
+                      key={field.name}
+                      type="button"
+                      data-testid={`office-edit-pdf-field-${field.name}`}
+                      onClick={() => addPdfFormField(field)}
+                      className="truncate rounded px-1 py-0.5 text-left text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                      title={`${field.name} (${field.type})`}
+                    >
+                      {field.name}{" "}
+                      <span className="text-gray-400">({field.type})</span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    data-testid="office-edit-pdf-fill-template"
+                    onClick={fillPdfFieldsTemplate}
+                    className="self-start rounded border border-gray-300 px-1.5 py-0.5 text-[10px] hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
+                  >
+                    {t("office.pdfFormFieldsFillTemplate", "填入字段模板")}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {formError && (
             <div
               data-testid="office-edit-error"

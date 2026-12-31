@@ -194,6 +194,39 @@ export async function handleDocEditSessionGet(
   }
 }
 
+export async function handleDocEditSessionFormFields(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const id = extractSessionId(req, 'form-fields');
+    if (!id) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SESSION_NOT_FOUND',
+        message: '编辑会话不存在',
+      });
+      return;
+    }
+    const fields = await getOfficeEditSessionService().getPdfFormFields(id);
+    sendJson(res, { success: true, fields });
+  } catch (err) {
+    if (err instanceof OfficeEditSessionError) {
+      sendSessionError(res, err);
+      return;
+    }
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'doc_edit_session_form_fields',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '读取 PDF 表单字段失败',
+    });
+  }
+}
+
 export async function handleDocEditSessionApplyOperation(
   req: http.IncomingMessage,
   res: http.ServerResponse

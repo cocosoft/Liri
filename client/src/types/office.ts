@@ -402,6 +402,13 @@ export interface OfficeEditOperationResult {
   output?: string;
 }
 
+/** PDF AcroForm 字段信息（草稿会话表单字段读取） */
+export interface OfficePdfFormField {
+  name: string;
+  type: "text" | "checkbox" | "dropdown" | "radio" | "optionList" | "other";
+  value?: string | boolean | string[];
+}
+
 export interface OfficeEditCommitOptions {
   mode?: "overwrite" | "copy";
   /** 仅 copy 模式：输出目录内的副本文件名 */

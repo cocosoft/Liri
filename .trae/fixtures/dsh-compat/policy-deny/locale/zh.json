@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri 策略守卫夹具",
+    "description": "安装 DSH tools guard 拒绝 liri_fixture_ping，用于验证 C2 行为钩子对桥接调用生效。"
+  }
+}

@@ -144,7 +144,9 @@
 - **commands 曝光**：`dsh-bridge` 注入改为 `['tools','skills','commands']`；`/snapshot` 新增 `commands` 数组（经 `ctx.commands.list(undefined)` 只读枚举名称/描述/input；失败仅记 `warnings`）。实测 web profile 返回 3 个命令（`export`、`feedback`、`permission`）；仅适配器可读，**未**把 DSH 命令执行映射进 Liri 命令系统（`ctx.commands.execute` 需要 DSH Agent，留待后续/单独决策）。
 - **MCP 配置行桥接（C0 + MCP）**：新增 config-only fixture bundle `.trae/fixtures/dsh-compat/mcp-config`（仅 `cordis.patch.yml` 插入 `@deepseek-ai/dsh-mcp-client` 行，`!!js process.execPath` + 仓库内最小 stdio MCP server fixture `.trae/fixtures/dsh-compat/mcp-server/index.mjs`）。实测装入 `liri-mcp-test` profile 后，DSH 自动连接 MCP server 并把工具注册进 `ctx.tools`；bridge `/snapshot` 出现含 `fixture_echo` 的工具，`callTool` 返回 `mcp:hello`（集成测试 env：`LIRI_DSH_IT_PROFILE=liri-mcp-test LIRI_DSH_IT_EXPECT_MCP_TOOL=fixture_echo` 通过）；`warnings: []`。注：fixture 依赖 `workspaceRoot=repo根` 解析脚本相对路径，真实部署应使用显式 command/args。
 - 包测试更新为 39 pass / 2 env-gated skip；包 `tsc` 0 错。
-- 未做（P3 剩余）：`systemPrompt` 条目枚举/透传；C2 行为钩子（如 superpowers gate）在 DSH 面板内与 DSH 行为等价验证；Liri 主 agent loop 与 DSH 运行时边界文档化（已在 ADR §七记录，待最终确认）。
+- **systemPrompt 条目曝光**：`dsh-bridge` 注入增加 `systemPrompt`；新增 `GET /prompt` 调 `ctx.systemPrompt.assemble({})`，返回 `sections`（name/order/text/complete）与 `contexts`（name/text）及 `warnings`；客户端 `DshBridgeClient.getPrompt()`。实测 `liri-p0-web`：8 个 section（如 `harness:identity`、`deployment:persona-prefix`、`team:policy`、`ui:deliverable-file-references`、`harness:source`）、6 个 context、`warnings: []`。
+- **C2 行为钩子验证（guard）**：新增 fixture bundle `.trae/fixtures/dsh-compat/policy-deny`（Host 插件通过 `ctx.tools.guard` 拒绝 `liri_fixture_ping`）。装入 `liri-policy-test` profile（含 host-tool fixture）后，经 bridge `callTool('liri_fixture_ping')` 返回 `isError:true` 且内容含 `denied by liri fixture guard`（集成测试 env `LIRI_DSH_IT_EXPECT_DENIED_TOOL=liri_fixture_ping` 通过）。说明 bridge 经 `ctx.tools.execute` 执行工具，DSH 的 pre-execute/guard 行为钩子对桥接调用生效（C2 语义保留在 DSH 侧）。
+- 未做（P3 剩余）：`commands` 执行映射（需 DSH Agent）；superpowers gate 具体策略在面板内的逐条等价文档；配置/凭据注入增强；Liri 主 agent loop 与 DSH 运行时边界最终确认（ADR §七已记录默认边界）。
 
 ## 五、P1 入口约束（已锁定）
 

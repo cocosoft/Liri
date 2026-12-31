@@ -117,6 +117,16 @@ describe('DshBridgeClient', () => {
           }),
         };
       }
+      if (request.method === 'GET' && request.path === '/prompt') {
+        return {
+          status: 200,
+          body: JSON.stringify({
+            sections: [{ name: 'tool:ping', order: 10, text: 'ping section' }],
+            contexts: [{ name: 'cwd', text: '/workspace' }],
+            warnings: [],
+          }),
+        };
+      }
       return { status: 404, body: JSON.stringify({ error: 'not found' }) };
     });
     const client = new DshBridgeClient({ baseUrl, token: 'secret-token' });
@@ -132,6 +142,10 @@ describe('DshBridgeClient', () => {
     expect(snapshot.cwd).toBe('/workspace');
     const skill = await client.getSkill('tdd');
     expect(skill?.content).toBe('body');
+    const prompt = await client.getPrompt();
+    expect(prompt.sections[0]!.name).toBe('tool:ping');
+    expect(prompt.contexts[0]!.name).toBe('cwd');
+    expect(prompt.warnings).toEqual([]);
     const result = await client.callTool('ping', { message: 'hello' });
     expect(result.isError).toBe(false);
     expect(result.value).toBe('pong:hello');

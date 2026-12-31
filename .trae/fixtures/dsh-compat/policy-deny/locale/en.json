@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri fixture policy guard",
+    "description": "Installs a DSH tools guard that denies liri_fixture_ping to verify behavior hooks apply to bridged calls."
+  }
+}

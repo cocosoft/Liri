@@ -234,7 +234,8 @@
 - 已完成（2026-12-31）：bridge `/snapshot` 暴露 `commands` 摘要（实测 3 个命令；仅可读枚举，未映射执行）；新增 config-only MCP bundle fixture + stdio MCP server fixture，实测 `@deepseek-ai/dsh-mcp-client` 配置行自动连接并把工具注册进 DSH `ctx.tools`，bridge snapshot/callTool 返回 `mcp:hello`（`LIRI_DSH_IT_EXPECT_MCP_TOOL=fixture_echo` 通过）。
 - 明确并验证 C2 钩子在嵌入 DSH 运行时内生效；评估是否需要把 Liri 侧的工具执行/会话事件代理给 DSH 运行时（更深集成，单独决策）；扩展配置/凭据注入。
 - 验收：`dsh-superpowers` gate 类插件在 DSH 面板内行为与 DSH 一致；文档明确 Liri 主 agent loop 与 DSH 运行时的边界。
-- 剩余：`systemPrompt` 条目枚举/透传；superpowers gate 行为等价验证；commands 执行映射；配置/凭据注入增强。
+- 已完成（2026-12-31 续）：`GET /prompt` 暴露 systemPrompt 装配结果（实测 8 sections/6 contexts，warnings 空）与 `DshBridgeClient.getPrompt()`；新增 `policy-deny` fixture（`ctx.tools.guard`）并在 `liri-policy-test` profile 实测经 bridge 调用 `liri_fixture_ping` 返回 `isError:true`/`denied by liri fixture guard`——C2 行为钩子（guard/pre-execute 管线）对桥接调用生效。
+- 剩余：`commands` 执行映射；superpowers gate 具体策略等价文档；配置/凭据注入增强；Liri 主 agent loop 与 DSH 运行时边界最终确认。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。

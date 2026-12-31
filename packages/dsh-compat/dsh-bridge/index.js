@@ -19,7 +19,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export const name = 'liri-dsh-bridge';
-export const inject = ['tools', 'skills', 'commands'];
+export const inject = ['tools', 'skills', 'commands', 'systemPrompt'];
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
@@ -157,6 +157,36 @@ export function apply(ctx) {
           cwd: process.cwd(),
           warnings,
         });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/prompt') {
+        const warnings = [];
+        let sections = [];
+        let contexts = [];
+        try {
+          if (typeof ctx.systemPrompt?.assemble === 'function') {
+            const assembly = await ctx.systemPrompt.assemble({});
+            sections = (Array.isArray(assembly.sections)
+              ? assembly.sections
+              : []
+            ).map((section) => ({
+              name: section.name,
+              order: section.order,
+              text: typeof section.text === 'string' ? section.text : '',
+              ...(section.complete === true ? { complete: true } : {}),
+            }));
+            contexts = (Array.isArray(assembly.contexts)
+              ? assembly.contexts
+              : []
+            ).map((context) => ({
+              name: context.name,
+              text: typeof context.text === 'string' ? context.text : '',
+            }));
+          }
+        } catch (error) {
+          warnings.push(`systemPrompt: ${error.message}`);
+        }
+        writeJson(res, 200, { sections, contexts, warnings });
         return;
       }
       if (req.method === 'POST' && url.pathname === '/tools/call') {

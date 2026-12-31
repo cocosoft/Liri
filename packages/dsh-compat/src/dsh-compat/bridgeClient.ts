@@ -36,6 +36,24 @@ export interface DshBridgeSnapshot {
   warnings?: string[];
 }
 
+export interface DshBridgePromptSection {
+  name: string;
+  order?: number;
+  text: string;
+  complete?: boolean;
+}
+
+export interface DshBridgePromptContext {
+  name: string;
+  text: string;
+}
+
+export interface DshBridgePromptSnapshot {
+  sections: DshBridgePromptSection[];
+  contexts: DshBridgePromptContext[];
+  warnings?: string[];
+}
+
 export interface DshBridgeToolError {
   message?: string;
   code?: string;
@@ -141,6 +159,15 @@ export class DshBridgeClient {
       skills: Array.isArray(raw.skills) ? raw.skills : [],
       commands: Array.isArray(raw.commands) ? raw.commands : [],
       ...(typeof raw.cwd === 'string' ? { cwd: raw.cwd } : {}),
+      ...(Array.isArray(raw.warnings) ? { warnings: raw.warnings } : {}),
+    };
+  }
+
+  async getPrompt(): Promise<DshBridgePromptSnapshot> {
+    const raw = await this.request<DshBridgePromptSnapshot>('/prompt');
+    return {
+      sections: Array.isArray(raw.sections) ? raw.sections : [],
+      contexts: Array.isArray(raw.contexts) ? raw.contexts : [],
       ...(Array.isArray(raw.warnings) ? { warnings: raw.warnings } : {}),
     };
   }

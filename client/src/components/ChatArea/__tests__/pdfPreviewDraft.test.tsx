@@ -203,4 +203,74 @@ describe("PdfPreview 办公草稿协同", () => {
       expect(screen.queryByTestId("pdf-inline-text-editor")).toBeNull(),
     );
   });
+
+  it("页内工具切换为印章：双击页面位置添加印章操作", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    applyInlineEditMock.mockResolvedValue({ ok: true });
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    getMock.mockResolvedValue({ ok: true, data: fakePdfBlob() });
+    const selectedFile = {
+      id: "demo.pdf",
+      name: "demo.pdf",
+      path: "/docs/demo.pdf",
+      size: 100,
+      mtime: 1,
+    };
+    useOfficeStore.setState({
+      selectedFile,
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    render(
+      <PdfPreview
+        file={FILE}
+        draftRelativePath=".office-drafts/sess-1/demo.pdf"
+      />,
+    );
+    const canvas = await screen.findByLabelText("PDF 1");
+    const pageRoot = canvas.parentElement as HTMLElement;
+    vi.spyOn(pageRoot, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      toJSON: () => ({}),
+    } as DOMRect);
+    fireEvent.change(screen.getByTestId("pdf-inline-tool"), {
+      target: { value: "stamp" },
+    });
+    fireEvent.doubleClick(canvas, { clientX: 150, clientY: 200 });
+    const textInput = (await screen.findByTestId(
+      "pdf-inline-text-input",
+    )) as HTMLTextAreaElement;
+    fireEvent.change(textInput, { target: { value: "APPROVED" } });
+    fireEvent.click(screen.getByTestId("pdf-inline-text-save"));
+    await waitFor(() =>
+      expect(applyInlineEditMock).toHaveBeenCalledWith(selectedFile, {
+        action: "stamp",
+        page: 1,
+        text: "APPROVED",
+        x: 150,
+        y: 600,
+        font_size: 18,
+        color: "#CC0000",
+        rotation: 0,
+        opacity: 1,
+      }),
+    );
+  });
 });

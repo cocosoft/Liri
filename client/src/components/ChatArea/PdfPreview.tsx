@@ -54,12 +54,15 @@ import { fillOfficeChatInput } from "../views/office/officeChatInput";
 import { applyInlineOfficeEdit } from "../views/office/officeInlineEdit";
 import { highlightOfficeFocusElement } from "../views/office/officeFocusHighlight";
 
+type PdfInlineTool = "text" | "stamp" | "annotation";
+
 interface PdfInlineTextEdit {
   page: number;
   xPt: number;
   yPt: number;
   leftPct: number;
   topPct: number;
+  tool: PdfInlineTool;
   text: string;
   busy: boolean;
   error?: string;
@@ -227,6 +230,7 @@ export default function PdfPreview({
   const [pdfFocusHighlightPage, setPdfFocusHighlightPage] = useState<
     number | null
   >(null);
+  const [pdfInlineTool, setPdfInlineTool] = useState<PdfInlineTool>("text");
 
   /** 当前页变化时同步页码输入框（滚动翻页/大纲/搜索跳转均可保持一致） */
   useEffect(() => {
@@ -510,11 +514,12 @@ export default function PdfPreview({
         yPt: point.y,
         leftPct: point.leftPct,
         topPct: point.topPct,
+        tool: pdfInlineTool,
         text: "",
         busy: false,
       });
     },
-    [isOfficePreview, selectedFile],
+    [isOfficePreview, selectedFile, pdfInlineTool],
   );
 
   const commitPdfTextEdit = useCallback(async () => {
@@ -526,7 +531,12 @@ export default function PdfPreview({
         prev
           ? {
               ...prev,
-              error: t("office.pdfInlineTextRequired", "请输入要叠加的文字"),
+              error:
+                prev.tool === "stamp"
+                  ? t("office.pdfInlineStampRequired", "请输入印章文字")
+                  : prev.tool === "annotation"
+                    ? t("office.pdfInlineAnnotationRequired", "请输入批注内容")
+                    : t("office.pdfInlineTextRequired", "请输入要叠加的文字"),
             }
           : prev,
       );
@@ -535,15 +545,42 @@ export default function PdfPreview({
     setPdfTextEdit((prev) =>
       prev ? { ...prev, busy: true, error: undefined } : prev,
     );
-    const result = await applyInlineOfficeEdit(selectedFile, {
-      action: "text_overlay",
-      page: editing.page,
-      text,
-      x: editing.xPt,
-      y: editing.yPt,
-      font_size: 14,
-      color: "#111111",
-    });
+    const operation: Record<string, unknown> =
+      editing.tool === "stamp"
+        ? {
+            action: "stamp",
+            page: editing.page,
+            text,
+            x: editing.xPt,
+            y: editing.yPt,
+            font_size: 18,
+            color: "#CC0000",
+            rotation: 0,
+            opacity: 1,
+          }
+        : editing.tool === "annotation"
+          ? {
+              action: "annotation",
+              annotation_type: "note",
+              page: editing.page,
+              text,
+              x: editing.xPt,
+              y: editing.yPt,
+              width: 220,
+              height: 60,
+              color: "#FFF3B0",
+              opacity: 0.95,
+            }
+          : {
+              action: "text_overlay",
+              page: editing.page,
+              text,
+              x: editing.xPt,
+              y: editing.yPt,
+              font_size: 14,
+              color: "#111111",
+            };
+    const result = await applyInlineOfficeEdit(selectedFile, operation);
     if (!result.ok) {
       setPdfTextEdit((prev) =>
         prev
@@ -929,6 +966,27 @@ export default function PdfPreview({
         <div className="flex items-center gap-1">
           {isOfficePreview && (
             <>
+              <label className="flex items-center gap-1 text-[10px] text-gray-600 dark:text-gray-300">
+                <span>{t("office.pdfInlineToolLabel", "页内工具")}</span>
+                <select
+                  data-testid="pdf-inline-tool"
+                  value={pdfInlineTool}
+                  onChange={(event) =>
+                    setPdfInlineTool(event.target.value as PdfInlineTool)
+                  }
+                  className="h-5 rounded border border-gray-300 bg-white px-1 text-[10px] text-gray-700 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-200"
+                >
+                  <option value="text">
+                    {t("office.pdfInlineToolText", "文字")}
+                  </option>
+                  <option value="stamp">
+                    {t("office.pdfInlineToolStamp", "印章")}
+                  </option>
+                  <option value="annotation">
+                    {t("office.pdfInlineToolAnnotation", "批注")}
+                  </option>
+                </select>
+              </label>
               <button
                 type="button"
                 data-testid="pdf-ask-ai-page"
@@ -1147,6 +1205,7 @@ export default function PdfPreview({
                     ? pdfTextEdit
                     : null
                 }
+                inlineTool={pdfInlineTool}
                 onPageDoubleClick={
                   isOfficePreview && selectedFile ? startPdfTextEdit : undefined
                 }
@@ -1185,6 +1244,7 @@ interface PdfPageProps {
   /** 本页内当前激活命中序号（-1 表示无） */
   activeOccurrence?: number;
   textEdit?: PdfInlineTextEdit | null;
+  inlineTool?: PdfInlineTool;
   onPageDoubleClick?: (
     page: number,
     point: { x: number; y: number; leftPct: number; topPct: number },
@@ -1202,6 +1262,7 @@ function PdfPage({
   searchOptions = DEFAULT_SEARCH_MATCH_OPTIONS,
   activeOccurrence = -1,
   textEdit = null,
+  inlineTool = "text",
   onPageDoubleClick,
   onTextEditChange,
   onTextEditSave,
@@ -1449,7 +1510,20 @@ function PdfPage({
           style={{ width: `${width}px` }}
           title={
             onPageDoubleClick
-              ? t("office.pdfInlineTextHint", "双击页面位置添加文字")
+              ? t("office.pdfInlineHintFor", "双击页面位置添加{{tool}}", {
+                  tool: t(
+                    inlineTool === "stamp"
+                      ? "office.pdfInlineToolStamp"
+                      : inlineTool === "annotation"
+                        ? "office.pdfInlineToolAnnotation"
+                        : "office.pdfInlineToolText",
+                    inlineTool === "stamp"
+                      ? "印章"
+                      : inlineTool === "annotation"
+                        ? "批注"
+                        : "文字",
+                  ),
+                })
               : undefined
           }
           onDoubleClick={handlePageDoubleClick}
@@ -1482,8 +1556,30 @@ function PdfPage({
                 value={textEdit.text}
                 disabled={textEdit.busy}
                 rows={2}
-                placeholder={t("office.pdfInlineTextPlaceholder", "输入叠加文字")}
-                aria-label={t("office.pdfInlineTextHint", "双击页面位置添加文字")}
+                placeholder={t(
+                  textEdit.tool === "stamp"
+                    ? "office.pdfInlineStampPlaceholder"
+                    : textEdit.tool === "annotation"
+                      ? "office.pdfInlineAnnotationPlaceholder"
+                      : "office.pdfInlineTextPlaceholder",
+                  textEdit.tool === "stamp"
+                    ? "输入印章文字"
+                    : textEdit.tool === "annotation"
+                      ? "输入批注内容"
+                      : "输入叠加文字",
+                )}
+                aria-label={t(
+                  textEdit.tool === "stamp"
+                    ? "office.pdfInlineStampEditorLabel"
+                    : textEdit.tool === "annotation"
+                      ? "office.pdfInlineAnnotationEditorLabel"
+                      : "office.pdfInlineTextHint",
+                  textEdit.tool === "stamp"
+                    ? "印章文字"
+                    : textEdit.tool === "annotation"
+                      ? "批注内容"
+                      : "双击页面位置添加文字",
+                )}
                 onChange={(event) => onTextEditChange?.(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") {
@@ -1504,7 +1600,18 @@ function PdfPage({
                   onClick={() => onTextEditSave?.()}
                   className="rounded bg-blue-600 px-1.5 py-0.5 text-white hover:bg-blue-700 disabled:opacity-40"
                 >
-                  {t("office.pdfInlineTextSave", "添加文字")}
+                  {t(
+                    textEdit.tool === "stamp"
+                      ? "office.pdfInlineStampSave"
+                      : textEdit.tool === "annotation"
+                        ? "office.pdfInlineAnnotationSave"
+                        : "office.pdfInlineTextSave",
+                    textEdit.tool === "stamp"
+                      ? "添加印章"
+                      : textEdit.tool === "annotation"
+                        ? "添加批注"
+                        : "添加文字",
+                  )}
                 </button>
                 <button
                   type="button"

@@ -15,7 +15,10 @@ import type {
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
 
-import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
+import {
+  resolveMcpServerEntry,
+  warnMcpAutoStartUnresolved,
+} from './mcpServerPath';
 
 export const BROWSER_MCP_SERVER_NAME = 'browser-mcp';
 
@@ -63,7 +66,10 @@ function defaultBrowserMcpConfig(): ScopedMcpServerConfig | null {
       bridge: 'browser',
       packageSpecifier: '@openliri/browser-mcp/server',
       envName: 'LIRI_BROWSER_MCP_AUTOSTART',
-      devRepo: { repo: 'liri-browser-mcp', entry: 'packages/browser-mcp/src/server.ts' },
+      devRepo: {
+        repo: 'liri-browser-mcp',
+        entry: 'packages/browser-mcp/src/server.ts',
+      },
     });
     return null;
   }
@@ -184,7 +190,11 @@ export function wrapBrowserVisionToolWithMcpFallback(builtinTool: Tool): Tool {
         ) => {
           const mcpTool = await resolveMcpTool();
           if (!mcpTool) {
-            return target.execute(input as never, context as never, ...(rest as [never]));
+            return target.execute(
+              input as never,
+              context as never,
+              ...(rest as [never])
+            );
           }
           const start = Date.now();
           const prompt =
@@ -277,9 +287,7 @@ export async function tryLoadBrowserMcpTools(): Promise<BrowserMcpBridgeResult |
     const { mcpConnectionManager } =
       await import('@openliri/mcp/MCPConnectionManager');
     const manager = getMCPServerManager();
-    const configured = manager
-      .getServer(BROWSER_MCP_SERVER_NAME)
-      ?.getConfig();
+    const configured = manager.getServer(BROWSER_MCP_SERVER_NAME)?.getConfig();
     const config: ScopedMcpServerConfig | null =
       (configured as ScopedMcpServerConfig | undefined) ??
       defaultBrowserMcpConfig();

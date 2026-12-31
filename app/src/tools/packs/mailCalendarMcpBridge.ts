@@ -14,7 +14,10 @@ import type {
   ScopedMcpServerConfig,
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
-import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
+import {
+  resolveMcpServerEntry,
+  warnMcpAutoStartUnresolved,
+} from './mcpServerPath';
 
 interface MailCalendarSendInput {
   to: string | string[];
@@ -82,10 +85,13 @@ function defaultMailCalendarMcpConfig(): ScopedMcpServerConfig | null {
   const autoStart = process.env['LIRI_MAIL_CALENDAR_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolveMcpServerEntry('@openliri/mail-calendar-mcp/server', {
-    repo: 'liri-office-mcp',
-    entry: 'packages/mail-calendar-mcp/src/server.ts',
-  });
+  const serverPath = resolveMcpServerEntry(
+    '@openliri/mail-calendar-mcp/server',
+    {
+      repo: 'liri-office-mcp',
+      entry: 'packages/mail-calendar-mcp/src/server.ts',
+    }
+  );
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_MAIL_CALENDAR_MCP_ARGS']);
   const args =
@@ -101,7 +107,10 @@ function defaultMailCalendarMcpConfig(): ScopedMcpServerConfig | null {
       bridge: 'mail-calendar',
       packageSpecifier: '@openliri/mail-calendar-mcp/server',
       envName: 'LIRI_MAIL_CALENDAR_MCP_AUTOSTART',
-      devRepo: { repo: 'liri-office-mcp', entry: 'packages/mail-calendar-mcp/src/server.ts' },
+      devRepo: {
+        repo: 'liri-office-mcp',
+        entry: 'packages/mail-calendar-mcp/src/server.ts',
+      },
     });
     return null;
   }
@@ -235,20 +244,19 @@ async function tryLoadInProcessMailCalendarMcpTools(): Promise<MailCalendarMcpBr
   const serverSpecifier = ['@openliri', 'mail-calendar-mcp', 'server'].join(
     '/'
   );
-  const [{ Client }, { InMemoryTransport }, mailServerMod] =
-    await Promise.all([
-      import('@modelcontextprotocol/sdk/client/index.js'),
-      import('@modelcontextprotocol/sdk/inMemory.js'),
-      import(serverSpecifier) as Promise<{
-        createMailCalendarMcpServer: (options: {
-          adapter: MailCalendarAdapter;
-          workspaceRoot: string;
-        }) => {
-          connect(transport: unknown): Promise<void>;
-          close(): Promise<void>;
-        };
-      }>,
-    ]);
+  const [{ Client }, { InMemoryTransport }, mailServerMod] = await Promise.all([
+    import('@modelcontextprotocol/sdk/client/index.js'),
+    import('@modelcontextprotocol/sdk/inMemory.js'),
+    import(serverSpecifier) as Promise<{
+      createMailCalendarMcpServer: (options: {
+        adapter: MailCalendarAdapter;
+        workspaceRoot: string;
+      }) => {
+        connect(transport: unknown): Promise<void>;
+        close(): Promise<void>;
+      };
+    }>,
+  ]);
   const { createMailCalendarMcpServer } = mailServerMod;
   const adapter = await createLocalMailCalendarAdapter();
   const server = createMailCalendarMcpServer({

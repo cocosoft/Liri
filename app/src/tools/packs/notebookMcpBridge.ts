@@ -99,6 +99,132 @@ function createAdapter(toolData: SerializedTool, getClient: () => unknown): Tool
   } as unknown as Tool;
 }
 
+const NOTEBOOK_MCP_TOOL_SPECS: ReadonlyArray<{
+  name: string;
+  description: string;
+  readOnly: boolean;
+  params: Array<{
+    name: string;
+    type: 'string' | 'number';
+    description: string;
+    required?: boolean;
+    enum?: string[];
+  }>;
+}> = [
+  {
+    name: 'notebook_read',
+    description:
+      'Read a Jupyter notebook (.ipynb) in workspace (cell types/source; binary outputs stripped).',
+    readOnly: true,
+    params: [{ name: 'path', type: 'string', description: 'Notebook path in workspace', required: true }],
+  },
+  {
+    name: 'notebook_write_cell',
+    description:
+      'Append or update a cell in a Jupyter notebook (.ipynb) inside workspace.',
+    readOnly: false,
+    params: [
+      { name: 'path', type: 'string', description: 'Notebook path in workspace', required: true },
+      { name: 'source', type: 'string', description: 'Cell source text', required: true },
+      { name: 'cellIndex', type: 'number', description: 'Cell index to update; omit to append' },
+      { name: 'cellType', type: 'string', description: 'Cell type', enum: ['code', 'markdown'] },
+    ],
+  },
+  {
+    name: 'notebook_convert',
+    description:
+      'Convert a notebook to a Markdown artifact inside workspace and return artifact path.',
+    readOnly: false,
+    params: [
+      { name: 'path', type: 'string', description: 'Notebook path in workspace', required: true },
+      { name: 'output', type: 'string', description: 'Optional markdown output path' },
+    ],
+  },
+  {
+    name: 'notebook_validate',
+    description:
+      'Validate nbformat structure of a notebook (.ipynb) inside workspace.',
+    readOnly: true,
+    params: [{ name: 'path', type: 'string', description: 'Notebook path in workspace', required: true }],
+  },
+];
+
+export function isNotebookMcpConfigured(): boolean {
+  return Boolean(
+    process.env['LIRI_NOTEBOOK_MCP_COMMAND']?.trim() ||
+      process.env['LIRI_NOTEBOOK_MCP_AUTOSTART'] === 'true'
+  );
+}
+
+export function createNotebookMcpProxyTool(toolName: string): Tool {
+  const spec = NOTEBOOK_MCP_TOOL_SPECS.find((item) => item.name === toolName);
+  if (!spec) throw new Error(`Unknown notebook-mcp tool: ${toolName}`);
+  const inputJSONSchema = {
+    type: 'object',
+    properties: Object.fromEntries(
+      spec.params.map((param) => [
+        param.name,
+        {
+          type: param.type,
+          description: param.description,
+          ...(param.enum ? { enum: param.enum } : {}),
+        },
+      ])
+    ),
+    required: spec.params.filter((param) => param.required).map((param) => param.name),
+  };
+  const outputJsonSchema = { type: 'object' };
+  let mcpPromise: Promise<NotebookMcpBridgeResult | null> | null = null;
+  const tool: Tool = {
+    name: spec.name,
+    description: spec.description,
+    params: spec.params,
+    aliases: [],
+    inputJSONSchema,
+    outputJsonSchema,
+    isMcp: true,
+    riskClass: spec.readOnly ? 'read' : 'write',
+    isEnabled: () => true,
+    isReadOnly: () => spec.readOnly,
+    isDestructive: () => !spec.readOnly,
+    isConcurrencySafe: () => spec.readOnly,
+    execute: async (input: unknown, context: unknown, onProgress?: unknown) => {
+      if (!mcpPromise) mcpPromise = tryLoadNotebookMcpTools();
+      const result = await mcpPromise;
+      const target = result?.tools.find((item) => item.name === spec.name);
+      if (!target) {
+        return {
+          success: false,
+          data: null,
+          error: 'notebook-mcp 不可用（未配置/连接失败）',
+          failureKind: 'env_unavailable',
+        };
+      }
+      return target.execute(
+        input as never,
+        context as never,
+        onProgress as never
+      );
+    },
+    getInfo: () => ({
+      name: spec.name,
+      description: spec.description,
+      params: spec.params,
+      aliases: [],
+      inputJSONSchema,
+      outputJsonSchema,
+      readOnly: spec.readOnly,
+      destructive: !spec.readOnly,
+      concurrencySafe: spec.readOnly,
+    }),
+  } as unknown as Tool;
+  return tool;
+}
+
+export function createNotebookMcpProxyTools(): Tool[] {
+  return NOTEBOOK_MCP_TOOL_SPECS.map((spec) => createNotebookMcpProxyTool(spec.name));
+}
+
 export async function tryLoadNotebookMcpTools(): Promise<NotebookMcpBridgeResult | null> {
   try {
     const { getMCPServerManager } = await import('@openliri/mcp/MCPServerManager');

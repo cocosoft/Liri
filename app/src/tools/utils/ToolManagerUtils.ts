@@ -20,6 +20,10 @@ import {
 } from '@openliri/infra/error';
 import { SidecarLspTool } from '../sidecar/SidecarLspTool';
 import { capabilityPackRegistry } from '../packs/CapabilityPackRegistry';
+import {
+  createNotebookMcpProxyTools,
+  isNotebookMcpConfigured,
+} from '../packs/notebookMcpBridge';
 
 const logger = getLogger('tools:managerUtils');
 
@@ -337,6 +341,11 @@ function buildBuiltinToolLoaders(
     // 且功能被 `mcp_resource`（真实现，走 MCPServerManager.sendRequest）完全覆盖。
     cond(coreFeature('REPL'), byKey('createREPLTool')),
     cond(coreFeature('NOTEBOOK'), byKey('createNotebookTool')),
+    ...(isNotebookMcpConfigured()
+      ? createNotebookMcpProxyTools().map(
+          (tool) => (() => tool) as ToolLoader
+        )
+      : []),
     cond(coreFeature('CONFIG'), byKey('createConfigTool')),
     // 2026-12-28（P0-2 / issue #1817）：模型主动压缩（默认关 ⇒ 不注册/不披露）
     cond(isModelCompactionEnabled(), byKey('createContextCompactTool')),

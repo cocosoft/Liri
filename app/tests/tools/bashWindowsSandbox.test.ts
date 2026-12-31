@@ -1276,6 +1276,44 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     expect(heal.posture.ok).toBe(false);
   });
 
+  it('后代扫描并发执行（受上限约束），Low/正常判定结果不变', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bashwin-scan-concurrency-'));
+    try {
+      const childFiles = new Set<string>();
+      for (let i = 0; i < 8; i += 1) {
+        const file = join(root, `child-${i}.txt`);
+        writeFileSync(file, 'x');
+        childFiles.add(file);
+      }
+      const lowChild = join(root, 'child-0.txt');
+      const icacls = fakeIcacls();
+      icacls.levels.set(lowChild, 'Low');
+      let active = 0;
+      let maxActive = 0;
+      const run: IcaclsRunner = async (args) => {
+        if (childFiles.has(args[0])) {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          await new Promise((resolve) => setTimeout(resolve, 15));
+          active -= 1;
+        }
+        return icacls.run(args);
+      };
+      const posture = await inspectWindowsIntegrityPosture({
+        runIcacls: run,
+        dataDir: join(root, 'data'),
+        projectRoot: root,
+        scanProjectDescendants: true,
+        pathExists: () => true,
+      });
+      expect(maxActive).toBeGreaterThan(1);
+      expect(maxActive).toBeLessThanOrEqual(16);
+      expect(posture.low.map((entry) => entry.path)).toContain(lowChild);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('heal：目标文件 Low 且 ACL 缺 WO ⇒ 补 WO 重试恢复 Medium 后撤 WO', async () => {
     const root = 'C:\\work';
     const target = 'C:\\work\\app\\package.json';
@@ -1577,6 +1615,37 @@ describe.skipIf(!win)('§10 崩溃兜底：启动清理', () => {
 
     expect(result).toEqual({ restored: [], failures: [] });
     expect(icacls.writeOwner.has('E:\\repo')).toBe(false);
+    expect(readIntegrityJournal(journal).writeOwners).toEqual([]);
+  });
+
+  it('writeOwners 含系统 Temp 根（宽根）⇒ 不调用 icacls，直接剪除，避免启动 120s 超时', async () => {
+    const journal = tempJournal();
+    const tempRoot = tmpdir();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [],
+        writeOwners: [tempRoot],
+      }),
+      'utf8'
+    );
+    const calls: string[][] = [];
+    const run: IcaclsRunner = async (args) => {
+      calls.push(args);
+      return { ok: false, stdout: '', stderr: 'icacls timed out' };
+    };
+
+    const result = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+
+    expect(result).toEqual({ restored: [], failures: [] });
+    expect(calls).toEqual([]);
     expect(readIntegrityJournal(journal).writeOwners).toEqual([]);
   });
 

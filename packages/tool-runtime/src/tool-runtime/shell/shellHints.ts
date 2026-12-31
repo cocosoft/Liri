@@ -239,6 +239,12 @@ export function buildShellHint(input: ShellHintInput): string {
       '请改用 file_write/file_edit、file_read/grep/glob 或专用工具，不要把危险构造塞进 shell。'
     );
   }
+  if (code === 'path_not_found') {
+    return (
+      `目标不存在（事实结果）：当前 shell ${display} 下目标路径确实没有（这是事实查询结果，不是命令执行失败）。` +
+      '如需确认路径，请用 glob / list 工具；如需创建目录，请用对应的写工具。'
+    );
+  }
   if (code === 'unknown_command' || code === 'not_found') {
     const token = command.split(/\s+/)[0] ?? '';
     return (

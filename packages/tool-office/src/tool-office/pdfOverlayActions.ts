@@ -1,16 +1,59 @@
 /**
- * PDF 叠加式编辑动作（Phase 2）：text_overlay / image_overlay / fill_form。
+ * PDF 叠加式编辑动作（Phase 2）：text_overlay / image_overlay / fill_form / stamp / annotation。
  * 供 PDFTool 独立执行与共享草稿会话复用；参数缺失/非法一律抛 PdfPageOperationError。
  */
 import { resolve } from 'node:path';
 import {
+  addPdfAnnotationBuffer,
   addPdfImageOverlayBuffer,
+  addPdfStampBuffer,
   addPdfTextOverlayBuffer,
   fillPdfFormBuffer,
+  getPdfPageCount,
   PdfPageOperationError,
 } from '@openliri/infra/media/doc/pdfPageOperations';
+import { parsePdfPageSelection } from '@openliri/infra/media/pdf/PdfPageSelection';
 
-export type PdfOverlayAction = 'text_overlay' | 'image_overlay' | 'fill_form';
+export type PdfOverlayAction =
+  | 'text_overlay'
+  | 'image_overlay'
+  | 'fill_form'
+  | 'stamp'
+  | 'annotation';
+
+async function resolveOverlayTargets(
+  input: Record<string, unknown>,
+  sourceBuffer: Buffer
+): Promise<{ page?: number; pages?: number[] | 'all' }> {
+  const raw = input.pages;
+  if (raw !== undefined && raw !== '') {
+    if (raw === 'all' || raw === '*') return { pages: 'all' };
+    if (Array.isArray(raw)) {
+      const pages = raw.map((item) => Number(item));
+      if (pages.length === 0) {
+        throw new PdfPageOperationError('INVALID_ARGUMENT', 'pages 不能为空');
+      }
+      return { pages };
+    }
+    if (typeof raw === 'number') return { pages: [raw] };
+    if (typeof raw === 'string') {
+      const total = await getPdfPageCount(sourceBuffer);
+      const selection = parsePdfPageSelection(raw.trim(), total);
+      if (!selection.pages) {
+        throw new PdfPageOperationError(
+          'PAGE_RANGE_INVALID',
+          selection.error ?? `页码范围解析失败：${raw.trim()}`
+        );
+      }
+      return { pages: selection.pages };
+    }
+  }
+  const page =
+    typeof input.page === 'number' && Number.isInteger(input.page)
+      ? input.page
+      : 1;
+  return { page };
+}
 
 export async function applyPdfOverlayAction(
   action: PdfOverlayAction,
@@ -62,6 +105,59 @@ export async function applyPdfOverlayAction(
       width: typeof input.width === 'number' ? input.width : undefined,
       height: typeof input.height === 'number' ? input.height : undefined,
       opacity: typeof input.opacity === 'number' ? input.opacity : undefined,
+    });
+  }
+  if (action === 'stamp' || action === 'annotation') {
+    const targets = await resolveOverlayTargets(input, sourceBuffer);
+    const common = {
+      ...targets,
+      ...(typeof input.x === 'number' ? { x: input.x } : {}),
+      ...(typeof input.y === 'number' ? { y: input.y } : {}),
+      ...(typeof input.width === 'number' ? { width: input.width } : {}),
+      ...(typeof input.height === 'number' ? { height: input.height } : {}),
+      ...(typeof input.opacity === 'number' ? { opacity: input.opacity } : {}),
+      ...(typeof input.color === 'string' && input.color
+        ? { color: input.color }
+        : {}),
+    };
+    if (action === 'stamp') {
+      const text = typeof input.text === 'string' ? input.text : '';
+      if (!text.trim()) {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          'stamp 需要 text 指定印章文本'
+        );
+      }
+      return addPdfStampBuffer(sourceBuffer, {
+        text,
+        ...common,
+        ...(typeof input.font_size === 'number'
+          ? { fontSize: input.font_size }
+          : {}),
+        ...(typeof input.rotation === 'number'
+          ? { rotation: input.rotation }
+          : {}),
+      });
+    }
+    const rawType =
+      typeof input.annotation_type === 'string'
+        ? input.annotation_type
+        : typeof input.type === 'string'
+          ? input.type
+          : 'highlight';
+    if (rawType !== 'highlight' && rawType !== 'note') {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        'annotation_type 仅支持 highlight 或 note'
+      );
+    }
+    return addPdfAnnotationBuffer(sourceBuffer, {
+      type: rawType,
+      ...common,
+      ...(typeof input.text === 'string' ? { text: input.text } : {}),
+      ...(typeof input.font_size === 'number'
+        ? { fontSize: input.font_size }
+        : {}),
     });
   }
   const rawFields = input.fields;

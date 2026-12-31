@@ -173,6 +173,60 @@ describe('PDFTool 常用编辑', () => {
     expect(text.pagesText?.[1] ?? '').toContain('OVERLAY-NOTE');
   });
 
+  it('stamp / annotation：叠加印章框与高亮/便签批注', async () => {
+    const stamp = await tool.execute(
+      {
+        action: 'stamp',
+        filepath: pdfPath,
+        text: 'APPROVED-STAMP',
+        pages: '1',
+        x: 60,
+        y: 320,
+        filename: 'stamped.pdf',
+      },
+      CTX
+    );
+    expect(stamp.success).toBe(true);
+    const stampData = stamp.data as { filePath: string; pages: number };
+    expect(stampData.pages).toBe(2);
+    const stampText = await extractDocument(stampData.filePath);
+    expect(stampText.pagesText?.[0] ?? '').toContain('APPROVED-STAMP');
+    expect(stampText.pagesText?.[1] ?? '').not.toContain('APPROVED-STAMP');
+
+    const note = await tool.execute(
+      {
+        action: 'annotation',
+        annotation_type: 'note',
+        filepath: pdfPath,
+        page: 2,
+        text: 'NOTE-TEXT',
+        x: 60,
+        y: 320,
+        filename: 'annotated.pdf',
+      },
+      CTX
+    );
+    expect(note.success).toBe(true);
+    const noteData = note.data as { filePath: string };
+    const noteText = await extractDocument(noteData.filePath);
+    expect(noteText.pagesText?.[1] ?? '').toContain('NOTE-TEXT');
+
+    const highlight = await tool.execute(
+      {
+        action: 'annotation',
+        filepath: pdfPath,
+        page: 1,
+        x: 40,
+        y: 40,
+        width: 120,
+        height: 18,
+        filename: 'highlighted.pdf',
+      },
+      CTX
+    );
+    expect(highlight.success).toBe(true);
+  });
+
   it('fill_form / image_overlay 缺参数 fail-closed', async () => {
     const badForm = await tool.execute(
       { action: 'fill_form', filepath: pdfPath },

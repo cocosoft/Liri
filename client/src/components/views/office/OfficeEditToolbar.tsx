@@ -118,6 +118,8 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   pdfTextOverlay: TextCursorInput,
   pdfImageOverlay: Shapes,
   pdfFillForm: ListChecks,
+  pdfStamp: Sparkles,
+  pdfAnnotation: SquareDashed,
 };
 
 interface ToolbarGroupDef {
@@ -286,6 +288,8 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
         "pdfPageNumbers",
         "pdfTextOverlay",
         "pdfImageOverlay",
+        "pdfStamp",
+        "pdfAnnotation",
         "pdfFillForm",
       ],
     },

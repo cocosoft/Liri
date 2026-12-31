@@ -1914,6 +1914,28 @@ const enBase = {
       error: "[Error]",
     },
   },
+  avatar: {
+    regionLabel: "Avatar status",
+    hide: "Hide avatar",
+    collapse: "Collapse avatar",
+    expand: "Expand avatar",
+    state: {
+      idle: "Idle",
+      listening: "Listening",
+      thinking: "Thinking",
+      tool_running: "Running tool",
+      awaiting_approval: "Awaiting approval",
+      waiting_external: "Waiting",
+      speaking: "Speaking",
+      paused: "Paused",
+      error: "Error",
+      offline: "Offline",
+    },
+    skin: {
+      liri: "Liri native",
+      buddy: "Buddy style",
+    },
+  },
 };
 
 export default enBase;

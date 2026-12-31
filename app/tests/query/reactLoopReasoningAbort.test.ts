@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { addLogHandler } from '@openliri/infra/monitoring';
-import {
-  ReActLoop,
-  createSystemAbortReason,
-} from '@modules/query/ReActLoop';
-import type {
-  ActResult,
-  ReasonResult,
-} from '@modules/query/ReActLoop';
+import { ReActLoop, createSystemAbortReason } from '@modules/query/ReActLoop';
+import type { ActResult, ReasonResult } from '@modules/query/ReActLoop';
 
 interface Outcome {
   reason: string;
@@ -35,10 +29,7 @@ class AbortReasoningLoop extends ReActLoop<
     return false;
   }
 
-  protected finalize(state: {
-    phase: string;
-    abortSource?: string;
-  }): Outcome {
+  protected finalize(state: { phase: string; abortSource?: string }): Outcome {
     return { reason: this.getTerminationReason(), phase: state.phase };
   }
 }
@@ -62,11 +53,11 @@ describe('#2740 预期中止不记为 reasoning_error', () => {
       expect(outcome.phase).toBe('aborted');
       expect(['system_aborted', 'aborted']).toContain(outcome.reason);
       expect(
-        logs.some(
-          (entry) => entry.message === 'reActLoop:reasoning_error'
-        )
+        logs.some((entry) => entry.message === 'reActLoop:reasoning_error')
       ).toBe(false);
-      expect(events.some((event) => (event as { type?: string }).type === 'aborted')).toBe(true);
+      expect(
+        events.some((event) => (event as { type?: string }).type === 'aborted')
+      ).toBe(true);
       expect(
         events.some((event) => (event as { type?: string }).type === 'error')
       ).toBe(false);

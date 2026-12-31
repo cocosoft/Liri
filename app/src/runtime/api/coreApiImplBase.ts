@@ -465,6 +465,14 @@ export abstract class CoreAPIImplBase {
     await facade.resetMetrics();
   }
 
+  async getToolMetricsSnapshot(): Promise<Record<string, unknown>> {
+    const facade = await this.requireAppFacade(
+      'toolMetricsOps',
+      this.appDeps.toolMetricsOps
+    );
+    return facade.getSnapshot();
+  }
+
   /** 2026-12-27（P1-2）：未注入的组合根门面统一 fail-closed */
   protected requireAppFacade<T>(
     name: string,

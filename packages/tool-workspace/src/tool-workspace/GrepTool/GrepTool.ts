@@ -421,6 +421,7 @@ export class GrepTool extends BaseTool {
         output: summary,
       });
     } catch (error: unknown) {
+      // @ignore-catch — 已转换为 createFailureResult 返回失败结果（工具边界本地处理）
       return createFailureResult(
         error instanceof Error ? error.message : String(error),
         {

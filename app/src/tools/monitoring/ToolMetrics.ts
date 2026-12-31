@@ -44,6 +44,10 @@ import type {
   GaugeMetric,
   HistogramMetric,
 } from '@openliri/infra/monitoring';
+import {
+  TOOL_INVOCATION_STATUS,
+  type ToolInvocationStatus,
+} from '@openliri/infra/utils/toolContract/ToolResult';
 
 const logger = getLogger('tools:metrics');
 
@@ -55,12 +59,7 @@ export const SCHEMA_ENTROPY_TURN_THRESHOLD = 20;
 /** 工具 Schema 占上下文窗口的物理比例上限（%）—— 超过即告警 */
 export const SCHEMA_ENTROPY_PERCENT_THRESHOLD = 30;
 
-export type ToolInvocationStatus =
-  | 'success'
-  | 'error'
-  | 'aborted'
-  | 'timeout'
-  | 'pending_approval';
+export type { ToolInvocationStatus };
 
 /** 一次工具调用的观测量（字段缺省 ⇒ 不记录对应指标，不臆造，CS06） */
 export interface ToolInvocationMetric {
@@ -262,9 +261,10 @@ function inputTokensHistogram(toolName: string): HistogramMetric {
  */
 export function recordToolInvocation(m: ToolInvocationMetric): void {
   const status: ToolInvocationStatus =
-    m.status ?? (m.success ? 'success' : 'error');
-  const isPending = status === 'pending_approval';
-  const isAborted = status === 'aborted';
+    m.status ??
+    (m.success ? TOOL_INVOCATION_STATUS.SUCCESS : TOOL_INVOCATION_STATUS.ERROR);
+  const isPending = status === TOOL_INVOCATION_STATUS.PENDING_APPROVAL;
+  const isAborted = status === TOOL_INVOCATION_STATUS.ABORTED;
   // 既有 ok/error 口径保留；aborted/pending_approval 单列，不污染错误率（#2713）。
   if (!isPending && !isAborted) {
     invocationCounter(m.toolName, status === 'success').inc();
@@ -293,7 +293,7 @@ export function recordToolInvocation(m: ToolInvocationMetric): void {
     }
     counter.inc();
   }
-  if (status === 'error') {
+  if (status === TOOL_INVOCATION_STATUS.ERROR) {
     const failureKind = m.failureKind ?? 'tool_error';
     const key = `${m.toolName}:${failureKind}`;
     let counter = _failureCounters.get(key);
@@ -331,16 +331,16 @@ export function recordToolInvocation(m: ToolInvocationMetric): void {
   });
   bucket.total += 1;
   bucket.durationMs += m.durationMs;
-  if (status === 'success') {
+  if (status === TOOL_INVOCATION_STATUS.SUCCESS) {
     _diagnostics.success += 1;
     bucket.success += 1;
-  } else if (status === 'aborted') {
+  } else if (status === TOOL_INVOCATION_STATUS.ABORTED) {
     _diagnostics.aborted += 1;
     bucket.aborted += 1;
-  } else if (status === 'timeout') {
+  } else if (status === TOOL_INVOCATION_STATUS.TIMEOUT) {
     _diagnostics.timeout += 1;
     bucket.timeout += 1;
-  } else if (status === 'pending_approval') {
+  } else if (status === TOOL_INVOCATION_STATUS.PENDING_APPROVAL) {
     _diagnostics.pendingApproval += 1;
     bucket.pendingApproval += 1;
   } else {

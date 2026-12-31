@@ -135,7 +135,9 @@ export async function finalizeStreamFlow(
         sessionId: session.id,
         data: {
           turn,
-          finishReason: decideTurnEnd({ stopReason: TURN_STOP_REASONS.aborted }),
+          finishReason: decideTurnEnd({
+            stopReason: TURN_STOP_REASONS.aborted,
+          }),
         },
       });
       if (appended.ok) markTurnEnded(session.id, turn);

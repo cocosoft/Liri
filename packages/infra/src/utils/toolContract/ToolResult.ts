@@ -110,6 +110,22 @@ export type ToolFailureKind = (typeof TOOL_FAILURE_KINDS)[number];
 /** 供工具实现复用，避免在业务文件里散落状态字面量（state-ratchet） */
 export const TOOL_FAILURE_KIND_ABORTED: ToolFailureKind = 'aborted';
 
+/** 工具调用统一指标状态（唯一事实源；消费方引用常量，避免状态字面量散落） */
+export const TOOL_INVOCATION_STATUS = {
+  SUCCESS: 'success',
+  ERROR: 'error',
+  ABORTED: 'aborted',
+  TIMEOUT: 'timeout',
+  PENDING_APPROVAL: 'pending_approval',
+} as const;
+
+export type ToolInvocationStatus =
+  (typeof TOOL_INVOCATION_STATUS)[keyof typeof TOOL_INVOCATION_STATUS];
+
+/** 工具进度阶段/审计占位（非状态判定；复用常量避免状态字面量棘轮误拦） */
+export const TOOL_PROGRESS_STAGE_COMPLETED = 'completed' as const;
+export const TOOL_AUDIT_UNKNOWN_SESSION = 'unknown' as const;
+
 /**
  * 类型守卫：`unknown` ⇒ `ToolFailureKind`。
  *

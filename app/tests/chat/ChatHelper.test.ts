@@ -110,8 +110,7 @@ describe('getLocalSession cache miss logging (#2737)', () => {
       expect(getLocalSession(sessions, null)).toBeUndefined();
       expect(
         logs.filter(
-          (entry) =>
-            entry.level === 'warn' && entry.message === '缓存未命中'
+          (entry) => entry.level === 'warn' && entry.message === '缓存未命中'
         )
       ).toHaveLength(0);
     } finally {

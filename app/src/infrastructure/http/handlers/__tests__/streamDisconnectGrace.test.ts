@@ -9,6 +9,7 @@ import { describe, expect, it } from 'bun:test';
 import { CLIENT_DISCONNECT_GRACE_MS } from '@openliri/infra/constants';
 
 import {
+  clearGraceDeadlineOnAttach,
   createGracefulDetach,
   getGraceRemainingMs,
   resolveDisconnectAction,
@@ -169,5 +170,19 @@ describe('getGraceRemainingMs（#2748 建议 2：宽限期倒计时数据）', (
     expect(getGraceRemainingMs('s-deadline-3')).toBeGreaterThan(0);
     await sleep(45);
     expect(getGraceRemainingMs('s-deadline-3')).toBeUndefined();
+  });
+
+  it('attach 成功接入 ⇒ 立即清除宽限倒计时登记（状态与订阅同源）', () => {
+    const ctl = createGracefulDetach({
+      graceMs: 30_000,
+      sessionId: 's-deadline-attach',
+      onAbort: () => {},
+      hasSubscribers: () => true,
+    });
+    ctl.tryDetach('close');
+    expect(getGraceRemainingMs('s-deadline-attach')).toBeGreaterThan(0);
+    clearGraceDeadlineOnAttach('s-deadline-attach');
+    expect(getGraceRemainingMs('s-deadline-attach')).toBeUndefined();
+    ctl.finish();
   });
 });

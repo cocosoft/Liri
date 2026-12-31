@@ -56,6 +56,16 @@ export type DisconnectReason = 'close' | 'loop';
 const graceDeadlines = new Map<string, number>();
 
 /**
+ * #2748：attach 成功登记订阅后立即清除该会话的宽限倒计时登记。
+ *
+ * 宽限计时与订阅状态必须同源：有人接管后 `/streaming` 不应再下发「xx 秒后中止」，
+ * 到期时仍由 `hasSubscribers` 二次判定（防清除登记后被误 abort）。
+ */
+export function clearGraceDeadlineOnAttach(sessionId: string): void {
+  graceDeadlines.delete(sessionId);
+}
+
+/**
  * 当前会话距宽限期截止还剩多少毫秒；未处于断连宽限期（或已过期）⇒ `undefined`。
  *
  * 只读辅助：`now` 可注入（测试用）；过期条目顺带清理，避免泄漏。

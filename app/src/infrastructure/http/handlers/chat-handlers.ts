@@ -44,6 +44,7 @@ import {
   openAttach,
 } from './streamAttachHub';
 import {
+  clearGraceDeadlineOnAttach,
   createGracefulDetach,
   getGraceRemainingMs,
 } from './streamDisconnectGrace';
@@ -274,6 +275,8 @@ export async function handleAttachStream(
     unsubscribe = undefined;
     return;
   }
+  // #2748：已有人接管 ⇒ 清除宽限倒计时登记（与订阅状态同源，避免 UI 继续显示中止倒计时）
+  clearGraceDeadlineOnAttach(sessionId);
 
   heartbeat = setInterval(
     () => writeRaw(': heartbeat\n\n'),

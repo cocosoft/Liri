@@ -127,23 +127,23 @@ liri-office-mcp/
 
 ### T2：Liri 内部包可跨仓库消费
 
-- [ ] 将需要发布的 `@openliri/*` 内部依赖从 `file:../xxx` 规范为发布时版本依赖（评估 `workspace:*` 或发布脚本改写 `package.json`）；
-- [ ] 处理 `vendor/xlsx-0.20.2.tgz`：改为公开等价依赖或随新仓库 vendor；
-- [ ] 增加“清洁消费测试”：在临时目录 `npm install` 发布包产物并导入 `office-mcp`/`media-mcp`/`mail-calendar-mcp`，执行 stdio 与 HTTP 冒烟；
-- [ ] 增加发布工作流：构建 tarball/发布 registry、校验包内文件、记录 `dist.integrity`/版本/SHA；
-- [ ] 确认 `@openliri/office-mcp` 等内部 `@openliri/*` 依赖可被新仓库解析，不依赖 Liri `tsconfig` 路径别名。
+- [x] 将需要发布的 `@openliri/*` 内部依赖从 `file:../xxx` 规范为发布时版本依赖（`build-mcp-deps-bundle.ts` 打包时改写为 `0.1.0`）；
+- [x] 处理 `vendor/xlsx-0.20.2.tgz`：改为公开等价依赖或随新仓库 vendor；
+- [x] 增加“清洁消费测试”：在临时目录安装发布包产物并导入 `office-mcp`/`media-mcp`/`mail-calendar-mcp`，执行 stdio 与 HTTP 冒烟；
+- [x] 增加发布工作流：`mcp-deps-bundle.yml` 构建 tarball artifact，可选 `OPENLIRI_RELEASE_TOKEN` 上传 Release；
+- [x] 确认 `@openliri/office-mcp` 等内部 `@openliri/*` 依赖可被新仓库解析，不依赖 Liri `tsconfig` 路径别名（新仓库采用 vendor tarball + overrides 与本地 `@shared/*` 包）。
 
 **验收**：临时目录无 Liri 源码路径时，安装产物可完成 `initialize → tools/list → tools/call`；CI 输出清洁消费测试结果。
 
 ### T3：初始化独立仓库并迁移 MCP Server
 
-- [ ] 创建 `liri-office-mcp` 仓库：workspace `package.json`、Bun 版本、license、CODEOWNERS、SECURITY、CONTRIBUTING；
-- [ ] 迁入 `office-mcp`、`media-mcp`、`mail-calendar-mcp`、`mcp-http`；
-- [ ] 将内部依赖改为版本依赖（消费 T2 产物）；
-- [ ] 迁移对应测试：`officeMcpPack`、`mediaPackSplit`、`mailCalendarMcpPack`、`mcpHttpTransport`、`mediaMcpBridge`（如保留桥接契约）；
-- [ ] 迁移 `docs/office-media-mcp/*`、`app/scripts/smoke-*`、`deploy/mcp-http/Dockerfile`；
-- [ ] 新仓库 CI：typecheck、单测、stdio 冒烟、独立 HTTP 服务 + client 冒烟、Docker build（可只 build 不 push）；
-- [ ] 新仓库 release：npm/GitHub Packages 发布 + 可选 GHCR 镜像（`linux/amd64`）。
+- [x] 创建 `liri-office-mcp` 仓库：workspace `package.json`、Bun 版本、license、CODEOWNERS、SECURITY、CONTRIBUTING；
+- [x] 迁入 `office-mcp`、`media-mcp`、`mail-calendar-mcp`、`mcp-http`；
+- [x] 将内部依赖改为版本依赖（消费 T2 产物，经根 overrides / vendor tarball）；
+- [x] 迁移对应测试：新仓库独立 `officeMcp.test.ts`、`mediaMcp.test.ts`、`mailCalendarMcp.test.ts`、`mcpHttpTransport.test.ts`；
+- [x] 迁移 `docs/office-media-mcp/*`、`scripts/smoke-*`、`deploy/mcp-http/Dockerfile`；
+- [x] 新仓库 CI：typecheck、单测、stdio 冒烟、独立 HTTP 服务 + client 冒烟、Docker build（可只 build 不 push）；
+- [x] 新仓库 release：`release.yml` 打包 workspace 包 + GitHub Release + 可选 GitHub Packages 发布；
 
 **验收**：新仓库独立 clone 后无 Liri 目录即可通过全部 CI；工具清单与旧仓库逐项一致（快照 diff 为空）。
 
@@ -212,9 +212,10 @@ liri-office-mcp/
 |---|---|---|---|
 | 2026-12-31 | T0 决策冻结 | 仓库已创建 | `https://github.com/openliri/liri-office-mcp`（bootstrap: docs: bootstrap liri-office-mcp repository） |
 | 2026-12-31 | T1 mcp-http 独立 | 已落地 | `refactor(mcp-http): extract shared Streamable HTTP transport package (T1)` |
-| — | T2 发布准备 | 待执行 | — |
-| — | T3 新仓库迁移 | 待执行 | — |
+| 2026-12-31 | T2 发布准备 | 已落地 | `b75cba87d`；`v0.1.0-deps` release bundle；`app/scripts/build-mcp-deps-bundle.ts` |
+| 2026-12-31 | T3 新仓库迁移 | 已落地 | `openliri/liri-office-mcp` `0854a74`（迁移 4 个包 + tests/scripts/docs/CI/release/Dockerfile + vendor bundle） |
 | — | T4 Liri 薄适配 | 待执行 | — |
 | — | T5 可选深化 | 待执行 | — |
+
 
 

@@ -60,13 +60,12 @@
 
 import {
   existsSync,
-  mkdirSync,
   readFileSync,
   readdirSync,
   statSync,
   type Dirent,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import {
   dirname,
   extname,
@@ -128,7 +127,11 @@ import {
   type IcaclsRunner,
   type UserSidResolver,
 } from './bashWindowsSandbox';
-import { buildWindowsShellSandboxEnv } from '../shell/windowsShellSandbox';
+import {
+  buildWindowsShellSandboxEnv,
+  resolveWindowsSandboxTempDir,
+} from '../shell/windowsShellSandbox';
+import { resolveLinkedWorktreeGitDir } from './windowsIntegrityScan';
 import { runShellProcess } from '../shell/shellExecutor';
 // 2026-12-03：纯 `powershell -Command` 包裹在 Windows 上直接执行（不经 cmd，避免 `\"` 被重新定界）
 import { buildWindowsPowerShellInvocation } from './powerShellWrapper';
@@ -565,40 +568,80 @@ function collectExistingGitMetadataTargets(gitDir: string): string[] {
   return out;
 }
 
+export interface GitWriteContext {
+  /** 当前 worktree 的真实 gitdir（主仓 = `<repo>/.git`；linked worktree = `<main>/.git/worktrees/<name>`） */
+  gitDir: string;
+  /** 共享 git 元数据目录（主仓 `.git`；linked worktree 由 `commondir` 指向） */
+  commonGitDir: string;
+  /** 仓库主工作树根（主仓根；`repoRoot = dirname(commonGitDir)`） */
+  repoRoot: string;
+}
+
 /**
- * #2614：定位命令所处的 git 目录。
+ * #2614 / #2785：定位命令所处的 git 上下文（含 linked worktree）。
  *
- * 先看 `cwd/.git`；若 cwd 是仓库子目录，则**向上**找最近的 `.git`（上限 = 工作区根，
- * 不越出工作区）。此前只查 `resolve(cwd, '.git')` ⇒ 在子目录里执行 `git add` 拿不到
- * `.git` 授权，被 MIC 拒成 `Unable to create index.lock: Permission denied`。
+ * 先看 `cwd/.git`：目录 = 主仓；文件 = git worktree 指针（由 `resolveLinkedWorktreeGitDir` 解析）。
+ * 若 cwd 是仓库子目录，则**向上**找最近的 `.git`（上限 = 工作区根，不越出工作区）。
  */
-function resolveGitDirForCommand(root: string): string | null {
-  const isGitDir = (p: string): boolean => {
+export function resolveGitWriteContext(root: string): GitWriteContext | null {
+  const start = resolve(root);
+  const probe = (
+    base: string
+  ): { gitDir: string; linked: boolean } | null => {
+    const dotGit = join(base, '.git');
     try {
-      return existsSync(p) && statSync(p).isDirectory();
+      if (existsSync(dotGit) && statSync(dotGit).isDirectory()) {
+        return { gitDir: dotGit, linked: false };
+      }
+      if (existsSync(dotGit) && statSync(dotGit).isFile()) {
+        const linked = resolveLinkedWorktreeGitDir(base);
+        return linked ? { gitDir: linked, linked: true } : null;
+      }
     } catch {
-      return false;
+      // @ignore-catch 探测失败 ⇒ 继续尝试祖先
     }
+    return null;
   };
-  const direct = join(root, '.git');
-  if (isGitDir(direct)) return direct;
-  const workspaceRoot = resolve(resolveProjectRoot());
-  const relRoot = relative(workspaceRoot, root);
-  const insideWorkspace =
-    relRoot === '' || (!relRoot.startsWith('..') && !isAbsolute(relRoot));
-  if (!insideWorkspace) return null;
-  let dir = root;
-  for (let depth = 0; depth < 32; depth++) {
-    if (relative(workspaceRoot, dir) === '') break;
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    const relParent = relative(workspaceRoot, parent);
-    if (relParent.startsWith('..') || isAbsolute(relParent)) break;
-    dir = parent;
-    const candidate = join(dir, '.git');
-    if (isGitDir(candidate)) return candidate;
+
+  let hit = probe(start);
+  if (!hit) {
+    const workspaceRoot = resolve(resolveProjectRoot());
+    const relRoot = relative(workspaceRoot, start);
+    const insideWorkspace =
+      relRoot === '' || (!relRoot.startsWith('..') && !isAbsolute(relRoot));
+    if (insideWorkspace) {
+      let dir = start;
+      for (let depth = 0; depth < 32; depth++) {
+        if (relative(workspaceRoot, dir) === '') break;
+        const parent = dirname(dir);
+        if (parent === dir) break;
+        const relParent = relative(workspaceRoot, parent);
+        if (relParent.startsWith('..') || isAbsolute(relParent)) break;
+        dir = parent;
+        hit = probe(dir);
+        if (hit) break;
+      }
+    }
   }
-  return null;
+  if (!hit) return null;
+
+  const gitDir = resolve(hit.gitDir);
+  let commonGitDir = gitDir;
+  if (hit.linked) {
+    try {
+      const raw = readFileSync(join(gitDir, 'commondir'), 'utf8').trim();
+      if (raw) commonGitDir = resolve(gitDir, raw);
+    } catch {
+      // @ignore-catch 缺 commondir ⇒ 退回 gitDir 自身（fail-safe：仍覆盖当前 worktree gitdir）
+    }
+  }
+  const repoRoot = dirname(commonGitDir);
+  return { gitDir, commonGitDir, repoRoot };
+}
+
+/** 保留旧调用名兼容性（内部委托到 `resolveGitWriteContext` 的 gitDir） */
+export function resolveGitDirForCommand(root: string): string | null {
+  return resolveGitWriteContext(root)?.gitDir ?? null;
 }
 
 export function collectWorkspaceWriteTargetsForCommand(
@@ -625,12 +668,16 @@ export function collectWorkspaceWriteTargetsForCommand(
       command
     )
   ) {
-    const gitDir = resolveGitDirForCommand(root);
-    if (gitDir) {
-      const gitRepoRoot = dirname(gitDir);
-      gitTargets = collectWorkspaceWriteTargetPaths(
-        [gitDir, ...collectExistingGitMetadataTargets(gitDir)],
-        gitRepoRoot
+    const context = resolveGitWriteContext(root);
+    if (context) {
+      const gitDirs = Array.from(
+        new Set([context.gitDir, context.commonGitDir].map((p) => resolve(p)))
+      );
+      gitTargets = gitDirs.flatMap((gitDir) =>
+        collectWorkspaceWriteTargetPaths(
+          [gitDir, ...collectExistingGitMetadataTargets(gitDir)],
+          context.repoRoot
+        )
       );
     }
   }
@@ -675,7 +722,7 @@ export function collectWorkspaceWriteTargetsForCommand(
       // @ignore-catch 脚本不可读/探测失败 ⇒ 不追加写授权（fail-closed）
     }
   }
-  return [
+  const merged = [
     ...new Set([
       ...collectWorkspaceWriteTargetPaths(
         [...candidates, ...scriptCandidates],
@@ -684,6 +731,18 @@ export function collectWorkspaceWriteTargetsForCommand(
       ...gitTargets,
     ]),
   ];
+  // 系统 Temp 根是整棵大树且不可递归授权；命令引用 %TEMP% 时只授权本次沙箱专用叶子目录。
+  const systemTemp = resolve(tmpdir());
+  const sandboxTemp = resolve(resolveWindowsSandboxTempDir());
+  const touchesSystemTemp =
+    /%TEMP%|%TMP%|\$env:TEMP|\$env:TMP|\$TEMP\b|\$TMP\b/i.test(command);
+  const filtered = merged.filter(
+    (target) => resolve(target).toLowerCase() !== systemTemp.toLowerCase()
+  );
+  if (touchesSystemTemp && !filtered.includes(sandboxTemp)) {
+    filtered.push(sandboxTemp);
+  }
+  return filtered;
 }
 
 const ENV_WRITE_ROOT_KEYS = [
@@ -1594,6 +1653,7 @@ export async function execBashCommand(
       extraWritablePaths: [
         ...config.bashExtraWritablePaths,
         ...(input.writeTargetDirs ?? []),
+        resolveWindowsSandboxTempDir(),
       ],
     });
 
@@ -1604,13 +1664,7 @@ export async function execBashCommand(
    */
   const runWindowsBash = async (): Promise<WinSandboxRunResult | null> => {
     // 系统 %TEMP% 是整棵大树（真机实测给它打标签要 60s+）⇒ 绝不改它；
-    // 把子进程的 TEMP/TMP 指到受管临时目录（与 code_run 的 Windows 执行器同口径）。
-    const windowsTemp = resolveTempDir();
-    try {
-      mkdirSync(windowsTemp, { recursive: true });
-    } catch {
-      // @ignore-catch 建不出临时目录不致命：命令仍可执行，只是写 TEMP 时会被 MIC 拒绝
-    }
+    // 把子进程的 TEMP/TMP 指到**本次运行专用叶子目录**，只授权该叶子，避免共享 Temp 根递归传播。
     const childEnv = buildWindowsShellSandboxEnv(input.env);
     // 命令文本经环境变量转交；`%VAR%` 先用**同一个** childEnv 在 Node 侧展开。
     // 2026-12-03：纯 `powershell -Command` 包裹改为直接交给 PowerShell（不经 cmd）。

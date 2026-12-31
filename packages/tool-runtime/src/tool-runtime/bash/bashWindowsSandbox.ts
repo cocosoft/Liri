@@ -47,7 +47,7 @@
 
 import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -722,6 +722,9 @@ export function detectBroadGrantRoot(
     resolved.toLowerCase() === resolve(home, '..').toLowerCase()
   ) {
     return '用户主目录/用户目录';
+  }
+  if (resolved.toLowerCase() === resolve(tmpdir()).toLowerCase()) {
+    return '系统临时根';
   }
   const project = resolve(projectRoot);
   if (resolved.toLowerCase() !== project.toLowerCase()) {

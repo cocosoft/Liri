@@ -15,12 +15,10 @@
  *
  * 只做**写**隔离：读与网络不受限（与 bash 同口径）。
  */
-import { mkdirSync } from 'node:fs';
 import {
   resolveAttachmentsDir,
   resolveDownloadsDir,
   resolveOutputDir,
-  resolveTempDir,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { readLandlockConfig, recordSandboxViolation } from '@openliri/sandbox';
@@ -33,7 +31,10 @@ import {
   type WindowsWriteIsolationDeps,
 } from '../bash/bashWindowsSandbox';
 import type { WinSandboxRunResult } from '@openliri/sandbox';
-import { buildWindowsShellSandboxEnv } from '../shell/windowsShellSandbox';
+import {
+  buildWindowsShellSandboxEnv,
+  resolveWindowsSandboxTempDir,
+} from '../shell/windowsShellSandbox';
 import { runShellProcess } from '../shell/shellExecutor';
 
 const logger = getLogger('tools:PowerShellTool:sandbox');
@@ -319,13 +320,9 @@ export async function runPowerShellInWindowsSandbox(
   config: PowerShellSandboxConfig,
   deps: WindowsWriteIsolationDeps = {}
 ): Promise<PowerShellSandboxAttempt> {
-  // 系统 %TEMP% 是整棵大树（打标签要 60s+）⇒ 不碰它；把子进程 TEMP/TMP 指到受管临时目录
-  const windowsTemp = resolveTempDir();
-  try {
-    mkdirSync(windowsTemp, { recursive: true });
-  } catch {
-    // @ignore-catch 建不出临时目录不致命：命令仍可执行，只是写 TEMP 时会被 MIC 拒绝
-  }
+  // 系统 %TEMP% 是整棵大树（打标签要 60s+）⇒ 不碰它；
+  // 子进程 TEMP/TMP 指向本次运行专用叶子目录，只授权该叶子，避免共享 Temp 根递归传播。
+  const windowsTemp = resolveWindowsSandboxTempDir();
   const env = buildWindowsShellSandboxEnv(input.env);
 
   const startedAt = Date.now();

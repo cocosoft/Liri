@@ -90,6 +90,7 @@ import { CodeRunnerTool } from '@openliri/tool-code';
 import { createComputerUseTool } from '@openliri/tool-desktop';
 // ── 网络 / 浏览器 / 计划 ──
 import { BrowserTool, BrowserVisionTool } from '@openliri/tool-browser';
+import { wrapBrowserToolWithMcpFallback } from '../packs/browserMcpBridge';
 import { ToolSearchTool } from '../ToolSearchTool/ToolSearchTool';
 // P2（2026-12-08）：可执行技能包（默认关；沙箱内执行）
 import { SkillRunTool } from '@openliri/tool-agent';
@@ -223,7 +224,8 @@ export const BUILTIN_TOOL_FACTORIES = {
       ? guardToolCreation('create_team_delete_tool', () => new TeamDeleteTool())
       : null,
   // ── 网络 / 浏览器 / 计划 ──
-  createBrowserTool: () => new BrowserTool(),
+  createBrowserTool: () =>
+    wrapBrowserToolWithMcpFallback(new BrowserTool() as unknown as Tool),
   createBrowserVisionTool: () => new BrowserVisionTool(),
   createPlanTool: () =>
     new PlanTool() as unknown as Tool<unknown, unknown, ToolProgressData>,

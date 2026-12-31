@@ -297,6 +297,63 @@ export function CenterPanel() {
     }
   }, [selectedFile, draftBusy, showActionError, setPreviewState, t]);
 
+  const handleDraftUndoToRevision = useCallback(
+    async (targetRevision: number) => {
+      if (!selectedFile || draftBusy) return;
+      const fresh =
+        useOfficeStore.getState().editSessions[selectedFile.id];
+      if (
+        !fresh ||
+        fresh.status !== "active" ||
+        fresh.revision <= targetRevision
+      ) {
+        return;
+      }
+      setDraftBusy(true);
+      try {
+        let current = fresh.revision;
+        let failed = false;
+        while (current > targetRevision) {
+          const result = await useOfficeStore
+            .getState()
+            .undoEditSession(selectedFile.id);
+          if (!result.ok) {
+            showActionError(
+              result.error ?? t("office.draftUndoFailed", "撤销草稿操作失败"),
+            );
+            failed = true;
+            break;
+          }
+          const next =
+            useOfficeStore.getState().editSessions[selectedFile.id];
+          if (!next || next.revision >= current) break;
+          current = next.revision;
+        }
+        if (current < fresh.revision) {
+          setPreviewVersion((value) => value + 1);
+          setPreviewState("loading");
+        }
+        if (!failed && current === targetRevision) {
+          showActionNotice(
+            t("office.draftUndoneTo", "已回退到第 {{revision}} 步", {
+              revision: targetRevision,
+            }),
+          );
+        }
+      } finally {
+        setDraftBusy(false);
+      }
+    },
+    [
+      selectedFile,
+      draftBusy,
+      showActionError,
+      showActionNotice,
+      setPreviewState,
+      t,
+    ],
+  );
+
   const handleDraftRedo = useCallback(async () => {
     if (!selectedFile || draftBusy) return;
     setDraftBusy(true);
@@ -998,6 +1055,22 @@ export function CenterPanel() {
                         >
                           {t("office.draftHistoryLocate", "定位")}
                         </button>
+                        {activeSession.status === "active" &&
+                          activeSession.revision > operation.revision && (
+                            <button
+                              type="button"
+                              data-testid={`office-draft-history-undo-${operation.revision}`}
+                              disabled={draftBusy}
+                              onClick={() =>
+                                void handleDraftUndoToRevision(
+                                  operation.revision,
+                                )
+                              }
+                              className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                            >
+                              {t("office.draftHistoryUndoTo", "回退到此步")}
+                            </button>
+                          )}
                       </div>
                     );
                   })}

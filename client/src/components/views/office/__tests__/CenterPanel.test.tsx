@@ -612,12 +612,32 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
 
   it("草稿操作记录：展示人工/AI 步骤并支持点击定位高亮", async () => {
     const original = useOfficeStore.getState();
+    const originalUndo = original.undoEditSession;
+    const undo = vi.fn(async (fileId: string) => {
+      const current = useOfficeStore.getState().editSessions[fileId];
+      if (!current) return { ok: false, error: "no session" };
+      const revision = Math.max(0, current.revision - 1);
+      useOfficeStore.setState((state) => ({
+        editSessions: {
+          ...state.editSessions,
+          [fileId]: {
+            ...current,
+            revision,
+            operations: current.operations.filter(
+              (item) => item.revision <= revision,
+            ),
+          },
+        },
+      }));
+      return { ok: true };
+    });
     try {
       useOfficeStore.setState({
         selectedFile: file("report.docx"),
         previewState: "success",
         fileList: [file("report.docx")],
         pendingFocusAnchor: null,
+        undoEditSession: undo,
         editSessions: {
           "report.docx": {
             id: "sess-1",
@@ -662,10 +682,20 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         fileId: "report.docx",
         target: { kind: "docx", paragraphIndex: 1 },
       });
+
+      fireEvent.click(screen.getByTestId("office-draft-history-undo-1"));
+      await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(
+          useOfficeStore.getState().editSessions["report.docx"]?.revision,
+        ).toBe(1),
+      );
+      expect(screen.queryByTestId("office-draft-history-step-2")).toBeNull();
     } finally {
       useOfficeStore.setState({
         editSessions: original.editSessions,
         pendingFocusAnchor: original.pendingFocusAnchor,
+        undoEditSession: originalUndo,
       });
     }
   });

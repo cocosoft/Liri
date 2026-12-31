@@ -19,7 +19,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export const name = 'liri-dsh-bridge';
-export const inject = ['tools', 'skills'];
+export const inject = ['tools', 'skills', 'commands'];
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
@@ -74,6 +74,25 @@ function serializeTools(ctx) {
         ? def.parameters
         : { type: 'object', properties: {} },
   }));
+}
+
+function serializeCommands(ctx, warnings) {
+  try {
+    if (typeof ctx.commands?.list !== 'function') return [];
+    const listed = ctx.commands.list(undefined);
+    return (Array.isArray(listed) ? listed : []).map((command) => ({
+      name: command.name,
+      ...(typeof command.description === 'string'
+        ? { description: command.description }
+        : {}),
+      ...(command.input && typeof command.input === 'object'
+        ? { input: command.input }
+        : {}),
+    }));
+  } catch (error) {
+    warnings.push(`commands: ${error.message}`);
+    return [];
+  }
 }
 
 function summarizeSkills(list) {
@@ -134,6 +153,7 @@ export function apply(ctx) {
         writeJson(res, 200, {
           tools: serializeTools(ctx),
           skills,
+          commands: serializeCommands(ctx, warnings),
           cwd: process.cwd(),
           warnings,
         });

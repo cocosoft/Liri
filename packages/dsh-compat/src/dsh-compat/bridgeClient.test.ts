@@ -93,6 +93,7 @@ describe('DshBridgeClient', () => {
               },
             ],
             skills: [{ name: 'tdd', description: 'Test first' }],
+            commands: [{ name: 'help', description: 'Show help' }],
             cwd: '/workspace',
             warnings: [],
           }),
@@ -127,6 +128,7 @@ describe('DshBridgeClient', () => {
     const snapshot = await client.snapshot();
     expect(snapshot.tools[0]!.name).toBe('ping');
     expect(snapshot.skills[0]!.name).toBe('tdd');
+    expect(snapshot.commands[0]!.name).toBe('help');
     expect(snapshot.cwd).toBe('/workspace');
     const skill = await client.getSkill('tdd');
     expect(skill?.content).toBe('body');

@@ -228,11 +228,13 @@
 - 已补充（第三方 bundle 与权限链验收）：修复 bridge `inject: ['tools','skills']`；`@blugart-dev/dsh-superpowers@1.0.1` 未修改装入 0.4.0-rc.2，bridge 返回 20 个技能正文，app 装配探针显示 Liri `skillRegistry` 含 `brainstorming`/`test-driven-development`（size=20）且可取 17KB 正文；`globalToolManager` 含 `dsh__liri_fixture_ping` 等 5 个工具，经 `executeTool` 调用返回 `TOOL_APPROVAL_REQUIRED`（Liri 人工审批链生效）；兄弟仓库 `liri-dsh-plugin` peer 范围更新（cordis `>=4.2.1 <5.0.0`、mcp-manager `>=0.3.0-rc.4 <1.0.0`，自身测试 10 pass）后成功装入 0.4.0-rc.2 profile 并通过启动/bridge 集成。
 - 已补充（完整应用启动端到端）：`bun run src/main.ts daemon` + `LIRI_DSH_COMPAT_ENABLED=true` 实测启动日志 `DSH 兼容桥接已装配 tools:5 skills:5`，`GET /v1/dsh-compat/panel` 200 返回带 token URL，`POST /v1/system/shutdown` 202 后进程 exit 0 且监听端口清零；修复 DSH 技能与 Liri 内置同名（如 `office`）覆盖问题——注册前 `skillRegistry.has()` 跳过并 warning。
 - 已补充（面板 token 收紧）：新增 `DshWebProxy`（服务端 token→cookie、loopback 代理、HTTP + WebSocket 转发、Host/Origin 改写满足 fence），app runtime 已接入，面板 URL 不再含 token；真实 DSH 经代理页面 200/`__DSH_BOOT__`、`/api/` 404（fence 放行）、stop 后端口关闭；proxy 单测 4 pass（包总 39 pass）。
-- 待完成（P2 剩余）：Liri 界面 iframe 实际渲染（无浏览器控制）；真实第三方 UI 插件（非 fixture）在 Liri 面板中渲染验证；`commands` 暂未暴露（`ctx.commands.list` 需 Agent，延后 P3）；`systemPrompt` 条目/P3、MCP 配置行/P3。
+- 待完成（P2 剩余）：Liri 界面 iframe 实际渲染（无浏览器控制）；真实第三方 UI 插件（非 fixture）在 Liri 面板中渲染验证。
 
-### P3 行为钩子边界与深度集成（C2）
+### P3 行为钩子边界与深度集成（C2）🟡 进行中
+- 已完成（2026-12-31）：bridge `/snapshot` 暴露 `commands` 摘要（实测 3 个命令；仅可读枚举，未映射执行）；新增 config-only MCP bundle fixture + stdio MCP server fixture，实测 `@deepseek-ai/dsh-mcp-client` 配置行自动连接并把工具注册进 DSH `ctx.tools`，bridge snapshot/callTool 返回 `mcp:hello`（`LIRI_DSH_IT_EXPECT_MCP_TOOL=fixture_echo` 通过）。
 - 明确并验证 C2 钩子在嵌入 DSH 运行时内生效；评估是否需要把 Liri 侧的工具执行/会话事件代理给 DSH 运行时（更深集成，单独决策）；扩展配置/凭据注入。
 - 验收：`dsh-superpowers` gate 类插件在 DSH 面板内行为与 DSH 一致；文档明确 Liri 主 agent loop 与 DSH 运行时的边界。
+- 剩余：`systemPrompt` 条目枚举/透传；superpowers gate 行为等价验证；commands 执行映射；配置/凭据注入增强。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。

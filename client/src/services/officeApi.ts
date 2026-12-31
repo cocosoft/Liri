@@ -133,12 +133,35 @@ export const officeApi = {
     );
     if (!applied.ok) return { ok: false, error: applied.error };
     const refreshed = await officeEditSessionApi.get(created.session.id);
-    const session = refreshed.ok ? refreshed.session : undefined;
+    const session: OfficeEditSession = refreshed.ok
+      ? refreshed.session
+      : {
+          ...created.session,
+          revision: applied.result.revision,
+          updatedAt: Date.now(),
+          operations: [
+            ...created.session.operations,
+            {
+              revision: applied.result.revision,
+              origin: "user",
+              op: typeof input.op === "string" ? input.op : "edit",
+              summary:
+                applied.result.changeSummary?.summary ?? "草稿编辑已应用",
+              timestamp: Date.now(),
+              ...(applied.result.changeSummary
+                ? { changeSummary: applied.result.changeSummary }
+                : {}),
+              ...(applied.result.reference
+                ? { reference: applied.result.reference }
+                : {}),
+            },
+          ],
+        };
     return {
       ok: true,
       filePath: target,
       output: applied.result.output ?? "编辑已应用到共享草稿",
-      ...(session ? { session } : {}),
+      session,
     };
   },
 

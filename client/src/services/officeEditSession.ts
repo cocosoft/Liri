@@ -26,7 +26,12 @@ interface Envelope {
 interface HttpResponseLike {
   ok?: boolean;
   data?: Envelope;
-  error?: { code?: string; message?: string };
+  error?: {
+    code?: string | number;
+    message?: string;
+    /** httpClient 对非 2xx 响应保留的原始结构化错误体 */
+    payload?: { error?: { code?: string; message?: string } | string };
+  };
 }
 
 function failureFrom(res: HttpResponseLike | undefined): {
@@ -35,14 +40,25 @@ function failureFrom(res: HttpResponseLike | undefined): {
   code?: string;
 } {
   const nested = res?.data?.error;
+  const payloadError = res?.error?.payload?.error;
   const rawError =
     typeof nested === "string"
       ? { message: nested }
-      : (nested ?? res?.error ?? undefined);
+      : (nested ??
+        (payloadError && typeof payloadError === "object"
+          ? payloadError
+          : res?.error ?? undefined));
+  const code =
+    rawError &&
+    typeof rawError === "object" &&
+    "code" in rawError &&
+    typeof rawError.code === "string"
+      ? rawError.code
+      : undefined;
   return {
     ok: false,
     error: rawError?.message ?? res?.data?.message ?? "编辑草稿操作失败",
-    ...(rawError?.code ? { code: rawError.code } : {}),
+    ...(code ? { code } : {}),
   };
 }
 

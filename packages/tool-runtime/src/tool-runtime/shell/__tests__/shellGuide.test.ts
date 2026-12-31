@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import {
   getShellSystemGuide,
   getShellToolDescription,
+  getShellToolSearchHint,
   SHELL_TOOL_DESCRIPTIONS,
+  SHELL_TOOL_SEARCH_HINTS,
 } from '../shellGuide';
 
 describe('single-source shell descriptions and guide (Task 6)', () => {
@@ -35,6 +37,15 @@ describe('single-source shell descriptions and guide (Task 6)', () => {
     expect(SHELL_TOOL_DESCRIPTIONS['zh-CN'].bash).toBe(
       getShellToolDescription('bash', 'zh-CN')
     );
+  });
+
+  test('search hints share single source and expose platform semantics', () => {
+    expect(getShellToolSearchHint('bash')).toBe(SHELL_TOOL_SEARCH_HINTS.bash);
+    expect(getShellToolSearchHint('bash')).toContain('cmd.exe');
+    expect(getShellToolSearchHint('powershell')).toBe(
+      SHELL_TOOL_SEARCH_HINTS.powershell
+    );
+    expect(getShellToolSearchHint('powershell')).toContain('PowerShell');
   });
 
   test('system guide covers wrong shell, redirect/substitution, truncation, file tools', () => {

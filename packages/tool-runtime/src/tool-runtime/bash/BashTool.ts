@@ -66,7 +66,10 @@ import {
   isCommandNotFoundError,
 } from './cmdBuiltinHint';
 import { buildShellHint } from '../shell/shellHints';
-import { getShellToolDescription } from '../shell/shellGuide';
+import {
+  getShellToolDescription,
+  getShellToolSearchHint,
+} from '../shell/shellGuide';
 import { recordShellExecution } from '../shell/shellDiagnostics';
 import { buildWrongShellRoutingResult } from '../shell/shellRouting';
 import { hasExistingSearchFileTarget, isSearchNoMatch } from './searchNoMatch';
@@ -414,7 +417,7 @@ export class BashTool extends BaseTool {
   params: ToolParam[];
 
   override aliases = ['sh', 'shell'];
-  override searchHint = 'Execute shell commands with security checks';
+  override searchHint = getShellToolSearchHint('bash');
   // D-14（2026-12-18）：由 100000 收紧到 30000（单条 38K 原始 stdout 曾整条进上下文）。
   override maxResultSizeChars = 30000;
   searchTips = ['execute', 'command', 'shell', 'bash'];

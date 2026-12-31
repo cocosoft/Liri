@@ -699,6 +699,8 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       const diff = screen.getByTestId("office-draft-history-diff-2");
       expect(diff).toHaveTextContent("- 旧正文");
       expect(diff).toHaveTextContent("+ 新正文");
+      expect(screen.getByTestId("office-draft-history-copy")).toBeTruthy();
+      expect(screen.getByTestId("office-draft-history-export")).toBeTruthy();
 
       fireEvent.click(screen.getByTestId("office-draft-history-undo-1"));
       await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));

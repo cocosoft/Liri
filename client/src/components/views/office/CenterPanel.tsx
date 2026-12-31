@@ -15,6 +15,10 @@ import { GenericFileRenderer } from "./renderers/GenericFileRenderer";
 import FileTypeIcon from "../../ChatArea/FileTypeIcon";
 import { formatFileSize } from "../../../utils/format";
 import { focusTargetFromReference } from "./officeEditFocus";
+import {
+  downloadDraftHistoryText,
+  formatDraftHistoryText,
+} from "./officeDraftHistoryExport";
 import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
@@ -1035,6 +1039,58 @@ export function CenterPanel() {
               </div>
             ) : (
               <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    data-testid="office-draft-history-copy"
+                    onClick={() => {
+                      const text = formatDraftHistoryText(activeSession);
+                      if (!navigator.clipboard?.writeText) {
+                        setActionError(
+                          t(
+                            "office.draftHistoryCopyFailed",
+                            "复制操作记录失败",
+                          ),
+                        );
+                        return;
+                      }
+                      void navigator.clipboard
+                        .writeText(text)
+                        .then(() =>
+                          setActionNotice(
+                            t(
+                              "office.draftHistoryCopied",
+                              "操作记录已复制",
+                            ),
+                          ),
+                        )
+                        .catch(() =>
+                          setActionError(
+                            t(
+                              "office.draftHistoryCopyFailed",
+                              "复制操作记录失败",
+                            ),
+                          ),
+                        );
+                    }}
+                    className="rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                  >
+                    {t("office.draftHistoryCopy", "复制记录")}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="office-draft-history-export"
+                    onClick={() =>
+                      downloadDraftHistoryText(
+                        formatDraftHistoryText(activeSession),
+                        selectedFile.name,
+                      )
+                    }
+                    className="rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                  >
+                    {t("office.draftHistoryExport", "导出记录")}
+                  </button>
+                </div>
                 {[...activeSession.operations]
                   .reverse()
                   .map((operation) => {

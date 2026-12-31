@@ -220,6 +220,53 @@ function hasRichBlock(blocks: Array<Record<string, unknown>>): boolean {
   );
 }
 
+function textBlocksContent(blocks: Array<Record<string, unknown>>): string {
+  return blocks
+    .filter((b) => b.type === 'text')
+    .map((b) => (typeof b.content === 'string' ? b.content : ''))
+    .join('');
+}
+
+/**
+ * 投影覆盖路径选择 blocks：投影正文块可能是流式前导短桩（与
+ * `pickMoreCompleteContent` 同源问题），但投影仍携带 status 等富块。
+ * - 投影无富块、事件聚合有富块 ⇒ 用事件聚合 blocks；
+ * - 投影 blocks 为空 ⇒ 保持既有投影覆盖行为（不把事件 blocks 塞回）；
+ * - 事件聚合 text 更完整 ⇒ 用事件 text 替换投影 text，同时保留投影富块。
+ */
+function selectProjectionBlocks(
+  projBlocks: Array<Record<string, unknown>>,
+  aggBlocks: Array<Record<string, unknown>>
+): Array<Record<string, unknown>> {
+  if (!hasRichBlock(projBlocks) && hasRichBlock(aggBlocks)) return aggBlocks;
+  const projText = textBlocksContent(projBlocks);
+  const aggText = textBlocksContent(aggBlocks);
+  if (aggText.length <= projText.length) return projBlocks;
+  if (projBlocks.length === 0) return projBlocks;
+  if (!hasRichBlock(projBlocks)) return aggBlocks;
+  let inserted = false;
+  const merged: Array<Record<string, unknown>> = [];
+  for (const block of projBlocks) {
+    if (block.type !== 'text') {
+      merged.push(block);
+      continue;
+    }
+    if (!inserted) {
+      merged.push({ ...block, content: aggText });
+      inserted = true;
+    }
+  }
+  if (!inserted) {
+    merged.push({
+      id: 'blk_projected_text',
+      type: 'text',
+      content: aggText,
+      isStreaming: false,
+    });
+  }
+  return merged;
+}
+
 // ─── 工作流 run 聚合卡片（P1-3 §12 D14，2026-10-05）────────────────────────
 //
 // 4 类事件原地聚合为**一张** `workflow_run` 卡片（替换原先各产一条 `status` 块），
@@ -1088,8 +1135,7 @@ export function deriveMessagesFromEvents(
       // 2026-12-21：续跑轮（审批后续跑）的助手消息投影常只有 metadata/tool_calls、blocks 为空，
       // 富块事件（assistant/todo 等）只在事件聚合侧；投影缺富块时改用事件聚合 blocks。
       const projBlocks = mergeAdjacentTextBlocks(proj.blocks ?? []);
-      const useAggBlocks =
-        !hasRichBlock(projBlocks) && hasRichBlock(agg.blocks);
+      const selectedBlocks = selectProjectionBlocks(projBlocks, agg.blocks);
       result.push({
         ...proj,
         role: proj.role ?? agg.role,
@@ -1118,7 +1164,7 @@ export function deriveMessagesFromEvents(
         //（每 token 一个 text block），合并相邻 text/thinking 防前端渲染卡死
         // D15/D16：投影覆盖路径同样做工作流中断合成（重放期，与工具中断同型）
         blocks: markOrphanWorkflowBlocks(
-          markOrphanToolBlocks(useAggBlocks ? agg.blocks : projBlocks),
+          markOrphanToolBlocks(selectedBlocks),
           preserveActiveWorkflows
         ),
       });

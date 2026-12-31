@@ -324,6 +324,27 @@ describe('deriveMessagesFromEvents', () => {
     expect(a?.content).toContain('第一段完整正文');
   });
 
+  it('投影 blocks 正文是流式前导短桩时 ⇒ 保留投影富块并用事件聚合完整正文替换 text 块', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'user/message', { content: '[SWITCH5]', messageId: 'u1' }),
+      ev(2, 'assistant/text-batch', { content: 'SWITCH5_', messageId: 'a1' }),
+      ev(3, 'assistant/text-batch', { content: 'OK', messageId: 'a1' }),
+    ];
+    const projections: DerivedMessage[] = [
+      {
+        ...proj('a1', 'SWITCH5_OK', 3),
+        blocks: [
+          { id: 's1', type: 'status', content: '准备中', isStreaming: false },
+          { id: 't1', type: 'text', content: 'SWITCH5_', isStreaming: false },
+        ],
+      },
+    ];
+    const messages = deriveMessagesFromEvents(events, projections);
+    const a = messages.find((m) => m.id === 'a1');
+    expect(a?.content).toBe('SWITCH5_OK');
+    expect(a?.blocks?.find((b) => b.type === 'status')?.content).toBe('准备中');
+    expect(a?.blocks?.find((b) => b.type === 'text')?.content).toBe('SWITCH5_OK');
+  });
   it('投影正文更完整时保持投影优先（不误伤正常路径）', () => {
     const events: LiriEvent[] = [
       ev(2, 'assistant/text', { content: '短', messageId: 'msg-a' }),
@@ -555,3 +576,4 @@ describe('deriveSessionStats', () => {
     expect(stats.compactedSourceEventCount).toBe(3);
   });
 });
+

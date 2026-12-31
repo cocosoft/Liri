@@ -137,7 +137,7 @@ bun test src/dsh-compat/bridge.integration.test.ts src/dsh-compat/runtime.integr
 - 矩阵单一事实源：`src/dsh-compat/compatibility.ts` 的 `DSH_COMPAT_TESTED_VERSIONS`，单测 `compatibility.test.ts` 强制 `constants.ts` 基线必须对应一条 `verified` 记录且 Node engines 一致；`runtimeInspector` 默认接受矩阵中任意 `verified` 版本（显式 `expectedDshVersion` 时只接受该版本），`runtimeProvisioner` 默认仍安装 `constants.ts` 基线版本（可通过 option 指定版本）。
 - **升级流程**：新版本先装到隔离 scratch → 跑包单测 + env-gated 集成（bridge/runtime，必要时 fixtures/第三方 bundle）→ 全绿后在 `DSH_COMPAT_TESTED_VERSIONS` 追加新 `verified` 条目并更新 `constants.ts` + 本 README/ADR → 旧条目可改 `deprecated` 并保留说明，不静默删除。
 - **弃用策略**：`inspector` 只接受矩阵内 `verified` 版本、DSH 官方 `engines.dsh`/peer 门禁拒绝不兼容插件（fail-closed）；旧版本保留矩阵说明，不再提供兼容承诺；迁移需重跑集成并记录差异。
-- **CI**：`.github/workflows/dsh-compat.yml` 跑单测 + 真实运行时集成 smoke（需远端实跑确认）。
+- **CI**：`.github/workflows/dsh-compat.yml` 跑单测 + 真实运行时集成 smoke；逻辑已在本地 WSL Ubuntu 端到端模拟通过，GitHub 远端 Actions 尚未实际触发。
 
 ## Liri 主 agent loop 与嵌入 DSH 运行时边界
 
@@ -150,7 +150,7 @@ bun test src/dsh-compat/bridge.integration.test.ts src/dsh-compat/runtime.integr
 ## 已知边界/未做项
 
 - 自动预置依赖本机 npm + 网络；离线/无 npm 环境需按上面的布局手动准备托管 Node 与 DSH 包。已在全新隔离目录实跑联网预置（Windows，真实 npm）：`provisionRuntime` 返回 `{provisioned:true, ok:true, nodeVersion:'v24.22.3', dshVersion:'0.4.0-rc.2'}`，耗时约 145s；随后在该新 runtime 上用全新 profile 跑通 env-gated bridge/runtime 集成测试（2 pass）。
-- CI：`.github/workflows/dsh-compat.yml`（`workflow_dispatch` + 相关路径 push/PR）执行包单测 + 真实运行时集成 smoke（Ubuntu + Node 24.22.3 + pnpm 9.15，按托管布局准备 runtime）；YAML 已本地校验、`lint:gate-parity` 通过，但 GitHub 远端实际运行未在本会话验证。
+- CI：`.github/workflows/dsh-compat.yml`（`workflow_dispatch` + 相关路径 push/PR）执行包单测 + 真实运行时集成 smoke（Ubuntu + Node 24.22.3 + Bun 1.4.4 + pnpm 9.15，按托管布局准备 runtime；在 `packages/dsh-compat` 工作目录运行测试避免根 bunfig app preload；runtime 集成测试自建 profile）。已在本地 WSL Ubuntu 按工作流步骤模拟通过（Node 24.22.3/Bun 1.4.4/pnpm 9.15/DSH 0.4.0-rc.2：`bun install --frozen-lockfile`；单测 59 pass / 2 skip；真实集成 2 pass）；GitHub 远端 Actions 本身仍未实际触发。
 - superpowers gate：其 guard 明确跳过“无可推导 session 的直接工具调用”（避免无状态误拒）；bridge 直调没有 DSH Agent/Session，因此该 gate 不会拦截桥接直调。DSH 面板内 agent 会话仍由 DSH 自身管线执行该 gate：需要插件行启用（bundle 默认 `disabled: true`）且 config `gate: true`（默认 false 为 observe-only）；它只拦截 DSH 的 `write`/`edit` 类工具并依据该会话日志里是否加载过 skill 判定。通用 guard/pre-execute 对桥接生效已由 `policy-deny` fixture 验证；桥接调用的权限仍由 Liri 工具的审批链保证（默认风险 `write`，实测 `TOOL_APPROVAL_REQUIRED`）。
 
 - `commands`：`/snapshot` 枚举 + `/commands/execute` 执行（每次调用创建临时 DSH Agent → `ctx.commands.execute(handle.agent, line, [], signal)`（30s 超时）→ dispose，返回 `{executed, commandId, result}`；未知命令 `executed:false`）；客户端 `DshBridgeClient.executeCommand(line,{cwd?})`。设置 `LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true` 时额外注册 Liri 工具 `dsh__slash_command`（`riskClass: write`、非只读/破坏性/非并发安全，参数 `{line, cwd?}`，成功/错误/未执行映射为 Liri ToolResult；走 Liri 审批链；若与已桥接 DSH 工具同名会跳过并记 warning）。默认关闭，DSH 斜杠命令不自动映射进 Liri 斜杠命令系统。实测 `/permission` 返回 `current preset workspace-write (...)`；启用该开关后完整 daemon 启动日志 `tools:6`（原 5 + 命令工具）、`/v1/dsh-compat/panel` 200。

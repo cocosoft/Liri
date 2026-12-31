@@ -58,6 +58,10 @@ jobs:
         with:
           repository: openliri/liri-evals-mcp
           path: .cross-repos/liri-evals-mcp
+      - uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-dsh-plugin
+          path: .cross-repos/liri-dsh-plugin
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

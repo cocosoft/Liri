@@ -61,7 +61,9 @@ export function formatAnchorLabel(
     return `第 ${anchor.slideIndex + 1} 页`;
   }
   if (anchor.kind === "pdf") {
-    return `第 ${anchor.page} 页`;
+    return anchor.region
+      ? `第 ${anchor.page} 页 · 区域`
+      : `第 ${anchor.page} 页`;
   }
   if (anchor.kind === "docx") {
     const parts: string[] = [];
@@ -284,7 +286,18 @@ function formatViewLine(anchor: OfficeViewAnchor): string {
     return `slide=${anchor.slideIndex + 1}; slideCount=${anchor.slideCount}`;
   }
   if (anchor.kind === "pdf") {
-    return `page=${anchor.page}${anchor.pageCount !== undefined ? `; pageCount=${anchor.pageCount}` : ""}`;
+    const parts = [
+      `page=${anchor.page}`,
+      ...(anchor.pageCount !== undefined
+        ? [`pageCount=${anchor.pageCount}`]
+        : []),
+      ...(anchor.region
+        ? [
+            `region=x:${Math.round(anchor.region.x)},y:${Math.round(anchor.region.y)},w:${Math.round(anchor.region.width)},h:${Math.round(anchor.region.height)}`,
+          ]
+        : []),
+    ];
+    return parts.join("; ");
   }
   const parts: string[] = [];
   if (anchor.page !== undefined) parts.push(`page=${anchor.page}`);

@@ -257,6 +257,8 @@ export type OfficeViewAnchor =
       page: number;
       pageCount?: number;
       selectedText?: string;
+      /** 页内区域（PDF 坐标 pt，左下角原点），由拖拽高亮/区域选择产生 */
+      region?: { x: number; y: number; width: number; height: number };
     };
 
 export type OfficeContextRefSource =

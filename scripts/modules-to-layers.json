@@ -21,6 +21,8 @@
     "extension":    { "layer": "app", "description": "T8/T9 Workbench 扩展宿主/市场（app/src/extension：生命周期、权限、MCP 协调、回滚审计）" },
     "content.ts":   { "layer": "app", "description": "T3/T4 MCP Server 内容/artifact 辅助（office-mcp/media-mcp 顶层源文件；按模块命名规则登记）" },
     "server.ts":    { "layer": "app", "description": "T3/T4 MCP Server stdio 入口（office-mcp/media-mcp 顶层源文件）" },
+    "httpServer.ts": { "layer": "app", "description": "T3/T4 MCP Server HTTP 传输入口（office-mcp/media-mcp 顶层源文件）" },
+    "scaffold.ts":  { "layer": "app", "description": "T8 Workbench 扩展脚手架（workbench-pack 顶层源文件）" },
     "tools.ts":     { "layer": "app", "description": "T3/T4 MCP Server 工具定义（office-mcp/media-mcp 顶层源文件）" },
     "hostBridge.ts": { "layer": "infra", "description": "T8 HostBridge RPC 纯协议实现（workbench-sdk 顶层源文件）" },
     "manifest.ts":  { "layer": "infra", "description": "T8 Workbench manifest 校验/规范字节（workbench-sdk 顶层源文件）" },

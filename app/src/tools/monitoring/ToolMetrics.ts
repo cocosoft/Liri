@@ -34,7 +34,11 @@
  * 由 `AppCoreOTelHelper` 的 `MetricsBridge` 桥接 OTel。
  */
 
-import { getLogger, getMetricsService } from '@openliri/infra/monitoring';
+import {
+  getLogger,
+  getMetricsService,
+  setToolMetricsSnapshotProvider,
+} from '@openliri/infra/monitoring';
 import type {
   CounterMetric,
   GaugeMetric,
@@ -371,6 +375,8 @@ export function getToolInvocationDiagnosticsSnapshot(): ToolInvocationDiagnostic
     byCode: { ..._diagnostics.byCode },
   };
 }
+
+setToolMetricsSnapshotProvider(() => getToolInvocationDiagnosticsSnapshot());
 
 /**
  * 记录一轮"工具 Schema 占上下文"观测（Tool-Use Context Entropy，S2-6 ②）。

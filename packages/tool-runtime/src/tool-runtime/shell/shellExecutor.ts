@@ -7,6 +7,7 @@ import {
   type ChildProcess,
   type SpawnOptions,
 } from 'node:child_process';
+import { configManager } from '@openliri/infra/config';
 import type {
   ShellExecutionResult,
   ShellFailureKind,
@@ -136,7 +137,7 @@ function shellSpawnSpec(
 } {
   if (shell === 'windows-cmd') {
     return {
-      program: process.env.ComSpec || 'cmd.exe',
+      program: configManager.env('ComSpec') || 'cmd.exe',
       args: ['/d', '/s', '/c', command],
       options: { windowsVerbatimArguments: true },
     };
@@ -223,7 +224,7 @@ export async function runShellProcess(
   try {
     child = spawn(spec.program, spec.args, {
       cwd: request.cwd,
-      env: { ...process.env, ...(request.env ?? {}) },
+      env: { ...configManager.envSnapshot(), ...(request.env ?? {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
       ...spec.options,

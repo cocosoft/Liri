@@ -28,7 +28,10 @@ import os from 'os';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
-import { getMonitoringService } from '@openliri/infra/monitoring';
+import {
+  getMonitoringService,
+  getToolMetricsSnapshot,
+} from '@openliri/infra/monitoring';
 import {
   getSystemCpuPercentAsync,
   getDiskInfoAsync,
@@ -260,9 +263,7 @@ export async function handleToolMetrics(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { getToolInvocationDiagnosticsSnapshot } =
-      await import('@modules/tools');
-    const snapshot = getToolInvocationDiagnosticsSnapshot();
+    const snapshot = getToolMetricsSnapshot();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(snapshot));
   } catch (error) {

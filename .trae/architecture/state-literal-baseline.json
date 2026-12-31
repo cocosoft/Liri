@@ -10,6 +10,7 @@
       "app/src/chat/reactEventsToChunks.ts",
       "app/src/chat/services/ChatHelper.ts",
       "app/src/chat/services/messageServiceToolResult.ts",
+      "app/src/chat/services/ToolExecutionService.ts",
       "app/src/chat/services/toolFailureText.ts",
       "app/src/chat/services/turnRuntime.ts",
       "app/src/chat/terminationOutput.ts",
@@ -30,6 +31,7 @@
       "app/src/tasks/planDrivenLoopBase.ts",
       "app/src/tasks/taskOrchestratorPlanBase.ts",
       "app/src/tasks/taskOrchestratorSupport.ts",
+      "app/src/tools/monitoring/ToolMetrics.ts",
       "client/src/components/ChatArea/ChatMessage.tsx",
       "client/src/constants/planStatus.ts",
       "client/src/services/chatService.ts",
@@ -74,6 +76,8 @@
       "packages/tool-agent/src/tool-agent/AgentTool/agentFailureKind.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts",
       "packages/tool-runtime/src/tool-runtime/shell/shellContract.ts",
+      "packages/tool-runtime/src/tool-runtime/shell/shellDiagnostics.ts",
+      "packages/tool-runtime/src/tool-runtime/shell/shellExecutor.ts",
       "packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts"
     ],
     "active": [
@@ -649,6 +653,7 @@
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts",
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoTaskPersistence.ts",
       "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts",
+      "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
       "packages/tool-session/src/tool-session/SessionsTool/SessionsTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/PlanTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/schemas.ts",
@@ -748,6 +753,7 @@
       "app/src/chat/reactEventsToChunks.ts",
       "app/src/chat/services/MessageService.ts",
       "app/src/chat/services/messageServiceToolResult.ts",
+      "app/src/chat/services/ToolExecutionService.ts",
       "app/src/chat/services/toolResultContract.ts",
       "app/src/chat/services/turnRuntime.ts",
       "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
@@ -1178,6 +1184,7 @@
       "packages/knowledge/src/knowledge/KnowledgeLinter.ts",
       "packages/knowledge/src/knowledge/lint/WikiLinter.ts",
       "packages/knowledge/src/knowledge/lint/wikiSchemaRule.ts",
+      "packages/mcp/src/mcp/httpServer.ts",
       "packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts",
       "packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts",
       "packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts",
@@ -1300,6 +1307,8 @@
       "packages/tool-runtime/src/tool-runtime/python/JsonRpcBridge.ts",
       "packages/tool-runtime/src/tool-runtime/python/StdioBridge.ts",
       "packages/tool-runtime/src/tool-runtime/shell/shellContract.ts",
+      "packages/tool-runtime/src/tool-runtime/shell/shellDiagnostics.ts",
+      "packages/tool-runtime/src/tool-runtime/shell/shellExecutor.ts",
       "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts",
       "packages/tool-session/src/tool-session/ChannelTool/ChannelTool.ts",
       "packages/tool-session/src/tool-session/ClipboardTool/ClipboardTool.ts",
@@ -2229,7 +2238,6 @@
       "app/src/tasks/taskOrchestratorSupport.ts",
       "app/src/workspace/types.ts",
       "client/src/components/ChatArea/PlanArtifactBanner.tsx",
-      "client/src/components/ChatArea/SessionOrganizationPanel.tsx",
       "client/src/components/views/agent-runtime/AgentRuntimePanel.tsx",
       "client/src/components/views/SecurityDashboard.tsx",
       "client/src/services/channelService.ts",
@@ -2892,6 +2900,7 @@
       "packages/tool-runtime/src/tool-runtime/bash/BashSemantics.ts",
       "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
       "packages/tool-runtime/src/tool-runtime/bash/types.ts",
+      "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
       "packages/tool-session/src/tool-session/ChannelTool/ChannelTool.ts",
       "packages/tool-task/src/tool-task/TaskTool/TaskStopTool.ts",
       "packages/tool-task/src/tool-task/TraceRecordingTool/TraceRecordingTool.ts",
@@ -2904,8 +2913,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "shell contract result statuses added by concurrent task",
-  "generatedAt": "2026-12-30T23:06:07.113Z",
+  "reason": "#2753 收编存量工具/壳执行诊断状态字面量与 MCP HTTP 状态",
+  "generatedAt": "2026-12-31T00:07:51.470Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

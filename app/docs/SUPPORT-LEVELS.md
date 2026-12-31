@@ -77,7 +77,7 @@
 | `bash` | core | `app/tests/permission/bashPermissionInjection.test.ts`（测试文件名） | shell · pass |
 | `brief` | core | `app/tests/commands/briefCommand.test.ts`（测试文件名） | write · pass |
 | `broadcast` | community | —（无专属测试） | external · pass |
-| `browser` | core | `app/tests/tools/browserSsrf.test.ts`（测试文件名） | external · pass |
+| `browser` | core | `app/tests/mcp/browserMcpBridge.test.ts`（测试文件名） | external · pass |
 | `browser_vision` | core | `app/tests/tools/browserVisionTool.test.ts`（测试文件名） | external · pass |
 | `camera` | core | `app/tests/media/CameraTool.test.ts`（测试文件名） | external · pass |
 | `canvas` | core | `app/tests/tools/canvasCreateDimensions.test.ts`（测试文件名） | write · pass |

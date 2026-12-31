@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri WebUI 插件夹具",
+    "description": "在 DSH Web 对话输入区渲染一个徽标，用于验证 UI 插件加载。"
+  }
+}

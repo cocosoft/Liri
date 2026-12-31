@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Liri fixture host tool",
+    "description": "Registers the liri_fixture_ping tool to validate DSH Host plugin loading."
+  }
+}

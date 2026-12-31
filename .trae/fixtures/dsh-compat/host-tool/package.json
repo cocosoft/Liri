@@ -1,0 +1,30 @@
+{
+  "name": "@liri-fixture/dsh-host-tool",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal DSH Host plugin fixture: registers one tool and one effect.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.2"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.2"
+  }
+}

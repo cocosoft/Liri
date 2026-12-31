@@ -1,0 +1,88 @@
+# Liri 嵌入 DSH 运行时 P0 可行性验证 ADR
+
+> **日期**：2026-12-31
+> **状态**：P0 验证完成（技术结论已实测）；安全/分发类新增待确认项已给建议默认，待评审确认
+> **前置**：`.trae/specs/liri-dsh-plugin-standard-compat-20261231.md`、`.trae/plans/liri-dsh-plugin-compat-p0-20261231.md`
+> **验证环境**：Windows；本机 PATH Node `v24.18.0`、npm `11.16.0`、pnpm `9.15.0`；托管 Node `24.22.3`；`@deepseek-ai/dsh@0.4.0-rc.2`（MIT）
+> **痕迹隔离**：全部运行物在仓库已忽略目录 `.superpowers/dsh-compat-p0/`，`DSH_HOME` 指向该目录下的隔离 home；未改动用户 `~/.dsh`。
+
+---
+
+## 一、结论摘要
+
+1. `@deepseek-ai/dsh@0.4.0-rc.2`（MIT，npm 公开）可在 Liri 侧以独立进程正常安装、初始化隔离 profile、启动 Web 服务；**本机 Node 24.18.0 不满足其 engines（`^24.22.3 || >=26.13.1`），使用托管 Node `24.22.3` 后正常**。
+2. 未修改的 Host 插件 bundle 可通过官方 `dsh plugin` 安装、进入组合并激活（fixture 日志 `[liri-fixture-host] active`，正常 dispose）。
+3. 未修改的 Client/UI 插件 bundle（`dsh.client` + `window.__ModuleLoader__` + `ctx.slots`）会被 DSH Web 自动发现并打入启动预加载的插件组合包，客户端代码可正常取回（含 fixture 标识）。
+4. 官方 `dsh plugin --profile <name> add -w <path/tgz>` 会同时更新 `dependencies` 与 `dsh.profile.bundles`；`remove` 会同步移除依赖与 bundles 条目。
+5. 发现若干实现约束（必须写入 `packages/dsh-compat` 设计）：pnpm workspace 需 `-w`；本地目录安装为 `link:`（插件运行时 import 无法从 profile 解析依赖），生产应使用 tarball/registry（拷贝安装）；Windows 下父进程退出不会自动结束 Node 子进程（需进程树/Job Object 管理）；DSH Web 必须带 runtime token 访问（无 token/错 token 401）。
+
+---
+
+## 二、实测记录
+
+| # | 验证项 | 实际命令 / 操作 | 结果 |
+|---|---|---|---|
+| 1 | Node 运行时 | `npm install node@24.22.3` 因 npm 11 `EALLOWSCRIPTS` 阻断 postinstall；改用 `npm install node-win-x64@24.22.3 --ignore-scripts` | `node.exe --version` → `v24.22.3`，满足 DSH engines |
+| 2 | DSH 包获取 | `npm install @deepseek-ai/dsh@0.4.0-rc.2 --ignore-scripts` | MIT；`version=0.4.0-rc.2`；新增 666 个包，约 5 分钟（网络相关）；安装时本机 Node 24.18 有 `EBADENGINE` 警告 |
+| 3 | CLI 入口 | `node lib/bin.js --version` / `--help` / `--profile <name> --help` | `0.4.0-rc.2`；支持 `--profile`、`--from-default-profile`、`--patch`、`--dump-config`、`plugin --profile <name> <pnpm args>`；web app 参数 `--host/--port/--no-open/--trusted-host/...` |
+| 4 | profile 隔离 | `DSH_HOME=<scratch>/dsh-home` + `--profile liri-p0-web --from-default-profile web --dump-config` | 在隔离 home 生成 `profiles/liri-p0-web/{package.json,cordis.yml,cordis.patch.yml,pnpm-workspace.yaml}`；用户 `~/.dsh/profiles` 仍只有 `desktop` |
+| 5 | Bundle 安装 | `dsh plugin --profile liri-p0-web add -w <fixture-dir>` | 直接 `add <dir>` 报 `ERR_PNPM_ADDING_TO_ROOT`，加 `-w` 成功；自动写入 `dependencies` 并把 bundle 名追加进 `dsh.profile.bundles` |
+| 6 | 本地目录安装解析 | fixture `@liri-fixture/dsh-host-tool` 依赖 `@deepseek-ai/dsh-tools`（`0.4.0-rc.2`） | 目录安装是 `link:`，Node 从真实路径解析不到 profile 依赖 → `ERR_MODULE_NOT_FOUND`；改用 `npm pack` 产出 tgz 后 `add -w <tgz>` 成功（pnpm 安装 21 个包），插件正常 import 并激活 |
+| 7 | Host 插件激活 | 启动 `--profile liri-p0-web --no-open --port 39123` | 日志 `[liri-fixture-host] active`；退出/启动失败时 `[liri-fixture-host] disposed`；`ctx.tools.register(defineTool(...))` 未报错 |
+| 8 | Client/UI 插件发现与产物 | 启动 Web 后取 `/?token=<runtime token>` HTML | HTML 的插件预加载组合 URL 含 `@liri-fixture/dsh-web-panel/client.js`；取回该 combo：HTTP 200、约 4.1MB、包含 fixture 组件代码（`liri-fixture-badge`） |
+| 9 | Web 鉴权 | 请求 `/`（无 token）、`/?token=bad`、`/?token=<正确 token>` | 无/错 token → 401；正确 token → 200（52KB HTML） |
+| 10 | iframe 响应头 | 检查 HTML 响应头 | 未见 `X-Frame-Options` / `CSP frame-ancestors`；认证依赖 URL token；文档提供 `--trusted-host` 给 `/api` browser-trust fence 使用（`--public-url` 可声明受信入口） |
+| 11 | 移除 bundle | `dsh plugin --profile liri-p0-web remove -w @liri-fixture/dsh-host-tool` | 依赖与 `dsh.profile.bundles` 同步更新；`--dump-config` 不再出现该 bundle/row |
+| 12 | 子进程清理 | 终止后台 PowerShell 包装进程后检查端口 | Node 子进程仍在监听 39123，重启报 `EADDRINUSE`；需显式 `Stop-Process` 该 PID（`Get-NetTCPConnection`）才能释放 |
+| 13 | 版本门禁 | fixture 声明 `engines.dsh: ">=0.4.0-rc.2"` | 安装/启动通过；`*` 等不兼容范围应在 P1 用 DSH 官方行为验证拒绝/豁免流程 |
+
+**未验证 / 留待后续**：
+- 浏览器内实际渲染（P0 无页面控制能力，只验证到 DSH Web 已把 UI 插件打入启动 bundle）。
+- iframe 跨源实际加载与 `/api` browser-trust fence 行为（需 P2 在 Liri Workbench 内验证；同源反向代理方案预期规避大多数问题）。
+- 含空格路径（`C:\Program Files\...`）下的启动（当前 scratch 路径无空格，P1 需补一条安装路径用例）。
+- `liri-dsh-plugin`、`dsh-superpowers` 等真实第三方 bundle 的安装/激活 smoke（P1/P2 做）。
+- 升级/版本豁免、HMR、构建脚本审批交互（P1）。
+
+---
+
+## 三、定稿参数（供 P1/P2 实现）
+
+| 决策点 | 结论 |
+|---|---|
+| DSH 版本基线 | `@deepseek-ai/dsh@0.4.0-rc.2`（锁定单一版本；MIT 合规随 Liri 分发需保留 LICENSE/版权声明） |
+| Node 运行时 | 托管固定版本 `24.22.3`（满足 `^24.22.3`）；来源可用 `node-win-x64`（Windows）/平台对应包或官方发行包；产品内应校验版本，不满足则拒绝启动并给诊断；不依赖用户系统 Node |
+| 启动方式 | 子进程运行 `node <dsh>/lib/bin.js --profile <liri-provided-profile> --no-open --port <port>`；P0 已验证 CLI；`@deepseek-ai/dsh/profile-boot` 编程接口作为后续可选封装（P1 评估） |
+| DSH_HOME / profile | 由 Liri 在自身数据目录下托管专属 `DSH_HOME`（产品代码经 `@openliri/infra/environment` 解析），profile 名避开保留名 `desktop`（建议 `liri` 或 `liri-dsh`）；绝不写用户 `~/.dsh` |
+| Bundle 安装 | 由 Liri 驱动官方 `dsh plugin --profile <name> add -w <tgz|npm spec>` / `remove -w <name>`（或官方 plugin-manager 非交互接口）；**必须传 `-w`**；生产安装源用 tarball/registry（避免 `link:` 导致运行时依赖解析失败）；版本门禁/构建审批沿用官方实现 |
+| 进程生命周期 | `runtimeSupervisor` 必须管理进程树：Windows 用 Job Object 或 `taskkill /T`/等价方式，Unix 用进程组；启动前端口探测、失败诊断采集、退出清理、防残留端口占用 |
+| 桥接协议（P1 选型） | 候选：DSH SDK JSON-RPC profile（`dsh-sdk-app`）或配套 Cordis host 桥接插件 + 本地 IPC/HTTP；P0 不锁定，P1 spike 二选一（要求能读 tools/skills/commands/MCP 注册并支持调用） |
+| Web 面板嵌入 | Liri Workbench `iframe`/`webview` 加载 DSH Web；首选**由 Liri 侧同源反向代理**（服务端注入 runtime token，避免 token 出现在前端/日志；并控制跨源/`/api` browser-trust fence）；若直连 DSH 端口则需 `--trusted-host` + sandbox iframe；P2 实机验证渲染与 `/api` 调用；token 不入日志 |
+| 禁用面（建议默认，待确认） | 嵌入 profile 应禁用 DSH 的遥测/会话日志上传/账号登录/插件市场与安装入口（`dsh-client-product-analytics`、`dsh-client-ui-settings-session-log`、`dsh-plugin-market`、`dsh-client-ui-plugin-manager` 等按 profile patch 关闭/移除），由 Liri 统一承载账号/凭据/安装信任/审计（见下节待确认项） |
+
+---
+
+## 四、来自 builder-check 的新增待确认项（带建议默认）
+
+> 这些是评审提出的、超出原 6 个决策的问题。下面给出建议默认；**不阻塞 P1 工程基础（运行时托管/profile/安装/桥接）开工**，但会影响 P2 权限/安全/桥接验收口径，建议确认。
+
+1. **嵌入 DSH 运行时内发起的执行由谁把关？**
+   - 建议默认 (a)：Liri 只对**经桥接从 Liri 发起的调用**执行 Liri 审批/沙箱；嵌入 DSH 面板内 DSH 自己会话发起的工具调用由 DSH 自己的权限体系 + 安装信任确认约束；子进程做 profile/env 隔离，不做强制 OS 级全拦截。理由：要做到 (b) 需把 DSH 子进程整体放进 Liri 沙箱并把 DSH 审批回传 Liri，成本高且会限制面板功能；先文档化边界。
+2. **DSH 插件配置的 MCP server 由谁拥有连接？**
+   - 建议默认：**DSH 运行时是唯一 owner**（官方 `mcp-client` 连接）；Liri 不镜像二次启动同一 server（避免重复进程/重复工具）；Liri 侧只桥接“暴露给 Liri 的工具调用”并按 Liri 侧审批执行调用（若需要 Liri 进程内工具，则走 DSH 工具调用回传或 P2 二选一验证）。LaunchGate 约束 Liri 自己发起的 MCP 启动；DSH 侧 server 的启动由 Liri 安装/信任确认 + DSH 配置门禁覆盖。
+3. **DSH 外部访问（模型、成本、遥测、上传、账号）必须由 Liri 控制吗？**
+   - 建议默认：嵌入运行时**关闭 DSH 遥测/会话日志上传/账号登录**；模型凭据/提供商由 Liri 注入（专用 profile 配置/凭据引用），首期不把 DSH LLM 调用代理回 Liri 路由/预算；如需成本/审计统一，后续做 LLM 适配代理（P3 单列）。企业/合规需求确认后再收紧。
+4. **嵌入面板内的 DSH 插件安装/配置/信任流程由谁控制？**
+   - 建议默认：**Liri 是唯一安装/信任/审计入口**；嵌入 profile 禁用/隐藏 DSH 的插件市场、安装/启停页与账号/模型设置入口；插件配置表单可保留只读/受限或由 Liri 按 Config schema 渲染；信任策略沿用 Liri 默认拒绝（allowlist/显式确认），按 bundle 确认、更新后重新确认（具体见 P1 trust 设计）。
+5. **UI 验收范围是否只覆盖 Web 平台客户端插件（`dsh.client.platform: web`）？**
+   - 建议默认：**是**。U1 嵌入的是 `dsh-web-app`，Desktop 平台/依赖 Electron 原生 API 的客户端插件不在支持范围（诊断标注不支持）；不为此嵌入 DSH Desktop。
+6. **哪些 Liri 构建/平台默认携带此能力？**
+   - 建议默认：**桌面（Workbench）优先、功能开关默认关闭/按需启用**；由独立安装/下载步骤获取 DSH 运行时与托管 Node（避免主安装包体积膨胀），服务端/CLI 与其它 OS 在 P1 稳定后评估跟进。
+
+---
+
+## 五、P1 入口约束（已锁定）
+
+- 新包 `packages/dsh-compat`：`runtimeSupervisor`（进程树管理、健康检查、端口/日志、Windows 适配）、`profile`（隔离 DSH_HOME、驱动官方 `dsh plugin`/plugin-manager、锁/版本门禁/构建审批交互）、`bundleRegistry`、`diagnostics`。
+- 托管 Node 与 DSH 运行时的获取/校验策略在 P1 落地（Node 固定 24.22.3、DSH 固定 0.4.0-rc.2；校验失败 fail-closed）。
+- 路径禁止硬编码：产品代码走 `@openliri/infra/environment`；日志走 `Logger.ts`；错误处理走 `handleError()`。
+- 为进程清理、含空格路径、真实第三方 bundle（`liri-dsh-plugin`、`dsh-superpowers`）补集成测试。

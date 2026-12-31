@@ -1,0 +1,4 @@
+- insert:
+    - id: liri-fixture-web
+      name: '@liri-fixture/dsh-web-panel'
+      config: {}

@@ -16,6 +16,7 @@
 | Task 4 | `96ba838e8` | `sandbox_integrity_blocked` 失败分型、工具/沙箱/熔断/合成中断指标、ReActLoop 环境阻塞指引、恢复 closer 指标 |
 | Task 5 | `70239d764` | 前端 `ReplayUpdateBatcher` 批处理 attach 回放、`[BURST]` E2E（与本计划并行落地） |
 | Task 6 | `617d29fe1` | `healWindowsIntegrityPosture` 不再因 `includeProjectRoot` 隐式全树扫描；Low 文件缺 WO 时补授重试恢复 |
+| 审查修复 | `3475208e3` | Critical/Important 审查整改：cwd/gitdir realpath+作用域校验、`.git` 指针结构校验、带 cwd 默认扫描、commonGitDir 巡检/修复源、新失败分类同步 shell/恢复文案与测试、environment_blocked 指标 |
 
 > 同期并行落地的相关提交：`939d42457`（timeout host cap 在 execute 阶段拒绝、schema 保持绝对上限）、`0ad05ec23`（#2784 daemon 优雅关闭 drain/exit provenance）等，均未纳入本计划的专门审查范围。
 
@@ -27,14 +28,17 @@
 
 ```powershell
 cd app
-bun test tests/tools/bashWindowsSandbox.test.ts tests/tools/worktreeGitSandboxTargets.test.ts tests/tools/powershellWindowsSandbox.test.ts tests/tools/bashLandlockExec.test.ts tests/sandbox/winSandbox.test.ts tests/chat/shellTimeoutPolicy.test.ts tests/session/stability/stability-metrics.test.ts tests/query/environmentBlockedTermination.test.ts tests/session/eventLogRepairChain.test.ts tests/http/sandboxIntegrityScope.test.ts tests/cli/diagnoseIntegrity.test.ts tests/query/circuitBreakerMessage.test.ts tests/query/reactLoopYield.test.ts
+bun test tests/tools/bashWindowsSandbox.test.ts tests/tools/worktreeGitSandboxTargets.test.ts tests/tools/powershellWindowsSandbox.test.ts tests/tools/bashLandlockExec.test.ts tests/sandbox/winSandbox.test.ts tests/chat/shellTimeoutPolicy.test.ts tests/session/stability/stability-metrics.test.ts tests/query/environmentBlockedTermination.test.ts tests/session/eventLogRepairChain.test.ts tests/http/sandboxIntegrityScope.test.ts tests/cli/diagnoseIntegrity.test.ts tests/query/circuitBreakerMessage.test.ts tests/query/reactLoopYield.test.ts tests/chat/toolFailureRecovery.test.ts
 bun run typecheck
+cd ../packages/tool-runtime && bun test src/tool-runtime/shell/__tests__/shellExecutor.test.ts src/tool-runtime/shell/__tests__/shellHints.test.ts
 ```
 
 结果：
 
-- 测试：**256 pass / 0 fail**（13 files，805 expect，9.69s）。
-- `bun run typecheck`：**exit 0**。
+- 测试：**264 pass / 0 fail**（14 files，857 expect，5.42s）；package shell 测试 **11 pass / 0 fail**。
+- `bun run typecheck`：**exit 0**（app）；此前 client typecheck 也 exit 0。
+- 失败分类/覆盖相关专项测试：`toolFailureRecovery` / `toolFailureText` / `toolFailureKindWiring` / `toolFailureKindReadout` / `toolFailureClassification` / `toolFailureKindCoverage` **52 pass / 0 fail**。
+- 审查整改新增用例：symlink/junction 越界 cwd 拒绝、恶意 `.git` 指针拒绝、cwd 默认 `scan=true`、commonGitDir Low 修复、heal 显式扫描/WO 重试、shell 新失败分类对齐、`environment_blocked` 指标计数。
 
 任务专项结果（执行时记录）：
 
@@ -92,6 +96,16 @@ bun run typecheck
    `cd client && STABILITY_E2E=1 E2E_BACKEND_URL=http://127.0.0.1:18990 bun run test:e2e -- e2e/session-stability.spec.ts`
 3. **daemon 重启/合成中断根因**：由并行 spec `.trae/specs/auto-disconnect-daemon-restart-rca-20261231.md`（#2784）与 `.trae/specs/stream-interruption-recovery-20261231.md`（#2782/#2783）承接；本方案只补失败分型、指标与前端批处理。
 4. **全树扫描性能**：`inspectWindowsIntegrityPosture/healWindowsIntegrityPosture` 在 `scanProjectDescendants=true` 时仍按既有方式对最多 5000 个路径逐个调用 `icacls`；本轮已改为仅在显式要求时扫描，避免 `includeProjectRoot` 隐式触发全树扫描。后续如需高频调用修复 API，建议按 journal/已知 Low 路径批处理优化。
+
+### 3.4 审查发现与处置
+
+独立审查发现的 Critical/Important 项已在 `3475208e3` 处理：
+
+- **Critical 路径越界**：`parseIntegrityScopeQuery/parseIntegrityRepairOptions` 使用 realpath（解析最近存在祖先）并按 projectRoot 真实路径校验，拒绝 symlink/junction 逃逸；linked worktree 解析校验标准 `.git/worktrees/<name>` 结构（`commondir` 指向 common `.git` + `HEAD` 存在），并在 `resolveGitWriteContext/collectSessionIntegrityRoots` 中校验 cwd/gitDir/commonGitDir 均落在 repoRoot 内。
+- **Important 假绿**：带 `cwd` 的 GET 默认 `scan=true`；`collectSessionIntegrityRoots` 纳入 `commonGitDir`，修复 Low 时优先修复 `low.source`（祖先显式标签）。
+- **Important 分类一致性**：`shellExecutor.test.ts` 期望更新；`toShellFailureKind`、`normalizeShellFailureKind`、`shellFailureKindForCode`、`classifyToolFailure` 均纳入 `sandbox_integrity_blocked`；`environment_blocked` 终止计入 `circuitBreakersByReason`。
+
+审查遗留 Minor（非阻断、已记录）：`revokeLabel` 仍以 journal 记录判断是否已有 WO（ACE 漂移时可能需实际 ACL 回读）；临时沙箱目录为 per-process 而非 per-run，历史 `liri-sandbox-*` 无清理；`classifyWindowsSandboxFailure` 的 `integrity` 文本匹配仍较宽。
 
 ## 4. 验收结论
 

@@ -9,7 +9,7 @@
 **Tech Stack:** TypeScript (Bun), Windows `icacls` / `win-sandbox-run.exe` (Low IL + Job Object), Zustand + React 19, Vitest / bun:test / Playwright, `MetricsService` / OTel。
 
 **Issue:** [#2785](https://github.com/cocosoft/Liri/issues/2785)
-**Status:** ✅ 已实施（自动化验收 256/256 后端 + 21/21 前端，typecheck 通过；运行态 Low 已修复；遗留项见 `.trae/specs/session-runtime-reliability-remediation-20261231-acceptance.md`）
+**Status:** ✅ 已实施（自动化验收 264/264 后端 + 21/21 前端，typecheck 通过；独立审查 Critical/Important 已整改；运行态 Low 已修复；遗留项见 `.trae/specs/session-runtime-reliability-remediation-20261231-acceptance.md`）
 
 **Spec / 取证来源：** `.trae/specs/session-stability-hardening-20261231.md`、`.trae/specs/session-stability-hardening-20261231-acceptance.md`、本文档 §0（会话 `session_myay243za3d8441186` 事件/日志取证）。并行已在进行中的关联方案（实施前需先整合）：`.trae/specs/auto-disconnect-daemon-restart-rca-20261231.md`（daemon 重启）、`.trae/specs/stream-interruption-recovery-20261231.md`（attach 协议/续传）。
 

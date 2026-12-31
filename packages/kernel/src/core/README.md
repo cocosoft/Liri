@@ -28,6 +28,9 @@
 `mount(plugin, config)`（`inject` 校验 + 失败回滚）、事件
 `emit`/`parallel`/`serial`/`bail`/`waterfall`。
 
+注：现有 `EventBus` 已提供 `publish`/`publishAndWait`/`waterfall`（priority/failClosed/timeout）；
+本模块补充 `inject`/effect/作用域继承与其余 dispatch 模式，供后续 seam 迁移组合使用，不替代 EventBus。
+
 当前仅作为可复用原语，**不替换**既有 `DIContainer` / `EventBus` / SPI；K1/K2 再决定
 如何将 tools/session/llm/agent 的定义收敛到 seam 与插件组合模型。
 

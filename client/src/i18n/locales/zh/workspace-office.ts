@@ -148,6 +148,17 @@ export const zhWorkspaceOffice = {
   draftSaveCopy: "另存副本",
   draftCopySaved: "已另存副本：{{path}}",
   draftCopyFailed: "另存副本失败",
+  draftPublishConfirmTitle: "确认覆盖发布草稿",
+  draftPublishConfirmMessage:
+    "将用当前草稿覆盖原文件：{{path}}\n发布时原子写入并保留历史备份，可在历史中撤销。",
+  draftPublishConfirmButton: "确认覆盖发布",
+  draftPublished: "已发布到原文件",
+  draftCopyDialogTitle: "另存草稿副本",
+  draftCopyDialogMessage:
+    "副本将保存到输出目录，原文件保持不变；文件名冲突会自动追加序号。",
+  draftCopyFilenameLabel: "副本文件名",
+  draftCopyNameRequired: "请填写副本文件名",
+  draftCopyConfirmButton: "保存副本",
   editGroupPdfPages: "页面",
   editGroupPdfOverlay: "叠加",
   editActPdfRotate: "旋转页面",

@@ -442,19 +442,38 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         expect(screen.getByTestId("office-draft-commit")).not.toBeDisabled(),
       );
 
+      fireEvent.click(screen.getByTestId("office-draft-commit"));
+      expect(screen.getByTestId("office-draft-dialog")).toBeTruthy();
+      expect(commit).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("office-draft-dialog-cancel"));
+      expect(screen.queryByTestId("office-draft-dialog")).toBeNull();
+
       commit.mockResolvedValueOnce({
         ok: true,
-        filePath: "/output/report-副本.docx",
+        filePath: "/output/report-copy.docx",
       });
       fireEvent.click(screen.getByTestId("office-draft-save-copy"));
+      const copyNameInput = screen.getByTestId(
+        "office-draft-copy-filename",
+      ) as HTMLInputElement;
+      expect(copyNameInput.value).toBe("report-副本.docx");
+      fireEvent.change(copyNameInput, {
+        target: { value: "report-copy.docx" },
+      });
+      fireEvent.click(screen.getByTestId("office-draft-dialog-confirm"));
       await waitFor(() =>
-        expect(commit).toHaveBeenCalledWith("report.docx", { mode: "copy" }),
+        expect(commit).toHaveBeenCalledWith("report.docx", {
+          mode: "copy",
+          filename: "report-copy.docx",
+        }),
       );
 
       await waitFor(() =>
         expect(screen.getByTestId("office-draft-commit")).not.toBeDisabled(),
       );
       fireEvent.click(screen.getByTestId("office-draft-commit"));
+      expect(screen.getByTestId("office-draft-dialog")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("office-draft-dialog-confirm"));
       await waitFor(() => expect(commit).toHaveBeenCalledWith("report.docx"));
       await waitFor(() =>
         expect(screen.getByTestId("office-draft-discard")).not.toBeDisabled(),

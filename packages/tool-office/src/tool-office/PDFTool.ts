@@ -28,6 +28,10 @@ import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import { readFileAsMarkdown } from './officeContentSource';
 import { subsetTrueTypeFont } from './pdfFontSubset';
 import {
+  applyPdfOverlayAction,
+  type PdfOverlayAction,
+} from './pdfOverlayActions';
+import {
   addPdfPageNumbersBuffer,
   addPdfWatermarkBuffer,
   cropPdfPagesBuffer,
@@ -86,6 +90,9 @@ const PDF_ORGANIZE_ACTIONS = [
   'crop',
   'insert_blank_page',
   'insert_pages',
+  'text_overlay',
+  'image_overlay',
+  'fill_form',
 ] as const;
 type PdfOrganizeAction = (typeof PDF_ORGANIZE_ACTIONS)[number];
 
@@ -1004,7 +1011,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
   };
   description =
     'Generate simple PDF documents from text content, or convert a local file directly to PDF, ' +
-    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata) with vector page copy. ' +
+    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form) with vector page copy. ' +
     'When the source content already exists on disk (e.g. a markdown/html/text file), ' +
     'you MUST pass content_file instead of reciting the full content — ' +
     'avoids output token explosion and long-content JSON truncation.' +
@@ -1020,7 +1027,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), set_metadata (filepath + title/author/subject/keywords). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
+        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), set_metadata (filepath + title/author/subject/keywords), text_overlay (filepath + text + page/x/y), image_overlay (filepath + image_path + page/x/y/width/height), fill_form (filepath + fields + flatten?). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
       required: true,
       enum: [
         'generate',
@@ -1036,6 +1043,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         'watermark',
         'page_numbers',
         'set_metadata',
+        'text_overlay',
+        'image_overlay',
+        'fill_form',
       ],
     },
     {
@@ -1241,6 +1251,48 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         'For action=set_metadata: PDF keywords array (or comma-separated string)',
       required: false,
     },
+    {
+      name: 'page',
+      type: 'number',
+      description:
+        'For action=text_overlay/image_overlay: 1-based target page (default 1)',
+      required: false,
+    },
+    {
+      name: 'x',
+      type: 'number',
+      description:
+        'For action=text_overlay/image_overlay: x coordinate in pt (default 72)',
+      required: false,
+    },
+    {
+      name: 'y',
+      type: 'number',
+      description:
+        'For action=text_overlay/image_overlay: y coordinate in pt from bottom-left (default 72)',
+      required: false,
+    },
+    {
+      name: 'image_path',
+      type: 'string',
+      description:
+        'For action=image_overlay: local PNG/JPEG image path to overlay',
+      required: false,
+    },
+    {
+      name: 'fields',
+      type: 'object',
+      description:
+        'For action=fill_form: object mapping existing AcroForm text field names to string values',
+      required: false,
+    },
+    {
+      name: 'flatten',
+      type: 'boolean',
+      description:
+        'For action=fill_form: flatten filled fields into page content (default false)',
+      required: false,
+    },
   ];
 
   override aliases = ['generate-pdf', 'pdftool'];
@@ -1262,7 +1314,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       const isLegacyAction = action === 'extract' || action === 'info';
       if (!isDeclaredAction && !isOrganizeAction && !isLegacyAction) {
         return pdfFailure(
-          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
         );
       }
       if (isOrganizeAction) {
@@ -1640,6 +1692,15 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
           resultBuffer = await updatePdfMetadataBuffer(sourceBuffer, patch);
           break;
         }
+        case 'text_overlay':
+        case 'image_overlay':
+        case 'fill_form':
+          resultBuffer = await applyPdfOverlayAction(
+            action as PdfOverlayAction,
+            sourceBuffer,
+            input
+          );
+          break;
         case 'crop': {
           const selected = await this.parsePagesSpec(
             sourceBuffer,
@@ -1727,6 +1788,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         watermark: 'watermarked',
         page_numbers: 'numbered',
         set_metadata: 'metadata',
+        text_overlay: 'overlay',
+        image_overlay: 'image-overlay',
+        fill_form: 'form-filled',
       };
       const defaultName = `${baseName}-${suffixMap[action]}.pdf`;
       const safeName = ensurePdfExt(

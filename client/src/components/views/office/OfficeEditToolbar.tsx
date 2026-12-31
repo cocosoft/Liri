@@ -116,6 +116,8 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   pdfWatermark: Sparkles,
   pdfPageNumbers: ListOrdered,
   pdfTextOverlay: TextCursorInput,
+  pdfImageOverlay: Shapes,
+  pdfFillForm: ListChecks,
 };
 
 interface ToolbarGroupDef {
@@ -279,7 +281,13 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "overlay",
       labelKey: "office.editGroupPdfOverlay",
       labelDefault: "叠加",
-      actionKeys: ["pdfWatermark", "pdfPageNumbers", "pdfTextOverlay"],
+      actionKeys: [
+        "pdfWatermark",
+        "pdfPageNumbers",
+        "pdfTextOverlay",
+        "pdfImageOverlay",
+        "pdfFillForm",
+      ],
     },
   ],
 };

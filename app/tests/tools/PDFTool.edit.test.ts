@@ -151,6 +151,43 @@ describe('PDFTool 常用编辑', () => {
     expect(extracted.pagesText?.[0] ?? '').toContain('机密');
   });
 
+  it('text_overlay：在指定页坐标叠加文字并读回', async () => {
+    const r = await tool.execute(
+      {
+        action: 'text_overlay',
+        filepath: pdfPath,
+        text: 'OVERLAY-NOTE',
+        page: 2,
+        x: 40,
+        y: 80,
+        font_size: 14,
+        filename: 'overlay.pdf',
+      },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const data = r.data as { filePath: string; pages: number };
+    expect(data.pages).toBe(2);
+    const text = await extractDocument(data.filePath);
+    expect(text.pagesText?.[0] ?? '').not.toContain('OVERLAY-NOTE');
+    expect(text.pagesText?.[1] ?? '').toContain('OVERLAY-NOTE');
+  });
+
+  it('fill_form / image_overlay 缺参数 fail-closed', async () => {
+    const badForm = await tool.execute(
+      { action: 'fill_form', filepath: pdfPath },
+      CTX
+    );
+    expect(badForm.success).toBe(false);
+    expect(String(badForm.error)).toContain('fields');
+    const badImage = await tool.execute(
+      { action: 'image_overlay', filepath: pdfPath, page: 1 },
+      CTX
+    );
+    expect(badImage.success).toBe(false);
+    expect(String(badImage.error)).toContain('image_path');
+  });
+
   it('set_metadata：更新 title/author/subject/keywords 并可读回', async () => {
     const r = await tool.execute(
       {

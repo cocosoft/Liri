@@ -9,11 +9,15 @@ import * as gracefulShutdownModule from '@openliri/infra/utils/gracefulShutdown'
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
+  buildCatalogProviderPatch,
   buildCustomProviderPatch,
   collectDshProviderEnv,
+  combineProviderPatches,
   createLiriDshCommandTool,
   createLiriDshTools,
+  findDshProviderEnvName,
   loadDshSkills,
+  type DshCatalogProviderInput,
   type LiriCustomProviderInput,
 } from '@openliri/dsh-compat';
 
@@ -69,6 +73,42 @@ interface DshProviderSetup {
   providerPatch?: string;
 }
 
+function normalizeProviderHeaders(rawHeaders: unknown): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (rawHeaders && typeof rawHeaders === 'object') {
+    for (const [key, value] of Object.entries(rawHeaders)) {
+      if (typeof value === 'string') headers[key] = value;
+    }
+  }
+  return headers;
+}
+
+function buildCatalogProviderInput(
+  record: { id: string; name: string; providerType: string; baseUrl: string },
+  config: { apiKey?: string; baseUrl?: string; headers?: unknown },
+  env: Record<string, string>,
+  spec: { routeId: string; includeBaseUrl: boolean }
+): DshCatalogProviderInput {
+  const envName = findDshProviderEnvName(record.providerType);
+  const apiKey = config.apiKey?.trim();
+  if (apiKey && envName && !env[envName] && !process.env[envName]?.trim()) {
+    env[envName] = apiKey;
+  }
+  const headers = normalizeProviderHeaders(config.headers);
+  const hasCredential = Boolean(
+    envName && (apiKey || env[envName] || process.env[envName]?.trim())
+  );
+  const baseUrl = config.baseUrl || record.baseUrl;
+  return {
+    id: record.id,
+    name: record.name,
+    routeId: spec.routeId,
+    ...(hasCredential && envName ? { envName } : {}),
+    ...(spec.includeBaseUrl && baseUrl ? { baseUrl } : {}),
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+  };
+}
+
 async function buildDshProviderSetup(): Promise<DshProviderSetup> {
   if (process.env['LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS'] === 'false') {
     return { env: {} };
@@ -89,12 +129,49 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
         .getProviderManager()
         .listProviders({ isActive: true });
       const inputs: LiriCustomProviderInput[] = [];
+      const catalogInputs: DshCatalogProviderInput[] = [];
+      const seenCatalogTypes = new Set<string>();
       const autoRouteProviderTypes: readonly string[] = [
         'custom',
         'ollama',
         'llamacpp',
       ];
+      const catalogRouteByType: Record<
+        string,
+        { routeId: string; includeBaseUrl: boolean }
+      > = {
+        azure: { routeId: 'azure', includeBaseUrl: true },
+        vertex: { routeId: 'google-vertex', includeBaseUrl: false },
+        bedrock: { routeId: 'amazon-bedrock', includeBaseUrl: false },
+      };
       for (const record of records) {
+        const catalogSpec = catalogRouteByType[record.providerType];
+        if (catalogSpec) {
+          if (seenCatalogTypes.has(record.providerType)) {
+            logger.warning(
+              '重复的 Liri 特殊 Provider 类型，仅首个生成 DSH 路由',
+              {
+                providerType: record.providerType,
+                providerId: record.id,
+              }
+            );
+            continue;
+          }
+          try {
+            const config = ai.recordToConfig(record);
+            catalogInputs.push(
+              buildCatalogProviderInput(record, config, env, catalogSpec)
+            );
+            seenCatalogTypes.add(record.providerType);
+          } catch (error) {
+            logger.warning('跳过无法解析凭据的 Liri 特殊 Provider', {
+              providerId: record.id,
+              providerType: record.providerType,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+          continue;
+        }
         if (!autoRouteProviderTypes.includes(record.providerType)) continue;
         try {
           const config = ai.recordToConfig(record);
@@ -108,15 +185,7 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
                 model.modelId.trim().length > 0
             )
             .map((model) => model.modelId);
-          const rawHeaders = config.headers as
-            | Record<string, unknown>
-            | undefined;
-          const headers: Record<string, string> = {};
-          if (rawHeaders && typeof rawHeaders === 'object') {
-            for (const [key, value] of Object.entries(rawHeaders)) {
-              if (typeof value === 'string') headers[key] = value;
-            }
-          }
+          const headers = normalizeProviderHeaders(config.headers);
           inputs.push({
             id: record.id,
             name: record.name,
@@ -134,7 +203,12 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
       }
       const built = buildCustomProviderPatch(inputs);
       Object.assign(env, built.env);
-      if (built.patchYaml) providerPatch = built.patchYaml;
+      const catalogBuilt = buildCatalogProviderPatch(catalogInputs);
+      const combinedPatch = combineProviderPatches(
+        built.patchYaml,
+        catalogBuilt.patchYaml
+      );
+      if (combinedPatch) providerPatch = combinedPatch;
       if (built.providers.length > 0) {
         logger.info('生成 DSH 自定义 Provider 覆盖层', {
           providers: built.providers.map((provider) => ({
@@ -146,6 +220,19 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
       if (built.skipped.length > 0) {
         logger.warning('部分 Liri 自定义 Provider 未生成 DSH 路由', {
           skipped: built.skipped,
+        });
+      }
+      if (catalogBuilt.providers.length > 0) {
+        logger.info('生成 DSH 特殊 Provider 覆盖层', {
+          providers: catalogBuilt.providers.map((provider) => ({
+            routeId: provider.routeId,
+            envName: provider.envName,
+          })),
+        });
+      }
+      if (catalogBuilt.skipped.length > 0) {
+        logger.warning('部分 Liri 特殊 Provider 未生成 DSH 路由', {
+          skipped: catalogBuilt.skipped,
         });
       }
     } catch (error) {

@@ -35,6 +35,14 @@ export const DSH_PROVIDER_ENV_MAPPINGS: readonly DshProviderEnvMapping[] = [
   },
 ];
 
+export function findDshProviderEnvName(providerId: string): string | undefined {
+  const normalized = providerId.trim().toLowerCase();
+  for (const mapping of DSH_PROVIDER_ENV_MAPPINGS) {
+    if (mapping.providerIds.includes(normalized)) return mapping.envName;
+  }
+  return undefined;
+}
+
 export function collectDshProviderEnv(
   lookup: (providerId: string) => DshProviderConfigLike | undefined,
   existingEnv: NodeJS.ProcessEnv = process.env

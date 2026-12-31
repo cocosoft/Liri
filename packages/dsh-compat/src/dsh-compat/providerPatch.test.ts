@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  buildCatalogProviderPatch,
   buildCustomProviderPatch,
+  combineProviderPatches,
   mapLiriCustomProviderApi,
 } from './providerPatch';
 
@@ -51,6 +53,50 @@ describe('buildCustomProviderPatch', () => {
     );
     expect(result.patchYaml).toContain('"X-Tenant": "liri"');
     expect(result.patchYaml).not.toContain('sk-secret-value');
+  });
+
+  test('builds catalog provider rows and combines patches', () => {
+    const catalog = buildCatalogProviderPatch([
+      {
+        id: 'azure-1',
+        name: 'Liri Azure',
+        routeId: 'azure',
+        envName: 'AZURE_OPENAI_API_KEY',
+        baseUrl: 'https://liri.openai.azure.com',
+      },
+      {
+        id: 'vertex-1',
+        name: 'Liri Vertex',
+        routeId: 'google-vertex',
+        envName: 'GOOGLE_CLOUD_API_KEY',
+      },
+      { id: 'bedrock-1', routeId: 'amazon-bedrock' },
+      { id: 'dup', routeId: 'azure' },
+    ]);
+    expect(catalog.providers.map((p) => p.routeId)).toEqual([
+      'azure',
+      'google-vertex',
+      'amazon-bedrock',
+    ]);
+    expect(catalog.skipped).toEqual([
+      { id: 'dup', reason: 'duplicate route azure' },
+    ]);
+    expect(catalog.patchYaml).toContain('"llm-pi-ai-liri-azure"');
+    expect(catalog.patchYaml).toContain('provider: "google-vertex"');
+    expect(catalog.patchYaml).toContain(
+      'baseURL: "https://liri.openai.azure.com"'
+    );
+    expect(catalog.patchYaml).not.toContain('models:');
+    const custom = buildCustomProviderPatch([
+      { id: 'custom-1', baseUrl: 'https://gw.example/v1', models: ['m'] },
+    ]);
+    const combined = combineProviderPatches(
+      custom.patchYaml,
+      catalog.patchYaml
+    );
+    expect(combined.match(/^- insert:/gm)).toHaveLength(1);
+    expect(combined).toContain('liri-custom-custom-1');
+    expect(combined).toContain('provider: "azure"');
   });
 
   test('returns empty patch when nothing is usable and maps protocols', () => {

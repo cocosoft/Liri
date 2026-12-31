@@ -244,8 +244,9 @@
 - 已完成（2026-12-31 续 9）：README 增加“Liri 主 agent loop 与嵌入 DSH 运行时边界”章节（两条独立执行链/工具审批顺序/技能与命令/prompt/C2 钩子边界/不做反向导出）；自定义 Provider 自动路由扩展至 `custom`/`ollama`/`llamacpp`。
 - 已完成（2026-12-31 续 10）：superpowers gate 端到端拒绝实测——嵌入 DSH 内临时 write probe 工具 + 临时 Agent：`superpowers-gate: denied write`，`src/probe.ts` 被拒（isError true，提示先加载 skill），`docs/superpowers/plans/probe.md` artifact 豁免放行；P3 验收“dsh-superpowers gate 类插件在嵌入 DSH 内行为一致”已闭环（skill 解锁路径未单独演练）。
 - 用户确认（2026-12-31）：DSH 斜杠命令维持可选 `dsh__slash_command` 工具、默认关闭，不映射进 Liri 原生斜杠命令系统；默认基线保持 `0.4.0-rc.2`；P4 暂不启动（UI 插件走 U1）。
-- 已完成（2026-12-31 续 14）：非 custom 特殊 Provider 凭据 env 映射补 azure/vertex/bedrock（对齐 pi-ai env-api-keys）；其路由/endpoint 配置仍走 DSH Models 页或 extra patch。
-- 剩余：其他非 custom/ollama/llamacpp Provider 路由自动生成（手工 extra patch 兜底）；GitHub 远端 Actions 实跑确认（需推送后触发）。
+- 已完成（2026-12-31 续 14）：非 custom 特殊 Provider 凭据 env 映射补 azure/vertex/bedrock（对齐 pi-ai env-api-keys）。
+- 已完成（2026-12-31 续 15）：azure/vertex/bedrock 自动生成 pi-ai catalog 路由行（azure 带 baseURL；vertex/bedrock 继承目录端点/模型；无凭据时省略 apiKeyEnv 支持 ambient）；真实 DB azure provider 端到端验证通过（补丁生成 + DSH 启动 panel 200）；单测 61 pass / 2 skip。
+- 剩余：其他非 Liri ProviderType 的自定义网关（手工 extra patch/自定义 Provider 自动生成兜底）；GitHub 远端 Actions 实跑确认（需推送后触发）。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。

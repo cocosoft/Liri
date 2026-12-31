@@ -157,6 +157,17 @@ export class OTelTracing {
   }
 
   /**
+   * 统计存活超过阈值的 span 数（**纯读**，不写日志/不回收；供稳定性指标 gauge 采样）。
+   */
+  countStaleSpans(now: number = Date.now()): number {
+    let count = 0;
+    for (const meta of this.spanMeta.values()) {
+      if (now - meta.startedAt > this.staleSpanMs) count++;
+    }
+    return count;
+  }
+
+  /**
    * 审计存活超过阈值的 span（P0-2，**只读**：不强制结束，避免误伤长任务）。
    * @returns 命中数（同时按 5min 周期由内部定时器调用；`now` 供测试注入）
    */

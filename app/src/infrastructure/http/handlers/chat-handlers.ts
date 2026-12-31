@@ -49,7 +49,7 @@ import {
   getGraceRemainingMs,
 } from './streamDisconnectGrace';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
-import { getLogger } from '@openliri/infra/monitoring';
+import { getLogger, recordSessionAttachRecovered } from '@openliri/infra/monitoring';
 import {
   safeFlush,
   SSE_RESPONSE_HEADERS,
@@ -277,6 +277,7 @@ export async function handleAttachStream(
   }
   // #2748：已有人接管 ⇒ 清除宽限倒计时登记（与订阅状态同源，避免 UI 继续显示中止倒计时）
   clearGraceDeadlineOnAttach(sessionId);
+  recordSessionAttachRecovered();
 
   heartbeat = setInterval(
     () => writeRaw(': heartbeat\n\n'),

@@ -76,6 +76,7 @@ import {
 import { isAbortReason } from '@openliri/infra/error/abortReason';
 import { getOutputGuardRegistry } from '@openliri/infra/security/outputGuardRegistry';
 import { SimpleMutex } from '@openliri/kernel';
+import { STREAM_INNER_CLOSE_TIMEOUT_MS } from '@openliri/infra/constants';
 // PC-1（2026-10-07）：护栏命中 ⇒ 下发前端（消息级"已打码/已阻断"标注，不再静默改写）
 import {
   appendOutputGuardAudit,
@@ -176,9 +177,6 @@ async function raceStreamHeartbeat<T>(
     if (timer) clearTimeout(timer);
   }
 }
-
-/** 内层流生成器关闭上限（#2745：有界等待 finalize，避免遗弃 finally / 永久挂起） */
-const INNER_STREAM_CLOSE_TIMEOUT_MS = 2000;
 
 /**
  * 关闭内层生成器并等待其 finally 收尾；超过上限返回 `true`（由调用方记录告警并释放作用域）。
@@ -855,12 +853,12 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
       try {
         const timedOut = await closeInnerStream(
           gen,
-          INNER_STREAM_CLOSE_TIMEOUT_MS
+          STREAM_INNER_CLOSE_TIMEOUT_MS
         );
         if (timedOut) {
           logger.warn('streamMessage: 内层生成器关闭超时，已释放作用域', {
             sessionId,
-            timeoutMs: INNER_STREAM_CLOSE_TIMEOUT_MS,
+            timeoutMs: STREAM_INNER_CLOSE_TIMEOUT_MS,
           });
         }
       } finally {

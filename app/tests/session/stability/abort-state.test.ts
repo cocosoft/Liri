@@ -4,10 +4,16 @@
  * `isSessionStreaming` 误报空闲而与仍被持有的 mutex 不一致。
  */
 import { describe, expect, it } from 'bun:test';
+import { getMetricsService } from '@openliri/infra/monitoring';
 import { abortSessionStream } from '../../../src/chat/manager/streamAbort.js';
 
 describe('#2745 abortSessionStream 状态一致性', () => {
   it('中止幂等且不提前删除 controller', () => {
+    const svc = getMetricsService();
+    const beforeAbort =
+      svc
+        .getMetric('session_abort_total', { reason: 'system' })
+        ?.get() ?? 0;
     const controller = new AbortController();
     const controllers = new Map<string, AbortController>([
       ['s-abort-state', controller],
@@ -27,5 +33,11 @@ describe('#2745 abortSessionStream 状态一致性', () => {
     expect(controller.signal.aborted).toBe(true);
     expect(deleteCalls).toBe(0);
     expect(controllers.get('s-abort-state')).toBe(controller);
+    // 重复 abort 不重复计数
+    expect(
+      svc
+        .getMetric('session_abort_total', { reason: 'system' })
+        ?.get()
+    ).toBe(beforeAbort + 1);
   });
 });

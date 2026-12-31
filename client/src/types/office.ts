@@ -403,11 +403,20 @@ export interface OfficeEditOperationResult {
 }
 
 /** PDF AcroForm 字段信息（草稿会话表单字段读取） */
+export interface OfficePdfFormFieldWidget {
+  pageIndex: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface OfficePdfFormField {
   name: string;
   type: "text" | "checkbox" | "dropdown" | "radio" | "optionList" | "other";
   value?: string | boolean | string[];
   options?: string[];
+  widgets?: OfficePdfFormFieldWidget[];
 }
 
 export interface OfficeEditCommitOptions {

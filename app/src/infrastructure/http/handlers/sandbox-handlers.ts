@@ -42,6 +42,7 @@ import { resolveProjectRoot } from '@openliri/infra/environment';
 // ⇒ `infrastructure -> app` 倒挂。改经 **core SPI 端口** `ISandboxPort.getRuntimeStatus()`
 // （服务层 → core 为下行，合法）；端口按 CS01 复用既有端口，不另立。
 import { resolveSandbox } from '@openliri/kernel/spi';
+import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 import { securityIntegrationService } from '@openliri/infra/security';
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -111,7 +112,7 @@ export function parseIntegrityScopeQuery(
 ): IntegrityScopeQuery {
   let url: URL;
   try {
-    url = new URL(rawUrl ?? '/', 'http://localhost');
+    url = new URL(rawUrl ?? '/', `http://${LOCAL_HTTP_HOST}`);
   } catch {
     return { error: '非法请求 URL' };
   }

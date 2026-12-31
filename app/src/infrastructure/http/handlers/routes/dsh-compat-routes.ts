@@ -11,6 +11,7 @@
 import type http from 'http';
 import { json } from '../handler-utils';
 import { handleError } from '@openliri/infra/error';
+import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 
 export async function dispatchDshCompatRoutes(
   req: http.IncomingMessage,
@@ -21,7 +22,7 @@ export async function dispatchDshCompatRoutes(
 ): Promise<boolean> {
   const method = req.method || 'GET';
   if (!url.startsWith('/v1/dsh-compat')) return false;
-  const parsed = new URL(url, 'http://127.0.0.1');
+  const parsed = new URL(url, `http://${LOCAL_HTTP_HOST}`);
   if (method === 'GET' && parsed.pathname === '/v1/dsh-compat/panel') {
     try {
       const { getDshCompatPanelStatus, requestDshCompatStart } =

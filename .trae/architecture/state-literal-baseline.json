@@ -854,6 +854,8 @@
       "app/src/infrastructure/http/handlers/orchestration-handlers.ts",
       "app/src/infrastructure/http/handlers/project-artifact-handlers.ts",
       "app/src/infrastructure/http/handlers/routes/a2a-delegator.ts",
+      "app/src/infrastructure/http/handlers/routes/dsh-compat-routes.ts",
+      "app/src/infrastructure/http/handlers/sandbox-handlers.ts",
       "app/src/infrastructure/http/handlers/semantic-index-handlers.ts",
       "app/src/infrastructure/http/handlers/session-global-event-search-params.ts",
       "app/src/infrastructure/http/handlers/session-global-event-search-stream-handler.ts",
@@ -883,6 +885,7 @@
       "app/src/modules/moduleStateTypes.ts",
       "app/src/runtime/api/chatStreamOps.ts",
       "app/src/runtime/api/llmChatOps.ts",
+      "app/src/runtime/dshCompatRuntime.ts",
       "app/src/tasks/alwayson/DiscoveryScheduler.ts",
       "app/src/tasks/alwayson/SignalWatcher.ts",
       "app/src/tasks/Cg3Bootstrap.ts",
@@ -1695,12 +1698,14 @@
       "app/src/entrypoints/initDeferredPrefetches.ts",
       "app/src/infrastructure/http/handlers/cron-handlers.ts",
       "app/src/infrastructure/http/handlers/orchestration-handlers.ts",
+      "app/src/infrastructure/http/handlers/routes/dsh-compat-routes.ts",
       "app/src/infrastructure/http/handlers/voice-handlers.ts",
       "app/src/ink/ink/hooks/use-tab-status.ts",
       "app/src/ink/repl/ConversationArea.tsx",
       "app/src/ink/repl/ReplApp.tsx",
       "app/src/ink/repl/StatusBar.tsx",
       "app/src/ink/repl/types.ts",
+      "app/src/runtime/dshCompatRuntime.ts",
       "app/src/tasks/TaskListView.ts",
       "app/src/tasks/ticketStage.ts",
       "client/src/components/Agent/AgentSwarmView.tsx",
@@ -1723,6 +1728,7 @@
       "client/src/components/views/WechatQrCard.tsx",
       "client/src/components/VoiceInputButton.tsx",
       "client/src/components/VoiceSubtitleOverlay.tsx",
+      "client/src/components/workbench/DshPanelPage.tsx",
       "client/src/hooks/useInitApp.ts",
       "client/src/services/knowledgeService.ts",
       "client/src/stores/chat/deriveSessionViewState.ts",
@@ -2813,6 +2819,7 @@
       "packages/infra/src/memory/services/MemoryFileService.ts",
       "packages/infra/src/monitoring/alerts/AlertBridge.ts",
       "packages/infra/src/monitoring/integration/SystemMonitor.ts",
+      "packages/infra/src/monitoring/metrics/SessionStabilityMetrics.ts",
       "packages/infra/src/performance/SlowOperations.ts",
       "packages/infra/src/permission/manager/decisionTelemetry.ts",
       "packages/infra/src/runtimeHost/ExitRecorder.ts",
@@ -2923,8 +2930,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "K2-0 seam contracts、dsh-compat 与运行时清理/恢复状态字面量为合法新增，收编基线并锁定存量",
-  "generatedAt": "2026-12-31T09:42:46.643Z",
+  "reason": "DSH compat panel idle/error 状态字面量与 SessionStabilityMetrics 兜底标签属合法出现点，收编基线",
+  "generatedAt": "2026-12-31T10:56:40.788Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

@@ -186,8 +186,8 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 ### P2-1：fallback 收敛（后续）
 
 - [ ] MCP-enabled E2E 稳定并经过一个发布周期后，评估把内置 fallback 标记为 legacy/仅离线；
-- [ ] 对每类能力记录 fallback 保留原因与退出条件；
-- [ ] 不在本阶段删除领域包与 fallback。
+- [x] 对每类能力记录 fallback 保留原因与退出条件（已写入 `docs/workbench-mcp/README.md` Fallback 保留策略表）；
+- [x] 不在本阶段删除领域包与 fallback（保留现状，P2-1 仅完成评估基线记录）。
 
 ---
 
@@ -215,6 +215,7 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+
 
 
 

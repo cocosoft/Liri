@@ -1,6 +1,24 @@
 /** Liri 嵌入 DSH 运行时兼容层（P1：运行时校验 / profile 与 bundle 管理 / 子进程监督）。 */
 
 export {
+  DshBridgeClient,
+  type DshBridgeClientOptions,
+  type DshBridgeSkillDefinition,
+  type DshBridgeSkillSummary,
+  type DshBridgeSnapshot,
+  type DshBridgeToolCallResult,
+  type DshBridgeToolDescriptor,
+  type DshBridgeToolError,
+} from './bridgeClient';
+export {
+  DSH_BRIDGE_PACKAGE_NAME,
+  DshBridgeSession,
+  ensureBridgeBundle,
+  resolveBundledBridgeDir,
+  type DshBridgeSessionOptions,
+  type EnsureBridgeBundleOptions,
+} from './bridgeSession';
+export {
   DSH_COMPAT_DSH_VERSION,
   DSH_COMPAT_NODE_ENGINE_RANGE,
   DSH_COMPAT_NODE_VERSION,

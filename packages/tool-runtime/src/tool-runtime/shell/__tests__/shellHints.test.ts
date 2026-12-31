@@ -41,6 +41,24 @@ describe('unified shell hints (Task 2)', () => {
     expect(hint).toMatch(/node|python/);
   });
 
+  test('path_not_found hint carries real shell display and file tools guidance', () => {
+    const cmdHint = buildShellHint({
+      shell: 'windows-cmd',
+      code: 'path_not_found',
+      command: 'dir output',
+    });
+    expect(cmdHint).toContain('cmd.exe');
+    expect(cmdHint).toContain('目标不存在');
+    expect(cmdHint).toContain('glob');
+    const bashHint = buildShellHint({
+      shell: 'posix-bash',
+      code: 'path_not_found',
+      command: 'ls missing',
+    });
+    expect(bashHint).toContain('bash');
+    expect(bashHint).toContain('file_read');
+  });
+
   test('redirects and command substitution point to file_write and safety reason', () => {
     const redirect = buildShellHint({
       shell: 'windows-cmd',

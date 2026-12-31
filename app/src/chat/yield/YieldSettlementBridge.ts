@@ -12,7 +12,13 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { getYieldRegistry } from '@modules/session/yield';
 const logger = getLogger('chat:yield:settlementBridge');
+
+/** #2762：只读判定该会话是否真的在等待 yield 结算（避免普通 agent 完成误入台账） */
+export function hasYieldWaiting(sessionId: string): boolean {
+  return getYieldRegistry().isWaiting(sessionId);
+}
 
 export interface YieldSettlementSignal {
   /** 结算归属的父会话（AgentTool 从工具上下文取得） */

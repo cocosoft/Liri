@@ -997,6 +997,143 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     ]);
   });
 
+  it('释放恢复 Access denied ⇒ 补 WO 后重试 set Medium 成功，随后撤 WO、清台账', async () => {
+    const journal = tempJournal();
+    const dir = 'C:\\work\\ws';
+    const icacls = fakeIcacls();
+    const run: IcaclsRunner = async (args) => {
+      if (
+        args[1] === '/setintegritylevel' &&
+        args[2] === '(OI)(CI)Medium' &&
+        !icacls.writeOwner.has(args[0])
+      ) {
+        return { ok: false, stdout: '', stderr: 'Access is denied.' };
+      }
+      return icacls.run(args);
+    };
+    const session = await beginWindowsBashGrants([dir], {
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+    expect(session.ok).toBe(true);
+    try {
+      await session.release();
+    } finally {
+      // 断言在 try 内失败也能释放测试状态
+    }
+    expect(icacls.levels.get(dir)).toBe('Medium');
+    expect(readGrantJournal(journal)).toEqual([]);
+    expect(icacls.writeOwner.has(dir)).toBe(false);
+    expect(readIntegrityJournal(journal).writeOwners).toEqual([]);
+    expect(
+      icacls.calls.some(
+        (args) =>
+          args[1] === '/grant' &&
+          args[2] === `*${TEST_SID}:(WO)` &&
+          args[0] === dir
+      )
+    ).toBe(true);
+  });
+
+  it('释放恢复首次超时 ⇒ 自动重试 set Medium 成功（不依赖 remove:g 兜底）', async () => {
+    const journal = tempJournal();
+    const dir = 'C:\\work\\ws';
+    const icacls = fakeIcacls();
+    let mediumAttempts = 0;
+    const run: IcaclsRunner = async (args) => {
+      if (args[1] === '/setintegritylevel' && args[2] === '(OI)(CI)Medium') {
+        mediumAttempts += 1;
+        if (mediumAttempts === 1) {
+          return {
+            ok: false,
+            stdout: '',
+            stderr: '',
+            error: 'icacls 超时（120s；大仓库改 DACL 会触发整树继承传播，属已知耗时）',
+          };
+        }
+      }
+      return icacls.run(args);
+    };
+    const session = await beginWindowsBashGrants([dir], {
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+    expect(session.ok).toBe(true);
+    await session.release();
+    expect(mediumAttempts).toBe(2);
+    expect(icacls.levels.get(dir)).toBe('Medium');
+    expect(readGrantJournal(journal)).toEqual([]);
+    expect(
+      icacls.calls.some((args) => args[1] === '/remove:g' && args[2] === `*${LOW_INTEGRITY_SID}`)
+    ).toBe(false);
+  });
+
+  it('启动清理恢复失败 ⇒ 保留条目与临时 WO；下次清理重试成功并撤 WO', async () => {
+    const journal = tempJournal();
+    const dir = 'C:\\a';
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir, restoreLevel: 'Medium' }],
+        writeOwners: [],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls();
+    icacls.levels.set(dir, 'Low');
+    let allowRestore = false;
+    const run: IcaclsRunner = async (args) => {
+      if (!allowRestore) {
+        if (
+          args[1] === '/setintegritylevel' &&
+          args[2] === '(OI)(CI)Medium'
+        ) {
+          return { ok: false, stdout: '', stderr: 'Access is denied.' };
+        }
+        if (args[1] === '/remove:g' && args[2] === `*${LOW_INTEGRITY_SID}`) {
+          return { ok: false, stdout: '', stderr: 'Access is denied.' };
+        }
+      }
+      return icacls.run(args);
+    };
+    const first = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+    expect(first.restored).toEqual([]);
+    expect(first.failures.map((f) => f.dir)).toEqual([dir]);
+    expect(icacls.levels.get(dir)).toBe('Low');
+    expect(readGrantJournal(journal)).toEqual([
+      { dir, restoreLevel: 'Medium' },
+    ]);
+    // 失败条目的临时 WO 必须保留，供下次清理继续恢复
+    expect(readIntegrityJournal(journal).writeOwners).toContain(dir);
+
+    allowRestore = true;
+    const second = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+    expect(second.restored).toEqual([dir]);
+    expect(icacls.levels.get(dir)).toBe('Medium');
+    expect(readGrantJournal(journal)).toEqual([]);
+    expect(readIntegrityJournal(journal).writeOwners).toEqual([]);
+    expect(icacls.writeOwner.has(dir)).toBe(false);
+  });
+
   it('启动自检：标签不可读 ⇒ ok=false（fail-closed，AR-3）', async () => {
     const run: IcaclsRunner = async () => ({
       ok: false,

@@ -1051,7 +1051,8 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
             ok: false,
             stdout: '',
             stderr: '',
-            error: 'icacls 超时（120s；大仓库改 DACL 会触发整树继承传播，属已知耗时）',
+            error:
+              'icacls 超时（120s；大仓库改 DACL 会触发整树继承传播，属已知耗时）',
           };
         }
       }
@@ -1070,7 +1071,9 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     expect(icacls.levels.get(dir)).toBe('Medium');
     expect(readGrantJournal(journal)).toEqual([]);
     expect(
-      icacls.calls.some((args) => args[1] === '/remove:g' && args[2] === `*${LOW_INTEGRITY_SID}`)
+      icacls.calls.some(
+        (args) => args[1] === '/remove:g' && args[2] === `*${LOW_INTEGRITY_SID}`
+      )
     ).toBe(false);
   });
 
@@ -1091,10 +1094,7 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     let allowRestore = false;
     const run: IcaclsRunner = async (args) => {
       if (!allowRestore) {
-        if (
-          args[1] === '/setintegritylevel' &&
-          args[2] === '(OI)(CI)Medium'
-        ) {
+        if (args[1] === '/setintegritylevel' && args[2] === '(OI)(CI)Medium') {
           return { ok: false, stdout: '', stderr: 'Access is denied.' };
         }
         if (args[1] === '/remove:g' && args[2] === `*${LOW_INTEGRITY_SID}`) {

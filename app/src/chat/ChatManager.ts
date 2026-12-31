@@ -98,9 +98,7 @@ export class ChatManagerImpl
   /**
    * #2784：中止全部活跃流（优雅关闭排空超时后的强制收尾），返回中止的会话数。
    */
-  public abortAllActiveStreams(
-    reason: StreamAbortReason = 'system'
-  ): number {
+  public abortAllActiveStreams(reason: StreamAbortReason = 'system'): number {
     const sessionIds = [...this._sessionAbortControllers.keys()];
     for (const sessionId of sessionIds) {
       this.abortSessionStream(sessionId, reason);

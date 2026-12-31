@@ -50,6 +50,25 @@ LIRI_DSH_NPM_COMMAND=npm
 LIRI_DSH_COMPAT_EXTRA_PATCHES=C:\path\to\gateway.patch.yml
 ```
 
+- **启用 `dsh-superpowers` gate（示例）**：superpowers bundle 的 gate 行默认 `disabled: true` 且 `gate: false`。用 extra patch 启用（override 的 `config` 会整体替换，需写全要保留的字段）：
+  ```yaml
+  - id: dsh-superpowers-gate
+    disabled: false
+    config:
+      gate: true
+      artifactsWritable: true
+      artifactPrefixes:
+        - docs/superpowers/plans/
+        - docs/superpowers/specs/
+        - research/
+        - notes/
+      escapeSkill:
+        enabled: true
+        name: superpowers-workflow
+      announceInPrompt: true
+      verbose: true
+  ```
+  实测接入嵌入 DSH（`liri-thirdparty` profile + bridge）：gate 日志 `armed: gate on, escape hatch resolved`，`/prompt` 出现 `superpowers-gate`/`superpowers-bootstrap` 两个 section，skills 21、warnings 0；gate 只在 DSH 面板内 agent 会话拦截 write/edit（bridge 直调无 session 被跳过）。
 - **自定义 Provider/企业网关（无需改代码）**：通过 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 传入 DSH 原生 patch，例如用 `@deepseek-ai/dsh-llm-pi-ai/provider` provider 行添加自定义 OpenAI 兼容网关（不覆盖 `providers` 字典，保留内置路由）：
   ```yaml
   - insert:

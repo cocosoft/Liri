@@ -16,7 +16,9 @@ import FileTypeIcon from "../../ChatArea/FileTypeIcon";
 import { formatFileSize } from "../../../utils/format";
 import { focusTargetFromReference } from "./officeEditFocus";
 import {
+  downloadDraftHistoryJson,
   downloadDraftHistoryText,
+  formatDraftHistoryJson,
   formatDraftHistoryText,
 } from "./officeDraftHistoryExport";
 import { handleClientError } from "../../../utils/handleError";
@@ -1089,6 +1091,19 @@ export function CenterPanel() {
                     className="rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 dark:border-blue-800 dark:hover:bg-blue-900/40"
                   >
                     {t("office.draftHistoryExport", "导出记录")}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="office-draft-history-export-json"
+                    onClick={() =>
+                      downloadDraftHistoryJson(
+                        formatDraftHistoryJson(activeSession),
+                        selectedFile.name,
+                      )
+                    }
+                    className="rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                  >
+                    {t("office.draftHistoryExportJson", "导出 JSON")}
                   </button>
                 </div>
                 {[...activeSession.operations]

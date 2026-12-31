@@ -218,6 +218,7 @@ export const enWorkspaceOffice = {
   draftHistoryDiff: "Diff",
   draftHistoryCopy: "Copy history",
   draftHistoryExport: "Export history",
+  draftHistoryExportJson: "Export JSON",
   draftHistoryCopied: "History copied",
   draftHistoryCopyFailed: "Failed to copy history",
   draftUndoneTo: "Reverted to step {{revision}}",

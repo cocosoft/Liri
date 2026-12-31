@@ -308,6 +308,13 @@ export interface CoreApiAppDeps {
       observation: import('@modules/session').SessionObservation;
       liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
     } | null>;
+    observeSessionMeta(
+      sessionId: string
+    ): Promise<import('@modules/session').SessionObservationMeta | null>;
+    observeSessionLite(sessionId: string): Promise<{
+      observation: import('@modules/session').SessionObservationMeta;
+      liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
+    } | null>;
   }>;
   /** 2026-12-27（P1-2 切片 10）：chatStream 运行时能力门面（runtime -> chat 收口） */
   chatStreamRuntime?: () => Promise<ChatStreamRuntimePort>;

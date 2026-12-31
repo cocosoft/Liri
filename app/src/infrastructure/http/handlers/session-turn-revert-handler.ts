@@ -116,7 +116,7 @@ export async function handleRevertSessionTurn(
     }
     // issue #1977：回退落盘后广播刷新事件，让其他窗口刷新历史消息
     ctx.broadcastEvent?.('session:compacted', { id: sessionId });
-    const observation = await coreAPI.getSessionObservation(sessionId);
+    const observation = await coreAPI.getSessionObservationMeta(sessionId);
     sendJsonPayload(
       req,
       res,
@@ -128,7 +128,7 @@ export async function handleRevertSessionTurn(
         removedToSeq: plan.removedToSeq,
         removedEventCount: plan.removedEventCount,
         targetTurn: plan.targetTurn,
-        eventRevision: observation?.observation.eventRevision,
+        eventRevision: observation?.eventRevision,
       },
       200
     );

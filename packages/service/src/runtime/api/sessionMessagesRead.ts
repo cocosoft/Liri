@@ -88,6 +88,7 @@ import {
   ServerLiveTurnProjection,
   type LiveTurnSnapshot,
   type SessionMessageSnapshotIdentity,
+  type SessionObservationMeta,
   type SessionProjectionOverlay,
 } from '@modules/session';
 import { createHash } from 'crypto';
@@ -677,7 +678,7 @@ export class SessionMessagesRead {
   private readonly _derivedMessagesCache = new LRUCache<{
     fingerprint: string;
     messages: DerivedSessionMessages;
-  }>(32);
+  }>(8);
 
   /**
    * P2-7/G4（2026-09-25）：派生读路径的**取数头部**（**不含 events**）。
@@ -1463,6 +1464,44 @@ export class SessionMessagesRead {
       hasEarlier,
       hasMore,
       source: SESSION_FACT_SOURCE.legacy,
+    };
+  }
+
+  /**
+   * legacy 会话的轻量 observation identity（不读取完整事件数组/不建快照）。
+   * 供 stats/outline/search 等缓存身份读取使用；kernel 会话由 KernelSessionRuntime.observeMeta 处理。
+   */
+  async getLegacyObservationMeta(
+    sessionId: string
+  ): Promise<SessionObservationMeta | null> {
+    if (!(await this._canReadSession(sessionId))) {
+      logger.warn('拒绝读取他人会话 observation meta', { sessionId });
+      return null;
+    }
+    const chatManager = this.deps.getChatManager() as unknown as {
+      _getOrCreateEventLog?(sessionId: string): EventLogStorage;
+    };
+    const log = chatManager._getOrCreateEventLog?.(sessionId);
+    if (!log) return null;
+    if (!log.exists()) {
+      const migrator = new MessageToEventMigrator(
+        log,
+        sessionId,
+        resolveWorktreeHash()
+      );
+      if (migrator.needsMigration()) {
+        await migrator.migrate();
+      }
+    }
+    const tailSeq = await log.getTailSeq();
+    const eventCount = await log.getEventCount();
+    const generation = 1;
+    return {
+      sessionId,
+      generation,
+      lastSeq: tailSeq,
+      eventCount,
+      eventRevision: makeEventRevision(generation, tailSeq, eventCount),
     };
   }
 }

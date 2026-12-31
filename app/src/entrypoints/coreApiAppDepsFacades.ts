@@ -588,6 +588,13 @@ export function createKernelObservationOpsFacade(): () => Promise<{
     observation: import('@modules/session').SessionObservation;
     liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
   } | null>;
+  observeSessionMeta(
+    sessionId: string
+  ): Promise<import('@modules/session').SessionObservationMeta | null>;
+  observeSessionLite(sessionId: string): Promise<{
+    observation: import('@modules/session').SessionObservationMeta;
+    liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
+  } | null>;
 }> {
   return async () => {
     const { getSharedKernelRuntimeProvider } =
@@ -595,6 +602,10 @@ export function createKernelObservationOpsFacade(): () => Promise<{
     return {
       observeSession: (sessionId) =>
         getSharedKernelRuntimeProvider().observeSession(sessionId),
+      observeSessionMeta: (sessionId) =>
+        getSharedKernelRuntimeProvider().observeSessionMeta(sessionId),
+      observeSessionLite: (sessionId) =>
+        getSharedKernelRuntimeProvider().observeSessionLite(sessionId),
     };
   };
 }

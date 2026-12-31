@@ -24,7 +24,10 @@ import {
   type SessionCanaryGateDecision,
 } from './SessionCanaryGate';
 import { SessionHandlePool } from './SessionHandlePool';
-import { SessionProjectionCache } from './SessionProjectionCache';
+import {
+  estimateEventsMemoryBytes,
+  SessionProjectionCache,
+} from './SessionProjectionCache';
 import {
   SessionEventSearchIndex,
   type SessionSearchHit,
@@ -51,10 +54,13 @@ import { broadcastSessionEvent } from './SessionEventBroadcast';
 import {
   makeEventRevision,
   type SessionObservation,
+  type SessionObservationMeta,
 } from './SessionObservation';
 
 const MAX_SESSION_PROJECTION_CACHES = 32;
 const MAX_SESSION_SEARCH_INDEXES = 32;
+const DEFAULT_MAX_EVENT_CACHE_BYTES = 48 * 1024 * 1024;
+const DEFAULT_MAX_PROJECTION_CACHE_BYTES = 48 * 1024 * 1024;
 
 export const KERNEL_RUNTIME_REASON = {
   factSourceLegacy: 'FACT_SOURCE_LEGACY',
@@ -78,6 +84,10 @@ export interface KernelSessionRuntimeOptions {
   enforceInvariants?: boolean;
   /** 可选的投影快照根目录（通常为内核会话根；缺省只用内存缓存） */
   projectionSnapshotRoot?: string;
+  /** 事件缓存字节预算（默认 48MB，超出逐出最久未用会话） */
+  maxEventCacheBytes?: number;
+  /** 投影缓存字节预算（默认 48MB，超出逐出最久未用会话） */
+  maxProjectionCacheBytes?: number;
 }
 
 export class KernelSessionRuntime {
@@ -85,15 +95,24 @@ export class KernelSessionRuntime {
   readonly router: SessionCanaryRouter;
   private readonly port: SessionPersistencePort;
   private readonly caches = new Map<string, SessionProjectionCache>();
+  private readonly projectionCacheBytesBySession = new Map<string, number>();
+  private projectionCacheBytes = 0;
   private readonly cacheGenerations = new Map<string, number>();
   private readonly eventsCache = new Map<
     string,
-    { generation: number; lastSeq: number; events: LiriEvent[] }
+    { generation: number; lastSeq: number; events: LiriEvent[]; bytes: number }
   >();
+  private eventsCacheBytes = 0;
   private readonly searchIndexes = new Map<string, SessionEventSearchIndex>();
   private readonly projectionSnapshots: SessionProjectionSnapshotStore | null;
+  private readonly maxEventCacheBytes: number;
+  private readonly maxProjectionCacheBytes: number;
 
   constructor(private readonly options: KernelSessionRuntimeOptions) {
+    this.maxEventCacheBytes =
+      options.maxEventCacheBytes ?? DEFAULT_MAX_EVENT_CACHE_BYTES;
+    this.maxProjectionCacheBytes =
+      options.maxProjectionCacheBytes ?? DEFAULT_MAX_PROJECTION_CACHE_BYTES;
     this.port =
       options.enforceInvariants === false
         ? options.port
@@ -170,18 +189,63 @@ export class KernelSessionRuntime {
       await reader.close();
     }
     const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
-    this.eventsCache.delete(sessionId);
-    this.eventsCache.set(sessionId, {
-      generation: reader.generation,
-      lastSeq,
-      events,
-    });
-    while (this.eventsCache.size > MAX_SESSION_PROJECTION_CACHES) {
-      const oldest = this.eventsCache.keys().next().value;
-      if (oldest === undefined) break;
-      this.eventsCache.delete(oldest);
+    const bytes = estimateEventsMemoryBytes(events);
+    this.deleteEventsCache(sessionId);
+    if (bytes <= this.maxEventCacheBytes) {
+      this.eventsCache.set(sessionId, {
+        generation: reader.generation,
+        lastSeq,
+        events,
+        bytes,
+      });
+      this.eventsCacheBytes += bytes;
+      this.trimEventsCache();
     }
     return events;
+  }
+
+  private deleteEventsCache(sessionId: string): void {
+    const cached = this.eventsCache.get(sessionId);
+    if (cached) {
+      this.eventsCacheBytes = Math.max(0, this.eventsCacheBytes - cached.bytes);
+      this.eventsCache.delete(sessionId);
+    }
+  }
+
+  private trimEventsCache(): void {
+    while (
+      this.eventsCache.size > MAX_SESSION_PROJECTION_CACHES ||
+      this.eventsCacheBytes > this.maxEventCacheBytes
+    ) {
+      const oldest = this.eventsCache.keys().next().value as
+        | string
+        | undefined;
+      if (oldest === undefined) break;
+      this.deleteEventsCache(oldest);
+    }
+  }
+
+  private deleteProjectionCache(sessionId: string): void {
+    if (this.caches.delete(sessionId)) {
+      const bytes = this.projectionCacheBytesBySession.get(sessionId) ?? 0;
+      this.projectionCacheBytesBySession.delete(sessionId);
+      this.projectionCacheBytes = Math.max(
+        0,
+        this.projectionCacheBytes - bytes
+      );
+    }
+    this.cacheGenerations.delete(sessionId);
+  }
+
+  private trimProjectionCaches(): void {
+    while (
+      this.caches.size > MAX_SESSION_PROJECTION_CACHES ||
+      this.projectionCacheBytes > this.maxProjectionCacheBytes
+    ) {
+      const oldest = this.caches.keys().next().value as string | undefined;
+      if (oldest === undefined) break;
+      this.deleteProjectionCache(oldest);
+    }
   }
 
   private rememberProjectionCache(
@@ -189,17 +253,17 @@ export class KernelSessionRuntime {
     cache: SessionProjectionCache,
     generation?: number
   ): void {
-    this.caches.delete(sessionId);
-    this.caches.set(sessionId, cache);
+    this.deleteProjectionCache(sessionId);
+    const bytes = cache.estimatedBytes;
+    if (bytes <= this.maxProjectionCacheBytes) {
+      this.caches.set(sessionId, cache);
+      this.projectionCacheBytesBySession.set(sessionId, bytes);
+      this.projectionCacheBytes += bytes;
+    }
     if (generation !== undefined) {
       this.cacheGenerations.set(sessionId, generation);
     }
-    while (this.caches.size > MAX_SESSION_PROJECTION_CACHES) {
-      const oldest = this.caches.keys().next().value as string | undefined;
-      if (oldest === undefined) break;
-      this.caches.delete(oldest);
-      this.cacheGenerations.delete(oldest);
-    }
+    this.trimProjectionCaches();
   }
 
   private rememberSearchIndex(
@@ -244,6 +308,44 @@ export class KernelSessionRuntime {
     this.caches.delete(sessionId);
     this.caches.set(sessionId, cache);
     return cache;
+  }
+
+  /**
+   * 轻量读取 identity 元数据（仅供只需 eventRevision/计数的调用方）。
+   *
+   * 不解析完整 projection 快照（surface/messages 可能达数 MB）；优先读
+   * snapshot 元数据/头部，内存投影缓存命中时直接复用，缺失时才回退事件读取。
+   */
+  async observeMeta(sessionId: string): Promise<SessionObservationMeta> {
+    const stat = await this.readStat(sessionId);
+    let eventCount: number | null = null;
+    if (this.projectionSnapshots) {
+      const meta = await this.projectionSnapshots.loadMeta(sessionId, {
+        formatGeneration: stat.generation,
+        lastSeq: stat.lastSeq,
+        sizeBytes: stat.sizeBytes ?? 0,
+      });
+      if (meta) eventCount = meta.eventCount;
+    }
+    if (eventCount === null) {
+      const memoryCache = this.validMemoryCache(sessionId, stat);
+      if (memoryCache) eventCount = memoryCache.eventCount;
+    }
+    if (eventCount === null) {
+      const events = await this.readAllEvents(sessionId);
+      eventCount = events.length;
+    }
+    return {
+      sessionId,
+      generation: stat.generation,
+      lastSeq: stat.lastSeq,
+      eventCount,
+      eventRevision: makeEventRevision(
+        stat.generation,
+        stat.lastSeq,
+        eventCount
+      ),
+    };
   }
 
   async observe(sessionId: string): Promise<SessionObservation> {
@@ -386,9 +488,8 @@ export class KernelSessionRuntime {
   /** 安全删除会话：先释放句柄与缓存，再删除内核端口数据（幂等） */
   async delete(sessionId: string): Promise<void> {
     await this.pool.closeSession(sessionId);
-    this.caches.delete(sessionId);
-    this.cacheGenerations.delete(sessionId);
-    this.eventsCache.delete(sessionId);
+    this.deleteProjectionCache(sessionId);
+    this.deleteEventsCache(sessionId);
     this.searchIndexes.delete(sessionId);
     await this.projectionSnapshots?.remove(sessionId);
     await this.port.delete(sessionId);
@@ -427,22 +528,30 @@ export class KernelSessionRuntime {
       const cache = this.caches.get(sessionId);
       if (cache && cache.lastSeq === result.seq - 1) {
         cache.append(writtenEvent);
+        const delta = estimateEventsMemoryBytes([writtenEvent]);
+        const nextBytes =
+          (this.projectionCacheBytesBySession.get(sessionId) ?? 0) + delta;
+        this.projectionCacheBytesBySession.set(sessionId, nextBytes);
+        this.projectionCacheBytes += delta;
+        this.trimProjectionCaches();
       } else {
-        this.caches.delete(sessionId);
-        this.cacheGenerations.delete(sessionId);
+        this.deleteProjectionCache(sessionId);
       }
       const cachedEvents = this.eventsCache.get(sessionId);
       if (cachedEvents && cachedEvents.lastSeq === result.seq - 1) {
+        const delta = estimateEventsMemoryBytes([writtenEvent]);
         cachedEvents.events.push(writtenEvent);
         cachedEvents.lastSeq = result.seq;
+        cachedEvents.bytes += delta;
+        this.eventsCacheBytes += delta;
+        this.trimEventsCache();
       } else {
-        this.eventsCache.delete(sessionId);
+        this.deleteEventsCache(sessionId);
       }
       broadcastSessionEvent(writtenEvent);
     } else {
-      this.caches.delete(sessionId);
-      this.cacheGenerations.delete(sessionId);
-      this.eventsCache.delete(sessionId);
+      this.deleteProjectionCache(sessionId);
+      this.deleteEventsCache(sessionId);
     }
     this.searchIndexes.delete(sessionId);
     if (result.ok && decision.reason !== CANARY_GATE_REASON.alreadySwitched) {
@@ -459,8 +568,8 @@ export class KernelSessionRuntime {
     const result = await recoverInterruptedTurns(this.port, sessionId, options);
     if (result.appended > 0) {
       kernelMetrics.inc(KERNEL_METRIC.recoveryClosers, result.appended);
-      this.caches.delete(sessionId);
-      this.eventsCache.delete(sessionId);
+      this.deleteProjectionCache(sessionId);
+      this.deleteEventsCache(sessionId);
       this.searchIndexes.delete(sessionId);
     }
     const failures = result.results.filter((item) => !item.ok).length;
@@ -485,8 +594,11 @@ export class KernelSessionRuntime {
   async close(): Promise<void> {
     await this.pool.closeAll();
     this.caches.clear();
+    this.projectionCacheBytesBySession.clear();
+    this.projectionCacheBytes = 0;
     this.cacheGenerations.clear();
     this.eventsCache.clear();
+    this.eventsCacheBytes = 0;
     this.searchIndexes.clear();
   }
 }

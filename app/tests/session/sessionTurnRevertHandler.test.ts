@@ -54,6 +54,13 @@ describe('revert-turn 流式并发保护（Issue #1116）', () => {
     getSessionObservation: async () => ({
       observation: { eventRevision: 'rev-1' },
     }),
+    getSessionObservationMeta: async () => ({
+      sessionId: 's1',
+      generation: 1,
+      lastSeq: 5,
+      eventCount: 5,
+      eventRevision: 'rev-1',
+    }),
   };
   const spy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(
     coreAPIStub as never

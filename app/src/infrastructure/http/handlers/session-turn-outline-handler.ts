@@ -45,13 +45,13 @@ export async function handleGetSessionTurnOutline(
       }
       limit = parsed;
     }
-    const observation = await coreAPI.getSessionObservation(sessionId);
-    const generation = observation?.observation.generation ?? 1;
+    const observation = await coreAPI.getSessionObservationMeta(sessionId);
+    const generation = observation?.generation ?? 1;
     const identity = {
       sessionId,
       generation,
-      lastSeq: observation?.observation.lastSeq ?? 0,
-      eventCount: observation?.observation.eventCount ?? 0,
+      lastSeq: observation?.lastSeq ?? 0,
+      eventCount: observation?.eventCount ?? 0,
     };
     const persistentOutlineCache =
       getSessionProjectionPersistentCache<

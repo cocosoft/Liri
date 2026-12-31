@@ -50,7 +50,7 @@
 2. **`lint:consts` 存量红（与本次无关）**：当前 `lint:consts` 因其它任务新增的 `packages/mcp-http`、`packages/media-mcp/src/httpServer.ts`、`packages/office-mcp/src/httpServer.ts` 中 `127.0.0.1`/`localhost` 字面量使棘轮计数超过基线（13→16 / 13→14）；本次新增常量已通过 `lint:consts-bare`。未修改这些无关文件，避免与并行任务冲突。
 3. **`session_my6pk` 历史事件回放（只读完成）**：已只读拉取全量 22,403 事件并校验 seq 连续、无重复/缺失与收尾分布，查询前后 `updatedAt` 不变；未对用户会话数据做任何重放写入/改写。历史 `request/end=error` 5 条与 `system_aborted` 等属于修复前基线，修复后新指标已可查询（`sessionStability`）。
 4. **恢复后用户 daemon 健康状态说明**：隔离 E2E 后重新启动用户 daemon（`pid=24788`），只读回放全量事件后曾短暂出现 memory warning（RSS ~1.13GB 略高于 1GB 阈值，system/session-kernel/event-log 均为 ok），随后稳定为 `/v1/health/report = healthy`（memory ok）；该波动与整改前基线同类，未阻断会话读取/回放/E2E。
-5. **全量 E2E 并发内存峰值观察（后续可选优化）**：6 workers 并发执行轨迹/懒加载等重历史会话用例时，后端 RSS 曾升至 ~2.5GB，并出现一次 `/v1/sessions` 请求 10s 未返回（trace 实证，已用 20s 应用就绪预算消除用例误报）；并发结束后回落至 ~974MB / healthy。大历史会话并发读取的内存与延迟可作为后续性能优化项，不影响本次稳定性验收结论。
+5. **全量 E2E 并发内存峰值观察（已专项优化，2026-12-31）**：6 workers 并发执行轨迹/懒加载等重历史会话用例时，后端 RSS 曾升至 ~2.5GB，并出现一次 `/v1/sessions` 请求 10s 未返回（trace 实证，已用 20s 应用就绪预算消除用例误报）；并发结束后回落至 ~974MB / healthy。随后已完成专项优化（见 `.trae/specs/session-rss-spike-optimization-20261231.md`）：`/stats` 等 identity 读取改用轻量 observation meta、`/observation` 客户端走 `?meta=1`、legacy 事件计数不建快照、EventLog 快照预算与 kernel 缓存加入字节上限。实测 `/stats` 压测峰值 3085MB→1067MB（20.6s→0.14s）、`/observation` 峰值 2896MB→1029MB（11s→52ms）。
 
 ## 5. 验收矩阵对应
 

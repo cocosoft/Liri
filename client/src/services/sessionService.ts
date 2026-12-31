@@ -389,7 +389,7 @@ export const sessionService = {
       "services:session:observation",
       async () => {
         const res = await apiHttp.get<unknown>(
-          ENDPOINTS.session.observation(sessionId),
+          `${ENDPOINTS.session.observation(sessionId)}?meta=1`,
         );
         if (!res.ok || !res.data) {
           throw new Error(

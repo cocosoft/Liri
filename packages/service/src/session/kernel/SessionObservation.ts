@@ -21,6 +21,15 @@ export interface SessionObservation {
   surface: SessionSurfaceProjection;
 }
 
+/**
+ * identity-only 读取切面（不含 summary/surface）。
+ * stats / turn-outline / event-search 等只需 eventRevision/计数，避免加载整份 surface。
+ */
+export type SessionObservationMeta = Pick<
+  SessionObservation,
+  'sessionId' | 'generation' | 'lastSeq' | 'eventCount' | 'eventRevision'
+>;
+
 export function makeEventRevision(
   generation: number,
   lastSeq: number,

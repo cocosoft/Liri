@@ -21,8 +21,8 @@ const logger = getLogger('infra:http:session-organization');
 
 async function sessionLastSeq(sessionId: string): Promise<number> {
   const coreAPI = getCoreAPI();
-  const obs = await coreAPI.getSessionObservation(sessionId);
-  if (obs) return obs.observation.lastSeq;
+  const obs = await coreAPI.getSessionObservationMeta(sessionId);
+  if (obs) return obs.lastSeq;
   const { events } = await coreAPI.getSessionEvents(sessionId, {
     limit: 1_000_000_000,
   });

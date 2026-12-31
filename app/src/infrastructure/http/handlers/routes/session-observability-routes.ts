@@ -565,7 +565,14 @@ export async function handleGetSessionObservation(
   sessionId: string
 ): Promise<void> {
   try {
-    const payload = await getCoreAPI().getSessionObservation(sessionId);
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
+    const metaOnly =
+      url.searchParams.get('meta') === '1' ||
+      url.searchParams.get('lite') === '1';
+    const coreAPI = getCoreAPI();
+    const payload = metaOnly
+      ? await coreAPI.getSessionObservationLite(sessionId)
+      : await coreAPI.getSessionObservation(sessionId);
     if (!payload) {
       sendNotFound(res, 'Session observation not found');
       return;

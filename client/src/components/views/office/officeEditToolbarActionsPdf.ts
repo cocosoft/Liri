@@ -309,6 +309,124 @@ export const PDF_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "pdfImageOverlay",
+    labelKey: "office.editActPdfImageOverlay",
+    labelDefault: "叠加图片",
+    fields: [
+      {
+        name: "image_path",
+        labelKey: "office.editFieldPdfImagePath",
+        labelDefault: "图片路径（PNG/JPEG）",
+        prop: false,
+      },
+      {
+        name: "page",
+        labelKey: "office.editFieldPdfPage",
+        labelDefault: "页码（1-based）",
+        type: "number",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "x",
+        labelKey: "office.editFieldX",
+        labelDefault: "X 坐标（pt）",
+        type: "number",
+        prop: false,
+        defaultValue: "72",
+      },
+      {
+        name: "y",
+        labelKey: "office.editFieldY",
+        labelDefault: "Y 坐标（pt，左下角原点）",
+        type: "number",
+        prop: false,
+        defaultValue: "72",
+      },
+      {
+        name: "width",
+        labelKey: "office.editFieldWidth",
+        labelDefault: "宽度（pt，可空）",
+        type: "number",
+        prop: false,
+      },
+      {
+        name: "height",
+        labelKey: "office.editFieldHeight",
+        labelDefault: "高度（pt，可空）",
+        type: "number",
+        prop: false,
+      },
+      {
+        name: "opacity",
+        labelKey: "office.editFieldPdfOpacity",
+        labelDefault: "透明度（0-1）",
+        type: "number",
+        prop: false,
+        defaultValue: "1",
+      },
+    ],
+    build: (values) => {
+      const imagePath = str(values, "image_path");
+      if (!imagePath) return { error: "请填写图片路径" };
+      const input: Record<string, unknown> = {
+        action: "image_overlay",
+        image_path: imagePath,
+        page: numberOrUndefined(str(values, "page")) ?? 1,
+        x: numberOrUndefined(str(values, "x")) ?? 72,
+        y: numberOrUndefined(str(values, "y")) ?? 72,
+        opacity: numberOrUndefined(str(values, "opacity")) ?? 1,
+      };
+      const width = numberOrUndefined(str(values, "width"));
+      if (width !== undefined) input.width = width;
+      const height = numberOrUndefined(str(values, "height"));
+      if (height !== undefined) input.height = height;
+      return { input };
+    },
+  },
+  {
+    key: "pdfFillForm",
+    labelKey: "office.editActPdfFillForm",
+    labelDefault: "填写表单字段",
+    fields: [
+      {
+        name: "fields",
+        labelKey: "office.editFieldPdfFormFields",
+        labelDefault: "字段值（JSON 对象）",
+        type: "json",
+        prop: false,
+        placeholder: '{"name": "张三"}',
+      },
+      {
+        name: "flatten",
+        labelKey: "office.editFieldPdfFlatten",
+        labelDefault: "压平表单",
+        type: "boolean",
+        prop: false,
+        defaultValue: "false",
+      },
+    ],
+    build: (values) => {
+      const raw = str(values, "fields");
+      if (!raw) return { error: "请填写表单字段 JSON 对象" };
+      let fields: unknown;
+      try {
+        fields = JSON.parse(raw) as unknown;
+      } catch {
+        return { error: "字段值不是合法 JSON" };
+      }
+      if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
+        return { error: "字段值必须是 JSON 对象" };
+      }
+      const input: Record<string, unknown> = {
+        action: "fill_form",
+        fields,
+      };
+      if (str(values, "flatten") === "true") input.flatten = true;
+      return { input };
+    },
+  },
+  {
     key: "pdfTextOverlay",
     labelKey: "office.editActPdfTextOverlay",
     labelDefault: "叠加文字",

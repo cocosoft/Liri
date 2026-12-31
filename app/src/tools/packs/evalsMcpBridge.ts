@@ -8,10 +8,10 @@
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
 import type { SerializedTool, ScopedMcpServerConfig } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
-import { resolveMcpServerEntry } from './mcpServerPath';
+import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
 
 export const EVALS_MCP_SERVER_NAME = 'evals-mcp';
-const READ_ONLY_TOOLS = new Set(['eval_list_suites', 'eval_validate_suite', 'eval_report', 'eval_ablation_plan']);
+const EVALS_MCP_READ_ONLY_TOOLS = new Set(['eval_list_suites', 'eval_validate_suite', 'eval_report', 'eval_ablation_plan']);
 
 export interface EvalsMcpBridgeResult {
   tools: Tool[];
@@ -40,7 +40,15 @@ function defaultEvalsMcpConfig(): ScopedMcpServerConfig | null {
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_EVALS_MCP_ARGS']);
   const args = envArgs.length > 0 ? envArgs : envCommand ? [] : serverPath ? ['run', serverPath] : [];
-  if (!envCommand && !serverPath) return null;
+  if (!envCommand && !serverPath) {
+    warnMcpAutoStartUnresolved({
+      bridge: 'evals',
+      packageSpecifier: '@openliri/evals-mcp/server',
+      envName: 'LIRI_EVALS_MCP_AUTOSTART',
+      devRepo: { repo: 'liri-evals-mcp', entry: 'packages/evals-mcp/src/server.ts' },
+    });
+    return null;
+  }
   return {
     type: 'stdio',
     command,
@@ -56,7 +64,7 @@ function defaultEvalsMcpConfig(): ScopedMcpServerConfig | null {
 
 function createAdapter(toolData: SerializedTool, getClient: () => unknown): Tool {
   const wrapper = new McpToolWrapper(EVALS_MCP_SERVER_NAME, toolData, getClient as never, () => true);
-  const readOnly = READ_ONLY_TOOLS.has(toolData.name);
+  const readOnly = EVALS_MCP_READ_ONLY_TOOLS.has(toolData.name);
   return {
     name: toolData.name,
     description: wrapper.description,

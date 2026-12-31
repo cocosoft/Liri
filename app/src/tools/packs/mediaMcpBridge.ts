@@ -11,7 +11,7 @@
 import { existsSync } from 'node:fs';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
-import { resolveMcpServerEntry } from './mcpServerPath';
+import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
 import type {
   SerializedTool,
   ScopedMcpServerConfig,
@@ -85,7 +85,15 @@ function defaultMediaMcpConfig(
         : serverPath
           ? ['run', serverPath]
           : [];
-  if (!envCommand && !serverPath) return null;
+  if (!envCommand && !serverPath) {
+    warnMcpAutoStartUnresolved({
+      bridge: 'media',
+      packageSpecifier: '@openliri/media-mcp/server',
+      envName: 'LIRI_MEDIA_MCP_AUTOSTART',
+      devRepo: { repo: 'liri-media-mcp', entry: 'packages/media-mcp/src/server.ts' },
+    });
+    return null;
+  }
   const workspaceRoot =
     process.env[`MEDIA_MCP_WORKSPACE_ROOT`]?.trim() || undefined;
   return {

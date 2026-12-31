@@ -1,6 +1,9 @@
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants';
 import { buildShellHint } from '../shell/shellHints';
-import { getShellToolDescription } from '../shell/shellGuide';
+import {
+  getShellToolDescription,
+  getShellToolSearchHint,
+} from '../shell/shellGuide';
 import {
   recordShellExecution,
   toShellFailureKind,
@@ -1139,7 +1142,7 @@ export class PowerShellTool extends BaseTool {
 
   override aliases = ['ps', 'pwsh', 'ps1'];
   searchTips = ['powershell', 'windows', 'admin', 'registry', 'wmi'];
-  override searchHint = 'windows administration powershell';
+  override searchHint = getShellToolSearchHint('powershell');
 
   private securityAnalyzer: PowerShellSecurityAnalyzer;
 

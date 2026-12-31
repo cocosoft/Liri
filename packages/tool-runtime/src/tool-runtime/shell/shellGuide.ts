@@ -31,6 +31,16 @@ export function getShellToolDescription(
   );
 }
 
+/** 工具检索提示的单一来源（Task 6：Bash/PowerShell 共用口径、明示平台语义）。 */
+export const SHELL_TOOL_SEARCH_HINTS: Record<ShellToolName, string> = {
+  bash: 'execute shell commands (Windows: cmd.exe; security checked; no PowerShell cmdlets)',
+  powershell: 'execute PowerShell commands on Windows (readonly cmdlets/pipelines, restricted foreach)',
+};
+
+export function getShellToolSearchHint(tool: ShellToolName): string {
+  return SHELL_TOOL_SEARCH_HINTS[tool];
+}
+
 export function getShellSystemGuide(locale: ShellLocale = 'zh-CN'): string {
   if (locale === 'en-US') {
     return [

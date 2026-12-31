@@ -34,6 +34,7 @@
 import { promises as fs } from 'fs';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
+import { recordSyntheticInterrupt } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
 import { splitJsonLine } from './eventLineParse';
 import { quarantineOversizedEventLines } from './oversizedEventLineQuarantine';
@@ -364,11 +365,28 @@ export class EventLogRepair {
     const { closers } = await this.interruptedTurnClosers();
     if (closers.length === 0) return 0;
     let written = 0;
+    const appendedClosers: LiriEvent[] = [];
     for (const closer of closers) {
       const result = await this.deps.append(closer);
-      if (result.ok) written++;
+      if (result.ok) {
+        written++;
+        appendedClosers.push(closer);
+      }
     }
     if (written > 0) {
+      for (const closer of appendedClosers) {
+        if (closer.type !== 'turn/end') continue;
+        const data = closer.data as
+          | { synthetic?: unknown; terminationReason?: unknown }
+          | undefined;
+        if (data?.synthetic === true) {
+          recordSyntheticInterrupt(
+            typeof data.terminationReason === 'string'
+              ? data.terminationReason
+              : 'interrupted'
+          );
+        }
+      }
       // 2026-09-23：修复告警加独立节流（与撕裂告警共用窗口，冷却窗内降级 debug）
       this.emitRepairAlert('event-log: 崩溃恢复合成 turn/end closers', {
         sessionId: this.deps.sessionId,

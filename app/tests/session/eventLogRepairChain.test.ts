@@ -47,7 +47,11 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { getLogger } from '@openliri/infra/monitoring';
+import {
+  getLogger,
+  getMetricsService,
+  getSessionStabilitySnapshot,
+} from '@openliri/infra/monitoring';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 import type { LiriEvent } from '@modules/session/types/events';
 
@@ -237,6 +241,22 @@ describe('D4 撕裂修复链（EventLogStorage）', () => {
     ]);
     // 修复后不再有未闭合轮次（幂等）
     expect((await storage.interruptedTurnClosers()).openTurns).toEqual([]);
+  });
+
+  it('③a 崩溃修复落盘 synthetic turn/end 后记录稳定性合成中断指标', async () => {
+    getMetricsService().clearMetrics();
+    const { storage, dir } = makeStorage('turn-repair-metric');
+    writeRaw(
+      dir,
+      'turn-repair-metric',
+      lineOf(ev(1, 'turn/start', { turn: 1 })) +
+        lineOf(ev(2, 'user/message', { content: 'hi', messageId: 'm1' }))
+    );
+    const written = await storage.commitInterruptedRepair();
+    expect(written).toBe(1);
+    expect(
+      getSessionStabilitySnapshot().syntheticInterruptsByReason.interrupted
+    ).toBe(1);
   });
 
   it('③b 未闭合 request 在崩溃修复中补 request/end，再关闭未闭合 turn', async () => {

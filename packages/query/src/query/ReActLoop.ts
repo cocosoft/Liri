@@ -17,6 +17,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
+import { recordCircuitBreaker } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 // P1-3（2026-11-06）：推理错误 ⇒ 用户可读摘要（原文仍进日志/handleError，不丢排查证据）
 import { summarizeReasoningError } from './reasoningErrorSummary.js';
@@ -312,6 +313,9 @@ const ENVIRONMENT_BLOCKING_KINDS = new Set<ToolFailureKind>([
   // #2647：safety_blocked / permission_denied 属于可修正的写法/权限门拒绝，
   // 不再按“环境不可用”2 轮硬熔断整轮；仅真正的环境不可用类保留。
   'env_unavailable',
+  // #2785：Windows 写隔离完整性标签（Low）拒绝属环境阻塞，应走修复指引而不是
+  // 消耗 invalid 预算触发 circuit_breaker。
+  'sandbox_integrity_blocked',
   // P0-2（2026-12-08）：写隔离拒绝（同步/混合轮次里仍属环境阻塞；纯此类由
   // `allExecutedWithOutput` 先判 progress ⇒ 不会被误说成"未执行"）。
   'sandbox_write_denied',
@@ -1195,6 +1199,7 @@ export abstract class ReActLoop<
         maxConsecutiveInvalidTurns: this.config.maxConsecutiveInvalidTurns,
         lastFailedTools: failedTools,
       });
+      recordCircuitBreaker('invalid_turns');
       return 'invalid';
     }
     return null;
@@ -1268,11 +1273,20 @@ export abstract class ReActLoop<
       blocked.length > shown.length
         ? `\n- …另有 ${blocked.length - shown.length} 个同类调用`
         : '';
+    const integrityHint = blocked.some(
+      (r) => r.failureKind === 'sandbox_integrity_blocked'
+    )
+      ? '\n\nWindows 沙箱完整性修复：当前会话工作区存在残留 Low 标签，' +
+        '请先检查 GET /v1/sandbox/integrity?cwd=<worktree>&scan=1，' +
+        '或显式调用 POST /v1/sandbox/integrity/repair（includeProjectRoot / cwd），' +
+        '或在 Medium/High 终端执行 icacls "<dir>" /setintegritylevel (OI)(CI)Medium 后重发本条消息。'
+      : '';
     return (
       `本轮无法继续：${blocked.length} 个工具调用被环境拦截` +
       `（连续 ${this.consecutiveBlockedTurns} 轮），继续重试不会改变结果。\n\n` +
       `${shown.join('\n')}${more}\n\n` +
-      `请按上述提示放行/修复后**重新发送本条消息**（本次不会自动重试）。`
+      `请按上述提示放行/修复后**重新发送本条消息**（本次不会自动重试）。` +
+      integrityHint
     );
   }
 

@@ -27,20 +27,26 @@ describe('classifyTurn：按结构化字段分型（不解析 error 文本）', 
     );
   });
 
-  test('全 permission_denied ⇒ environment_blocked', () => {
+  test('permission_denied / safety_blocked 属可修正写法/权限门 ⇒ invalid（#2647 不再硬熔断）', () => {
     expect(
       classifyTurn([
         { status: 'error', failureKind: 'permission_denied' },
         { status: 'error', failureKind: 'permission_denied' },
       ])
-    ).toBe('environment_blocked');
-  });
-
-  test('混合 permission_denied + safety_blocked ⇒ 仍 environment_blocked（全为环境阻塞类）', () => {
+    ).toBe('invalid');
     expect(
       classifyTurn([
         { status: 'error', failureKind: 'permission_denied' },
         { status: 'error', failureKind: 'safety_blocked' },
+      ])
+    ).toBe('invalid');
+  });
+
+  test('sandbox_integrity_blocked ⇒ environment_blocked（结构化分型，不走 circuit_breaker）', () => {
+    expect(
+      classifyTurn([
+        { status: 'error', failureKind: 'sandbox_integrity_blocked' },
+        { status: 'error', failureKind: 'sandbox_integrity_blocked' },
       ])
     ).toBe('environment_blocked');
   });
@@ -156,7 +162,7 @@ describe('classifyTurn：按结构化字段分型（不解析 error 文本）', 
         { status: 'timeout' },
         { status: 'error', failureKind: 'permission_denied' },
       ])
-    ).toBe('environment_blocked');
+    ).toBe('invalid');
   });
 
   // ── Q5（2026-11-30）：只有失败分类能表达中止的路径（子代理 / 事件读回） ──
@@ -182,7 +188,13 @@ describe('classifyTurn：按结构化字段分型（不解析 error 文本）', 
 
 // ── 2. 双预算计数与终止 ────────────────────────────────────
 
-type RoundKind = 'blocked' | 'invalid' | 'ok' | 'aborted' | 'pending';
+type RoundKind =
+  | 'blocked'
+  | 'integrity'
+  | 'invalid'
+  | 'ok'
+  | 'aborted'
+  | 'pending';
 
 interface TestResult {
   phase: string;
@@ -198,11 +210,16 @@ class ScriptedLoop extends ReActLoop<
   private reasonCount = 0;
   actCount = 0;
 
-  constructor(script: RoundKind[], sessionId?: string) {
+  constructor(
+    script: RoundKind[],
+    sessionId?: string,
+    options: { maxConsecutiveBlockedTurns?: number } = {}
+  ) {
     super({
       maxIterations: 20,
       maxConsecutiveInvalidTurns: 3,
-      maxConsecutiveBlockedTurns: 2,
+      maxConsecutiveBlockedTurns:
+        options.maxConsecutiveBlockedTurns ?? 2,
       ...(sessionId ? { sessionId } : {}),
     });
     this.script = script;
@@ -259,14 +276,22 @@ class ScriptedLoop extends ReActLoop<
       };
     }
     const result =
-      kind === 'blocked'
+      kind === 'integrity'
+        ? {
+            toolCallId: id,
+            name: 'bash',
+            status: 'error' as const,
+            error: '完整性标签自检未通过（C:\\repo: 完整性标签为 Low）',
+            failureKind: 'sandbox_integrity_blocked' as const,
+          }
+        : kind === 'blocked'
         ? {
             toolCallId: id,
             name: 'powershell',
             status: 'error' as const,
             // ruleId 只给用户/日志：原因文本里的 `[rule=…]` 会被终止文案带出
-            error: 'Denied by rule from tool_rules.json [rule=rule_1]',
-            failureKind: 'permission_denied' as const,
+            error: '环境不可用 [rule=rule_1]',
+            failureKind: 'env_unavailable' as const,
           }
         : kind === 'pending'
           ? {
@@ -321,7 +346,7 @@ function errorMessage(events: ReActEvent[]): string | undefined {
 }
 
 describe('environment_blocked：环境阻塞独立预算与终止', () => {
-  test('连续 2 轮被规则拒绝 ⇒ environment_blocked（不再等 3 轮）', async () => {
+  test('连续 2 轮环境不可用 ⇒ environment_blocked（不再等 3 轮）', async () => {
     const loop = new ScriptedLoop(['blocked', 'blocked']);
     const { events, result } = await drain(loop);
 
@@ -331,9 +356,39 @@ describe('environment_blocked：环境阻塞独立预算与终止', () => {
     // 终止原因如实落到 finishReason，且正文透传 lastError（含可定位的 ruleId）
     const msg = errorMessage(events);
     expect(msg).toContain('环境拦截');
-    expect(msg).toContain('permission_denied');
+    expect(msg).toContain('env_unavailable');
     expect(msg).toContain('rule_1');
     expect(msg).not.toContain('circuit_breaker');
+  });
+
+  test('连续 3 轮 sandbox_integrity_blocked ⇒ environment_blocked 而非 circuit_breaker，含修复指引', async () => {
+    const loop = new ScriptedLoop(
+      ['integrity', 'integrity', 'integrity'],
+      undefined,
+      { maxConsecutiveBlockedTurns: 3 }
+    );
+    const { events, result } = await drain(loop);
+
+    expect(loop.actCount).toBe(3);
+    expect(result.phase).toBe('environment_blocked');
+    expect(result.reason).toBe('environment_blocked');
+    const msg = errorMessage(events);
+    expect(msg).toContain('环境拦截');
+    expect(msg).toContain('sandbox_integrity_blocked');
+    expect(msg).toContain('/v1/sandbox/integrity');
+    expect(msg).not.toContain('circuit_breaker');
+  });
+
+  test('连续 3 轮普通 tool_error ⇒ circuit_breaker（既有语义保持）', async () => {
+    const loop = new ScriptedLoop(['invalid', 'invalid', 'invalid']);
+    const { events, result } = await drain(loop);
+
+    expect(loop.actCount).toBe(3);
+    expect(result.phase).toBe('circuit_breaker');
+    expect(result.reason).toBe('circuit_breaker');
+    expect(errorMessage(events)).toContain(
+      'consecutive invalid turns exceeded'
+    );
   });
 
   test('阻塞预算不消耗 invalid 预算：1 轮阻塞 + 3 轮工具自身失败 ⇒ 仍是 circuit_breaker', async () => {

@@ -56,7 +56,7 @@ export function classifyWindowsSandboxFailure(
     lower.includes('integrity')
   ) {
     return {
-      failureKind: 'safety_blocked',
+      failureKind: 'sandbox_integrity_blocked',
       code: 'windows_sandbox_integrity_low',
       message:
         '工作区/目标目录残留 Low 完整性标签，写隔离门已 fail-closed 拒绝。' +

@@ -924,6 +924,8 @@ export class BashTool extends BaseTool {
     // 不是退出码；旧实现直接当 `exitCode` 打印（「退出码: G1A_WIN_INTEGRITY_BLOCKED」）。
     const rawCode = (error as { code?: unknown }).code;
     const sandboxInitDenied = isSandboxInitDeniedError(error);
+    const integrityBlocked =
+      sandboxInitDenied && String(rawCode) === 'G1A_WIN_INTEGRITY_BLOCKED';
     const exitCode = typeof rawCode === 'number' ? rawCode : undefined;
     const stdout = (error as { stdout?: string }).stdout;
     // 2026-12-06（近期会话复查）：沙箱写拒绝此前落 `tool_error` ⇒ `classifyTurn` 计 invalid。
@@ -1328,7 +1330,11 @@ export class BashTool extends BaseTool {
       // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：其余真实执行失败兜底 `tool_error`
       // （此前落空 ⇒ 事件层归因缺口；与 ToolResultEntry 的兜底同口径）。
       ...(sandboxInitDenied
-        ? { failureKind: 'safety_blocked' as const }
+        ? {
+            failureKind: integrityBlocked
+              ? ('sandbox_integrity_blocked' as const)
+              : ('safety_blocked' as const),
+          }
         : sandboxWriteDenied
           ? // P0-2（2026-12-08）：命令已执行（有输出），只是部分写入被沙箱拒绝 ⇒
             // 与"执行前拦截"区分，避免被 steering 判成"未真正执行"。

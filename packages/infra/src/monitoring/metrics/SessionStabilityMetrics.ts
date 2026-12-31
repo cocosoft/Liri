@@ -32,7 +32,14 @@ export const SESSION_STABILITY_METRIC_NAMES = {
   expectedAbortErrorsTotal: 'expected_abort_errors_total',
   activeSpansStale: 'session_active_spans_stale',
   viteWatchCrash: 'session_vite_watch_crash',
+  toolFailureTotal: 'session_tool_failure_total',
+  sandboxIntegrityDeniedTotal: 'session_sandbox_integrity_denied_total',
+  circuitBreakerTotal: 'session_circuit_breaker_total',
+  syntheticInterruptTotal: 'session_synthetic_interrupt_total',
 } as const;
+
+/** 进程启动时刻（进程内指标在重启后归零，快照显式给出起点避免误读为历史全量）。 */
+const RUNTIME_STARTED_AT = new Date().toISOString();
 
 export interface SessionStabilitySnapshot {
   abortByReason: Record<string, number>;
@@ -46,6 +53,11 @@ export interface SessionStabilitySnapshot {
   expectedAbortErrorsTotal: number;
   activeSpansStale: number;
   viteWatchCrash: number;
+  toolFailuresByKind: Record<string, number>;
+  sandboxIntegrityDeniedTotal: number;
+  circuitBreakersByReason: Record<string, number>;
+  syntheticInterruptsByReason: Record<string, number>;
+  runtimeStartedAt: string;
 }
 
 function getOrCreateCounter(
@@ -161,6 +173,70 @@ export function recordSessionViteWatchCrash(): void {
   ).inc();
 }
 
+export function recordToolFailure(
+  tool: string,
+  failureKind: string
+): void {
+  getOrCreateCounter(
+    SESSION_STABILITY_METRIC_NAMES.toolFailureTotal,
+    '工具失败总数（按工具与结构化失败分类）',
+    { tool, failureKind }
+  ).inc();
+}
+
+export function recordSandboxIntegrityDenied(tool: string): void {
+  getOrCreateCounter(
+    SESSION_STABILITY_METRIC_NAMES.sandboxIntegrityDeniedTotal,
+    'Windows 沙箱完整性标签拒绝总数（按工具）',
+    { tool }
+  ).inc();
+}
+
+export function recordCircuitBreaker(reason: string): void {
+  getOrCreateCounter(
+    SESSION_STABILITY_METRIC_NAMES.circuitBreakerTotal,
+    'Agent loop 熔断总数（按原因）',
+    { reason }
+  ).inc();
+}
+
+export function recordSyntheticInterrupt(reason: string): void {
+  getOrCreateCounter(
+    SESSION_STABILITY_METRIC_NAMES.syntheticInterruptTotal,
+    '崩溃恢复合成中断总数（按终止原因）',
+    { reason }
+  ).inc();
+}
+
+function parseCounterLabels(
+  key: string,
+  metricName: string
+): Record<string, string> | null {
+  if (!key.startsWith(`${metricName}{`) || !key.endsWith('}')) return null;
+  const body = key.slice(metricName.length + 1, -1);
+  const labels: Record<string, string> = {};
+  for (const part of body.split(',')) {
+    const eq = part.indexOf('=');
+    if (eq > 0) labels[part.slice(0, eq)] = part.slice(eq + 1);
+  }
+  return labels;
+}
+
+function collectLabeledCounters(
+  metricName: string,
+  keyOf: (labels: Record<string, string>) => string | null
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, metric] of getMetricsService().getAllMetrics()) {
+    const labels = parseCounterLabels(key, metricName);
+    if (!labels || typeof metric?.get !== 'function') continue;
+    const bucket = keyOf(labels);
+    if (!bucket) continue;
+    out[bucket] = (out[bucket] ?? 0) + Number(metric.get() ?? 0);
+  }
+  return out;
+}
+
 /** 聚合读取当前稳定性指标快照（供运维/测试查询）。 */
 export function getSessionStabilitySnapshot(): SessionStabilitySnapshot {
   const service = getMetricsService();
@@ -182,6 +258,28 @@ export function getSessionStabilitySnapshot(): SessionStabilitySnapshot {
     Number(service.getMetric(name)?.get?.() ?? 0);
   const readGauge = (name: string): number =>
     Number(service.getMetric(name)?.get?.() ?? 0);
+  const toolFailuresByKind = collectLabeledCounters(
+    SESSION_STABILITY_METRIC_NAMES.toolFailureTotal,
+    (labels) =>
+      labels['tool'] && labels['failureKind']
+        ? `${labels['tool']}:${labels['failureKind']}`
+        : null
+  );
+  const sandboxIntegrityByTool = collectLabeledCounters(
+    SESSION_STABILITY_METRIC_NAMES.sandboxIntegrityDeniedTotal,
+    (labels) => labels['tool'] ?? 'unknown'
+  );
+  const sandboxIntegrityDeniedTotal = Object.values(
+    sandboxIntegrityByTool
+  ).reduce((sum, value) => sum + value, 0);
+  const circuitBreakersByReason = collectLabeledCounters(
+    SESSION_STABILITY_METRIC_NAMES.circuitBreakerTotal,
+    (labels) => labels['reason'] ?? 'unknown'
+  );
+  const syntheticInterruptsByReason = collectLabeledCounters(
+    SESSION_STABILITY_METRIC_NAMES.syntheticInterruptTotal,
+    (labels) => labels['reason'] ?? 'unknown'
+  );
 
   return {
     abortByReason,
@@ -197,5 +295,10 @@ export function getSessionStabilitySnapshot(): SessionStabilitySnapshot {
       SESSION_STABILITY_METRIC_NAMES.activeSpansStale
     ),
     viteWatchCrash: readCounter(SESSION_STABILITY_METRIC_NAMES.viteWatchCrash),
+    toolFailuresByKind,
+    sandboxIntegrityDeniedTotal,
+    circuitBreakersByReason,
+    syntheticInterruptsByReason,
+    runtimeStartedAt: RUNTIME_STARTED_AT,
   };
 }

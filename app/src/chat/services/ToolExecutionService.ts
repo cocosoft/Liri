@@ -14,6 +14,8 @@ import { STATUS_TYPE } from '@shared/types';
 import {
   getLogger,
   getOTelTracing,
+  recordSandboxIntegrityDenied,
+  recordToolFailure,
   runWithActiveSpan,
 } from '@openliri/infra/monitoring';
 import {
@@ -746,6 +748,12 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
         invalidateGrepSearchCache();
       }
       if (toolStatus !== 'success') {
+        if (toolStatus === TOOL_INVOCATION_STATUS.ERROR) {
+          recordToolFailure(toolCall.name, failureKind ?? 'unclassified');
+          if (failureKind === 'sandbox_integrity_blocked') {
+            recordSandboxIntegrityDenied(toolCall.name);
+          }
+        }
         logger.warn('tools:invocation.end', {
           toolName: toolCall.name,
           toolCallId: toolCall.id,

@@ -14,6 +14,7 @@ import type {
   SessionHandle,
   SessionPersistencePort,
 } from '../contracts/sessionPersistenceContract';
+import { recordSyntheticInterrupt } from '@openliri/infra/monitoring';
 import { replaySessionEvents } from '../state/sessionInvariant';
 import { SessionFormatUnsupportedError } from '../contracts/sessionPersistenceContract';
 import { broadcastSessionEvent } from './SessionEventBroadcast';
@@ -88,6 +89,21 @@ export async function applyRecoveryPlan(
   const results: SessionAppendResult[] = [];
   for (const event of plan) {
     results.push(await handle.append(event));
+  }
+  for (let i = 0; i < plan.length; i += 1) {
+    const event = plan[i];
+    const result = results[i];
+    if (!event || !result?.ok || event.type !== 'turn/end') continue;
+    const data = event.data as
+      | { synthetic?: unknown; terminationReason?: unknown }
+      | undefined;
+    if (data?.synthetic === true) {
+      recordSyntheticInterrupt(
+        typeof data.terminationReason === 'string'
+          ? data.terminationReason
+          : 'interrupted'
+      );
+    }
   }
   return results;
 }

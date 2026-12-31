@@ -48,6 +48,7 @@
 `ToolSeam`（seam.tools）、`LlmSeam`（seam.llm）、`AgentSeam`（seam.agent）、
 `SessionSeam`（seam.session，含 append/events/project/subscribe）。
 现有实现通过 provider 适配器接入，旧 API 与行为保持不变。
+参考 provider：`InMemorySessionSeam`（`sessionSeam.ts`，基于 EventLog 的 append/events/project/subscribe，仅内存不持久化）。
 
 ## 明确**不在** core
 

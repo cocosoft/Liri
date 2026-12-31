@@ -53,7 +53,7 @@
 
 ### K2-0：契约壳与适配器（低风险）
 - [x] 在 kernel 定义上述 seam 的最小类型（`seamContracts.ts`：ToolSeam/LlmSeam/AgentSeam/SessionSeam + capability keys），不引入 I/O；
-- [~] 为现有 tools/session/llm/agent 各写一个 provider 适配器，保持旧 API 转调新契约（tools 已完成 `app/src/tools/adapters/toolSeamAdapter.ts`；session/llm/agent 待继续）；
+- [~] 为现有 tools/session/llm/agent 各写一个 provider 适配器，保持旧 API 转调新契约（tools 已完成 `app/src/tools/adapters/toolSeamAdapter.ts`；session 已有参考 provider `InMemorySessionSeam`；session 真实存储/llm/agent 适配器待继续）；
 - [ ] 用 K1 `ScopedRegistry` 管理 provider 注册/覆盖；不改变调用方行为。
 
 ### K2-1：Session Log / Projection（P0）
@@ -82,4 +82,5 @@
 - K2-2：插件/能力包卸载后注册项/监听器零残留；
 - K2-3：现有 agent/evals 回归通过；
 - 全程 `bun run typecheck:baseline`、kernel 单测、架构 lint 通过。
+
 

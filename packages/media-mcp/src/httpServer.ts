@@ -9,7 +9,7 @@ import {
   startMcpHttpServer,
   type HttpMcpServerHandle,
   type HttpMcpServerOptions,
-} from '@openliri/mcp/httpServer';
+} from '@openliri/mcp-http';
 
 import { createMediaMcpServer } from './server';
 import type { MediaMcpDomain } from './tools';

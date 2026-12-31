@@ -9,7 +9,7 @@ import {
   startMcpHttpServer,
   type HttpMcpServerHandle,
   type HttpMcpServerOptions,
-} from '@openliri/mcp/httpServer';
+} from '@openliri/mcp-http';
 
 import { createOfficeMcpServer } from './server';
 

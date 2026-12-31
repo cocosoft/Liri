@@ -1,0 +1,23 @@
+{
+  "name": "@openliri/mcp-http",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Host-neutral MCP Streamable HTTP transport (Bearer auth, /healthz, stateful sessions) — reusable by office/media/mail-calendar MCP servers.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./*": {
+      "types": "./src/*.ts",
+      "import": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  }
+}

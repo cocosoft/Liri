@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "repos": [
+    {
+      "name": "Liri",
+      "dir": "PY_APP",
+      "remote": "cocosoft/Liri",
+      "defaultBranch": "main",
+      "role": "host"
+    },
+    {
+      "name": "liri-mcp-contracts",
+      "dir": "liri-mcp-contracts",
+      "remote": "openliri/liri-mcp-contracts",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    },
+    {
+      "name": "liri-mcp-http",
+      "dir": "liri-mcp-http",
+      "remote": "openliri/liri-mcp-http",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    },
+    {
+      "name": "liri-office-mcp",
+      "dir": "liri-office-mcp",
+      "remote": "openliri/liri-office-mcp",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    },
+    {
+      "name": "liri-media-mcp",
+      "dir": "liri-media-mcp",
+      "remote": "openliri/liri-media-mcp",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    },
+    {
+      "name": "liri-browser-mcp",
+      "dir": "liri-browser-mcp",
+      "remote": "openliri/liri-browser-mcp",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    },
+    {
+      "name": "liri-notebook-mcp",
+      "dir": "liri-notebook-mcp",
+      "remote": "openliri/liri-notebook-mcp",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    },
+    {
+      "name": "liri-evals-mcp",
+      "dir": "liri-evals-mcp",
+      "remote": "openliri/liri-evals-mcp",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    },
+    {
+      "name": "liri-dsh-plugin",
+      "dir": "liri-dsh-plugin",
+      "remote": "openliri/liri-dsh-plugin",
+      "defaultBranch": "main",
+      "role": "ecosystem"
+    }
+  ]
+}

@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Liri 仓库根 —— 仅承载 packages/ 的 workspace 解析与共享构建工具链；应用本体在 app/",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.0.0",
@@ -13,11 +15,11 @@
   },
   "scripts": {
     "typecheck": "bun run scripts/check-typecheck-coverage.ts && cd app && bun run typecheck && cd .. && bun run --filter '*' --sequential --no-orphans typecheck",
-    "eval:audit": "bun run app/scripts/eval-audit.ts"
+    "eval:audit": "bun run app/scripts/eval-audit.ts",
+    "sync:repos": "bun run scripts/sync-local-repos.ts"
   },
   "trustedDependencies": [
     "protobufjs",
     "sharp"
   ]
 }
-

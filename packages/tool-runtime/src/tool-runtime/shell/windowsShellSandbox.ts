@@ -3,13 +3,31 @@
  * - 统一 TEMP/TMP/TMPDIR 指向受管临时目录
  * - 将 Low 完整性/icacls 失败转成结构化 safety_blocked/env_unavailable
  */
-import { resolveTempDir } from '@openliri/infra/environment';
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ShellFailureKind } from './shellContract';
 
+/**
+ * 每次沙箱 shell 运行使用**专用叶子临时目录**，而不是共享的 `%TEMP%` 根或整个受管 temp 目录：
+ * 只对叶子打 Low 标签，避免 icacls 对整棵 Temp 树递归传播（120s 超时）与授权面过大。
+ */
+export function resolveWindowsSandboxTempDir(
+  pid: number = process.pid
+): string {
+  return join(tmpdir(), `liri-sandbox-${pid}`);
+}
+
 export function buildWindowsShellSandboxEnv(
-  baseEnv: NodeJS.ProcessEnv = process.env
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  pid: number = process.pid
 ): NodeJS.ProcessEnv {
-  const windowsTemp = resolveTempDir();
+  const windowsTemp = resolveWindowsSandboxTempDir(pid);
+  try {
+    mkdirSync(windowsTemp, { recursive: true });
+  } catch {
+    // @ignore-catch 建不出临时目录不致命：命令仍可执行，只是写 TEMP 时会被 MIC 拒绝
+  }
   return {
     ...baseEnv,
     TEMP: windowsTemp,

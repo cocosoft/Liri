@@ -12,7 +12,7 @@ import { describe, test, expect, beforeEach, afterAll } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolveTempDir } from '@openliri/infra/environment';
+import { resolveWindowsSandboxTempDir } from '@openliri/tool-runtime/shell/windowsShellSandbox';
 import {
   buildPowerShellInvocation,
   isSandboxWriteDeniedError,
@@ -306,10 +306,10 @@ describe('runPowerShellInWindowsSandbox', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0].program).toBe('pwsh');
     expect(runs[0].args).toContain('-EncodedCommand');
-    // 系统 %TEMP% 不打标签 ⇒ 子进程 TEMP 改指受管目录（否则 Low IL 写临时文件会被拒）
-    expect(runs[0].env?.TEMP).toBe(resolveTempDir());
-    expect(runs[0].env?.TMP).toBe(resolveTempDir());
-    expect(runs[0].env?.TMPDIR).toBe(resolveTempDir());
+    // 系统 %TEMP% 不打标签且共享根递归传播慢 ⇒ 子进程 TEMP 指向本次运行专用叶子目录
+    expect(runs[0].env?.TEMP).toBe(resolveWindowsSandboxTempDir());
+    expect(runs[0].env?.TMP).toBe(resolveWindowsSandboxTempDir());
+    expect(runs[0].env?.TMPDIR).toBe(resolveWindowsSandboxTempDir());
   });
 
   // 2026-12-15（P0-5）：命令/脚本推导的工作区写目标必须进入 writableDirs（否则既有子目录/文件仍是 Medium）

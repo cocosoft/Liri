@@ -7,7 +7,6 @@
  */
 
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
 import type {
@@ -83,13 +82,10 @@ function defaultMailCalendarMcpConfig(): ScopedMcpServerConfig | null {
   const autoStart = process.env['LIRI_MAIL_CALENDAR_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolveMcpServerEntry(
-    '@openliri/mail-calendar-mcp/server',
-    resolve(
-      import.meta.dir,
-      '../../../../packages/mail-calendar-mcp/src/server.ts'
-    )
-  );
+  const serverPath = resolveMcpServerEntry('@openliri/mail-calendar-mcp/server', {
+    repo: 'liri-office-mcp',
+    entry: 'packages/mail-calendar-mcp/src/server.ts',
+  });
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_MAIL_CALENDAR_MCP_ARGS']);
   const args =

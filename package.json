@@ -12,7 +12,7 @@
     "typescript": "^5.6.0"
   },
   "scripts": {
-    "typecheck": "cd app && bun run typecheck && cd .. && bun run --filter '*' --sequential --no-orphans typecheck",
+    "typecheck": "bun run scripts/check-typecheck-coverage.ts && cd app && bun run typecheck && cd .. && bun run --filter '*' --sequential --no-orphans typecheck",
     "eval:audit": "bun run app/scripts/eval-audit.ts"
   },
   "trustedDependencies": [
@@ -20,3 +20,4 @@
     "sharp"
   ]
 }
+

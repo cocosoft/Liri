@@ -5,11 +5,8 @@ on:
   push:
     paths:
       - 'app/scripts/build-mcp-deps-bundle.ts'
-      - 'packages/office/**'
-      - 'packages/tool-office/**'
-      - 'packages/tool-media/**'
-      - 'packages/infra/src/utils/toolResultTruncator.ts'
-      - 'packages/tool-office/src/tool-office/FileConvertTool.ts'
+      - 'packages/**'
+      - 'shared/**'
       - '.github/workflows/mcp-deps-bundle.yml'
 
 concurrency:
@@ -41,11 +38,14 @@ jobs:
             release/mcp-deps/manifest.json
           retention-days: 14
 
-      - name: Publish to openliri/liri-office-mcp release (optional secret)
+      - name: Publish dependency bundle to openliri MCP releases (optional secret)
         if: ${{ env.GH_TOKEN != '' }}
         env:
           GH_TOKEN: ${{ secrets.OPENLIRI_RELEASE_TOKEN }}
         run: |
-          gh release upload v0.1.0-deps release/mcp-deps/*.tgz release/mcp-deps/manifest.json \
-            --repo openliri/liri-office-mcp --clobber
-
+          for repo in liri-office-mcp liri-media-mcp liri-browser-mcp liri-notebook-mcp liri-evals-mcp; do
+            gh release view v0.1.0-deps --repo "openliri/${repo}" >/dev/null 2>&1 || \
+              gh release create v0.1.0-deps --repo "openliri/${repo}" --title "v0.1.0-deps" --notes "Liri MCP shared dependency bundle"
+            gh release upload v0.1.0-deps release/mcp-deps/*.tgz release/mcp-deps/manifest.json \
+              --repo "openliri/${repo}" --clobber
+          done

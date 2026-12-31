@@ -37,6 +37,7 @@
 ### Notebook MCP
 
 - `LIRI_NOTEBOOK_MCP_COMMAND` / `LIRI_NOTEBOOK_MCP_ARGS` / `LIRI_NOTEBOOK_MCP_AUTOSTART=true`
+- `LIRI_MCP_DEV_ROOT`：可选显式开发根（指向包含 `liri-*-mcp` 克隆的目录）；`AUTOSTART` 在未安装 `@openliri/*-mcp` 包时仅通过该显式开发根解析，不再隐式回退 `packages/*`
 - `NOTEBOOK_MCP_WORKSPACE_ROOT`
 - 仅在配置后向 `ToolManager` 追加 4 个 proxy 工具；未连接返回 `env_unavailable`
 - 内置多 action 的 `notebook` 工具（`NotebookToolAdapter`）保持不变

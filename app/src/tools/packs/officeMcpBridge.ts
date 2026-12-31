@@ -8,7 +8,6 @@
  */
 
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
 import { resolveMcpServerEntry } from './mcpServerPath';
@@ -52,10 +51,10 @@ function defaultOfficeMcpConfig(): ScopedMcpServerConfig | null {
   const autoStart = process.env['LIRI_OFFICE_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolveMcpServerEntry(
-    '@openliri/office-mcp/server',
-    resolve(import.meta.dir, '../../../../packages/office-mcp/src/server.ts')
-  );
+  const serverPath = resolveMcpServerEntry('@openliri/office-mcp/server', {
+    repo: 'liri-office-mcp',
+    entry: 'packages/office-mcp/src/server.ts',
+  });
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_OFFICE_MCP_ARGS']);
   const args =

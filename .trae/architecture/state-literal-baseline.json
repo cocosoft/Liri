@@ -1184,7 +1184,6 @@
       "packages/knowledge/src/knowledge/KnowledgeLinter.ts",
       "packages/knowledge/src/knowledge/lint/WikiLinter.ts",
       "packages/knowledge/src/knowledge/lint/wikiSchemaRule.ts",
-      "packages/mcp-http/src/index.ts",
       "packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts",
       "packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts",
       "packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts",

@@ -9,9 +9,11 @@ import * as gracefulShutdownModule from '@openliri/infra/utils/gracefulShutdown'
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
+  buildCustomProviderPatch,
   collectDshProviderEnv,
   createLiriDshTools,
   loadDshSkills,
+  type LiriCustomProviderInput,
 } from '@openliri/dsh-compat';
 
 const { registerShutdownHandler } = gracefulShutdownModule as unknown as {
@@ -61,28 +63,101 @@ async function shutdownDshCompatBridge(): Promise<void> {
   }
 }
 
-async function buildProviderEnv(): Promise<Record<string, string>> {
+interface DshProviderSetup {
+  env: Record<string, string>;
+  providerPatch?: string;
+}
+
+async function buildDshProviderSetup(): Promise<DshProviderSetup> {
   if (process.env['LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS'] === 'false') {
-    return {};
+    return { env: {} };
   }
+  const env: Record<string, string> = {};
+  let providerPatch: string | undefined;
   try {
-    const { ModelRegistry } = await import('@modules/ai');
-    const registry = ModelRegistry.getInstance();
-    const env = collectDshProviderEnv((providerId) =>
-      registry.getProviderConfig(providerId)
+    const ai = await import('@modules/ai');
+    const registry = ai.ModelRegistry.getInstance();
+    Object.assign(
+      env,
+      collectDshProviderEnv((providerId) =>
+        registry.getProviderConfig(providerId)
+      )
     );
+    try {
+      const records = await ai
+        .getProviderManager()
+        .listProviders({ isActive: true });
+      const inputs: LiriCustomProviderInput[] = [];
+      for (const record of records) {
+        if (record.providerType !== 'custom') continue;
+        try {
+          const config = ai.recordToConfig(record);
+          const models = (
+            await ai.modelPricingService.getModelsByProviderId(record.id)
+          )
+            .filter(
+              (model) =>
+                model.enabled &&
+                typeof model.modelId === 'string' &&
+                model.modelId.trim().length > 0
+            )
+            .map((model) => model.modelId);
+          const rawHeaders = config.headers as
+            | Record<string, unknown>
+            | undefined;
+          const headers: Record<string, string> = {};
+          if (rawHeaders && typeof rawHeaders === 'object') {
+            for (const [key, value] of Object.entries(rawHeaders)) {
+              if (typeof value === 'string') headers[key] = value;
+            }
+          }
+          inputs.push({
+            id: record.id,
+            name: record.name,
+            baseUrl: config.baseUrl || record.baseUrl,
+            ...(config.apiKey ? { apiKey: config.apiKey } : {}),
+            ...(Object.keys(headers).length > 0 ? { headers } : {}),
+            models,
+          });
+        } catch (error) {
+          logger.warning('跳过无法解析凭据的 Liri 自定义 Provider', {
+            providerId: record.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      const built = buildCustomProviderPatch(inputs);
+      Object.assign(env, built.env);
+      if (built.patchYaml) providerPatch = built.patchYaml;
+      if (built.providers.length > 0) {
+        logger.info('生成 DSH 自定义 Provider 覆盖层', {
+          providers: built.providers.map((provider) => ({
+            routeKey: provider.routeKey,
+            modelCount: provider.modelCount,
+          })),
+        });
+      }
+      if (built.skipped.length > 0) {
+        logger.warning('部分 Liri 自定义 Provider 未生成 DSH 路由', {
+          skipped: built.skipped,
+        });
+      }
+    } catch (error) {
+      logger.warning('读取 Liri 自定义 Provider 失败（跳过生成）', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     if (Object.keys(env).length > 0) {
       logger.info('向嵌入 DSH 注入模型 Provider 环境变量', {
         envNames: Object.keys(env),
       });
     }
-    return env;
   } catch (error) {
     logger.warning('读取 Liri Provider 凭据失败（跳过注入）', {
       error: error instanceof Error ? error.message : String(error),
     });
-    return {};
   }
+  return { env, ...(providerPatch ? { providerPatch } : {}) };
 }
 
 export async function startDshCompatBridge(): Promise<void> {
@@ -90,8 +165,13 @@ export async function startDshCompatBridge(): Promise<void> {
   try {
     const { ensureDshCompatBridge } =
       await import('@modules/runtime/dshCompatRuntime');
-    const providerEnv = await buildProviderEnv();
-    const handle = await ensureDshCompatBridge({ env: providerEnv });
+    const providerSetup = await buildDshProviderSetup();
+    const handle = await ensureDshCompatBridge({
+      env: providerSetup.env,
+      ...(providerSetup.providerPatch
+        ? { providerPatch: providerSetup.providerPatch }
+        : {}),
+    });
     const snapshot = await handle.client.snapshot();
     const tools = createLiriDshTools(snapshot.tools, handle.client);
     if (tools.length > 0) {

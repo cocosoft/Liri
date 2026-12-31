@@ -369,6 +369,7 @@ export type {
 
 export {
   ProviderSyncService,
+  recordToConfig,
   registerProviderFromDB,
   unregisterProviderFromRegistry,
 } from './providers/ProviderSyncService';

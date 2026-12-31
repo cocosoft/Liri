@@ -239,7 +239,8 @@
 - 已完成（2026-12-31 续 4）：自定义 Provider/企业网关支持通过 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 传入 DSH 原生 patch（`@deepseek-ai/dsh-llm-pi-ai/provider` 行，不覆盖 `providers` 字典）；缺失文件 fail-fast；实测注入 provider 行后 dump-config 可见且 DSH 正常启动（proxy 200）；`providerEnv` 映射补 `grok`。
 - 已完成（2026-12-31 续 5）：superpowers gate 嵌入实测——`liri-thirdparty` + extra patch 启用 gate 后日志 `armed: gate on, escape hatch resolved`，`/prompt` 含 `superpowers-gate`/`superpowers-bootstrap`，skills 21、warnings 0（证明 gate 可在嵌入 DSH 内激活/武装；面板内真实模型 write 拒绝未端到端演练）；README 收录启用示例。
 - 已完成（2026-12-31 续 6）：commands 执行桥接——`POST /commands/execute`（临时 DSH Agent + `ctx.commands.execute` + 30s 超时 + dispose）与客户端 `executeCommand`；实测 `/permission` 成功返回当前 preset、未知命令 `executed:false`；未映射为 Liri 斜杠命令/模型工具（保留审批链边界）。
-- 剩余：superpowers gate 具体策略等价文档；Liri DB Provider 自动生成 DSH provider 行（当前由 extra patch 手工配置）；Liri 主 agent loop 与 DSH 运行时边界最终确认；DSH 命令是否暴露为 Liri 命令/工具待决策。
+- 已完成（2026-12-31 续 7）：Liri `custom` 类型 Provider 自动生成 DSH `llm-pi-ai/provider` 路由（读 `ProviderManager` + `modelPricingService`，凭据走 `LIRI_DSH_LIRI_CUSTOM_<ID>_API_KEY` env 不进补丁文件；runtime 写 0600 补丁文件并排在 extra patches 之前）；实测生成补丁经真实 DSH 启动 proxy 200；生成器单测通过（包 56 pass / 2 skip）。
+- 剩余：superpowers gate 具体 write/edit 拒绝端到端（需面板内真实模型会话）；Liri 主 agent loop 与 DSH 运行时边界最终确认；DSH 命令是否暴露为 Liri 命令/工具待决策；其他非 custom Provider 自动映射（手工 extra patch 兜底）。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。

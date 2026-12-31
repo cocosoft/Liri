@@ -482,7 +482,6 @@ const enBase = {
     insightsPending: "Open questions",
     insightsFiles: "Files touched",
     insightsSuggestions: "Suggestions",
-    sessionActions: "Session actions",
     replyPrefsTitle: "Reply settings",
     effortLabel: "Detail",
     effortAuto: "Auto",

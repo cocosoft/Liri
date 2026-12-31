@@ -809,6 +809,13 @@ export const BOUNDARY_STATE_MACHINES: readonly {
       '**相邻词汇，不同物**：`completed/partial/failed/skipped` 是**按周期落盘的记录状态**（JSON `cycles/<id>.json` + `dream_cycles` 镜像），无转移规则、无 Registry 实例、无启动对账；≠ `backgroundTask` 运行态机（`skipped` 可回 `running`）。2026-11-25 新增 `skipped`（被门槛/节流/锁跳过，不计完成/经验）⇒ 不合一。',
   },
   {
+    id: 'mcpHttpServerNodeErrorEvent',
+    title: 'MCP HTTP 传输层内的 `error`：Node http.Server 事件名',
+    sourceFile: 'packages/mcp/src/mcp/httpServer.ts',
+    reason:
+      '`httpServer.on/off("error")` 是 Node **事件名**（非状态机取值），属状态词汇棘轮扫描面豁免；原文件仅含该事件名匹配。',
+  },
+  {
     id: 'channelDeliveryRecordStatus',
     title: '出站投递记录状态（channel_delivery_traces.status）',
     sourceFile:

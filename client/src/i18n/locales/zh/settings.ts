@@ -1331,7 +1331,6 @@ const zhSettings = {
     sortNextRun: "下次运行",
     batchExecute: "批量执行",
     batchDelete: "批量删除",
-    batchPartialFailed: "部分任务操作失败",
     runNow: "立即执行",
     deleteTask: "删除任务",
     confirmDelete: "确定要删除选中的任务吗？",

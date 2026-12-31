@@ -68,6 +68,9 @@ describe("voiceStore.startRecording 错误状态", () => {
   });
 
   it("WS 连接失败时不调用 startSession 并回滚 isRecording", async () => {
+    vi.spyOn(useVoiceStore.getState(), "connectWebSocket").mockResolvedValue(
+      undefined,
+    );
     const startSpy = vi
       .spyOn(voiceService, "startSession")
       .mockResolvedValue({ id: "session-1" } as never);

@@ -78,9 +78,9 @@ function ReportBody({ report }: { report: SessionInsightsReport }) {
       <p className="text-xs text-gray-500 dark:text-gray-400">
         {t("chat.insightsStats", {
           total: stats.totalMessages,
-          ...(stats.visibleMessageCount !== undefined
-            ? { visible: stats.visibleMessageCount }
-            : {}),
+          visible:
+            stats.visibleMessageCount ??
+            stats.byRole.user + stats.byRole.assistant,
           user: stats.byRole.user,
           assistant: stats.byRole.assistant,
           tool: stats.byRole.tool,

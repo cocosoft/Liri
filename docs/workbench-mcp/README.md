@@ -130,7 +130,8 @@ bun app/scripts/verify-mcp-shared-manifest.ts --contracts ../liri-mcp-contracts 
 ```
 
 - 当前门禁：`verify-contracts.ts` 的 `vendor-bundle.sha256.json` / `shared-files.sha256.json` + `mcp-cross-repo.yml` 的跨仓 shared hash 校验；
-- 自动 PR 刷新仍为可选后续增强（需 `OPENLIRI_RELEASE_TOKEN` 写权限）；当前按上述脚本执行“检查 → 更新 → 人工提交”。
+- 自动 PR 刷新 workflow：`.github/workflows/mcp-vendor-refresh.yml`（每周一/手动触发；需 `OPENLIRI_RELEASE_TOKEN` 具备 openliri 仓库写权限；无 token 时安全跳过）；
+- 本地仍可按上述脚本执行“检查 → 更新 → 人工提交”。
 
 ## DSH 兼容层职责边界
 

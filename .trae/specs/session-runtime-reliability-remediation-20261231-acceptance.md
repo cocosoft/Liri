@@ -4,7 +4,7 @@
 - Issue：[#2785 Windows 写隔离完整性标签泄漏 + linked worktree gitdir 授权缺口导致会话工具大面积失败](https://github.com/cocosoft/Liri/issues/2785)
 - 修复方案：`.trae/specs/session-runtime-reliability-remediation-20261231.md`
 - 来源会话：`session_myay243za3d8441186`
-- 状态：✅ 主线完成：自动化验收、隔离 E2E 5/5、live daemon 重启加载最新代码、运行态 Low/WO 清理（含 worktree/主仓库深层残留）均验证通过；剩余仅 `scan=1` 性能优化项（见 §3.3 / §3.4）
+- 状态：✅ 全部完成：自动化验收、隔离 E2E 5/5、live daemon 重启加载最新代码、运行态 Low/WO 清理（含 worktree/主仓库深层残留）、`scan=1` 批量扫描性能优化均验证通过；无剩余阻断或非阻断功能项
 
 ## 1. 实施提交
 
@@ -120,7 +120,7 @@ bun run typecheck
 
 后续 Minor 跟进（`3ce025ad9`）：`revokeLabel` 恢复失败时即使 journal 记录过 WO 也按实际 ACL 重试补授（修复台账/ACE 漂移）；`classifyWindowsSandboxFailure` 已收窄匹配，避免非 Low 的 integrity 错误误判。
 
-后续 Minor 跟进（`54bf4797b` / `5a5195e6b`）：启动清理跳过并剪除宽根 `writeOwners`（系统 Temp 根不再触发 120s icacls 超时；实测启动约 19.8s、台账 `writeOwners` 105→0）；启动时清理超 24h 且非当前 pid 的历史 `liri-sandbox-*` 叶子目录（不递归跟随 symlink、不阻塞启动）；后代巡检加入 16 并发（结果顺序稳定）并修复 heal 同源越界失败条目逐条上报；worktree 9,575 项与主仓库 4 项历史继承 Low 已全部清理，只读复核两处均 `low=0`。仍保留的非阻断性能项：`scan=1` 全树巡检性能（icacls 吞吐瓶颈，实测 ≈98.9s / 4980 路径）。
+后续 Minor 跟进（`54bf4797b` / `5a5195e6b` / `ff1c91334`）：启动清理跳过并剪除宽根 `writeOwners`（系统 Temp 根不再触发 120s icacls 超时；实测启动约 16.8s、台账 `writeOwners` 105→0）；启动时清理超 24h 且非当前 pid 的历史 `liri-sandbox-*` 叶子目录（不递归跟随 symlink、不阻塞启动）；后代巡检改用批量原生 API（并发 64 作为回退）使 `scan=1` 由 ≈98.9s 降至 ≈3.28s，并修复 heal 同源越界失败条目逐条上报；worktree 9,575 项与主仓库 4 项历史继承 Low 已全部清理，只读复核两处均 `low=0`。**审查记录的非阻断 Minor 至此全部闭环。**
 
 ## 4. 验收结论
 

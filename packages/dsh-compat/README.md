@@ -71,6 +71,7 @@ LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true
       verbose: true
   ```
   实测接入嵌入 DSH（`liri-thirdparty` profile + bridge）：gate 日志 `armed: gate on, escape hatch resolved`，`/prompt` 出现 `superpowers-gate`/`superpowers-bootstrap` 两个 section，skills 21、warnings 0；gate 只在 DSH 面板内 agent 会话拦截 write/edit（bridge 直调无 session 被跳过）。
+  端到端拒绝实测（临时 `write` probe 工具 + `ctx.agents.create` 临时 Agent + `ctx.tools.execute({agent})`）：日志 `superpowers-gate: denied write`；对 `src/probe.ts` 的 `write` 返回 `isError:true`，文本 `Superpowers workflow gate: "write" on src/probe.ts is blocked until this session has loaded a skill...`；对 artifact 路径 `docs/superpowers/plans/probe.md` 放行返回 `wrote:...`（`artifactPrefixes` 豁免生效）。
 - **自定义 Provider/企业网关（无需改代码）**：通过 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 传入 DSH 原生 patch，例如用 `@deepseek-ai/dsh-llm-pi-ai/provider` provider 行添加自定义 OpenAI 兼容网关（不覆盖 `providers` 字典，保留内置路由）：
   ```yaml
   - insert:

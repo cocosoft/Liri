@@ -33,7 +33,7 @@ export const DSH_COMPAT_TESTED_VERSIONS: readonly DshCompatMatrixEntry[] = [
     nodeEngineRange: '^24.22.3 || >=26.13.1',
     status: 'verified',
     notes:
-      '2026-12-31 实测：bridge snapshot(tools 5/skills 4/commands 3)/prompt(8 sections)/commands execute + app runtime/proxy 启动',
+      '2026-12-31 完整回归：host-tool/MCP 配置行/superpowers 技能/guard 拒绝/superpowers gate 拒绝与 artifact 豁免/命令执行/代理面板 headless 渲染（badge 1、0 错误）均通过',
   },
 ];
 

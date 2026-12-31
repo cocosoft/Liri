@@ -56,6 +56,7 @@ export interface DshBridgeSessionOptions {
   workspaceRoot?: string;
   host?: string;
   port?: number;
+  patches?: string[];
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
   bridgeInfoTimeoutMs?: number;
@@ -106,6 +107,7 @@ export class DshBridgeSession {
         : {}),
       ...(this.options.host !== undefined ? { host: this.options.host } : {}),
       ...(this.options.port !== undefined ? { port: this.options.port } : {}),
+      ...(this.options.patches ? { patches: [...this.options.patches] } : {}),
       ...(this.options.startupTimeoutMs !== undefined
         ? { startupTimeoutMs: this.options.startupTimeoutMs }
         : {}),

@@ -154,15 +154,13 @@ export class ToolSearchTool extends BaseTool<
     if (!registry) return [];
     const q = query.toLowerCase().trim();
     if (!q) return [];
-    const skills = registry
-      .getAll()
-      .filter(
-        (s) =>
-          s.impl.kind === 'prompt' &&
-          !(s.isEnabled && s.isEnabled() === false) &&
-          // #2705：pack 未 loaded（含 DROP_OFFICE）不返回其技能
-          capabilityPackRegistry.isSkillLoaded(s.name)
-      );
+    const skills = registry.getAll().filter(
+      (s) =>
+        s.impl.kind === 'prompt' &&
+        !(s.isEnabled && s.isEnabled() === false) &&
+        // #2705：pack 未 loaded（含 DROP_OFFICE）不返回其技能
+        capabilityPackRegistry.isSkillLoaded(s.name)
+    );
     const byName = skills.filter((s) => {
       const name = s.name.toLowerCase();
       return name.includes(q) || q.includes(name);

@@ -67,9 +67,20 @@ function defaultBrowserMcpConfig(): ScopedMcpServerConfig | null {
     args,
     scope: 'user',
     env: {
-      ...(process.env['BROWSER_MCP_WORKSPACE_ROOT']
-        ? { BROWSER_MCP_WORKSPACE_ROOT: process.env['BROWSER_MCP_WORKSPACE_ROOT'] }
-        : {}),
+      ...Object.fromEntries(
+        [
+          'BROWSER_MCP_WORKSPACE_ROOT',
+          'BROWSER_MCP_ARTIFACTS_DIR',
+          'BROWSER_ALLOWED_DOMAINS',
+          'BROWSER_ALLOW_PRIVATE',
+          'BROWSER_ALLOW_LOCAL_FILES',
+          'BROWSER_LOCAL_FILE_ROOTS',
+          'BROWSER_HEADLESS',
+          'BROWSER_TIMEOUT_MS',
+        ]
+          .filter((key) => Boolean(process.env[key]))
+          .map((key) => [key, process.env[key] as string])
+      ),
     },
   } as ScopedMcpServerConfig;
 }

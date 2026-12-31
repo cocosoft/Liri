@@ -32,8 +32,10 @@
  */
 
 import type http from 'http';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { sendError, readRequestBody } from './handler-utils';
 import { configManager } from '@openliri/infra/config';
+import { resolveProjectRoot } from '@openliri/infra/environment';
 // 2026-10-01 D-200（子批 C）：原**静态**导入 `@modules/sandbox`（app 层）4 个值符号
 // （`SandboxManager` · `processRegistry` · `resourceLimitManager` · `globalWorkspaceManager`）
 // ⇒ `infrastructure -> app` 倒挂。改经 **core SPI 端口** `ISandboxPort.getRuntimeStatus()`
@@ -58,12 +60,93 @@ const VALID_PERMISSION_LEVELS: SandboxPermissionLevel[] = [
  *
  * 实现经 `ISandboxPort` 转发（infrastructure 不直接 import app 工具层）。
  */
+export type IntegrityScopeQuery =
+  | { cwd?: string; scan: boolean }
+  | { error: string };
+
+export function parseIntegrityScopeQuery(
+  rawUrl: string | undefined,
+  projectRoot: string
+): IntegrityScopeQuery {
+  let url: URL;
+  try {
+    url = new URL(rawUrl ?? '/', 'http://localhost');
+  } catch {
+    return { error: '非法请求 URL' };
+  }
+  const rawCwd = url.searchParams.get('cwd')?.trim();
+  const scan =
+    url.searchParams.get('scan') === '1' ||
+    url.searchParams.get('scan') === 'true';
+  if (!rawCwd) return { scan };
+  const cwd = resolve(rawCwd);
+  const root = resolve(projectRoot);
+  const rel = relative(root, cwd);
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    return { error: 'cwd 必须位于项目根目录内' };
+  }
+  return { cwd, scan };
+}
+
+export function parseIntegrityRepairOptions(
+  rawBody: string,
+  projectRoot: string
+):
+  | { includeProjectRoot: boolean; cwd?: string }
+  | { error: string } {
+  const body = rawBody.trim();
+  if (!body) return { includeProjectRoot: false };
+  let parsed: { includeProjectRoot?: unknown; cwd?: unknown };
+  try {
+    parsed = JSON.parse(body) as {
+      includeProjectRoot?: unknown;
+      cwd?: unknown;
+    };
+  } catch {
+    return {
+      error: '请求体必须是合法 JSON（例如 {"includeProjectRoot":true}）',
+    };
+  }
+  // #2117：校验 JSON body 必须为普通对象，null/数组/基础类型返回 400
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { error: '请求体必须是 JSON 对象' };
+  }
+  if (
+    parsed.includeProjectRoot !== undefined &&
+    typeof parsed.includeProjectRoot !== 'boolean'
+  ) {
+    return { error: 'includeProjectRoot 必须是布尔值' };
+  }
+  if (parsed.cwd !== undefined && typeof parsed.cwd !== 'string') {
+    return { error: 'cwd 必须是字符串' };
+  }
+  const includeProjectRoot = parsed.includeProjectRoot === true;
+  const rawCwd = typeof parsed.cwd === 'string' ? parsed.cwd.trim() : '';
+  if (!rawCwd) return { includeProjectRoot };
+  const cwd = resolve(rawCwd);
+  const root = resolve(projectRoot);
+  const rel = relative(root, cwd);
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    return { error: 'cwd 必须位于项目根目录内' };
+  }
+  return { includeProjectRoot, cwd };
+}
+
 export async function handleGetSandboxIntegrity(
-  _req: http.IncomingMessage,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const report = await resolveSandbox().inspectIntegrity?.();
+    const parsed = parseIntegrityScopeQuery(req.url, resolveProjectRoot());
+    if ('error' in parsed) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: parsed.error } }));
+      return;
+    }
+    const report = await resolveSandbox().inspectIntegrity?.({
+      ...(parsed.cwd ? { cwd: parsed.cwd } : {}),
+      scan: parsed.scan,
+    });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -82,51 +165,16 @@ export async function handleRepairSandboxIntegrity(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    let includeProjectRoot = false;
-    const rawBody = (await readRequestBody(req)).trim();
-    if (rawBody) {
-      let parsed: { includeProjectRoot?: unknown };
-      try {
-        parsed = JSON.parse(rawBody) as { includeProjectRoot?: unknown };
-      } catch {
-        // @ignore-catch 请求体不是 JSON：下面返回 400，由调用方修正请求
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error: {
-              message:
-                '请求体必须是合法 JSON（例如 {"includeProjectRoot":true}）',
-            },
-          })
-        );
-        return;
-      }
-      // #2117：校验 JSON body 必须为普通对象，null/数组/基础类型返回 400
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error: { message: '请求体必须是 JSON 对象' },
-          })
-        );
-        return;
-      }
-      if (
-        parsed.includeProjectRoot !== undefined &&
-        typeof parsed.includeProjectRoot !== 'boolean'
-      ) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error: { message: 'includeProjectRoot 必须是布尔值' },
-          })
-        );
-        return;
-      }
-      includeProjectRoot = parsed.includeProjectRoot === true;
+    const rawBody = await readRequestBody(req);
+    const parsed = parseIntegrityRepairOptions(rawBody, resolveProjectRoot());
+    if ('error' in parsed) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: parsed.error } }));
+      return;
     }
     const result = await resolveSandbox().repairIntegrity?.({
-      includeProjectRoot,
+      includeProjectRoot: parsed.includeProjectRoot,
+      ...(parsed.cwd ? { cwd: parsed.cwd } : {}),
     });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(

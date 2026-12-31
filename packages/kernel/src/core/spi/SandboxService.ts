@@ -198,7 +198,9 @@ export interface ISandboxPort {
    *
    * 非 Windows / 未注册 ⇒ 返回空结果（`ok: true`），不伪造失败。
    */
-  inspectIntegrity?(): Promise<SandboxIntegrityReport>;
+  inspectIntegrity?(
+    options?: SandboxIntegrityInspectOptions
+  ): Promise<SandboxIntegrityReport>;
   /**
    * P0（2026-12-07）：Windows 控制面完整性自愈。
    *
@@ -210,9 +212,16 @@ export interface ISandboxPort {
   ): Promise<SandboxIntegrityHealReport>;
 }
 
+/** 完整性巡检作用域选项：可显式带会话 worktree cwd 并扫描子孙 */
+export interface SandboxIntegrityInspectOptions {
+  cwd?: string;
+  scan?: boolean;
+}
+
 /** 完整性自愈的显式选项（用户确认后才允许扩大修复范围） */
 export interface SandboxIntegrityRepairOptions {
   includeProjectRoot?: boolean;
+  cwd?: string;
 }
 
 /** 完整性巡检结果（语言中立，供 HTTP 直接序列化） */
@@ -264,8 +273,12 @@ const _proxy: ISandboxPort = {
   refreshDefaultWorkspacePermissions: () =>
     _service?.refreshDefaultWorkspacePermissions() ?? false,
   getRuntimeStatus: () => _service?.getRuntimeStatus() ?? _EMPTY_RUNTIME_STATUS,
-  inspectIntegrity: async () =>
-    _service?.inspectIntegrity?.() ?? { ok: true, low: [], unreadable: [] },
+  inspectIntegrity: async (options) =>
+    _service?.inspectIntegrity?.(options) ?? {
+      ok: true,
+      low: [],
+      unreadable: [],
+    },
   repairIntegrity: async (options) =>
     _service?.repairIntegrity?.(options) ?? {
       repaired: [],

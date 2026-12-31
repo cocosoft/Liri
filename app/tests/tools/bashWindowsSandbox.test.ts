@@ -19,9 +19,13 @@
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { SandboxManager } from '@modules/sandbox/SandboxManager';
+import {
+  collectSessionIntegrityRoots,
+  resolveLinkedWorktreeGitDir,
+} from '@openliri/tool-runtime/bash/windowsIntegrityScan';
 import {
   beginWindowsBashGrants,
   buildIntegrityLevelArgs,
@@ -1113,6 +1117,61 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     expect(heal.repaired).toEqual([]);
     expect(heal.failures.length).toBeGreaterThan(0);
     expect(heal.posture.ok).toBe(false);
+  });
+
+  it('linked worktree sessionCwd：解析 gitdir、巡检 Low 文件并修复为 Medium', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bashwin-linked-wt-'));
+    try {
+      const main = join(root, 'main');
+      const worktree = join(main, '.agents', 'worktrees', 'wt');
+      const gitDir = join(main, '.git', 'worktrees', 'wt');
+      mkdirSync(gitDir, { recursive: true });
+      writeFileSync(join(gitDir, 'commondir'), '../..\n');
+      mkdirSync(join(worktree, 'app'), { recursive: true });
+      writeFileSync(join(worktree, '.git'), `gitdir: ${gitDir}\n`);
+      const pkg = join(worktree, 'app', 'package.json');
+      writeFileSync(pkg, '{"name":"wt"}\n');
+
+      expect(resolveLinkedWorktreeGitDir(worktree)).toBe(resolve(gitDir));
+      const roots = collectSessionIntegrityRoots({
+        projectRoot: main,
+        sessionCwd: worktree,
+      });
+      expect(roots).toContain(resolve(main));
+      expect(roots).toContain(resolve(worktree));
+      expect(roots).toContain(resolve(gitDir));
+
+      const icacls = fakeIcacls();
+      icacls.levels.set(pkg, 'Low');
+      const dataDir = join(root, 'data');
+      const posture = await inspectWindowsIntegrityPosture({
+        runIcacls: icacls.run,
+        dataDir,
+        projectRoot: main,
+        sessionCwd: worktree,
+        scanProjectDescendants: true,
+        pathExists: () => true,
+      });
+      expect(posture.ok).toBe(false);
+      expect(posture.low.map((entry) => entry.path)).toContain(pkg);
+
+      const heal = await healWindowsIntegrityPosture({
+        runIcacls: icacls.run,
+        dataDir,
+        projectRoot: main,
+        sessionCwd: worktree,
+        includeProjectRoot: true,
+        scanProjectDescendants: true,
+        pathExists: () => true,
+        platform: 'win32',
+        resolveUserSid,
+      });
+      expect(heal.repaired).toContain(pkg);
+      expect(heal.posture.ok).toBe(true);
+      expect(icacls.levels.get(pkg)).toBe('Medium');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

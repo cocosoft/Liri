@@ -120,20 +120,26 @@ export async function registerSandboxSpis(
         },
       }),
       // P0（2026-12-07）：Windows 控制面完整性巡检 / 自愈（按需动态导入，避免启动图增长）
-      inspectIntegrity: async () => {
+      inspectIntegrity: async (options) => {
         const { inspectWindowsIntegrityPosture } =
           await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
-        return inspectWindowsIntegrityPosture();
+        return inspectWindowsIntegrityPosture({
+          ...(options?.cwd ? { sessionCwd: options.cwd } : {}),
+          ...(options?.scan ? { scanProjectDescendants: true } : {}),
+        });
       },
       repairIntegrity: async (options) => {
         const { cleanupStaleWindowsBashGrants, healWindowsIntegrityPosture } =
           await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
-        if (options?.includeProjectRoot === true) {
+        if (options?.includeProjectRoot === true || options?.cwd) {
           // 先按台账清理本应用遗留的临时授权/无主 Low，再做用户确认的修复
           await cleanupStaleWindowsBashGrants();
         }
         return healWindowsIntegrityPosture({
           includeProjectRoot: options?.includeProjectRoot === true,
+          ...(options?.cwd ? { sessionCwd: options.cwd } : {}),
+          scanProjectDescendants:
+            options?.includeProjectRoot === true || Boolean(options?.cwd),
         });
       },
     });

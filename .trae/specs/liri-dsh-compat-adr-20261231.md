@@ -129,7 +129,11 @@
     - `@blugart-dev/dsh-superpowers@1.0.1` **未修改**装入 0.4.0-rc.2 隔离 profile：bridge snapshot 返回 20 个 skills（含 `brainstorming`、`test-driven-development`）；`loadDshSkills` 全部加载 20 个正文（brainstorming 正文 17214 字符）。
     - app 装配探针（提前 `initVariantFlags`）：`startDshCompatBridge` 后 Liri `skillRegistry` 含 `brainstorming`/`test-driven-development`、size=20、prompt impl 可取正文；`globalToolManager` 注册 `dsh__liri_fixture_ping` 等 5 个工具，`executeTool('dsh__liri_fixture_ping', ...)` 返回 `TOOL_APPROVAL_REQUIRED`（需要人工审批）⇒ 证明 DSH 工具调用受 Liri 权限审批链约束（未绕过）。
     - 兄弟仓库 `liri-dsh-plugin` 更新 peer 范围（`@deepseek-ai/cordis: ">=4.2.1 <5.0.0"`、`@deepseek-ai/dsh-mcp-manager: ">=0.3.0-rc.4 <1.0.0"`，10 个测试通过）后，`dsh plugin --profile liri-cfg-test add -w <tgz>` exit 0，bundle 进入 `dsh.profile.bundles`；该 profile 启动与 bridge 集成测试通过（pnpm 仍提示其 peer 传递依赖的 cordis 版本 warning，但官方版本门禁通过）。
-  - 未验证/限制：完整 Liri 应用启动（`init.ts` 完整链路）下 deferred prefetch 的端到端装配（用 `initVariantFlags` + 装配函数探针已覆盖核心注册逻辑）；Liri 界面 iframe 实际渲染（无浏览器控制）；直连 DSH 端口时 token 会出现在面板 URL（P3 同源代理收紧）；真实第三方 UI 插件（dsh.client 非 fixture）渲染未验证。
+  - 完整 Liri 应用启动实测（2026-12-31 补充）：
+    - 以 `LIRI_HOME=<scratch>/pyapp-home LIRI_DATA_DIR=<scratch> LIRI_DSH_COMPAT_ENABLED=true LIRI_DSH_PROFILE=liri-p0-web bun run src/main.ts daemon --http-port 39211` 启动完整应用；
+    - 日志出现 `runtime:dshCompat DSH 兼容运行时已启动` 与 `entrypoints:dshCompat DSH 兼容桥接已装配 tools:5 skills:5 warnings:0`；`GET /v1/dsh-compat/panel` → 200 `{enabled:true,url:含 token}`；`POST /v1/system/shutdown` → 202，随后 39211/DSh 面板端口监听清零、进程 exit 0（shutdown 清理生效）。
+    - 发现并修复：DSH 技能 `office` 与 Liri 内置技能同名会覆盖内置技能（日志 warning `同名技能冲突，后者覆盖前者`）；`dshCompatStartup` 现于注册前检查 `skillRegistry.has(name)`，同名即跳过并 warning，不覆盖既有 Liri 技能。
+  - 未验证/限制：Liri 界面 iframe 实际渲染（无浏览器控制）；直连 DSH 端口时 token 会出现在面板 URL（P3 同源代理收紧）；真实第三方 UI 插件（dsh.client 非 fixture）渲染未验证。
 
 ## 五、P1 入口约束（已锁定）
 

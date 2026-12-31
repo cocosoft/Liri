@@ -63,6 +63,9 @@ const enSettings = {
     showAvatar: "Show avatar",
     showAvatarDesc:
       "Show the status avatar at the bottom right of the chat area (off by default; local preference only, no session content stored)",
+    avatarSkin: "Avatar skin",
+    avatarSkinLiri: "Liri native",
+    avatarSkinBuddy: "Buddy style",
     applyPort: "Apply Port",
     appPath: "App Path",
     autoReply: "Auto Reply",

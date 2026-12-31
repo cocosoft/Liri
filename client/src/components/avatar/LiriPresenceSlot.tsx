@@ -9,7 +9,7 @@ import {
   useAvatarSignal,
   type AvatarRuntimeSlice,
 } from "../../avatar/useAvatarSignal";
-import { LiriPresenceAvatar } from "./LiriPresenceAvatar";
+import { AvatarSkinRenderer } from "./avatarSkinRegistry";
 
 interface LiriPresenceSlotProps {
   /** ChatArea 已计算的等待态切片（单一拉取点；不重复轮询） */
@@ -24,6 +24,7 @@ export function LiriPresenceSlot({ runtime }: LiriPresenceSlotProps) {
 
 function EnabledLiriPresenceSlot({ runtime }: LiriPresenceSlotProps) {
   const collapsed = useAvatarPreferencesStore((s) => s.collapsed);
+  const skin = useAvatarPreferencesStore((s) => s.skin);
   const setCollapsed = useAvatarPreferencesStore((s) => s.setCollapsed);
   const setEnabled = useAvatarPreferencesStore((s) => s.setEnabled);
   const { state, signal } = useAvatarSignal(undefined, runtime);
@@ -31,7 +32,8 @@ function EnabledLiriPresenceSlot({ runtime }: LiriPresenceSlotProps) {
   return (
     <div className="pointer-events-none absolute bottom-16 right-4 z-20 max-sm:bottom-14 max-sm:right-2">
       <div className="pointer-events-auto">
-        <LiriPresenceAvatar
+        <AvatarSkinRenderer
+          skinId={skin}
           state={state}
           visionFocused={signal.visionFocused}
           amplitude={signal.speechAmplitude}

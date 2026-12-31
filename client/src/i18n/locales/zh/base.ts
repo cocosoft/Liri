@@ -1834,6 +1834,10 @@ const zhBase = {
       error: "出错",
       offline: "离线",
     },
+    skin: {
+      liri: "Liri 原生",
+      buddy: "Buddy 风格",
+    },
   },
 };
 

@@ -3,8 +3,8 @@
   "locale": "en-US",
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
-    "tools": 83,
-    "params": 530
+    "tools": 84,
+    "params": 538
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -44,7 +44,7 @@
     "bash.command": "Command to execute (run by the platform default shell: cmd.exe on Windows — use \\ for paths and %VAR% for environment variables; /bin/sh on Unix).",
     "bash.cwd": "Working directory",
     "bash.env": "Environment variables",
-    "bash.timeout": "Timeout in milliseconds (default 60000, max 86400000; long tasks can set a larger value explicitly, subject to the host cap)",
+    "bash.timeout": "Timeout in milliseconds (default 60000, current host cap 300000; values above the cap are rejected — raise settings.shellTimeout.maxTimeoutMs to increase it, absolute max 86400000)",
     "brief.maxLength": "Maximum summary length",
     "brief.messageCount": "Number of messages to consider",
     "brief.sessionId": "Session ID",
@@ -357,7 +357,7 @@
     "powershell.depth": "Limit output to N objects to avoid overly verbose results",
     "powershell.exclude": "Exclude output lines containing this text (simple text match)",
     "powershell.executionPolicy": "PowerShell execution policy (Bypass, RemoteSigned, etc.)",
-    "powershell.timeout": "Timeout in milliseconds (default 60000, max 86400000; long tasks can set a larger value explicitly, subject to the host cap)",
+    "powershell.timeout": "Timeout in milliseconds (default 60000, current host cap 300000; values above the cap are rejected — raise settings.shellTimeout.maxTimeoutMs to increase it, absolute max 86400000)",
     "powershell.workingDirectory": "Working directory for the command",
     "read_project_file.projectId": "Project ID",
     "read_project_file.relativePath": "File path relative to the project folder",
@@ -536,6 +536,14 @@
     "plan.steps.items.id": "Unique step identifier",
     "plan.steps.items.name": "Step name",
     "plan.steps.items.params": "Step parameters",
-    "plan.steps.items.type": "Tool invocation / command execution"
+    "plan.steps.items.type": "Tool invocation / command execution",
+    "file_delete.file_path": "Path of the file to delete. Absolute paths are used as-is; relative paths resolve to the session working directory. Only regular files are supported (directories are not supported).",
+    "pdf.annotation_type": "For action=annotation: highlight (default) or note; note requires text",
+    "pdf.fields": "For action=fill_form: object mapping existing AcroForm text field names to string values",
+    "pdf.flatten": "For action=fill_form: flatten filled fields into page content (default false)",
+    "pdf.image_path": "For action=image_overlay: local PNG/JPEG image path to overlay",
+    "pdf.page": "For action=text_overlay/image_overlay: 1-based target page (default 1)",
+    "pdf.x": "For action=text_overlay/image_overlay: x coordinate in pt (default 72)",
+    "pdf.y": "For action=text_overlay/image_overlay: y coordinate in pt from bottom-left (default 72)"
   }
 }

@@ -1,6 +1,7 @@
 import { feature as buildFeature } from 'bun:bundle';
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants';
 import { getNativeReadFileBridge } from '../utils/nativeRead';
+import { formatMissingPathCandidateHint } from '../utils/missingPathCandidates';
 /**
  * FileReadTool - 文件读取工具
  */
@@ -747,7 +748,15 @@ export class FileReadTool extends BaseTool {
         const globHint = /[*?[\]{}]/.test(String(input.file_path ?? ''))
           ? '\n建议: 路径含通配符（* ? [ ] { }）—— file_read 不支持模式匹配；按名字查找文件请用 glob 工具。'
           : '';
-        return createToolResult(msg + hint + globHint, {
+        const candidateHint = !fs.existsSync(filePath)
+          ? formatMissingPathCandidateHint(filePath, baseDir)
+          : null;
+        return createToolResult(
+          msg +
+            hint +
+            globHint +
+            (candidateHint ? `\n建议: ${candidateHint}` : ''),
+          {
           // INV-EC-O2（2026-11-30）：不存在是**事实性回答**，不置 isError（避免模型按 TE08
           // 把"路径猜错"当"工具故障"而停机）；但必须结构化归因，供审计/统计区分两者。
           failureKind: 'not_found',

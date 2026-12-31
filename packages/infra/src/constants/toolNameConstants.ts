@@ -61,6 +61,7 @@ export const TOOL_NAME_CONSTANTS = {
   enter_worktree: 'enter_worktree',
   exit_worktree: 'exit_worktree',
   file_convert: 'file_convert',
+  file_delete: 'file_delete',
   file_edit: 'file_edit',
   file_read: 'file_read',
   file_write: 'file_write',

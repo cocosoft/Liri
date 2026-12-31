@@ -169,6 +169,8 @@ export type { AllowlistResult } from './BashAllowlistMatcher';
 // ==================== 回滚模块 ====================
 export type { RollbackPermissionCheckFn } from './rollback';
 
+export { FILE_CHANGE_DELETED } from './rollback';
+
 export type {
   FileChange,
   FileChangeType,

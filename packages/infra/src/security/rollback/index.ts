@@ -36,6 +36,8 @@
 // ==================== 核心类型 ====================
 export type { RollbackPermissionCheckFn } from './RollbackIntegration';
 
+export { FILE_CHANGE_DELETED } from './types';
+
 export type {
   FileChange,
   FileChangeType,

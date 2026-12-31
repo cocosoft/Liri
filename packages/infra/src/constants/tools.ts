@@ -34,3 +34,4 @@ import type { ToolName } from './toolNames.generated';
 export const FILE_READ_TOOL_NAME = 'file_read' satisfies ToolName;
 export const FILE_EDIT_TOOL_NAME = 'file_edit' satisfies ToolName;
 export const FILE_WRITE_TOOL_NAME = 'file_write' satisfies ToolName;
+export const FILE_DELETE_TOOL_NAME = 'file_delete' satisfies ToolName;

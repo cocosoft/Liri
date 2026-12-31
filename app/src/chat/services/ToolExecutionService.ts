@@ -742,6 +742,7 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
           'PowerShellTool',
           'code_run',
           'file_write',
+          'file_delete',
           'file_edit',
         ].includes(toolCall.name)
       ) {

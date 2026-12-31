@@ -119,8 +119,6 @@ export const MANAGED_MEDIA_PATH_TOOLS = new Set([
   'media_delete',
   'media_deleteBatch',
   'media_delete_batch',
-  'file_delete',
-  'file_delete_batch',
   'media_info',
   'media_image_adjust',
   'media_image_convert',

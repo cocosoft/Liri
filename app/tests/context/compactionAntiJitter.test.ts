@@ -94,6 +94,48 @@ describe('B19 P1-A：连续低收益压缩 ⇒ 降级冷却', () => {
   });
 });
 
+describe('B19 P1-A：发送路径 Tier2 低收益不进入降级冷却（#2797）', () => {
+  it('连续两次 skipTier3Sync 低收益 trigger 后第 3 次仍调用压缩体且不返回 degraded', async () => {
+    const orch = new CompactionOrchestrator();
+    const sid = uniqueSid('low-saving-skip-tier3');
+    const priv = orch as unknown as {
+      _doCompact: (...args: unknown[]) => Promise<CompactionOutcome>;
+    };
+    const original = priv._doCompact;
+    const messages = [
+      { role: 'system', content: 's'.repeat(2_000) },
+      { role: 'user', content: 'u'.repeat(2_000) },
+    ] as ChatMessage[];
+    let calls = 0;
+    priv._doCompact = async (msgs: unknown) => {
+      calls++;
+      const list = msgs as ChatMessage[];
+      const next = list.map((m, index) =>
+        index === list.length - 1 && typeof m.content === 'string'
+          ? { ...m, content: m.content.slice(0, -5) }
+          : m
+      );
+      return { messages: next, applied: true };
+    };
+
+    try {
+      const ctx = { model: 'test-model', sessionId: sid };
+      const pre = triggerPreEvaluated(4_000, 1);
+      for (let i = 0; i < 3; i++) {
+        const result = await orch.compact(messages, ctx, {
+          preEvaluated: pre,
+          skipTier3Sync: true,
+        });
+        expect(result.applied).toBe(true);
+        expect(result.degraded).toBeUndefined();
+      }
+      expect(calls).toBe(3);
+    } finally {
+      priv._doCompact = original;
+    }
+  });
+});
+
 describe('B19 P1-A：②完成 前后同口径（applied ⇒ after < before）', () => {
   it('beforeTokens 取全量实测（非 decision 下界），after < before 且 savingPercent 同源', async () => {
     const entries: StructuredLogEntry[] = [];

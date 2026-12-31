@@ -29,6 +29,7 @@ export const TOOL_NAMES = [
   'cron',
   'doc_generate',
   'file_convert',
+  'file_delete',
   'file_edit',
   'file_read',
   'file_write',
@@ -96,4 +97,4 @@ export const TOOL_NAMES = [
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 /** 生成时的工具名总数（门禁守卫用：与真实清单不符 ⇒ 需重新生成） */
-export const TOOL_NAMES_COUNT = 83;
+export const TOOL_NAMES_COUNT = 84;

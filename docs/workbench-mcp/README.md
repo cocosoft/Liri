@@ -1,0 +1,71 @@
+# 工作台 MCP 拆分总览
+
+> 对应方案：`.trae/specs/workbench-mcp-split-assessment-20261231.md`
+> 契约事实源：`openliri/liri-mcp-contracts`
+
+## 仓库与工具面
+
+| 仓库 | 工具/入口 | Liri 侧接入 | 契约 kind |
+|---|---|---|---|
+| `openliri/liri-office-mcp` | office / mail-calendar MCP | 既有 office/mail-calendar 能力包桥接 | `office` |
+| `openliri/liri-media-mcp` | image / video / audio 媒体 MCP | 既有 media 能力包桥接 | `media` |
+| `openliri/liri-mcp-http` | `@openliri/mcp-http` Streamable HTTP 传输 | 各 MCP 仓库 HTTP 入口依赖 | `mcp-http` |
+| `openliri/liri-browser-mcp` | `browser`、`browser_vision` | `browserMcpBridge`：MCP 优先 + 内置 `BrowserTool` / `BrowserVisionTool` fallback | `browser` |
+| `openliri/liri-notebook-mcp` | `notebook_read`、`notebook_write_cell`、`notebook_convert`、`notebook_validate` | `notebookMcpBridge`：4 个 lazy proxy 工具；内置 `notebook` 保留 | `notebook` |
+| `openliri/liri-evals-mcp` | `eval_list_suites`、`eval_validate_suite`、`eval_report`、`eval_ablation_plan` | `evalsMcpBridge`：4 个只读 lazy proxy 工具 | `evals` |
+
+所有 MCP 仓库均已发布 `v0.1.0` release tarball，并接入共享 reusable gate
+`openliri/liri-mcp-contracts/.github/workflows/mcp-gate.yml`。
+
+## Liri 启用方式（env）
+
+### Browser MCP
+
+- `LIRI_BROWSER_MCP_COMMAND`：自定义启动命令（可选）
+- `LIRI_BROWSER_MCP_ARGS`：JSON 数组或空白分隔参数（可选）
+- `LIRI_BROWSER_MCP_AUTOSTART=true`：使用默认本地入口
+- 宿主策略转发：
+  - `BROWSER_MCP_WORKSPACE_ROOT`
+  - `BROWSER_MCP_ARTIFACTS_DIR`（必须位于 workspace 内，否则 `workspace_escape`）
+  - `BROWSER_ALLOWED_DOMAINS`、`BROWSER_ALLOW_PRIVATE`
+  - `BROWSER_ALLOW_LOCAL_FILES`、`BROWSER_LOCAL_FILE_ROOTS`
+  - `BROWSER_HEADLESS`、`BROWSER_TIMEOUT_MS`
+- 未配置/连接失败：`browser` 与 `browser_vision` 回退内置工具
+- `browser_vision` MCP 只返回截图 artifact 路径；宿主用 `analyzeImageBuffer` 完成视觉分析
+- 未开放能力：profile 持久化、下载、上传（`acceptDownloads: false`）
+
+### Notebook MCP
+
+- `LIRI_NOTEBOOK_MCP_COMMAND` / `LIRI_NOTEBOOK_MCP_ARGS` / `LIRI_NOTEBOOK_MCP_AUTOSTART=true`
+- `NOTEBOOK_MCP_WORKSPACE_ROOT`
+- 仅在配置后向 `ToolManager` 追加 4 个 proxy 工具；未连接返回 `env_unavailable`
+- 内置多 action 的 `notebook` 工具（`NotebookToolAdapter`）保持不变
+
+### Evals MCP
+
+- `LIRI_EVALS_MCP_COMMAND` / `LIRI_EVALS_MCP_ARGS` / `LIRI_EVALS_MCP_AUTOSTART=true`
+- `EVALS_MCP_WORKSPACE_ROOT`
+- 4 个只读工具；不调用模型、不执行命令；受控 run 仍由宿主审批/模型凭据链路负责
+
+## 安全边界
+
+- MCP Server 不持有 Liri DB 直连、模型凭据、审批/沙箱权限；
+- 路径操作限制在宿主注入的 workspace，越界返回 `workspace_escape`；
+- 截图/导出只返回 artifact 路径，不内联 base64；
+- 浏览器 URL/SSRF/会话策略继续由 `PlaywrightDriver` 承担，宿主策略通过 env 注入；
+- 权限、审批、profile、凭据、沙箱仍归 Liri 宿主。
+
+## 验证与门禁
+
+```bash
+# 单仓库契约校验（在各 MCP 仓库根目录）
+bun ../liri-mcp-contracts/scripts/verify-contracts.ts --kind browser
+bun ../liri-mcp-contracts/scripts/verify-contracts.ts --kind notebook
+bun ../liri-mcp-contracts/scripts/verify-contracts.ts --kind evals
+
+# Liri 侧 MCP 桥接测试
+cd app && bun test tests/mcp/browserMcpBridge.test.ts tests/mcp/notebookMcpBridge.test.ts tests/mcp/evalsMcpBridge.test.ts
+```
+
+跨仓库自动集成 workflow：`.github/workflows/mcp-cross-repo.yml`
+（手动触发、每日定时、相关路径变更触发；对 6 个仓库执行 install / typecheck / test / contracts / smoke）。

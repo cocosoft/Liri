@@ -80,6 +80,112 @@ function createAdapter(toolData: SerializedTool, getClient: () => unknown): Tool
   } as unknown as Tool;
 }
 
+const EVALS_MCP_TOOL_SPECS: ReadonlyArray<{
+  name: string;
+  description: string;
+  params: Array<{
+    name: string;
+    type: 'string' | 'number';
+    description: string;
+    required?: boolean;
+  }>;
+}> = [
+  {
+    name: 'eval_list_suites',
+    description:
+      'List JSON eval suites inside workspace evals/ directory with case counts and validity.',
+    params: [{ name: 'dir', type: 'string', description: 'Workspace-relative directory (default evals)' }],
+  },
+  {
+    name: 'eval_validate_suite',
+    description:
+      'Validate an eval suite JSON inside workspace (name/cases/ids/prompts).',
+    params: [{ name: 'path', type: 'string', description: 'Suite JSON path in workspace', required: true }],
+  },
+  {
+    name: 'eval_report',
+    description:
+      'Read an eval report JSON inside workspace and return normalized summary metrics.',
+    params: [{ name: 'path', type: 'string', description: 'Report JSON path in workspace', required: true }],
+  },
+  {
+    name: 'eval_ablation_plan',
+    description:
+      'Build a deterministic ablation plan for an eval suite (no model/shell execution).',
+    params: [
+      { name: 'path', type: 'string', description: 'Suite JSON path in workspace', required: true },
+      { name: 'variants', type: 'string', description: 'Optional variant labels (array in MCP call)' },
+    ],
+  },
+];
+
+export function isEvalsMcpConfigured(): boolean {
+  return Boolean(
+    process.env['LIRI_EVALS_MCP_COMMAND']?.trim() ||
+      process.env['LIRI_EVALS_MCP_AUTOSTART'] === 'true'
+  );
+}
+
+export function createEvalsMcpProxyTool(toolName: string): Tool {
+  const spec = EVALS_MCP_TOOL_SPECS.find((item) => item.name === toolName);
+  if (!spec) throw new Error(`Unknown evals-mcp tool: ${toolName}`);
+  const inputJSONSchema = {
+    type: 'object',
+    properties: Object.fromEntries(
+      spec.params.map((param) => [
+        param.name,
+        { type: param.type, description: param.description },
+      ])
+    ),
+    required: spec.params.filter((param) => param.required).map((param) => param.name),
+  };
+  const outputJsonSchema = { type: 'object' };
+  let mcpPromise: Promise<EvalsMcpBridgeResult | null> | null = null;
+  return {
+    name: spec.name,
+    description: spec.description,
+    params: spec.params,
+    aliases: [],
+    inputJSONSchema,
+    outputJsonSchema,
+    isMcp: true,
+    riskClass: 'read',
+    isEnabled: () => true,
+    isReadOnly: () => true,
+    isDestructive: () => false,
+    isConcurrencySafe: () => true,
+    execute: async (input: unknown, context: unknown, onProgress?: unknown) => {
+      if (!mcpPromise) mcpPromise = tryLoadEvalsMcpTools();
+      const result = await mcpPromise;
+      const target = result?.tools.find((item) => item.name === spec.name);
+      if (!target) {
+        return {
+          success: false,
+          data: null,
+          error: 'evals-mcp 不可用（未配置/连接失败）',
+          failureKind: 'env_unavailable',
+        };
+      }
+      return target.execute(input as never, context as never, onProgress as never);
+    },
+    getInfo: () => ({
+      name: spec.name,
+      description: spec.description,
+      params: spec.params,
+      aliases: [],
+      inputJSONSchema,
+      outputJsonSchema,
+      readOnly: true,
+      destructive: false,
+      concurrencySafe: true,
+    }),
+  } as unknown as Tool;
+}
+
+export function createEvalsMcpProxyTools(): Tool[] {
+  return EVALS_MCP_TOOL_SPECS.map((spec) => createEvalsMcpProxyTool(spec.name));
+}
+
 export async function tryLoadEvalsMcpTools(): Promise<EvalsMcpBridgeResult | null> {
   try {
     const { getMCPServerManager } = await import('@openliri/mcp/MCPServerManager');

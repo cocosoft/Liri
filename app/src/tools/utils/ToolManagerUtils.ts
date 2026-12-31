@@ -24,6 +24,10 @@ import {
   createNotebookMcpProxyTools,
   isNotebookMcpConfigured,
 } from '../packs/notebookMcpBridge';
+import {
+  createEvalsMcpProxyTools,
+  isEvalsMcpConfigured,
+} from '../packs/evalsMcpBridge';
 
 const logger = getLogger('tools:managerUtils');
 
@@ -345,6 +349,9 @@ function buildBuiltinToolLoaders(
       ? createNotebookMcpProxyTools().map(
           (tool) => (() => tool) as ToolLoader
         )
+      : []),
+    ...(isEvalsMcpConfigured()
+      ? createEvalsMcpProxyTools().map((tool) => (() => tool) as ToolLoader)
       : []),
     cond(coreFeature('CONFIG'), byKey('createConfigTool')),
     // 2026-12-28（P0-2 / issue #1817）：模型主动压缩（默认关 ⇒ 不注册/不披露）

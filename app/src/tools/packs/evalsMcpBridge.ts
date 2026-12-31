@@ -6,12 +6,23 @@
  */
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
-import type { SerializedTool, ScopedMcpServerConfig } from '@openliri/mcp/types';
+import type {
+  SerializedTool,
+  ScopedMcpServerConfig,
+} from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
-import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
+import {
+  resolveMcpServerEntry,
+  warnMcpAutoStartUnresolved,
+} from './mcpServerPath';
 
 export const EVALS_MCP_SERVER_NAME = 'evals-mcp';
-const EVALS_MCP_READ_ONLY_TOOLS = new Set(['eval_list_suites', 'eval_validate_suite', 'eval_report', 'eval_ablation_plan']);
+const EVALS_MCP_READ_ONLY_TOOLS = new Set([
+  'eval_list_suites',
+  'eval_validate_suite',
+  'eval_report',
+  'eval_ablation_plan',
+]);
 
 export interface EvalsMcpBridgeResult {
   tools: Tool[];
@@ -22,7 +33,8 @@ function splitArgs(raw: string | undefined): string[] {
   if (!raw?.trim()) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed)) return parsed.filter((item): item is string => typeof item === 'string');
+    if (Array.isArray(parsed))
+      return parsed.filter((item): item is string => typeof item === 'string');
   } catch {
     // @ignore-catch — 非 JSON 时按空白切分
   }
@@ -39,13 +51,23 @@ function defaultEvalsMcpConfig(): ScopedMcpServerConfig | null {
   });
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_EVALS_MCP_ARGS']);
-  const args = envArgs.length > 0 ? envArgs : envCommand ? [] : serverPath ? ['run', serverPath] : [];
+  const args =
+    envArgs.length > 0
+      ? envArgs
+      : envCommand
+        ? []
+        : serverPath
+          ? ['run', serverPath]
+          : [];
   if (!envCommand && !serverPath) {
     warnMcpAutoStartUnresolved({
       bridge: 'evals',
       packageSpecifier: '@openliri/evals-mcp/server',
       envName: 'LIRI_EVALS_MCP_AUTOSTART',
-      devRepo: { repo: 'liri-evals-mcp', entry: 'packages/evals-mcp/src/server.ts' },
+      devRepo: {
+        repo: 'liri-evals-mcp',
+        entry: 'packages/evals-mcp/src/server.ts',
+      },
     });
     return null;
   }
@@ -62,8 +84,16 @@ function defaultEvalsMcpConfig(): ScopedMcpServerConfig | null {
   } as ScopedMcpServerConfig;
 }
 
-function createAdapter(toolData: SerializedTool, getClient: () => unknown): Tool {
-  const wrapper = new McpToolWrapper(EVALS_MCP_SERVER_NAME, toolData, getClient as never, () => true);
+function createAdapter(
+  toolData: SerializedTool,
+  getClient: () => unknown
+): Tool {
+  const wrapper = new McpToolWrapper(
+    EVALS_MCP_SERVER_NAME,
+    toolData,
+    getClient as never,
+    () => true
+  );
   const readOnly = EVALS_MCP_READ_ONLY_TOOLS.has(toolData.name);
   return {
     name: toolData.name,
@@ -82,7 +112,12 @@ function createAdapter(toolData: SerializedTool, getClient: () => unknown): Tool
       wrapper.execute(input as never, context as never, onProgress),
     getInfo: () => {
       const info = wrapper.getInfo();
-      return { ...info, readOnly, destructive: !readOnly, concurrencySafe: readOnly };
+      return {
+        ...info,
+        readOnly,
+        destructive: !readOnly,
+        concurrencySafe: readOnly,
+      };
     },
   } as unknown as Tool;
 }
@@ -101,27 +136,56 @@ const EVALS_MCP_TOOL_SPECS: ReadonlyArray<{
     name: 'eval_list_suites',
     description:
       'List JSON eval suites inside workspace evals/ directory with case counts and validity.',
-    params: [{ name: 'dir', type: 'string', description: 'Workspace-relative directory (default evals)' }],
+    params: [
+      {
+        name: 'dir',
+        type: 'string',
+        description: 'Workspace-relative directory (default evals)',
+      },
+    ],
   },
   {
     name: 'eval_validate_suite',
     description:
       'Validate an eval suite JSON inside workspace (name/cases/ids/prompts).',
-    params: [{ name: 'path', type: 'string', description: 'Suite JSON path in workspace', required: true }],
+    params: [
+      {
+        name: 'path',
+        type: 'string',
+        description: 'Suite JSON path in workspace',
+        required: true,
+      },
+    ],
   },
   {
     name: 'eval_report',
     description:
       'Read an eval report JSON inside workspace and return normalized summary metrics.',
-    params: [{ name: 'path', type: 'string', description: 'Report JSON path in workspace', required: true }],
+    params: [
+      {
+        name: 'path',
+        type: 'string',
+        description: 'Report JSON path in workspace',
+        required: true,
+      },
+    ],
   },
   {
     name: 'eval_ablation_plan',
     description:
       'Build a deterministic ablation plan for an eval suite (no model/shell execution).',
     params: [
-      { name: 'path', type: 'string', description: 'Suite JSON path in workspace', required: true },
-      { name: 'variants', type: 'string', description: 'Optional variant labels (array in MCP call)' },
+      {
+        name: 'path',
+        type: 'string',
+        description: 'Suite JSON path in workspace',
+        required: true,
+      },
+      {
+        name: 'variants',
+        type: 'string',
+        description: 'Optional variant labels (array in MCP call)',
+      },
     ],
   },
   {
@@ -129,9 +193,23 @@ const EVALS_MCP_TOOL_SPECS: ReadonlyArray<{
     description:
       'Controlled eval run: invoke a workspace runner script for a validated suite; requires host approval and EVALS_MCP_ALLOW_RUN=true.',
     params: [
-      { name: 'path', type: 'string', description: 'Suite JSON path in workspace', required: true },
-      { name: 'runner', type: 'string', description: 'Workspace-relative .ts/.js/.mjs runner', required: true },
-      { name: 'timeoutMs', type: 'number', description: 'Timeout ms (default 60000, max 300000)' },
+      {
+        name: 'path',
+        type: 'string',
+        description: 'Suite JSON path in workspace',
+        required: true,
+      },
+      {
+        name: 'runner',
+        type: 'string',
+        description: 'Workspace-relative .ts/.js/.mjs runner',
+        required: true,
+      },
+      {
+        name: 'timeoutMs',
+        type: 'number',
+        description: 'Timeout ms (default 60000, max 300000)',
+      },
     ],
   },
 ];
@@ -139,7 +217,7 @@ const EVALS_MCP_TOOL_SPECS: ReadonlyArray<{
 export function isEvalsMcpConfigured(): boolean {
   return Boolean(
     process.env['LIRI_EVALS_MCP_COMMAND']?.trim() ||
-      process.env['LIRI_EVALS_MCP_AUTOSTART'] === 'true'
+    process.env['LIRI_EVALS_MCP_AUTOSTART'] === 'true'
   );
 }
 
@@ -154,7 +232,9 @@ export function createEvalsMcpProxyTool(toolName: string): Tool {
         { type: param.type, description: param.description },
       ])
     ),
-    required: spec.params.filter((param) => param.required).map((param) => param.name),
+    required: spec.params
+      .filter((param) => param.required)
+      .map((param) => param.name),
   };
   const outputJsonSchema = { type: 'object' };
   const readOnly = spec.name !== 'eval_run_suite';
@@ -184,7 +264,11 @@ export function createEvalsMcpProxyTool(toolName: string): Tool {
           failureKind: 'env_unavailable',
         };
       }
-      return target.execute(input as never, context as never, onProgress as never);
+      return target.execute(
+        input as never,
+        context as never,
+        onProgress as never
+      );
     },
     getInfo: () => ({
       name: spec.name,
@@ -206,21 +290,29 @@ export function createEvalsMcpProxyTools(): Tool[] {
 
 export async function tryLoadEvalsMcpTools(): Promise<EvalsMcpBridgeResult | null> {
   try {
-    const { getMCPServerManager } = await import('@openliri/mcp/MCPServerManager');
-    const { mcpConnectionManager } = await import('@openliri/mcp/MCPConnectionManager');
+    const { getMCPServerManager } =
+      await import('@openliri/mcp/MCPServerManager');
+    const { mcpConnectionManager } =
+      await import('@openliri/mcp/MCPConnectionManager');
     const manager = getMCPServerManager();
     const configured = manager.getServer(EVALS_MCP_SERVER_NAME)?.getConfig();
     const config: ScopedMcpServerConfig | null =
-      (configured as ScopedMcpServerConfig | undefined) ?? defaultEvalsMcpConfig();
+      (configured as ScopedMcpServerConfig | undefined) ??
+      defaultEvalsMcpConfig();
     if (!config) return null;
     let client = mcpConnectionManager.getSdkClient(EVALS_MCP_SERVER_NAME);
     let tools = mcpConnectionManager.getServerTools(EVALS_MCP_SERVER_NAME);
     let cleanup: (() => Promise<void>) | undefined;
     if (!client) {
-      const { approveMcpServerLaunch } = await import('@openliri/mcp/serverLaunchGate');
-      if (!approveMcpServerLaunch(EVALS_MCP_SERVER_NAME, config, 'builtin')) return null;
+      const { approveMcpServerLaunch } =
+        await import('@openliri/mcp/serverLaunchGate');
+      if (!approveMcpServerLaunch(EVALS_MCP_SERVER_NAME, config, 'builtin'))
+        return null;
       const { reconnectMcpServerImpl } = await import('@openliri/mcp/client');
-      const result = await reconnectMcpServerImpl(EVALS_MCP_SERVER_NAME, config);
+      const result = await reconnectMcpServerImpl(
+        EVALS_MCP_SERVER_NAME,
+        config
+      );
       if (result.connection.type !== 'connected') return null;
       client = result.connection.client;
       tools = result.tools;
@@ -233,7 +325,10 @@ export async function tryLoadEvalsMcpTools(): Promise<EvalsMcpBridgeResult | nul
       await cleanup?.();
       return null;
     }
-    return { tools: tools.map((toolData) => createAdapter(toolData, () => client)), cleanup };
+    return {
+      tools: tools.map((toolData) => createAdapter(toolData, () => client)),
+      cleanup,
+    };
   } catch {
     // @ignore-catch — MCP 不可用/启动失败/超时由调用方降级
     return null;

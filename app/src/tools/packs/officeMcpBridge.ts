@@ -10,7 +10,10 @@
 import { existsSync } from 'node:fs';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
-import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
+import {
+  resolveMcpServerEntry,
+  warnMcpAutoStartUnresolved,
+} from './mcpServerPath';
 import type {
   SerializedTool,
   ScopedMcpServerConfig,
@@ -70,7 +73,10 @@ function defaultOfficeMcpConfig(): ScopedMcpServerConfig | null {
       bridge: 'office',
       packageSpecifier: '@openliri/office-mcp/server',
       envName: 'LIRI_OFFICE_MCP_AUTOSTART',
-      devRepo: { repo: 'liri-office-mcp', entry: 'packages/office-mcp/src/server.ts' },
+      devRepo: {
+        repo: 'liri-office-mcp',
+        entry: 'packages/office-mcp/src/server.ts',
+      },
     });
     return null;
   }
@@ -198,4 +204,3 @@ export async function tryLoadOfficeMcpTools(): Promise<OfficeMcpBridgeResult | n
     return null;
   }
 }
-

@@ -11,7 +11,10 @@
 import { existsSync } from 'node:fs';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
-import { resolveMcpServerEntry, warnMcpAutoStartUnresolved } from './mcpServerPath';
+import {
+  resolveMcpServerEntry,
+  warnMcpAutoStartUnresolved,
+} from './mcpServerPath';
 import type {
   SerializedTool,
   ScopedMcpServerConfig,
@@ -90,7 +93,10 @@ function defaultMediaMcpConfig(
       bridge: 'media',
       packageSpecifier: '@openliri/media-mcp/server',
       envName: 'LIRI_MEDIA_MCP_AUTOSTART',
-      devRepo: { repo: 'liri-media-mcp', entry: 'packages/media-mcp/src/server.ts' },
+      devRepo: {
+        repo: 'liri-media-mcp',
+        entry: 'packages/media-mcp/src/server.ts',
+      },
     });
     return null;
   }
@@ -197,4 +203,3 @@ export async function tryLoadMediaMcpTools(
     return null;
   }
 }
-

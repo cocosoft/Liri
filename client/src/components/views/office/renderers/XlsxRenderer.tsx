@@ -17,6 +17,7 @@ import {
   OFFICE_CONTEXT_MAX_REFS,
 } from "../officeContext";
 import { fillOfficeChatInput } from "../officeChatInput";
+import { highlightOfficeFocusElement } from "../officeFocusHighlight";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
@@ -1393,6 +1394,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     setSelection({ anchor: { r: r1, c: c1 }, focus: { r: r2, c: c2 } });
     window.setTimeout(() => {
       scrollCellIntoView(tableWrapRef.current, target, r1, c1);
+      const cellNode = tableWrapRef.current?.querySelector<HTMLElement>(
+        `[data-cell="${r1}:${c1}"]`,
+      );
+      highlightOfficeFocusElement(cellNode);
     }, 0);
   };
   jumpToNameBoxRef.current = jumpToNameBox;

@@ -38,6 +38,7 @@ import SearchOptionToggles, {
   type SearchMatchOptionsState,
 } from "../../../ChatArea/SearchOptionToggles";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
+import { highlightOfficeFocusElement } from "../officeFocusHighlight";
 import { paginateDocxHtml } from "../docxPagination";
 import { applyDocxBodyStyles } from "../docxBodyStyle";
 import { applyDocxBodyTables } from "../docxTableStyle";
@@ -561,6 +562,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
       );
     }
     element?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    highlightOfficeFocusElement(element);
     clearPendingFocusAnchor();
   }, [
     pendingFocusAnchor,

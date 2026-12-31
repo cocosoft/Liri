@@ -52,6 +52,7 @@ import {
 } from "../views/office/officeContext";
 import { fillOfficeChatInput } from "../views/office/officeChatInput";
 import { applyInlineOfficeEdit } from "../views/office/officeInlineEdit";
+import { highlightOfficeFocusElement } from "../views/office/officeFocusHighlight";
 
 interface PdfInlineTextEdit {
   page: number;
@@ -223,6 +224,9 @@ export default function PdfPreview({
   const [pdfTextEdit, setPdfTextEdit] = useState<PdfInlineTextEdit | null>(
     null,
   );
+  const [pdfFocusHighlightPage, setPdfFocusHighlightPage] = useState<
+    number | null
+  >(null);
 
   /** 当前页变化时同步页码输入框（滚动翻页/大纲/搜索跳转均可保持一致） */
   useEffect(() => {
@@ -468,6 +472,7 @@ export default function PdfPreview({
       return;
     }
     goToPage(pendingFocusAnchor.target.page);
+    setPdfFocusHighlightPage(pendingFocusAnchor.target.page);
     clearPendingFocusAnchor();
   }, [
     pendingFocusAnchor,
@@ -476,6 +481,22 @@ export default function PdfPreview({
     goToPage,
     clearPendingFocusAnchor,
   ]);
+
+  /** AI 定位/修改后短暂高亮目标 PDF 页面 */
+  useEffect(() => {
+    if (pdfFocusHighlightPage === null) return;
+    const timer = window.setTimeout(() => {
+      const pageHost = containerRef.current?.querySelector<HTMLElement>(
+        `[data-pdf-page="${pdfFocusHighlightPage}"]`,
+      );
+      const target =
+        pageHost?.firstElementChild instanceof HTMLElement
+          ? pageHost.firstElementChild
+          : pageHost;
+      highlightOfficeFocusElement(target);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pdfFocusHighlightPage]);
 
   const startPdfTextEdit = useCallback(
     (

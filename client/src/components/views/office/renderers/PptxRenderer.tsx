@@ -38,6 +38,7 @@ import {
   OFFICE_CONTEXT_MAX_REFS,
   OFFICE_CONTEXT_PPT_EXCERPT_MAX,
 } from "../officeContext";
+import { highlightOfficeFocusElement } from "../officeFocusHighlight";
 import { fillOfficeChatInput } from "../officeChatInput";
 import { applyInlineOfficeEdit } from "../officeInlineEdit";
 import {
@@ -193,6 +194,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const [slideSvgs, setSlideSvgs] = useState<string[]>([]);
   const [slideCount, setSlideCount] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [focusHighlightTick, setFocusHighlightTick] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
   const [hiddenSlides, setHiddenSlides] = useState<boolean[]>([]);
   const [comments, setComments] = useState<PptxComment[][]>([]);
@@ -807,8 +809,18 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     );
     setActiveIndex(index);
     setActiveMatchIndex(-1);
+    setFocusHighlightTick((value) => value + 1);
     clearPendingFocusAnchor();
   }, [pendingFocusAnchor, file.id, slideCount, clearPendingFocusAnchor]);
+
+  /** AI 定位/修改后短暂高亮当前幻灯片 */
+  useEffect(() => {
+    if (focusHighlightTick === 0) return;
+    const slideEl = rootRef.current?.querySelector<HTMLElement>(
+      '[data-testid="pptx-slide"]',
+    );
+    highlightOfficeFocusElement(slideEl);
+  }, [focusHighlightTick, activeIndex, presentationTick]);
 
   /** 同步浏览器全屏状态（Esc 退出全屏同样走 fullscreenchange） */
   useEffect(() => {

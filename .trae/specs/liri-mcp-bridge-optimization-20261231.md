@@ -175,13 +175,13 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 
 ### P1-2：明确 `dsh-compat` 与 `liri-dsh-plugin` 边界
 
-- [ ] 梳理 Liri `packages/dsh-compat` 的职责（host-side shim/类型/桥接）与 `openliri/liri-dsh-plugin`（DSH Cordis 插件）的职责；
-- [ ] 形成一份边界说明，避免同一适配逻辑双写：
+- [x] 梳理 Liri `packages/dsh-compat` 的职责（host-side shim/类型/桥接）与 `openliri/liri-dsh-plugin`（DSH Cordis 插件）的职责；
+- [x] 形成一份边界说明，避免同一适配逻辑双写（已写入 `docs/workbench-mcp/README.md` 职责边界表）：
   - Liri 侧：工具面/协议/shim、宿主安全治理；
   - DSH 插件侧：Cordis 生命周期、`mcpManager.register`、DSH profile/patch；
-- [ ] 增加一致性测试/门禁：若两端都需要同一映射，抽共享契约或由单方生成。
+- [x] 增加一致性测试/门禁：`app/tests/mcp/dshCompatBoundary.test.ts` 断言 dsh-compat 无 Cordis/mcpManager.register 耦合；
 
-**验收**：职责表落盘，重复实现被消除或明确保留理由。
+**验收**：职责表落盘，重复实现被消除或明确保留理由。\n\n**执行结果（P1-2）**：职责表已落盘；新增 boundary 测试 2 pass / 179 assertions；typecheck baseline 通过。
 
 ### P2-1：fallback 收敛（后续）
 
@@ -215,6 +215,7 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+
 
 
 

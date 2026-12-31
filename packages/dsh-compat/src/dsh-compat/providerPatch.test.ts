@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  LIRI_CATALOG_PROVIDER_ROUTES,
   buildCatalogProviderPatch,
   buildCustomProviderPatch,
   combineProviderPatches,
   mapLiriCustomProviderApi,
 } from './providerPatch';
+import { findDshProviderEnvName } from './providerEnv';
 
 describe('buildCustomProviderPatch', () => {
   test('generates provider rows, env key references and skips invalid entries', () => {
@@ -53,6 +55,32 @@ describe('buildCustomProviderPatch', () => {
     );
     expect(result.patchYaml).toContain('"X-Tenant": "liri"');
     expect(result.patchYaml).not.toContain('sk-secret-value');
+  });
+
+  test('catalog route table covers all mapped Liri provider types with env keys', () => {
+    const types = Object.keys(LIRI_CATALOG_PROVIDER_ROUTES);
+    expect(types.sort()).toEqual(
+      [
+        'anthropic',
+        'azure',
+        'bedrock',
+        'deepseek',
+        'google',
+        'grok',
+        'moonshot',
+        'openai',
+        'vertex',
+      ].sort()
+    );
+    for (const type of types) {
+      expect(findDshProviderEnvName(type)).toBeDefined();
+      expect(
+        LIRI_CATALOG_PROVIDER_ROUTES[type]!.routeId.length
+      ).toBeGreaterThan(0);
+    }
+    expect(LIRI_CATALOG_PROVIDER_ROUTES['vertex']!.includeBaseUrl).toBe(false);
+    expect(LIRI_CATALOG_PROVIDER_ROUTES['bedrock']!.includeBaseUrl).toBe(false);
+    expect(LIRI_CATALOG_PROVIDER_ROUTES['azure']!.includeBaseUrl).toBe(true);
   });
 
   test('builds catalog provider rows and combines patches', () => {

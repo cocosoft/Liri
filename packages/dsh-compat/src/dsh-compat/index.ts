@@ -110,6 +110,7 @@ export {
   type DshLiriCommandToolOptions,
 } from './dshCommandTool';
 export {
+  LIRI_CATALOG_PROVIDER_ROUTES,
   buildCatalogProviderPatch,
   buildCustomProviderPatch,
   combineProviderPatches,
@@ -119,6 +120,7 @@ export {
   type CustomProviderPatchBuildResult,
   type CustomProviderPatchProvider,
   type DshCatalogProviderInput,
+  type LiriCatalogProviderRouteSpec,
   type LiriCustomProviderInput,
 } from './providerPatch';
 export {

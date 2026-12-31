@@ -9,6 +9,7 @@ import * as gracefulShutdownModule from '@openliri/infra/utils/gracefulShutdown'
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
+  LIRI_CATALOG_PROVIDER_ROUTES,
   buildCatalogProviderPatch,
   buildCustomProviderPatch,
   collectDshProviderEnv,
@@ -136,22 +137,8 @@ async function buildDshProviderSetup(): Promise<DshProviderSetup> {
         'ollama',
         'llamacpp',
       ];
-      const catalogRouteByType: Record<
-        string,
-        { routeId: string; includeBaseUrl: boolean }
-      > = {
-        openai: { routeId: 'openai', includeBaseUrl: true },
-        deepseek: { routeId: 'deepseek', includeBaseUrl: true },
-        anthropic: { routeId: 'anthropic', includeBaseUrl: true },
-        google: { routeId: 'google', includeBaseUrl: true },
-        moonshot: { routeId: 'moonshotai', includeBaseUrl: true },
-        grok: { routeId: 'xai', includeBaseUrl: true },
-        azure: { routeId: 'azure', includeBaseUrl: true },
-        vertex: { routeId: 'google-vertex', includeBaseUrl: false },
-        bedrock: { routeId: 'amazon-bedrock', includeBaseUrl: false },
-      };
       for (const record of records) {
-        const catalogSpec = catalogRouteByType[record.providerType];
+        const catalogSpec = LIRI_CATALOG_PROVIDER_ROUTES[record.providerType];
         if (catalogSpec) {
           if (seenCatalogTypes.has(record.providerType)) {
             logger.warning(

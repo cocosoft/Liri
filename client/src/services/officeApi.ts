@@ -119,10 +119,18 @@ export const officeApi = {
     filePath?: string;
     output?: string;
     error?: string;
+    /** 结构化错误码（如 FILE_CHANGED / REVISION_CONFLICT），供调用方同步草稿冲突状态 */
+    code?: string;
     session?: OfficeEditSession;
   }> => {
     const created = await officeEditSessionApi.create(target);
-    if (!created.ok) return { ok: false, error: created.error };
+    if (!created.ok) {
+      return {
+        ok: false,
+        error: created.error,
+        ...(created.code ? { code: created.code } : {}),
+      };
+    }
     const applied = await officeEditSessionApi.applyOperation(
       created.session.id,
       {
@@ -131,7 +139,13 @@ export const officeApi = {
         expectedRevision: created.session.revision,
       },
     );
-    if (!applied.ok) return { ok: false, error: applied.error };
+    if (!applied.ok) {
+      return {
+        ok: false,
+        error: applied.error,
+        ...(applied.code ? { code: applied.code } : {}),
+      };
+    }
     const refreshed = await officeEditSessionApi.get(created.session.id);
     const session: OfficeEditSession = refreshed.ok
       ? refreshed.session

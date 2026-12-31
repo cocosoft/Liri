@@ -78,6 +78,7 @@ describe("officeApi.editDoc 会话草稿路由", () => {
     const res1 = await officeApi.editDoc("/docs/missing.docx", { op: "set" });
     expect(res1.ok).toBe(false);
     expect(res1.error).toContain("文件不存在");
+    expect(res1.code).toBe("INVALID_ARGUMENT");
     expect(applyMock).not.toHaveBeenCalled();
 
     createMock.mockResolvedValue({
@@ -104,6 +105,7 @@ describe("officeApi.editDoc 会话草稿路由", () => {
     const res2 = await officeApi.editDoc("/docs/a.docx", { op: "set" });
     expect(res2.ok).toBe(false);
     expect(res2.error).toContain("草稿版本已变化");
+    expect(res2.code).toBe("REVISION_CONFLICT");
     expect(applyMock).toHaveBeenCalledWith("sess-2", {
       origin: "user",
       operation: { op: "set" },

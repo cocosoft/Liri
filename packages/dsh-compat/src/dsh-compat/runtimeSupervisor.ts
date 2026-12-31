@@ -34,6 +34,8 @@ export interface DshRuntimeSupervisorOptions {
   workspaceRoot?: string;
   host?: string;
   port?: number;
+  /** 传给 DSH CLI 的 `--patch <file>` 覆盖层（按顺序附加在 profile 层之后）。 */
+  patches?: string[];
   startupTimeoutMs?: number;
   stopTimeoutMs?: number;
   maxLogLines?: number;
@@ -94,6 +96,7 @@ export class DshRuntimeSupervisor {
   private readonly workspaceRoot: string;
   private readonly host: string;
   private readonly port: number;
+  private readonly patches: string[];
   private readonly startupTimeoutMs: number;
   private readonly stopTimeoutMs: number;
   private readonly maxLogLines: number;
@@ -113,6 +116,7 @@ export class DshRuntimeSupervisor {
     this.workspaceRoot = options.workspaceRoot ?? process.cwd();
     this.host = options.host ?? '127.0.0.1';
     this.port = options.port ?? 0;
+    this.patches = options.patches ? [...options.patches] : [];
     this.startupTimeoutMs = options.startupTimeoutMs ?? 60000;
     this.stopTimeoutMs = options.stopTimeoutMs ?? 5000;
     this.maxLogLines = options.maxLogLines ?? 500;
@@ -209,6 +213,7 @@ export class DshRuntimeSupervisor {
             this.paths.dshBin,
             '--profile',
             this.paths.profileName,
+            ...this.patches.flatMap((patch) => ['--patch', patch]),
             '--no-open',
             '--host',
             this.host,

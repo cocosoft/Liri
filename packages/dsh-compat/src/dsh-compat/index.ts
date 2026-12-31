@@ -93,6 +93,12 @@ export {
   type RuntimeInspectionOptions,
 } from './runtimeInspector';
 export {
+  DSH_HARDENING_DISABLED_ROWS,
+  ensureHardeningPatch,
+  hardeningPatchPath,
+  renderHardeningPatch,
+} from './hardening';
+export {
   ensureProvisionedRuntime,
   nodePackageForPlatform,
   provisionRuntime,

@@ -50,6 +50,7 @@ LIRI_DSH_NPM_COMMAND=npm
 
 - 自动预置（`runtimeProvisioner.ts`）：`ensureProvisionedRuntime` 先 fail-closed 校验托管运行时；仅当 `LIRI_DSH_COMPAT_AUTO_PROVISION=true` 时执行：用 npm 安装平台对应的 `node-<platform>-<arch>@24.22.3`（如 Windows x64 为 `node-win-x64`）并复制 `bin/node(.exe)` 到布局，再在 runtime 根目录安装 `@deepseek-ai/dsh@0.4.0-rc.2`（均带 `--ignore-scripts --no-audit --no-fund`），最后 `inspectRuntime` 复验。需要本机有可用的 npm 与网络；失败抛 `PROVISION_FAILED` 并带 npm 诊断。
 
+- 加固补丁（默认开启，`LIRI_DSH_COMPAT_HARDENING=false` 可关闭）：`hardening.ts` 在 `<dataRoot>/dsh-compat/hardening.patch.yml` 写入 `--patch` 覆盖层，禁用 DSH 遥测/使用分析/会话日志上传行（`desktop-product-telemetry`、`product-analytics`、`session-log-download`、`session-log-deepseek`、`session-telemetry-otel`）；账号/模型/插件 UI 行暂不禁用（待合规决策，避免面板不可用）。
 - `app/src/runtime/dshCompatRuntime.ts`：单例门面（`ensureDshCompatBridge` / `getDshCompatPanelUrl` / `stopDshCompatBridge`）。
 - `app/src/entrypoints/dshCompatStartup.ts`：deferred prefetch 中把 `dsh__*` 工具注册进 `globalToolManager`（走 Liri 审批链），把 DSH 技能注册进 `skillRegistry`（同名跳过，不覆盖内置）。
 - `GET /v1/dsh-compat/panel`（admin 读）返回无 token 的代理 URL；客户端 `/workbench/dsh` 页面以 iframe 嵌入（U1）。

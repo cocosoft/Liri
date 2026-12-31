@@ -13,6 +13,7 @@ import {
   DSH_DEFAULT_PROFILE_NAME,
   DshWebProxy,
   ensureBridgeBundle,
+  ensureHardeningPatch,
   ensureProvisionedRuntime,
   resolveDshRuntimePaths,
   type DshRuntimePaths,
@@ -62,7 +63,13 @@ export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
       autoProvision: process.env['LIRI_DSH_COMPAT_AUTO_PROVISION'] === 'true',
     });
     await ensureBridgeBundle(paths);
-    const session = new DshBridgeSession({ paths });
+    const hardeningEnabled =
+      process.env['LIRI_DSH_COMPAT_HARDENING'] !== 'false';
+    const patches = hardeningEnabled ? [ensureHardeningPatch(paths)] : [];
+    const session = new DshBridgeSession({
+      paths,
+      ...(patches.length > 0 ? { patches } : {}),
+    });
     let proxy: DshWebProxy | null = null;
     try {
       const client = await session.start();

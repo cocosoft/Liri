@@ -290,6 +290,32 @@ describe('工具轮收尾：长任务信号与异常', () => {
     expect(longTaskCalls).toEqual([]);
   });
 
+  it('用户中止收尾（aborted）⇒ 不上抛长任务信号', async () => {
+    script = {
+      terminationReason: 'aborted',
+      longTaskSignal: {
+        isLongTask: true,
+        pendingTodoCount: 3,
+        consumedTurns: 7,
+      },
+    };
+    await runWith(makeHost());
+    expect(longTaskCalls).toEqual([]);
+  });
+
+  it('系统中止收尾（system_aborted）⇒ 不上抛长任务信号', async () => {
+    script = {
+      terminationReason: 'system_aborted',
+      longTaskSignal: {
+        isLongTask: true,
+        pendingTodoCount: 3,
+        consumedTurns: 7,
+      },
+    };
+    await runWith(makeHost());
+    expect(longTaskCalls).toEqual([]);
+  });
+
   it('工具循环抛错 ⇒ error chunk + system/error 落盘，且终止原因如实为 internal_error', async () => {
     script = { throwOnRun: new Error('tool exploded') };
     const host = makeHost();

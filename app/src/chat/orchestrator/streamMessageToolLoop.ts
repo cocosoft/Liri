@@ -43,6 +43,7 @@ import {
   isStreamedContentSuperset,
 } from './streamMessageHelpers.js';
 import { getToolExecErrorMessage } from './toolErrorMessages.js';
+import { isAbortTerminationReason } from '../terminationOutputCore.js';
 import type { makeEventEmitter } from './streamMessageEvents.js';
 
 const logger = getLogger('chat:streamFlow');
@@ -378,10 +379,12 @@ export async function* runStreamToolLoop(
     // 批准后 resumeStream 会接着跑，真正的长任务信号留到实际收尾时再判。
     const awaitingApprovalStop =
       loop.getTerminationReason() === 'awaiting_approval';
+    const abortStop = isAbortTerminationReason(loop.getTerminationReason());
     try {
       const longTask = loop.getLongTaskSignal();
       if (
         !awaitingApprovalStop &&
+        !abortStop &&
         longTask.isLongTask &&
         host.onLongTaskSignal
       ) {

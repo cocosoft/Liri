@@ -19,6 +19,13 @@ import { DataSessionStatus } from '@modules/session/types/session.js';
  * 往往已经写出部分文件（`output/mario-verify/index.html` 等），旧文案只说"请重发消息"，
  * 用户不知道产物还在、也不知道能原地续跑。
  */
+/** 中止类终止原因（用户主动停止 / 系统侧中止）：不得再触发长任务自动接管 */
+export function isAbortTerminationReason(
+  reason: TerminationReason | string | undefined
+): boolean {
+  return reason === 'aborted' || reason === 'system_aborted';
+}
+
 export const EMPTY_OUTPUT_FALLBACK_TEXT =
   '\n\n⚠️ 本次未能生成回复（模型本轮未产出可见内容，可能因输出被截断或空回复重试已达上限）。' +
   '若本轮已有产物写入工作区，直接回复「继续」即可接着执行剩余步骤；否则请重发消息或换个问法重试。';

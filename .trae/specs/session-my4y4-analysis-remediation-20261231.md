@@ -17,6 +17,12 @@
   - `SessionGateway.initialize` 启动时异步清扫 sessions 根（不阻塞启动）。
   - 单测：`app/tests/session/oversizedQuarantineCleanup.test.ts`。
 
+### #2788 已中止回合仍触发长任务信号自动接管
+
+- 根因：`streamMessageToolLoop` 在工具轮收尾时仅排除 `awaiting_approval`，未排除 `aborted` / `system_aborted`；会话 11:32:13Z 的请求关闭触发系统中止后，仍执行 `onLongTaskSignal`（pendingTodo=3/consumed=15），关闭 turn 16（`superseded_by_auto_takeover`）并在关闭中的 daemon 上启动 turn 17。
+- 修复：`terminationOutputCore` 新增 `isAbortTerminationReason()`（复用既有状态词汇）；`streamMessageToolLoop` 排除中止类终止原因后再分流长任务信号。
+- 单测：`app/tests/chat/orchestrator/streamMessageToolLoop.test.ts` 新增 `aborted` / `system_aborted` 两例；相关 4 文件 34 pass / 0 fail。
+
 ### #2787 隔离重写后不失效 events.idx + idx seek 缺行首校验
 
 - 根因：`EventLogRepair` 隔离分支仅 `resetTailState + clearSnapshotCache`，不删除 `events.idx` 也不重置内存索引；`clearSnapshotCache` 不触碰 idx；`findIdxStartOffset` 直接返回 `byteOffset`，未校验行首。
@@ -30,9 +36,10 @@
 
 - **报告堵点 B（seq 空洞导致 kernel 读链硬报错）**：实测当前 `migrateLegacyEventsToKernel` 写入时省略旧 seq、由 `JsonlSessionPersistence` 重新连续分配（`nextSeq`）；对 `session_my28` 5349 事件迁移后 kernel 读链 `count=5349, lastSeq=5349, gaps=[]`，**未复现**该问题，不提交缺陷 issue。
 - **报告堵点 D（元层面运行观察）**：全盘递归扫描、轮次预算偏紧、依赖阻断降级、探针脚本预算属体验/编排策略建议（当前 `MAX_PROBE_SCRIPTS_PER_SESSION` 已为 30）；记录为后续独立评估项。
-- **会话尾部中断**：11:32:13Z 的外部请求关闭 + 11:32:16Z graceful shutdown 导致 turn 16/17 收口与 PDCA `pdca_mybhi228` 重启回执；属于运行态重启影响（前一任务重启 daemon 期间），非本会话存储缺陷。
+- **会话尾部中断**：11:32:13Z 的外部请求关闭 + 11:32:16Z graceful shutdown 导致 turn 16/17 收口与 PDCA `pdca_mybhi228` 重启回执；其中“中止后仍自动接管”已作为 #2788 修复，其余为重启运行态收尾。
 
 ## 4. 验证
 
-- 相关回归：`app/tests/session` 中隔离/索引/修复/存储/迁移 8 文件共 **54 pass / 0 fail**；
+- 相关回归：`app/tests/session` 中隔离/索引/修复/存储/迁移 8 文件共 **54 pass / 0 fail**；`tests/session` 全量 1060 pass / 0 fail；
+- 中止升级回归：`streamMessageToolLoop` + longTask 相关 4 文件 **34 pass / 0 fail**；
 - `service` / `app` typecheck 通过；`lint-architecture` 通过（R04 文件行数合规）。

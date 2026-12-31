@@ -21,6 +21,13 @@ export const AVATAR_STATE = {
 
 export type AvatarState = (typeof AVATAR_STATE)[keyof typeof AVATAR_STATE];
 
+export const AVATAR_SKIN = {
+  LIRI: "liri",
+  BUDDY: "buddy",
+} as const;
+
+export type AvatarSkinId = (typeof AVATAR_SKIN)[keyof typeof AVATAR_SKIN];
+
 export interface AvatarSignal {
   sessionStatus?: "idle" | "running" | "paused" | "error" | "active" | string;
   streaming?: boolean;

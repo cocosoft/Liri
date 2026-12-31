@@ -61,7 +61,11 @@ function streamingFor(sessionId: string) {
 
 beforeEach(() => {
   localStorage.clear();
-  useAvatarPreferencesStore.setState({ enabled: false, collapsed: false });
+  useAvatarPreferencesStore.setState({
+    enabled: false,
+    collapsed: false,
+    skin: "liri",
+  });
   useSessionStore.setState({
     currentSession: makeSession("s1"),
     sessions: [],
@@ -178,5 +182,21 @@ describe("LiriPresenceSlot", () => {
     expect(
       container.querySelector('[data-avatar-state="idle"]'),
     ).not.toBeNull();
+  });
+
+  it("按皮肤偏好渲染 Buddy 视觉皮肤，关闭/状态不受影响", async () => {
+    useAvatarPreferencesStore.setState({
+      enabled: true,
+      collapsed: false,
+      skin: "buddy",
+    });
+    render(<LiriPresenceSlot runtime={ACTIVE_RUNTIME} />);
+    await act(async () => {});
+    expect(document.querySelector('[data-avatar-state="idle"]')).not.toBeNull();
+    expect(document.querySelector('[data-buddy-skin="true"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "隐藏虚拟形象" }));
+    expect(useAvatarPreferencesStore.getState().enabled).toBe(false);
+    expect(document.querySelector("[data-avatar-state]")).toBeNull();
   });
 });

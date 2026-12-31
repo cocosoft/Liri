@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ConfigSection, ConfigItem, ToggleConfig } from "./ConfigComponents";
 import { DEFAULT_LOCALE, DEFAULT_TIMEZONE } from "../../constants/locale";
 import { useAvatarPreferencesStore } from "../../stores/avatarPreferencesStore";
+import { AVATAR_SKIN, type AvatarSkinId } from "../../avatar/avatarContract";
 
 interface AppearancePanelProps {
   isDark: boolean;
@@ -36,6 +37,8 @@ function AppearancePanel({
   const { t, i18n } = useTranslation();
   const avatarEnabled = useAvatarPreferencesStore((s) => s.enabled);
   const setAvatarEnabled = useAvatarPreferencesStore((s) => s.setEnabled);
+  const avatarSkin = useAvatarPreferencesStore((s) => s.skin);
+  const setAvatarSkin = useAvatarPreferencesStore((s) => s.setSkin);
 
   const language =
     (config.language as string) || navigator.language || DEFAULT_LOCALE;
@@ -137,6 +140,21 @@ function AppearancePanel({
           onChange={setAvatarEnabled}
           ariaLabel={t("settings.showAvatar")}
         />
+      </ConfigItem>
+      <ConfigItem label={t("settings.avatarSkin")} isDark={isDark}>
+        <select
+          aria-label={t("settings.avatarSkin")}
+          value={avatarSkin}
+          onChange={(e) => setAvatarSkin(e.target.value as AvatarSkinId)}
+          className="w-full max-w-sm px-3 py-1.5 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100"
+        >
+          <option value={AVATAR_SKIN.LIRI}>
+            {t("settings.avatarSkinLiri")}
+          </option>
+          <option value={AVATAR_SKIN.BUDDY}>
+            {t("settings.avatarSkinBuddy")}
+          </option>
+        </select>
       </ConfigItem>
     </ConfigSection>
   );

@@ -1927,6 +1927,10 @@ const enBase = {
       error: "Error",
       offline: "Offline",
     },
+    skin: {
+      liri: "Liri native",
+      buddy: "Buddy style",
+    },
   },
 };
 

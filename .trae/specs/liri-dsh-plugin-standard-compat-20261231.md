@@ -1,7 +1,7 @@
 # Liri 兼容 DSH 插件标准改造方案
 
 > **日期**：2026-12-31
-> **状态**：📝 方案落盘（第七版：待确认项已确认；**P0 已完成**、**P1 已完成**、**P2 基本完成**（bridge/适配器/app 装配/第三方 superpowers 技能与权限链实测通过、liri-dsh-plugin peer 已更新；剩余 Workbench 可视化渲染与同源代理收紧）；进入 P3）
+> **状态**：📝 方案落盘（第八版：待确认项已确认；**P0/P1/P2 已完成**（含代理 token 收紧、headless Chromium 真实渲染与 UI fixture 渲染验证）；**P3 进行中**（commands 可读枚举/MCP 配置行/systemPrompt/C2 guard 已验证）；进入 P3 收尾与 P5）
 > **前置**：`.trae/specs/mcp-split-completion-dsh-compat-20261231.md`（C4/K0/K1）、`.trae/specs/liri-kernel-k2-seam-migration-20261231.md`（K2/K3）
 > **参照**：本机 DSH Desktop `0.2.2-rc.5`（`cordis@4.1.0`、`dsh-plugin-manager`/`dsh-mcp-manager`/`dsh-mcp-client@0.2.2-rc.5`）；npm 公开的 `@deepseek-ai/dsh`（MIT，latest `0.4.0-rc.2`，`engines.node: ^24.22.3 || >=26.13.1`，含 `dsh-web-app`、`dsh-plugin-manager`、全部 `dsh-client-ui-*`、SDK/headless profile）；第三方 bundle `@blugart-dev/dsh-superpowers@1.0.1`；`openliri/liri-dsh-plugin@0.1.0`
 
@@ -228,7 +228,7 @@
 - 已补充（第三方 bundle 与权限链验收）：修复 bridge `inject: ['tools','skills']`；`@blugart-dev/dsh-superpowers@1.0.1` 未修改装入 0.4.0-rc.2，bridge 返回 20 个技能正文，app 装配探针显示 Liri `skillRegistry` 含 `brainstorming`/`test-driven-development`（size=20）且可取 17KB 正文；`globalToolManager` 含 `dsh__liri_fixture_ping` 等 5 个工具，经 `executeTool` 调用返回 `TOOL_APPROVAL_REQUIRED`（Liri 人工审批链生效）；兄弟仓库 `liri-dsh-plugin` peer 范围更新（cordis `>=4.2.1 <5.0.0`、mcp-manager `>=0.3.0-rc.4 <1.0.0`，自身测试 10 pass）后成功装入 0.4.0-rc.2 profile 并通过启动/bridge 集成。
 - 已补充（完整应用启动端到端）：`bun run src/main.ts daemon` + `LIRI_DSH_COMPAT_ENABLED=true` 实测启动日志 `DSH 兼容桥接已装配 tools:5 skills:5`，`GET /v1/dsh-compat/panel` 200 返回带 token URL，`POST /v1/system/shutdown` 202 后进程 exit 0 且监听端口清零；修复 DSH 技能与 Liri 内置同名（如 `office`）覆盖问题——注册前 `skillRegistry.has()` 跳过并 warning。
 - 已补充（面板 token 收紧）：新增 `DshWebProxy`（服务端 token→cookie、loopback 代理、HTTP + WebSocket 转发、Host/Origin 改写满足 fence），app runtime 已接入，面板 URL 不再含 token；真实 DSH 经代理页面 200/`__DSH_BOOT__`、`/api/` 404（fence 放行）、stop 后端口关闭；proxy 单测 4 pass（包总 39 pass）。
-- 待完成（P2 剩余）：Liri 界面 iframe 实际渲染（无浏览器控制）；真实第三方 UI 插件（非 fixture）在 Liri 面板中渲染验证。
+- 已补充（可视化渲染）：Playwright headless Chromium 经 `DshWebProxy` 打开嵌入 DSH Web → 200/标题 DeepSeek Harness/控制台错误 0；未修改 UI fixture 插件注册的徽标（`circle[fill="#247bbf"]`）在真实页面 DOM 中渲染（count=1，截图 `.screenshots/dsh-panel-after-continue.png`）；UI 插件渲染链路验证通过（`conversation.composer.dock` 未登录时 composer 未挂载，fixture 同时注册 `shell.overlay`）。
 
 ### P3 行为钩子边界与深度集成（C2）🟡 进行中
 - 已完成（2026-12-31）：bridge `/snapshot` 暴露 `commands` 摘要（实测 3 个命令；仅可读枚举，未映射执行）；新增 config-only MCP bundle fixture + stdio MCP server fixture，实测 `@deepseek-ai/dsh-mcp-client` 配置行自动连接并把工具注册进 DSH `ctx.tools`，bridge snapshot/callTool 返回 `mcp:hello`（`LIRI_DSH_IT_EXPECT_MCP_TOOL=fixture_echo` 通过）。

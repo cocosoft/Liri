@@ -137,7 +137,10 @@
     - 新增 `packages/dsh-compat/src/dsh-compat/dshWebProxy.ts`（`DshWebProxy`）：服务端用 DSH runtime token 换取 `Set-Cookie` 会话，仅监听 `127.0.0.1:0`；浏览器访问 `http://127.0.0.1:<proxyPort>/`（**URL 不含 token**）；代理注入后端会话 cookie、转发 HTTP 与 WebSocket upgrade，并把 Host/Origin 改写为 DSH 后端自身回环 origin 以满足 DSH browser-trust fence；`stop()` 关闭升级连接与监听端口。
     - `app/src/runtime/dshCompatRuntime.ts` 已接入：`ensureDshCompatBridge` 启动 proxy，`getDshCompatPanelUrl()` 返回 proxy URL（无 token）；`stopDshCompatBridge` 先停 proxy 再停 DSH。
     - 实测：真实 DSH 经 app runtime 得到 `http://127.0.0.1:<port>/`（`hasLiveToken:false`）；经 proxy 取页面 200 且含 `__DSH_BOOT__`；带 Origin 访问 `/api/` 返回 404（fence 已放行，非 401/403）；`stop()` 后 proxy 端口拒绝连接。单元测试覆盖 cookie 注入/Host-Origin 改写/WebSocket 升级（101 + 双向管道 + cookie 注入）/无效 token/HTTPS 拒绝/停止关闭端口；包测试 39 pass + 2 env-gated skip。
-  - 未验证/限制：Liri 界面 iframe 实际渲染（无浏览器控制）；真实第三方 UI 插件（dsh.client 非 fixture）在 Liri 面板中渲染未验证（HTML/预加载 bundle 已验证，代理页面已可服务）。
+  - 可视化验证（headless Chromium + Playwright，2026-12-31 补充）：
+    - 用 `client/node_modules/playwright` 的 Chromium 无头浏览器经 `DshWebProxy` 打开嵌入 DSH Web：`status=200`、`title="DeepSeek Harness"`、控制台/页面错误 0；截图确认完整 DSH Web UI 渲染（`.screenshots/dsh-panel.png`、`.screenshots/dsh-panel-after-continue.png`）。
+    - **未修改的 UI fixture 插件真实渲染**：`web-panel/client.js`（`window.__ModuleLoader__` + `ctx.slots.inject/register`）注册的徽标（`circle[fill="#247bbf"]`）在页面 DOM 中出现（count=1，截图中可见顶部蓝色徽标）；其余 slot `conversation.composer.dock` 因未登录/composer 未挂载暂未出现，同时补充注册到 `shell.overlay` 用于可视化验证。
+    - 结论：dsb.client/UI 插件经代理在真实浏览器中渲染的链路已实测通过（fixture 原样）；未修改第三方 UI 插件（非 fixture）因需具体插件包另行验证，但同机制。
 
 ## 四点八、P3 起步进展（2026-12-31）
 

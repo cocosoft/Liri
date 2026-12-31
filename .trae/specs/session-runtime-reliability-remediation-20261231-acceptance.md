@@ -100,13 +100,14 @@ bun run typecheck
   - 首次 set Medium 因缺 WO 返回 `拒绝访问`（复现根因）；补授临时 `(WO)` 后重试成功并撤销临时 WO。
   - 返回 `repaired: ["...\\fix-architecture-p0\\app\\package.json"]`，`posture: { ok: true, low: [], unreadable: [] }`。
 - 修复后 `icacls ...\app\package.json`：`Mandatory Label\Medium Mandatory Level:(NW)`。
+- E2E 结束后对 worktree 复扫 `scan=1` 发现仍有 **4980 个继承残留 Low**（旧父目录标签传播残留，根/app 已是 Medium 但既有子孙仍带旧 Low）；按同一路径逐项恢复 Medium（并发 16，目标全部限定在已授权 worktree 内，4980/4980 成功、0 失败）。复扫 `GET /v1/sandbox/integrity?cwd=<worktree>&scan=1` 返回 `ok:true, low:[], unreadable:[]`（耗时 ≈98.9s，见 §3.3 第 4 项性能说明）；抽样 `app/package.json`、`app/src/main.ts`、`app/tests/mail/imapConfig.test.ts` 均为 `Medium (NW)`。
 
 ### 3.3 运行态最终验证与剩余事项
 
 1. **live daemon 最终状态**：在宽根清理与临时目录清理提交后再次优雅重启，运行 daemon（`bun run src/main.ts daemon`）加载代码提交 `5a5195e6b`；`/v1/app/info` 返回 `buildCommit=5a5195e6b`、`drift.drifted=false`，启动耗时约 19.8s（不再因 Temp 根 icacls 重试阻塞 120s），`/v1/health/report` = `healthy`，`/v1/diagnostics/sandbox/probe?refresh=1` = `effective:isolated`、`helper.present=true/runnable=true`；`~/.pyapp/data/bash-win-integrity-grants.json` 最终 `entries=[] / writeOwners=[] / owners={}`；`/v1/monitor/metrics.sessionStability` 已包含全部新指标键；`/v1/sandbox/integrity?cwd=<worktree>&scan=0` 返回 `ok:true, low:[], unreadable:[]`。旧 daemon 多次优雅退出记录见 `last-exit.json`（`reason=graceful, message=http_shutdown`）。验收文档提交后若推进了 HEAD，仅产生 docs-only commit 差异，可按需再优雅重启刷新 `buildCommit`。
 2. **隔离 E2E**：已按 §2.3 完成 **5/5 passed**（临时 `LIRI_HOME` + 外部脚本化 SSE LLM 替身；未触碰用户会话数据）；临时替身脚本未入库，spec 默认跳过。
 3. **daemon 重启/合成中断根因**：由并行 spec `.trae/specs/auto-disconnect-daemon-restart-rca-20261231.md`（#2784）与 `.trae/specs/stream-interruption-recovery-20261231.md`（#2782/#2783）承接；本方案只补失败分型、指标与前端批处理。
-4. **全树扫描性能与 worktree 深层残留**：`GET /v1/sandbox/integrity?cwd=<worktree>` 默认 `scan=true` 会遍历最多 5000 个路径发起 `icacls`；已改为 16 并发且结果顺序稳定（`54bf4797b`），但受 `icacls` 进程吞吐限制实测 5000 路径仍约 107s，本轮快速验收使用 `scan=0`。`scan=1` 还发现 worktree 下约 4980 个文件仍带历史继承 Low（祖先 `.agents`/`.agents\worktrees` 的 Low 已修复为 Medium，worktree 根与 `app\package.json` 已为 Medium，但已有子文件继承标签未随父级修改刷新）；对含大量 `node_modules` 的 worktree 执行全量 `icacls /T` 过慢且中断，深层子文件批量修复留作维护操作（`scan=1` 可定位），不影响本轮已验证的 `scan=0` 快速巡检/根因修复。历史 `writeOwners` 已 105→0，旧 `(WO)` 已撤销，启动清理不再重复 120s icacls 超时。
+4. **全树扫描性能与 worktree 深层残留**：`GET /v1/sandbox/integrity?cwd=<worktree>` 默认 `scan=true` 会遍历最多 5000 个路径发起 `icacls`；已改为 16 并发且结果顺序稳定（`54bf4797b`），但受 `icacls` 进程吞吐限制实测 4980 路径仍约 98.9s，后续可优化为更高并发/按目录继承汇总。`scan=1` 发现 worktree 下 4980 个文件仍带历史继承 Low（祖先 `.agents`/`.agents\worktrees` 的 Low 已修复为 Medium，但既有子文件继承标签未随父级修改刷新）；全量 `icacls /T` 因大目录过慢且中断，改为按 `scan` 结果并发 16 逐路径恢复（缺 WO 时临时补授并撤销，目标全部限定在已授权 worktree 内），**4980/4980 成功、0 失败**；复扫 `scan=1` 返回 `ok:true, low:0, unreadable:0`（同一 98.9s 扫描窗口）。历史 `writeOwners` 已 105→0，旧 `(WO)` 已撤销，启动清理不再重复 120s icacls 超时。
 
 ### 3.4 审查发现与处置
 
@@ -118,11 +119,11 @@ bun run typecheck
 
 后续 Minor 跟进（`3ce025ad9`）：`revokeLabel` 恢复失败时即使 journal 记录过 WO 也按实际 ACL 重试补授（修复台账/ACE 漂移）；`classifyWindowsSandboxFailure` 已收窄匹配，避免非 Low 的 integrity 错误误判。
 
-后续 Minor 跟进（`54bf4797b` / `5a5195e6b`）：启动清理跳过并剪除宽根 `writeOwners`（系统 Temp 根不再触发 120s icacls 超时；实测启动约 19.8s、台账 `writeOwners` 105→0）；启动时清理超 24h 且非当前 pid 的历史 `liri-sandbox-*` 叶子目录（不递归跟随 symlink、不阻塞启动）；后代巡检加入 16 并发（结果顺序稳定）并修复 heal 同源越界失败条目逐条上报。仍保留的非阻断 Minor：`scan=1` 全树巡检性能（icacls 吞吐瓶颈）与 worktree 历史继承 Low 子文件的批量修复（见 §3.3 第 4 项）。
+后续 Minor 跟进（`54bf4797b` / `5a5195e6b`）：启动清理跳过并剪除宽根 `writeOwners`（系统 Temp 根不再触发 120s icacls 超时；实测启动约 19.8s、台账 `writeOwners` 105→0）；启动时清理超 24h 且非当前 pid 的历史 `liri-sandbox-*` 叶子目录（不递归跟随 symlink、不阻塞启动）；后代巡检加入 16 并发（结果顺序稳定）并修复 heal 同源越界失败条目逐条上报；worktree 4980 个历史继承 Low 子文件已逐路径并发修复（0 失败）。仍保留的非阻断 Minor：`scan=1` 全树巡检性能（icacls 吞吐瓶颈，实测 ≈98.9s / 4980 路径，后续可批量/更高并发优化）。
 
 ## 4. 验收结论
 
 - 根因修复均已落盘并提交：完整性标签泄漏与恢复事务、linked worktree gitdir 授权、专用 Temp 授权收敛、会话/worktree 作用域巡检/修复、工具失败分型与环境阻塞指引、稳定性指标扩展、前端 attach 回放批处理，以及 E2E 暴露的 `EventMessageDeriver` 投影正文覆盖修复。
 - 自动化测试与 typecheck 全部通过（app 293/293、失败分类 52/52、package shell 11/11、client attach 21/21、EventMessageDeriver 相关 46/46）；隔离 E2E **5/5 passed**（2.1m）；运行态实际 Low 文件已修复为 Medium 并通过新巡检确认 `ok:true`。
-- live daemon 已优雅重启加载最新代码（`5a5195e6b`，`drift.drifted=false`，`healthy`，启动约 19.8s，探针 `effective=isolated`，新指标字段与 `cwd` 完整性 API 已上线）；历史 `writeOwners` 105→0，worktree 根/package/gitdir 旧 `(WO)` 已撤销。
-- 剩余仅非阻断性能/边缘 Minor（`scan=1` 全树扫描耗时、heal 同源失败去重），已在 §3.3/§3.4 记录。
+- live daemon 已优雅重启加载最新代码（`5a5195e6b`，`drift.drifted=false`，`healthy`，启动约 19.8s，探针 `effective=isolated`，新指标字段与 `cwd` 完整性 API 已上线）；历史 `writeOwners` 105→0，worktree 根/package/gitdir 旧 `(WO)` 已撤销；worktree 4980 个继承残留 Low 已全部恢复 Medium，复扫 `scan=1` 返回 `ok:true, low:0, unreadable:0`。
+- 剩余仅非阻断性能项（`scan=1` 全树扫描约 98.9s/4980 路径），已在 §3.3/§3.4 记录。

@@ -53,15 +53,34 @@
 - 修复：新增 `windowsGrantTargetFilter.ts`（有界 BFS 扫描，默认阈值 10,000 条目，仅缓存超大判定）；`runWithWindowsWriteIsolation` 在授权前过滤超大目标，仅保留命令推导写目标/受管落点，跳过项记录日志；未覆盖写由 MIC fail-closed 拒绝。
 - 单测：`windowsGrantTargetFilter.test.ts` 覆盖有界扫描与 PowerShell 写隔离过滤超大 cwd；真机主仓扫描 root 判定为超大并仅保留 `output`/`app/src` 等具体目标。
 
+### #2792 长任务提示重启后重复且覆盖正文
+
+- 证据：模板提示在目标会话出现 3 次（seq 4742/7164/8120），且 `isTaskMessage:false` 覆盖默认任务标记 ⇒ 进入模型上下文/与正文答案混淆；`_longTaskHinted` 仅为进程内 `Set<sessionId>`。
+- 修复：`SessionMetadata` 增加 `longTaskHinted`（模型/类/`UnifiedSession` 同步 + `fromJSON` 显式保留）；`onLongTaskSignal` 跳过已提示会话、持久化 metadata，提示以 `{ taskType:'pdca-mode', isTaskMessage:true, longTaskHint:true }` 投递。
+- 单测：`longTaskRoutingHint.test.ts` 新增跨重启不重复与任务消息标记两例。
+
+### #2793 确定性摘要把最后一条短追问当任务目标
+
+- 根因：`buildExtractiveSummary` 取折叠区间最后一条用户消息；长会话中常是「请继续/你中断了？」。
+- 修复：改取折叠区间内信息量最大的用户消息作为任务目标，避免短追问覆盖真实目标。
+- 单测：`compactionExtractiveSummary.test.ts` 新增「真实目标 + 短追问」回归；区间重叠经 `mergeCompactionRanges` 归一（最新区间优先）确认非重复计入缺陷。
+
+### #2794 readMarkdownDetail 无大小上限
+
+- 修复：`notebook-store.ts` 增加 `MAX_MARKDOWN_DETAIL_BYTES = 10MB`，超限抛 413 `MarkdownNoteError`；列表扫描命中超限文件时按既有单文件跳过语义处理。
+- 单测：新增 `notebookReadMarkdownSize.test.ts`。
+
 ## 3. 复核后未作为缺陷提交的项
 
 - **报告堵点 B（seq 空洞导致 kernel 读链硬报错）**：实测当前 `migrateLegacyEventsToKernel` 写入时省略旧 seq、由 `JsonlSessionPersistence` 重新连续分配（`nextSeq`）；对 `session_my28` 5349 事件迁移后 kernel 读链 `count=5349, lastSeq=5349, gaps=[]`，**未复现**该问题，不提交缺陷 issue。
 - **报告堵点 D（元层面运行观察）**：全盘递归扫描、轮次预算偏紧、依赖阻断降级、探针脚本预算属体验/编排策略建议（当前 `MAX_PROBE_SCRIPTS_PER_SESSION` 已为 30）；记录为后续独立评估项。
+- **第三轮元层面项**：探索预算偏紧（STEERING）属编排策略；Windows `findstr` 对 UTF-8 中文失效属平台工具/环境限制（`grep/rg` 不可用时可用 node 脚本或内置 grep 工具）；均不改代码。
 - **会话尾部中断**：11:32:13Z 的外部请求关闭 + 11:32:16Z graceful shutdown 导致 turn 16/17 收口与 PDCA `pdca_mybhi228` 重启回执；其中“中止后仍自动接管”已作为 #2788 修复，其余为重启运行态收尾。
 
 ## 4. 验证
 
 - 相关回归：`app/tests/session` 中隔离/索引/修复/存储/迁移 8 文件共 **54 pass / 0 fail**；`tests/session` 全量 **1063 pass / 0 fail**（227 files）；
+- 第三轮定向回归：longTaskRouting/pdcaLaunch/manualCompaction/compactionExtractiveSummary/notebook 相关 9 文件 **55 pass / 0 fail**；
 - 中止升级回归：`streamMessageToolLoop` + longTask 相关 4 文件 **34 pass / 0 fail**；
 - 工具侧回归：`windowsGrantTargetFilter` / `bashWindowsSandbox` / `powershellWindowsSandbox` / `worktreeGitSandboxTargets` 等定向通过；全 `tests/tools` 存在与本次无关的存量失败（媒体/ffmpeg/工具 schema 等）；
 - `service` / `tool-runtime` / `app` typecheck 通过；`lint-architecture` 通过（R04 文件行数合规）。

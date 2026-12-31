@@ -141,6 +141,8 @@ export class SessionMetadata implements SessionMetadata {
   /** #2784：上次优雅关闭原因/时间（会话恢复/重启排障） */
   lastShutdownReason?: string;
   lastShutdownAt?: string;
+  /** #2792：本会话已投递过长任务信号提示（跨重启不重复提示） */
+  longTaskHinted?: boolean;
 
   addTag(tag: string): void {
     if (!this.tags.includes(tag)) {
@@ -212,6 +214,10 @@ export class SessionMetadata implements SessionMetadata {
       }
       if (key === 'demandAskUsed') {
         if (value === true) meta.demandAskUsed = true;
+        continue;
+      }
+      if (key === 'longTaskHinted') {
+        if (value === true) meta.longTaskHinted = true;
         continue;
       }
       if (key === 'toolProfile') {

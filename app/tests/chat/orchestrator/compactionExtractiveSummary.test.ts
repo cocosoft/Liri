@@ -62,6 +62,21 @@ describe('压缩 checkpoint 摘要回退（DSH compaction-basic 语义）', () =
     );
   });
 
+  it('后续短追问不覆盖真实任务目标', () => {
+    const summary = buildExtractiveSummary({
+      messages: [
+        { role: 'user', content: '请排查会话系统痛点并修复' },
+        { role: 'assistant', content: '已定位问题，正在修复' },
+        { role: 'user', content: '请继续' },
+        { role: 'user', content: '你中断了？' },
+      ],
+      compactedRange: { startSeq: 1, endSeq: 10 },
+    });
+    expect(summary).toContain('请排查会话系统痛点并修复');
+    expect(summary).not.toContain('【当前任务目标】\n请继续');
+    expect(summary).not.toContain('【当前任务目标】\n你中断了？');
+  });
+
   it('仅工具消息无文本仍输出结构化事实；完全空内容返回空串；超长截断', () => {
     const factsOnly = buildExtractiveSummary({
       messages: [

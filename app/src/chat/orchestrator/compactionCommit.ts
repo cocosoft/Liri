@@ -143,7 +143,12 @@ export function buildExtractiveSummary(params: {
     if (role === 'user') userTexts.push(text);
     else if (role === 'assistant') assistantTexts.push(text);
   }
-  const goal = userTexts.length > 0 ? userTexts[userTexts.length - 1] : '';
+  // #2793：长会话中最后一条用户消息常是「请继续」等短追问；
+  // 取信息量最大的用户消息作为任务目标，避免真实目标在压缩后丢失。
+  const goal = userTexts.reduce(
+    (best, text) => (text.length > best.length ? text : best),
+    ''
+  );
   const progress = assistantTexts.slice(-3);
   const hasFacts = hasStructuredFacts(facts);
   if (!goal && progress.length === 0 && !hasFacts) return '';

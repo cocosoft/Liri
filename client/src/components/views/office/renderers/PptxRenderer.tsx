@@ -39,6 +39,7 @@ import {
   OFFICE_CONTEXT_PPT_EXCERPT_MAX,
 } from "../officeContext";
 import { fillOfficeChatInput } from "../officeChatInput";
+import { applyInlineOfficeEdit } from "../officeInlineEdit";
 import {
   collectPptxMatchSlides,
   countMatchesBySlide,
@@ -210,6 +211,15 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     DEFAULT_SEARCH_MATCH_OPTIONS,
   );
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
+  const [presentationTick, setPresentationTick] = useState(0);
+  const [inlineEditOpen, setInlineEditOpen] = useState(false);
+  const [editingShape, setEditingShape] = useState<{
+    shapeIndex: number;
+    text: string;
+    busy: boolean;
+    error?: string;
+  } | null>(null);
+  const [inlineEditError, setInlineEditError] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const thumbsRef = useRef<HTMLElement>(null);
@@ -469,6 +479,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                   }
                   customGeometryRef.current = prepared.customGeometry;
                   presentationRef.current = loaded;
+                  setPresentationTick((value) => value + 1);
                   renderSlideRef.current = createPptxSlideRenderer(
                     pptxViewer,
                     loaded,
@@ -516,6 +527,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         }
         customGeometryRef.current = prepared.customGeometry;
         presentationRef.current = loaded;
+        setPresentationTick((value) => value + 1);
         renderSlideRef.current = createPptxSlideRenderer(pptxViewer, loaded);
         const count = loaded.slides.length;
         slideCountRef.current = count;
@@ -903,6 +915,37 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     return occurrence;
   }, [activeMatchIndex, activeIndex, matchSlides]);
 
+  /** 当前页可编辑文本形状（来自 pptx-viewer 结构模型；shapeIndex 对应 /slide[N]/shape[M]） */
+  const currentTextShapes = useMemo(() => {
+    const presentation = presentationRef.current;
+    const slide = presentation?.slides?.[activeIndex];
+    if (!presentation || !slide || !Array.isArray(slide.elements)) return [];
+    const shapes: Array<{
+      shapeIndex: number;
+      text: string;
+      bounds: { x: number; y: number; width: number; height: number };
+    }> = [];
+    let shapeIndex = 0;
+    for (const element of slide.elements) {
+      if (element.type !== "shape" && element.type !== "text") continue;
+      shapeIndex += 1;
+      const text = element.text?.paragraphs
+        ? element.text.paragraphs
+            .map((paragraph) =>
+              (paragraph.runs ?? []).map((run) => run.text ?? "").join(""),
+            )
+            .join("\n")
+        : "";
+      if (!text.trim() || !element.bounds) continue;
+      shapes.push({
+        shapeIndex,
+        text,
+        bounds: element.bounds,
+      });
+    }
+    return shapes;
+  }, [activeIndex, slideCount, presentationTick]);
+
   const currentSlide = useMemo(() => {
     const raw = slideSvgs[activeIndex] ?? "";
     if (!raw) return "";
@@ -1003,6 +1046,54 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
       ? truncateOfficeExcerpt(source, OFFICE_CONTEXT_PPT_EXCERPT_MAX)
       : undefined;
   })();
+  const handleToggleInlineEdit = async () => {
+    if (!isOfficePreview || presenting) return;
+    if (!presentationRef.current && rehydrateRef.current) {
+      try {
+        await rehydrateRef.current();
+      } catch {
+        // @ignore-catch — 重新加载失败时下方如实提示，不进入编辑态
+      }
+    }
+    if (!presentationRef.current) {
+      setInlineEditError(
+        t("office.pptxInlineEditUnavailable", "当前演示文稿尚未加载可编辑结构，请重试"),
+      );
+      return;
+    }
+    setInlineEditError(null);
+    setEditingShape(null);
+    setPresentationTick((value) => value + 1);
+    setInlineEditOpen((value) => !value);
+  };
+
+  const commitPptxInlineEdit = async () => {
+    const editing = editingShape;
+    if (!editing || editing.busy) return;
+    setEditingShape((prev) =>
+      prev ? { ...prev, busy: true, error: undefined } : prev,
+    );
+    const result = await applyInlineOfficeEdit(file, {
+      op: "set",
+      path: `/slide[${activeIndex + 1}]/shape[${editing.shapeIndex}]`,
+      props: { text: editing.text },
+    });
+    if (!result.ok) {
+      setEditingShape((prev) =>
+        prev
+          ? {
+              ...prev,
+              busy: false,
+              error: result.error ?? t("office.pptxInlineEditFailed", "形状文本编辑失败"),
+            }
+          : prev,
+      );
+      return;
+    }
+    setEditingShape(null);
+    setInlineEditOpen(false);
+  };
+
   const handleAskAiSlide = () => {
     if (!isOfficePreview) return;
     const ref = contextRefFromFile(
@@ -1015,6 +1106,22 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
       t("office.pptxAskAiSlidePrompt", "请帮我总结第 {{page}} 页的内容：", {
         page: activeIndex + 1,
       }),
+    );
+  };
+  const handleEditAiSlide = () => {
+    if (!isOfficePreview) return;
+    const ref = contextRefFromFile(
+      file,
+      { kind: "pptx", slideIndex: activeIndex, slideCount },
+      { source: "selection", excerpt: slideExcerptText },
+    );
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t(
+        "office.pptxEditSlidePrompt",
+        "请按我的要求修改第 {{page}} 页：",
+        { page: activeIndex + 1 },
+      ),
     );
   };
   const hasNotes = notes.some((note) => note.trim().length > 0);
@@ -1061,6 +1168,25 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             {isOfficePreview && (
               <button
                 type="button"
+                data-testid="pptx-toggle-inline-edit"
+                onClick={() => void handleToggleInlineEdit()}
+                aria-pressed={inlineEditOpen}
+                title={t(
+                  "office.pptxInlineEditHint",
+                  "点击后选择幻灯片中的文本形状进行页内编辑",
+                )}
+                className={`rounded border px-1.5 py-0.5 transition-colors ${
+                  inlineEditOpen
+                    ? "border-blue-500 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "border-gray-200 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t("office.pptxInlineEdit", "编辑文字")}
+              </button>
+            )}
+            {isOfficePreview && (
+              <button
+                type="button"
                 data-testid="pptx-ask-ai-slide"
                 onClick={handleAskAiSlide}
                 disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
@@ -1072,6 +1198,18 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                 className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 transition-colors hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
               >
                 {t("office.pptxAskAiSlide", "询问 AI 关于本页")}
+              </button>
+            )}
+            {isOfficePreview && (
+              <button
+                type="button"
+                data-testid="pptx-ask-ai-edit"
+                onClick={handleEditAiSlide}
+                disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+                title={t("office.pptxEditSlide", "让 AI 修改本页")}
+                className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-600 transition-colors hover:bg-indigo-100 disabled:opacity-40 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
+              >
+                {t("office.pptxEditSlide", "让 AI 修改本页")}
               </button>
             )}
             <button
@@ -1329,6 +1467,15 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
 
         {/* 主舞台 */}
         <section className="relative flex flex-1 min-w-0 flex-col min-h-0">
+          {inlineEditError && (
+            <div
+              role="alert"
+              data-testid="pptx-inline-edit-error"
+              className="shrink-0 border-b border-red-200 bg-red-50 px-3 py-1 text-[11px] text-red-600 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300"
+            >
+              {inlineEditError}
+            </div>
+          )}
           <div
             ref={stageRef}
             tabIndex={0}
@@ -1389,7 +1536,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
           >
             {currentSlide ? (
               <div
-                className={`w-full overflow-hidden bg-white shadow-lg [&>svg]:block [&>svg]:h-auto [&>svg]:w-full ${
+                className={`relative w-full overflow-hidden bg-white shadow-lg ${
                   presenting
                     ? "max-w-[min(100%,1600px)] rounded-none"
                     : "max-w-[960px] rounded-md"
@@ -1409,8 +1556,119 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                 data-testid="pptx-slide"
                 data-zoom={presenting ? 100 : zoom}
                 data-stage-scale={presenting ? stageScale : undefined}
-                dangerouslySetInnerHTML={{ __html: currentSlide }}
-              />
+              >
+                <div
+                  className="[&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+                  dangerouslySetInnerHTML={{ __html: currentSlide }}
+                />
+                {inlineEditOpen &&
+                  isOfficePreview &&
+                  !presenting &&
+                  presentationRef.current &&
+                  currentTextShapes.map((shape) => {
+                    const slideSize = presentationRef.current?.slideSize ?? {
+                      width: 720,
+                      height: 405,
+                    };
+                    const left = `${(shape.bounds.x / Math.max(1, slideSize.width)) * 100}%`;
+                    const top = `${(shape.bounds.y / Math.max(1, slideSize.height)) * 100}%`;
+                    const width = `${(Math.max(shape.bounds.width, 24) / Math.max(1, slideSize.width)) * 100}%`;
+                    const height = `${(Math.max(shape.bounds.height, 20) / Math.max(1, slideSize.height)) * 100}%`;
+                    const isEditing =
+                      editingShape?.shapeIndex === shape.shapeIndex;
+                    if (isEditing) {
+                      return (
+                        <div
+                          key={shape.shapeIndex}
+                          data-testid={`pptx-inline-editor-${shape.shapeIndex}`}
+                          className="absolute z-30 flex flex-col gap-1 rounded border border-blue-500 bg-white p-1 shadow-lg dark:bg-neutral-900"
+                          style={{ left, top, width, height }}
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <textarea
+                            data-testid="pptx-inline-editor-input"
+                            autoFocus
+                            value={editingShape.text}
+                            disabled={editingShape.busy}
+                            aria-label={t("office.pptxInlineEdit", "编辑文字")}
+                            onChange={(event) =>
+                              setEditingShape((prev) =>
+                                prev
+                                  ? { ...prev, text: event.target.value }
+                                  : prev,
+                              )
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Escape") {
+                                event.preventDefault();
+                                setEditingShape(null);
+                              } else if (
+                                event.key === "Enter" &&
+                                !event.shiftKey
+                              ) {
+                                event.preventDefault();
+                                void commitPptxInlineEdit();
+                              }
+                            }}
+                            className="min-h-[32px] w-full flex-1 resize-none rounded border border-gray-300 px-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+                          />
+                          <div className="flex shrink-0 items-center gap-1 text-[10px]">
+                            <button
+                              type="button"
+                              data-testid="pptx-inline-editor-save"
+                              disabled={editingShape.busy}
+                              onClick={() => void commitPptxInlineEdit()}
+                              className="rounded bg-blue-600 px-1.5 py-0.5 text-white hover:bg-blue-700 disabled:opacity-40"
+                            >
+                              {t("office.pptxInlineEditSave", "应用修改")}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="pptx-inline-editor-cancel"
+                              disabled={editingShape.busy}
+                              onClick={() => setEditingShape(null)}
+                              className="rounded border border-gray-300 px-1.5 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+                            >
+                              {t("common.cancel", "取消")}
+                            </button>
+                          </div>
+                          {editingShape.error && (
+                            <div
+                              role="alert"
+                              data-testid="pptx-inline-editor-error"
+                              className="text-[10px] text-red-600 dark:text-red-400"
+                            >
+                              {editingShape.error}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        key={shape.shapeIndex}
+                        type="button"
+                        data-testid={`pptx-shape-${shape.shapeIndex}`}
+                        title={t(
+                          "office.pptxInlineEditShape",
+                          "双击编辑该文本形状",
+                        )}
+                        onDoubleClick={(event) => {
+                          event.stopPropagation();
+                          setEditingShape({
+                            shapeIndex: shape.shapeIndex,
+                            text: shape.text,
+                            busy: false,
+                          });
+                        }}
+                        onClick={(event) => event.stopPropagation()}
+                        className="absolute z-10 cursor-text border border-transparent bg-transparent hover:border-blue-400 hover:bg-blue-50/20"
+                        style={{ left, top, width, height }}
+                      />
+                    );
+                  })}
+              </div>
             ) : (
               <div
                 className={`flex aspect-video w-full max-w-[960px] items-center justify-center rounded-md bg-white text-sm text-gray-400 shadow-lg`}

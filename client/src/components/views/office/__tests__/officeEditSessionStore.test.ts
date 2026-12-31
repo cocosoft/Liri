@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const createMock = vi.hoisted(() => vi.fn());
 const getMock = vi.hoisted(() => vi.fn());
 const undoMock = vi.hoisted(() => vi.fn());
+const redoMock = vi.hoisted(() => vi.fn());
 const commitMock = vi.hoisted(() => vi.fn());
 const discardMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/officeEditSession", () => ({
@@ -10,6 +11,7 @@ vi.mock("../../../../services/officeEditSession", () => ({
     create: createMock,
     get: getMock,
     undo: undoMock,
+    redo: redoMock,
     commit: commitMock,
     discard: discardMock,
   },
@@ -39,6 +41,7 @@ describe("officeStore 编辑草稿会话", () => {
     createMock.mockReset();
     getMock.mockReset();
     undoMock.mockReset();
+    redoMock.mockReset();
     commitMock.mockReset();
     discardMock.mockReset();
     useOfficeStore.setState({
@@ -142,6 +145,36 @@ describe("officeStore 编辑草稿会话", () => {
     expect(discarded).toEqual({ ok: true });
     expect(
       useOfficeStore.getState().editSessions["report.docx"],
+    ).toBeUndefined();
+  });
+
+  it("redo：重做后刷新会话 revision 并失效预览缓存", async () => {
+    useOfficeStore.setState({
+      editSessions: {
+        "report.docx": session({
+          revision: 1,
+          redoStack: [{ revision: 2 }],
+        }),
+      },
+    });
+    redoMock.mockResolvedValueOnce({
+      ok: true,
+      result: { sessionId: "sess-1", revision: 2, applied: true, redone: true },
+    });
+    getMock.mockResolvedValueOnce({
+      ok: true,
+      session: session({ revision: 2, redoStack: [] }),
+    });
+    const res = await useOfficeStore
+      .getState()
+      .redoEditSession("report.docx");
+    expect(res).toEqual({ ok: true });
+    expect(redoMock).toHaveBeenCalledWith("sess-1", 1);
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.revision).toBe(
+      2,
+    );
+    expect(
+      useOfficeStore.getState().previewCache["report.docx"],
     ).toBeUndefined();
   });
 

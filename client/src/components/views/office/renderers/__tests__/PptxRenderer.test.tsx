@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const downloadMock = vi.hoisted(() => vi.fn());
+const editDocMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../services/officeApi", () => ({
-  officeApi: { downloadDoc: downloadMock },
+  officeApi: { downloadDoc: downloadMock, editDoc: editDocMock },
 }));
 
 const loadPresentationMock = vi.hoisted(() => vi.fn());
@@ -146,6 +147,12 @@ const file: FileInfo = {
 describe("PptxRenderer 幻灯片播放器", () => {
   beforeEach(() => {
     downloadMock.mockReset();
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({
+      ok: true,
+      filePath: "/docs/demo.pptx",
+      output: "已在共享草稿应用",
+    });
     loadPresentationMock.mockReset();
     renderSlideWithInheritanceMock.mockReset();
     extractNotesMock.mockReset();
@@ -891,6 +898,63 @@ describe("PptxRenderer 幻灯片播放器", () => {
       expect(input.value).toBe("请帮我总结第 2 页的内容：");
     } finally {
       input.remove();
+    }
+  });
+
+  it("页内编辑：开启编辑后双击文本形状提交 set /slide[N]/shape[M]", async () => {
+    loadPresentationMock.mockResolvedValueOnce({
+      slides: [
+        {
+          index: 0,
+          elements: [
+            {
+              type: "shape",
+              id: "s1",
+              bounds: { x: 0, y: 0, width: 360, height: 80 },
+              text: { paragraphs: [{ runs: [{ text: "旧标题" }] }] },
+            },
+            {
+              type: "text",
+              id: "s2",
+              bounds: { x: 0, y: 100, width: 360, height: 80 },
+              text: { paragraphs: [{ runs: [{ text: "正文" }] }] },
+            },
+          ],
+        },
+      ],
+      slideSize: { width: 720, height: 405 },
+      slideLayouts: new Map(),
+      slideMasters: new Map(),
+      fonts: new Map(),
+      cleanup: vi.fn(),
+    });
+    useOfficeStore.setState({ selectedFile: file, composerRefs: [] });
+    try {
+      render(<PptxRenderer file={file} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+      });
+      fireEvent.click(screen.getByTestId("pptx-toggle-inline-edit"));
+      const shape = await screen.findByTestId("pptx-shape-1");
+      fireEvent.doubleClick(shape);
+      const input = (await screen.findByTestId(
+        "pptx-inline-editor-input",
+      )) as HTMLTextAreaElement;
+      expect(input.value).toBe("旧标题");
+      fireEvent.change(input, { target: { value: "新标题" } });
+      fireEvent.click(screen.getByTestId("pptx-inline-editor-save"));
+      await waitFor(() =>
+        expect(editDocMock).toHaveBeenCalledWith("/docs/demo.pptx", {
+          op: "set",
+          path: "/slide[1]/shape[1]",
+          props: { text: "新标题" },
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByTestId("pptx-inline-editor-input")).toBeNull(),
+      );
+    } finally {
+      useOfficeStore.setState({ selectedFile: null });
     }
   });
 

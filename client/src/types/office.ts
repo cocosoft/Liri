@@ -378,6 +378,7 @@ export interface OfficeEditSession {
   createdAt: number;
   updatedAt: number;
   operations: OfficeEditOperationRecord[];
+  redoStack?: Array<{ revision: number }>;
 }
 
 export interface OfficeEditOperationResult {
@@ -385,6 +386,7 @@ export interface OfficeEditOperationResult {
   revision: number;
   applied: boolean;
   undone?: boolean;
+  redone?: boolean;
   changeSummary?: OfficeEditChangeSummary;
   reference?: string;
   output?: string;

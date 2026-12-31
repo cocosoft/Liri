@@ -267,6 +267,26 @@ export function CenterPanel() {
     }
   }, [selectedFile, draftBusy, showActionError, setPreviewState, t]);
 
+  const handleDraftRedo = useCallback(async () => {
+    if (!selectedFile || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const result = await useOfficeStore
+        .getState()
+        .redoEditSession(selectedFile.id);
+      if (!result.ok) {
+        showActionError(
+          result.error ?? t("office.draftRedoFailed", "重做草稿操作失败"),
+        );
+        return;
+      }
+      setPreviewVersion((value) => value + 1);
+      setPreviewState("loading");
+    } finally {
+      setDraftBusy(false);
+    }
+  }, [selectedFile, draftBusy, showActionError, setPreviewState, t]);
+
   const handleDraftCommit = useCallback(async () => {
     if (!selectedFile || draftBusy) return;
     setDraftBusy(true);
@@ -733,6 +753,19 @@ export function CenterPanel() {
               className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
             >
               {t("office.draftUndo", "撤销一步")}
+            </button>
+            <button
+              type="button"
+              data-testid="office-draft-redo"
+              disabled={
+                draftBusy ||
+                activeSession.status !== "active" ||
+                !(activeSession.redoStack?.length ?? 0)
+              }
+              onClick={() => void handleDraftRedo()}
+              className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+            >
+              {t("office.draftRedo", "重做一步")}
             </button>
             <button
               type="button"

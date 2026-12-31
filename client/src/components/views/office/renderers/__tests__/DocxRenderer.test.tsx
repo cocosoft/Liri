@@ -9,8 +9,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { strToU8, zipSync } from "fflate";
 
 const downloadMock = vi.hoisted(() => vi.fn());
+const editDocMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../services/officeApi", () => ({
-  officeApi: { downloadDoc: downloadMock },
+  officeApi: { downloadDoc: downloadMock, editDoc: editDocMock },
 }));
 
 const convertToHtmlMock = vi.hoisted(() => vi.fn());
@@ -89,6 +90,12 @@ const file: FileInfo = {
 describe("DocxRenderer 纸张化预览", () => {
   beforeEach(() => {
     downloadMock.mockReset();
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({
+      ok: true,
+      filePath: "/docs/demo.docx",
+      output: "已在共享草稿应用",
+    });
     convertToHtmlMock.mockReset();
     extractCommentsMock.mockReset();
     extractCommentsMock.mockReturnValue([]);
@@ -126,6 +133,58 @@ describe("DocxRenderer 纸张化预览", () => {
     // 容器无 invert/filter 反色
     expect(container.innerHTML).not.toContain("invert");
     expect(useOfficeStore.getState().previewState).toBe("success");
+  });
+
+  it("页内编辑：双击段落打开输入层，提交写入共享草稿", async () => {
+    convertToHtmlMock.mockResolvedValue({
+      value: "<p>旧段落</p>",
+    });
+    useOfficeStore.setState({ selectedFile: file, previewCache: {} });
+    try {
+      render(<DocxRenderer file={file} />);
+      const paragraph = await screen.findByText("旧段落");
+      fireEvent.doubleClick(paragraph);
+      const input = (await screen.findByTestId(
+        "docx-inline-editor-input",
+      )) as HTMLTextAreaElement;
+      expect(input.value).toBe("旧段落");
+      fireEvent.change(input, { target: { value: "新段落" } });
+      fireEvent.click(screen.getByTestId("docx-inline-editor-save"));
+      await waitFor(() =>
+        expect(editDocMock).toHaveBeenCalledWith("/docs/demo.docx", {
+          op: "set",
+          path: "/body/p[1]",
+          props: { text: "新段落" },
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByTestId("docx-inline-editor")).toBeNull(),
+      );
+    } finally {
+      useOfficeStore.setState({ selectedFile: null });
+    }
+  });
+
+  it("页内编辑失败：保留输入层并展示真实错误", async () => {
+    convertToHtmlMock.mockResolvedValue({ value: "<p>旧段落</p>" });
+    editDocMock.mockResolvedValueOnce({
+      ok: false,
+      error: "草稿结构校验失败",
+    });
+    useOfficeStore.setState({ selectedFile: file, previewCache: {} });
+    try {
+      render(<DocxRenderer file={file} />);
+      fireEvent.doubleClick(await screen.findByText("旧段落"));
+      const input = await screen.findByTestId("docx-inline-editor-input");
+      fireEvent.change(input, { target: { value: "失败段落" } });
+      fireEvent.click(screen.getByTestId("docx-inline-editor-save"));
+      expect(
+        await screen.findByTestId("docx-inline-editor-error"),
+      ).toHaveTextContent("草稿结构校验失败");
+      expect(screen.getByTestId("docx-inline-editor")).toBeTruthy();
+    } finally {
+      useOfficeStore.setState({ selectedFile: null });
+    }
   });
 
   it("正文超链接：外链新标签打开、内链在当前预览内滚动", async () => {

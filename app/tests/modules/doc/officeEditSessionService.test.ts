@@ -103,6 +103,49 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     expect((await service.get('sess-1'))?.operations).toHaveLength(0);
   });
 
+  it('redo：撤销后可重做；新编辑清空 redo 分支', async () => {
+    const service = makeService();
+    const session = await service.create(source);
+    await service.applyOperation('sess-1', {
+      origin: 'user',
+      operation: { op: 'set', path: '/body/p[1]', props: { text: '第一版' } },
+      expectedRevision: 0,
+    });
+    await service.applyOperation('sess-1', {
+      origin: 'ai',
+      operation: { op: 'set', path: '/body/p[1]', props: { text: '第二版' } },
+      expectedRevision: 1,
+    });
+    const draftAt2 = readFileSync(session.draftPath);
+    await service.undo('sess-1', 2);
+    const draftAt1 = readFileSync(session.draftPath);
+    expect(draftAt1.equals(draftAt2)).toBe(false);
+    expect((await service.get('sess-1'))?.redoStack).toHaveLength(1);
+
+    const redone = await service.redo('sess-1', 1);
+    expect(redone.revision).toBe(2);
+    expect(redone.redone).toBe(true);
+    expect(readFileSync(session.draftPath).equals(draftAt2)).toBe(true);
+    expect((await service.get('sess-1'))?.operations).toHaveLength(2);
+
+    await service.undo('sess-1', 2);
+    const newOp = await service.applyOperation('sess-1', {
+      origin: 'user',
+      operation: { op: 'set', path: '/body/p[1]', props: { text: '新分支' } },
+      expectedRevision: 1,
+    });
+    expect(newOp.revision).toBe(2);
+    expect((await service.get('sess-1'))?.redoStack).toHaveLength(0);
+    let err: unknown;
+    try {
+      await service.redo('sess-1', 2);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(OfficeEditSessionError);
+    expect((err as OfficeEditSessionError).code).toBe('INVALID_ARGUMENT');
+  });
+
   it('commit：原子写回原文件并写入历史，清理草稿；discard：仅清理草稿原文件不变', async () => {
     const service = makeService();
     const before = readFileSync(source);
@@ -168,6 +211,16 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
       expectedRevision: 0,
     });
     expect(xlsxResult.applied).toBe(true);
+    const xlsxFormula = await xlsxService.applyOperation('xlsx-1', {
+      origin: 'user',
+      operation: {
+        op: 'set_formula',
+        path: '/表格/B2',
+        props: { formula: '=SUM(A1:A2)' },
+      },
+      expectedRevision: 1,
+    });
+    expect(xlsxFormula.applied).toBe(true);
 
     const pptxSource = createNativePptx(
       '演示',

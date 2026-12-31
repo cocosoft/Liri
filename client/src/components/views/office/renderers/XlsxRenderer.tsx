@@ -56,6 +56,7 @@ import {
   type OfficeRendererSource,
 } from "./officeRendererSource";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
+import { applyInlineOfficeEdit } from "../officeInlineEdit";
 import { hasValidSearchPattern } from "../../../ChatArea/pdfSearch";
 import { XlsxRendererView } from "./XlsxRendererView";
 import SearchOptionToggles, {
@@ -430,6 +431,17 @@ function resolveXlsxTextSpillWidth(
 
 export interface XlsxRendererViewState {
   t: import("i18next").TFunction<"translation", undefined>;
+  inlineEdit: {
+    r: number;
+    c: number;
+    value: string;
+    busy: boolean;
+    error?: string;
+  } | null;
+  startCellInlineEdit: (r: number, c: number) => void;
+  setInlineEditValue: (value: string) => void;
+  commitCellInlineEdit: () => Promise<void>;
+  cancelCellInlineEdit: () => void;
   nameBoxEditing: boolean;
   nameBoxValue: string;
   setNameBoxValue: import("react").Dispatch<import("react").SetStateAction<string>>;
@@ -440,6 +452,7 @@ export interface XlsxRendererViewState {
   selection: CellRange | null;
   isOfficePreview: boolean;
   handleAskAiSelection: () => void;
+  handleEditAiSelection: () => void;
   composerRefs: import("../../../../types/office").OfficeContextRef[];
   OFFICE_CONTEXT_MAX_REFS: 5;
   copyResult: { ok: boolean; message: string; } | null;
@@ -551,6 +564,13 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const [activeSheet, setActiveSheet] = useState(0);
   const [showHidden, setShowHidden] = useState(false);
   const [selection, setSelection] = useState<CellRange | null>(null);
+  const [inlineEdit, setInlineEdit] = useState<{
+    r: number;
+    c: number;
+    value: string;
+    busy: boolean;
+    error?: string;
+  } | null>(null);
   const [copyResult, setCopyResult] = useState<{
     ok: boolean;
     message: string;
@@ -1107,7 +1127,83 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     );
   }, [sheet, selectRange]);
 
+  const startCellInlineEdit = useCallback(
+    (r: number, c: number) => {
+      if (!sheet || source || selectedFile?.id !== file.id) return;
+      const cell = sheet.cells[`${r}:${c}`];
+      setInlineEdit({
+        r,
+        c,
+        value: cell?.formula ?? cell?.text ?? "",
+        busy: false,
+      });
+    },
+    [sheet, source, selectedFile?.id, file.id],
+  );
+
+  const cancelCellInlineEdit = useCallback(() => {
+    setInlineEdit(null);
+  }, []);
+
+  const commitCellInlineEdit = useCallback(async () => {
+    const editing = inlineEdit;
+    if (!editing || !sheet || editing.busy) return;
+    const cellRef = `${columnLabel(sheet.startCol + editing.c)}${sheet.startRow + editing.r + 1}`;
+    const existing = sheet.cells[`${editing.r}:${editing.c}`];
+    const originalValue = existing?.formula ?? existing?.text ?? "";
+    if (editing.value === originalValue) {
+      setInlineEdit(null);
+      return;
+    }
+    const raw = editing.value;
+    const operation = raw.trim().startsWith("=")
+      ? {
+          op: "set_formula",
+          path: `/${sheet.name}/${cellRef}`,
+          props: { formula: raw.trim() },
+        }
+      : {
+          op: "set",
+          path: `/${sheet.name}/${cellRef}`,
+          props: { value: raw },
+        };
+    setInlineEdit((prev) =>
+      prev ? { ...prev, busy: true, error: undefined } : prev,
+    );
+    const result = await applyInlineOfficeEdit(file, operation);
+    if (!result.ok) {
+      setInlineEdit((prev) =>
+        prev
+          ? {
+              ...prev,
+              busy: false,
+              error: result.error ?? t("office.xlsxInlineEditFailed", "单元格编辑失败"),
+            }
+          : prev,
+      );
+      return;
+    }
+    setInlineEdit(null);
+  }, [inlineEdit, sheet, file, t]);
+
   function handleKeyDown(e: React.KeyboardEvent) {
+    if (
+      e.key === "F2" ||
+      (e.key === "Enter" && !e.shiftKey && !inlineEdit)
+    ) {
+      if (
+        selection &&
+        selection.anchor.r === selection.focus.r &&
+        selection.anchor.c === selection.focus.c &&
+        !source &&
+        selectedFile?.id === file.id &&
+        sheet
+      ) {
+        e.preventDefault();
+        startCellInlineEdit(selection.anchor.r, selection.anchor.c);
+        return;
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
       if (sheet) {
         e.preventDefault();
@@ -1194,6 +1290,20 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       t("office.xlsxAskAiSelectionPrompt", "请帮我分析选区「{{range}}」：", {
         range: formatAnchorLabel(selectionAnchor),
       }),
+    );
+  };
+  const handleEditAiSelection = () => {
+    if (!selection || !selectionAnchor || !isOfficePreview) return;
+    const ref = contextRefFromFile(file, selectionAnchor, {
+      source: "selection",
+    });
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t(
+        "office.xlsxEditSelectionPrompt",
+        "请按我的要求修改选区「{{range}}」：",
+        { range: formatAnchorLabel(selectionAnchor) },
+      ),
     );
   };
   const formulaText =
@@ -1718,6 +1828,12 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
 
     const xlsxViewState: XlsxRendererViewState = {
     t,
+    inlineEdit,
+    startCellInlineEdit,
+    setInlineEditValue: (value: string) =>
+      setInlineEdit((prev) => (prev ? { ...prev, value } : prev)),
+    commitCellInlineEdit,
+    cancelCellInlineEdit,
     nameBoxEditing,
     nameBoxValue,
     setNameBoxValue,
@@ -1728,6 +1844,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     selection,
     isOfficePreview,
     handleAskAiSelection,
+    handleEditAiSelection,
     composerRefs,
     OFFICE_CONTEXT_MAX_REFS,
     copyResult,

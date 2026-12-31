@@ -384,9 +384,11 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
 
   it("活动草稿会话：预览切草稿源并展示草稿栏，撤销/发布/放弃走 store 动作", async () => {
     const undo = vi.fn().mockResolvedValue({ ok: true });
+    const redo = vi.fn().mockResolvedValue({ ok: true });
     const commit = vi.fn().mockResolvedValue({ ok: true });
     const discard = vi.fn().mockResolvedValue({ ok: true });
     const refresh = vi.fn().mockResolvedValue(undefined);
+    const refreshSession = vi.fn().mockResolvedValue(null);
     const original = useOfficeStore.getState();
     try {
       useOfficeStore.setState({
@@ -406,11 +408,14 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
             createdAt: 1,
             updatedAt: 2,
             operations: [],
+            redoStack: [{ revision: 3 }],
           },
         },
         undoEditSession: undo,
+        redoEditSession: redo,
         commitEditSession: commit,
         discardEditSession: discard,
+        refreshEditSession: refreshSession,
         refreshFileList: refresh,
       });
       render(<CenterPanel />);
@@ -428,6 +433,15 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       fireEvent.click(screen.getByTestId("office-draft-undo"));
       await waitFor(() => expect(undo).toHaveBeenCalledWith("report.docx"));
 
+      await waitFor(() =>
+        expect(screen.getByTestId("office-draft-redo")).not.toBeDisabled(),
+      );
+      fireEvent.click(screen.getByTestId("office-draft-redo"));
+      await waitFor(() => expect(redo).toHaveBeenCalledWith("report.docx"));
+      await waitFor(() =>
+        expect(screen.getByTestId("office-draft-commit")).not.toBeDisabled(),
+      );
+
       fireEvent.click(screen.getByTestId("office-draft-commit"));
       await waitFor(() => expect(commit).toHaveBeenCalledWith("report.docx"));
       await waitFor(() =>
@@ -440,8 +454,10 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       useOfficeStore.setState({
         editSessions: original.editSessions,
         undoEditSession: original.undoEditSession,
+        redoEditSession: original.redoEditSession,
         commitEditSession: original.commitEditSession,
         discardEditSession: original.discardEditSession,
+        refreshEditSession: original.refreshEditSession,
         refreshFileList: original.refreshFileList,
       });
     }

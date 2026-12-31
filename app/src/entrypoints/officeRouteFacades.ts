@@ -101,6 +101,14 @@ async function dispatchOfficeDocRoutes(
     }
     if (
       method === 'POST' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/redo$/.test(pathname)
+    ) {
+      const { handleDocEditSessionRedo } = await import('@modules/doc');
+      await handleDocEditSessionRedo(req, res);
+      return true;
+    }
+    if (
+      method === 'POST' &&
       /^\/v1\/doc\/edit-sessions\/[^/]+\/commit$/.test(pathname)
     ) {
       const { handleDocEditSessionCommit } = await import('@modules/doc');

@@ -169,6 +169,9 @@ export function CenterPanel() {
   }, [selectedFile]);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftHistoryOpen, setDraftHistoryOpen] = useState(false);
+  const [historyDiffRevision, setHistoryDiffRevision] = useState<
+    number | null
+  >(null);
   const validatedDraftRef = useRef<string | null>(null);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
@@ -1038,56 +1041,114 @@ export function CenterPanel() {
                     const target = focusTargetFromReference(
                       operation.reference,
                     );
+                    const summary = operation.changeSummary;
+                    const additions = summary?.additions ?? [];
+                    const removals = summary?.removals ?? [];
+                    const hasDiff =
+                      additions.length > 0 ||
+                      removals.length > 0 ||
+                      Boolean(summary?.note);
+                    const diffOpen =
+                      historyDiffRevision === operation.revision;
                     return (
                       <div
                         key={`${operation.revision}:${operation.timestamp}`}
-                        data-testid={`office-draft-history-step-${operation.revision}`}
-                        className="flex items-center gap-1.5"
+                        className="flex flex-col gap-0.5"
                       >
-                        <span className="shrink-0 font-mono text-[10px] text-blue-700 dark:text-blue-300">
-                          #{operation.revision}
-                        </span>
-                        <span className="shrink-0 rounded bg-blue-100 px-1 text-[10px] dark:bg-blue-900/50">
-                          {operation.origin === "ai"
-                            ? t("office.draftOriginAi", "AI")
-                            : t("office.draftOriginUser", "人工")}
-                        </span>
-                        <span
-                          className="min-w-0 flex-1 truncate"
-                          title={operation.summary}
+                        <div
+                          data-testid={`office-draft-history-step-${operation.revision}`}
+                          className="flex items-center gap-1.5"
                         >
-                          {operation.summary || operation.op}
-                        </span>
-                        <button
-                          type="button"
-                          data-testid={`office-draft-history-locate-${operation.revision}`}
-                          disabled={!target}
-                          onClick={() => {
-                            if (!target) return;
-                            useOfficeStore
-                              .getState()
-                              .requestPreviewFocus(selectedFile.id, target);
-                          }}
-                          className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
-                        >
-                          {t("office.draftHistoryLocate", "定位")}
-                        </button>
-                        {activeSession.status === "active" &&
-                          activeSession.revision > operation.revision && (
+                          <span className="shrink-0 font-mono text-[10px] text-blue-700 dark:text-blue-300">
+                            #{operation.revision}
+                          </span>
+                          <span className="shrink-0 rounded bg-blue-100 px-1 text-[10px] dark:bg-blue-900/50">
+                            {operation.origin === "ai"
+                              ? t("office.draftOriginAi", "AI")
+                              : t("office.draftOriginUser", "人工")}
+                          </span>
+                          <span
+                            className="min-w-0 flex-1 truncate"
+                            title={operation.summary}
+                          >
+                            {operation.summary || operation.op}
+                          </span>
+                          {hasDiff && (
                             <button
                               type="button"
-                              data-testid={`office-draft-history-undo-${operation.revision}`}
-                              disabled={draftBusy}
+                              data-testid={`office-draft-history-diff-toggle-${operation.revision}`}
+                              aria-expanded={diffOpen}
                               onClick={() =>
-                                void handleDraftUndoToRevision(
-                                  operation.revision,
+                                setHistoryDiffRevision((prev) =>
+                                  prev === operation.revision
+                                    ? null
+                                    : operation.revision,
                                 )
                               }
-                              className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                              className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 dark:border-blue-800 dark:hover:bg-blue-900/40"
                             >
-                              {t("office.draftHistoryUndoTo", "回退到此步")}
+                              {t("office.draftHistoryDiff", "差异")}
                             </button>
                           )}
+                          <button
+                            type="button"
+                            data-testid={`office-draft-history-locate-${operation.revision}`}
+                            disabled={!target}
+                            onClick={() => {
+                              if (!target) return;
+                              useOfficeStore
+                                .getState()
+                                .requestPreviewFocus(selectedFile.id, target);
+                            }}
+                            className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                          >
+                            {t("office.draftHistoryLocate", "定位")}
+                          </button>
+                          {activeSession.status === "active" &&
+                            activeSession.revision > operation.revision && (
+                              <button
+                                type="button"
+                                data-testid={`office-draft-history-undo-${operation.revision}`}
+                                disabled={draftBusy}
+                                onClick={() =>
+                                  void handleDraftUndoToRevision(
+                                    operation.revision,
+                                  )
+                                }
+                                className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                              >
+                                {t("office.draftHistoryUndoTo", "回退到此步")}
+                              </button>
+                            )}
+                        </div>
+                        {diffOpen && hasDiff && (
+                          <div
+                            data-testid={`office-draft-history-diff-${operation.revision}`}
+                            className="ml-4 space-y-0.5 border-l-2 border-blue-200 pl-2 text-[10px] dark:border-blue-800"
+                          >
+                            {removals.map((line, index) => (
+                              <div
+                                key={`-${index}`}
+                                className="whitespace-pre-wrap break-all text-red-700 dark:text-red-300"
+                              >
+                                - {line}
+                              </div>
+                            ))}
+                            {additions.map((line, index) => (
+                              <div
+                                key={`+${index}`}
+                                className="whitespace-pre-wrap break-all text-green-700 dark:text-green-300"
+                              >
+                                + {line}
+                              </div>
+                            ))}
+                            {summary?.note && (
+                              <div className="text-gray-500 dark:text-gray-400">
+                                {summary.note}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

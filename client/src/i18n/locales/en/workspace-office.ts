@@ -215,6 +215,7 @@ export const enWorkspaceOffice = {
   draftOriginUser: "User",
   draftHistoryLocate: "Locate",
   draftHistoryUndoTo: "Revert to here",
+  draftHistoryDiff: "Diff",
   draftUndoneTo: "Reverted to step {{revision}}",
   editGroupPdfPages: "Pages",
   editGroupPdfOverlay: "Overlay",

@@ -665,6 +665,13 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
                 summary: "AI 修改正文",
                 timestamp: 2,
                 reference: "[[office:report.docx#docx:paragraph=2]]",
+                changeSummary: {
+                  mode: "text",
+                  changed: true,
+                  summary: "AI 修改正文",
+                  additions: ["新正文"],
+                  removals: ["旧正文"],
+                },
               },
             ],
           },
@@ -682,6 +689,16 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         fileId: "report.docx",
         target: { kind: "docx", paragraphIndex: 1 },
       });
+
+      expect(
+        screen.queryByTestId("office-draft-history-diff-2"),
+      ).toBeNull();
+      fireEvent.click(
+        screen.getByTestId("office-draft-history-diff-toggle-2"),
+      );
+      const diff = screen.getByTestId("office-draft-history-diff-2");
+      expect(diff).toHaveTextContent("- 旧正文");
+      expect(diff).toHaveTextContent("+ 新正文");
 
       fireEvent.click(screen.getByTestId("office-draft-history-undo-1"));
       await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));

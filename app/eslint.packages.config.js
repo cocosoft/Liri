@@ -35,7 +35,6 @@ import cfg_knowledge from './eslint.knowledge.config.js';
 import cfg_office from './eslint.office.config.js';
 import cfg_plugins from './eslint.plugins.config.js';
 import cfg_mcp from './eslint.mcp.config.js';
-import cfg_mcp_http from './eslint.mcp-http.config.js';
 import cfg_plugin_sdk from './eslint.plugin-sdk.config.js';
 import cfg_proactive from './eslint.proactive.config.js';
 import cfg_project from './eslint.project.config.js';
@@ -92,8 +91,7 @@ export default [
   ...cfg_knowledge,
   ...cfg_office,
   ...cfg_plugins,
-  ...cfg_mcp,`n  ...cfg_mcp_http,
-  ...cfg_plugin_sdk,
+  ...cfg_mcp,`n  ...cfg_plugin_sdk,
   ...cfg_proactive,
   ...cfg_project,
   ...cfg_query,
@@ -132,6 +130,7 @@ export default [
   ...cfg_workbench_sdk,
   ...cfg_workbench_pack,
 ];
+
 
 
 

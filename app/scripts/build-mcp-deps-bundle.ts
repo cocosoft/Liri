@@ -57,10 +57,11 @@ for (const name of readdirSync(packagesRoot, { withFileTypes: true })
 }
 
 const requiredRoots = [
-  '@openliri/mcp-http',
-  '@openliri/office-mcp',
-  '@openliri/media-mcp',
-  '@openliri/mail-calendar-mcp',
+  '@openliri/office',
+  '@openliri/office-doc',
+  '@openliri/tool-office',
+  '@openliri/tool-media',
+  '@openliri/infra',
 ];
 const included = new Map<string, PackageJson>();
 const queue = [...requiredRoots];

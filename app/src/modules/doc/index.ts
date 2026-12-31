@@ -57,3 +57,12 @@ export {
   handleCalendarBatchStatus,
   handleCalendarOverdueCheck,
 } from './api/officeHandlers';
+
+export {
+  handleDocEditSessionCreate,
+  handleDocEditSessionGet,
+  handleDocEditSessionApplyOperation,
+  handleDocEditSessionUndo,
+  handleDocEditSessionCommit,
+  handleDocEditSessionDiscard,
+} from './api/officeEditSessionHandlers';

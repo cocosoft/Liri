@@ -85,7 +85,12 @@ function cardFromToolCall(toolCall: {
     file: fileRaw,
     fileName: fileNameOf(fileRaw),
     op,
-    saveMode: parsed.saveMode === "overwrite" ? "overwrite" : "copy",
+    saveMode:
+      parsed.saveMode === "overwrite"
+        ? "overwrite"
+        : parsed.saveMode === "draft"
+          ? "draft"
+          : "copy",
     overwritten:
       parsed.overwritten === true || parsed.saveMode === "overwrite",
     changeSummary,
@@ -94,6 +99,12 @@ function cardFromToolCall(toolCall: {
       : {}),
     ...(typeof parsed.reference === "string" && parsed.reference
       ? { reference: parsed.reference }
+      : {}),
+    ...(typeof parsed.editSessionId === "string" && parsed.editSessionId
+      ? { editSessionId: parsed.editSessionId }
+      : {}),
+    ...(typeof parsed.revision === "number"
+      ? { revision: parsed.revision }
       : {}),
   };
 }

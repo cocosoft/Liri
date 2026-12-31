@@ -3,7 +3,7 @@
  * 4 态覆盖 + 渲染降级链路 + 缩放 + 拖放接收 + 超时兜底
  */
 
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../stores/officeStore";
 import {
@@ -22,6 +22,8 @@ import { OfficeEditToolbar } from "./OfficeEditToolbar";
 import { OfficePrintView } from "./OfficePrintView";
 import { OfficeUndoHistoryMenu } from "./OfficeUndoHistoryMenu";
 import { officeApi } from "../../../services/officeApi";
+import { resolveDocBlob } from "./renderers/officeBlob";
+import type { OfficeRendererSource } from "./renderers/officeRendererSource";
 import { openLocalFile } from "../../../services/fileOpenService";
 import { LEGACY_OFFICE_EXTENSIONS } from "./officeLegacy";
 import { computeWheelZoom } from "../../ChatArea/previewZoomWheel";
@@ -45,17 +47,32 @@ const PptxRenderer = lazy(() =>
  */
 function PreviewContent({
   file,
+  draftRelativePath,
   onActionError,
   contentZoom,
   onZoomChange,
 }: {
   file: FileInfo;
+  /** 草稿会话存在时：从草稿相对路径加载字节（仍以原文件名/类型渲染） */
+  draftRelativePath?: string;
   onActionError: (message: string) => void;
   contentZoom: number;
   onZoomChange: (zoom: number) => void;
 }) {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   const type = inferFileType(file.name);
+  const draftSource = useMemo<OfficeRendererSource | undefined>(() => {
+    if (!draftRelativePath) return undefined;
+    return {
+      loadBytes: async () => {
+        const blob = await resolveDocBlob(
+          await officeApi.downloadDoc(draftRelativePath),
+          "草稿加载失败",
+        );
+        return blob.arrayBuffer();
+      },
+    };
+  }, [draftRelativePath]);
 
   if (LEGACY_OFFICE_EXTENSIONS.has(ext)) {
     return <UnsupportedFormat file={file} onActionError={onActionError} />;
@@ -68,11 +85,23 @@ function PreviewContent({
       >
         <Suspense fallback={<PreviewSkeleton />}>
           {type === "docx" ? (
-            <DocxRenderer file={file} zoom={contentZoom} />
+            <DocxRenderer
+              file={file}
+              source={draftSource}
+              zoom={contentZoom}
+            />
           ) : type === "xlsx" ? (
-            <XlsxRenderer file={file} zoom={contentZoom} />
+            <XlsxRenderer
+              file={file}
+              source={draftSource}
+              zoom={contentZoom}
+            />
           ) : (
-            <PptxRenderer file={file} zoom={contentZoom} />
+            <PptxRenderer
+              file={file}
+              source={draftSource}
+              zoom={contentZoom}
+            />
           )}
         </Suspense>
       </ErrorBoundary>
@@ -103,6 +132,7 @@ export function CenterPanel() {
     previewState,
     previewError,
     previewZoom,
+    editSessions,
     generationStatus,
     selectFile,
     setPreviewState,
@@ -110,6 +140,12 @@ export function CenterPanel() {
     refreshFileList,
     invalidatePreviewCache,
   } = useOfficeStore();
+  const activeSession = selectedFile
+    ? editSessions[selectedFile.id] ?? null
+    : null;
+  const activeDraft =
+    activeSession && activeSession.status === "active" ? activeSession : null;
+  const [draftBusy, setDraftBusy] = useState(false);
 
   /** 操作失败提示（底部浮层，自动消失） */
   const [actionError, setActionError] = useState<string | null>(null);
@@ -181,6 +217,10 @@ export function CenterPanel() {
     setRefreshing(true);
     invalidatePreviewCache(selectedFile.id);
     try {
+      const state = useOfficeStore.getState();
+      if (state.editSessions[selectedFile.id]) {
+        await state.refreshEditSession(selectedFile.id);
+      }
       await refreshFileList();
       renderedMtimeRef.current =
         useOfficeStore.getState().selectedFile?.mtime ?? null;
@@ -205,6 +245,65 @@ export function CenterPanel() {
     showActionError,
     t,
   ]);
+
+  /** 草稿操作（撤销/发布/放弃） */
+  const handleDraftUndo = useCallback(async () => {
+    if (!selectedFile || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const result = await useOfficeStore
+        .getState()
+        .undoEditSession(selectedFile.id);
+      if (!result.ok) {
+        showActionError(
+          result.error ?? t("office.draftUndoFailed", "撤销草稿操作失败"),
+        );
+        return;
+      }
+      setPreviewVersion((value) => value + 1);
+      setPreviewState("loading");
+    } finally {
+      setDraftBusy(false);
+    }
+  }, [selectedFile, draftBusy, showActionError, setPreviewState, t]);
+
+  const handleDraftCommit = useCallback(async () => {
+    if (!selectedFile || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const result = await useOfficeStore
+        .getState()
+        .commitEditSession(selectedFile.id);
+      if (!result.ok) {
+        showActionError(
+          result.error ?? t("office.draftPublishFailed", "发布草稿失败"),
+        );
+        return;
+      }
+      await handleRefreshPreview();
+    } finally {
+      setDraftBusy(false);
+    }
+  }, [selectedFile, draftBusy, handleRefreshPreview, showActionError, t]);
+
+  const handleDraftDiscard = useCallback(async () => {
+    if (!selectedFile || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const result = await useOfficeStore
+        .getState()
+        .discardEditSession(selectedFile.id);
+      if (!result.ok) {
+        showActionError(
+          result.error ?? t("office.draftDiscardFailed", "放弃草稿失败"),
+        );
+        return;
+      }
+      await handleRefreshPreview();
+    } finally {
+      setDraftBusy(false);
+    }
+  }, [selectedFile, draftBusy, handleRefreshPreview, showActionError, t]);
 
   /** 按历史版本撤销 AI 编辑（version=0 最近一次），成功后刷新预览 */
   const handleUndoVersion = useCallback(
@@ -602,6 +701,61 @@ export function CenterPanel() {
         />
       )}
 
+      {selectedFile &&
+        activeSession &&
+        (activeSession.revision > 0 || activeSession.status === "conflict") && (
+        <div
+          data-testid="office-draft-bar"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-blue-200 bg-blue-50 px-3 py-1.5 text-xs text-blue-800 dark:border-blue-900/40 dark:bg-blue-950/30 dark:text-blue-200"
+        >
+          <span data-testid="office-draft-status" role="status">
+            {activeSession.status === "conflict"
+              ? t(
+                  "office.draftConflict",
+                  "草稿冲突：原文件已被外部修改，请放弃草稿或基于最新文件重新编辑",
+                )
+              : t(
+                  "office.draftEditingStatus",
+                  "草稿编辑中 · 第 {{revision}} 步 · 原文件未修改",
+                  { revision: activeSession.revision },
+                )}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              data-testid="office-draft-undo"
+              disabled={
+                draftBusy ||
+                activeSession.status !== "active" ||
+                activeSession.revision <= 0
+              }
+              onClick={() => void handleDraftUndo()}
+              className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+            >
+              {t("office.draftUndo", "撤销一步")}
+            </button>
+            <button
+              type="button"
+              data-testid="office-draft-commit"
+              disabled={draftBusy || activeSession.status !== "active"}
+              onClick={() => void handleDraftCommit()}
+              className="rounded border border-blue-300 px-1.5 py-0.5 font-medium hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+            >
+              {t("office.draftPublish", "发布到原文件")}
+            </button>
+            <button
+              type="button"
+              data-testid="office-draft-discard"
+              disabled={draftBusy}
+              onClick={() => void handleDraftDiscard()}
+              className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+            >
+              {t("office.draftDiscard", "放弃草稿")}
+            </button>
+          </div>
+        </div>
+      )}
+
       {staleChange && selectedFile && (
         <div
           data-testid="preview-stale-banner"
@@ -660,8 +814,9 @@ export function CenterPanel() {
             ) : (
               selectedFile && (
                 <PreviewContent
-                  key={`${selectedFile.id}:${previewVersion}`}
+                  key={`${selectedFile.id}:${previewVersion}:${activeDraft?.id ?? ""}:${activeDraft?.revision ?? 0}`}
                   file={selectedFile}
+                  draftRelativePath={activeDraft?.draftRelativePath}
                   onActionError={showActionError}
                   contentZoom={previewZoom}
                   onZoomChange={setPreviewZoom}

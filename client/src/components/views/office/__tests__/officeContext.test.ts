@@ -62,6 +62,21 @@ describe("officeContext 文件上下文（Phase A）", () => {
     expect(out).toContain("先读取最新文件内容再操作");
   });
 
+  it("上下文块携带 editSessionId/revision 并提示 office:edit 写草稿", () => {
+    const out = buildMessageWithContext("帮我改标题", [
+      {
+        id: "ctx-周报.docx",
+        file: { id: "周报.docx", name: "周报.docx", ext: "docx" },
+        source: "current-file",
+        editSessionId: "sess-1",
+        revision: 3,
+      },
+    ]);
+    expect(out).toContain("  editSessionId: sess-1");
+    expect(out).toContain("  revision: 3");
+    expect(out).toContain("expected_revision=revision");
+  });
+
   it("锚点标签格式（Excel 工作表+选区 / PPT 页 / Word 页）", () => {
     expect(
       formatAnchorLabel({

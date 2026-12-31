@@ -284,6 +284,10 @@ export interface OfficeContextRef {
   anchor?: OfficeViewAnchor;
   excerpt?: string;
   source: OfficeContextRefSource;
+  /** 当前活动编辑草稿会话（AI 编辑据此写入草稿） */
+  editSessionId?: string;
+  /** 发送消息时的草稿修订号（expected_revision 参考） */
+  revision?: number;
 }
 
 export interface OfficeContextFileLike {
@@ -326,13 +330,71 @@ export interface OfficeEditChangeSummary {
 /** 助手消息下的「改动卡片」（可展开差异；点击文件名定位预览） */
 export interface OfficeEditCard {
   id: string;
-  /** 编辑后的文件绝对路径（结果 file/filePath） */
+  /** 编辑后的文件绝对路径（结果 file/filePath；草稿模式为原文件路径） */
   file: string;
   fileName: string;
   op: string;
-  saveMode: "copy" | "overwrite";
+  saveMode: "copy" | "overwrite" | "draft";
   overwritten: boolean;
   changeSummary: OfficeEditChangeSummary;
   diffRef?: string;
   reference?: string;
+  editSessionId?: string;
+  revision?: number;
+}
+
+export type OfficeEditSessionStatus =
+  | "active"
+  | "committed"
+  | "discarded"
+  | "conflict";
+
+export interface OfficeEditOperationRecord {
+  revision: number;
+  origin: "user" | "ai";
+  op: string;
+  summary: string;
+  timestamp: number;
+  changeSummary?: OfficeEditChangeSummary;
+  reference?: string;
+  sourceToolUseId?: string;
+}
+
+/** 共享编辑草稿会话（/v1/doc/edit-sessions*） */
+export interface OfficeEditSession {
+  id: string;
+  filePath: string;
+  fileName: string;
+  format: "docx" | "xlsx" | "pptx";
+  baseFingerprint?: {
+    size: number;
+    mtimeMs: number;
+    sha256: string;
+  };
+  draftPath: string;
+  draftRelativePath: string;
+  revision: number;
+  status: OfficeEditSessionStatus;
+  createdAt: number;
+  updatedAt: number;
+  operations: OfficeEditOperationRecord[];
+}
+
+export interface OfficeEditOperationResult {
+  sessionId: string;
+  revision: number;
+  applied: boolean;
+  undone?: boolean;
+  changeSummary?: OfficeEditChangeSummary;
+  reference?: string;
+  output?: string;
+}
+
+export interface OfficeEditCommitResult {
+  sessionId: string;
+  revision: number;
+  filePath: string;
+  historyEntryId?: string;
+  beforeSha256?: string | null;
+  afterSha256?: string;
 }

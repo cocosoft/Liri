@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const createMock = vi.hoisted(() => vi.fn());
+const getMock = vi.hoisted(() => vi.fn());
+const undoMock = vi.hoisted(() => vi.fn());
+const commitMock = vi.hoisted(() => vi.fn());
+const discardMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../services/officeEditSession", () => ({
+  officeEditSessionApi: {
+    create: createMock,
+    get: getMock,
+    undo: undoMock,
+    commit: commitMock,
+    discard: discardMock,
+  },
+}));
+
+import { useOfficeStore } from "../../../../stores/officeStore";
+
+function session(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "sess-1",
+    filePath: "/docs/report.docx",
+    fileName: "report.docx",
+    format: "docx" as const,
+    draftPath: "/output/.office-drafts/sess-1/report.docx",
+    draftRelativePath: ".office-drafts/sess-1/report.docx",
+    revision: 0,
+    status: "active" as const,
+    createdAt: 1,
+    updatedAt: 1,
+    operations: [],
+    ...overrides,
+  };
+}
+
+describe("officeStore 编辑草稿会话", () => {
+  beforeEach(() => {
+    createMock.mockReset();
+    getMock.mockReset();
+    undoMock.mockReset();
+    commitMock.mockReset();
+    discardMock.mockReset();
+    useOfficeStore.setState({
+      editSessions: {},
+      previewCache: { "report.docx": { html: "<p>x</p>", timestamp: 1 } },
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("ensureEditSession：创建会话并写入 store；已有活动会话复用不重复创建", async () => {
+    createMock.mockResolvedValue({ ok: true, session: session() });
+    const first = await useOfficeStore
+      .getState()
+      .ensureEditSession({ id: "report.docx", name: "report.docx", path: "/docs/report.docx" });
+    expect(first?.id).toBe("sess-1");
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.draftRelativePath).toBe(
+      ".office-drafts/sess-1/report.docx",
+    );
+    expect(
+      useOfficeStore.getState().previewCache["report.docx"],
+    ).toBeUndefined();
+
+    const second = await useOfficeStore
+      .getState()
+      .ensureEditSession({ id: "report.docx", name: "report.docx" });
+    expect(second?.id).toBe("sess-1");
+    expect(createMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshEditSession：revision 变化时更新并失效缓存；SESSION_NOT_FOUND 清理", async () => {
+    useOfficeStore.setState({ editSessions: { "report.docx": session() } });
+    getMock.mockResolvedValueOnce({
+      ok: true,
+      session: session({ revision: 2, updatedAt: 2 }),
+    });
+    const refreshed = await useOfficeStore
+      .getState()
+      .refreshEditSession("report.docx");
+    expect(refreshed?.revision).toBe(2);
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.revision).toBe(
+      2,
+    );
+    expect(
+      useOfficeStore.getState().previewCache["report.docx"],
+    ).toBeUndefined();
+
+    getMock.mockResolvedValueOnce({
+      ok: false,
+      error: "编辑会话不存在",
+      code: "SESSION_NOT_FOUND",
+    });
+    const missing = await useOfficeStore
+      .getState()
+      .refreshEditSession("report.docx");
+    expect(missing).toBeNull();
+    expect(
+      useOfficeStore.getState().editSessions["report.docx"],
+    ).toBeUndefined();
+  });
+
+  it("undo / commit / discard：更新或清理会话并失效预览缓存", async () => {
+    useOfficeStore.setState({
+      editSessions: { "report.docx": session({ revision: 2 }) },
+    });
+    undoMock.mockResolvedValueOnce({
+      ok: true,
+      result: { sessionId: "sess-1", revision: 1, applied: false, undone: true },
+    });
+    const undone = await useOfficeStore.getState().undoEditSession("report.docx");
+    expect(undone).toEqual({ ok: true });
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.revision).toBe(
+      1,
+    );
+
+    commitMock.mockResolvedValueOnce({
+      ok: true,
+      commit: {
+        sessionId: "sess-1",
+        revision: 1,
+        filePath: "/docs/report.docx",
+      },
+    });
+    const committed = await useOfficeStore
+      .getState()
+      .commitEditSession("report.docx");
+    expect(committed).toEqual({ ok: true });
+    expect(
+      useOfficeStore.getState().editSessions["report.docx"],
+    ).toBeUndefined();
+
+    useOfficeStore.setState({
+      editSessions: { "report.docx": session() },
+    });
+    discardMock.mockResolvedValueOnce({ ok: true });
+    const discarded = await useOfficeStore
+      .getState()
+      .discardEditSession("report.docx");
+    expect(discarded).toEqual({ ok: true });
+    expect(
+      useOfficeStore.getState().editSessions["report.docx"],
+    ).toBeUndefined();
+  });
+
+  it("commit 遇到 FILE_CHANGED：会话标记 conflict，不清理草稿", async () => {
+    useOfficeStore.setState({
+      editSessions: { "report.docx": session({ revision: 1 }) },
+    });
+    commitMock.mockResolvedValueOnce({
+      ok: false,
+      error: "原文件已被外部程序修改",
+      code: "FILE_CHANGED",
+    });
+    const res = await useOfficeStore
+      .getState()
+      .commitEditSession("report.docx");
+    expect(res.ok).toBe(false);
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.status).toBe(
+      "conflict",
+    );
+  });
+});

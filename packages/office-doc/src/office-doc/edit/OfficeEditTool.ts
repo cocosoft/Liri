@@ -334,6 +334,18 @@ export type OfficeEditRunner = (
   timeoutMs?: number
 ) => Promise<OfficeEditRunResult>;
 
+export interface OfficeEditToolSessionPort {
+  /**
+   * 若目标文件存在活动共享草稿会话，则把本次工具调用转到草稿执行；
+   * 返回 null 表示无活动会话（调用方保持既有 copy/overwrite 行为）。
+   */
+  applyFromTool(
+    filePath: string,
+    input: Record<string, unknown>,
+    options?: { sourceToolUseId?: string }
+  ): Promise<Awaited<ReturnType<Tool['execute']>> | null>;
+}
+
 export interface OfficeEditToolDeps {
   /** 测试注入：替代真实 officecli 执行 */
   runner?: OfficeEditRunner;
@@ -341,6 +353,8 @@ export interface OfficeEditToolDeps {
   isAvailable?: () => Promise<boolean>;
   /** 测试注入：输出目录解析 */
   resolveOutputDir?: () => string;
+  /** 共享草稿会话端口（app 注入；缺省无会话感知） */
+  sessionToolPort?: OfficeEditToolSessionPort;
 }
 
 async function defaultRunner(
@@ -493,6 +507,13 @@ const EDIT_PARAMS: ToolParam[] = [
       '变更类操作保存后是否自动渲染第 1 页并附图到工具结果（默认 false；只读操作忽略；需要本机 LibreOffice Kit/soffice/Word COM，缺少引擎时如实说明不伪造图）',
     required: false,
     default: false,
+  },
+  {
+    name: 'expected_revision',
+    type: 'number',
+    description:
+      '共享草稿会话的可选乐观并发版本号（仅存在活动编辑会话时生效）；不匹配会失败并返回当前版本，不覆盖草稿',
+    required: false,
   },
 ];
 
@@ -736,7 +757,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
     name: 'office:edit',
     description:
       '局部编辑既有 Office 文档（docx/xlsx/pptx）：支持读取/查询、文本与格式修改、批注/脚注/图表/幻灯片等（完整操作与参数用 op=help 查 schema）。' +
-      '变更默认 save_mode=copy（原文件不修改），overwrite 需审批；缺 officecli 时常用文本/结构操作走原生 OOXML 回退；不重建 Markdown 冒充编辑。',
+      '存在活动共享编辑草稿会话时自动编辑草稿并返回 editSessionId/revision（原文件未修改，待发布）；无会话时变更默认 save_mode=copy（原文件不修改），overwrite 需审批；缺 officecli 时常用文本/结构操作走原生 OOXML 回退；不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -791,6 +812,44 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
         );
       }
       const editOp = op as EditOp;
+
+      // Phase 1A：存在活动共享草稿会话时，由 host 会话端口接管目标文件；
+      // 无会话/只读 help 等返回 null 时继续原 copy/overwrite 流程（兼容旧行为）。
+      if (deps.sessionToolPort) {
+        try {
+          const delegated = await deps.sessionToolPort.applyFromTool(
+            source,
+            input,
+            {
+              ...(context?.toolUseId
+                ? { sourceToolUseId: context.toolUseId }
+                : {}),
+            }
+          );
+          if (delegated) return delegated;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          const failureResult = failure(message, 'tool_error', startedAt);
+          const code =
+            err && typeof err === 'object' && 'code' in err
+              ? (err as { code?: unknown }).code
+              : undefined;
+          const currentRevision =
+            err && typeof err === 'object' && 'currentRevision' in err
+              ? (err as { currentRevision?: unknown }).currentRevision
+              : undefined;
+          return {
+            ...failureResult,
+            data: {
+              ...(failureResult.data as Record<string, unknown>),
+              ...(typeof code === 'string' ? { sessionErrorCode: code } : {}),
+              ...(typeof currentRevision === 'number'
+                ? { currentRevision }
+                : {}),
+            },
+          };
+        }
+      }
 
       const officeCliAvailable = await isAvailable();
 

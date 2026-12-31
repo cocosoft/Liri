@@ -30,6 +30,8 @@ import type {
   DocToolManagerPort,
   OfficeMcpPort,
 } from '@openliri/office-doc/ports';
+import { createOfficeEditTool } from '@openliri/office-doc/edit/OfficeEditTool';
+import { getOfficeEditSessionService } from '@openliri/office-doc/edit/OfficeEditSessionRuntime';
 
 const logger = getLogger('doc:lifecyclePorts');
 
@@ -209,5 +211,9 @@ export function createDocLifecyclePorts(): DocLifecyclePorts {
     },
     mcp: createOfficeMcpPort(),
     governance: OFFICE_TOOL_GOVERNANCE,
+    createEditTool: () =>
+      createOfficeEditTool({
+        sessionToolPort: getOfficeEditSessionService(),
+      }),
   };
 }

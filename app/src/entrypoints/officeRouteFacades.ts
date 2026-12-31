@@ -67,6 +67,55 @@ async function dispatchOfficeDocRoutes(
     await handleDocHistory(req, res);
     return true;
   }
+  {
+    const pathname = url.split('?')[0] ?? url;
+    if (method === 'POST' && pathname === '/v1/doc/edit-sessions') {
+      const { handleDocEditSessionCreate } = await import('@modules/doc');
+      await handleDocEditSessionCreate(req, res);
+      return true;
+    }
+    if (
+      method === 'GET' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+$/.test(pathname)
+    ) {
+      const { handleDocEditSessionGet } = await import('@modules/doc');
+      await handleDocEditSessionGet(req, res);
+      return true;
+    }
+    if (
+      method === 'POST' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/operations$/.test(pathname)
+    ) {
+      const { handleDocEditSessionApplyOperation } =
+        await import('@modules/doc');
+      await handleDocEditSessionApplyOperation(req, res);
+      return true;
+    }
+    if (
+      method === 'POST' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/undo$/.test(pathname)
+    ) {
+      const { handleDocEditSessionUndo } = await import('@modules/doc');
+      await handleDocEditSessionUndo(req, res);
+      return true;
+    }
+    if (
+      method === 'POST' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/commit$/.test(pathname)
+    ) {
+      const { handleDocEditSessionCommit } = await import('@modules/doc');
+      await handleDocEditSessionCommit(req, res);
+      return true;
+    }
+    if (
+      method === 'POST' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/discard$/.test(pathname)
+    ) {
+      const { handleDocEditSessionDiscard } = await import('@modules/doc');
+      await handleDocEditSessionDiscard(req, res);
+      return true;
+    }
+  }
   if (method === 'POST' && url === '/v1/doc/undo') {
     const { handleDocUndo } = await import('@modules/doc');
     await handleDocUndo(req, res);

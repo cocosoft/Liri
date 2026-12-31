@@ -6,9 +6,55 @@
  */
 
 import { feature as buildFeature } from 'bun:bundle';
+import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import type { CapabilityPackLoader, CapabilityPackManifest } from './types';
 import { tryLoadOfficeMcpTools } from './officeMcpBridge';
 import { tryLoadMailCalendarMcpTools } from './mailCalendarMcpBridge';
+
+/**
+ * Phase 1A：会话内 office:edit 优先走 host 进程内实现（写共享草稿）；
+ * 无活动会话时继续使用 MCP 工具（保留外部宿主/非会话既有行为）。
+ */
+function wrapMcpOfficeEditWithHost(
+  hostTool: Tool,
+  mcpTool: Tool,
+  findActiveByFile: (filePath: string) => unknown
+): Tool {
+  return {
+    ...hostTool,
+    async execute(input, context) {
+      const rawPath =
+        input &&
+        typeof input === 'object' &&
+        typeof (input as Record<string, unknown>)['file_path'] === 'string'
+          ? ((input as Record<string, unknown>)['file_path'] as string)
+          : '';
+      if (rawPath && findActiveByFile(rawPath)) {
+        return hostTool.execute(input, context);
+      }
+      return mcpTool.execute(input, context);
+    },
+  } as Tool;
+}
+
+async function loadHostSessionEditTool(): Promise<{
+  tool: Tool;
+  sessions: { findActiveByFile(filePath: string): unknown };
+} | null> {
+  if (buildFeature('DROP_OFFICE')) return null;
+  const editMod = buildFeature('DROP_OFFICE')
+    ? null
+    : await import('@openliri/office-doc/edit/OfficeEditTool');
+  const runtimeMod = buildFeature('DROP_OFFICE')
+    ? null
+    : await import('@openliri/office-doc/edit/OfficeEditSessionRuntime');
+  if (!editMod || !runtimeMod) return null;
+  const sessions = runtimeMod.getOfficeEditSessionService();
+  return {
+    tool: editMod.createOfficeEditTool({ sessionToolPort: sessions }),
+    sessions,
+  };
+}
 
 export const OFFICE_DOC_PACK: CapabilityPackManifest = {
   id: 'office-doc',
@@ -75,7 +121,17 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
   // T3：MCP 优先；MCP 未配置/启动失败/不可用 ⇒ 降级到内置 fallback。
   const mcp = await tryLoadOfficeMcpTools();
   if (mcp && mcp.tools.length > 0) {
-    return { tools: mcp.tools, cleanup: mcp.cleanup, backend: 'mcp' };
+    const hostEdit = await loadHostSessionEditTool();
+    const tools = hostEdit
+      ? mcp.tools.map((tool) =>
+          tool.name === 'office:edit' || tool.name === 'office_edit'
+            ? wrapMcpOfficeEditWithHost(hostEdit.tool, tool, (filePath) =>
+                hostEdit.sessions.findActiveByFile(filePath)
+              )
+            : tool
+        )
+      : mcp.tools;
+    return { tools, cleanup: mcp.cleanup, backend: 'mcp' };
   }
 
   // ⚠️ bun:bundle 的 DCE 只清理三元/if 直接分支内的动态 import
@@ -122,6 +178,7 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
     return { tools: [] };
   }
 
+  const hostEdit = await loadHostSessionEditTool();
   return {
     backend: 'builtin',
     degradedReason: 'mcp_unavailable',
@@ -129,7 +186,7 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
       new docGenMod.DocGenerateTool(),
       pdfMod.createPDFTool(),
       new convertMod.FileConvertTool(),
-      editMod.createOfficeEditTool(),
+      hostEdit?.tool ?? editMod.createOfficeEditTool(),
       docInspectMod.createDocInspectTool(),
       renderMod.createDocumentRenderTool(),
       pdfExtractMod.createPdfExtractTool(),

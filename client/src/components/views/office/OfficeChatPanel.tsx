@@ -86,6 +86,7 @@ export function OfficeChatPanel({
     selectedFile,
     previewAnchor,
     fileList,
+    editSessions,
     composerRefs,
     setChatDirty,
     addChatMessage,
@@ -114,6 +115,7 @@ export function OfficeChatPanel({
   const [missingUpdatedFile, setMissingUpdatedFile] = useState<string | null>(
     null,
   );
+  const [draftActionError, setDraftActionError] = useState<string | null>(null);
   const selectedFileId = selectedFile?.id ?? null;
   useEffect(() => {
     setContextDismissed(false);
@@ -633,16 +635,59 @@ export function OfficeChatPanel({
               ) : null}
               {msg.role === "assistant" && msg.editCards?.length ? (
                 <div className="flex w-full max-w-[85%] flex-col">
-                  {msg.editCards.map((card) => (
-                    <OfficeEditCard
-                      key={card.id}
-                      card={card}
-                      onFocus={(fileName, target) => {
-                        const opened = requestPreviewFocus(fileName, target);
-                        setMissingUpdatedFile(opened ? null : fileName);
-                      }}
-                    />
-                  ))}
+                  {msg.editCards.map((card) => {
+                    const session = editSessions[card.fileName];
+                    const canUndoStep =
+                      card.saveMode === "draft" &&
+                      Boolean(card.editSessionId) &&
+                      session?.status === "active" &&
+                      session.revision === card.revision &&
+                      session.revision > 0;
+                    return (
+                      <OfficeEditCard
+                        key={card.id}
+                        card={card}
+                        onFocus={(fileName, target) => {
+                          const opened = requestPreviewFocus(fileName, target);
+                          setMissingUpdatedFile(opened ? null : fileName);
+                        }}
+                        {...(canUndoStep
+                          ? {
+                              onUndoStep: () => {
+                                void (async () => {
+                                  const result = await useOfficeStore
+                                    .getState()
+                                    .undoEditSession(card.fileName);
+                                  if (!result.ok) {
+                                    setDraftActionError(
+                                      result.error ??
+                                        t(
+                                          "office.draftUndoFailed",
+                                          "撤销草稿操作失败",
+                                        ),
+                                    );
+                                    return;
+                                  }
+                                  setDraftActionError(null);
+                                  useOfficeStore
+                                    .getState()
+                                    .setPreviewState("loading");
+                                })();
+                              },
+                            }
+                          : {})}
+                      />
+                    );
+                  })}
+                  {draftActionError && (
+                    <div
+                      role="alert"
+                      data-testid="office-draft-card-error"
+                      className="mt-1 text-[10px] text-red-600 dark:text-red-400"
+                    >
+                      {draftActionError}
+                    </div>
+                  )}
                 </div>
               ) : null}
             </div>

@@ -20,7 +20,9 @@ vi.mock("../../../../services/fileOpenService", () => ({
 }));
 
 vi.mock("../renderers/DocxRenderer", () => ({
-  DocxRenderer: () => <div data-testid="docx-preview" />,
+  DocxRenderer: ({ source }: { source?: unknown }) => (
+    <div data-testid="docx-preview" data-has-source={source ? "1" : "0"} />
+  ),
 }));
 
 vi.mock("../renderers/GenericFileRenderer", () => ({
@@ -55,6 +57,7 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       previewState: "idle",
       previewError: null,
       previewZoom: 100,
+      editSessions: {},
       generationStatus: { active: false },
     });
   });
@@ -375,6 +378,71 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       useOfficeStore.setState({
         refreshFileList: originalRefresh,
         previewCache: {},
+      });
+    }
+  });
+
+  it("活动草稿会话：预览切草稿源并展示草稿栏，撤销/发布/放弃走 store 动作", async () => {
+    const undo = vi.fn().mockResolvedValue({ ok: true });
+    const commit = vi.fn().mockResolvedValue({ ok: true });
+    const discard = vi.fn().mockResolvedValue({ ok: true });
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const original = useOfficeStore.getState();
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("report.docx"),
+        previewState: "loading",
+        fileList: [file("report.docx")],
+        editSessions: {
+          "report.docx": {
+            id: "sess-1",
+            filePath: "/docs/report.docx",
+            fileName: "report.docx",
+            format: "docx",
+            draftPath: "/output/.office-drafts/sess-1/report.docx",
+            draftRelativePath: ".office-drafts/sess-1/report.docx",
+            revision: 2,
+            status: "active",
+            createdAt: 1,
+            updatedAt: 2,
+            operations: [],
+          },
+        },
+        undoEditSession: undo,
+        commitEditSession: commit,
+        discardEditSession: discard,
+        refreshFileList: refresh,
+      });
+      render(<CenterPanel />);
+      expect(screen.getByTestId("office-draft-bar")).toBeTruthy();
+      expect(screen.getByTestId("office-draft-status")).toHaveTextContent(
+        "第 2 步",
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("docx-preview")).toHaveAttribute(
+          "data-has-source",
+          "1",
+        ),
+      );
+
+      fireEvent.click(screen.getByTestId("office-draft-undo"));
+      await waitFor(() => expect(undo).toHaveBeenCalledWith("report.docx"));
+
+      fireEvent.click(screen.getByTestId("office-draft-commit"));
+      await waitFor(() => expect(commit).toHaveBeenCalledWith("report.docx"));
+      await waitFor(() =>
+        expect(screen.getByTestId("office-draft-discard")).not.toBeDisabled(),
+      );
+
+      fireEvent.click(screen.getByTestId("office-draft-discard"));
+      await waitFor(() => expect(discard).toHaveBeenCalledWith("report.docx"));
+    } finally {
+      useOfficeStore.setState({
+        editSessions: original.editSessions,
+        undoEditSession: original.undoEditSession,
+        commitEditSession: original.commitEditSession,
+        discardEditSession: original.discardEditSession,
+        refreshFileList: original.refreshFileList,
       });
     }
   });

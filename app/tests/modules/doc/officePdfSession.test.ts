@@ -211,6 +211,24 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(await getPdfPageCount(readFileSync(afterExtract!.draftPath))).toBe(1);
   });
 
+  it('merge：把输出目录内其他 PDF 合并进当前草稿，忽略主文件路径', async () => {
+    const other = join(outDir, 'append.pdf');
+    await makePdf(other, 1);
+    await service.create(source);
+    const merged = await service.applyOperation('pdf-sess-1', {
+      origin: 'ai',
+      operation: {
+        action: 'merge',
+        filepaths: [source, other],
+      },
+      expectedRevision: 0,
+    });
+    expect(merged.revision).toBe(1);
+    expect(merged.reference).toContain('#pdf:page=1');
+    const session = await service.get('pdf-sess-1');
+    expect(await getPdfPageCount(readFileSync(session!.draftPath))).toBe(3);
+  });
+
   it('非法操作失败回滚草稿且不递增 revision', async () => {
     await service.create(source);
     const draftBefore = readFileSync(join(outDir, '.office-drafts', 'pdf-sess-1', 'demo.pdf'));

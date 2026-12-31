@@ -77,12 +77,17 @@ function wrapMcpPdfWithHost(
   return {
     ...hostTool,
     async execute(input, context) {
+      const record =
+        input && typeof input === 'object'
+          ? (input as Record<string, unknown>)
+          : {};
       const rawPath =
-        input &&
-        typeof input === 'object' &&
-        typeof (input as Record<string, unknown>)['filepath'] === 'string'
-          ? ((input as Record<string, unknown>)['filepath'] as string)
-          : '';
+        typeof record['filepath'] === 'string'
+          ? record['filepath']
+          : Array.isArray(record['filepaths']) &&
+              typeof record['filepaths'][0] === 'string'
+            ? (record['filepaths'][0] as string)
+            : '';
       if (rawPath && findActiveByFile(rawPath)) {
         return hostTool.execute(input, context);
       }

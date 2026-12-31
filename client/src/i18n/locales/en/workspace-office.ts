@@ -209,6 +209,8 @@ export const enWorkspaceOffice = {
   editFieldPdfSourceFile: "Source PDF path (inside output dir)",
   editFieldPdfSourcePages: "Source pages (e.g. all / 1-2 / 1,3)",
   editActPdfInsertPages: "Insert pages from PDF",
+  editActPdfMergeInto: "Merge other PDFs",
+  editFieldPdfMergeFiles: "Other PDF paths (one per line, inside output dir)",
   editActPdfInsertBlank: "Insert blank page",
   editActPdfCrop: "Crop pages",
   editActPdfWatermark: "Add watermark",

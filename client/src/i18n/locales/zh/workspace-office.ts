@@ -192,6 +192,8 @@ export const zhWorkspaceOffice = {
   editFieldPdfSourceFile: "源 PDF 文件路径（输出目录内）",
   editFieldPdfSourcePages: "源页码（如 all / 1-2 / 1,3）",
   editActPdfInsertPages: "插入外部页面",
+  editActPdfMergeInto: "合并其他 PDF",
+  editFieldPdfMergeFiles: "其他 PDF 路径（每行一个，输出目录内）",
   editActPdfInsertBlank: "插入空白页",
   editActPdfCrop: "裁剪页面",
   editActPdfWatermark: "添加水印",

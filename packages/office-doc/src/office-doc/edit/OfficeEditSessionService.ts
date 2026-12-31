@@ -529,7 +529,10 @@ export class OfficeEditSessionService {
         pdfResult = await applyPdfEditOperation(
           readFileSync(session.draftPath),
           operation,
-          { allowedRoots: [this.outputDir()] }
+          {
+            allowedRoots: [this.outputDir()],
+            primaryFilePath: session.filePath,
+          }
         );
       } catch (err) {
         rmSync(snapshot, { force: true });

@@ -55,7 +55,12 @@ import { fillOfficeChatInput } from "../views/office/officeChatInput";
 import { applyInlineOfficeEdit } from "../views/office/officeInlineEdit";
 import { highlightOfficeFocusElement } from "../views/office/officeFocusHighlight";
 
-type PdfInlineTool = "text" | "stamp" | "annotation" | "highlight";
+type PdfInlineTool =
+  | "text"
+  | "stamp"
+  | "annotation"
+  | "highlight"
+  | "image";
 
 interface PdfInlineTextEdit {
   page: number;
@@ -191,6 +196,14 @@ export default function PdfPreview({
 }: PdfPreviewProps) {
   const { t } = useTranslation();
   const selectedFile = useOfficeStore((state) => state.selectedFile);
+  const fileList = useOfficeStore((state) => state.fileList);
+  const imageSuggestions = useMemo(
+    () =>
+      fileList
+        .map((item) => item.path ?? item.name)
+        .filter((item) => /\.(?:png|jpe?g)$/i.test(item.toLowerCase())),
+    [fileList],
+  );
   const composerRefs = useOfficeStore((state) => state.composerRefs);
   const setPreviewAnchor = useOfficeStore((state) => state.setPreviewAnchor);
   const pendingFocusAnchor = useOfficeStore((state) => state.pendingFocusAnchor);
@@ -600,11 +613,13 @@ export default function PdfPreview({
           ? {
               ...prev,
               error:
-                prev.tool === "stamp"
-                  ? t("office.pdfInlineStampRequired", "请输入印章文字")
-                  : prev.tool === "annotation"
-                    ? t("office.pdfInlineAnnotationRequired", "请输入批注内容")
-                    : t("office.pdfInlineTextRequired", "请输入要叠加的文字"),
+                prev.tool === "image"
+                  ? t("office.pdfInlineImageRequired", "请选择或输入图片路径")
+                  : prev.tool === "stamp"
+                    ? t("office.pdfInlineStampRequired", "请输入印章文字")
+                    : prev.tool === "annotation"
+                      ? t("office.pdfInlineAnnotationRequired", "请输入批注内容")
+                      : t("office.pdfInlineTextRequired", "请输入要叠加的文字"),
             }
           : prev,
       );
@@ -614,7 +629,16 @@ export default function PdfPreview({
       prev ? { ...prev, busy: true, error: undefined } : prev,
     );
     const operation: Record<string, unknown> =
-      editing.tool === "stamp"
+      editing.tool === "image"
+        ? {
+            action: "image_overlay",
+            page: editing.page,
+            x: editing.xPt,
+            y: editing.yPt,
+            image_path: text,
+            opacity: 1,
+          }
+        : editing.tool === "stamp"
         ? {
             action: "stamp",
             page: editing.page,
@@ -1129,6 +1153,9 @@ export default function PdfPreview({
                   <option value="highlight">
                     {t("office.pdfInlineToolHighlight", "高亮")}
                   </option>
+                  <option value="image">
+                    {t("office.pdfInlineToolImage", "图片")}
+                  </option>
                 </select>
               </label>
               {pdfInlineError && (
@@ -1360,6 +1387,7 @@ export default function PdfPreview({
                     : null
                 }
                 inlineTool={pdfInlineTool}
+                imageSuggestions={imageSuggestions}
                 highlightMode={pdfInlineTool === "highlight"}
                 onPageDoubleClick={
                   isOfficePreview &&
@@ -1407,6 +1435,7 @@ interface PdfPageProps {
   activeOccurrence?: number;
   textEdit?: PdfInlineTextEdit | null;
   inlineTool?: PdfInlineTool;
+  imageSuggestions?: string[];
   highlightMode?: boolean;
   onPageDoubleClick?: (
     page: number,
@@ -1430,6 +1459,7 @@ function PdfPage({
   activeOccurrence = -1,
   textEdit = null,
   inlineTool = "text",
+  imageSuggestions = [],
   highlightMode = false,
   onPageDoubleClick,
   onAddHighlight,
@@ -1782,12 +1812,16 @@ function PdfPage({
                         ? "office.pdfInlineToolStamp"
                         : inlineTool === "annotation"
                           ? "office.pdfInlineToolAnnotation"
-                          : "office.pdfInlineToolText",
+                          : inlineTool === "image"
+                            ? "office.pdfInlineToolImage"
+                            : "office.pdfInlineToolText",
                       inlineTool === "stamp"
                         ? "印章"
                         : inlineTool === "annotation"
                           ? "批注"
-                          : "文字",
+                          : inlineTool === "image"
+                            ? "图片"
+                            : "文字",
                     ),
                   })
                 : undefined
@@ -1835,48 +1869,87 @@ function PdfPage({
               onClick={(event) => event.stopPropagation()}
               onDoubleClick={(event) => event.stopPropagation()}
             >
-              <textarea
-                data-testid="pdf-inline-text-input"
-                autoFocus
-                value={textEdit.text}
-                disabled={textEdit.busy}
-                rows={2}
-                placeholder={t(
-                  textEdit.tool === "stamp"
-                    ? "office.pdfInlineStampPlaceholder"
-                    : textEdit.tool === "annotation"
-                      ? "office.pdfInlineAnnotationPlaceholder"
-                      : "office.pdfInlineTextPlaceholder",
-                  textEdit.tool === "stamp"
-                    ? "输入印章文字"
-                    : textEdit.tool === "annotation"
-                      ? "输入批注内容"
-                      : "输入叠加文字",
-                )}
-                aria-label={t(
-                  textEdit.tool === "stamp"
-                    ? "office.pdfInlineStampEditorLabel"
-                    : textEdit.tool === "annotation"
-                      ? "office.pdfInlineAnnotationEditorLabel"
-                      : "office.pdfInlineTextHint",
-                  textEdit.tool === "stamp"
-                    ? "印章文字"
-                    : textEdit.tool === "annotation"
-                      ? "批注内容"
-                      : "双击页面位置添加文字",
-                )}
-                onChange={(event) => onTextEditChange?.(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.preventDefault();
-                    onTextEditCancel?.();
-                  } else if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    onTextEditSave?.();
-                  }
-                }}
-                className="min-h-[40px] w-full resize-y rounded border border-gray-300 px-1.5 py-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
-              />
+              {textEdit.tool === "image" ? (
+                <>
+                  <input
+                    data-testid="pdf-inline-text-input"
+                    autoFocus
+                    type="text"
+                    list="pdf-inline-image-paths"
+                    value={textEdit.text}
+                    disabled={textEdit.busy}
+                    placeholder={t(
+                      "office.pdfInlineImagePlaceholder",
+                      "选择或输入图片路径（PNG/JPEG）",
+                    )}
+                    aria-label={t(
+                      "office.pdfInlineImageEditorLabel",
+                      "图片路径",
+                    )}
+                    onChange={(event) =>
+                      onTextEditChange?.(event.target.value)
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        onTextEditCancel?.();
+                      } else if (event.key === "Enter") {
+                        event.preventDefault();
+                        onTextEditSave?.();
+                      }
+                    }}
+                    className="h-7 w-full rounded border border-gray-300 px-1.5 py-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+                  />
+                  <datalist id="pdf-inline-image-paths">
+                    {imageSuggestions.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </>
+              ) : (
+                <textarea
+                  data-testid="pdf-inline-text-input"
+                  autoFocus
+                  value={textEdit.text}
+                  disabled={textEdit.busy}
+                  rows={2}
+                  placeholder={t(
+                    textEdit.tool === "stamp"
+                      ? "office.pdfInlineStampPlaceholder"
+                      : textEdit.tool === "annotation"
+                        ? "office.pdfInlineAnnotationPlaceholder"
+                        : "office.pdfInlineTextPlaceholder",
+                    textEdit.tool === "stamp"
+                      ? "输入印章文字"
+                      : textEdit.tool === "annotation"
+                        ? "输入批注内容"
+                        : "输入叠加文字",
+                  )}
+                  aria-label={t(
+                    textEdit.tool === "stamp"
+                      ? "office.pdfInlineStampEditorLabel"
+                      : textEdit.tool === "annotation"
+                        ? "office.pdfInlineAnnotationEditorLabel"
+                        : "office.pdfInlineTextHint",
+                    textEdit.tool === "stamp"
+                      ? "印章文字"
+                      : textEdit.tool === "annotation"
+                        ? "批注内容"
+                        : "双击页面位置添加文字",
+                  )}
+                  onChange={(event) => onTextEditChange?.(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      onTextEditCancel?.();
+                    } else if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      onTextEditSave?.();
+                    }
+                  }}
+                  className="min-h-[40px] w-full resize-y rounded border border-gray-300 px-1.5 py-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+                />
+              )}
               <div className="flex items-center gap-1 text-[10px]">
                 <button
                   type="button"
@@ -1886,16 +1959,20 @@ function PdfPage({
                   className="rounded bg-blue-600 px-1.5 py-0.5 text-white hover:bg-blue-700 disabled:opacity-40"
                 >
                   {t(
-                    textEdit.tool === "stamp"
-                      ? "office.pdfInlineStampSave"
-                      : textEdit.tool === "annotation"
-                        ? "office.pdfInlineAnnotationSave"
-                        : "office.pdfInlineTextSave",
-                    textEdit.tool === "stamp"
-                      ? "添加印章"
-                      : textEdit.tool === "annotation"
-                        ? "添加批注"
-                        : "添加文字",
+                    textEdit.tool === "image"
+                      ? "office.pdfInlineImageSave"
+                      : textEdit.tool === "stamp"
+                        ? "office.pdfInlineStampSave"
+                        : textEdit.tool === "annotation"
+                          ? "office.pdfInlineAnnotationSave"
+                          : "office.pdfInlineTextSave",
+                    textEdit.tool === "image"
+                      ? "添加图片"
+                      : textEdit.tool === "stamp"
+                        ? "添加印章"
+                        : textEdit.tool === "annotation"
+                          ? "添加批注"
+                          : "添加文字",
                   )}
                 </button>
                 <button

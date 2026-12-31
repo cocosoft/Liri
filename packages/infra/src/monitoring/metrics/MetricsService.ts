@@ -45,6 +45,10 @@ export interface MetricConfig {
    * 指标标签
    */
   labels?: Record<string, string>;
+  /**
+   * 直方图分桶键（可选；缺省沿用秒级默认桶，毫秒指标可传入毫秒级桶）
+   */
+  buckets?: string[];
 }
 
 /**
@@ -221,20 +225,23 @@ export class MetricsService {
    */
   createHistogram(config: Omit<MetricConfig, 'type'>): HistogramMetric {
     const key = this.generateMetricKey(config);
+    const bucketKeys = config.buckets ?? [
+      '0.1',
+      '0.5',
+      '1',
+      '5',
+      '10',
+      '30',
+      '60',
+      '300',
+      '600',
+    ];
+    const buckets: Record<string, number> = {};
+    for (const bucket of bucketKeys) buckets[bucket] = 0;
     const metric: HistogramMetric = {
       count: 0,
       sum: 0,
-      buckets: {
-        '0.1': 0,
-        '0.5': 0,
-        '1': 0,
-        '5': 0,
-        '10': 0,
-        '30': 0,
-        '60': 0,
-        '300': 0,
-        '600': 0,
-      },
+      buckets,
       observe: (value) => {
         metric.count++;
         metric.sum += value;

@@ -155,7 +155,7 @@ export async function handleStopSessionStream(
     // `abortSessionStream` 内部先 `abortSessionPlans`（无活跃计划时是 no-op），对显式停止是正确语义；
     // 注意与 SSE `res.on('close')` 的 `abortSessionOnClose` 区分：那里必须保留 streaming 判据，
     // 否则会把正常完成的 PDL 误中止。
-    chatManager?.abortSessionStream(sessionId);
+    chatManager?.abortSessionStream(sessionId, 'user');
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ sessionId, stopped: streaming }));
   } catch (err) {

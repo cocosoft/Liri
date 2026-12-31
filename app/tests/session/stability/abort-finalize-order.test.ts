@@ -41,8 +41,13 @@ function makeParams(overrides: {
     metadata: {},
     state: {},
   };
+  const streamAbortController = new AbortController();
+  const controllers = new Map<string, AbortController>([
+    [session.id, streamAbortController],
+  ]);
   const host = {
     toolRoundCount: 0,
+    sessionAbortControllers: controllers,
     appendStreamEvent: async (_sid: string, event: { type: string }) => {
       overrides.order.push(`append:${event.type}`);
       return { ok: true, tailSeq: 1 };
@@ -86,7 +91,7 @@ function makeParams(overrides: {
     turnTrace: { started: true, turnNo: 3, ended: false },
     emitEvent: overrides.emitEvent,
     streamSpan,
-    streamAbortController: new AbortController(),
+    streamAbortController,
     plainTextCheckpoint,
     interactionTracing,
   } as never;
@@ -180,5 +185,47 @@ describe('#2750 finalizeStreamFlow 收尾顺序', () => {
 
     expect(releaseCalls).toHaveLength(1);
     expect(released).toEqual(['stability-finalize']);
+  });
+
+  it('收尾事件落盘期间保持 controller 注册，释放锁后才清理（isSessionStreaming 与锁同源）', async () => {
+    const order: string[] = [];
+    const releaseCalls: number[] = [];
+    let resolveEmit!: () => void;
+    let markEmitStarted!: () => void;
+    const emitStarted = new Promise<void>((resolve) => {
+      markEmitStarted = resolve;
+    });
+    const deferredEmit = new Promise<void>((resolve) => {
+      resolveEmit = resolve;
+    });
+    const params = makeParams({
+      order,
+      releaseCalls,
+      emitEvent: async (event) => {
+        order.push(`emit:${event.type}`);
+        markEmitStarted();
+        await deferredEmit;
+        return { ok: true, tailSeq: 2 };
+      },
+    }) as unknown as {
+      host: { sessionAbortControllers: Map<string, AbortController> };
+      session: { id: string };
+      streamAbortController: AbortController;
+    };
+    const promise = finalizeStreamFlow(params as never);
+    await emitStarted;
+    expect(
+      params.host.sessionAbortControllers.get(params.session.id)
+    ).toBe(params.streamAbortController);
+    expect(params.host.sessionAbortControllers.has(params.session.id)).toBe(
+      true
+    );
+    expect(order.some((x) => x.startsWith('release:'))).toBe(false);
+
+    resolveEmit();
+    await promise;
+    expect(params.host.sessionAbortControllers.has(params.session.id)).toBe(
+      false
+    );
   });
 });

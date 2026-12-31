@@ -488,7 +488,10 @@ export interface ChatManager {
    * S1: 中止指定会话的流式请求
    * 用于 req.on('close') 时通知后端停止工具执行
    */
-  abortSessionStream(sessionId: string): void;
+  abortSessionStream(
+    sessionId: string,
+    reason?: import('./manager/streamAbort').StreamAbortReason
+  ): void;
 
   /**
    * P2-1: 从检查点恢复流式执行

@@ -9,11 +9,15 @@ import { createTestHost, createTestSession, sleep } from '../../chat/orchestrato
 import type { Message } from '@modules/session/types/message.js';
 import type { LiriEvent } from '@modules/session/types/events.js';
 
-function prepareResult(sessionId: string, mutex: unknown) {
+function prepareResult(
+  sessionId: string,
+  mutex: unknown,
+  abortController: AbortController = new AbortController()
+) {
   return {
     content: 'hi',
     session: createTestSession({ id: sessionId }),
-    streamAbortController: new AbortController(),
+    streamAbortController: abortController,
     streamingCheckpoint: {
       onToolCompleted: async () => {},
       restore: async () => null,
@@ -98,11 +102,14 @@ describe('#2745 中止链与互斥锁有界等待', () => {
       release: () => {},
     };
     const session = createTestSession({ id: sessionId });
+    const controller = new AbortController();
     const host = createTestHost({
       session,
       llmChunks: [{ content: 'hello' }],
-      _prepareStreamSession: async () => prepareResult(sessionId, mutex) as never,
+      _prepareStreamSession: async () =>
+        prepareResult(sessionId, mutex, controller) as never,
     });
+    host.sessionAbortControllers.set(sessionId, controller);
 
     const { runStreamMessage } = await import(
       '../../../src/chat/orchestrator/streamMessageFlow.js'
@@ -130,5 +137,7 @@ describe('#2745 中止链与互斥锁有界等待', () => {
     expect(
       getMetricsService().getMetric('session_mutex_wait_ms')?.get()?.count ?? 0
     ).toBe(mutexWaitCountBefore + 1);
+    // #2745：互斥锁获取失败也必须清理本次 controller，不能留下幽灵 streaming=true
+    expect(host.sessionAbortControllers.has(sessionId)).toBe(false);
   });
 });

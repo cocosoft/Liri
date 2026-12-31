@@ -2,9 +2,9 @@ import "@testing-library/jest-dom";
 import { afterEach, vi } from "vitest";
 import { createTestT } from "./createTestT";
 
-// jsdom 环境下每个测试后自动清理
+// jsdom 环境下每个测试后自动清理（node 环境测试无 document，跳过）
 afterEach(() => {
-  document.body.innerHTML = "";
+  if (typeof document !== "undefined") document.body.innerHTML = "";
 });
 
 /**

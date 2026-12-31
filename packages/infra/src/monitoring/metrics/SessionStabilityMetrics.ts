@@ -59,6 +59,20 @@ function getOrCreateCounter(
   return service.createCounter({ name, description, labels });
 }
 
+/** 会话稳定性耗时指标统一使用毫秒级分桶（与 *_ms 口径一致） */
+const SESSION_MS_BUCKETS = [
+  '10',
+  '50',
+  '100',
+  '250',
+  '500',
+  '1000',
+  '2000',
+  '5000',
+  '10000',
+  '30000',
+];
+
 function getOrCreateHistogram(
   name: string,
   description: string
@@ -66,7 +80,11 @@ function getOrCreateHistogram(
   const service = getMetricsService();
   const existing = service.getMetric(name) as HistogramMetric | undefined;
   if (existing) return existing;
-  return service.createHistogram({ name, description });
+  return service.createHistogram({
+    name,
+    description,
+    buckets: SESSION_MS_BUCKETS,
+  });
 }
 
 function getOrCreateGauge(name: string, description: string): GaugeMetric {
@@ -131,10 +149,15 @@ export function refreshSessionActiveSpansStaleMetric(
   return stale;
 }
 
+/**
+ * dev 门禁/诊断脚本辅助计数（当前非生产运行时埋点；dev 门禁以真实 Vite watcher
+ * 冒烟测试 `client/src/tests/viteWatchIgnore.test.ts` 为准，避免把无调用方的指标
+ * 冒充在线门禁）。
+ */
 export function recordSessionViteWatchCrash(): void {
   getOrCreateCounter(
     SESSION_STABILITY_METRIC_NAMES.viteWatchCrash,
-    'Vite dev watcher 崩溃次数（dev 门禁）'
+    'Vite dev watcher 崩溃次数（dev 门禁辅助计数）'
   ).inc();
 }
 

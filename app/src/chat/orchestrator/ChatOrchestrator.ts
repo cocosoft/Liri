@@ -185,20 +185,20 @@ async function raceStreamHeartbeat<T>(
 async function closeInnerStream<T>(
   gen: AsyncGenerator<unknown, T, unknown>,
   timeoutMs: number
-): Promise<boolean> {
+): Promise<{ timedOut: boolean; error?: unknown }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const closed = await Promise.race([
+    const result = await Promise.race([
       gen.return(undefined as never).then(
-        () => false,
-        () => false
+        () => ({ timedOut: false }),
+        (error: unknown) => ({ timedOut: false, error })
       ),
-      new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(true), timeoutMs);
+      new Promise<{ timedOut: boolean }>((resolve) => {
+        timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs);
         (timer as unknown as { unref?: () => void }).unref?.();
       }),
     ]);
-    return closed;
+    return result;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -850,15 +850,43 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
       // **永不执行**（实测：Bun 下遗弃的 async generator 即使 3× 强制 GC 也不补跑 finally）。
       // #2745：不能 fire-and-forget（消费方会立刻返回，旧 finalize 仍在写事件/持锁）；
       // 这里 await 内层 finally 有界完成，超时才记录告警并释放作用域。
+      const controllerBeforeClose = sessionId
+        ? this.host.sessionAbortControllers.get(sessionId)
+        : undefined;
       try {
-        const timedOut = await closeInnerStream(
+        const closeResult = await closeInnerStream(
           gen,
           STREAM_INNER_CLOSE_TIMEOUT_MS
         );
-        if (timedOut) {
+        if (closeResult.timedOut) {
           logger.warn('streamMessage: 内层生成器关闭超时，已释放作用域', {
             sessionId,
             timeoutMs: STREAM_INNER_CLOSE_TIMEOUT_MS,
+          });
+          // 仅在“锁未持有且 controller 仍是本次快照”时兜底清理，避免误删新流
+          const current = sessionId
+            ? this.host.sessionAbortControllers.get(sessionId)
+            : undefined;
+          const mutex = sessionId
+            ? this.host.sessionMutexes.get(sessionId)
+            : undefined;
+          const locked =
+            typeof mutex?.isLocked === 'function' && mutex.isLocked();
+          if (
+            sessionId &&
+            controllerBeforeClose &&
+            current === controllerBeforeClose &&
+            !locked
+          ) {
+            this.host.sessionAbortControllers.delete(sessionId);
+          }
+        } else if (closeResult.error) {
+          logger.warn('streamMessage: 内层生成器关闭失败', {
+            sessionId,
+            error:
+              closeResult.error instanceof Error
+                ? closeResult.error.message
+                : String(closeResult.error),
           });
         }
       } finally {

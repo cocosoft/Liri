@@ -26,6 +26,7 @@ import { cleanupHost } from './manager/shutdown';
 import {
   abortSessionStream as abortSessionStreamImpl,
   waitForAbortSettled,
+  type StreamAbortReason,
 } from './manager/streamAbort';
 import {
   requestReconcile,
@@ -76,7 +77,10 @@ export class ChatManagerImpl
    * S1: 中止指定会话的流式请求
    * （issue #19 · Cut H：实现体已外移到 `manager/streamAbort.ts`，三条纪律逐字保留）
    */
-  public abortSessionStream(sessionId: string): void {
+  public abortSessionStream(
+    sessionId: string,
+    reason: StreamAbortReason = 'system'
+  ): void {
     abortSessionStreamImpl(
       {
         getAbortController: (sid) => this._sessionAbortControllers.get(sid),
@@ -86,7 +90,8 @@ export class ChatManagerImpl
           }
         },
       },
-      sessionId
+      sessionId,
+      reason
     );
   }
 

@@ -11,6 +11,7 @@ import {
   DshBridgeSession,
   DshCompatError,
   DSH_DEFAULT_PROFILE_NAME,
+  DshWebProxy,
   ensureBridgeBundle,
   resolveDshRuntimePaths,
   type DshRuntimePaths,
@@ -24,6 +25,8 @@ export interface DshCompatBridgeHandle {
   paths: DshRuntimePaths;
   session: DshBridgeSession;
   client: DshBridgeClient;
+  proxy: DshWebProxy;
+  panelUrl: string;
 }
 
 let bridgeHandle: DshCompatBridgeHandle | null = null;
@@ -56,9 +59,25 @@ export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
     const paths = resolveDshCompatPaths();
     await ensureBridgeBundle(paths);
     const session = new DshBridgeSession({ paths });
+    let proxy: DshWebProxy | null = null;
     try {
       const client = await session.start();
-      const handle: DshCompatBridgeHandle = { paths, session, client };
+      const connectInfo = session.getConnectInfo();
+      if (!connectInfo) {
+        throw new DshCompatError('BRIDGE_FAILED', 'DSH 面板会话未就绪');
+      }
+      proxy = new DshWebProxy({
+        baseUrl: connectInfo.baseUrl,
+        token: connectInfo.token,
+      });
+      const address = await proxy.start();
+      const handle: DshCompatBridgeHandle = {
+        paths,
+        session,
+        client,
+        proxy,
+        panelUrl: address.url,
+      };
       bridgeHandle = handle;
       logger.info('DSH 兼容运行时已启动', {
         profileName: paths.profileName,
@@ -66,6 +85,7 @@ export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
       });
       return handle;
     } catch (error) {
+      if (proxy) await proxy.stop().catch(() => undefined);
       await session.stop().catch(() => undefined);
       throw error;
     }
@@ -78,10 +98,9 @@ export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
   }
 }
 
-/** 返回带 runtime token 的面板 URL（仅授权调用方/管理面路由使用），未启动时为 null。 */
+/** 返回本地回环代理的面板 URL（不含 runtime token），未启动时为 null。 */
 export function getDshCompatPanelUrl(): string | null {
-  const info = bridgeHandle?.session.getConnectInfo();
-  return info?.url ?? null;
+  return bridgeHandle?.panelUrl ?? null;
 }
 
 export function getDshCompatBridgeHandle(): DshCompatBridgeHandle | null {
@@ -94,6 +113,7 @@ export async function stopDshCompatBridge(): Promise<void> {
   pendingBridge = null;
   if (!handle) return;
   try {
+    await handle.proxy.stop();
     await handle.session.stop();
   } finally {
     logger.info('DSH 兼容运行时已停止', {

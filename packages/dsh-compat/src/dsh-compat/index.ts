@@ -34,6 +34,11 @@ export {
   type DshWebAuthResult,
 } from './dshWebAuth';
 export {
+  DshWebProxy,
+  type DshWebProxyAddress,
+  type DshWebProxyOptions,
+} from './dshWebProxy';
+export {
   DSH_BRIDGE_PACKAGE_NAME,
   DshBridgeSession,
   ensureBridgeBundle,

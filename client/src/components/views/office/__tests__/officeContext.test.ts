@@ -94,6 +94,27 @@ describe("officeContext 文件上下文（Phase A）", () => {
       },
     ]);
     expect(out).toContain("  view: page=2; pageCount=5");
+    const regionOut = buildMessageWithContext("看这个区域", [
+      {
+        id: "ctx-a.pdf",
+        file: { id: "a.pdf", name: "a.pdf", ext: "pdf" },
+        anchor: {
+          kind: "pdf",
+          page: 2,
+          pageCount: 5,
+          region: { x: 10, y: 20, width: 100, height: 30 },
+        },
+        source: "selection",
+      },
+    ]);
+    expect(regionOut).toContain(
+      "  view: page=2; pageCount=5; region=x:10,y:20,w:100,h:30",
+    );
+    expect(formatAnchorLabel({
+      kind: "pdf",
+      page: 2,
+      region: { x: 10, y: 20, width: 100, height: 30 },
+    })).toBe("第 2 页 · 区域");
     expect(out).toContain("[[office:文件名#pdf:page=页码]]");
     const segments = splitOfficeMessageSegments(
       "见 [[office:a.pdf#pdf:page=3]]",

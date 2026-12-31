@@ -415,5 +415,12 @@ describe("PdfPreview 办公草稿协同", () => {
         opacity: 0.35,
       }),
     );
+    await waitFor(() =>
+      expect(useOfficeStore.getState().previewAnchor).toMatchObject({
+        kind: "pdf",
+        page: 1,
+        region: { x: 100, y: 640, width: 200, height: 60 },
+      }),
+    );
   });
 });

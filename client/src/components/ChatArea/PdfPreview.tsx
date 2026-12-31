@@ -205,6 +205,14 @@ export default function PdfPreview({
       ((selectedFile.path && selectedFile.path === file.path) ||
         selectedFile.id === file.name),
   );
+  const [pdfSelectedText, setPdfSelectedText] = useState("");
+  const [pdfRegionAnchor, setPdfRegionAnchor] = useState<{
+    page: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<PDFDocumentProxy | null>(null);
   const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
@@ -240,6 +248,8 @@ export default function PdfPreview({
   >(null);
   const [pdfInlineTool, setPdfInlineTool] = useState<PdfInlineTool>("text");
   const [pdfInlineError, setPdfInlineError] = useState<string | null>(null);
+  const highlightModeRef = useRef(false);
+  highlightModeRef.current = pdfInlineTool === "highlight";
 
   /** 当前页变化时同步页码输入框（滚动翻页/大纲/搜索跳转均可保持一致） */
   useEffect(() => {
@@ -487,15 +497,41 @@ export default function PdfPreview({
     [totalPages],
   );
 
-  /** 办公模块：上报 PDF 当前页锚点供 AI 文件上下文使用 */
+  /** 办公模块：上报 PDF 当前页/选区/区域锚点供 AI 文件上下文使用 */
   useEffect(() => {
     if (!isOfficePreview || state.kind !== "ready") return;
     setPreviewAnchor({
       kind: "pdf",
       page: currentPage,
       pageCount: state.doc.numPages,
+      ...(pdfSelectedText ? { selectedText: pdfSelectedText } : {}),
+      ...(pdfRegionAnchor && pdfRegionAnchor.page === currentPage
+        ? {
+            region: {
+              x: pdfRegionAnchor.x,
+              y: pdfRegionAnchor.y,
+              width: pdfRegionAnchor.width,
+              height: pdfRegionAnchor.height,
+            },
+          }
+        : {}),
     });
-  }, [currentPage, isOfficePreview, state, setPreviewAnchor]);
+  }, [
+    currentPage,
+    isOfficePreview,
+    state,
+    setPreviewAnchor,
+    pdfSelectedText,
+    pdfRegionAnchor,
+  ]);
+
+  /** 切换页码时清理旧页选区/区域锚点 */
+  useEffect(() => {
+    setPdfSelectedText("");
+    setPdfRegionAnchor((prev) =>
+      prev && prev.page !== currentPage ? null : prev,
+    );
+  }, [currentPage]);
 
   /** 办公模块：消费 AI 回答定位标记中的 PDF 页码目标 */
   useEffect(() => {
@@ -652,6 +688,7 @@ export default function PdfPreview({
         return;
       }
       setPdfInlineError(null);
+      setPdfRegionAnchor({ page, ...rect });
     },
     [selectedFile, t],
   );
@@ -890,22 +927,41 @@ export default function PdfPreview({
   const { doc } = state;
   const pageNumbers = Array.from({ length: doc.numPages }, (_, i) => i + 1);
   const activeHit = activeMatch >= 0 ? searchMatches[activeMatch] : undefined;
+  const currentPdfAnchor = () => {
+    const selectionText =
+      window.getSelection()?.toString().trim() || pdfSelectedText;
+    return {
+      kind: "pdf" as const,
+      page: currentPage,
+      pageCount: doc.numPages,
+      ...(selectionText
+        ? { selectedText: selectionText.slice(0, 2000) }
+        : {}),
+      ...(pdfRegionAnchor && pdfRegionAnchor.page === currentPage
+        ? {
+            region: {
+              x: pdfRegionAnchor.x,
+              y: pdfRegionAnchor.y,
+              width: pdfRegionAnchor.width,
+              height: pdfRegionAnchor.height,
+            },
+          }
+        : {}),
+    };
+  };
+  const handlePdfSelectionMouseUp = () => {
+    if (!isOfficePreview || highlightModeRef.current) return;
+    const selectionText = window.getSelection()?.toString().trim() ?? "";
+    setPdfSelectedText(selectionText.slice(0, 2000));
+  };
   const handleAskAiPage = () => {
     if (!selectedFile) return;
-    const selectedText = window.getSelection()?.toString().trim() || undefined;
-    const ref = contextRefFromFile(
-      selectedFile,
-      {
-        kind: "pdf",
-        page: currentPage,
-        pageCount: doc.numPages,
-        ...(selectedText ? { selectedText: selectedText.slice(0, 2000) } : {}),
-      },
-      {
-        source: "selection",
-        ...(selectedText ? { excerpt: selectedText } : {}),
-      },
-    );
+    const anchor = currentPdfAnchor();
+    const selectedText = anchor.selectedText;
+    const ref = contextRefFromFile(selectedFile, anchor, {
+      source: "selection",
+      ...(selectedText ? { excerpt: selectedText } : {}),
+    });
     if (!addComposerContextRef(ref)) return;
     fillOfficeChatInput(
       t("office.pdfAskAiPagePrompt", "请帮我分析第 {{page}} 页的内容：", {
@@ -915,20 +971,12 @@ export default function PdfPreview({
   };
   const handleEditAiPage = () => {
     if (!selectedFile) return;
-    const selectedText = window.getSelection()?.toString().trim() || undefined;
-    const ref = contextRefFromFile(
-      selectedFile,
-      {
-        kind: "pdf",
-        page: currentPage,
-        pageCount: doc.numPages,
-        ...(selectedText ? { selectedText: selectedText.slice(0, 2000) } : {}),
-      },
-      {
-        source: "selection",
-        ...(selectedText ? { excerpt: selectedText } : {}),
-      },
-    );
+    const anchor = currentPdfAnchor();
+    const selectedText = anchor.selectedText;
+    const ref = contextRefFromFile(selectedFile, anchor, {
+      source: "selection",
+      ...(selectedText ? { excerpt: selectedText } : {}),
+    });
     if (!addComposerContextRef(ref)) return;
     fillOfficeChatInput(
       t("office.pdfEditPagePrompt", "请按我的要求修改第 {{page}} 页：", {
@@ -940,7 +988,10 @@ export default function PdfPreview({
     "flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700";
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div
+      className="flex h-full min-h-0 flex-col"
+      onMouseUp={handlePdfSelectionMouseUp}
+    >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs dark:border-gray-700 dark:bg-neutral-900">
         <div className="flex items-center gap-3">
           <button

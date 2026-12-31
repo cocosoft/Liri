@@ -241,7 +241,8 @@
 - 已完成（2026-12-31 续 6）：commands 执行桥接——`POST /commands/execute`（临时 DSH Agent + `ctx.commands.execute` + 30s 超时 + dispose）与客户端 `executeCommand`；实测 `/permission` 成功返回当前 preset、未知命令 `executed:false`；未映射为 Liri 斜杠命令/模型工具（保留审批链边界）。
 - 已完成（2026-12-31 续 7）：Liri `custom` 类型 Provider 自动生成 DSH `llm-pi-ai/provider` 路由（读 `ProviderManager` + `modelPricingService`，凭据走 `LIRI_DSH_LIRI_CUSTOM_<ID>_API_KEY` env 不进补丁文件；runtime 写 0600 补丁文件并排在 extra patches 之前）；实测生成补丁经真实 DSH 启动 proxy 200；生成器单测通过（包 56 pass / 2 skip）。
 - 已完成（2026-12-31 续 8）：DSH 命令可选暴露为 Liri 工具 `dsh__slash_command`（`LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true` 开启，write 风险走 Liri 审批链；默认关闭）；daemon 实测 tools:6/panel 200；单测 2 pass（包 58 pass / 2 skip）。
-- 剩余：superpowers gate 具体 write/edit 拒绝端到端（需面板内真实模型会话）；Liri 主 agent loop 与 DSH 运行时边界最终确认；DSH 斜杠命令是否映射进 Liri 斜杠命令系统待决策；其他非 custom Provider 自动映射（手工 extra patch 兜底）。
+- 已完成（2026-12-31 续 9）：README 增加“Liri 主 agent loop 与嵌入 DSH 运行时边界”章节（两条独立执行链/工具审批顺序/技能与命令/prompt/C2 钩子边界/不做反向导出）；自定义 Provider 自动路由扩展至 `custom`/`ollama`/`llamacpp`。
+- 剩余：superpowers gate 具体 write/edit 拒绝端到端（需面板内真实模型会话）；DSH 斜杠命令是否映射进 Liri 斜杠命令系统待决策；其他非 custom Provider 自动映射（手工 extra patch 兜底）。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。

@@ -95,7 +95,7 @@ LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true
   - `LIRI_DSH_COMPAT_HARDENING=strict`（opt-in）：额外禁用 `ui-plugin-manager`、`plugin-recommendations`、`client-ui-plugin-recommendations`、`ui-settings-account`、`ui-account-notifications`（Liri 为唯一安装/信任入口；可能影响 DSH 面板内账号登录 UI，故不默认启用；未禁用 `deepseek-account`/`plugin-manager` 服务本体）。
   - 实测：默认 5 行与 strict 10 行在 `--dump-config --patch` 中均 `disabled: true`；strict 下 DSH 启动无 warning、代理页面 200、headless Chromium 渲染 0 控制台错误。
 - 模型凭据注入：`dshCompatStartup` 启动时从 Liri `ModelRegistry` 读取已配置 Provider 的 API Key，经 `providerEnv.ts` 映射为 DSH/pi-ai 环境变量（`DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`MOONSHOT_API_KEY`、`XAI_API_KEY`、`SILICONFLOW_API_KEY`）并传入嵌入 DSH 子进程；只注入当前 env 未设置的名字，密钥值不写日志（只记注入的变量名）。可用 `LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS=false` 关闭。若 DSH 自身 `.credentials.yaml` 已存键，按 DSH 规则该存储优先于 env。
-- **Liri 自定义 Provider 自动生成 DSH 路由**：同一启动阶段扫描 Liri DB 中启用中的 `providerType: 'custom'` 供应商，结合 `modelPricingService.getModelsByProviderId` 取其启用模型，由 `providerPatch.ts` 生成 `@deepseek-ai/dsh-llm-pi-ai/provider` 覆盖层（route key `liri-custom-<id>`、默认 `api: openai-completions`、`baseURL`/自定义 `headers`/模型列表）；API Key 不进补丁文件，改为对应环境变量 `LIRI_DSH_LIRI_CUSTOM_<ID>_API_KEY` 经子进程 env 注入；补丁写入 `<dataRoot>/dsh-compat/liri-providers.patch.yml`（mode 0600）并排在加固补丁之后、`LIRI_DSH_COMPAT_EXTRA_PATCHES` 之前（用户 extra patch 可覆盖）；缺 baseUrl/模型/凭据的自定义 Provider 会被跳过并记 warning。`LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS=false` 同时关闭标准 env 映射与自定义 Provider 生成。启动时序：若面板路由早于 deferred prefetch 先启动 bridge，则本次启动不带 provider 环境/补丁（下次启动生效）。
+- **Liri 自定义 Provider 自动生成 DSH 路由**：同一启动阶段扫描 Liri DB 中启用中的 `providerType: 'custom' | 'ollama' | 'llamacpp'` 供应商，结合 `modelPricingService.getModelsByProviderId` 取其启用模型，由 `providerPatch.ts` 生成 `@deepseek-ai/dsh-llm-pi-ai/provider` 覆盖层（route key `liri-custom-<id>`、默认 `api: openai-completions`、`baseURL`/自定义 `headers`/模型列表）；API Key 不进补丁文件，改为对应环境变量 `LIRI_DSH_LIRI_CUSTOM_<ID>_API_KEY` 经子进程 env 注入；补丁写入 `<dataRoot>/dsh-compat/liri-providers.patch.yml`（mode 0600）并排在加固补丁之后、`LIRI_DSH_COMPAT_EXTRA_PATCHES` 之前（用户 extra patch 可覆盖）；缺 baseUrl/模型/凭据的自定义 Provider 会被跳过并记 warning。`LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS=false` 同时关闭标准 env 映射与自定义 Provider 生成。启动时序：若面板路由早于 deferred prefetch 先启动 bridge，则本次启动不带 provider 环境/补丁（下次启动生效）。
 - `app/src/runtime/dshCompatRuntime.ts`：单例门面（`ensureDshCompatBridge` / `getDshCompatPanelUrl` / `stopDshCompatBridge`）。
 - `app/src/entrypoints/dshCompatStartup.ts`：deferred prefetch 中把 `dsh__*` 工具注册进 `globalToolManager`（走 Liri 审批链），把 DSH 技能注册进 `skillRegistry`（同名跳过，不覆盖内置）。
 - `GET /v1/dsh-compat/panel`（admin 读）返回无 token 的代理 URL；客户端 `/workbench/dsh` 页面以 iframe 嵌入（U1）。
@@ -133,6 +133,14 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 - **升级流程**：新版本先装到隔离 scratch → 跑包单测 + env-gated 集成（bridge/runtime，必要时 fixtures/第三方 bundle）→ 全绿后在 `DSH_COMPAT_TESTED_VERSIONS` 追加新 `verified` 条目并更新 `constants.ts` + 本 README/ADR → 旧条目可改 `deprecated` 并保留说明，不静默删除。
 - **弃用策略**：`inspector` 与 DSH 官方 `engines.dsh`/peer 门禁都会拒绝未匹配基线的运行时/插件（fail-closed）；旧版本仅保留矩阵说明，不再提供兼容承诺；迁移需重跑集成并记录差异。
 - **CI**：`.github/workflows/dsh-compat.yml` 跑单测 + 真实运行时集成 smoke（需远端实跑确认）。
+
+## Liri 主 agent loop 与嵌入 DSH 运行时边界
+
+- **两条独立执行链**：Liri 主 agent loop 继续使用 Liri 自己的 Session/模型路由/ToolRegistry/审批链/技能系统；嵌入 DSH 是独立子进程（隔离 `DSH_HOME`/profile），DSH Web 面板内是 DSH 自己的 Session/Agent/模型路由，二者不共享会话状态。
+- **工具**：DSH 根作用域工具经 bridge `/snapshot` 映射为 `dsh__*` 注册进 Liri ToolManager；调用时先走 Liri 风险和审批链（默认 `write`，实测需审批），再经 `ctx.tools.execute` 在 DSH 内执行（DSH pre-execute/guard 管线生效）。DSH 面板内 agent 会话的工具执行不经过 Liri 审批链，由 DSH 自身管线负责。
+- **技能**：DSH 技能经 `/snapshot` + `/skills/get` 加载正文注册进 Liri SkillRegistry（同名跳过），由 Liri 自己的 prompt 注入机制使用；DSH systemPrompt 仅通过 `/prompt` 暴露供上层按需消费，不自动合并进 Liri 主 prompt。
+- **命令**：`/snapshot` 暴露命令摘要；`/commands/execute` 每次用临时 DSH Agent 执行；模型侧仅在 `LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true` 时通过 `dsh__slash_command`（write 风险）可用；不映射进 Liri 斜杠命令系统。
+- **行为钩子（C2）**：DSH 插件 guard/pre-execute 只作用于嵌入 DSH 自身工具管线（桥接调用与面板会话），不影响 Liri 原生工具；Liri 侧权限/审批独立。反向（Liri → DSH bundle 导出）本阶段不做。
 
 ## 已知边界/未做项
 

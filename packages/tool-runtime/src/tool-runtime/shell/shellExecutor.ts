@@ -309,6 +309,7 @@ export async function runShellProcess(
       stderr: truncatedOut.stderr,
       truncated: truncatedOut.truncated || stdoutTruncated || stderrTruncated,
       durationMs: Date.now() - startedAt,
+      ...(extra?.errorCode ? { metadata: { errorCode: extra.errorCode } } : {}),
     });
   };
   const onAbort = () => {

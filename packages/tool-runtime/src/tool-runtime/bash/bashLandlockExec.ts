@@ -57,7 +57,7 @@
  * 离线用例覆盖门控判据、策略形状、argv 形状与成败分支。
  */
 
-import { exec, execFile } from 'node:child_process';
+
 import {
   existsSync,
   mkdirSync,
@@ -89,7 +89,6 @@ import {
   detectMacOSSandboxCapability,
   runWithSandboxExec,
   processRegistry,
-  killProcessTree,
   resolveLandlockHelperPath,
   // G4 围栏 M0-①（2026-11-12）：沙箱拒绝写入时记账（供 sandbox-posture 快照/围栏消费）
   recordSandboxViolation,
@@ -129,6 +128,8 @@ import {
   type IcaclsRunner,
   type UserSidResolver,
 } from './bashWindowsSandbox';
+import { buildWindowsShellSandboxEnv } from '../shell/windowsShellSandbox';
+import { runShellProcess } from '../shell/shellExecutor';
 // 2026-12-03：纯 `powershell -Command` 包裹在 Windows 上直接执行（不经 cmd，避免 `\"` 被重新定界）
 import { buildWindowsPowerShellInvocation } from './powerShellWrapper';
 
@@ -986,70 +987,75 @@ export type PlainRunner = (
  * `execFile(powershell.exe, ['-NoProfile','-EncodedCommand', base64])` —— 不经 `cmd.exe`，
  * 内层脚本里的 `\"` / 管道不会再被 cmd 重新定界。其余命令仍走原 `exec`（行为不变）。
  */
-const defaultPlainRunner: PlainRunner = (command, options) =>
-  new Promise((resolve, reject) => {
-    const psInvocation =
-      process.platform === 'win32'
-        ? buildWindowsPowerShellInvocation({
-            command,
-            env: options.env,
-            ...(options.cwd ? { baseCwd: options.cwd } : {}),
-          })
-        : null;
-
-    let child: ReturnType<typeof exec> | undefined;
-    // R21（2026-10-09）：取消/中止 ⇒ 强杀**进程树**（shell 及其派生孙进程）
-    const onAbort = (): void => {
-      if (child) killProcessTree(child);
-    };
-    const cleanupAbort = (): void =>
-      options.signal?.removeEventListener('abort', onAbort);
-    /** 成功/失败统一收尾（两条执行分支共用，S7 登记语义不变） */
-    const settle = (
-      error: (Error & { killed?: boolean; code?: unknown }) | null,
-      stdout: string,
-      stderr: string
-    ): void => {
-      cleanupAbort();
-      // S7：成功/失败均以终态登记（非 0 退出仍是"跑完"；仅被杀/超时归 timed_out）
-      registerBashProcess(
-        child?.pid,
-        command,
-        error && error.killed ? 'timed_out' : 'completed',
-        error ? (typeof error.code === 'number' ? error.code : undefined) : 0
-      );
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve({
-        stdout: String(stdout),
-        stderr: String(stderr),
-        ...(child?.pid !== undefined ? { pid: child.pid } : {}),
-      });
-    };
-
-    const effectiveCwd = psInvocation?.cwd ?? options.cwd;
-    const execOptions = {
+const defaultPlainRunner: PlainRunner = async (command, options) => {
+  const psInvocation =
+    process.platform === 'win32'
+      ? buildWindowsPowerShellInvocation({
+          command,
+          env: options.env,
+          ...(options.cwd ? { baseCwd: options.cwd } : {}),
+        })
+      : null;
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(options.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  const effectiveCwd = psInvocation?.cwd ?? options.cwd;
+  // Task 5：Bash 普通执行路径接入共享 shellExecutor（统一 spawn/timeout/abort 杀进程树/解码）。
+  const result = await runShellProcess(
+    {
+      shell: process.platform === 'win32' ? 'windows-cmd' : 'posix-bash',
+      command,
       ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
-      env: options.env,
-      timeout: options.timeout,
-      maxBuffer: options.maxBuffer,
-    };
-    child = psInvocation
-      ? execFile(
-          psInvocation.program,
-          psInvocation.args,
-          { ...execOptions, windowsHide: true },
-          settle
-        )
-      : exec(command, execOptions, settle);
-
-    if (options.signal) {
-      if (options.signal.aborted) onAbort();
-      else options.signal.addEventListener('abort', onAbort, { once: true });
+      timeoutMs: options.timeout,
+      ...(options.signal ? { signal: options.signal } : {}),
+      env,
+    },
+    {
+      maxOutputChars: options.maxBuffer,
+      ...(psInvocation
+        ? {
+            spawnSpec: {
+              program: psInvocation.program,
+              args: psInvocation.args,
+            },
+          }
+        : {}),
     }
-  });
+  );
+  const killed =
+    result.exitCode === null &&
+    result.failureKind !== 'env_unavailable' &&
+    result.failureKind !== 'tool_error';
+  registerBashProcess(
+    undefined,
+    command,
+    killed ? 'timed_out' : 'completed',
+    result.exitCode ?? undefined
+  );
+  if (result.status === 'success') {
+    return { stdout: result.stdout, stderr: result.stderr };
+  }
+  const error = new Error(
+    killed
+      ? `Command timed out after ${options.timeout}ms`
+      : `Command failed: ${command}\n${result.stderr}`
+  ) as Error & {
+    killed?: boolean;
+    code?: unknown;
+    stdout?: string;
+    stderr?: string;
+  };
+  error.killed = killed;
+  error.stdout = result.stdout;
+  error.stderr = result.stderr;
+  const errorCode = (
+    result.metadata as { errorCode?: string } | undefined
+  )?.errorCode;
+  if (result.exitCode !== null) error.code = result.exitCode;
+  else if (errorCode) error.code = errorCode;
+  throw error;
+};
 
 export interface BashExecDeps {
   config?: LandlockConfig;
@@ -1605,12 +1611,7 @@ export async function execBashCommand(
     } catch {
       // @ignore-catch 建不出临时目录不致命：命令仍可执行，只是写 TEMP 时会被 MIC 拒绝
     }
-    const childEnv = {
-      ...input.env,
-      TEMP: windowsTemp,
-      TMP: windowsTemp,
-      TMPDIR: windowsTemp,
-    };
+    const childEnv = buildWindowsShellSandboxEnv(input.env);
     // 命令文本经环境变量转交；`%VAR%` 先用**同一个** childEnv 在 Node 侧展开。
     // 2026-12-03：纯 `powershell -Command` 包裹改为直接交给 PowerShell（不经 cmd）。
     const psInvocation = buildWindowsPowerShellInvocation({

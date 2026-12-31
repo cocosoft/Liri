@@ -1,5 +1,6 @@
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants';
 import { buildShellHint } from '../shell/shellHints';
+import { evaluateShellPolicy } from '../shell/shellPolicy';
 import {
   getShellToolDescription,
   getShellToolSearchHint,
@@ -569,6 +570,23 @@ export function evaluatePowerShellSecurity(
     isSandboxSafeDelete(command, options.workingDirectory)
   ) {
     return { allowed: true, behavior: 'allow' };
+  }
+
+  // 共享策略生产接线（Task 3）：专用工具命令统一致命拒绝，避免与 shellPolicy 两套文案。
+  const sharedPolicyDecision = evaluateShellPolicy({
+    shell: 'powershell',
+    command,
+  });
+  if (
+    !sharedPolicyDecision.allowed &&
+    sharedPolicyDecision.code === 'shell_tool_denied'
+  ) {
+    return {
+      allowed: false,
+      behavior: 'deny',
+      code: PS_GATE_CODES.commandWhitelist,
+      message: sharedPolicyDecision.message,
+    };
   }
 
   const analyzer = options.analyzer ?? new PowerShellSecurityAnalyzer();

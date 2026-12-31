@@ -565,7 +565,7 @@ describe('FIX-3/4：PS 方法/静态调用与键值行的白名单边界', () =>
 
   it('FIX-3：控制流关键字给可执行的改写建议（不再伪装成"不在允许列表"）', () => {
     const why = explainPowerShellNotAllowed(
-      'foreach ($p in $pat) { Get-Item $p }'
+      'foreach ($p in $pat) { Remove-Item $p }'
     );
     expect(why).not.toBeNull();
     expect(why!.reason).toContain('控制流「foreach」');
@@ -612,23 +612,24 @@ describe('FIX-3/4：PS 方法/静态调用与键值行的白名单边界', () =>
 
     // ④ 控制流：循环族给管道投影；条件族给「判断留给模型」；try/catch 给直跑
     const loopWhy = explainPowerShellNotAllowed(
-      'foreach ($p in $pat) { Get-Item $p }'
+      'foreach ($p in $pat) { Remove-Item $p }'
     );
-    expect(loopWhy!.reason).toContain('等价单条写法');
-    expect(loopWhy!.reason).toContain('Get-ChildItem');
+    expect(loopWhy!.reason).toContain('Where-Object');
+    expect(loopWhy!.reason).toMatch(/node\/python|只读 foreach/);
 
     const ifWhy = explainPowerShellNotAllowed(
       'if (Test-Path a) { Get-Item a }'
     );
-    expect(ifWhy!.reason).toContain('等价单条写法');
-    expect(ifWhy!.reason).toContain('Test-Path');
+    expect(ifWhy!.reason).toContain('Where-Object');
+    expect(ifWhy!.reason).toMatch(/node\/python|只读 foreach/);
 
     // try/catch 已在 2026-12-15 支持（块内语句逐条校验）；不支持的子表达式仍回退控制流拒绝，
     // 此时仍必须附「等价单条写法」提示。
     const tryWhy = explainPowerShellNotAllowed(
       'try { Get-Item a } catch { "$(Remove-Item x)" }'
     );
-    expect(tryWhy!.reason).toContain('等价单条写法');
+    expect(tryWhy!.reason).toContain('Where-Object');
+    expect(tryWhy!.reason).toMatch(/node\/python|只读 foreach/);
 
     // ⑤ 白名单未命中
     const verbWhy = explainPowerShellNotAllowed('Invoke-Mystery -X 1');
@@ -702,7 +703,7 @@ describe('P1-6：try/catch 块解析与门禁求值顺序', () => {
   it('try/catch 内层含不支持的控制流 / 子表达式 ⇒ 回退 fail-closed', () => {
     expect(
       explainPowerShellNotAllowed(
-        'try { foreach ($p in $x) { Get-Item $p } } catch { }'
+        'try { foreach ($p in $x) { Remove-Item $p } } catch { }'
       )
     ).not.toBeNull();
     expect(

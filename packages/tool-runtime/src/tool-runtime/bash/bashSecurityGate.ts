@@ -42,13 +42,16 @@ import {
 } from '@openliri/infra/permission';
 import { parseForSecurity, isDangerousCommand } from '@openliri/infra/security';
 import {
-  DANGEROUS_COMMANDS,
-  DANGEROUS_PATTERNS,
   hasInlineCodeFlag,
-  isBaseCommandAllowed,
   isHighCapabilityInterpreter,
   maskQuotedSegments,
 } from './bashCommandPolicy';
+import {
+  evaluateShellPolicy,
+  findDangerousCommandMatch,
+  findDangerousPatternMatch,
+  isBaseCommandAllowed,
+} from '../shell/shellPolicy';
 import {
   checkPowerShellWrapper,
   isDelegatedPowerShellCommand,
@@ -172,39 +175,7 @@ export function checkPathSafety(
  * 危险命令 token 化：尊重引号（引号内的空格/分隔符不拆 token，但去掉外层引号后仍参与
  * 命令名匹配）。修复 #1844：`findstr /b "UU ... DD ..."` 的搜索词不能再命中 `dd`。
  */
-function tokenizeForDangerousCommand(command: string): string[] {
-  const tokens: string[] = [];
-  let current = '';
-  let quote: '"' | "'" | null = null;
-  const flush = (): void => {
-    if (current) {
-      tokens.push(current.toLowerCase());
-      current = '';
-    }
-  };
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i] ?? '';
-    if (quote) {
-      if (ch === quote) {
-        quote = null;
-      } else {
-        current += ch;
-      }
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (/[\s;|&<>]/.test(ch)) {
-      flush();
-      continue;
-    }
-    current += ch;
-  }
-  flush();
-  return tokens;
-}
+
 
 /**
  * 硬拦截②：**危险命令列表 + 危险模式**检查（对标 CC 安全策略）。
@@ -218,21 +189,7 @@ function tokenizeForDangerousCommand(command: string): string[] {
 export function checkBashDangerousCommand(
   command: string
 ): ToolResult<unknown> | null {
-  const lowerCommand = command.toLowerCase();
-  // 2026-10-23（预存台账批次 A #1）：危险词改 **token 边界匹配**，与
-  // `SandboxSecurityChecker.checkDangerousCommands` 同口径；旧 `includes()` 会把
-  // `result`（含 `su`）、`git add`（含 `dd`）、`format-test`（含 `format`）、
-  // `skill`（含 `kill`）等正常命令误判为危险。带空格的组合（如 `rm -rf`）仍按
-  // 整串匹配 —— 组合本身足够具体，token 化反而会漏掉跨参数写法。
-  // #1844：token 化尊重引号，引号内搜索词（findstr "DD"）不再误判为 dd 命令。
-  const tokens = tokenizeForDangerousCommand(lowerCommand);
-  const matchedDangerousCommand = DANGEROUS_COMMANDS.find(
-    (dangerousCommand) => {
-      const d = dangerousCommand.toLowerCase().trim();
-      if (!d) return false;
-      return d.includes(' ') ? lowerCommand.includes(d) : tokens.includes(d);
-    }
-  );
+  const matchedDangerousCommand = findDangerousCommandMatch(command);
   if (matchedDangerousCommand) {
     // P9-5（2026-11-12）：命中的命令必须进**文案**，否则模型/用户只看到
     // 「检测到危险命令」却无法调整（真机会话 session_mwcyhmmpd44e93b602 seq 52）。
@@ -252,10 +209,7 @@ export function checkBashDangerousCommand(
   const patternTarget = isSinglePowerShellWrapperCommand(command)
     ? maskQuotedSegments(command)
     : command;
-  const matchedPattern = DANGEROUS_PATTERNS.find((pattern) => {
-    pattern.lastIndex = 0;
-    return pattern.test(patternTarget);
-  });
+  const matchedPattern = findDangerousPatternMatch(patternTarget);
   if (matchedPattern) {
     // P9-5：同样把命中的模式源串带进文案（此前只有布尔结论）。
     // 2026-12-01（真机 `session_mx433mdt40288b9d5b`）：补可照抄替代写法（INV-EC-A4）——
@@ -614,6 +568,21 @@ export function checkWhitelistAndSandbox(
     approvalSnapshot: ApprovalSnapshot;
   }
 ): ToolResult<unknown> | null {
+  // Task 3 生产接线：专用工具命令（如 officecli）统一由共享 policy 给出拒绝原因/替代。
+  const sharedDecision = evaluateShellPolicy({
+    shell: process.platform === 'win32' ? 'windows-cmd' : 'posix-bash',
+    command: std.effectiveCommand || command,
+  });
+  if (
+    !sharedDecision.allowed &&
+    sharedDecision.code === 'shell_tool_denied'
+  ) {
+    return blockedResult(sharedDecision.message, {
+      reason: 'shell_tool_denied',
+      code: 'shell_tool_denied',
+    });
+  }
+
   const wrapperNote =
     std.shellWrappers.length > 0
       ? `（经 ${std.shellWrappers.join(' → ')} 包裹）`

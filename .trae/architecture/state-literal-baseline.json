@@ -1184,7 +1184,7 @@
       "packages/knowledge/src/knowledge/KnowledgeLinter.ts",
       "packages/knowledge/src/knowledge/lint/WikiLinter.ts",
       "packages/knowledge/src/knowledge/lint/wikiSchemaRule.ts",
-      "packages/mcp/src/mcp/httpServer.ts",
+      "packages/mcp-http/src/index.ts",
       "packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts",
       "packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts",
       "packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts",
@@ -2913,8 +2913,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "#2753 收编存量工具/壳执行诊断状态字面量与 MCP HTTP 状态",
-  "generatedAt": "2026-12-31T00:07:51.470Z",
+  "reason": "收编并发新增 mcp-http 错误状态字面量（保持基线门禁为绿）",
+  "generatedAt": "2026-12-31T00:35:39.279Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

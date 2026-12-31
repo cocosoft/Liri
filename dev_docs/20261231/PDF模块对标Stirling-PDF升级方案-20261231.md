@@ -1,630 +1,255 @@
-# PDF 模块对标 Stirling-PDF 升级方案（2026-12-31）
+# PDF 模块优化方案（学习 Stirling-PDF 实现，优化现有办公 PDF 能力）
 
-> **性质**：只读对标分析 + 升级方案落盘（本轮不改业务代码）。
-> **基线**：代码核对起点 `5a5195e6b`（2026-12-31）；落盘时 `HEAD 4e68a4a1b`（区间仅包含一项 docs/spec 验收记录提交，无业务代码变化；工作区仅有无关 `.screenshots/`）。
-> **参考快照**：`E:\PY\Documents\CODES\REF\BA_REF\Stirling-PDF-main\Stirling-PDF-main`（外部参考，仅参考功能范围、交互组织与分层，不复制其代码、品牌或资源）。
-> **最新架构约束**：office 已拆分为 `@openliri/office-doc` / `@openliri/office-mail` / `@openliri/office-calendar`；本方案只以当前拆分后的 app 模块、tool/office/media、infra 与 client 代码为准，不向旧的 `@openliri/office` 单体或超长 `officeHandlers.ts` 继续堆叠 PDF 逻辑。
+> **性质**：只读研究 + 优化方案落盘（本轮不改业务代码）。
+> **修订说明（2026-12-31）**：本文件替代同日早先的“功能对标/迁移清单”版本。正确目标是**学习参考仓库的工程实现和可靠性做法，用来优化 Liri 现有办公 PDF 功能**，不是把 Stirling-PDF 的 57 个工具迁入 Liri，也不新建一个 Stirling 式 PDF 工具箱。
+> **基线**：代码核对起点 `5a5195e6b`（2026-12-31）；本次修订时 `HEAD` 约为 `4e68a4a1b` 之后的主线提交（区间无 PDF/office 业务代码变化；工作区仅有无关 `.screenshots/`）。
+> **参考快照**：`E:\PY\Documents\CODES\REF\BA_REF\Stirling-PDF-main\Stirling-PDF-main`（只学习方法、参数校验、资源管理、错误语义、交互与测试思路，不复制代码/品牌/资源）。
+> **最新架构约束**：office 已拆分 `@openliri/office-doc` / `@openliri/office-mail` / `@openliri/office-calendar`；PDF 底层在 `packages/infra`，AI 适配在 `packages/tool-office` / `tool-media`，HTTP 在 `app/src/modules/doc` + `app/src/entrypoints/officeRouteFacades.ts`，前端预览在 `client/src/components/ChatArea/PdfPreview.tsx`。本方案不向旧 `@openliri/office` 单体或 1954 行 `officeHandlers.ts` 堆逻辑。
 
 ---
 
 ## 0. 结论摘要
 
-1. **Liri 不是从零做 PDF。** 当前已有可复用的 PDF 底座：`pdf-lib` 矢量页操作（`pdfPageOperations.ts`）、`pdfjs-dist` 文本/目录/预览（`PdfTextLayer.ts`、`PdfPreview.tsx`）、页面渲染（`PdfPageExtractor.ts` / `renderService.ts`）、PDF↔Office 转换（`pdfToOffice.ts` / `FileConvertTool.ts`）、文本/OCR/视觉抽取（`PdfExtractTool.ts`）、Office 打印/导出 PDF（`officeExportService.ts`）以及 PDF 生成（`PDFTool.ts`）。
-2. **主要缺口不是单个算法，而是“PDF 能力域”缺失。** 当前 PDF 代码分散在 `packages/infra/src/media/**`、`packages/tool-office/**`、`packages/tool-media/**`、`app/src/modules/doc/**` 与 `client/src/components/ChatArea/PdfPreview.tsx`；没有 `office-pdf` 领域包、没有 `/v1/pdf/*` API、没有 PDF 工具箱页面、没有统一的任务/进度/能力探测/错误模型。
-3. **Stirling-PDF 有 57 个功能工具（另有 4 个文档/开发链接），Liri 当前可直接覆盖约 12 项、部分覆盖约 7 项，其余需按阶段补齐。** 参考仓库的 `useTranslatedToolRegistry.tsx` 按工具列出分类、可用性、endpoints、最大文件数与自动化配置；后端还有任务/作业与工具配置组织。对标重点应是**工具化工作台 + 统一操作 API + 异步任务/能力探测**，而不是把 57 个入口一次性堆到模型工具面。
-4. **建议新建 `@openliri/office-pdf` 领域包**（app 层，依赖 infra/kernel/service，不依赖 app/entry/ui），按“注册表 + 操作服务 + 端口注入 + 错误/任务模型”组织；`tool-office` 里的 `PDFTool` 保留为兼容薄适配器；**不复用旧 `@openliri/office` 新增代码**。低层 `infra/media/pdf` 与 `pdfPageOperations` 保留为可被 `office-doc`/`office-pdf` 共同调用的原语（因为 `officeExportService` 已依赖页切片/矢量页操作，不能把底层反向搬进上层包）。
-5. **推荐推进顺序**：
-   - **Phase 0（底座）**：`office-pdf` 包、capability/error/job/ports、`/v1/pdf/*` 路由与 handler、`/office/pdf` 页面壳、现有能力接入（不改变既有 `pdf` 工具契约）。
-   - **Phase 1（P0，页面/组织/基础编辑）**：把现有 merge/split/extract/remove/rotate/reorder/crop/watermark/page_numbers/metadata 做成 UI/API 全链路；补可视化页面整理、缩放/版式、叠加、去空白页、自动旋转、压缩、图片提取。
-   - **Phase 2（P1，转换/OCR/检查/自动化）**：扩展现有 `file_convert` 与渲染/OCR 底座，补 PDF↔图片/HTML/Markdown/Office/PDF-A、可搜索 PDF OCR、信息/JS/目录/附件、对比、命名分类、自动化流水线。
-   - **Phase 3（P2，安全/签名/表单/脱敏/无障碍）**：密码/权限/清理/修复/扁平化、表单、绘制/文字/图片签名、证书签名/验签/时间戳、真脱敏、无障碍检查、PDF 文本编辑与批注等实验性能力。
-6. **安全与边界先于功能数量**：本地优先（OCR 默认本地、云端视觉/分类必须显式开关与审批）、路径白名单、输出不静默覆盖、真实脱敏不得用“叠加黑框”冒充、sidecar 全部能力探测且失败如实说明、任务可取消/可观测，新增 AI 工具分组并纳入风险分级与披露预算测量。
+1. **学实现，不学功能目录。** 参考仓库值得学的是：`CustomPDFDocumentFactory` 的资源分级加载/并发闸门/非破坏读取，`TempFileManager` 的托管临时文件与清理，页面操作的输入校验/交互对象保留/孤儿表单清理/输出上限，压缩的 best-of 与“无收益返回原字节”，OCR 的预检/语言可用性/已有文本策略/取消与进度，脱敏的“策略显式 + 验证失败即失败（fail-closed）”，Job API 的所有权/取消/多结果语义，以及前端统一的操作状态机、预检、缓存和失败上报。
+2. **现有 PDF 能力足够作为优化对象。** Liri 已有 PDF 预览（逐页 canvas/文本层/搜索/大纲/缩放/worker 修复）、PDF 生成、矢量页操作（merge/split/extract/delete/rotate/reorder/crop/insert/watermark/page numbers/metadata）、PDF↔Office/Markdown 转换、文本/OCR/视觉抽取、页面渲染、Office 导出/打印 PDF。问题主要在**资源/并发/原子性/交互对象保真/预检与取消/错误与观测/测试覆盖**，不是缺 50 个入口。
+3. **主要优化机会（按收益/风险排序）**：
+   - **P0 运行时硬化**：`PDFTool` 目前对每个输入 `readFileSync` 整文件入内存、无大小/并发限制、无统一预检；直接 `writeFileSync` 到输出目录，非原子写，失败可能留半成品；split 多文件无事务/回滚；输出文件名存在时可能静默覆盖非源文件。→ 统一异步加载、资源上限/并发闸门、输入预检、原子输出与失败清理、输出冲突策略。
+   - **P0 页面操作语义保真**：学习 Stirling 在 split/delete/rearrange 中保留 AcroForm、裁剪孤儿表单字段、删除前校验“至少保留一页”、限制输出页数、先校验后变更。Liri 的 pdf-lib `copyPages` 路径需用 fixture 验证表单/注释/书签/链接/孤儿字段行为，并补齐“先校验后写、保留/清理策略”。
+   - **P1 OCR/抽取/渲染/转换**：对齐/评估 OCR DPI 与语言可用性预检、已有文本页是否重复 OCR 的策略、页级取消/进度、渲染队列/临时清理、OCR worker 复用与错误可读性；转换/导出复用现有校验并补输出验证/清理，不新增转换格式清单。
+   - **P1 预览与客户端体验**：复用参考的 per-file probe cache 思路（按 fileId+size+mtime 失效，绝不缓存加密/密码信息），为 PDF 预览/导出增加轻量预检与缓存；取消过期的 PDF 获取/渲染请求（现有 `/api/file/stream` 请求带 signal）；统一错误展示与失败分类，不复制其 57 个工具目录。
+   - **P2 可观测与门禁**：为现有 PDF 操作建立 fixture 语料库（正常/加密/损坏/扫描/表单/批注/大纲/大文件/多页/特殊文件名）和性能、内存、输出校验、取消/清理回归门禁，防止后续优化退化。
+4. **明确不做**：不迁移 Stirling 的签名/表单/脱敏/PDF-A/水印工具箱/多工具页面/57 个工具菜单；不新建 `packages/office-pdf`、不新建 `app/src/modules/pdf`、不新增 `/v1/pdf/*` 大 API、不新增 `/office/pdf` 巨型工具箱、不引入新的 sidecar/依赖（除非未来另立专项，按参考的原则评估）。参考实现中的高级能力只作为**设计准则与后续独立提案依据**。
+5. **推荐执行顺序**：Phase 1（现有 PDF 运行时与页面操作可靠性/保真 + 测试语料）→ Phase 2（OCR/提取/渲染/转换优化）→ Phase 3（预览/客户端预检、取消、缓存与错误/观测优化）。每阶段有明确验收与可回退边界，不改现有 `pdf`/`media_pdf_extract`/`document_render`/`file_convert` wire 契约。
 
 ---
 
-## 1. 依据、范围与约束
+## 1. 参考仓库代码学习：具体做法与可借鉴原则
 
-### 1.1 Stirling-PDF 参考范围
+> 下表均来自本轮对参考快照源码的核对；参考项目使用 Java/PDFBox/JPDFium/React，Liri 使用 Node/pdf-lib/pdfjs/sharp/React，因此学习**原则与边界**，不机械照搬 Java 类或 API。
 
-从参考快照的 `frontend/src/editor/core/data/useTranslatedToolRegistry.tsx` 逐项提取，工具目录共 **61 个条目**：其中 4 个是外部文档/开发链接（`devApi`、`devFolderScanning`、`devSsoGuide`、`devAirgapped`），**57 个是实际功能或工作台能力**。其工具元数据包含：
-
-- 分类（Recommended / Standard / Advanced）、子类（General / Signing / Document Security / Verification / Document Review / Page Formatting / Extraction / Removal / Automation / Advanced Formatting / Developer Tools / AI）；
-- `maxFiles`、支持格式、`endpoints`、`supportsAutomate`、自动化设置组件 `operationConfig`；
-- 不可用提示（如缺少 AI 表单检测模型时的 `unavailableMessage`）；
-- 工作台模式：文件编辑器、查看器/批注、页面编辑器（`pageEditor`）等；
-- 后端按 Controller / Operation / 任务模型拆分（参考仓库可见 `JobController.java`、各工具 Controller 及 `engine/src/stirling/services` 等）。
-
-### 1.2 Liri 最新代码边界（核对基准）
-
-| 边界 | 最新代码事实 | 对本方案的含义 |
-|---|---|---|
-| 领域包拆分 | `packages/office-doc`、`packages/office-mail`、`packages/office-calendar` 已承载办公子域；`packages/office` 仍有旧兼容出口 | **新 PDF 领域包 `packages/office-pdf`**；不要往旧 `@openliri/office` 加实现 |
-| app 装配 | `app/src/modules/doc`（`DocModule.ts`、`docLifecyclePorts.ts`、`api/office*Handlers.ts`）、`app/src/modules/mail/MailModule.ts`、`app/src/modules/calendar/CalendarModule.ts` | 新增 `app/src/modules/pdf` 装配面；HTTP 路由经 `app/src/entrypoints/officeRouteFacades.ts` 分发 |
-| office HTTP 现状 | `app/src/modules/doc/api/officeHandlers.ts` 约 1954 行，另有 `officeDocumentHandlers.ts`（664 行）、`officeMailCalendarHandlers.ts`（495 行）、`officeCoreHelpers.ts`（247 行）的切片 | **禁止继续把 PDF handler 写进 `officeHandlers.ts`**；新文件独立且保持 ≤ 规则上限（R04-001：单文件 ≤ 2000 行，新文件建议 ≤ 800 行） |
-| 能力包/工具 | `app/src/tools/packs/officePacks.ts` 的 `OFFICE_DOC_PACK` 已含 wire 工具 `pdf`，sidecars 为 `officecli` / `libreoffice`；`PDFTool` 在 `packages/tool-office`，`PdfExtractTool`/`DocumentRenderTool` 在 `packages/tool-media` | 保留 `pdf`、`media_pdf_extract`、`document_render`、`file_convert` 既有 wire 名和兼容语义；新增能力按组接入并同步 pack/治理/披露预算 |
-| 构建裁剪 | app/package 中 `DROP_OFFICE` / `DROP_MEDIA` 特性裁剪存在（见 `app/src/tools/packs/officePacks.ts`、`app/package.json` 构建脚本） | 新 PDF 领域与路由必须走 `DROP_OFFICE` 保护与动态 import，不进入默认 core 静态图 |
-| 前端 | 路由在 `client/src/routes/index.tsx`（`/office`、`/office/doc`、`/office/mail`、`/office/calendar`）；预览复用 `client/src/components/ChatArea/PdfPreview.tsx`、`FilePreviewContent.tsx` 与 `client/src/components/views/office/CenterPanel.tsx` | 新增 `/office/pdf` 子页面；复用 PdfPreview 与 `/api/file/stream`，不新建第二套 PDF 渲染器 |
-| 规则 | `AGENTS.md`、`.trae/rules/`：CS01 复用归一化、CS02 禁止字符串匹配状态、CS04 生产无 Mock、R01 基础设施复用、R03 模块边界、R04-001 文件行数、R08 后台任务持久化、TE 规范 | 方案所有阶段按这些规则实现与验收；测试可注入 fake port，生产代码不能写假数据 |
-
----
-
-## 2. Stirling-PDF 功能全景（参考清单）
-
-按功能域归并（共 57 项；名称以参考 registry 为准，跨类项只列一次）：
-
-| 功能域 | Stirling-PDF 工具（数量） | 关键能力 |
-|---|---|---|
-| 基础工作台/推荐 | PDF Text Editor、PDF Multi Tool、Read、Annotate（4） | 文本/图片分组编辑与重建；多工具组合；查看/高亮/批注 |
-| 页面组织 | Merge、Split、Extract Pages、Remove Pages、Reorganize Pages、Rotate、Auto Rotate、Crop、Adjust Page Size/Scale、Add Page Numbers、Multi-Page Layout、Booklet Imposition、PDF to Single Large Page、Overlay PDFs、Remove Blank Pages（15） | 合并/拆分/抽页/删页/拖拽重排；旋转/裁剪/缩放；N-up/小册子/单大页；叠印；去空白；页码 |
-| 内容/注释 | Add Watermark、Add Stamp、Add Text、Add Image、Change Metadata、Edit Table of Contents、Add Attachments、Create Portfolio、Extract Images、Remove Annotations、Remove Images（11） | 文字/图片水印与戳；任意位置文字/图片；元数据；书签/TOC；附件与作品集；图片提取/删除；批注清理 |
-| 转换/OCR | Convert、OCR、Prepare for Archive (PDF/A)、Compress（4） | PDF↔Office/图片/HTML/Markdown/EPUB/CBZ/CBR/SVG/URL 等；本地 OCR；PDF/A；压缩 |
-| 安全检查/验证 | Get All Info on PDF、Show JavaScript、Check Accessibility、Compare、Classify、Auto Rename（6） | 元数据/字体/结构/书签/附件信息；JS 提取展示；无障碍检查；双文档差异；内容分类与自动命名 |
-| 安全/权限/修复 | Add Password、Change Permissions、Remove Password（参考后端/目录支持）、Sanitize、Flatten、Unlock PDF Forms、Form Editor、Auto Form Detection、Redact、Repair（10） | 加解密/权限；危险内容清理；表单扁平化/解锁/填写/检测；真脱敏；损坏修复 |
-| 签名 | Sign、Sign with Certificate、Validate PDF Signature、Timestamp PDF、Remove Certificate Signature（5） | 绘制/文字/图片签名；证书签名；验签；RFC 3161 时间戳；去证书签名 |
-| 自动化 | Automate、Auto Form Detection（与安全域交叉，仅计一次） | 多步骤流水线；批量/重复任务 |
-| 链接/文档项（不计入 57） | API、Automated Folder Scanning、SSO Guide、Air-gapped Setup（4） | 非 PDF 处理功能，不作为本方案范围 |
-
-**值得借鉴的组织方式**：
-
-1. **工具目录驱动**：每个工具声明 id、分类、输入文件数/格式、选项、可用性；UI 自动按目录生成入口，模型/API 按能力调用。
-2. **工作台而非单页表单**：页面整理/阅读/批注是长期工作区，普通工具是“选文件→配参数→执行→结果”的任务流。
-3. **能力不可用要如实展示**：缺少引擎/模型时给出原因，不静默失败。
-4. **异步任务/进度**：大文件/OCR/压缩等需要进度、取消与结果回收。
-5. **自动化流水线**：将可重复的步骤组合成 preset，而不是每项只做一次性页面。
-
----
-
-## 3. Liri 最新 PDF 现状盘点
-
-### 3.1 已有资产与可复用边界
-
-| 资产 | 最新路径 | 当前能力 | 本方案用法 |
+| # | 参考实现位置 | 具体做法 | 对 Liri 现有 PDF 功能的原则 |
 |---|---|---|---|
-| 矢量页操作原语 | [`packages/infra/src/media/doc/pdfPageOperations.ts`](../../packages/infra/src/media/doc/pdfPageOperations.ts)（802 行） | `getPdfPageCount`、抽页/切片、合并、旋转、重排、删页、水印、页码、元数据读写、裁剪、插空白页/插页、拆分；结构化 `PdfPageOperationError`；字体 fallback | 作为 `office-pdf` 的底层页面/编辑原语继续复用；补充新操作优先落此原语层，避免上层重复实现 |
-| PDF 文本/结构 | [`packages/infra/src/media/pdf/PdfTextLayer.ts`](../../packages/infra/src/media/pdf/PdfTextLayer.ts)、[`PdfDocumentExtractor.ts`](../../packages/infra/src/media/doc/PdfDocumentExtractor.ts) | pdfjs 统一加载入口、cMap、blocks/tables/bbox、页文本抽取 | 信息、对比、表单/目录、PDF→Office、OCR 定位共用 |
-| 页面渲染 | [`PdfPageExtractor.ts`](../../packages/infra/src/media/pdf/PdfPageExtractor.ts)、[`renderService.ts`](../../packages/infra/src/media/doc/renderService.ts) | `pdftoppm` 优先，pdfjs + `@napi-rs/canvas` 回退；渲染队列/就绪探测/空白页检测 | 缩略图、OCR、对比、PDF→图片、去空白页、渲染型脱敏 |
-| PDF 工具（AI） | [`packages/tool-office/src/tool-office/PDFTool.ts`](../../packages/tool-office/src/tool-office/PDFTool.ts)（1768 行） | `generate` + 12 个 organise 动作：merge/split/extract_pages/rotate/reorder/delete_pages/watermark/page_numbers/set_metadata/crop/insert_blank_page/insert_pages；`extract`/`info` fail-closed | 保留 `pdf` 兼容入口；实现迁到 `office-pdf` 后本文件变薄适配器，不改变 action/输出契约 |
-| PDF 转换 | [`pdfToOffice.ts`](../../packages/tool-office/src/tool-office/pdfToOffice.ts)、[`FileConvertTool.ts`](../../packages/tool-office/src/tool-office/FileConvertTool.ts)、[`PdfConverter.ts`](../../packages/tool-office/src/tool-office/converter/converters/PdfConverter.ts) | PDF→Markdown/docx/xlsx/pptx；Office/Markdown/HTML/txt→PDF（OfficeCLI/LibreOffice）；xlsx 重算 | 继续作为转换底座；新转换矩阵扩展在 `office-pdf` 操作层与现有 converter 协同，避免第二套文件类型识别 |
-| 文本/OCR/视觉抽取 | [`packages/tool-media/src/tool-media/PdfExtractTool.ts`](../../packages/tool-media/src/tool-media/PdfExtractTool.ts)（928 行） | `media_pdf_extract`：auto/text/ocr/vision/render；本地 EasyOCR + 可选云端视觉；页范围/字符预算 | 保持 wire 名；新增“可搜索 PDF OCR”复用同一 OCR worker 与渲染层，不重写 OCR |
-| 文档渲染 | [`DocumentRenderTool.ts`](../../packages/tool-media/src/tool-media/DocumentRenderTool.ts)（461 行） | PDF/Office 页面→图片（max 20 页/次，DPI/格式/附件上下文） | 复用渲染/图片产物；页面缩略图可走客户端 pdfjs，服务端任务走 renderService |
-| Office 导出/打印 | [`officeExportService.ts`](../../packages/infra/src/media/doc/officeExportService.ts)、`app/src/modules/doc/api/officeHandlers.ts` 的 `handleDocExport` / `handleDocPrint` | Office→PDF/PNG 等；页范围切片复用 `pdfPageOperations` | 保留现有打印/导出端点；PDF 工具箱不重复造导出 |
-| PDF 前端预览 | [`PdfPreview.tsx`](../../client/src/components/ChatArea/PdfPreview.tsx)（1130 行）、[`pdfSearch.ts`](../../client/src/components/ChatArea/pdfSearch.ts)、[`pdfOutline.ts`](../../client/src/components/ChatArea/pdfOutline.ts) | pdfjs 逐页 canvas、文本层、全文搜索/高亮、大纲、页码跳转、缩放锚点、懒渲染、错误重试；已修复 Vite worker 加载 | 作为 `/office/pdf` 的预览/页面选择基础；抽取共享 hook/页面组件，避免第二套渲染 |
-| Office 前端入口 | [`OfficeDocPage.tsx`](../../client/src/components/views/office/OfficeDocPage.tsx)、[`LeftPanel.tsx`](../../client/src/components/views/office/LeftPanel.tsx)、[`CenterPanel.tsx`](../../client/src/components/views/office/CenterPanel.tsx) | 文件列表、上传/下载/预览、Office 三件套、打印视图 | `/office/pdf` 作为办公子页面入口；复用文件选择/预览/文件流与主题/i18n |
-| 工具装配 | [`officePacks.ts`](../../app/src/tools/packs/officePacks.ts)、`builtinToolRegistry.ts`、`ToolManagerUtils.ts`、`toolCategories.ts` | `OFFICE_DOC_PACK` 含 `pdf`；按 pack 懒加载；风险/治理登记 | 新 PDF 工具在同一 pack 内扩展并接受披露预算/风险一致性门禁 |
-
-### 3.2 当前能力缺口（对照 §2）
-
-| 类别 | 已具备 | 缺失/不足 |
-|---|---|---|
-| 页面 | merge/split/extract/remove/rotate/crop/insert blank/insert pages（仅 AI 工具；UI 无入口） | 可视化重排/复制/拖拽页面；去空白页；自动旋转；缩放/版式/小册子/单页合并；叠印；压缩；图片提取/删除；批量任务 |
-| 编辑/注释 | 文字水印、页码、元数据（仅工具） | 图片水印/盖戳、文字/图片任意位置叠加、书签/TOC 编辑、附件/作品集、批注/删除批注、PDF 文本编辑 |
-| 转换/OCR | PDF↔Office/Markdown、Office/MD→PDF、文本/OCR/视觉抽取 | 图片/HTML/网址/EPUB/CBZ/CBR/SVG 转换、PDF→图片、PDF/A、可搜索 PDF OCR、批量转换与任务进度 |
-| 安全/签名/表单 | 无完整 PDF 安全能力（仅文件访问校验） | 加/解密、权限、清理、扁平化、修复、表单填写/检测/解锁、绘制/证书签名、验签、时间戳、真脱敏、PDF 文本编辑 |
-| 检查/协作 | 预览/搜索/大纲/渲染 | 信息全景、JS 提取展示、双文档对比、自动分类/重命名、无障碍检查、自动化流水线 |
-| 平台化 | AI `pdf` 单工具部分动作 | `/v1/pdf/*` API、统一 job/进度/取消/持久化、能力探测、失败分类、UI 工具箱、审计/历史接入、风险分组 |
+| 1 | `app/common/src/main/java/stirling/software/common/service/CustomPDFDocumentFactory.java` | 按文件大小与剩余堆内存分级加载：小文件堆内、较大混合缓存、超大/内存紧张文件回退；大文件非破坏性就地读取；并发操作有 `Semaphore` 闸门；权限/只读与资源缓存控制 | 在 Liri PDF 页操作/生成/转换入口引入**自适应加载与限流**：输入异步读取、按大小/页数设上限、并发队列、避免同步整文件读取阻塞事件循环；原始文件只读不写；失败释放资源 |
+| 2 | `app/common/src/main/java/stirling/software/common/util/TempFileManager.java`、`TempFile.java`、`TempFileRegistry.java`、`TempFileConfiguration.java` | 临时文件统一注册/追踪/TTL 清理/关闭钩子；输入输出临时文件由管理器创建与删除；失败路径显式 close/delete | Liri 现有 `PdfPageExtractor` 有渲染 temp TTL、`PDFTool` 有 `mkdtempSync` 但页面操作直接写最终输出；应统一**临时产物追踪、全失败路径清理、先临时写后发布** |
+| 3 | `app/core/src/main/java/stirling/software/SPDF/controller/api/MergeController.java` | 多文档按顺序合并；损坏/不可读文件排序安全兜底；文档 try/finally 关闭；失败关闭中间文档；可选按文件元数据/名称排序；合并 TOC 页码映射 | Liri `merge` 应保证**输出验证、失败清理、确定性排序与明确错误**；排序/元数据读取失败不能导致整批异常或错误合并顺序；不把“新增 TOC”当现有必须项（可作为后续独立增强） |
+| 4 | `SplitPDFController.java`、`RearrangePagesPDFController.java` | 移除/拆分前完整校验页码；禁止删光全部页；按倒序删除；输出页数上限（100000）防内存爆炸；表单存在时走保留 AcroForm 的路径，并 `FormUtils.pruneOrphanedFormFields` 清理孤儿字段；拆分生成 ZIP 且临时文件 try-with-resources | Liri 页面操作应**先完整校验再变更**、有输出页数/大小上限、保证交互对象一致性：保留可保留的表单/注释/书签/链接，至少清理孤儿 AcroForm 字段；多文件拆分需 staging + 失败回滚 |
+| 5 | `app/common/src/main/java/stirling/software/common/util/FormUtils.java`、`GeneralUtils.requireValidPageSelection` | 统一字段类型识别、坐标/页序映射、表单字段提取/清理；统一的页码范围校验函数（而不是各 handler 各自解析） | Liri 已有 `PdfPageSelection`，应继续作为唯一页范围入口；增加复用校验/上限/规范化（重复页、越界、空集、全删）并补表单相关 fixture 测试 |
+| 6 | `app/core/src/main/java/stirling/software/SPDF/controller/api/misc/CompressController.java` | 多档优化循环，保留最小结果；自动目标大小逐级提升；若无收益返回原始字节（字节级一致）；依赖 group 能力检测，不可用明确 403 | 该“**best-of、无收益不改动、能力不可用如实告知**”原则适用于 Liri 现有 PDF 输出操作（生成/页面/转换）：不得输出更大的“优化”文件、不得假成功；未来若独立引入压缩，沿用此语义 |
+| 7 | `app/core/src/main/java/stirling/software/SPDF/controller/api/misc/OCRController.java`、`OcrLanguages`、`OcrScanBackground` | OCR 渲染 DPI 选择（300）与渲染类型限制；校验所选语言是否已安装，无可用语言直接失败；已有 OCR 文本检测与跳过/强制策略，错误码可区分；OCR 引擎回退链；临时 PDF/ZIP 管理、进度/取消 | Liri `PdfExtractTool`（`media_pdf_extract`）应做**语言/引擎预检、DPI 基准评估（现默认 150，需基准后决定是否提高）、页级取消检查、失败页显式告警、临时目录全路径清理**；不要为每页重复初始化 worker |
+| 8 | `RedactExecuteService.java`、`TextRedactionService.java`、`ManualRedactionService.java` | 脱敏策略显式区分 overlay / 内容流重写 / 图像 finalize；空目标/非法正则直接失败；超长词有上限；单次扫描多模式；引擎无法证明移除时 fail-closed（`requireVerified` / `rejectUnverifiable`），不允许自动降级为弱脱敏；脱敏块标记为 artifact | 作为 Liri **安全设计准则**：若未来做脱敏必须验证输出无残留，不能叠加黑框冒充；当前不迁移该功能；这条原则同时约束现有“删除/覆盖/水印/清理”类操作不得制造虚假安全承诺 |
+| 9 | `app/core/src/main/java/stirling/software/common/controller/JobController.java`、`TaskManager.java`、`JobQueue.java` | 任务状态/结果/取消接口；队列位置；任务所有权校验且非所有者不泄露存在性；单文件流结果/多文件 JSON 列表；取消排队与未完成任务语义、已完成不可取消；失败任务返回错误；清理任务 | 当 Liri 把耗时现有操作（大批页面/OCR/转换）做成任务或后台执行时，采用同样的**所有权、取消、结果、失败、清理**语义；不把长任务只放内存或返回假成功 |
+| 10 | `frontend/src/editor/core/services/pdfProbeCache.ts`、`pdfAccessService.ts` | PDF 探测结果按 fileId+size+mtime 缓存；记录 pageCount/加密/签名/权限等；加密/含密码结果不缓存；查询超时不阻塞；mtime/size 变化失效 | Liri 预览/文件列表可缓存**非敏感探测事实**（页数、是否需要密码等），按 `path+mtime+size` 失效；绝不缓存密码/解密后敏感数据；缓存失败不影响主流程 |
+| 11 | `frontend/src/editor/core/hooks/tools/shared/useToolOperation.ts`、`fileProcessingService.ts`、`failureReporting.ts` | 单文件/多文件/自定义操作的共享状态机：文件资格/预检（受保护/签名/加密文件）、AbortController 取消、合并错误、输出元数据/缩略图、失败上报（不携带文件名/隐私，best-effort） | Liri 客户端 PDF 操作/预览应**收敛重复逻辑**：统一取消、预检、错误分类与可读提示、失败上报不含敏感路径/文件名（按现有 logger/审计规则）；不要求一次重写所有组件 |
+| 12 | `app/core/src/main/java/stirling/software/SPDF/pdf/parser/*`、`TextFinder.java`、`utils/text/*`、`AutoRotateDetection.java`、`LimitedPDFRenderer.java` 等 | 文本查找/列布局/字体宽度/自动旋转分析/受限渲染器等细节算法都有专门模块与测试；对大文档/渲染设上限与拒绝条件 | Liri 继续复用现有 `PdfTextLayer`/`renderService` 等单一实现，不引入第二套解析；只把**限制、预检、输出验证与测试**补到现有模块 |
 
 ---
 
-## 4. 目标、非目标与反目标
+## 2. Liri 现有 PDF 链路与具体优化点
 
-### 4.1 目标
+### 2.1 现有链路盘点（最新拆分代码）
 
-1. 建立可扩展的 **PDF 能力域**：新包、类型/错误/端口、能力注册表、操作服务、任务模型与 API。
-2. 把现有 PDF 能力从“只有 AI 工具/零散底层”升级为 **UI + HTTP + AI 工具** 三条一致入口；同一操作只有一个实现源（CS01）。
-3. 对标 Stirling-PDF 的 57 项功能，按用户价值/实现风险分阶段交付，优先补齐页面组织、压缩、转换、OCR、检查类；安全/签名/脱敏/表单按依赖成熟度推进。
-4. 保持本地优先、默认可控、可回放：不引入默认云端上传、不引入未审批破坏性操作、不伪造成功/安全保证。
-5. 复用现有 `pdf-lib`/`pdfjs`/`sharp`/poppler/LibreOffice/EasyOCR 资产与 office 拆分后的包边界，不再造第二套 PDF 解析/渲染/转换框架。
+| 现有功能 | 关键代码 | 当前实现要点 | 优化重点 |
+|---|---|---|---|
+| PDF 预览 | [`PdfPreview.tsx`](../../client/src/components/ChatArea/PdfPreview.tsx)、[`FilePreviewContent.tsx`](../../client/src/components/ChatArea/FilePreviewContent.tsx)、[`CenterPanel.tsx`](../../client/src/components/views/office/CenterPanel.tsx) | pdfjs canvas/文本层/搜索/大纲/缩放/懒渲染/重试；Vite worker 已改用 `?worker` 修复；文件由 `/api/file/stream` 取 Blob | 请求取消（`http.get` 支持 signal）、文件切换/卸载清理、轻量 probe 缓存、错误/不可用状态可读、避免无谓重复加载 |
+| PDF 生成 | [`PDFTool.ts`](../../packages/tool-office/src/tool-office/PDFTool.ts) `generate`、`pdfFontSubset.ts`、`languageProfiles` | 文本/Markdown/HTML 等经内置或 Office 引擎生成；`readFileSync`/`writeFileSync` 同步 IO；中文子集化字体 | 异步/原子写、输出校验、覆盖保护、生成失败清理、测试补全 |
+| PDF 页面操作 | `PDFTool.ts` 的 `executeOrganize`/`executeSplit`、[`pdfPageOperations.ts`](../../packages/infra/src/media/doc/pdfPageOperations.ts)、[`PdfPageSelection.ts`](../../packages/infra/src/media/pdf/PdfPageSelection.ts) | merge/split/extract/delete/reorder/rotate/crop/insert/watermark/page numbers/metadata；`pdf-lib` 页复制；范围解析；输出到 output 目录 | **核心优化区**：异步读取/大小↔页数上限/并发闸门、预检先于变更、表单/注释/书签/链接保真与孤儿清理、拆分原子发布、失败清理、输出非静默覆盖、输出重解析校验 |
+| PDF 文本/OCR/渲染 | [`PdfExtractTool.ts`](../../packages/tool-media/src/tool-media/PdfExtractTool.ts)、[`PdfTextLayer.ts`](../../packages/infra/src/media/pdf/PdfTextLayer.ts)、[`PdfPageExtractor.ts`](../../packages/infra/src/media/pdf/PdfPageExtractor.ts)、[`renderService.ts`](../../packages/infra/src/media/doc/renderService.ts)、[`DocumentRenderTool.ts`](../../packages/tool-media/src/tool-media/DocumentRenderTool.ts) | `media_pdf_extract` 支持 auto/text/ocr/vision/render；EasyOCR 本地/云端视觉显式开关；页渲染 pdftoppm 优先/pdfjs 回退；渲染队列/TTL | OCR DPI/语言/worker 预检、页级取消/进度、重复 OCR 策略、错误和告警更清晰、全路径临时清理；页面渲染上限/超时/取消一致性 |
+| PDF 转换 | [`pdfToOffice.ts`](../../packages/tool-office/src/tool-office/pdfToOffice.ts)、[`FileConvertTool.ts`](../../packages/tool-office/src/tool-office/FileConvertTool.ts)、[`PdfConverter.ts`](../../packages/tool-office/src/tool-office/converter/converters/PdfConverter.ts)、[`PdfDocumentExtractor.ts`](../../packages/infra/src/media/doc/PdfDocumentExtractor.ts) | PDF→Markdown/docx/xlsx/pptx（结构重建、非版式还原，扫描件 fail-closed）；Office/Markdown/HTML/txt→PDF；共享 pdfjs 抽取 | 预检/限制一致、输出原子写/校验、临时清理、错误映射；保持“非版式级”诚实说明；不新增格式迁移 |
+| Office 导出/打印 PDF | [`officeExportService.ts`](../../packages/infra/src/media/doc/officeExportService.ts)、`app/src/modules/doc/api/officeHandlers.ts` 的 `handleDocExport`/`handleDocPrint`、[`OfficePrintView.tsx`](../../client/src/components/views/office/OfficePrintView.tsx) | Office 三件套→PDF/PNG 等；打印视图内联服务端 PDF；页范围切片复用 `pdfPageOperations` | 页面切片同样受益于资源/预检/输出校验；打印视图错误/重试/取消清理；不复制新 HTTP 面 |
+| 下载/系统打开/文件流 | `client/src/utils/previewFileActions.ts`、[`app/src/infrastructure/http/handlers/memory-handlers.ts`](../../app/src/infrastructure/http/handlers/memory-handlers.ts) 的 `handleFileStream` | 带鉴权 blob 下载；`/api/file/stream` 支持 Range；预览统一走该路由 | 复用不新增文件流；确保 PDF 大文件/取消/清理行为与现有鉴权/白名单一致 |
 
-### 4.2 非目标（明确不做或推迟）
+### 2.2 当前最值得修的隐藏问题（对现有功能）
 
-| 非目标 | 理由 |
+1. **同步整读 & 无资源闸门**：`PDFTool.executeOrganize` 对所有输入 `readFileSync` 并在 `pdfPageOperations` 中同时持有多个 buffer；大 PDF/批量合并会阻塞事件循环并可能内存峰值过高；`executeSplit` 对每份拆分重复输出读写，缺少整体失败回滚。
+2. **直接写最终文件、非原子**：`writeFileSync(outFile, resultBuffer)` 没有临时文件 + rename；进程异常/写失败会留下损坏/半成品；split 多文件写一部分后失败会留下部分结果；输出如果已存在（非源文件）会直接覆盖，没有冲突策略。
+3. **交互对象保真未验证/未处理**：`pdf-lib` `copyPages` 对 AcroForm 字段/注释/书签/链接的保留与孤儿清理需要 fixture 测试；参考实现对含表单文档拆分/删页会显式保留表单并清理孤儿字段；Liri 需补齐或明确标注受限行为，避免“操作后表单失效/孤立字段残留”。
+4. **校验/上限不完整**：已有 `assertPageRange`、`parsePdfPageSelection`，但输出页数、合并输入数/总页数、文件大小、重复页/空范围、超大页数导致 OOM 的预检与上限需要统一；输入在变更前一次性校验，避免中途失败。
+5. **OCR/渲染预检与取消不足**：`PdfExtractTool` 对语言/OCR worker 可用性、页级取消/进度的处理可加强；OCR DPI 默认 150（参考用 300）需基于 Liri 中文/英文 fixture 验证精度/耗时后调整；重复初始化/重复 OCR 已有文本页成本可优化；临时目录失败路径需逐条覆盖。
+6. **预览请求不可取消/无 probe 缓存**：`PdfPreview` 的 load 虽用 `cancelled` 丢弃旧结果，但 `/api/file/stream` 请求本身未中止；文件切换/关闭仍消耗流量/解码；Office 文件切换重复读取；可加 `AbortController` + 轻量非敏感 probe 缓存。
+7. **错误与测试**：`PDFTool` 失败多返回字符串，缺少结构化可测错误分类/输出验证；现有测试覆盖页面操作/编辑/提取，但缺“加密/损坏/表单/批注/大文件/取消/半写/并发/覆盖冲突”语料与回归门禁；可参考其 fixture/集成测试思路建立语料库。
+
+---
+
+## 3. 目标与非目标
+
+### 3.1 目标
+
+1. **提升现有 PDF 功能的可靠性与正确性**：任何现有 PDF 操作不因大文件/异常/中断留下半成品、不静默覆盖/破坏源文件、不丢交互对象或产生不可解析输出。
+2. **提升性能与资源可控性**：避免同步全量读取阻塞、无界并发与内存爆炸；长操作可取消/可观测/可清理；预览切换不浪费请求与资源。
+3. **提升用户体验与可诊断性**：预检尽早报出明确原因（加密/损坏/范围/大小/OCR 语言不可用/依赖缺失）；失败不伪装成功；错误文案/日志/告警可定位，测试可回归。
+4. **收敛现有实现**：复用单一范围解析/渲染/抽取/转换/路径/日志/错误底座；不新增第二套解析器、第二套 worker、第二套文件流。
+
+### 3.2 非目标/明确不做（本次不迁移参考功能）
+
+| 不做 | 说明 |
 |---|---|
-| 不在本轮实现对 Stirling-PDF 100% 等价覆盖 | 57 项里包含证书签名、表单 AI 检测、PDF/UA 全量重标、文本流编辑等高风险能力；先建底座再按阶段补齐 |
-| 不复制 Stirling-PDF 源码/资源/品牌 | 参考目录仅用于功能盘点与交互借鉴；实现使用 Liri 技术栈与自有 UI/i18n |
-| 不新建通用工作流/任务/文件存储引擎 | 复用现有 `workflow`/任务事件/SSE/输出目录/路径校验/Office 历史审计；PDF 只定义自己的端口 |
-| 不把 57 个工具全部暴露给模型 | 模型工具面有披露预算与审批成本；UI 完整、AI 按域分组并测量后再扩 |
-| 不接入企业 SSO、文件夹自动扫描、付费/专有工具 | Stirling README 明确 open-core；这些不是本地 PDF 工具箱的优先能力 |
-| 不改 `pdf` / `media_pdf_extract` / `document_render` / `file_convert` 既有 wire 契约 | 已有技能、测试、模型提示与审批按这些名字工作；新增能力应兼容扩展 |
-| 不用“叠加黑框/遮盖矩形”冒充脱敏 | 真正脱敏必须移除或不可恢复地替换底层内容；未实现真脱敏前不提供“安全脱敏”承诺 |
-| 不在旧 `packages/office` 和 `officeHandlers.ts` 上继续堆 PDF 逻辑 | 最新架构已拆分；避免回退为单体与跨层依赖 |
+| 不迁移 Stirling-PDF 的 57 个工具/工具箱/多工具栏/自动化流水线 | 用户需要优化现有功能，不是功能迁移；`/office/pdf` 巨型工具目录不建 |
+| 不新建 `packages/office-pdf` / `app/src/modules/pdf` / `/v1/pdf/*` 大 API / 新 tool pack | 保持最新拆分架构：底层 `infra/media`、AI 适配 `tool-office`/`tool-media`、现有 `app/src/modules/doc` handlers；不增加拆分/包体负担 |
+| 不实现签名/证书/时间戳、表单设计器、真脱敏、PDF/A、无障碍、PDF 文本编辑、独立压缩/批处理工具箱等新功能 | 这些是独立能力，不在“优化现有 PDF 功能”范围；若未来提出，另立专项并按参考实现原则（安全/验证/能力探测）评估 |
+| 不新增第三方依赖/sidecar | 本方案优化只使用现有 `pdf-lib`/`pdfjs`/`sharp`/`pdftoppm`/LibreOffice/EasyOCR 等；不引入 qpdf/ghostscript/新渲染栈 |
+| 不改变现有 wire 工具名/参数语义/输出基本结构 | `pdf`、`media_pdf_extract`、`document_render`、`file_convert` 保持兼容；只增加必要且可选的内部/参数行为与错误可读性，不破坏已有技能/测试 |
+| 不复制参考仓库代码/资源/品牌 | 仅学习方法与边界 |
 
-### 4.3 反目标（出现即视为失败）
+### 3.3 反目标
 
-- 为凑功能数量把未验证的 sidecar/library 包装成默认可用的“成功”能力；
-- 新增 PDF 操作默认覆盖源文件且无历史备份；
-- OCR/分类/视觉分析默认把本地 PDF 页面发到云端；
-- 前端/接口/工具各自实现一套范围解析、错误码或页面渲染逻辑；
-- 长任务只存在内存、刷新/重启后丢失或不可取消；
-- 生产代码写 Mock 数据、假成功回执或静默降级为空文件。
+- 用“新增功能数量”替代现有链路的稳定性修复；
+- 为优化引入第二个 PDF 解析/渲染/转换实现；
+- 大文件优化只加一个截断上限却不给出可操作错误/分块/取消能力；
+- 输出先写最终文件、或失败后留下 temp/半成品；
+- 为兼容表单/注释而默默改变页序/页面内容；
+- 预检缓存把密码/加密内容/用户敏感信息写入磁盘或日志。
 
 ---
 
-## 5. 目标架构
+## 4. 优化工作项与实施阶段
 
-### 5.1 分层与包职责
+### Phase 0：基线、语料与测量（先做，不改变行为）
 
-```text
-┌──────────────────────────── Client / UI ────────────────────────────┐
-│ /office/pdf (OfficePdfPage 工具箱)                                  │
-│   ├─ PdfToolCatalog（按分类/可用性展示工具）                        │
-│   ├─ 文件选择/上传（复用 Office 文件列表、上传、/api/file/stream）    │
-│   ├─ PdfPreview（复用 ChatArea/PdfPreview，扩展页面选择/缩略图/批注）│
-│   ├─ ToolOptionsPanel（表单/参数/风险提示/结果）                    │
-│   └─ PdfJobPanel（进度/取消/历史/下载/打开）                        │
-└──────────────────────────────┬──────────────────────────────────────┘
-                               │ httpClient（鉴权 Blob/JSON）
-┌──────────────────────────────▼──────── app 装配层 ───────────────────┐
-│ app/src/entrypoints/officeRouteFacades.ts                            │
-│   └─ dispatchOfficePdfRoutes()  ──lazy import──▶ app/src/modules/pdf  │
-│        ├─ index.ts / api/pdfHandlers.ts（只做 HTTP、校验、错误映射）  │
-│        ├─ pdfPorts.ts（job store / audit / OCR / renderer 注入）      │
-│        └─ PdfModule.ts（如需要生命周期/状态/能力刷新）                │
-│ app/src/tools/packs/officePacks.ts：wire tools / pack 依赖 / sidecar  │
-│ app/src/tools/**：工具注册、风险分级、披露预算、schema 门禁           │
-└──────────────────────────────┬──────────────────────────────────────┘
-                               │ 仅通过公共出口
-┌──────────────────────────────▼──────── 领域层 ───────────────────────┐
-│ packages/office-pdf（新建，app 层领域包）                             │
-│   types.ts / PdfError.ts / capabilities.ts / registry.ts / ports.ts  │
-│   api/pdfApiService.ts（供 app handler / tool adapter 调用的统一服务）│
-│   operations/                                                        │
-│     pages/      页面组织、版式、叠加、空白页、自动旋转、压缩            │
-│     annotate/   水印/戳/页码/元数据/书签/文字图片/批注/表单            │
-│     security/   密码/权限/清理/扁平化/修复/脱敏/签名/验证              │
-│     convert/    转换矩阵、OCR 可搜索 PDF、PDF/A、图片导出              │
-│     inspect/    信息/JS/目录/附件/对比/分类/无障碍                      │
-│     pipeline/   步骤编排与预设（复用 workflow 引擎）                    │
-│   adapters/     可选 sidecar（qpdf/gs/pdfimages 等）能力探测与执行      │
-└──────────────────────────────┬──────────────────────────────────────┘
-                               │ 复用
-┌──────────────────────────────▼──────── 基础 / 工具层 ─────────────────┐
-│ packages/infra/src/media/pdf/**  （pdfjs 唯一运行时、文本/渲染/选择）   │
-│ packages/infra/src/media/doc/pdfPageOperations.ts（pdf-lib 矢量页原语）│
-│ packages/infra/src/media/doc/renderService.ts（渲染队列/空白检测/探测）│
-│ packages/tool-office/PDFTool.ts（保留 `pdf` 薄适配器）                 │
-│ packages/tool-media/PdfExtractTool.ts / DocumentRenderTool.ts（保留）  │
-│ packages/tool-office/FileConvertTool.ts / converter（保留/扩展）       │
-└──────────────────────────────────────────────────────────────────────┘
-```
+1. **建立 PDF fixture 语料库**（测试数据目录，可用 pdf-lib/现有 PDF 生成，配置样本也包含大文件/中文/扫描页）：
+   - 正常多页 PDF（含中文/英文/表格/图片）；
+   - 加密 PDF（正确/错误密码）、损坏 PDF、0 页/非法 PDF、扫描件/无文本层 PDF；
+   - 含 AcroForm 字段、注释/链接、书签/目录的 PDF；
+   - 多文件合并集（顺序/重复/损坏/中文名）、特殊文件名（空格/中文/引号/路径分隔符）；
+   - 大文件/多页压力样本（如 18MB 既有 PDF 规模，100+ 页）用于上限与内存/耗时基线。
+2. 对现有 6 条链路（预览/生成/页操作/OCR 抽取/转换/导出打印）记录基线：单元测试现状、典型耗时/内存、失败场景、输出是否可再解析；形成 `dev_docs` 或测试报告中的基线读数（不写入业务代码）。
+3. 明确统一常量/阈值放置位置（建议放现有 `packages/infra/src/constants/mediaLimits.ts` 或新增 PDF 专用常量模块，避免散落魔法数字），先记录候选值再通过测试/基准确定。
 
-### 5.2 关键设计决策
+**验收**：新增 fixture 可被现有测试/pipeline 消费；基线测试可稳定复现（不依赖真实用户文件）；不引入硬编码生产 Mock。
 
-1. **新包 `packages/office-pdf`，不是继续塞 `office-doc` 或旧 `office`**：
-   - `office-doc` 聚焦 Office 文档生命周期/模板/OfficeCLI 编辑；PDF 是独立能力域，工具数量多且安全/转换/签名风险不同。
-   - 与最新拆分保持同构：`office-pdf` 使用 `src/office-pdf/index.ts` + 子路径 exports（`@openliri/office-pdf/*`），app 通过 `app/tsconfig.json` 与 `scripts/lint-architecture.ts` 的包根白名单接入；依赖方向只允许 `app/tool-office -> office-pdf -> infra/kernel/service`，禁止反向依赖 app/entry/ui。
-2. **底层原语留 infra，不在领域包重写**：
-   - `pdfPageOperations.ts` 已被 `officeExportService.ts` 使用；`PdfTextLayer` / `PdfPageExtractor` 被 knowledge/tool-media/tool-web/tool-office 多域复用。把它们保留在 infra 作为“可复用机制”，`office-pdf` 只做操作编排、参数校验、领域错误映射、任务/能力/审计。
-   - 新页面操作（如去掉空白页、页面缩放/叠印、压缩前后处理）先评估能否扩展 `pdfPageOperations.ts`/`renderService.ts`；不为同一操作造两套 pdf-lib 代码。
-3. **app handler 独立**：
-   - 新增 `app/src/modules/pdf/`（`index.ts`、`api/pdfHandlers.ts`、必要时 `api/pdfCoreHelpers.ts`），由 `officeRouteFacades.ts` 的 `dispatchOfficePdfRoutes` 在各域分发前/并列分派；
-   - 不修改 `officeHandlers.ts` 的既有逻辑，不把 PDF 路由继续塞进 1954 行文件；抽取公共 body 读取/响应 helper 要复用 `officeCoreHelpers.ts` 或下沉封装，避免复制。
-4. **兼容面保持**：
-   - `PDFTool.ts`（`pdf` 工具）保留现有 action 与输出 schema；内部委托 `@openliri/office-pdf`。`media_pdf_extract`/`document_render`/`file_convert` 的既有行为与权限不动；PDF 新能力以新分组工具/新 action 增量加入。
-   - `@openliri/office` 旧包不新增导出；如需旧导入兼容只在构建验证通过后做 re-export。
-5. **能力注册表单一事实源**：
-   - `office-pdf/capabilities.ts` 定义操作元数据：`id`、分组、输入/输出、文件限制、是否需要写/破坏性/外部依赖、风险等级、可用性、依赖探测项；
-   - UI 工具目录、HTTP `/v1/pdf/capabilities`、AI 工具描述/风险元数据都从同一注册表派生（避免三处各写一份）。
-6. **任务模型**：
-   - 操作服务返回统一 job；短操作可立即完成，长操作（OCR/压缩/大文件转换/批量）异步排队，提供进度/取消/结果；
-   - 通过 `PdfJobStorePort` 持久化任务记录（app 注入，遵循 R08-001），进程重启后可恢复/标记中断，不能只做内存计数。
+### Phase 1：现有 PDF 运行时与页面操作硬化（P0/P1）
 
-### 5.3 建议新增/修改文件清单（实施时按切片落地）
+> 主要涉及：[`packages/tool-office/src/tool-office/PDFTool.ts`](../../packages/tool-office/src/tool-office/PDFTool.ts)、[`packages/infra/src/media/doc/pdfPageOperations.ts`](../../packages/infra/src/media/doc/pdfPageOperations.ts)、[`packages/infra/src/media/pdf/PdfPageSelection.ts`](../../packages/infra/src/media/pdf/PdfPageSelection.ts)、[`packages/tool-office/src/tool-office/pdfToOffice.ts`](../../packages/tool-office/src/tool-office/pdfToOffice.ts)。
 
-| 位置 | 动作 | 职责 |
+1. **统一 PDF 操作运行时（小模块，不强造大包）**：
+   - 新增/抽取工具侧共享模块（如 `packages/tool-office/src/tool-office/PDFOperationRunner.ts`，如增长则拆子模块，满足 R04-001）负责：输入路径存在/可读/大小检查、页数/范围预检、异步读取（避免热路径 `readFileSync` 整文件阻塞）、并发队列/信号量、临时输出 staging、原子发布（temp + rename）、失败清理、输出解析验证（页数/可读性）。
+   - 资源阈值参考 Stirling 分级思想并结合 Node 实际：小文件内存处理、大文件按上限拒绝/走更轻路径（如仅 pdfjs 提取/预览而非页操作），禁止无界整文件多份复制；并发度用统一常量/信号量，与渲染队列协同，不各自 Promise.all 无界并发。
+2. **输出覆盖与多文件事务语义**：
+   - 默认不覆盖已存在的非源输出：自动生成唯一名（或明确冲突错误，二选一需测试锁定；建议保持工具易用：唯一后缀 `-1/-2` 并在结果中返回实际文件名；若用户明确 `filename` 与已有文件冲突则返回结构化冲突或遵循现有语义？实施前在测试中锁定规则，禁止静默覆盖源文件）。
+   - split：先在 staging 临时目录生成全部 parts，全部成功并验证后再发布；任何一步失败删除 staging、不留下部分文件；对外返回的文件列表/页数准确。
+   - 所有输出写入失败/校验失败时清理临时文件并保留原始文件。
+3. **页面操作语义与交互对象**：
+   - 先验证全部输入/页码/上限再执行任何写操作；限制总输出页数/输入数量/总大小；重复页/越界/空页集/全删的报错一致走结构化 `PdfPageOperationError`。
+   - 用 fixture 验证 merge/split/extract/delete/reorder/rotate/crop/insert 对 AcroForm/批注/链接/书签的影响；补齐可保留的交互对象与孤儿表单字段清理（至少不要在删页/拆页后留下指向不存在页面的孤儿字段；无法保真的对象在结果/文档中明确标注，不静默破坏）。优先在 `pdfPageOperations.ts` 原语层修复并测试，`PDFTool` 只负责传参与输出。
+   - `merge` 输入排序/元数据读取失败不影响主体合并；如某输入损坏在预检阶段明确失败，不产生半成品。
+4. **PDF 生成/转换/导出的共用输出路径**：
+   - `generate` 与导出/打印切页复用同一 `PDFOperationRunner` 的原子写/校验/失败清理（不重复实现）；大内容/大文件拒绝或上限处理一致；生成输出可再解析验证（页数/非空）。
+   - 保持字体嵌入/子集化与现有内容质量不变；仅优化 IO/清理/错误。
+
+**验收**：
+- 新测试覆盖：大文件/页数上限、并发限流、读取失败、加密/损坏、输出原子性（模拟写失败无半成品）、覆盖保护、split 全成或全无、表单/批注/书签 fixture 断言、空/重复/越界页、特殊文件名；
+- 一个 100+ 页/大体积样本在基线阈值内完成或明确快速失败；无同步 `readFileSync` 输入路径（除小配置/字体等确认项）；
+- 既有 `PDFTool.test.ts`/`PDFTool.pages.test.ts`/`PDFTool.edit.test.ts`/`pdfPageOperations.test.ts` 全部通过；`pdfToOffice`/`FileConvertTool` 不回归；
+- 不改变既有 wire 输出字段与 action 语义（除新增错误/实际文件名等兼容扩展）。
+
+### Phase 2：OCR/抽取/渲染/转换现有链路优化（P1）
+
+> 主要涉及：[`PdfExtractTool.ts`](../../packages/tool-media/src/tool-media/PdfExtractTool.ts)、[`PdfPageExtractor.ts`](../../packages/infra/src/media/pdf/PdfPageExtractor.ts)、[`renderService.ts`](../../packages/infra/src/media/doc/renderService.ts)、[`PdfTextLayer.ts`](../../packages/infra/src/media/pdf/PdfTextLayer.ts)、[`pdfToOffice.ts`](../../packages/tool-office/src/tool-office/pdfToOffice.ts)。
+
+1. **OCR/抽取预检与策略**：
+   - 在渲染/逐页 OCR 前一次性检查输入可读/加密/页数/页范围/DPI/格式/语言列表，并检查本地 OCR 可用性与已安装语言；不可用/非法语言立即返回清晰错误（保留现有 `mode=auto/text/ocr/vision/render` 与 `allowCloudUpload` 审批语义）。
+   - OCR DPI：以中文/英文扫描 fixture 做精度-耗时基准，评估将 OCR 默认 DPI 从 150 提到推荐值（参考 300 是 Tesseract 建议；EasyOCR 需实测）或按模式设默认；优先保持现有默认兼容或通过明确参数/配置控制，避免无依据加剧耗时。
+   - **已有文本页策略**：明确 `auto` 仅稀疏页 OCR（现有）；对 `mode=ocr` 评估“已有文本是否跳过”并显式化参数/结果说明，避免重复 OCR 耗时（不静默改变旧行为，必要时新增可选参数）。
+   - OCR worker/引擎复用与错误可读：一次性获取 guard/实例，不在页循环重复初始化；保留页级 warning/失败归因；将 OCR 失败与“无文本”区分开。
+2. **长操作取消/进度/资源**：
+   - 页循环/渲染/OCR 每页检查 `AbortSignal`（若 tool context 无 signal，则以协作式取消/超时/页数预算先实现可中断点）；失败/取消/超时立即清理本页 temp 与工作目录（所有 `try/finally` 路径）。
+   - 页面渲染复用 `withRenderQueueSlot`/受限渲染并发，不新增无界并发；临时目录 TTL 与任务完成清理统一；大文件/大页数预检拒绝或分段处理。
+3. **转换/导出链路**：
+   - PDF→Office/Markdown 继续 fail-closed（无文本层扫描件明确提示先 OCR，不伪造成功）；输出走原子写与再解析验证；转换临时目录/OfficeCLI/LibreOffice 调用失败清理一致。
+   - Office→PDF 导出/打印切片复用 Phase 1 runner；打印视图客户端处理失败/取消/URL 回收（现有测试保持）。
+   - 保持现有能力/限制说明与返回警告；不增加 Stirling 的新转换格式。
+
+**验收**：
+- OCR fixture 精度/耗时基准报告；语言不可用/加密/损坏/无文本页/扫描页/大页数测试；取消/超时后无残留 temp 和 worker 泄漏；
+- `PdfExtractTool` 现有模式与审批（`allowCloudUpload`）回归；`DocumentRenderTool`/`renderService` 页数/DPI/格式回归；
+- 转换/导出/打印相关测试（`pdfToOffice.test.ts`、`documentConverterConvergence.test.ts`、`PDFTool`、`OfficePrintView.test.tsx` 等）通过，输出校验与原子清理有测试。
+
+### Phase 3：预览/客户端体验、缓存与可观测（P1/P2）
+
+> 主要涉及：[`PdfPreview.tsx`](../../client/src/components/ChatArea/PdfPreview.tsx)、[`FilePreviewContent.tsx`](../../client/src/components/ChatArea/FilePreviewContent.tsx)、[`OfficeDocPage.tsx`](../../client/src/components/views/office/OfficeDocPage.tsx)、[`CenterPanel.tsx`](../../client/src/components/views/office/CenterPanel.tsx)、[`officeApi.ts`](../../client/src/services/officeApi.ts)、[`officeDownload.ts`](../../client/src/components/views/office/officeDownload.ts)。
+
+1. **PDF 预览请求/资源生命周期优化**：
+   - `PdfPreview` 加载 Blob 时使用 `AbortController` + `http.get(..., { responseType: "blob", signal })`，文件切换/卸载立即取消在途请求并释放旧文档/worker（保持刚修复的 `?worker` 方案不回退）；避免旧请求/旧渲染覆盖当前文件。
+   - 渲染/文本层/搜索/大纲在卸载或切换时的取消与 cleanup 审查（worker/doc 销毁、textLayer 清空、rAF 清理）；为页面选择/缩放重绘补取消/竞态测试。
+2. **轻量 PDF probe 缓存（学 `pdfProbeCache` 原则）**：
+   - 在现有 office 文件/预览状态中缓存非敏感探测结果（页数、是否需要密码/是否可解码等），键为受管文件 `path + size + mtime`；size/mtime/文件切换立即失效；加密/含密码结果不落缓存；缓存查询失败/超时不影响打开。
+   - 具体是否需要后端探测接口由现有能力决定：若前端 pdfjs 已加载可复用首次加载结果；不新增独立数据库/IndexedDB 大工程，优先内存/现有 store 缓存（避免过度设计）。
+3. **统一错误/预检/取消交互**：
+   - 参考 `useToolOperation`/`failureReporting` 的集中化思路：抽取小型共享 PDF 客户端 helper（预检/错误映射/取消/失败日志脱敏），避免 `PdfPreview`、下载、导出/打印各自一套文案与异常处理；失败提示保留后端可读原因；日志/上报不携带敏感文件名/路径（遵循现有 logger 规则，不新造上报通道）。
+   - 现有 PDF 预览工具栏/导出/打印入口保留；不新增 `/office/pdf` 工具箱或 57 工具目录。若未来要在现有预览上暴露已有 `pdf` 页操作，另按现有交互评审单独立项。
+4. **可观测与测试**：
+   - 现有 PDF 相关操作日志补充耗时/大小/页数/操作/错误码（不记录正文/密码），复用现有 Logger/审计机制；不引入新日志框架。
+   - 客户端测试：AbortController 取消加载、文件切换不串数据、worker/doc 清理、缓存失效、错误展示；保持 `pdfPreviewRetry.test.tsx`/`themes/i18n` 等门禁通过。
+
+**验收**：
+- 预览旧请求/旧渲染不覆盖新文件；卸载后无在途 fetch/worker/定时器泄漏；缓存按 size/mtime 失效且不缓存加密敏感信息；
+- 客户端相关测试、typecheck、ESLint、i18n check 通过；现有预览/下载/打印测试不回归；
+- 无新增 AI 工具/路由/大页面/依赖。
+
+---
+
+## 5. 具体代码影响与复用边界（实施清单）
+
+| 位置 | 动作 | 说明 |
 |---|---|---|
-| `packages/office-pdf/package.json`、`tsconfig.json` | 新建 | 包声明、exports、typecheck；依赖 `infra/kernel/service`，PDF 运行库通过 infra 既有依赖使用或按需声明 |
-| `packages/office-pdf/src/office-pdf/index.ts` | 新建 | 公共出口（只导出稳定服务/类型；不导出 app 装配细节） |
-| `.../PdfError.ts`、`types.ts`、`ports.ts` | 新建 | `PdfError extends AppError`；操作/job/能力/依赖类型；`PdfJobStorePort`、`PdfAuditPort`、`PdfOcrPort`、`PdfRenderPort` 等窄端口 |
-| `.../capabilities.ts`、`registry.ts` | 新建 | 操作注册表、分组、风险/可用性/依赖描述 |
-| `.../api/pdfApiService.ts` | 新建 | 唯一服务入口：参数校验、调用 infra/sidecar 操作、生成 job/结果、错误映射；供 HTTP 与工具 adapter 复用 |
-| `.../operations/**` | 新建 | 按域拆分的操作编排（单文件建议 ≤ 800 行，避免再造 1700+ 行 PDFTool） |
-| `.../adapters/**` | 新建 | 可选 sidecar 探测/执行（qpdf/ghostscript/pdfimages 等），统一超时/参数数组/错误解析 |
-| `packages/infra/src/media/doc/pdfPageOperations.ts` | 扩展 | 仅放被复用的矢量页原语；与现有错误兼容，必要时导出新原语 |
-| `packages/infra/src/media/pdf/*`、`renderService.ts` | 小改 | 复用/增补渲染、文本、空白页、尺寸等共享能力；避免第二套 pdfjs |
-| `packages/tool-office/src/tool-office/PDFTool.ts` 及新分组 adapter | 修改/新增 | 保留 `pdf` 兼容；新增 `pdf_pages`/`pdf_edit`/`pdf_security`/`pdf_inspect` 等薄适配器；schema/风险/输出契约 |
-| `app/src/modules/pdf/index.ts`、`api/pdfHandlers.ts`、`pdfPorts.ts` | 新建 | app 层 handler/端口装配；动态 import `@openliri/office-pdf`；状态/能力/路由支持 |
-| `app/src/entrypoints/officeRouteFacades.ts` | 修改 | 增加 `dispatchOfficePdfRoutes`，保持惰性加载与 doc/mail/calendar 顺序兼容 |
-| `app/tsconfig.json`、`scripts/lint-architecture.ts` | 修改 | 新包路径别名与包根白名单；同步架构门禁 |
-| `app/src/tools/packs/officePacks.ts`、`builtinToolRegistry.ts`、`ToolManagerUtils.ts`、`toolCategories.ts`、治理测试 | 修改 | 新工具接入 pack、工厂键、分类/风险/权限元数据与披露预算 |
-| `client/src/routes/index.tsx` | 修改 | 新增 `/office/pdf` 路由（懒加载页面） |
-| `client/src/components/views/office/pdf/**` | 新建 | `OfficePdfPage`、工具目录、参数面板、任务/结果面板、页面整理工作区 |
-| `client/src/components/ChatArea/PdfPreview.tsx` 及新 hook | 小改/抽取 | 复用页面渲染；支持页面选择/缩略图/批注层时抽取共享逻辑，不破坏现有预览 |
-| `client/src/services/pdfService.ts`、`endpoints.ts`、`types/office.ts` | 新建/修改 | `/v1/pdf/*` 客户端封装与类型；复用 `httpClient`/错误处理 |
-| `client/src/components/views/office/OfficeDocPage.tsx`、`LeftPanel.tsx`（或办公子导航） | 修改 | 增加 PDF 工具箱入口与选中 PDF 的快捷入口 |
-| `client/src/i18n/locales/{zh,en}/workspace-office.ts` | 修改 | 新页面/工具/错误文案；跑 `i18n:check` 保持 100% 覆盖 |
-| `app/tests/pdf/**`、`client/src/**/__tests__/**` | 新建/扩展 | 单元/契约/集成/UI 测试；fixture PDF 由 pdf-lib 生成或固定在测试数据目录 |
+| `packages/infra/src/media/doc/pdfPageOperations.ts` | 修改 | 补页数/输出上限、交互对象保真/孤儿字段处理（先测试锁定行为）、保持现有错误码/导出兼容；不重写已有原语 |
+| 新建 `packages/infra/src/media/doc/pdfOperationRuntime.ts`（或等价职责模块） | 新建 | 异步输入读取、大小/页数上限、并发信号量、临时/原子写/输出校验、失败清理等共享运行时；避免放 `utils` 垃圾桶 |
+| `packages/infra/src/constants/mediaLimits.ts` | 扩充 | 集中 PDF 操作大小/页数/并发/超时/DPI 等阈值；已有渲染限制继续复用 |
+| `packages/tool-office/src/tool-office/PDFTool.ts` | 修改/瘦身 | 改用运行时 helper、预检/原子输出/错误分类；如接近 2000 行限制，抽取 `pdfOperationRunner.ts`/`pdfGeneration.ts` 等职责文件（同包内，不建新包）；保持 action/wire 兼容 |
+| `packages/tool-office/src/tool-office/pdfToOffice.ts`、`FileConvertTool.ts`、`PdfConverter.ts` | 小改 | 预检/输出原子写/校验/清理/错误透传；保持 fail-closed 与格式诚实说明 |
+| `packages/tool-media/src/tool-media/PdfExtractTool.ts`、`DocumentRenderTool.ts` | 修改 | OCR 语言/引擎预检、取消/进度、DPI 基准、temp 清理、错误/告警清晰；保持模式与审批边界 |
+| `packages/infra/src/media/pdf/PdfPageExtractor.ts`、`PdfTextLayer.ts`、`media/doc/renderService.ts` | 小改 | 复用队列/TTL/取消/读取限制；唯一 pdfjs 运行时不变，不新增第二套解析 |
+| `app/src/modules/doc/api/officeHandlers.ts`（仅导出/打印路径） | 小改或只调用共享 helper | 不新增 PDF 路由；打印/导出页切片复用 Phase 1 helper；不向 1954 行文件增大量逻辑（必要时抽取 helper 文件） |
+| `client/src/components/ChatArea/PdfPreview.tsx` | 修改 | 取消在途 fetch、切换/卸载清理、probe 缓存轻量接入、错误/加载态与现有 worker 方案保持 |
+| `client/src/components/views/office/OfficeDocPage.tsx`、`CenterPanel.tsx`、`officeApi.ts`、`officeStore` | 小改 | 文件切换/预览失败/预检缓存/下载错误一致；不新增页面/路由/工具目录 |
+| 测试：`app/tests/tools/PDFTool*.test.ts`、`app/tests/infra/pdfPageOperations.test.ts`、`app/tests/tools/pdfExtractModes.test.ts`、`app/tests/tools/pdfToOffice.test.ts`、`app/tests/infra/pdfRenderTempCleanup.test.ts`、`client/.../pdfPreviewRetry.test.tsx` 等 | 扩展 + 新增 | 增加 PDF fixture 语料、原子/清理/表单/批注/上限/取消/缓存/错误测试；不删除/弱化现有断言 |
+| `packages/office-doc` / `office-mail` / `office-calendar` / `packages/office` | 不动（除非导出/打印 helper 从 office-doc 复用） | 不破坏拆分后的边界；不向旧包加 PDF 代码 |
+
+**复用约束**：单页范围解析唯一使用 `parsePdfPageSelection`；pdfjs 唯一加载入口保持 `infra/media/pdf`；渲染唯一入口 `renderService`/`PdfPageExtractor`；文件流唯一 `/api/file/stream`；不引入新 sidecar/库；新增文件遵守 R04/R06 命名与职责，单文件不超过既有行数门禁。
 
 ---
 
-## 6. 功能升级矩阵（Stirling-PDF → Liri）
+## 6. 测试、验收与度量
 
-> 阶段标记：`0` 底座/兼容；`1A` 现有能力 UI/API 化；`1B` 页面组织增强；`2A` 转换/OCR/检查；`2B` 自动化/批量/进阶转换；`3A` 安全基础；`3B` 签名/表单/真脱敏/无障碍/实验性编辑。
-> “复用”指落到现有 infra/office 资产，不重复实现。
+### 6.1 测试矩阵
 
-| 类别 | Stirling-PDF 工具 | 当前 Liri | 目标操作/入口 | 阶段 | 实现策略 / 主要依赖 |
-|---|---|---|---|---|---|
-| 基础 | Merge | `pdf` 工具 merge | `pdf.merge` / `/v1/pdf/jobs` op=`merge` | 1A | 复用 `mergePdfBuffers`；UI 多文件排序与结果预览 |
-| 基础 | Split | `pdf` 工具 split | `split` | 1A | 复用 `splitPdfPagesBuffer`；支持按份数/页范围（与现有 split_ranges 对齐） |
-| 基础 | Extract Pages | `pdf` 工具 extract_pages | `extract_pages` | 1A | 复用 `slicePdfPagesBuffer` / `parsePdfPageSelection` |
-| 基础 | Remove Pages | `pdf` 工具 delete_pages | `remove_pages` | 1A | 复用 `deletePdfPagesBuffer`；禁止删光全部页 |
-| 页面 | Reorganize Pages | 仅有 reorder 动作，无 UI | `reorganize` + 页面整理工作台 | 1B | 缩略图客户端 pdfjs 渲染；保存时调用 `reorderPdfPagesBuffer`（重排/复制/删除一次提交） |
-| 页面 | Rotate | `pdf` 工具 rotate | `rotate` | 1A | 复用 `rotatePdfPagesBuffer`；支持页范围/全页 |
-| 页面 | Auto Rotate | 无 | `auto_rotate` | 1B | pdfjs 页面方向 + 文本行角度启发式/渲染检测；无法判断的页显式保留不猜 |
-| 页面 | Crop | `pdf` 工具 crop | `crop` | 1A | 复用 `cropPdfPagesBuffer`；UI 可输入边距/可视化预览（后续） |
-| 页面 | Adjust Page Size/Scale | 无 | `scale_pages` | 1B | pdf-lib 页面缩放/旋转/尺寸变换；保持内容可选中；不栅格化默认 |
-| 页面 | Add Page Numbers | `pdf` 工具 page_numbers | `page_numbers` | 1A | 复用 `addPdfPageNumbersBuffer`；支持格式/位置/起始号/字体 |
-| 页面 | Multi-Page Layout | 无 | `n_up_layout` | 1B | pdf-lib 矢量复制 + `drawPage`/变换；支持 2x2、行列与间距 |
-| 页面 | Booklet Imposition | 无 | `booklet_imposition` | 1B | 实现拼版排序（打印用）；页数为奇数补空白策略需显式选项 |
-| 页面 | PDF to Single Large Page | 无 | `single_large_page` | 1B | pdf-lib 合并页面到大地图（保持矢量）或明确标注栅格化选项 |
-| 页面 | Overlay PDFs | 无 | `overlay_pdfs` | 1B | pdf-lib 叠加矢量页；顺序/透明度/仅指定页 |
-| 页面 | Remove Blank Pages | 无 | `remove_blank_pages` | 1B | 复用 `renderService.detectBlankRenderedImage` 低 DPI 检测；保留阈值/手动确认，避免误删 |
-| 页面 | Insert Blank/Insert Pages | `pdf` 工具有 insert_blank_page/insert_pages | `insert_blank` / `insert_pages` | 1A | 现有动作纳入 UI/API；保留 after_page 语义 |
-| 页面 | Compress | 无 | `compress` | 1B | 先探测 qpdf/ghostscript sidecar；无 sidecar 时可选 pdf-lib 重写（仅有限收益）并如实标注；不伪造压缩率 |
-| 页面 | Extract Images | 无 | `extract_images` | 1B | `pdfimages`（poppler）优先，pdfjs image operator 回退；输出 zip/目录；复用图片产物路径守卫 |
-| 页面 | Remove Images | 无 | `remove_images` | 3B（或 2B） | 需内容流处理能力；优先 sidecar（qpdf/PDFBox/MuPDF）或明确栅格化重建，不能只盖白块 |
-| 编辑 | Add Watermark | `pdf` 工具 text watermark | `watermark` | 1A + 2B | 现有文本水印先接 UI；补图片水印/平铺/角度/颜色/字体为 2B |
-| 编辑 | Add Stamp | 无 | `add_stamp` | 2B | 复用 pdf-lib 叠加文字/图片；位置预设（角/中心）、旋转/透明度 |
-| 编辑 | Add Text | 无 | `add_text` | 2B | 复用 pdf-lib 文本绘制；字体探测/中文嵌入复用 `loadOverlayFont` 逻辑 |
-| 编辑 | Add Image | 无 | `add_image` | 2B | pdf-lib 嵌入图片（sharp 预处理），支持页面坐标/尺寸/透明 |
-| 编辑 | Change Metadata | `pdf` 工具 set_metadata | `metadata` | 1A | 复用 `getPdfMetadata`/`updatePdfMetadataBuffer`；支持清空字段语义 |
-| 编辑 | Edit Table of Contents | 仅有预览 outline | `edit_toc` | 2A | pdfjs 读取 outline；写入书签/目录需 pdf-lib 或 sidecar；无写入能力时先只读展示 + 导出清单 |
-| 编辑 | Add Attachments / Create Portfolio | 无 | `attachments` / `portfolio` | 2A/3B | pdf-lib 附件 API（嵌入文件）；Portfolio 为组合包，可先提供附件管理 MVP |
-| 编辑 | Remove Annotations | 无 | `remove_annotations` | 3A | pdf-lib/内容流/sidecar 清理；区分批注与 AcroForm 字段，避免误删表单 |
-| 编辑 | Add Annotations / Read / Annotate | `PdfPreview` 预览/搜索/文本层 | `read`/`annotate` 工作台 | 2B/3B | 扩展 PdfPreview 叠加选择/高亮/批注层；保存为新 PDF 或注释清单；不破坏原始文件 |
-| 编辑 | PDF Text Editor | 无 | `text_edit`（实验） | 3B | 高复杂/高风险：需文本位置分组 + 内容流重建或 sidecar；不作为 P0/P1 承诺，先 PoC 再决定 |
-| 编辑 | PDF Multi Tool | 无 | `multi_tool` 工作台 | 1B/2B | 同页编辑器内的操作队列/预设，最终串成一次 job 或流水线；不复制底层操作 |
-| 转换 | Convert | `FileConvertTool`（PDF↔Office/MD、Office/MD→PDF 部分） | `convert` | 2A/2B | 复用现有 converter/OfficeCLI/LibreOffice；补图片、HTML、Markdown、TXT、PDF→图片、PDF/A、EPUB/CBZ/CBR/SVG/URL（按依赖探测）；统一能力矩阵 |
-| 转换 | OCR | `media_pdf_extract` OCR 文本抽取；EasyOCR worker | `ocr`（搜索 PDF） | 2A | 复用 `PdfPageExtractor` + OCR port（WorkerGuard）；可选给渲染页叠加不可见文字层生成可搜索 PDF；本地默认，云端 opt-in |
-| 转换 | Prepare for Archive (PDF/A) | 无 | `pdf_to_pdfa` | 2B | 依赖 Ghostscript/可选 sidecar；探测失败明确不可用；不宣称 PDF/A 合规除非校验通过 |
-| 编辑 | Add Password / Change Permissions / Remove Password | 无 | `security.encrypt` / `permissions` / `decrypt` | 3A | 依赖 qpdf/加密库 sidecar；密码仅内存使用，不落日志/任务记录；输出另存；错误密码明确失败 |
-| 安全 | Sanitize | 无 | `sanitize` | 3A | 移除 JS/附件/嵌入文件/元数据/批注等；复用 pdf-lib/sidecar；输出可读报告 |
-| 安全 | Flatten | 无 | `flatten` | 3A | 扁平化表单/批注（pdf-lib/ghostscript/qpdf）；保持视觉外观，明确不可逆 |
-| 安全 | Repair | 无 | `repair` | 3A | qpdf/ghostscript 修复；修复失败如实返回结构化错误，不产出空 PDF |
-| 安全 | Redact | 无 | `redact` | 3B | **真脱敏**：内容流移除文本/图像区域（sidecar/内容流）或安全路径栅格化重建并移除原内容；禁止只画黑框；输出验证无残留文本 |
-| 安全 | Unlock PDF Forms | 无 | `unlock_forms` | 3A/3B | pdf-lib 表单只读属性修改；仅对 AcroForm，不破坏签名/权限语义 |
-| 表单 | Form Editor / Fill | 无 | `form_fill` / `form_edit` | 3B | pdf-lib 读取/填写/创建/删除字段；支持字段清单与校验；UI 表单面板 |
-| 表单 | Auto Form Detection | 无 | `auto_form_detection` | 3B | 先用 AcroForm 结构检测；AI 视觉检测作为可选适配器（显式审批/云端开关），缺模型时如实不可用 |
-| 签名 | Sign（绘制/文字/图片） | 无 | `sign` | 3B | 叠加签名图片/文字到指定页/位置；签名模板可存本地；先只支持视觉签名，不冒充数字证书签名 |
-| 签名 | Sign with Certificate | 无 | `cert_sign` | 3B | PKCS#12/证书签名库或 sidecar；能力探测；密码不落盘；PoC 先验证签名有效性与跨阅读器兼容 |
-| 签名 | Validate PDF Signature | 无 | `validate_signature` | 3B | 解析签名字段/证书链/时间戳，明确区分“密码学有效/未知信任/无效/已篡改”；不得只做表面检查 |
-| 签名 | Timestamp PDF | 无 | `timestamp_pdf` | 3B | RFC 3161 TSA 客户端/sidecar；网络端点与证书可配置、失败如实；默认关闭 |
-| 签名 | Remove Certificate Signature | 无 | `remove_cert_sign` | 3B | 仅移除签名层并保留内容；需确认不能作为“篡改验证”借口，输出警告/审计 |
-| 检查 | Get All Info on PDF | 无（仅 pdf 生成/抽取） | `inspect` | 2A | pdfjs/pdf-lib 读取页数/尺寸/元数据/字体/加密/表单/附件/书签；输出只读报告 |
-| 检查 | Show JavaScript | 无 | `show_js` | 2A | pdfjs/内容对象提取 JS 文本，仅展示不执行；与 Sanitize 移除能力分离 |
-| 检查 | Compare | 无 | `compare` | 2A | 文本层 diff + 渲染像素 diff（renderService+sharp）；输出差异页/图/JSON 报告 |
-| 检查 | Classify / Auto Rename | 无 | `classify` / `auto_rename` | 2B | 规则/关键词/元数据优先；AI 分类可选且需明确用户触发；自动重命名生成建议不静默覆盖 |
-| 检查 | Check Accessibility | 无 | `check_accessibility` | 3B | 先做只读检查报告（标签/语言/替代文本/标题结构/表单标签）；PDF/UA 自动修复不作为早期承诺 |
-| 自动化 | Automate | 无（仅有文档 workflow 基础设施） | `pipeline`/预设 | 2B | 复用现有 `WorkflowEngine`/`DocWorkflowProvider` 模式；定义 `PdfWorkflowProvider` 串接操作；保存预设、批量运行、可取消 |
-| 自动化 | Auto Form Detection | 见表单 | 同 `auto_form_detection` | 3B | 同表单说明，不重复实现 |
-| 工作台 | Read / Annotate | 预览只读 | `/office/pdf` 查看/批注模式 | 2B/3B | 复用 PdfPreview 文本层/搜索/大纲；批注保存/导出独立文件 |
-| 工作台 | Multi Tool | 无 | `/office/pdf` 多步骤操作栏 | 1B/2B | 页面整理 + 参数面板组合；执行走统一 service/job |
+| 类别 | 必须覆盖 |
+|---|---|
+| 单元/原语 | 页范围（空/重复/越界/全删/上限/顺序）、输出页数/大小上限、错误码、交互对象保留/孤儿字段清理、原子写成功/失败回滚、split 全成或全无、合并输入排序/损坏处理 |
+| 运行时/并发 | 大文件阈值分支、并发闸门、异步读取不阻塞事件循环（以可测 hook/计时断言）、取消/超时释放、临时文件清理、输出冲突策略 |
+| OCR/抽取/渲染/转换 | 语言不可用/无文本/扫描/加密/损坏/大页数、DPI 与耗时基准、页级取消/告警、渲染队列/TTL、转换 fail-closed 与输出校验 |
+| 预览/客户端 | 请求取消与卸载清理、切换文件竞态不串结果、worker/doc 销毁、probe 缓存命中/失效/不缓存加密、错误文案与 i18n |
+| 安全/回归 | 源文件不被改写、路径越界/特殊文件名、日志不泄露敏感信息、现有 wire action/输出兼容、现有全部 PDF/office 测试 |
+
+### 6.2 门禁与验收命令
+
+- 后端/包：`app` 下 `typecheck`、`lint:arch`、`lint:infra`、`lint:size`、`lint:health`、`check:circular`；相关 `bun test`（PDFTool/pages/edit、pdfPageOperations、pdfExtractModes、pdfToOffice、render temp cleanup、documentConverterConvergence 等）。
+- 客户端：`test`（至少 `pdfPreviewRetry`、`pdfPreviewWidth`、`filePreviewOffice`、`CenterPanel`、`OfficePrintView`、`views`）、`typecheck`、ESLint、`i18n:check`。
+- 性能/资源：固定 fixture 基线（大 PDF、多页、OCR）记录耗时/峰值内存/输出大小；新增上限/取消测试；结果写入方案验收记录，不以单次偶然耗时作为硬门禁。
+- 每阶段完成标准：新增行为有测试与错误路径；失败不产出半成品；既有功能契约不变；架构/健康门禁不恶化；变更仅提交实际修改文件。
 
 ---
 
-## 7. 分阶段路线图与交付验收
+## 7. 风险与保留的边界决策
 
-### Phase 0：PDF 能力域底座（必须先行）
+### 7.1 主要风险
 
-**目标**：不改现有用户行为的前提下，把 PDF 领域边界、路由、任务、能力和 UI 壳搭起来。
+1. **pdf-lib 对表单/注释/书签的保真能力有限**：先以 fixture 测出真实行为再决定修复范围；不能在不能保真时静默破坏。无法在 pdf-lib 内可靠保留的部分，输出明确告警/限制说明；是否引入更强引擎属于后续独立评估，不在本方案偷偷引入依赖。
+2. **阈值/并发调参**：过大仍可能 OOM，过小会误伤正常文档；通过 fixture 基准和现有真实样本定阈值，集中常量，错误明确；大文件走“拒绝并提示”优于崩溃。
+3. **OCR 行为变更风险**：DPI/已有文本策略会影响耗时/结果；先用基准/可选参数，不盲目改默认；本地 OCR 与云端审批边界不变。
+4. **输出命名/覆盖语义兼容**：改变覆盖行为可能影响既有用户/测试；先用测试锁定“源文件绝不覆盖；既有非源输出默认不静默覆盖或生成唯一名”的规则，并同步工具输出与文档说明。
+5. **预览缓存一致性**：文件外部变更时 `size/mtime` 必须触发失效；加密/密码永不缓存；缓存失败不阻断主流程。
+6. **范围漂移**：优化过程中容易顺手加新功能/新工具/新 UI；以本方案 §3.2 非目标与评审清单约束，新能力另立提案。
 
-**工作项**
+### 7.2 沿用已确认的边界决策（2026-12-31）
 
-1. 新建 `packages/office-pdf`：`package.json`/`tsconfig.json`/`index.ts`/`types.ts`/`PdfError.ts`/`ports.ts`/`capabilities.ts`/`registry.ts`；
-2. 新建 `app/src/modules/pdf`：`api/pdfHandlers.ts`（`/v1/pdf/capabilities`、`/v1/pdf/jobs` CRUD/取消/查询）、`pdfPorts.ts`、`index.ts`；在 `officeRouteFacades.ts` 接入 `dispatchOfficePdfRoutes`；按 `DROP_OFFICE` 动态 import；
-3. 定义统一 `PdfJob`/`PdfOperation` 类型与持久化端口；接入现有 logger/audit/路径环境/错误出口（不新增独立日志/错误框架）；
-4. 新建 `/office/pdf` 路由与页面壳：工具目录占位（只显示已接入能力）、文件选择/预览、任务面板；不先铺 57 个表单；
-5. 把现有 13 个 `pdf` action 通过 `office-pdf` 统一服务包装，保持 `PDFTool` action/输出/风险语义不变；添加兼容回归测试；
-6. 注册新包路径别名/架构白名单/测试基线；运行现有 PDF 相关测试、typecheck、lint:arch/lint:infra/lint:size。
-
-**验收**
-
-- `/v1/pdf/capabilities` 返回当前可用能力与依赖就绪状态；缺依赖明确 `unavailable`；
-- 既有 `pdf`/`media_pdf_extract`/`document_render`/`file_convert` 回归全通过；
-- 现有 `/v1/doc/export`、`/v1/doc/print`、`PdfPreview` 行为不变；
-- `DROP_OFFICE` 构建不包含 `office-pdf` 静态依赖，default core 图不恶化。
-
-### Phase 1A：现有能力全链路化（P0）
-
-- 将 merge/split/extract/remove/rotate/crop/insert_blank/insert_pages/watermark(text)/page_numbers/metadata 接入 `/v1/pdf/jobs` 与 `/office/pdf` UI；
-- 输出默认写新文件（`name-op-<timestamp>/suffix`），可选覆盖需显式开关并沿用 Office 历史备份/审计策略；
-- 文件选择支持现有输出目录 PDF + 上传；结果可预览/下载/系统打开；错误展示后端结构化 message；
-- 补齐 UI/API/工具一致性测试与 i18n。
-
-### Phase 1B：页面组织增强（P0/P1 边界）
-
-- 页面整理工作台（缩略图、拖拽重排/删除/复制/旋转）；一次提交生成新 PDF；
-- 补 `scale_pages`、`overlay_pdfs`、`n_up_layout`、`booklet_imposition`、`single_large_page`、`remove_blank_pages`、`auto_rotate`、`compress`、`extract_images`；
-- 页面范围和参数校验统一用 `PdfPageSelection`；每项有 fixture 与边界测试；
-- 压缩/图片提取先做 sidecar 能力探测与失败降级；没有依赖时 UI 禁用并给出原因（不能伪装成功）。
-
-### Phase 2A：信息、转换、OCR、对比（P1）
-
-- `inspect`、`show_js`、`compare`（文本+渲染差异）、`edit_toc`（先读取/展示，写入按 pdf 能力落地）；
-- 扩展现有 `file_convert`：图片/HTML/Markdown/TXT→PDF、PDF→图片、PDF↔Office 统一能力矩阵与批量任务；
-- 可搜索 PDF OCR：复用 `PdfExtractTool` 的 OCR port/worker 与 `PdfPageExtractor`，按页进度/取消/字符/页数限制，本地默认；
-- 接入 `PdfJob` 持久化/取消/清理；任务失败分类可观测。
-
-### Phase 2B：编辑增强、自动化、批量与上下文（P1/P2）
-
-- `add_stamp`/`add_text`/`add_image`/图片水印；`attachments`/`portfolio` MVP；
-- `classify`/`auto_rename`（规则优先，AI 选项显式审批）；`read`/`annotate` 基础批注层；
-- `automate`：复用 `WorkflowEngine` 的 `PdfWorkflowProvider`，支持预设操作链与批量运行；
-- 对模型新增分组工具（见 §8）并完成披露预算/风险门禁。
-
-### Phase 3A：安全基础与修复（P2）
-
-- `security.encrypt/decrypt`、`permissions`、`sanitize`、`flatten`、`repair`、`unlock_forms`；
-- 优先走能力探测的 sidecar（qpdf/ghostscript/等价适配）；密码绝不进日志/任务记录；输入/输出路径重新校验；
-- 所有不可逆操作确认/审计，输出新文件。
-
-### Phase 3B：签名、表单、真脱敏、无障碍、实验性编辑（P2/后续）
-
-- `sign`（视觉签名）→ `cert_sign`/`validate_signature`/`timestamp_pdf`/`remove_cert_sign` 分小步验证，证书/时间戳能力独立开关；
-- `form_fill`/`form_edit`/`auto_form_detection`（结构优先、AI 可选）；`redact` 真脱敏（先 PoC 验证无残留文本/图像，再开放 UI）；
-- `check_accessibility` 只读报告；`pdfTextEditor`/高级批注作为实验性能力，未验证前在 UI 标注不可用/实验；
-- `remove_images`/`remove_annotations` 等内容流操作在此阶段能力就绪后开放，不能用覆盖层冒充。
-
-### 每阶段统一完成条件
-
-1. 关联 issue/切片范围明确，方案/契约先行；
-2. 生产实现不引入 Mock；测试用 fixture/注入端口；
-3. 新增公开导出/路由/工具同步到类型、i18n、治理表、能力探测与测试；
-4. 运行门禁：`app` `typecheck`、`lint:arch`、`lint:infra`、`lint:size`、`lint:health`、`check:circular`；client `test`/`typecheck`/ESLint；`i18n:check`；相关 PDF/office 测试；架构健康基线按规则更新；
-5. 更新本方案进度/验收记录，不把未验证项并入已交付。
+- 默认**不捆绑新 sidecar**；本优化方案也不引入 qpdf/Ghostscript 等新依赖（仅复用现有依赖）。
+- 证书签名/时间戳、PDF 文本编辑、完整批注协作、独立 PDF 工具包/裁剪特性均**不在本方案范围**；如未来需要，按参考仓库的安全/验证原则单独立项（默认关闭、显式配置、不伪造安全语义等既定决策继续有效）。
+- 不在旧 `@openliri/office` 单体与超长 `officeHandlers.ts` 中新增逻辑；新 helper 放现有职责包/文件的合适位置，遵守拆分后的边界。
 
 ---
 
-## 8. API、任务与错误模型设计
+## 8. 参考依据
 
-### 8.1 REST API（新增 `/v1/pdf/*`）
-
-由 `app/src/entrypoints/officeRouteFacades.ts` 分发到 `app/src/modules/pdf/api/pdfHandlers.ts`；所有 handler 仅做 HTTP/鉴权/路径校验/错误映射，业务服务在 `@openliri/office-pdf`。
-
-| 方法与路径 | 请求 | 响应/用途 |
-|---|---|---|
-| `GET /v1/pdf/capabilities` | 可选 `?refresh=1` | 返回操作列表、分组、风险/可用性、缺失依赖（pdftoppm/qpdf/gs/ocr/libreoffice/officecli 等）；UI 与 AI 共用 |
-| `POST /v1/pdf/jobs` | JSON：`{ operation, inputs: [{ path, pages? }], options, overwrite? }` 或上传后传入受管路径 | 创建 job；返回 `id/status/progress/outputs`；短操作可立即 `completed`，长操作 `queued/running` |
-| `GET /v1/pdf/jobs/:id` | — | 查询状态、阶段进度、结果文件元数据、结构化错误；重启后可恢复记录 |
-| `POST /v1/pdf/jobs/:id/cancel` | — | 请求取消运行中任务（幂等）；清理临时产物不删除已交付输出 |
-| `DELETE /v1/pdf/jobs/:id` | — | 删除任务记录/临时文件（明确不删除用户输出文件，除非显式参数） |
-| `GET /v1/pdf/jobs?limit=&status=` | 可选 | 最近任务列表（按当前用户/租户/会话策略过滤） |
-
-- 文件上传复用现有 Office 上传/文件白名单：`POST /v1/doc/upload` 或复用 `/v1/doc/*` 的文件选择与 `/api/file/stream` 鉴权流；不在 PDF 模块复制第二套任意路径读写接口。
-- 操作输出默认写到 `resolveOutputDir()` 下的新文件；返回相对/受管路径元数据供 UI 通过既有 `/api/file/stream?path=` 预览/下载；覆盖已有文件必须 `overwrite:true` 且先写入 Office 历史/备份（复用 `OfficeHistoryStore` 或同口径）。
-- 批量操作在 job 内以多个 step/output 表示，不做“无界 Promise.all”；并发度与队列容量受配置/渲染队列约束（可复用 `renderService.withRenderQueueSlot` 的排队思路或 app 注入队列端口）。
-
-### 8.2 统一类型（示意，实施时放 `office-pdf/types.ts`）
-
-```ts
-export type PdfOperationId =
-  | 'merge' | 'split' | 'extract_pages' | 'remove_pages' | 'reorganize'
-  | 'rotate' | 'auto_rotate' | 'crop' | 'scale_pages' | 'page_numbers'
-  | 'n_up_layout' | 'booklet_imposition' | 'single_large_page' | 'overlay_pdfs'
-  | 'insert_blank' | 'insert_pages' | 'remove_blank_pages' | 'compress'
-  | 'watermark' | 'add_stamp' | 'add_text' | 'add_image' | 'metadata'
-  | 'edit_toc' | 'attachments' | 'extract_images' | 'convert' | 'ocr'
-  | 'inspect' | 'show_js' | 'compare' | 'classify' | 'auto_rename'
-  | 'encrypt' | 'decrypt' | 'permissions' | 'sanitize' | 'flatten' | 'repair'
-  | 'unlock_forms' | 'form_fill' | 'auto_form_detection' | 'sign'
-  | 'cert_sign' | 'validate_signature' | 'timestamp_pdf' | 'remove_cert_sign'
-  | 'redact' | 'check_accessibility' | 'pipeline' | 'remove_annotations'
-  | 'remove_images' | 'annotate' | 'text_edit';
-
-export type PdfJobStatus =
-  | 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
-
-export interface PdfJob {
-  id: string;
-  operation: PdfOperationId;
-  status: PdfJobStatus;
-  progress: { current: number; total: number; label?: string };
-  inputs: string[];
-  outputs: PdfOutputFile[];
-  error?: PdfErrorPayload;
-  createdAt: string;
-  startedAt?: string;
-  finishedAt?: string;
-}
-```
-
-> 注：以上为方案级类型草案；实施时以 JSON Schema/工具 schema 和单测锁定字段。状态分支必须用枚举/常量，禁止字符串散落匹配（CS02）。
-
-### 8.3 错误与能力模型
-
-- 新增 `PdfError extends AppError`（遵循 R01-002，替代散落 `Error`），建议错误码：
-  - `INVALID_ARGUMENT` / `PAGE_RANGE_INVALID` / `UNSUPPORTED_OPERATION` / `UNSUPPORTED_FORMAT`
-  - `FILE_NOT_FOUND` / `FILE_ACCESS_DENIED` / `OUTPUT_CONFLICT`
-  - `ENCRYPTED` / `INVALID_PASSWORD` / `CORRUPT_PDF`
-  - `DEPENDENCY_UNAVAILABLE` / `DEPENDENCY_TIMEOUT`
-  - `JOB_NOT_FOUND` / `JOB_CANCELLED`
-  - `REDACTION_VERIFICATION_FAILED` / `SIGNATURE_INVALID` / `PDFA_VALIDATION_FAILED`
-- HTTP 映射：参数/范围 400；禁止访问 403；不存在 404；冲突 409；加密/格式/校验失败 422；依赖不可用/超时 503/504；未知 500；取消沿用现有取消语义（不伪造 200 成功）。
-- `capabilities.ts` 每个操作声明 `dependencies`（如 `pdf-lib`、`pdfjs`、`pdftoppm`、`qpdf`、`ghostscript`、`easyocr-worker`、`libreoffice`、`officecli`）与 `availability`；不可用原因用枚举 + i18n 文案，UI 禁用并解释，服务端拒绝并返回 `DEPENDENCY_UNAVAILABLE`。
-
-### 8.4 任务与观测
-
-- 任务记录持久化：`PdfJobStorePort` 由 app 注入（本地用户数据目录；遵循 R08-001 跨重启状态持久化）；记录不包含 PDF 密码/证书密码。
-- 进度：按操作阶段上报（页渲染/OCR/压缩/转换/签名），支持取消检查点与子进程终止；
-- 日志/审计：通过 `Logger`/`OfficeAuditLogger` 同口径记录操作类型、输入输出文件名、耗时、结果、错误码；不记录文件内容、密码、token；
-- 临时文件：复用 `resolveTempDir()` 与 PDF 渲染 TTL 清理机制；任务完成/失败/取消都清理临时目录；
-- 任务数量/大小/时长限制可配置，默认值需有明确上限并在文档中列出（建议：单文件 100MB 初版、页数按操作设上限、OCR/转换默认超时 300s，具体以配置常量集中定义）。
-
----
-
-## 9. 前端与交互方案
-
-### 9.1 路由与入口
-
-- 在 `client/src/routes/index.tsx` 新增懒加载路由 `/office/pdf`（与 `/office/doc`、`/office/mail` 同级）；可支持 `/office/pdf?file=<name>&tool=<id>` 深链，从现有 PDF 预览/文档管理页直接带入文件与工具。
-- 入口：
-  - `OfficeDocPage.tsx` 的 PDF 类型筛选/文档行增加“PDF 工具”入口（已选中 PDF 时可直接打开工具）；
-  - `LeftPanel.tsx` / 办公子导航增加“PDF 工具”入口（不挤占 QuickCreate 三卡，或作为可配置卡片，按 UI 评估）；
-  - 现有 `CenterPanel` PDF 预览工具栏增加“更多 PDF 工具”跳转（携带当前文件）。
-- 复用 `FileList`/`OfficeStore.fileList` 与 `officeApi.uploadDoc`；不另建 PDF 文件仓库。
-
-### 9.2 页面结构（`client/src/components/views/office/pdf/`）
-
-```text
-OfficePdfPage
-├─ Header：标题 / 当前文件 / 上传/选择 / 任务历史开关
-├─ LeftToolCatalog：搜索 + 分类（页面 / 编辑 / 转换 / 安全 / 检查 / 自动化）
-│   └─ 每项显示图标、名称、可用性 badge（依赖缺失时禁用 + tooltip）
-├─ CenterWorkspace
-│   ├─ 文件选择/拖拽区（空态）
-│   ├─ PdfPreview（复用 ChatArea/PdfPreview；可选页面选择/缩略图/批注层）
-│   └─ 结果切换（原文件 / 输出结果 / 对比视图）
-└─ RightPanel
-    ├─ ToolOptionsPanel（按 operation registry 渲染表单；文件/页范围/风险确认）
-    ├─ RunButton（本地校验 + 提交 job；写/破坏性操作二次确认）
-    └─ PdfJobPanel（进度、取消、重试、输出下载/打开/保存）
-```
-
-- **复用与抽取**：`PdfPreview.tsx` 现有渲染/文本层/搜索/大纲/缩放/重试不重写；若页面选择、缩略图或批注需要共享，抽取 `usePdfDocument`/`PdfPageCanvas` 等 hook/子组件，保持现有 Chat/视图行为不变（现有 `filePreviewOffice.test.tsx`、`pdfPreviewRetry.test.tsx`、`CenterPanel.test.tsx` 等回归）。
-- **工具表单**：参数校验以 `office-pdf` registry/共享 schema 定义为准；前端只做即时提示，后端必须再次校验（不能只靠 UI）。不可用工具不提交、不显示伪造可用态。
-- **结果与安全**：默认另存新文件；覆盖模式需显式勾选并显示提示；敏感操作（脱敏/删除/加密/签名/修复）在提交前展示影响与不可逆说明；所有输出走既有下载/系统打开/预览能力。
-- **i18n/主题/可访问性**：沿用 `client/src/i18n/locales/{zh,en}/workspace-office.ts`（保持 `i18n:check` 100%），使用主题 token（不新增 themeTokenRatchet 违规）；键盘可操作、ARIA label、loading/error/empty 三态完整；大列表虚拟化沿用现有模式。
-- **移动/窄屏**：工具目录可折叠为下拉/抽屉，预览区优先；保证现有 office 响应式布局不回归。
-
----
-
-## 10. AI 工具与能力包策略
-
-### 10.1 Wire 工具分层（避免模型上下文爆炸）
-
-| 工具 | 定位 | 风险/审批建议 | 说明 |
-|---|---|---|---|
-| `pdf`（已有） | 兼容入口：生成 + 现有 12 个 organise 动作 | 保持现有 `riskClassFor`：`extract`/`info` 只读，其余写；新 action 增加时逐项映射 | 不破坏已有技能/测试；内部委托 `office-pdf` |
-| `pdf_pages`（新增） | 页面组织：merge/split/extract/remove/reorganize/rotate/crop/insert/scale/overlay/layout/booklet/single/remove_blank/auto_rotate/compress/extract_images | 写操作需审批；删除/压缩覆盖等提升等级 | 工具 schema 用 action enum + requiredAnyOfByOp；复用现有 pdf 输出 schema 风格 |
-| `pdf_edit`（新增） | 内容编辑：watermark/stamp/text/image/page_numbers/metadata/TOC/attachments/form/annotate | 写操作；脱敏/表单/签名等破坏性另归安全 | 图片/字体需校验；输出新文件 |
-| `pdf_security`（新增） | 安全/修复：encrypt/decrypt/permissions/sanitize/flatten/repair/redact | 高/破坏性需审批；密码不进入模型上下文/日志 | 需 sidecar 能力探测；真脱敏未验证前不暴露为默认成功 |
-| `pdf_inspect`（新增） | 只读检查：inspect/show_js/compare/classify/validate_signature/check_accessibility | `read` 免审批（仍受路径/隐私约束）；AI 云端分类另需审批 | 只读报告/提取，不执行 JS |
-| `media_pdf_extract`（已有） | 文本/OCR/视觉/渲染页抽取 | 保持既有风险与 `allowCloudUpload` 审批 | 不重复新增 `pdf_extract_text` |
-| `document_render`（已有） | 文档页渲染为图片 | 保持只读/临时输出语义 | 不重复新增 `pdf_render` |
-| `file_convert`（已有） | 文件转换（PDF↔Office/MD/PDF 等） | 保持既有风险/输出目录语义 | 扩展转换矩阵而不另造 `pdf_convert` |
-
-> 是否启用新分组工具、默认是否进入模型工具面由披露测量（`measure:tool-disclosure`）与风险一致性门禁决定；初期可先走 `tool_search` 发现/按任务启用，**不要让 57 项直接进入默认系统工具面**。
-
-### 10.2 工具实现要求
-
-- 新增工具按现有 `Tool`/`BaseTool` 契约实现：`params`、`requiredAnyOfByOp`、`riskClassFor`、`isReadOnly`、`outputJsonSchema`、`failureKind` 映射、`searchHint`/aliases；
-- 工具名、参数、风险、分类同步到：`TOOL_NAME_CONSTANTS`（如涉及生成常量）、`officePacks.ts`、`builtinToolRegistry.ts`、`ToolManagerUtils.ts`、`PACK_TOOL_FACTORY_KEYS`、`toolCategories.ts`、风险/治理登记与门禁测试（`riskClassDeclared`、`toolOutputJsonSchema`、`toolFailureKindCoverage` 等）；
-- 工具只做参数适配与结果摘要，实际执行调用 `office-pdf/api/pdfApiService`（或通过 app 注入执行端口），不复制操作算法；
-- 输出摘要遵循“结果落盘 + 可用路径/回执”，不把大文件二进制塞进模型上下文；失败必须 `success:false` + 明确 failureKind/reason，不伪造成功。
-
----
-
-## 11. 复用、依赖与打包策略
-
-### 11.1 复用优先清单
-
-| 需求 | 复用现有 | 避免的做法 |
-|---|---|---|
-| 矢量子集/合并/旋转/裁剪/水印/页码/元数据/拆页 | `packages/infra/src/media/doc/pdfPageOperations.ts` | 在 `office-pdf` 重写 pdf-lib 操作 |
-| 页码范围解析 | `packages/infra/src/media/pdf/PdfPageSelection.ts` | 各 handler/工具各自 parser |
-| PDF 文本/结构/目录/元数据 | `PdfTextLayer.ts`、`PdfDocumentExtractor.ts`、`PdfPreview` outline | 第二套 pdfjs 加载器 |
-| 页面渲染/空白检测/渲染队列 | `PdfPageExtractor.ts`、`renderService.ts` | 新装另一套渲染器/重复空白算法 |
-| OCR/视觉/云上传开关 | `PdfExtractTool` + `KnowledgeWorkerGuard`/OCR port（通过 app/端口注入，不在 `office-pdf` 反向 import knowledge） | 在 PDF 包直接耦合 `packages/knowledge`；默认云端上传 |
-| 文件转换 | `FileConvertTool.ts`、`converter/*`、`officeExportService.ts`、LibreOffice/OfficeCLI | 新建独立 converter registry |
-| 输出路径/历史/审计/日志/错误 | `resolveOutputDir`、路径白名单、`OfficeHistoryStore`、`OfficeAuditLogger`、`Logger`、`AppError`/`sendApiError` | 新造路径/日志/错误信封 |
-| 前端预览/文件流 | `PdfPreview.tsx`、`FilePreviewContent.tsx`、`/api/file/stream`、`downloadPreviewFile` | 另做 PDF 查看器 |
-
-### 11.2 依赖与 sidecar 决策
-
-**已有直接可依赖（无需新增第三方大件）**：`pdf-lib`、`@pdf-lib/fontkit`、`pdfjs-dist`、`sharp`、`@napi-rs/canvas`（均已在 `packages/infra`/根 package 声明）；可选系统工具 `pdftoppm`（poppler）、LibreOffice、OfficeCLI、EasyOCR worker（已在现有环境与 `officeExportService`/`renderService`/OCR 链路中使用）。
-
-**后续阶段按能力探测引入的可选 sidecar（不放首版硬依赖）**：
-
-| 候选能力 | 候选依赖/适配 | 阶段 | 说明 |
-|---|---|---|---|
-| 加密/解密/权限/修复/部分清理 | `qpdf`（可选系统 sidecar，不随默认安装包捆绑） | 3A | 能力探测；密码只在内存；未安装/探测失败即不可用并说明原因 |
-| 压缩/PDF/A/部分内容流重写 | Ghostscript (`gs`)（可选系统 sidecar，不捆绑）；MuPDF 不作为默认方案 | 1B/2B/3B | 有限压缩可用 pdf-lib 内置实现并如实标注；强压缩/PDF-A 依赖可选 `gs`，许可证/打包评审不过则保持不可用 |
-| 图片提取/扫描 | `pdfimages`（poppler，可选系统 sidecar） | 1B | `pdftoppm` 同属 poppler，可统一探测；pdfjs image operator 作为备选；不新增硬依赖 |
-| 数字签名/验签/时间戳 | Phase 3B 先用 MIT/BSD Node 库 PoC（`@signpdf/*` / `node-forge` 等，PoC 后锁版本）；不捆绑系统证书库/TSA 客户端 | 3B | 证书签名/时间戳默认关闭，显式配置证书/TSA 后启用；验签只读独立可用；不得把视觉签名冒充证书签名 |
-| 可搜索 OCR 文本层 | 复用现有 EasyOCR worker + pdf-lib 不可见文字层 | 2A | 不新增第二套 OCR；控制内存与页数限制 |
-
-**决策（2026-12-31 已确认）**：Phase 0–2A 只用现有依赖完成页面/编辑/转换/OCR/检查底座；**默认安装包不捆绑任何新 sidecar**，qpdf/poppler(`pdfimages`)/Ghostscript 只按可选系统能力探测启用；缺少依赖或评审未通过时输出 `unavailable + reason`，不为“功能齐全”引入未经评估的系统依赖。证书签名/时间戳默认关闭，详见 §14.3。同步更新 `packages/office-pdf/package.json`、`app/package.json`/根依赖、`officePacks.ts` 的 `npmDependencies`/`sidecars` 与 `DROP_OFFICE` 构建验证。
-
----
-
-## 12. 安全、隐私与可靠性要求
-
-1. **本地优先**：PDF 解析/渲染/OCR 默认本地执行；云端视觉/分类/表单 AI 只在用户显式开启且有审批时启用，明确告知上传范围；不可用/超时如实失败。
-2. **路径安全**：所有输入来自受管文件列表/上传路径并通过现有白名单与路径规范化；拒绝路径穿越/未授权绝对路径；输出限制在 `resolveOutputDir()`（或用户选择的安全输出目录）；sidecar 使用参数数组（`execFile`/spawn 无 shell），不把用户文件名拼进命令行；文件名/内容可含中文与特殊字符测试。
-3. **密码/证书**：PDF 密码、证书口令、签名私钥只在调用栈内存中存在；不写任务记录、日志、缓存、错误详情；错误密码返回 `INVALID_PASSWORD`，不泄露细节；任务记录可标记需要敏感参数的字段名但不存值。
-4. **真脱敏**：Phase 3B 前不得提供“安全脱敏”按钮；实现时优先内容流移除并验证输出文本/图像中无被脱敏内容；无法验证时拒绝返回成功；允许的安全回退是明确标注的栅格化重建（丢失文本但内容已移除）。
-5. **不执行 PDF JS**：`show_js`/`inspect` 只提取/展示文本，绝不 `eval`/执行；`sanitize` 移除 JS/嵌入文件等危险对象并出报告；HTML 转换不执行外部危险内容，复用现有 HTML 安全策略。
-6. **签名语义真实**：视觉签名与证书签名分开命名；验签报告区分密码学有效、证书链可信/未知、时间戳有效、文档篡改；不能只看“存在签名字段”就报有效。
-7. **资源与稳定性**：文件大小/页数/并发/超时/输出大小限制集中在配置并返回明确错误；长任务走队列/子进程并支持取消与终止；临时目录 TTL 清理；服务重启后任务状态可恢复/标记中断，禁止纯内存任务表（R08-001）。
-8. **不可逆操作**：删除/覆盖/压缩覆盖/脱敏/修复/签名移除等有二次确认与审计日志；默认不覆盖源文件，覆盖前写历史备份；输出失败不留下半成品冒充结果（原子写临时文件再 rename）。
-9. **错误处理与日志**：统一 `PdfError` → `sendApiError`；所有失败记录结构化日志（模块/operation/jobId/错误码/耗时），不记录正文/密码；不吞异常、不用字符串匹配业务状态（CS02）。
-10. **能力探测**：启动/刷新时探测运行时依赖并缓存，依赖缺失不崩溃、UI 显示原因；不把未安装依赖的入口显示为可用。
-
----
-
-## 13. 测试与验收计划
-
-### 13.1 测试层级
-
-| 层级 | 范围 | 关键用例 |
-|---|---|---|
-| 单元（`app/tests/pdf/**` 或包内测试） | 参数校验、页码范围、错误码、能力注册表、公式/尺寸/拼版计算、路径校验、job 状态机 | 空页/越界/重复页/页序；加密/损坏/错误密码；颜色/字体/中文水印；重复/取消；状态分支 |
-| 原语测试 | `pdfPageOperations.ts` 新增函数 | 矢量页复制/旋转/裁剪/插入/叠印/缩放/页面尺寸；输出可被 pdfjs 解析且页数/文本保留预期 |
-| 服务/API 集成 | `app/src/modules/pdf` handler + `office-pdf` 服务，使用真实临时目录与 fixture PDF（不 mock 生产逻辑；端口可注入 fake） | `/v1/pdf/capabilities`；创建/查询/取消 job；输出文件落盘；覆盖需确认/备份；错误映射 400/403/404/422/503；大文件限制 |
-| 工具契约 | `pdf` 旧 action 回归 + 新分组工具 schema/风险/失败归因 | `toolOutputJsonSchema`、`riskClassDeclared`、`toolFailureKindCoverage`；旧 `pdf` 输出不变；新工具 requiredAnyOfByOp |
-| 前端组件 | `OfficePdfPage`、工具目录、参数表单、任务面板、PdfPreview 抽取回归 | 文件选择/上传、工具禁用原因、提交/进度/取消/结果、失败显示后端 message；现有 `PdfPreview`/`CenterPanel`/`filePreviewOffice` 不回归 |
-| E2E（Playwright） | 浏览器真实流程 | 打开 `/office/pdf` → 选 PDF → merge/split/watermark/compress/OCR（按环境可用）→ 结果预览/下载；缺依赖显示不可用；长任务取消 |
-| 安全/隐私 | 路径穿越、特殊文件名、shell 元字符、日志泄密、真脱敏验证、JS 不执行 | 密码不出日志/任务；输出路径受限；脱敏后提取文本无原内容；`show_js` 不执行脚本 |
-| 性能/稳定性 | 大 PDF（多页/含图）、批量、并发、内存/临时文件清理 | 渲染队列/页懒加载；取消后子进程终止；任务重启恢复；临时目录清理 |
-| 打包/裁剪 | 客户端 build、后端 `DROP_OFFICE` / `DROP_MEDIA` 构建、sidecar 缺失环境 | `office-pdf` 不进入默认 core 静态图；可选 worker/路由不被错误打包；能力探测结果正确 |
-
-### 13.2 门禁与验收
-
-- 前端：`client` 的 `test`、`typecheck`、ESLint；`i18n:check` 100%；主题/导航/i18n literal ratchet 不回归；
-- 后端：`app` 的 `typecheck`、`lint:arch`、`lint:infra`、`lint:size`、`lint:health`、`check:circular`、相关源码守卫测试；工具栏 schema/risk 门禁；`bun test` 相关 PDF/office/tool 测试；
-- 构建：客户端 `vite build`；至少一个含 Office pack 与一个 `DROP_OFFICE` 变体构建通过；
-- 每个 Phase 的出口标准：该阶段矩阵项全部具备“能力探测 → API → UI（或明确无 UI）→ 工具（如适用）→ 测试 → 权限/审批 → 错误映射 → 文档/进度记录”闭环；未完成项不得标为可用。
-
----
-
-## 14. 风险、依赖与已确认决策
-
-### 14.1 主要风险
-
-1. **sidecar 跨平台打包**：qpdf/Ghostscript/poppler/signpdf 等会增大安装包并涉及许可证/Windows 路径；缓解：已确认默认安装包不捆绑新 sidecar，Phase 0 先做能力探测与适配接口，Phase 1–2A 不引入硬依赖，按需启用可选系统能力（见 §14.3）。
-2. **数据安全承诺风险**：脱敏、签名、PDF/A、无障碍若实现不彻底会误导用户；缓解：严格分阶段与验证测试，未验证能力标 unavailable/experimental，不写“安全/合规已保证”。
-3. **UI/API/工具三套漂移**：registries 不统一会重复参数/错误码；缓解：`office-pdf/capabilities.ts` 单一事实源 + 契约测试 + 共用服务。
-4. **模型工具面膨胀**：新增 4 组工具会提高审批/上下文成本；缓解：分组、按 pack/披露测量、先 UI 后工具、旧 `pdf` 兼容并保留 `tool_search` 发现路径。
-5. **长任务资源管理**：OCR/压缩/转换可能占用内存/CPU，取消不彻底会遗留子进程；缓解：持久化 job、队列并发限制、超时/取消检查、临时目录 TTL。
-6. **旧代码路径与拆分包边界误用**：旧 `packages/office`/`officeHandlers.ts` 仍存在，容易被顺手堆逻辑；缓解：架构门禁、代码审查清单、路径别名只暴露新包；旧文件只做兼容 re-export。
-
-### 14.2 已确认默认决策（2026-12-31）
-
-| 决策 | 默认选择 | 状态 |
-|---|---|---|
-| PDF 领域包 | 新建 `packages/office-pdf`，不并入 `office-doc`/旧 `office` | 已确认 |
-| app 装配 | 新建 `app/src/modules/pdf`，路由由 `officeRouteFacades` 新分发器接入 | 已确认 |
-| 首批范围 | Phase 0 → 1A → 1B，随后 2A/2B/3A/3B | 已确认 |
-| 底层机制 | `pdfPageOperations.ts` 与 `infra/media/pdf` 保留在 infra，不复刻 | 已确认 |
-| 模型工具 | 保留 `pdf`/`media_pdf_extract`/`document_render`/`file_convert`，新增 4 个分组工具（`pdf_pages`/`pdf_edit`/`pdf_security`/`pdf_inspect`），按披露预算决定默认可见性 | 已确认（默认可见性按披露测量后定） |
-| sidecar 策略 | 默认不捆绑新 sidecar；现有依赖优先，新 sidecar 仅能力探测后按需启用 | 已确认（细则见 §14.3-1） |
-| 云端行为 | 本地 OCR/处理默认；云端视觉/分类/表单检测仅显式开启并走审批 | 已确认 |
-| UI 入口 | `/office/pdf`，并支持 `/office/pdf?file=&tool=` 深链 | 已确认 |
-
-### 14.3 已确认的待决策项（2026-12-31，按建议确认）
-
-| 待决策项 | 已确认决定 | 执行边界 / 验收 |
-|---|---|---|
-| 1. sidecar 最终组合与打包/许可证策略 | **默认安装包不捆绑任何新 sidecar**。`qpdf` 作为 3A 加密/解密/权限/修复/清理的可选系统 sidecar；`pdfimages`（poppler）作为 1B 图片提取的可选系统 sidecar，与现有 `pdftoppm` 统一探测；Ghostscript（`gs`）仅作为 2B 压缩/PDF-A 的可选系统 sidecar，若许可证/打包评审不通过则该能力保持 `unavailable`；MuPDF 不纳入默认方案。无 sidecar 时：1B 压缩可提供 pdf-lib 有限重写并明确标注“不重采样图片”，其余依赖能力禁用并说明原因。 | 能力探测单一入口；缺依赖返回 `DEPENDENCY_UNAVAILABLE`/UI 禁用；密码只在内存；Phase 0 落探测接口，不在打包中新增二进制。 |
-| 2. 证书签名/时间戳是否默认能力 | **默认关闭，作为可选/企业能力**。通过设置/特性开关（如 `pdf.certSign`，默认 `false`）启用；证书由用户显式提供 PKCS#12/证书文件，不自动读取系统证书库；时间戳仅在显式配置 RFC 3161 TSA 端点后可用。Phase 3B 先用 MIT/BSD Node 库做验证性 PoC，通过后锁版本；验签（只读）独立可用。视觉签名与证书签名分开命名。 | 默认安装无证书访问/TSA 请求；关闭时工具不注册/接口不可用；无证书/端点/库时 UI 与 API 均明确不可用；签名/验签测试覆盖错误密码、损坏签名、未知信任链。 |
-| 3. PDF 文本编辑与完整批注协作是否立项 | **`pdfTextEditor` 不纳入 Phase 0–2，也不作为本期交付承诺**；仅在 Phase 3B 做可行性 PoC 并置于实验开关后，若立项则单独立项。基础批注（高亮/评论/保存为新 PDF）可作为 Phase 2B/3B 的有限范围；**不做多人实时协作**。 | 未通过 PoC 前 UI 不提供“文本编辑”可点击入口；基础批注不覆盖源文件，输出独立 PDF/注释文件；实验能力明确标识。 |
-| 4. 是否拆独立 `OFFICE_PDF_PACK` / `DROP_PDF` | **Phase 0–1 保持现有 `OFFICE_DOC_PACK` 与 `DROP_OFFICE`**，不新增 pack 或 feature flag。Phase 2 结束前基于工具披露预算、包体大小与构建数据评估；只有达到明确需求门槛再单独立项拆分。 | Phase 0–1 不改变既有 pack 契约；`DROP_OFFICE` 下 PDF 领域与路由动态排除；评估数据进入 Phase 2 验收记录后再决定。 |
-
-> 注：以上为已确认的范围/策略决策；具体 sidecar 适配器、签名库版本与 PoC 是否通过仍按各阶段技术门槛验证，验证失败时对应能力保持 `unavailable` 或延后，不改变已确认的默认关闭/不捆绑/单独立项边界。
-
----
-
-## 15. 参考依据与核对路径
-
-- 参考工具注册表：`E:\PY\Documents\CODES\REF\BA_REF\Stirling-PDF-main\Stirling-PDF-main\frontend\src\editor\core\data\useTranslatedToolRegistry.tsx`（57 个功能工具 + 4 个链接项）；工具分类与工作台：`frontend/src/editor/core/data/toolsTaxonomy.ts`；工具 UI 目录：`frontend/src/editor/core/components/tools/*`；后端工具/任务实现组织：`app/core/src/main/java/**`、`engine/src/stirling/**`。
-- 最新 Liri 基线：`5a5195e6b` → 落盘时 `4e68a4a1b`（2026-12-31；中间仅 docs/spec 提交）；office 拆分提交可追溯 `50c3c49e6`（office-doc/mail/calendar 拆分）、`2bb0d9942`（office/media 解耦）；本轮核对的主路径见 §3.1、§5.3。
-- 本方案不包含业务代码改动；4 项待决策已于 2026-12-31 按建议确认并更新至 §14.3；后续实施按 Phase 拆分为独立 issue/切片，遵循 `AGENTS.md` 与 `.trae/rules/` 的门禁与完成总结模板。
+- 参考实现：`E:\PY\Documents\CODES\REF\BA_REF\Stirling-PDF-main\Stirling-PDF-main` 中 `app/common/.../CustomPDFDocumentFactory.java`、`TempFileManager.java`、`FormUtils.java`、`GeneralUtils.java`、`MergeController.java`、`SplitPDFController.java`、`RearrangePagesPDFController.java`、`CompressController.java`、`OCRController.java`、`RedactExecuteService.java`、`TextRedactionService.java`、`ManualRedactionService.java`、`JobController.java`、`frontend/src/editor/core/services/pdfProbeCache.ts`、`hooks/tools/shared/useToolOperation.ts`、`failureReporting.ts` 等。
+- 本轮 Liri 代码核对：`HEAD`（2026-12-31）下 `packages/infra/src/media/doc/pdfPageOperations.ts`、`packages/infra/src/media/pdf/*`、`packages/infra/src/media/doc/renderService.ts`、`packages/tool-office/src/tool-office/PDFTool.ts`、`pdfToOffice.ts`、`FileConvertTool.ts`、`packages/tool-media/src/tool-media/PdfExtractTool.ts`、`DocumentRenderTool.ts`、`app/src/modules/doc/api/officeHandlers.ts`、`app/src/entrypoints/officeRouteFacades.ts`、`client/src/components/ChatArea/PdfPreview.tsx`、`FilePreviewContent.tsx`、`client/src/components/views/office/{OfficeDocPage,CenterPanel,OfficePrintView}.tsx`、`client/src/services/officeApi.ts`。
+- 本方案不含业务代码改动；后续按 Phase/切片拆 issue 推进，遵循 `AGENTS.md` 与 `.trae/rules/` 门禁与总结模板。

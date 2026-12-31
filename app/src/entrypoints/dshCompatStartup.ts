@@ -77,6 +77,12 @@ export async function startDshCompatBridge(): Promise<void> {
       const { skillRegistry, SkillSource, SkillLoadMethod } =
         await import('@modules/skills');
       for (const skill of skills) {
+        if (skillRegistry.has(skill.name)) {
+          logger.warning('跳过与现有 Liri 技能同名的 DSH 技能', {
+            skillName: skill.name,
+          });
+          continue;
+        }
         skillRegistry.register({
           name: skill.name,
           description: skill.description,

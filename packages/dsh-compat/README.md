@@ -116,7 +116,7 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 
 1. 安装新版本到隔离 runtime：`npm install @deepseek-ai/dsh@<version> --ignore-scripts`（锁定单一版本）。
 2. 更新 `constants.ts` 中 `DSH_COMPAT_DSH_VERSION`（及必要时的 Node 版本/engines 范围）。
-3. 检查 `dsh-bridge` 的 `inject` 服务名与其依赖的 API（`ctx.tools.execute`/`getAll`、`ctx.skills.list/get`、`ctx.commands.list`、`ctx.systemPrompt.assemble`）是否仍存在/签名兼容。
+3. 检查 `dsh-bridge` 的 `inject` 服务名与其依赖的 API（`ctx.tools.execute`/`getAll`、`ctx.skills.list/get`、`ctx.commands.list/execute`、`ctx.agents.create`、`ctx.systemPrompt.assemble`）是否仍存在/签名兼容。
 4. 更新/校验 fixtures（`host-tool`、`web-panel`、`mcp-config`、`policy-deny`）与第三方 bundle（`dsh-superpowers`、`dsh plugin` 版本门禁）。
 5. 重新运行本包单测 + 集成测试 + 文档/架构门禁，并在 ADR 记录版本矩阵。
 
@@ -137,7 +137,7 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 - CI：`.github/workflows/dsh-compat.yml`（`workflow_dispatch` + 相关路径 push/PR）执行包单测 + 真实运行时集成 smoke（Ubuntu + Node 24.22.3 + pnpm 9.15，按托管布局准备 runtime）；YAML 已本地校验、`lint:gate-parity` 通过，但 GitHub 远端实际运行未在本会话验证。
 - superpowers gate：其 guard 明确跳过“无可推导 session 的直接工具调用”（避免无状态误拒）；bridge 直调没有 DSH Agent/Session，因此该 gate 不会拦截桥接直调。DSH 面板内 agent 会话仍由 DSH 自身管线执行该 gate：需要插件行启用（bundle 默认 `disabled: true`）且 config `gate: true`（默认 false 为 observe-only）；它只拦截 DSH 的 `write`/`edit` 类工具并依据该会话日志里是否加载过 skill 判定。通用 guard/pre-execute 对桥接生效已由 `policy-deny` fixture 验证；桥接调用的权限仍由 Liri 工具的审批链保证（默认风险 `write`，实测 `TOOL_APPROVAL_REQUIRED`）。
 
-- `commands` 仅可读枚举，未映射 DSH 命令执行（`ctx.commands.execute` 需要 DSH Agent）。
+- `commands`：`/snapshot` 枚举 + `/commands/execute` 执行（每次调用创建临时 DSH Agent → `ctx.commands.execute(handle.agent, line, [], signal)`（30s 超时）→ dispose，返回 `{executed, commandId, result}`；未知命令 `executed:false`）；客户端 `DshBridgeClient.executeCommand(line,{cwd?})`。**未**把 DSH 命令映射为 Liri 斜杠命令或模型可调用工具（桥接 API 内部使用，避免绕过 Liri 审批链）。实测 `/permission` 返回 `current preset workspace-write (...)`。
 - 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。
 - P4 原生 Liri UI slot 适配（U2）为可选/按需，未实现；UI 插件走 U1 DSH Web 面板。
 - 凭据注入：仅做“Liri Provider key → DSH 环境变量”映射（覆盖 DeepSeek/OpenAI/Anthropic/Gemini/Moonshot/xAI(grok)/SiliconFlow 常见 Provider，需 Liri 侧 Provider id 与上述映射一致）；Liri 自定义 Provider/企业网关不自动生成 DSH provider 行，需用 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 提供 `@deepseek-ai/dsh-llm-pi-ai/provider` 覆盖层（见上）并自备对应 `apiKeyEnv` 环境变量。

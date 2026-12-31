@@ -199,6 +199,8 @@ export const zhWorkspaceOffice = {
   draftHistoryLocate: "定位",
   draftHistoryUndoTo: "回退到此步",
   draftHistoryDiff: "差异",
+  draftHistoryFilterAll: "全部",
+  draftHistoryNoMatch: "没有匹配的操作",
   draftHistoryCopy: "复制记录",
   draftHistoryExport: "导出记录",
   draftHistoryExportJson: "导出 JSON",

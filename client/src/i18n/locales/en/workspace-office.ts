@@ -216,6 +216,8 @@ export const enWorkspaceOffice = {
   draftHistoryLocate: "Locate",
   draftHistoryUndoTo: "Revert to here",
   draftHistoryDiff: "Diff",
+  draftHistoryFilterAll: "All",
+  draftHistoryNoMatch: "No matching operations",
   draftHistoryCopy: "Copy history",
   draftHistoryExport: "Export history",
   draftHistoryExportJson: "Export JSON",

@@ -242,7 +242,7 @@ export function buildShellHint(input: ShellHintInput): string {
   if (code === 'path_not_found') {
     return (
       `目标不存在（事实结果）：当前 shell ${display} 下目标路径确实没有（这是事实查询结果，不是命令执行失败）。` +
-      '如需确认路径，请用 glob / list 工具；如需创建目录，请用对应的写工具。'
+      '如需确认路径，请用 file_read / glob / list 工具；如需创建目录，请用对应的写工具。'
     );
   }
   if (code === 'unknown_command' || code === 'not_found') {

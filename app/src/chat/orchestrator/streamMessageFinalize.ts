@@ -96,94 +96,70 @@ export async function finalizeStreamFlow(
   const { mutexHeld, governorAdmitted } = ownership;
   const attemptTrace = ownership.attempt;
 
-  // P2 修复（AB-2）+ BUG-1/2 收敛 + P2-1e：**唯一释放点**，释放恰好一次。
-  // 「只释放确实持有的」「内层不再 release」「时序为何不可外移」等口径沉淀在
-  // `releaseStreamOwnership` 头注（S2/S7 所有权）。
-  releaseStreamOwnership(mutex, session.id, mutexHeld, governorAdmitted);
-  // TR-20 续：结束 interaction span —— 与 mutex 同在**唯一释放点**，保证恰好一次
-  // （`endInteractionSpan` 自身有 `spanContext` 与 `ended` 双重守卫，重复调用无害）
-  interactionTracing.endInteractionSpan();
-  // P2（08-09）：兜底检查点
-  savePlainTextCheckpoint({
-    checkpoint: plainTextCheckpoint,
-    session,
-    trigger: 'fallback',
-  });
-
+  // #2750：先完成 request/end + turn/end 兜底落盘，再在 finally 释放会话互斥锁/治理准入，
+  // 避免下一轮在新一轮事件落盘前抢到锁导致旧 turn/end 排到新 turn/start 之后。
   try {
-    getOTelTracing().endSpan(streamSpan);
-  } catch {
-    /* span 可能已结束 */
-  }
+    // L3（2026-12-12）：悬空尝试补收口（`INV-EC-O6`）
+    if (attemptTrace.open && !attemptTrace.settled) {
+      await endRequest(
+        (sid, event) => host.appendStreamEvent(sid, event),
+        session.id,
+        attemptTrace.requestId,
+        {
+          outcome: attemptTrace.threw
+            ? REQUEST_END_OUTCOME.error
+            : REQUEST_END_OUTCOME.aborted,
+          turn: attemptTrace.turn,
+        }
+      );
+      attemptTrace.settled = true;
+      attemptTrace.open = false;
+    }
 
-  // 中止补齐（2026-10-16）：`turn/start` 已写、`turn/end` 未写 ⇒ 本轮**无终态**
-  //（客户端中止：切走会话 / 关页 / 断连，消费方 `.return()` 关闭生成器；或异常穿透）。
-  // 补写 `canceled` 与 `EventLogRepair`（崩溃恢复期补闭合）**同口径** ⇒ 事件派生会带上
-  // `finishReason: 'canceled'`，前端 `ChatMessage` 据此显示"该回复已中断（任务被中止）"，
-  // 而不是切回会话后看到进度冻结的假空闲。
-  // ⚠ 顺序：必须放在既有清理之后 —— 上面几步是**资源释放**，不可因 append 失败而跳过；
-  // append 自身失败只 warn（与非阻断口径一致，CS03）。
-  // L3（2026-12-12）：**悬空尝试补收口**（`INV-EC-O6`）—— `request/start` 已落、`request/end`
-  // 未落的场景只有两种：客户端中止（消费方 `.return()` 关闭生成器）与异常穿透（如 TTFB 超时）。
-  // 归因按 `threw` 区分：`error` / `aborted`（不把"被中止"记成"失败"，INV-EC-O2）。
-  // ⚠ 顺序：必须放在下面 `turn/end` 补齐的**早退之前** —— 二者是独立契约，互不依赖。
-  if (attemptTrace.open && !attemptTrace.settled) {
-    await endRequest(
-      (sid, event) => host.appendStreamEvent(sid, event),
-      session.id,
-      attemptTrace.requestId,
-      {
-        outcome: attemptTrace.threw
-          ? REQUEST_END_OUTCOME.error
-          : REQUEST_END_OUTCOME.aborted,
-        turn: attemptTrace.turn,
-      }
-    );
-    attemptTrace.settled = true;
-    attemptTrace.open = false;
-  }
-
-  if (!turnTrace.started || turnTrace.ended) return;
-  const turn =
-    turnTrace.turnNo > 0 ? turnTrace.turnNo : host.toolRoundCount + 1;
-  // 2026-11-24（批次 2）：该 turn 已由其它写者闭合（管理层 finalize / 工具轮次补写）⇒ 不再补 canceled。
-  // 否则"terminationReason=awaiting_approval"会被紧随其后的 canceled 覆盖，前端显示"生成中断"。
-  // L5（2026-12-12）：挂起轮**故意不写** turn/end（回合跨挂起保持未闭合）⇒ 这里同样跳过，
-  // 否则会把它补成 canceled（前端把"等待审批"显示成"生成中断"）。
-  if (hasTurnEnded(session.id, turn) || hasTurnSuspended(session.id, turn))
-    return;
-  try {
-    const appended = await emitEvent({
-      type: 'turn/end',
-      seq: 0,
-      time: Date.now(),
-      sessionId: session.id,
-      data: {
-        turn,
-        // P2-S1（2026-12-11）：事实是"本轮被提前关闭"（生成器被消费方关掉/异常穿透）⇒
-        // 走唯一判定点得出终态词，不再在此处裸写 `canceled`（第 5 个判定种子）。
-        finishReason: decideTurnEnd({ stopReason: TURN_STOP_REASONS.aborted }),
-      },
-    });
-    /**
-     * 2026-12-02（真机 `session_mx392b9sa4f279dbb6` turn 21）：
-     * 兜底补写成功后**必须登记**该 turn 已闭合（只查不登记 ⇒ 后续正常 finalize 查不到
-     * 登记，会再写一条 `turn/end{awaiting_approval}` ⇒ 同一 turn 两个终态，
-     * 前端在"中断"与"等待审批"之间闪烁）。
-     */
-    if (appended.ok) markTurnEnded(session.id, turn);
-    logger.warn(
-      'streamMessageFlow: turn 中止未闭合 ⇒ 补写 turn/end(canceled)',
-      {
+    if (!turnTrace.started || turnTrace.ended) return;
+    const turn =
+      turnTrace.turnNo > 0 ? turnTrace.turnNo : host.toolRoundCount + 1;
+    if (hasTurnEnded(session.id, turn) || hasTurnSuspended(session.id, turn))
+      return;
+    try {
+      const appended = await emitEvent({
+        type: 'turn/end',
+        seq: 0,
+        time: Date.now(),
         sessionId: session.id,
-        turn: turnTrace.turnNo,
-        aborted: streamAbortController.signal.aborted,
-      }
-    );
-  } catch (err) {
-    logger.warn('streamMessageFlow: 补写 turn/end(canceled) 失败', {
-      sessionId: session.id,
-      error: err instanceof Error ? err.message : String(err),
+        data: {
+          turn,
+          finishReason: decideTurnEnd({ stopReason: TURN_STOP_REASONS.aborted }),
+        },
+      });
+      if (appended.ok) markTurnEnded(session.id, turn);
+      logger.warn(
+        'streamMessageFlow: turn 中止未闭合 ⇒ 补写 turn/end(canceled)',
+        {
+          sessionId: session.id,
+          turn: turnTrace.turnNo,
+          aborted: streamAbortController.signal.aborted,
+        }
+      );
+    } catch (err) {
+      logger.warn('streamMessageFlow: 补写 turn/end(canceled) 失败', {
+        sessionId: session.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  } finally {
+    // P2 修复（AB-2）+ BUG-1/2 收敛 + P2-1e：**唯一释放点**，释放恰好一次。
+    releaseStreamOwnership(mutex, session.id, mutexHeld, governorAdmitted);
+    interactionTracing.endInteractionSpan();
+    savePlainTextCheckpoint({
+      checkpoint: plainTextCheckpoint,
+      session,
+      trigger: 'fallback',
     });
+    try {
+      getOTelTracing().endSpan(streamSpan);
+    } catch {
+      /* span 可能已结束 */
+    }
   }
 }

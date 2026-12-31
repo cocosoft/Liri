@@ -101,7 +101,7 @@ bun run typecheck
   - 首次 set Medium 因缺 WO 返回 `拒绝访问`（复现根因）；补授临时 `(WO)` 后重试成功并撤销临时 WO。
   - 返回 `repaired: ["...\\fix-architecture-p0\\app\\package.json"]`，`posture: { ok: true, low: [], unreadable: [] }`。
 - 修复后 `icacls ...\app\package.json`：`Mandatory Label\Medium Mandatory Level:(NW)`。
-- E2E 结束后对 worktree 复扫 `scan=1` 发现仍有大量继承残留 Low（旧父目录标签传播残留，根/app 已是 Medium 但既有子孙仍带旧 Low）；最终用一次性运维 Win32 `GetNamedSecurityInfo/SetNamedSecurityInfo` + 临时 `WRITE_OWNER` 批量恢复（排除 `node_modules/.git/.trae/.agents` 等）：worktree 14,728 项中 9,575 项 Low → 0 Low/0 error；主仓库 20,819 项中 `output` 下 4 个 Low 文件 → 0 Low；二次只读复核两处均 `low=0`（约 1.4–1.7s）。另有并发 16 的逐路径恢复路径（4980/4980 文件成功）与复扫 `GET /v1/sandbox/integrity?cwd=<worktree>&scan=1` 返回 `ok:true, low:[], unreadable:[]`（≈98.9s，见 §3.3 第 4 项）；抽样 `app/package.json`、`app/src/main.ts` 等均为 `Medium (NW)`。
+- E2E 结束后对 worktree 复扫 `scan=1` 发现仍有大量继承残留 Low（旧父目录标签传播残留，根/app 已是 Medium 但既有子孙仍带旧 Low）；最终用一次性运维 Win32 `GetNamedSecurityInfo/SetNamedSecurityInfo` + 临时 `WRITE_OWNER` 批量恢复（排除 `node_modules/.git/.trae/.agents` 等）：worktree 14,728 项中 9,575 项 Low → 0 Low/0 error；主仓库 20,819 项中 `output` 下 4 个 Low 文件 → 0 Low；二次只读复核两处均 `low=0`（约 1.4–1.7s）。另有并发恢复路径（4980/4980 文件成功）与批量扫描后复扫 `GET /v1/sandbox/integrity?cwd=<worktree>&scan=1` 返回 `ok:true, low:[], unreadable:[]`（批量扫描前逐路径约 98.9s；当前实测 3.29s，见 §3.3 第 4 项）；抽样 `app/package.json`、`app/src/main.ts` 等均为 `Medium (NW)`。
 
 ### 3.3 运行态最终验证与剩余事项
 

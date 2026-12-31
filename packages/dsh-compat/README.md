@@ -105,13 +105,16 @@ LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true
 
 ```bash
 # 纯单元 + 假进程测试（不依赖真实 DSH 安装）
-bun test packages/dsh-compat/src
+# 注意在包目录内运行：仓库根 bunfig.toml 的 preload 会加载 app 测试依赖（干净检出未安装 app 依赖时会失败）
+cd packages/dsh-compat
+bun test src
 
 # 真实运行时集成（需先准备托管 runtime + 隔离 profile；见 ADR P0/P1）
+cd packages/dsh-compat
 LIRI_DSH_IT_DATA_ROOT=<dataRoot> \
 LIRI_DSH_IT_PROFILE=liri-p0-web \
 LIRI_DSH_IT_EXPECT_TOOL=liri_fixture_ping \
-bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
+bun test src/dsh-compat/bridge.integration.test.ts src/dsh-compat/runtime.integration.test.ts
 ```
 
 其他 env 门控：`LIRI_DSH_IT_EXPECT_SKILL`（技能存在+正文）、`LIRI_DSH_IT_EXPECT_MCP_TOOL`（config-only MCP bundle 工具）、`LIRI_DSH_IT_EXPECT_DENIED_TOOL`（C2 guard 拒绝经桥接生效）。

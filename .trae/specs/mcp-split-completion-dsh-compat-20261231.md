@@ -222,7 +222,8 @@ DSH mcp-client / mcp-manager / tools / resources
    - #2758：空目录、死 eslint config/import、`deploy/mcp-http`、`modules-to-layers`/baseline 旧路径、README 损坏已清理；
    - #2759：`mcp-deps-bundle.yml` 触发范围扩到 `packages/**`/`shared/**`，发布扩展到 5 个 MCP release；contracts 新增 shared-file hash 校验（40 个文件全匹配；6 类 gate 通过）。
    - 已补：`openliri/liri-office-mcp#1` 已改为 typed `host-tools.d.ts` 边界（提交 `e9f16d7`）；`liri-media-mcp` 同步去除 `any-module`（提交 `c4e5cd2`）；`liri-browser-mcp` 保留 typed stub。
-   - 仍待：#2760 Windows 沙箱 helper/Low integrity（环境侧）、DSH adapter（C3）与远端 Actions 实跑。
+   - C3 启动：已创建 `openliri/liri-dsh-plugin`（提交 `99e47e8`），实现 `openliri-mcp` Cordis 插件（`inject: ['mcpManager']`、`ctx.mcpManager.register`、stdio/streamable-http 配置校验、local preset、dispose/rollback、locale/docs/patch），本地 bun test 4 pass；尚需在真实 DSH host 安装/加载验证（DSH 依赖未安装，未实跑 Cordis loader/build lib）。
+   - 仍待：#2760 Windows 沙箱 helper/Low integrity（环境侧）、真实 DSH 适配 bundle 安装验证（C3 后续）与远端 Actions 实跑。
 
 ## 六、原建议决策（历史记录）
 

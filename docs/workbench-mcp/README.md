@@ -75,7 +75,7 @@ DSH 兼容要点（依据 DSH `docs/subsystems/mcp.md` / `mcp-client/README.md`�
 - 工具名自动加 `mcp__<serverName>__` 前缀；服务器内部工具名保持不变；
 - 权限、审批、凭据、超时、重连、OAuth 由 DSH mcp-client/工具管线负责；
 - `liri-evals-mcp` 的 `eval_run_suite` 在 DSH 侧仍只由 server 内部 `EVALS_MCP_ALLOW_RUN=true` 放行，DSH 审批策略应额外限制该工具调用；
-- DSH 插件包（Cordis bundle）适配层见 `openliri/liri-dsh-plugin`（C3 任务；通过 `ctx.mcpManager.register(name, entry)` 注册各 MCP server）。
+- DSH 插件包（Cordis bundle）适配层已建仓：`openliri/liri-dsh-plugin`（`openliri-mcp`，`inject: [mcpManager]`，通过 `ctx.mcpManager.register(name, entry)` 注册各 MCP server；支持 stdio/streamable-http 配置校验、预设与 dispose 回滚）。
 
 ## 安全边界
 
@@ -99,4 +99,5 @@ cd app && bun test tests/mcp/browserMcpBridge.test.ts tests/mcp/notebookMcpBridg
 
 跨仓库自动集成 workflow：`.github/workflows/mcp-cross-repo.yml`
 （手动触发、每日定时、相关路径变更触发；对 6 个仓库执行 install / typecheck / test / contracts / smoke）。
+
 

@@ -1,0 +1,70 @@
+name: DSH Compat
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'packages/dsh-compat/**'
+      - 'app/src/runtime/dshCompatRuntime.ts'
+      - 'app/src/entrypoints/dshCompatStartup.ts'
+      - 'app/src/infrastructure/http/handlers/routes/dsh-compat-routes.ts'
+      - '.trae/fixtures/dsh-compat/**'
+      - '.github/workflows/dsh-compat.yml'
+  pull_request:
+    paths:
+      - 'packages/dsh-compat/**'
+      - 'app/src/runtime/dshCompatRuntime.ts'
+      - 'app/src/entrypoints/dshCompatStartup.ts'
+      - 'app/src/infrastructure/http/handlers/routes/dsh-compat-routes.ts'
+      - '.trae/fixtures/dsh-compat/**'
+      - '.github/workflows/dsh-compat.yml'
+
+concurrency:
+  group: dsh-compat
+  cancel-in-progress: true
+
+jobs:
+  unit-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24.22.3 (managed runtime version)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+
+      - name: Install pnpm (DSH plugin manager backend)
+        run: npm install -g pnpm@9.15.0
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prepare managed DSH runtime layout
+        run: |
+          DATA="$RUNNER_TEMP/dsh-data"
+          mkdir -p "$DATA/dsh-runtime/node/bin"
+          cp "$(command -v node)" "$DATA/dsh-runtime/node/bin/node"
+          chmod +x "$DATA/dsh-runtime/node/bin/node"
+          cd "$DATA/dsh-runtime"
+          printf '{"name":"liri-dsh-runtime","private":true,"type":"module"}\n' > package.json
+          npm install @deepseek-ai/dsh@0.4.0-rc.2 --ignore-scripts --no-audit --no-fund
+          echo "DSH_COMPAT_IT_DATA_ROOT=$DATA" >> "$GITHUB_ENV"
+
+      - name: Unit tests (@openliri/dsh-compat)
+        run: bun test packages/dsh-compat/src
+
+      - name: Real runtime integration smoke (env-gated)
+        env:
+          LIRI_DSH_IT_DATA_ROOT: ${{ env.DSH_COMPAT_IT_DATA_ROOT }}
+          LIRI_DSH_IT_PROFILE: liri
+        run: |
+          bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts \
+            packages/dsh-compat/src/dsh-compat/runtime.integration.test.ts

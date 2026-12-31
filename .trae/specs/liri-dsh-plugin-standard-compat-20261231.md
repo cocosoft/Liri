@@ -244,7 +244,8 @@
 ### P5 版本升级与长期维护 🟡 文档已落（CI 待接入）
 - 另已落地：运行时自动预置（npm 安装托管 Node/DSH，默认关闭 `LIRI_DSH_COMPAT_AUTO_PROVISION=true` 开启，单测 6 pass）；合规加固补丁（默认禁用 DSH 遥测/会话日志上传 5 行，`--patch` 覆盖层，实测 dump-config 均 disabled 且代理页面可启动）。
 - 已落 `packages/dsh-compat/README.md`：版本基线、运行时布局、模块职责、Liri 启用方式（`LIRI_DSH_COMPAT_ENABLED=true`）、单测/集成测试 env、DSH 升级步骤（锁版本→更新常量→校验 bridge 依赖 API→更新 fixtures/第三方 bundle→重跑门禁并记录矩阵）、已知边界与未做项。
-- 待做：GitHub Actions 真实 bundle smoke（安装托管 Node/DSH + 跑 env-gated 集成测试）；跨 DSH 版本兼容矩阵自动化；弃用/迁移指南。
+- 已完成（2026-12-31 后续）：全新隔离目录真实 npm 自动预置成功（145s，Node v24.22.3/DSH 0.4.0-rc.2）并在新 runtime + 新 profile 上通过 bridge/runtime env-gated 集成测试（2 pass）；新增 `.github/workflows/dsh-compat.yml`（Ubuntu + Node 24.22.3 + pnpm 9.15 准备托管 runtime + 单测 + 真实集成 smoke，YAML 本地校验/`lint:gate-parity` 通过，远端未运行）。
+- 待做：跨 DSH 版本兼容矩阵自动化；弃用/迁移指南；GitHub 远端 workflow 实跑确认。
 
 ---
 

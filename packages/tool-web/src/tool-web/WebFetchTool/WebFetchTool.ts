@@ -108,6 +108,13 @@ const WebFetchInputSchema = z.strictObject({
     .optional()
     .default(DEFAULT_MAX_CONTENT_LENGTH)
     .describe('最大内容长度（字符数）'),
+  // #2761：parameters/execute/riskClass/isReadOnly 均已支持 saveToFile，strict schema 补齐避免
+  // validateInput 报 Unrecognized key(s)
+  saveToFile: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe('将抓取内容保存到文件并注册到文件系统'),
 });
 
 export class WebFetchTool extends BaseTool {

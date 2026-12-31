@@ -166,8 +166,19 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     });
     expect(annotation.revision).toBe(2);
     expect(annotation.reference).toContain('#pdf:page=2');
+    const duplicated = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'duplicate_pages',
+        pages: '1',
+        after_page: 2,
+      },
+      expectedRevision: 2,
+    });
+    expect(duplicated.revision).toBe(3);
+    expect(duplicated.reference).toContain('#pdf:page=3');
     const session = await service.get('pdf-sess-1');
-    expect(await getPdfPageCount(readFileSync(session!.draftPath))).toBe(2);
+    expect(await getPdfPageCount(readFileSync(session!.draftPath))).toBe(3);
   });
 
   it('非法操作失败回滚草稿且不递增 revision', async () => {

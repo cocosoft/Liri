@@ -186,6 +186,8 @@ export const zhWorkspaceOffice = {
   editActPdfRotate: "旋转页面",
   editActPdfDeletePages: "删除页面",
   editActPdfReorder: "重排页面",
+  editActPdfDuplicate: "复制页面",
+  editFieldPdfDuplicateAfter: "复制到该页之后（留空=末尾）",
   editActPdfInsertBlank: "插入空白页",
   editActPdfCrop: "裁剪页面",
   editActPdfWatermark: "添加水印",

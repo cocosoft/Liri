@@ -203,6 +203,8 @@ export const enWorkspaceOffice = {
   editActPdfRotate: "Rotate pages",
   editActPdfDeletePages: "Delete pages",
   editActPdfReorder: "Reorder pages",
+  editActPdfDuplicate: "Duplicate pages",
+  editFieldPdfDuplicateAfter: "Insert copies after page (empty=end)",
   editActPdfInsertBlank: "Insert blank page",
   editActPdfCrop: "Crop pages",
   editActPdfWatermark: "Add watermark",

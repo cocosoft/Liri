@@ -168,6 +168,37 @@ export const PDF_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "pdfDuplicate",
+    labelKey: "office.editActPdfDuplicate",
+    labelDefault: "复制页面",
+    fields: [
+      {
+        name: "pages",
+        labelKey: "office.editFieldPdfPages",
+        labelDefault: "页码范围（如 1 / 1-2 / 1,3）",
+        prop: false,
+      },
+      {
+        name: "after_page",
+        labelKey: "office.editFieldPdfDuplicateAfter",
+        labelDefault: "复制到该页之后（留空=末尾）",
+        type: "number",
+        prop: false,
+      },
+    ],
+    build: (values) => {
+      const pages = str(values, "pages");
+      if (!pages) return { error: "请填写要复制的页码范围" };
+      const input: Record<string, unknown> = {
+        action: "duplicate_pages",
+        pages,
+      };
+      const after = numberOrUndefined(str(values, "after_page"));
+      if (after !== undefined) input.after_page = after;
+      return { input };
+    },
+  },
+  {
     key: "pdfCrop",
     labelKey: "office.editActPdfCrop",
     labelDefault: "裁剪页面",

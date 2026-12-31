@@ -93,6 +93,8 @@ const PDF_ORGANIZE_ACTIONS = [
   'text_overlay',
   'image_overlay',
   'fill_form',
+  'stamp',
+  'annotation',
 ] as const;
 type PdfOrganizeAction = (typeof PDF_ORGANIZE_ACTIONS)[number];
 
@@ -1011,7 +1013,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
   };
   description =
     'Generate simple PDF documents from text content, or convert a local file directly to PDF, ' +
-    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form) with vector page copy. ' +
+    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form / stamp / annotation) with vector page copy. ' +
     'When the source content already exists on disk (e.g. a markdown/html/text file), ' +
     'you MUST pass content_file instead of reciting the full content — ' +
     'avoids output token explosion and long-content JSON truncation.' +
@@ -1027,7 +1029,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), set_metadata (filepath + title/author/subject/keywords), text_overlay (filepath + text + page/x/y), image_overlay (filepath + image_path + page/x/y/width/height), fill_form (filepath + fields + flatten?). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
+        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), set_metadata (filepath + title/author/subject/keywords), text_overlay (filepath + text + page/x/y), image_overlay (filepath + image_path + page/x/y/width/height), fill_form (filepath + fields + flatten?), stamp (filepath + text + page/x/y/color/rotation?), annotation (filepath + annotation_type=highlight|note + page/x/y/width/height [+ text]). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
       required: true,
       enum: [
         'generate',
@@ -1046,6 +1048,8 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         'text_overlay',
         'image_overlay',
         'fill_form',
+        'stamp',
+        'annotation',
       ],
     },
     {
@@ -1293,6 +1297,14 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         'For action=fill_form: flatten filled fields into page content (default false)',
       required: false,
     },
+    {
+      name: 'annotation_type',
+      type: 'string',
+      description:
+        'For action=annotation: highlight (default) or note; note requires text',
+      required: false,
+      enum: ['highlight', 'note'],
+    },
   ];
 
   override aliases = ['generate-pdf', 'pdftool'];
@@ -1314,7 +1326,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       const isLegacyAction = action === 'extract' || action === 'info';
       if (!isDeclaredAction && !isOrganizeAction && !isLegacyAction) {
         return pdfFailure(
-          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form / stamp / annotation（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
         );
       }
       if (isOrganizeAction) {
@@ -1695,6 +1707,8 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         case 'text_overlay':
         case 'image_overlay':
         case 'fill_form':
+        case 'stamp':
+        case 'annotation':
           resultBuffer = await applyPdfOverlayAction(
             action as PdfOverlayAction,
             sourceBuffer,
@@ -1791,6 +1805,8 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         text_overlay: 'overlay',
         image_overlay: 'image-overlay',
         fill_form: 'form-filled',
+        stamp: 'stamped',
+        annotation: 'annotated',
       };
       const defaultName = `${baseName}-${suffixMap[action]}.pdf`;
       const safeName = ensurePdfExt(

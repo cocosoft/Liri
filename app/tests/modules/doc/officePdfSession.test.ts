@@ -137,6 +137,39 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(existsSync(session.draftPath)).toBe(false);
   });
 
+  it('stamp / annotation 进入同一 PDF 草稿会话并生成定位 reference', async () => {
+    await service.create(source);
+    const stamp = await service.applyOperation('pdf-sess-1', {
+      origin: 'ai',
+      operation: {
+        action: 'stamp',
+        text: 'APPROVED',
+        pages: '1',
+        x: 100,
+        y: 300,
+      },
+      expectedRevision: 0,
+    });
+    expect(stamp.revision).toBe(1);
+    expect(stamp.reference).toContain('#pdf:page=1');
+    const annotation = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'annotation',
+        annotation_type: 'note',
+        page: 2,
+        text: 'note body',
+        x: 60,
+        y: 300,
+      },
+      expectedRevision: 1,
+    });
+    expect(annotation.revision).toBe(2);
+    expect(annotation.reference).toContain('#pdf:page=2');
+    const session = await service.get('pdf-sess-1');
+    expect(await getPdfPageCount(readFileSync(session!.draftPath))).toBe(2);
+  });
+
   it('非法操作失败回滚草稿且不递增 revision', async () => {
     await service.create(source);
     const draftBefore = readFileSync(join(outDir, '.office-drafts', 'pdf-sess-1', 'demo.pdf'));

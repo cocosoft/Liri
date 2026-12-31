@@ -715,6 +715,215 @@ export async function fillPdfFormBuffer(
   return savePdf(doc);
 }
 
+export interface PdfStampOptions {
+  text: string;
+  page?: number;
+  pages?: number[] | 'all';
+  /** 印章框左下角坐标（pt） */
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  fontSize?: number;
+  color?: string;
+  opacity?: number;
+  rotation?: number;
+  fontPath?: string;
+}
+
+/** 在指定页叠加矢量印章框（边框 + 文字，不修改原页面内容流）。 */
+export async function addPdfStampBuffer(
+  buffer: Buffer,
+  options: PdfStampOptions
+): Promise<Buffer> {
+  const text = (options.text ?? '').trim();
+  if (!text) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', '印章文本不能为空');
+  }
+  const fontSize = validateFontSize(options.fontSize, 18);
+  const opacity = validateOpacity(options.opacity, 1);
+  const color = parseColor(options.color ?? '#CC0000');
+  const rotation = options.rotation ?? 0;
+  if (!Number.isFinite(rotation)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'rotation 必须是数值（度）'
+    );
+  }
+  const x = options.x ?? 72;
+  const y = options.y ?? 72;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'x/y 必须是数值坐标（pt）'
+    );
+  }
+  const doc = await loadPdf(buffer);
+  const targets =
+    options.pages !== undefined
+      ? resolveTargetPages(doc, options.pages)
+      : resolveTargetPages(doc, [options.page ?? 1]);
+  const font = await loadOverlayFont(doc, text, options.fontPath);
+  const textWidth = font.widthOfTextAtSize(text, fontSize);
+  const textHeight = font.heightAtSize(fontSize);
+  const paddingX = Math.max(10, fontSize * 0.5);
+  const paddingY = Math.max(8, fontSize * 0.35);
+  const width = options.width ?? textWidth + paddingX * 2;
+  const height = options.height ?? textHeight + paddingY * 2;
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '印章 width/height 必须是正数（pt）'
+    );
+  }
+  const borderWidth = Math.max(1, fontSize * 0.08);
+  for (const pageNumber of targets) {
+    const page = doc.getPage(pageNumber - 1);
+    page.drawRectangle({
+      x,
+      y,
+      width,
+      height,
+      borderColor: color,
+      borderWidth,
+      opacity,
+      rotate: degrees(rotation),
+    });
+    page.drawText(text, {
+      x: x + (width - textWidth) / 2,
+      y: y + (height - textHeight) / 2,
+      size: fontSize,
+      font,
+      color,
+      opacity,
+      rotate: degrees(rotation),
+    });
+  }
+  return savePdf(doc);
+}
+
+export interface PdfAnnotationOptions {
+  /** highlight=半透明高亮矩形；note=便签文本框（需要 text） */
+  type?: 'highlight' | 'note';
+  page?: number;
+  pages?: number[] | 'all';
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  color?: string;
+  opacity?: number;
+  text?: string;
+  fontSize?: number;
+  fontPath?: string;
+}
+
+/** 在指定页叠加基础批注（高亮矩形或便签文本框）。 */
+export async function addPdfAnnotationBuffer(
+  buffer: Buffer,
+  options: PdfAnnotationOptions
+): Promise<Buffer> {
+  const type = options.type ?? 'highlight';
+  if (type !== 'highlight' && type !== 'note') {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `annotation_type 非法：${String(type)}`
+    );
+  }
+  const x = options.x ?? 72;
+  const y = options.y ?? 72;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'x/y 必须是数值坐标（pt）'
+    );
+  }
+  const doc = await loadPdf(buffer);
+  const targets =
+    options.pages !== undefined
+      ? resolveTargetPages(doc, options.pages)
+      : resolveTargetPages(doc, [options.page ?? 1]);
+  if (type === 'highlight') {
+    const width = options.width ?? 200;
+    const height = options.height ?? 20;
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width <= 0 ||
+      height <= 0
+    ) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        '批注 width/height 必须是正数（pt）'
+      );
+    }
+    const color = parseColor(options.color ?? '#FFE066');
+    const opacity = validateOpacity(options.opacity, 0.35);
+    for (const pageNumber of targets) {
+      const page = doc.getPage(pageNumber - 1);
+      page.drawRectangle({ x, y, width, height, color, opacity, borderWidth: 0 });
+    }
+    return savePdf(doc);
+  }
+  const text = (options.text ?? '').trim();
+  if (!text) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', '便签批注需要 text');
+  }
+  const fontSize = validateFontSize(options.fontSize, 12);
+  const opacity = validateOpacity(options.opacity, 0.95);
+  const background = parseColor(options.color ?? '#FFF3B0');
+  const font = await loadOverlayFont(doc, text, options.fontPath);
+  const lines = text.split(/\r?\n/);
+  const lineHeight = fontSize * 1.35;
+  const maxLineWidth = Math.max(
+    ...lines.map((line) => font.widthOfTextAtSize(line, fontSize)),
+    0
+  );
+  const width = options.width ?? Math.max(120, maxLineWidth + 16);
+  const height = options.height ?? Math.max(30, lines.length * lineHeight + 12);
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '批注 width/height 必须是正数（pt）'
+    );
+  }
+  const textColor = parseColor('#111111');
+  for (const pageNumber of targets) {
+    const page = doc.getPage(pageNumber - 1);
+    page.drawRectangle({
+      x,
+      y,
+      width,
+      height,
+      color: background,
+      borderColor: parseColor('#D9B84A'),
+      borderWidth: 1,
+      opacity,
+    });
+    lines.forEach((line, index) => {
+      page.drawText(line, {
+        x: x + 8,
+        y: y + height - 8 - fontSize - index * lineHeight,
+        size: fontSize,
+        font,
+        color: textColor,
+        opacity,
+      });
+    });
+  }
+  return savePdf(doc);
+}
+
 export interface PdfMetadata {
   title?: string;
   author?: string;

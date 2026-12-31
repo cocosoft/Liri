@@ -12,8 +12,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { isPathWithin } from '@openliri/infra/environment';
 import {
+  addPdfAnnotationBuffer,
   addPdfImageOverlayBuffer,
   addPdfPageNumbersBuffer,
+  addPdfStampBuffer,
   addPdfTextOverlayBuffer,
   addPdfWatermarkBuffer,
   cropPdfPagesBuffer,
@@ -457,6 +459,74 @@ export async function applyPdfEditOperation(
       );
       referencePage = 1;
       detail = 'fill form';
+      break;
+    }
+    case 'stamp': {
+      const hasPagesProp =
+        operation['pages'] !== undefined && operation['pages'] !== '';
+      const page = hasPagesProp
+        ? undefined
+        : (num(operation, ['page'], 1) ?? 1);
+      if (page !== undefined) {
+        await resolvePages([page], totalPages, false);
+      }
+      const pages = hasPagesProp
+        ? await resolvePages(operation['pages'], totalPages, true)
+        : undefined;
+      resultBuffer = await addPdfStampBuffer(buffer, {
+        text: str(operation, ['text']),
+        ...(page !== undefined ? { page } : {}),
+        ...(pages !== undefined ? { pages } : {}),
+        x: num(operation, ['x'], 72),
+        y: num(operation, ['y'], 72),
+        width: num(operation, ['width']),
+        height: num(operation, ['height']),
+        fontSize: num(operation, ['font_size', 'fontSize'], 18),
+        color: str(operation, ['color']) || undefined,
+        opacity: num(operation, ['opacity'], 1),
+        rotation: num(operation, ['rotation'], 0),
+        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+      });
+      referencePage = hasPagesProp ? firstPageOf(pages) : page;
+      detail = 'stamp';
+      break;
+    }
+    case 'annotation':
+    case 'annotate': {
+      const hasPagesProp =
+        operation['pages'] !== undefined && operation['pages'] !== '';
+      const page = hasPagesProp
+        ? undefined
+        : (num(operation, ['page'], 1) ?? 1);
+      if (page !== undefined) {
+        await resolvePages([page], totalPages, false);
+      }
+      const pages = hasPagesProp
+        ? await resolvePages(operation['pages'], totalPages, true)
+        : undefined;
+      const rawType = str(operation, ['annotation_type', 'type', 'kind']);
+      if (rawType && rawType !== 'highlight' && rawType !== 'note') {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          `annotation_type 仅支持 highlight 或 note（收到 ${rawType}）`
+        );
+      }
+      resultBuffer = await addPdfAnnotationBuffer(buffer, {
+        type: (rawType || 'highlight') as 'highlight' | 'note',
+        ...(page !== undefined ? { page } : {}),
+        ...(pages !== undefined ? { pages } : {}),
+        x: num(operation, ['x'], 72),
+        y: num(operation, ['y'], 72),
+        width: num(operation, ['width']),
+        height: num(operation, ['height']),
+        color: str(operation, ['color']) || undefined,
+        opacity: num(operation, ['opacity']),
+        text: str(operation, ['text']),
+        fontSize: num(operation, ['font_size', 'fontSize']),
+        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+      });
+      referencePage = hasPagesProp ? firstPageOf(pages) : page;
+      detail = 'annotation';
       break;
     }
     case 'merge':

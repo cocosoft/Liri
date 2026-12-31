@@ -33,6 +33,8 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     expect(screen.getByTestId("office-edit-pdfWatermark")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfImageOverlay")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfFillForm")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-pdfStamp")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-pdfAnnotation")).toBeTruthy();
     pdfView.unmount();
 
     render(<OfficeEditToolbar fileName="report.docx" />);

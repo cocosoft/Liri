@@ -493,4 +493,183 @@ export const PDF_ACTIONS: ActionDef[] = [
       return { input };
     },
   },
+  {
+    key: "pdfStamp",
+    labelKey: "office.editActPdfStamp",
+    labelDefault: "添加印章",
+    fields: [
+      {
+        name: "text",
+        labelKey: "office.editFieldPdfText",
+        labelDefault: "印章文本",
+        prop: false,
+      },
+      PAGES_FIELD,
+      {
+        name: "x",
+        labelKey: "office.editFieldX",
+        labelDefault: "X 坐标（pt）",
+        type: "number",
+        prop: false,
+        defaultValue: "72",
+      },
+      {
+        name: "y",
+        labelKey: "office.editFieldY",
+        labelDefault: "Y 坐标（pt，左下角原点）",
+        type: "number",
+        prop: false,
+        defaultValue: "72",
+      },
+      {
+        name: "font_size",
+        labelKey: "office.editFieldFontSize",
+        labelDefault: "字号（磅）",
+        type: "number",
+        prop: false,
+        defaultValue: "18",
+      },
+      {
+        name: "color",
+        labelKey: "office.editFieldColor",
+        labelDefault: "颜色（#RRGGBB）",
+        prop: false,
+        defaultValue: "#CC0000",
+      },
+      {
+        name: "rotation",
+        labelKey: "office.editFieldPdfRotation",
+        labelDefault: "旋转角度（度）",
+        type: "number",
+        prop: false,
+        defaultValue: "0",
+      },
+      {
+        name: "opacity",
+        labelKey: "office.editFieldPdfOpacity",
+        labelDefault: "透明度（0-1）",
+        type: "number",
+        prop: false,
+        defaultValue: "1",
+      },
+    ],
+    build: (values) => {
+      const text = str(values, "text");
+      if (!text) return { error: "请填写印章文本" };
+      return {
+        input: {
+          action: "stamp",
+          text,
+          pages: str(values, "pages") || "all",
+          x: numberOrUndefined(str(values, "x")) ?? 72,
+          y: numberOrUndefined(str(values, "y")) ?? 72,
+          font_size: numberOrUndefined(str(values, "font_size")) ?? 18,
+          color: str(values, "color") || "#CC0000",
+          rotation: numberOrUndefined(str(values, "rotation")) ?? 0,
+          opacity: numberOrUndefined(str(values, "opacity")) ?? 1,
+        },
+      };
+    },
+  },
+  {
+    key: "pdfAnnotation",
+    labelKey: "office.editActPdfAnnotation",
+    labelDefault: "添加批注",
+    fields: [
+      {
+        name: "annotation_type",
+        labelKey: "office.editFieldPdfAnnotationType",
+        labelDefault: "批注类型",
+        type: "select",
+        prop: false,
+        options: selectOptions([
+          ["highlight", "高亮矩形"],
+          ["note", "便签批注"],
+        ]),
+      },
+      {
+        name: "page",
+        labelKey: "office.editFieldPdfPage",
+        labelDefault: "页码（1-based）",
+        type: "number",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "text",
+        labelKey: "office.editFieldPdfAnnotationText",
+        labelDefault: "便签文本（笔记时填写）",
+        type: "textarea",
+        prop: false,
+      },
+      {
+        name: "x",
+        labelKey: "office.editFieldX",
+        labelDefault: "X 坐标（pt）",
+        type: "number",
+        prop: false,
+        defaultValue: "72",
+      },
+      {
+        name: "y",
+        labelKey: "office.editFieldY",
+        labelDefault: "Y 坐标（pt，左下角原点）",
+        type: "number",
+        prop: false,
+        defaultValue: "72",
+      },
+      {
+        name: "width",
+        labelKey: "office.editFieldWidth",
+        labelDefault: "宽度（pt）",
+        type: "number",
+        prop: false,
+        defaultValue: "200",
+      },
+      {
+        name: "height",
+        labelKey: "office.editFieldHeight",
+        labelDefault: "高度（pt）",
+        type: "number",
+        prop: false,
+        defaultValue: "20",
+      },
+      {
+        name: "color",
+        labelKey: "office.editFieldColor",
+        labelDefault: "颜色（#RRGGBB）",
+        prop: false,
+        defaultValue: "#FFE066",
+      },
+      {
+        name: "opacity",
+        labelKey: "office.editFieldPdfOpacity",
+        labelDefault: "透明度（0-1）",
+        type: "number",
+        prop: false,
+        defaultValue: "0.35",
+      },
+    ],
+    build: (values) => {
+      const annotationType =
+        str(values, "annotation_type") === "note" ? "note" : "highlight";
+      const text = str(values, "text");
+      if (annotationType === "note" && !text) {
+        return { error: "请填写便签批注文本" };
+      }
+      const input: Record<string, unknown> = {
+        action: "annotation",
+        annotation_type: annotationType,
+        page: numberOrUndefined(str(values, "page")) ?? 1,
+        x: numberOrUndefined(str(values, "x")) ?? 72,
+        y: numberOrUndefined(str(values, "y")) ?? 72,
+        width: numberOrUndefined(str(values, "width")) ?? 200,
+        height: numberOrUndefined(str(values, "height")) ?? 20,
+        color: str(values, "color") || "#FFE066",
+        opacity: numberOrUndefined(str(values, "opacity")) ?? 0.35,
+      };
+      if (text) input.text = text;
+      return { input };
+    },
+  },
 ];

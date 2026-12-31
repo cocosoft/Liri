@@ -48,6 +48,8 @@ export interface ExitRecord {
   reason: ExitReason;
   exitAt: string;
   pid: number;
+  /** #2784：启动/重启归因线索（谁拉起/重启了进程） */
+  parentPid?: number;
   uptimeMs: number;
   message?: string;
 }
@@ -105,10 +107,12 @@ export function recordExit(
       reason,
       exitAt: new Date().toISOString(),
       pid: process.pid,
+      parentPid: process.ppid,
       uptimeMs: Math.round(process.uptime() * 1000),
       message,
     };
     fs.writeFileSync(exitFile(), JSON.stringify(record, null, 2));
+    recordedPid = process.pid;
   } catch (e) {
     // @ignore-catch — 退出记录失败不阻断退出流程，仅告警
     logger.warn('写入退出记录失败', { error: String(e) });
@@ -167,9 +171,17 @@ export function logStartupContext(): void {
  * - SIGINT/SIGTERM：手动优雅关闭
  * - uncaughtException / unhandledRejection：异常兜底记录
  */
+let recordedPid: number | null = null;
+
 export function installExitRecorder(): void {
   process.on('beforeExit', (code) => {
     recordExit(code === 0 ? 'normal' : 'unknown', code);
+  });
+  // #2784：process.exit() 不触发 beforeExit；无 JS 退出事件的硬杀仍无法记录，
+  // 至少保证显式 exit 路径不会留下上一次的陈旧 last-exit.json。
+  process.on('exit', (code) => {
+    if (recordedPid === process.pid) return;
+    recordExit(code === 0 ? 'normal' : 'unknown', code, 'process_exit');
   });
   process.on('SIGINT', () => recordExit('graceful', 0, 'SIGINT'));
   process.on('SIGTERM', () => recordExit('graceful', 0, 'SIGTERM'));

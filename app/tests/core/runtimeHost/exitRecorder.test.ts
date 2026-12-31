@@ -56,6 +56,8 @@ describe('ExitRecorder — 根因 C 退出信息记录', () => {
     expect(record!.message).toBe('boom');
     expect(record!.exitAt).toBeDefined();
     expect(record!.uptimeMs).toBeGreaterThanOrEqual(0);
+    expect(record!.pid).toBe(process.pid);
+    expect(record!.parentPid).toBe(process.ppid);
   });
 
   test('后一次记录覆盖前一次', () => {

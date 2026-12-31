@@ -52,6 +52,7 @@ import { snapshotControlPlaneFiles } from '@openliri/infra/environment/controlPl
 import { resolveTempDir } from '@openliri/infra/environment';
 import type { ExecOptions } from 'child_process';
 import { analyzeBashCommandType, isSilentBashCommand } from './BashSemantics';
+import { translateWindowsPath } from './bashWindowsInvocation';
 // P2-2（2026-11-04）：cmd 内置命令 → 等价命令提示（仅"命令未找到"证据成立时生效）
 import {
   buildClientTestEntryHint,
@@ -634,7 +635,7 @@ export class BashTool extends BaseTool {
       executedCommand = command;
       // 自动修正 cwd 中的 Unix 路径
       if (this.isWindows && cwd) {
-        cwd = this.translateWindowsPath(cwd);
+        cwd = translateWindowsPath(cwd);
       }
 
       // P0-2（2026-12-08，真机 `session_mxene16h360a2fef4b`）：Windows cmd 下使用
@@ -1984,22 +1985,4 @@ export class BashTool extends BaseTool {
     };
   }
 
-  /**
-   * 翻译 Unix 绝对路径为 Windows 路径
-   */
-  private translateWindowsPath(unixPath: string): string {
-    let result = unixPath;
-    if (result.startsWith('/tmp')) {
-      result = result.replace(
-        /^\/tmp/,
-        process.env['TEMP'] || 'C:\\Windows\\Temp'
-      );
-    } else if (result.startsWith('/home/') || result.startsWith('/Users/')) {
-      result = result.replace(
-        /^\/(home|Users)\/[^/]+/,
-        process.env['USERPROFILE'] || 'C:\\Users\\Default'
-      );
-    }
-    return result;
-  }
 }

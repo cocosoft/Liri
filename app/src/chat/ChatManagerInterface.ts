@@ -494,6 +494,14 @@ export interface ChatManager {
   ): void;
 
   /**
+   * #2784：中止全部活跃流（优雅关闭排空超时/强制收尾用），返回中止的会话数。
+   * 可选以兼容既有 mock；daemon 实现必须提供。
+   */
+  abortAllActiveStreams?(
+    reason?: import('./manager/streamAbort').StreamAbortReason
+  ): number;
+
+  /**
    * P2-1: 从检查点恢复流式执行
    * 加载自动检查点中保存的消息快照和剩余工具调用，
    * 跳过已完成的工具，从断点继续执行工具循环。

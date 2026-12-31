@@ -214,17 +214,26 @@ export class CrashRecoveryManager {
    * 直写 storage（不经 SessionGateway.updateSession 以免 bump lastActivityAt 重置 stale 计时）。
    * @returns 已标记会话数
    */
-  async markCleanShutdown(): Promise<number> {
+  async markCleanShutdown(reason = 'graceful_shutdown'): Promise<number> {
     const sessions = await this.storage.listSessions();
     let marked = 0;
+    const shutdownAt = new Date().toISOString();
     for (const session of sessions) {
       if (!this.isInterruptibleSessionBase(session)) continue;
-      session.metadata = { ...session.metadata, [CLEAN_SHUTDOWN_MARKER]: true };
+      session.metadata = {
+        ...session.metadata,
+        [CLEAN_SHUTDOWN_MARKER]: true,
+        lastShutdownReason: reason,
+        lastShutdownAt: shutdownAt,
+      };
       await this.storage.updateSession(session);
       marked++;
     }
     if (marked > 0) {
-      logger.info('会话已标记优雅关闭（下次启动跳过崩溃恢复）', { marked });
+      logger.info('会话已标记优雅关闭（下次启动跳过崩溃恢复）', {
+        marked,
+        reason,
+      });
     }
     return marked;
   }

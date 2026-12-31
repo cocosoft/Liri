@@ -138,6 +138,9 @@ export class SessionMetadata implements SessionMetadata {
   approvalMode?: 'ask' | 'auto-local';
   /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入；缺省 ⇒ 跟随全局配置） */
   sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
+  /** #2784：上次优雅关闭原因/时间（会话恢复/重启排障） */
+  lastShutdownReason?: string;
+  lastShutdownAt?: string;
 
   addTag(tag: string): void {
     if (!this.tags.includes(tag)) {

@@ -1987,14 +1987,12 @@ export async function cleanupStaleWindowsBashGrants(
   }));
   return { restored, failures };
 }
-
 export {
   WINDOWS_BASH_CMD_ENV,
   buildWindowsBashInvocation,
   expandWindowsEnvVars,
 } from './bashWindowsInvocation';
 export type { WindowsBashInvocation } from './bashWindowsInvocation';
-
 export {
   isWindowsAccessDenied,
   isWriteDeniedWithZeroExit,

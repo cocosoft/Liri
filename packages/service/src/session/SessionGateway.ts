@@ -831,8 +831,8 @@ export class SessionGateway {
   /**
    * M4（2026-09-17）：优雅关闭时为可中断会话写 cleanShutdown 标记（委托 CrashRecoveryManager）
    */
-  async markCleanShutdown(): Promise<number> {
-    return this.crashRecoveryManager.markCleanShutdown();
+  async markCleanShutdown(reason?: string): Promise<number> {
+    return this.crashRecoveryManager.markCleanShutdown(reason);
   }
 
   /** 注入「最后一个 turn 仍未闭合」探针；构造期已由 `createGatewayTurnOpenProbe` 默认接线，宿主注入优先。 */

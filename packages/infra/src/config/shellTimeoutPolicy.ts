@@ -162,6 +162,21 @@ export function resolveEffectiveToolTimeoutMs(
 }
 
 /**
+ * #2781：当前生效的 shell 超时参数描述（动态读取宿主默认值/上限，避免模型只看到
+ * 绝对值 86400000 而反复传 600000/900000/1800000 撞运行时上限）。
+ */
+export function describeShellTimeoutParam(
+  label: string = '超时时间'
+): string {
+  const { defaultTimeoutMs, maxTimeoutMs } = resolveShellTimeoutPolicy();
+  return (
+    `${label}（毫秒；默认 ${defaultTimeoutMs}，当前宿主上限 ${maxTimeoutMs}；` +
+    `超过上限会被拒绝，调大请改 settings.shellTimeout.maxTimeoutMs，` +
+    `绝对上限 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}）`
+  );
+}
+
+/**
  * 校验模型自报超时是否超过宿主上限；
  * 通过 ⇒ undefined；超限 ⇒ 可行动错误文本（提示调大设置或缩短超时）。
  */

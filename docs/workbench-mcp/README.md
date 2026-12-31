@@ -48,6 +48,35 @@
 - `EVALS_MCP_WORKSPACE_ROOT`
 - 4 个只读工具 + 1 个受控 `eval_run_suite`（仅当 `EVALS_MCP_ALLOW_RUN=true` 且宿主审批；运行 workspace 内 `.ts/.js/.mjs` runner，输出 `evals/runs/*.json`）；模型凭据仍由宿主提供
 
+## DSH (DeepSeek Harness) MCP Host 接入
+
+DSH 通过 `@deepseek-ai/dsh-mcp-client` 每个 server 一条配置项接入标准 MCP
+（stdio / Streamable HTTP）。当前各 `liri-*-mcp` 仓库无需改造即可作为外部 MCP
+server 接入；工具在 DSH 中命名为 `mcp__<serverName>__<tool>`。
+
+示例（DSH YAML）：
+
+```yaml
+- id: mcp-openliri-office
+  name: '@deepseek-ai/dsh-mcp-client'
+  config:
+    serverName: liri_office
+    transport: stdio
+    command: bun
+    args: ['run', '<repo>/liri-office-mcp/packages/office-mcp/src/server.ts']
+    env:
+      OFFICE_MCP_WORKSPACE_ROOT: '<workspace>'
+```
+
+DSH 兼容要点（依据 DSH `docs/subsystems/mcp.md` / `mcp-client/README.md`）：
+
+- 支持 MCP tools、resources、server instructions、stdio 与 streamable-http；
+- **不支持 MCP prompt templates**：`browser-task` / `notebook-workflow` 等 prompts 仅在支持 prompts 的宿主可见，DSH 侧忽略；
+- 工具名自动加 `mcp__<serverName>__` 前缀；服务器内部工具名保持不变；
+- 权限、审批、凭据、超时、重连、OAuth 由 DSH mcp-client/工具管线负责；
+- `liri-evals-mcp` 的 `eval_run_suite` 在 DSH 侧仍只由 server 内部 `EVALS_MCP_ALLOW_RUN=true` 放行，DSH 审批策略应额外限制该工具调用；
+- DSH 插件包（Cordis bundle）适配层见 `openliri/liri-dsh-plugin`（C3 任务；通过 `ctx.mcpManager.register(name, entry)` 注册各 MCP server）。
+
 ## 安全边界
 
 - MCP Server 不持有 Liri DB 直连、模型凭据、审批/沙箱权限；

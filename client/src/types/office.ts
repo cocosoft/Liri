@@ -409,6 +409,7 @@ export interface OfficePdfFormFieldWidget {
   y: number;
   width: number;
   height: number;
+  option?: string;
 }
 
 export interface OfficePdfFormField {

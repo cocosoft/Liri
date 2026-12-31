@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import {
+  PdfFormOverlayLayer,
   initialPdfFormFieldValue,
   mapPdfRectToPercent,
 } from "../PdfFormOverlayLayer";
@@ -26,6 +28,60 @@ describe("mapPdfRectToPercent", () => {
     expect(mapped.top).toBeCloseTo((100 / 600) * 100);
     expect(mapped.width).toBeCloseTo((30 / 800) * 100);
     expect(mapped.height).toBeCloseTo((50 / 600) * 100);
+  });
+
+  it("单选组按控件 option 渲染 radio 并提交选择值", () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    render(
+      <PdfFormOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        fields={[
+          {
+            name: "theme",
+            type: "radio",
+            value: "Light",
+            options: ["Light", "Dark"],
+            widgets: [
+              {
+                pageIndex: 0,
+                x: 50,
+                y: 200,
+                width: 16,
+                height: 16,
+                option: "Light",
+              },
+              {
+                pageIndex: 0,
+                x: 100,
+                y: 200,
+                width: 16,
+                height: 16,
+                option: "Dark",
+              },
+            ],
+          },
+        ]}
+        values={{ theme: "Light" }}
+        onChange={onChange}
+        onCommit={onCommit}
+      />,
+    );
+    const radios = screen.getAllByTestId(
+      "pdf-form-field-control-theme",
+    ) as HTMLInputElement[];
+    expect(radios).toHaveLength(2);
+    expect(radios[0]?.type).toBe("radio");
+    expect(radios[0]?.checked).toBe(true);
+    expect(radios[1]?.checked).toBe(false);
+    fireEvent.click(radios[1]!);
+    expect(onChange).toHaveBeenCalledWith("theme", "Dark");
+    expect(onCommit).toHaveBeenCalledWith("theme", "Dark");
   });
 
   it("字段初始值：复选框布尔、数组取首项、空值为空串", () => {

@@ -48,6 +48,16 @@ export interface DshBridgePromptContext {
   text: string;
 }
 
+export interface DshBridgeCommandResult {
+  executed: boolean;
+  commandId?: string;
+  result?: {
+    kind: 'success' | 'error';
+    text?: string;
+    sourceEventSeq?: number;
+  };
+}
+
 export interface DshBridgePromptSnapshot {
   sections: DshBridgePromptSection[];
   contexts: DshBridgePromptContext[];
@@ -169,6 +179,44 @@ export class DshBridgeClient {
       sections: Array.isArray(raw.sections) ? raw.sections : [],
       contexts: Array.isArray(raw.contexts) ? raw.contexts : [],
       ...(Array.isArray(raw.warnings) ? { warnings: raw.warnings } : {}),
+    };
+  }
+
+  async executeCommand(
+    line: string,
+    options: { cwd?: string; timeoutMs?: number } = {}
+  ): Promise<DshBridgeCommandResult> {
+    const timeoutMs = options.timeoutMs ?? 35000;
+    const raw = await this.request<{
+      executed: boolean;
+      commandId?: string;
+      result?: DshBridgeCommandResult['result'];
+    }>('/commands/execute', {
+      method: 'POST',
+      body: {
+        line,
+        ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+      },
+      timeoutMs,
+    });
+    const result =
+      raw.result && typeof raw.result === 'object' ? raw.result : undefined;
+    return {
+      executed: raw.executed === true,
+      ...(typeof raw.commandId === 'string'
+        ? { commandId: raw.commandId }
+        : {}),
+      ...(result
+        ? {
+            result: {
+              kind: result.kind === 'error' ? 'error' : 'success',
+              ...(typeof result.text === 'string' ? { text: result.text } : {}),
+              ...(typeof result.sourceEventSeq === 'number'
+                ? { sourceEventSeq: result.sourceEventSeq }
+                : {}),
+            },
+          }
+        : {}),
     };
   }
 

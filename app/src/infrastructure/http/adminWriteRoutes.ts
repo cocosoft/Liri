@@ -78,6 +78,8 @@ const ADMIN_READ_PATHS = [
   '/v1/extensions/diagnostics',
   // W6：扩展脱敏反馈收件箱列表/内容属管理面只读
   '/v1/extensions/feedback',
+  // DSH 兼容面板 URL 含嵌入式 DSH runtime token，属管理面只读
+  '/v1/dsh-compat',
 ] as const;
 
 /**

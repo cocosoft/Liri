@@ -777,6 +777,18 @@ export async function runDeferredPrefetches(
           });
         }
       })(),
+      // DSH 兼容桥接（默认关闭：LIRI_DSH_COMPAT_ENABLED=true 时装配嵌入 DSH 工具/技能）
+      (async () => {
+        try {
+          const { startDshCompatBridge } =
+            await import('./dshCompatStartup.js');
+          await startDshCompatBridge();
+        } catch (error) {
+          logger.warning('DSH 兼容桥接启动失败（非关键）', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      })(),
     ];
 
     // 并行执行所有预加载任务

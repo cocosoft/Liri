@@ -322,6 +322,7 @@ const enBase = {
     media: "Media",
     knowledge: "Knowledge",
     browser: "Browser",
+    dshPlugins: "DSH plugins",
   },
   // 2026-12-06: standalone browser window (desktop only; see .trae/specs/tauri-browser-panel.md)
   browser: {

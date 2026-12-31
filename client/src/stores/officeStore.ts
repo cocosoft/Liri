@@ -8,6 +8,10 @@ import {
   loadPersistedEditSessions,
   savePersistedEditSessions,
 } from "../services/officeEditSessionPersistence";
+import {
+  broadcastOfficeEditSessionSync,
+  subscribeOfficeEditSessionSync,
+} from "../services/officeEditSessionSync";
 import type {
   DocItem,
   MergedCalendarResponse,
@@ -442,9 +446,15 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       },
     }));
     savePersistedEditSessions(get().editSessions);
+    broadcastOfficeEditSessionSync({
+      type: "upsert",
+      fileId: session.fileName,
+      session,
+    });
   },
 
   clearEditSession: (fileId) => {
+    const removed = get().editSessions[fileId];
     set((state) => {
       if (!(fileId in state.editSessions)) return {};
       const editSessions = { ...state.editSessions };
@@ -452,6 +462,13 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       return { editSessions };
     });
     savePersistedEditSessions(get().editSessions);
+    if (removed) {
+      broadcastOfficeEditSessionSync({
+        type: "remove",
+        fileId,
+        sessionId: removed.id,
+      });
+    }
   },
 
   ensureEditSession: async (file) => {
@@ -468,6 +485,11 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         },
       }));
       savePersistedEditSessions(get().editSessions);
+      broadcastOfficeEditSessionSync({
+        type: "upsert",
+        fileId: res.session.fileName,
+        session: res.session,
+      });
       get().invalidatePreviewCache(key);
       return res.session;
     } catch {
@@ -498,6 +520,11 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         },
       }));
       savePersistedEditSessions(get().editSessions);
+      broadcastOfficeEditSessionSync({
+        type: "upsert",
+        fileId: res.session.fileName,
+        session: res.session,
+      });
       if (changed) get().invalidatePreviewCache(fileId);
       return res.session;
     } catch {
@@ -514,20 +541,26 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       current.revision,
     );
     if (!res.ok) return { ok: false, error: res.error };
+    const updated: OfficeEditSession = {
+      ...current,
+      revision: res.result.revision,
+      operations: current.operations.filter(
+        (item) => item.revision <= res.result.revision,
+      ),
+      updatedAt: Date.now(),
+    };
     set((state) => ({
       editSessions: {
         ...state.editSessions,
-        [fileId]: {
-          ...current,
-          revision: res.result.revision,
-          operations: current.operations.filter(
-            (item) => item.revision <= res.result.revision,
-          ),
-          updatedAt: Date.now(),
-        },
+        [fileId]: updated,
       },
     }));
     savePersistedEditSessions(get().editSessions);
+    broadcastOfficeEditSessionSync({
+      type: "upsert",
+      fileId,
+      session: updated,
+    });
     get().invalidatePreviewCache(fileId);
     return { ok: true };
   },
@@ -538,22 +571,21 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     const res = await officeEditSessionApi.redo(current.id, current.revision);
     if (!res.ok) return { ok: false, error: res.error };
     const refreshed = await officeEditSessionApi.get(current.id);
-    if (refreshed.ok) {
-      set((state) => ({
-        editSessions: {
-          ...state.editSessions,
-          [refreshed.session.fileName]: refreshed.session,
-        },
-      }));
-    } else {
-      set((state) => ({
-        editSessions: {
-          ...state.editSessions,
-          [fileId]: { ...current, revision: res.result.revision },
-        },
-      }));
-    }
+    const redoSession: OfficeEditSession = refreshed.ok
+      ? refreshed.session
+      : { ...current, revision: res.result.revision };
+    set((state) => ({
+      editSessions: {
+        ...state.editSessions,
+        [redoSession.fileName]: redoSession,
+      },
+    }));
     savePersistedEditSessions(get().editSessions);
+    broadcastOfficeEditSessionSync({
+      type: "upsert",
+      fileId: redoSession.fileName,
+      session: redoSession,
+    });
     get().invalidatePreviewCache(fileId);
     return { ok: true };
   },
@@ -568,13 +600,22 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     );
     if (!res.ok) {
       if (res.code === "FILE_CHANGED" && options?.mode !== "copy") {
+        const conflictSession: OfficeEditSession = {
+          ...current,
+          status: "conflict",
+        };
         set((state) => ({
           editSessions: {
             ...state.editSessions,
-            [fileId]: { ...current, status: "conflict" },
+            [fileId]: conflictSession,
           },
         }));
         savePersistedEditSessions(get().editSessions);
+        broadcastOfficeEditSessionSync({
+          type: "upsert",
+          fileId,
+          session: conflictSession,
+        });
       }
       return { ok: false, error: res.error };
     }
@@ -681,3 +722,45 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   setStatusFilter: (filter) => set({ statusFilter: filter }),
 }));
+
+if (typeof window !== "undefined") {
+  subscribeOfficeEditSessionSync((event) => {
+    const store = useOfficeStore.getState();
+    if (event.type === "remove") {
+      const current = store.editSessions[event.fileId];
+      if (
+        !current ||
+        (event.sessionId && current.id !== event.sessionId)
+      ) {
+        return;
+      }
+      const editSessions = { ...store.editSessions };
+      delete editSessions[event.fileId];
+      useOfficeStore.setState({ editSessions });
+      savePersistedEditSessions(editSessions);
+      store.invalidatePreviewCache(event.fileId);
+      if (store.selectedFile?.id === event.fileId) {
+        useOfficeStore.setState({ previewState: "loading" });
+      }
+      return;
+    }
+    const current = store.editSessions[event.session.fileName];
+    if (
+      current &&
+      current.id === event.session.id &&
+      current.revision > event.session.revision
+    ) {
+      return;
+    }
+    const editSessions = {
+      ...store.editSessions,
+      [event.session.fileName]: event.session,
+    };
+    useOfficeStore.setState({ editSessions });
+    savePersistedEditSessions(editSessions);
+    store.invalidatePreviewCache(event.session.fileName);
+    if (store.selectedFile?.id === event.session.fileName) {
+      useOfficeStore.setState({ previewState: "loading" });
+    }
+  });
+}

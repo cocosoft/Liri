@@ -26,6 +26,19 @@ const logger = getLogger('tools:agentTool');
 
 export async function notifyYieldSettlement(sessionId?: string): Promise<void> {
   if (!sessionId) return;
+  // #2762：普通同步 agent 完成时父会话没有 yield 等待登记 ⇒ 不入 outbox、不投递、不产生 warn
+  try {
+    const port = getChatSupportPort();
+    if (
+      typeof port.hasYieldWaiting === 'function' &&
+      !port.hasYieldWaiting(sessionId)
+    ) {
+      logger.debug('yield 结算跳过：会话无 yield 等待登记', { sessionId });
+      return;
+    }
+  } catch {
+    // @ignore-catch — 探测失败继续原投递路径（可观测性 < 功能可用性）
+  }
   const endedAt = Date.now();
 
   // O8（B5）：**先落台账再投递** —— 进程若在"已结算 → 已恢复"之间崩溃，

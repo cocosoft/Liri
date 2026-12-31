@@ -66,6 +66,11 @@ export interface ChatSupportPort {
   getSettlementOutbox(): ChatSettlementOutboxLike | null;
   /** 向监听器投递结算信号；`true` = 至少一个监听器 ack */
   notifyYieldSettled(signal: ChatYieldSettlementSignalLike): Promise<boolean>;
+  /**
+   * #2762：该会话当前是否登记了 yield 等待；普通同步子代理完成时无等待登记，
+   * 调用方应跳过结算台账/投递，避免制造 failed outbox 与“无等待登记”warn。
+   */
+  hasYieldWaiting?(sessionId: string): boolean;
 }
 
 let port: ChatSupportPort | null = null;

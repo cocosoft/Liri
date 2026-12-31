@@ -323,7 +323,7 @@ export async function registerCoreSpis(
       await import('@modules/chat/services/context/thinkTags');
     const { getSettlementOutbox } =
       await import('@modules/chat/yield/SettlementOutbox');
-    const { notifyYieldSettled } =
+    const { notifyYieldSettled, hasYieldWaiting } =
       await import('@modules/chat/yield/YieldSettlementBridge');
     registerChatSupportPort({
       extractTodoData: (toolResult) => extractTodoData(toolResult as never),
@@ -333,6 +333,7 @@ export async function registerCoreSpis(
       stripThinkResponseTags: (content) => stripThinkResponseTags(content),
       getSettlementOutbox: () => getSettlementOutbox(),
       notifyYieldSettled: (signal) => notifyYieldSettled(signal),
+      hasYieldWaiting: (sessionId) => hasYieldWaiting(sessionId),
     });
   }
 

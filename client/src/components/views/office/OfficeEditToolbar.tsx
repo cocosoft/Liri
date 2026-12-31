@@ -507,6 +507,7 @@ export function OfficeEditToolbar({
   ): Record<string, unknown> => {
     const template: Record<string, unknown> = {};
     for (const field of fields) {
+      if (field.readOnly || field.type === "other") continue;
       template[field.name] =
         field.value ?? (field.type === "checkbox" ? false : "");
     }
@@ -514,6 +515,7 @@ export function OfficeEditToolbar({
   };
 
   const addPdfFormField = (field: OfficePdfFormField) => {
+    if (field.readOnly || field.type === "other") return;
     setValues((prev) => {
       const current = parsePdfFieldsJson(prev.fields ?? "");
       if (!(field.name in current)) {
@@ -809,19 +811,24 @@ export function OfficeEditToolbar({
                         <button
                           type="button"
                           data-testid={`office-edit-pdf-field-${field.name}`}
+                          disabled={
+                            Boolean(field.readOnly) || field.type === "other"
+                          }
                           onClick={() => addPdfFormField(field)}
-                          className="max-w-[45%] shrink-0 truncate rounded px-1 py-0.5 text-left text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                          title={`${field.name} (${field.type})`}
+                          className="max-w-[45%] shrink-0 truncate rounded px-1 py-0.5 text-left text-blue-700 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                          title={`${field.name} (${field.type}${field.readOnly ? " · read-only" : ""})`}
                         >
                           {field.name}{" "}
                           <span className="text-gray-400">
-                            ({field.type})
+                            ({field.type}
+                            {field.readOnly ? " · read-only" : ""})
                           </span>
                         </button>
                         {field.type === "checkbox" ? (
                           <input
                             type="checkbox"
                             data-testid={`office-edit-pdf-field-control-${field.name}`}
+                            disabled={Boolean(field.readOnly)}
                             checked={Boolean(currentValue)}
                             onChange={(event) =>
                               updatePdfFormField(
@@ -834,6 +841,7 @@ export function OfficeEditToolbar({
                         ) : field.options && field.options.length > 0 ? (
                           <select
                             data-testid={`office-edit-pdf-field-control-${field.name}`}
+                            disabled={Boolean(field.readOnly)}
                             value={
                               typeof currentValue === "string"
                                 ? currentValue
@@ -858,6 +866,7 @@ export function OfficeEditToolbar({
                           <input
                             type="text"
                             data-testid={`office-edit-pdf-field-control-${field.name}`}
+                            disabled={Boolean(field.readOnly)}
                             value={
                               typeof currentValue === "string"
                                 ? currentValue

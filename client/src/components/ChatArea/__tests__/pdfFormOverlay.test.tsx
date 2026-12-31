@@ -84,6 +84,45 @@ describe("mapPdfRectToPercent", () => {
     expect(onCommit).toHaveBeenCalledWith("theme", "Dark");
   });
 
+  it("只读字段禁用控件，other 类型字段不渲染", () => {
+    render(
+      <PdfFormOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        fields={[
+          {
+            name: "locked",
+            type: "text",
+            value: "RO",
+            readOnly: true,
+            widgets: [
+              { pageIndex: 0, x: 50, y: 200, width: 100, height: 20 },
+            ],
+          },
+          {
+            name: "signature",
+            type: "other",
+            widgets: [
+              { pageIndex: 0, x: 50, y: 150, width: 100, height: 20 },
+            ],
+          },
+        ]}
+        values={{}}
+        onChange={() => {}}
+        onCommit={() => {}}
+      />,
+    );
+    const locked = screen.getByTestId(
+      "pdf-form-field-control-locked",
+    ) as HTMLInputElement;
+    expect(locked.disabled).toBe(true);
+    expect(screen.queryByTestId("pdf-form-field-control-signature")).toBeNull();
+  });
+
   it("字段初始值：复选框布尔、数组取首项、空值为空串", () => {
     const base: OfficePdfFormField = { name: "f", type: "text" };
     expect(initialPdfFormFieldValue({ ...base, value: "x" })).toBe("x");

@@ -699,6 +699,21 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       const diff = screen.getByTestId("office-draft-history-diff-2");
       expect(diff).toHaveTextContent("- 旧正文");
       expect(diff).toHaveTextContent("+ 新正文");
+      fireEvent.click(
+        screen.getByTestId("office-draft-history-filter-ai"),
+      );
+      expect(screen.getByTestId("office-draft-history-step-2")).toBeTruthy();
+      expect(screen.queryByTestId("office-draft-history-step-1")).toBeNull();
+      fireEvent.click(
+        screen.getByTestId("office-draft-history-filter-user"),
+      );
+      expect(screen.getByTestId("office-draft-history-step-1")).toBeTruthy();
+      expect(screen.queryByTestId("office-draft-history-step-2")).toBeNull();
+      fireEvent.click(
+        screen.getByTestId("office-draft-history-filter-all"),
+      );
+      expect(screen.getByTestId("office-draft-history-step-1")).toBeTruthy();
+      expect(screen.getByTestId("office-draft-history-step-2")).toBeTruthy();
       expect(screen.getByTestId("office-draft-history-copy")).toBeTruthy();
       expect(screen.getByTestId("office-draft-history-export")).toBeTruthy();
       expect(

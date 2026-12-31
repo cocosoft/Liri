@@ -178,6 +178,9 @@ export function CenterPanel() {
   const [historyDiffRevision, setHistoryDiffRevision] = useState<
     number | null
   >(null);
+  const [historyOriginFilter, setHistoryOriginFilter] = useState<
+    "all" | "ai" | "user"
+  >("all");
   const validatedDraftRef = useRef<string | null>(null);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
@@ -1041,7 +1044,38 @@ export function CenterPanel() {
               </div>
             ) : (
               <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5">
+                    {(
+                      [
+                        ["all", t("office.draftHistoryFilterAll", "全部")],
+                        [
+                          "ai",
+                          t("office.draftOriginAi", "AI"),
+                        ],
+                        [
+                          "user",
+                          t("office.draftOriginUser", "人工"),
+                        ],
+                      ] as const
+                    ).map(([filter, label]) => (
+                      <button
+                        key={filter}
+                        type="button"
+                        data-testid={`office-draft-history-filter-${filter}`}
+                        aria-pressed={historyOriginFilter === filter}
+                        onClick={() => setHistoryOriginFilter(filter)}
+                        className={`rounded border px-1 text-[10px] ${
+                          historyOriginFilter === filter
+                            ? "border-blue-500 bg-blue-100 text-blue-800 dark:border-blue-400 dark:bg-blue-900/50 dark:text-blue-200"
+                            : "border-blue-200 hover:bg-blue-100 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ml-auto flex items-center gap-1">
                   <button
                     type="button"
                     data-testid="office-draft-history-copy"
@@ -1105,9 +1139,25 @@ export function CenterPanel() {
                   >
                     {t("office.draftHistoryExportJson", "导出 JSON")}
                   </button>
+                  </div>
                 </div>
+                {activeSession.operations.length > 0 &&
+                  activeSession.operations.every(
+                    (operation) =>
+                      historyOriginFilter !== "all" &&
+                      operation.origin !== historyOriginFilter,
+                  ) && (
+                    <div className="text-gray-500 dark:text-gray-400">
+                      {t("office.draftHistoryNoMatch", "没有匹配的操作")}
+                    </div>
+                  )}
                 {[...activeSession.operations]
                   .reverse()
+                  .filter(
+                    (operation) =>
+                      historyOriginFilter === "all" ||
+                      operation.origin === historyOriginFilter,
+                  )
                   .map((operation) => {
                     const target = focusTargetFromReference(
                       operation.reference,

@@ -390,7 +390,7 @@ export class OfficeEditSessionService {
     if (!EDIT_FORMATS.has(ext)) {
       throw new OfficeEditSessionError(
         'UNSUPPORTED_FORMAT',
-        `仅支持编辑 docx/xlsx/pptx，收到：${ext || '(无扩展名)'}`
+        `仅支持编辑 docx/xlsx/pptx/pdf，收到：${ext || '(无扩展名)'}`
       );
     }
     const existing = this.findActiveByFile(source);

@@ -474,7 +474,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   ensureEditSession: async (file) => {
     const key = file.id ?? file.name;
     const existing = get().editSessions[key];
-    if (existing?.status === "active") return existing;
+    if (existing) return existing.status === "active" ? existing : null;
     try {
       const res = await officeEditSessionApi.create(file.path ?? file.name);
       if (!res.ok) return null;

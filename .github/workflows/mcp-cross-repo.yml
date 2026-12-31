@@ -67,6 +67,9 @@ jobs:
       - name: Verify canonical shared manifest matches Liri shared/
         run: bun app/scripts/verify-mcp-shared-manifest.ts --contracts .cross-repos/liri-mcp-contracts
 
+      - name: Verify release matrix versions
+        run: bun app/scripts/verify-mcp-release-matrix.ts --contracts .cross-repos/liri-mcp-contracts --repos .cross-repos
+
       - name: Verify shared-* hash parity with main shared/
         run: bun app/scripts/verify-mcp-shared-hashes.ts --root .cross-repos --shared shared
 

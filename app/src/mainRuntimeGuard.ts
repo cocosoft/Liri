@@ -26,6 +26,7 @@ import {
   logStartupContext,
   readLastExit,
   recordAbnormalExit,
+  recordExit,
 } from '@openliri/infra/runtimeHost';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 import {
@@ -65,7 +66,7 @@ import {
   runShutdownHooks,
   SHUTDOWN_HOOK_TIMEOUT_MS,
 } from './bootstrap/shutdownHooks.js';
-import { waitForStreamsIdle } from './bootstrap/drainStreams.js';
+import { drainActiveStreamsForShutdown } from './bootstrap/drainStreams.js';
 
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -367,6 +368,13 @@ export function checkSingletonInstance(): void {
 
   // 写入当前 PID（v1 JSON；**实际端口**在 HTTP 绑定成功后由 publishInstanceEndpoint 补写）
   writeInstanceLock({ pid: process.pid });
+  // #2784：启动生命周期归因——后续排查“谁重启了 daemon”至少有 pid/parentPid 线索
+  logger.info('实例锁已获取（daemon 启动）', {
+    pid: process.pid,
+    parentPid: process.ppid,
+    lockFile,
+    startedAt: new Date().toISOString(),
+  });
 
   // 注册进程退出清理
   const cleanup = () => {
@@ -411,45 +419,75 @@ export function checkSingletonInstance(): void {
    */
   const drainActiveStreams = async (): Promise<void> => {
     if (!(SHUTDOWN_DRAIN_TIMEOUT_MS > 0)) return;
-    let probe: (() => boolean) | null = null;
+    let hasActiveStreams: (() => boolean) | null = null;
+    let abortAllActiveStreams: (() => number) | null = null;
     try {
       const { getCoreAPI } = await import('./runtime/api/CoreAPIImpl.js');
-      probe = () => {
+      hasActiveStreams = () => {
         try {
           return getCoreAPI().getChatManager().hasActiveStreams();
         } catch {
           return false;
         }
       };
+      abortAllActiveStreams = () => {
+        try {
+          const cm = getCoreAPI().getChatManager();
+          return typeof cm.abortAllActiveStreams === 'function'
+            ? cm.abortAllActiveStreams()
+            : 0;
+        } catch {
+          return 0;
+        }
+      };
     } catch {
       // CoreAPI 未就绪（CLI / 测试 / 早期退出）⇒ 无在飞回复可排空
       return;
     }
-    if (!probe()) return;
+    if (!hasActiveStreams || !hasActiveStreams()) return;
     logger.info('优雅关闭：等待在飞回复完成', {
       timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
     });
-    const outcome = await waitForStreamsIdle(probe, {
-      timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
-    });
-    if (outcome === 'settled') {
-      logger.info('优雅关闭：在飞回复已完成');
-    } else if (outcome === 'timeout') {
-      logger.warning('优雅关闭：排空超时，继续退出', {
+    const result = await drainActiveStreamsForShutdown(
+      {
+        hasActiveStreams: () => hasActiveStreams!(),
+        abortAllActiveStreams: () => abortAllActiveStreams!(),
+      },
+      {
         timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
+        abortSettleTimeoutMs: Math.min(5000, SHUTDOWN_DRAIN_TIMEOUT_MS),
+      }
+    );
+    if (result.outcome === 'settled') {
+      logger.info('优雅关闭：在飞回复已完成');
+    } else if (result.outcome === 'timeout') {
+      logger.warning('优雅关闭：排空超时，已中止残留流后继续退出', {
+        timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
+        abortedStreams: result.aborted,
+        settledAfterAbort: result.settledAfterAbort === true,
       });
     }
   };
 
-  const runGracefulShutdown = () => {
+  const runGracefulShutdown = (reason = 'shutdown') => {
     // 重复信号：不再排空，立即收口（端口先释放；锁仍留给 exit 事件）
     if (shutdownStarted) {
-      logger.warning('重复关闭信号：跳过排空，立即退出');
+      logger.warning('重复关闭信号：跳过排空，立即退出', {
+        reason,
+        pid: process.pid,
+        parentPid: process.ppid,
+      });
       activeHttpService?.forceCloseSync();
+      recordExit('graceful', 0, `${reason}:repeat`);
       void flush().finally(() => process.exit(0));
       return;
     }
     shutdownStarted = true;
+    logger.info('开始优雅关闭', {
+      reason,
+      pid: process.pid,
+      parentPid: process.ppid,
+    });
 
     // P0-2（2026-11-14）：每条钩子有执行上界（超时记为一条超时并继续），计时器 unref ——
     // 任一清理钩子卡死不再让进程无限挂起；超时/失败在结算后统一点名告警。
@@ -473,15 +511,17 @@ export function checkSingletonInstance(): void {
         });
       }
       await flush().catch(() => {});
+      // #2784：显式写退出记录（HTTP shutdown / Windows 无信号场景 beforeExit 不触发）
+      recordExit('graceful', 0, reason);
       process.exit(0);
     })();
   };
 
   // 2026-11-12：HTTP 入口复用同一条关闭链 —— Windows 上结束进程不投递信号，
   // 没有该端口就只能硬杀（下次启动把有活动的会话标 failed_stale）。
-  registerShutdownRequester(runGracefulShutdown);
-  process.on('SIGINT', runGracefulShutdown);
-  process.on('SIGTERM', runGracefulShutdown);
+  registerShutdownRequester(() => runGracefulShutdown('http_shutdown'));
+  process.on('SIGINT', () => runGracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => runGracefulShutdown('SIGTERM'));
 }
 
 /**

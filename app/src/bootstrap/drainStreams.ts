@@ -52,3 +52,59 @@ export async function waitForStreamsIdle(
   }
   return 'timeout';
 }
+
+export interface ShutdownDrainOps {
+  hasActiveStreams: () => boolean;
+  /** #2784：排空超时后中止残留活跃流（返回中止数量）；缺省则只记录超时 */
+  abortAllActiveStreams?: () => number;
+}
+
+export interface ShutdownDrainOptions extends DrainOptions {
+  /** 中止后等待流收尾的上界（默认 5s） */
+  abortSettleTimeoutMs?: number;
+}
+
+export interface ShutdownDrainResult {
+  outcome: DrainOutcome;
+  aborted: number;
+  settledAfterAbort?: boolean;
+}
+
+/**
+ * #2784：优雅退出排空；超时后主动中止残留流并等待其收尾。
+ *
+ * 背景：daemon 重启/关闭时若活跃长回合排空超时，旧实现直接继续退出，会留下
+ * open-turn / 被下一进程按 crashRecovery paused。这里把「超时 ⇒ abort ⇒ 短等收尾」
+ * 收成可测纯协调逻辑，由 `mainRuntimeGuard` 提供真实 ChatManager 探针/中止回调。
+ */
+export async function drainActiveStreamsForShutdown(
+  ops: ShutdownDrainOps,
+  options: ShutdownDrainOptions
+): Promise<ShutdownDrainResult> {
+  const outcome = await waitForStreamsIdle(
+    ops.hasActiveStreams,
+    options
+  );
+  if (outcome !== 'timeout') {
+    return { outcome, aborted: 0 };
+  }
+  let aborted = 0;
+  try {
+    aborted = Math.max(0, ops.abortAllActiveStreams?.() ?? 0);
+  } catch {
+    // @ignore-catch — 中止回调失败不应阻断退出链
+    aborted = 0;
+  }
+  if (aborted <= 0) {
+    return { outcome, aborted: 0 };
+  }
+  const settle = await waitForStreamsIdle(ops.hasActiveStreams, {
+    ...options,
+    timeoutMs: options.abortSettleTimeoutMs ?? 5000,
+  });
+  return {
+    outcome,
+    aborted,
+    settledAfterAbort: settle === 'settled',
+  };
+}

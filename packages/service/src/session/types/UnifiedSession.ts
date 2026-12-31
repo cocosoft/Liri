@@ -91,6 +91,9 @@ export interface SessionMetadata {
   autoResumeSettled?: boolean;
   sessionType?: SessionType;
   crashRecovery?: string;
+  /** #2784：上次优雅关闭原因/时间（cleanShutdown=true 时记录，供重启排障） */
+  lastShutdownReason?: string;
+  lastShutdownAt?: string;
   /**
    * P0-2（2026-11-05）：启动期状态对账标记（例：`empty_active` = ACTIVE 空壳被纠正为 PAUSED）。
    *

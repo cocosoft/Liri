@@ -95,6 +95,25 @@ export class ChatManagerImpl
     );
   }
 
+  /**
+   * #2784：中止全部活跃流（优雅关闭排空超时后的强制收尾），返回中止的会话数。
+   */
+  public abortAllActiveStreams(
+    reason: StreamAbortReason = 'system'
+  ): number {
+    const sessionIds = [...this._sessionAbortControllers.keys()];
+    for (const sessionId of sessionIds) {
+      this.abortSessionStream(sessionId, reason);
+    }
+    if (sessionIds.length > 0) {
+      logger.warn('已中止全部活跃流', {
+        count: sessionIds.length,
+        reason,
+      });
+    }
+    return sessionIds.length;
+  }
+
   /** P1-4：确定性等待旧流中止后的清理（实现外移至 `manager/streamAbort.ts`） */
   protected async _waitForAbortSettled(
     sessionId: string,

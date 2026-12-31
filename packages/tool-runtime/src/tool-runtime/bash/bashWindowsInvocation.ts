@@ -93,3 +93,23 @@ export function buildWindowsBashInvocation(input: {
     env: { [envVarName]: command },
   };
 }
+
+/**
+ * 翻译 Unix 绝对路径为 Windows 路径（`/tmp` / `/home/<user>` / `/Users/<user>`）。
+ * 从 `BashTool` 私有方法外移，保持 R04-001 行数上限；行为不变。
+ */
+export function translateWindowsPath(unixPath: string): string {
+  let result = unixPath;
+  if (result.startsWith('/tmp')) {
+    result = result.replace(
+      /^\/tmp/,
+      process.env['TEMP'] || 'C:\\Windows\\Temp'
+    );
+  } else if (result.startsWith('/home/') || result.startsWith('/Users/')) {
+    result = result.replace(
+      /^\/(home|Users)\/[^/]+/,
+      process.env['USERPROFILE'] || 'C:\\Users\\Default'
+    );
+  }
+  return result;
+}

@@ -273,4 +273,85 @@ describe("PdfPreview 办公草稿协同", () => {
       }),
     );
   });
+
+  it("高亮工具：拖拽绘制页面区域并写入高亮批注", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    applyInlineEditMock.mockResolvedValue({ ok: true });
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    getMock.mockResolvedValue({ ok: true, data: fakePdfBlob() });
+    const selectedFile = {
+      id: "demo.pdf",
+      name: "demo.pdf",
+      path: "/docs/demo.pdf",
+      size: 100,
+      mtime: 1,
+    };
+    useOfficeStore.setState({
+      selectedFile,
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    render(
+      <PdfPreview
+        file={FILE}
+        draftRelativePath=".office-drafts/sess-1/demo.pdf"
+      />,
+    );
+    const canvas = await screen.findByLabelText("PDF 1");
+    const pageRoot = canvas.parentElement as HTMLElement;
+    vi.spyOn(pageRoot, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 800,
+      width: 600,
+      height: 800,
+      toJSON: () => ({}),
+    } as DOMRect);
+    fireEvent.change(screen.getByTestId("pdf-inline-tool"), {
+      target: { value: "highlight" },
+    });
+    fireEvent.pointerDown(pageRoot, {
+      clientX: 100,
+      clientY: 100,
+      button: 0,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(pageRoot, {
+      clientX: 300,
+      clientY: 160,
+      pointerId: 1,
+    });
+    expect(await screen.findByTestId("pdf-highlight-drag")).toBeTruthy();
+    fireEvent.pointerUp(pageRoot, {
+      clientX: 300,
+      clientY: 160,
+      pointerId: 1,
+    });
+    await waitFor(() =>
+      expect(applyInlineEditMock).toHaveBeenCalledWith(selectedFile, {
+        action: "annotation",
+        annotation_type: "highlight",
+        page: 1,
+        x: 100,
+        y: 640,
+        width: 200,
+        height: 60,
+        color: "#FFE066",
+        opacity: 0.35,
+      }),
+    );
+  });
 });

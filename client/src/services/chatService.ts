@@ -136,7 +136,9 @@ export interface StreamChunk {
     | "tool_completed"
     | "reconnect_status" // P2-2: 重连状态提示
     | "paused" // 阶段2: 断连挂起（重试耗尽，等待后端恢复后续传）
-    | "doc_workflow";
+    | "doc_workflow"
+    | "attach_meta" // #2782/#2783：attach 首帧元数据（runId/fromSeq/nextSeq/lastSeq/终态）
+    | "attach_end"; // #2782/#2783：attach 显式终态（aborted/error）
   content: string;
   toolCall?: ToolCall;
   questionData?: QuestionData;
@@ -173,6 +175,12 @@ export interface StreamChunk {
   };
   /** 来自后端的终止原因（'stop' | 'length' | 'error'），仅 usage 或 done 类型时存在 */
   finishReason?: string;
+  /** #2782/#2783：attach 帧序号（`id:` 行）与运行/终态元数据 */
+  attachSeq?: number;
+  runId?: string;
+  lastSeq?: number;
+  ended?: boolean;
+  attachStatus?: "done" | "aborted" | "error";
   /** tool_completed / status（工具状态块）事件携带的 tool_call_id，用于匹配前端 blocks 中的 tool call */
   tool_call_id?: string;
   /** tool_completed 事件携带的工具名 */
@@ -1473,6 +1481,8 @@ export const chatService = {
     const decoder = new TextDecoder();
     let buffer = "";
     const pendingData: string[] = [];
+    let pendingId: number | undefined;
+    let sawTerminal = false;
     // 新连接 ⇒ 重置该会话的心跳基线（Run HUD 的「最后心跳」不得沿用旧连接）
     resetStreamHeartbeat(sessionId);
 
@@ -1490,20 +1500,79 @@ export const chatService = {
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed) {
-            if (pendingData.length === 0) continue;
+            if (pendingData.length === 0) {
+              pendingId = undefined;
+              continue;
+            }
             const payload = pendingData.join("\n");
             pendingData.length = 0;
+            const eventId = pendingId;
+            pendingId = undefined;
             if (payload === "[DONE]") {
               yield { type: "done", content: "" };
               return;
             }
             try {
-              const parsed = parseSseChunk(
-                JSON.parse(payload) as Record<string, unknown>,
-              );
-              if (parsed) yield parsed;
+              const raw = JSON.parse(payload) as Record<string, unknown>;
+              if (raw.__pyapp_type === "attach_meta") {
+                yield {
+                  type: "attach_meta",
+                  content: "",
+                  ...(eventId !== undefined ? { attachSeq: eventId } : {}),
+                  runId:
+                    typeof raw.runId === "string" ? raw.runId : undefined,
+                  lastSeq:
+                    typeof raw.lastSeq === "number" ? raw.lastSeq : undefined,
+                  ended: raw.ended === true,
+                  attachStatus:
+                    raw.terminalStatus === "done" ||
+                    raw.terminalStatus === "aborted" ||
+                    raw.terminalStatus === "error"
+                      ? raw.terminalStatus
+                      : undefined,
+                  terminationReason:
+                    typeof raw.terminationReason === "string"
+                      ? raw.terminationReason
+                      : undefined,
+                };
+                continue;
+              }
+              if (raw.__pyapp_type === "attach_end") {
+                sawTerminal = true;
+                yield {
+                  type: "attach_end",
+                  content: "",
+                  ...(eventId !== undefined ? { attachSeq: eventId } : {}),
+                  runId: typeof raw.runId === "string" ? raw.runId : undefined,
+                  lastSeq:
+                    typeof raw.lastSeq === "number" ? raw.lastSeq : undefined,
+                  attachStatus:
+                    raw.status === "done" ||
+                    raw.status === "aborted" ||
+                    raw.status === "error"
+                      ? raw.status
+                      : "aborted",
+                  terminationReason:
+                    typeof raw.terminationReason === "string"
+                      ? raw.terminationReason
+                      : undefined,
+                };
+                continue;
+              }
+              const parsed = parseSseChunk(raw);
+              if (parsed) {
+                if (eventId !== undefined) parsed.attachSeq = eventId;
+                yield parsed;
+              }
             } catch {
               /* skip malformed */
+            }
+            continue;
+          }
+          if (trimmed.startsWith("id:")) {
+            const parsedId = Number(trimmed.slice(3).trim());
+            if (Number.isInteger(parsedId) && parsedId >= 0) {
+              pendingId = parsedId;
             }
             continue;
           }
@@ -1513,35 +1582,34 @@ export const chatService = {
             // attach 端点自带 15s 心跳（与主链路同款注释行）⇒ 登记为本会话存活凭证
             noteStreamHeartbeat(sessionId);
           }
-          // `id: <seq>` 与其余 SSE 字段不参与解析（游标由调用方按需自行推进）
+          // 其余 SSE 字段忽略
         }
       }
-      // 流结束未收到 [DONE]：如实告知"非正常收尾"（同主链路判定口径）
+      if (sawTerminal) return;
+      // #2782：EOF 无显式终态 → 传输可恢复中断（由调用方按 lastSeq/runId 自动续传）
       yield {
         type: "error",
-        content: i18n.t("chat.streamInterrupted"),
-        errorCode: "STREAM_INTERRUPTED",
+        content: i18n.t("chat.attachTransportInterrupted"),
+        errorCode: "ATTACH_TRANSPORT_INTERRUPTED",
       };
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
       if (e instanceof DOMException && e.name === "TimeoutError") {
         yield {
           type: "error",
-          content: i18n.t("chat.error.streamTimeout"),
-          errorCode: "TIMEOUT",
+          content: i18n.t("chat.attachTransportInterrupted"),
+          errorCode: "ATTACH_TRANSPORT_INTERRUPTED",
         };
         return;
       }
-      handleClientError(e, {
-        module: "services:chat",
-        action: "attachStream",
+      logger.debug("[attachStream] 传输异常，交由上层续传", {
+        sessionId,
+        error: friendlyErrorSummary(e),
       });
       yield {
         type: "error",
-        content: i18n.t("chat.error.requestFailed", {
-          detail: friendlyErrorSummary(e),
-        }),
-        errorCode: "STREAM_INTERRUPTED",
+        content: i18n.t("chat.attachTransportInterrupted"),
+        errorCode: "ATTACH_TRANSPORT_INTERRUPTED",
       };
     }
   },

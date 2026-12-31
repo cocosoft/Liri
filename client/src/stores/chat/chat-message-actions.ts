@@ -5,6 +5,7 @@
  * 均为围绕 messages 的轻量操作，通过 set/get 读写 store。
  */
 import { sessionService } from "@/services/sessionService";
+import { getSessionRuntimeStatus } from "@/services/sessionRuntimeService";
 import { chatService, truncateMessages } from "@/services/chatService";
 import { useFeatureFlagStore } from "@/stores/featureFlags";
 import { handleClientError } from "@/utils/handleError";
@@ -838,17 +839,52 @@ export async function attachStreamImpl(
   let failure: string | null = null;
   let attachFromSeq: number | undefined;
   let attachRunId: string | undefined;
+  let attachLastSeq: number | undefined;
   let retriedCursorGap = false;
+  let reconnectAttempt = 0;
+  const MAX_ATTACH_RECONNECTS = 4;
   try {
     for (;;) {
       let retryAfterCursorGap: { fromSeq: number; runId?: string } | null =
         null;
+      let transportInterrupted = false;
       for await (const chunk of chatService.attachStream(sid, {
         signal: controller.signal,
         ...(attachFromSeq !== undefined ? { fromSeq: attachFromSeq } : {}),
         ...(attachRunId ? { runId: attachRunId } : {}),
       })) {
         const uiActive = isCurrentUiSession(get, sid);
+        if (chunk.type === "attach_meta") {
+          if (chunk.runId) attachRunId = chunk.runId;
+          if (typeof chunk.lastSeq === "number") attachLastSeq = chunk.lastSeq;
+          continue;
+        }
+        if (chunk.type === "attach_end") {
+          if (chunk.runId) attachRunId = chunk.runId;
+          if (typeof chunk.lastSeq === "number") attachLastSeq = chunk.lastSeq;
+          if (chunk.attachStatus === "error") {
+            failure = "STREAM_RUN_FAILED";
+            if (uiActive) {
+              set({
+                error: i18n.t("chat.streamRunFailed"),
+                errorCode: "STREAM_RUN_FAILED",
+              });
+            }
+          } else if (chunk.attachStatus === "aborted") {
+            failure = "STREAM_RUN_ABORTED";
+            if (uiActive) {
+              set({
+                error: i18n.t("chat.streamRunAborted"),
+                errorCode: "STREAM_RUN_ABORTED",
+              });
+            }
+          }
+          continue;
+        }
+        if (typeof chunk.attachSeq === "number") {
+          attachLastSeq = chunk.attachSeq;
+          attachFromSeq = chunk.attachSeq + 1;
+        }
         if (chunk.type === "status" && chunk.content) {
           if (uiActive) set({ streamingStatus: chunk.content });
         } else if (chunk.type === "execution_phase" && chunk.executionPhase) {
@@ -888,6 +924,13 @@ export async function attachStreamImpl(
             };
             break;
           }
+          if (
+            errorCode === "ATTACH_TRANSPORT_INTERRUPTED" ||
+            errorCode === "TIMEOUT"
+          ) {
+            transportInterrupted = true;
+            break;
+          }
           failure = errorCode;
           if (uiActive) {
             set({ error: chunk.content, errorCode: chunk.errorCode ?? null });
@@ -900,6 +943,67 @@ export async function attachStreamImpl(
       if (retryAfterCursorGap) {
         attachFromSeq = retryAfterCursorGap.fromSeq;
         attachRunId = retryAfterCursorGap.runId;
+        continue;
+      }
+      if (transportInterrupted) {
+        if (controller.signal.aborted) break;
+        let runtime:
+          | Awaited<ReturnType<typeof getSessionRuntimeStatus>>
+          | null = null;
+        try {
+          runtime = await getSessionRuntimeStatus(sid);
+        } catch {
+          // @ignore-catch — 运行态探测失败按不可续传处理，最终由 getMessages 对账
+        }
+        if (!runtime || !runtime.attachable) {
+          if (runtime?.terminalStatus === "error") {
+            failure = "STREAM_RUN_FAILED";
+            if (isCurrentUiSession(get, sid)) {
+              set({
+                error: i18n.t("chat.streamRunFailed"),
+                errorCode: "STREAM_RUN_FAILED",
+              });
+            }
+          } else if (runtime?.terminalStatus === "aborted") {
+            failure = "STREAM_RUN_ABORTED";
+            if (isCurrentUiSession(get, sid)) {
+              set({
+                error: i18n.t("chat.streamRunAborted"),
+                errorCode: "STREAM_RUN_ABORTED",
+              });
+            }
+          }
+          break;
+        }
+        if (
+          runtime.ended ||
+          (attachRunId && runtime.runId && runtime.runId !== attachRunId)
+        ) {
+          break;
+        }
+        if (runtime.runId && !attachRunId) attachRunId = runtime.runId;
+        reconnectAttempt += 1;
+        if (reconnectAttempt > MAX_ATTACH_RECONNECTS) {
+          failure = "ATTACH_TRANSPORT_INTERRUPTED";
+          if (isCurrentUiSession(get, sid)) {
+            set({
+              error: i18n.t("chat.attachTransportInterrupted"),
+              errorCode: "ATTACH_TRANSPORT_INTERRUPTED",
+            });
+          }
+          break;
+        }
+        logger.info("attachStream: 传输中断，按游标续传", {
+          sessionId: sid,
+          attempt: reconnectAttempt,
+          fromSeq: attachFromSeq,
+          runId: attachRunId,
+          lastSeq: attachLastSeq,
+        });
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(250 * 2 ** (reconnectAttempt - 1), 2000)),
+        );
+        if (controller.signal.aborted) break;
         continue;
       }
       break;

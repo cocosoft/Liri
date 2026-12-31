@@ -13,6 +13,7 @@ import type { StreamChunk } from "@/services/chatService";
 const mocks = vi.hoisted(() => ({
   attachStream: vi.fn(),
   getMessages: vi.fn(),
+  runtimeStatus: vi.fn(),
 }));
 
 vi.mock("@/services/chatService", async (importOriginal) => {
@@ -33,6 +34,15 @@ vi.mock("@/services/sessionService", async (importOriginal) => {
       ...actual.sessionService,
       getMessages: mocks.getMessages,
     },
+  };
+});
+
+vi.mock("@/services/sessionRuntimeService", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/services/sessionRuntimeService")>();
+  return {
+    ...actual,
+    getSessionRuntimeStatus: mocks.runtimeStatus,
   };
 });
 
@@ -73,6 +83,11 @@ beforeEach(() => {
   __resetClientSessionScopeForTests();
   mocks.attachStream.mockReset();
   mocks.getMessages.mockReset();
+  mocks.runtimeStatus.mockReset();
+  mocks.runtimeStatus.mockResolvedValue({
+    streaming: false,
+    attachable: false,
+  });
   mocks.getMessages.mockResolvedValue([
     { id: "a1", session_id: SID, role: "assistant", content: "最终正文" },
   ]);
@@ -258,6 +273,81 @@ describe("attachStreamImpl", () => {
 
     expect(seenSending).toEqual([false]);
     expect(h.get().isSending).toBe(false);
+  });
+
+  it("#2782 传输中断后按 lastSeq/runId 自动续传，不报流式响应中断", async () => {
+    mocks.runtimeStatus.mockResolvedValue({
+      streaming: true,
+      attachable: true,
+      runId: "run-2782",
+    });
+    mocks.attachStream
+      .mockReturnValueOnce(
+        chunks(
+          {
+            type: "text",
+            content: "第一段",
+            messageId: "a1",
+            attachSeq: 0,
+          } as StreamChunk,
+          {
+            type: "error",
+            content: "连接中断",
+            errorCode: "ATTACH_TRANSPORT_INTERRUPTED",
+          } as StreamChunk,
+        ),
+      )
+      .mockReturnValueOnce(
+        chunks(
+          {
+            type: "attach_meta",
+            content: "",
+            runId: "run-2782",
+            attachSeq: 1,
+          } as StreamChunk,
+          {
+            type: "text",
+            content: "续传",
+            messageId: "a1",
+            attachSeq: 1,
+          } as StreamChunk,
+          { type: "done", content: "" } as StreamChunk,
+        ),
+      );
+    const h = harness();
+
+    await attachStreamImpl(h.set as never, h.get as never, SID);
+
+    expect(mocks.attachStream).toHaveBeenCalledTimes(2);
+    expect(mocks.attachStream.mock.calls[1][1]).toMatchObject({
+      fromSeq: 1,
+      runId: "run-2782",
+    });
+    const msg = (
+      h.get().messages as Array<{ id: string; content?: string }>
+    ).find((m) => m.id === "a1");
+    expect(msg?.content).toContain("第一段");
+    expect(msg?.content).toContain("续传");
+    expect(String(h.get().error ?? "")).not.toContain("流式响应中断");
+  });
+
+  it("#2783 attach_end(aborted) ⇒ 终止错误码不是 STREAM_INTERRUPTED", async () => {
+    mocks.attachStream.mockReturnValue(
+      chunks({
+        type: "attach_end",
+        content: "",
+        runId: "run-x",
+        lastSeq: 3,
+        attachStatus: "aborted",
+        terminationReason: "client_disconnected",
+      } as StreamChunk),
+    );
+    const h = harness();
+
+    await attachStreamImpl(h.set as never, h.get as never, SID);
+
+    expect(h.get().errorCode).toBe("STREAM_RUN_ABORTED");
+    expect(h.get().isStreaming).toBe(false);
   });
 
   it("#2770 回放 text/tool chunk 在流结束前增量更新当前会话", async () => {

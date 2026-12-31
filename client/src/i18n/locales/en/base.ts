@@ -1643,6 +1643,10 @@ const enBase = {
     analyzeTheseImages: "Please analyze the following images",
     // Streaming response interrupted (chatService recoverable-interrupt fallback)
     streamInterrupted: "Streaming response interrupted",
+    attachTransportInterrupted:
+      "Connection interrupted; reconnecting to the running stream…",
+    streamRunAborted: "This turn was aborted in the background",
+    streamRunFailed: "This turn failed",
     // App: prefix for a knowledge doc appended to the chat
     knowledgeDocRef: "[Knowledge Doc: {{title}}]",
     // WorkflowRunCard (workflow run aggregate card)

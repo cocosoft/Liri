@@ -107,6 +107,8 @@ export default defineConfig({
       ignored: [
         "**/src-tauri/**",
         "**/*.tmpdir/**",
+        // #2749 真机路径为点开头目录（.Xxx.tsx.<pid>.<uuid>.tmpdir）：默认 glob 不匹配点开头段
+        "**/.*.tmpdir/**",
         "**/.tmpdir/**",
         "**/*.tmp",
         "**/*.swp",

@@ -83,11 +83,22 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 4. 更新/校验 fixtures（`host-tool`、`web-panel`、`mcp-config`、`policy-deny`）与第三方 bundle（`dsh-superpowers`、`dsh plugin` 版本门禁）。
 5. 重新运行本包单测 + 集成测试 + 文档/架构门禁，并在 ADR 记录版本矩阵。
 
+## 兼容矩阵与迁移/弃用策略
+
+| DSH | Node | Node engines | 状态 | 说明 |
+|---|---|---|---|---|
+| `0.4.0-rc.2` | `24.22.3` | `^24.22.3 \|\| >=26.13.1` | verified | P0–P3 实测（bridge/tools/skills/commands/systemPrompt、superpowers、MCP 配置行、guard、proxy、headless 渲染、daemon 启动） |
+
+- 矩阵单一事实源：`src/dsh-compat/compatibility.ts` 的 `DSH_COMPAT_TESTED_VERSIONS`，单测 `compatibility.test.ts` 强制 `constants.ts` 基线必须对应一条 `verified` 记录且 Node engines 一致。
+- **升级流程**：新版本先装到隔离 scratch → 跑包单测 + env-gated 集成（bridge/runtime，必要时 fixtures/第三方 bundle）→ 全绿后在 `DSH_COMPAT_TESTED_VERSIONS` 追加新 `verified` 条目并更新 `constants.ts` + 本 README/ADR → 旧条目可改 `deprecated` 并保留说明，不静默删除。
+- **弃用策略**：`inspector` 与 DSH 官方 `engines.dsh`/peer 门禁都会拒绝未匹配基线的运行时/插件（fail-closed）；旧版本仅保留矩阵说明，不再提供兼容承诺；迁移需重跑集成并记录差异。
+- **CI**：`.github/workflows/dsh-compat.yml` 跑单测 + 真实运行时集成 smoke（需远端实跑确认）。
+
 ## 已知边界/未做项
 
 - 自动预置依赖本机 npm + 网络；离线/无 npm 环境需按上面的布局手动准备托管 Node 与 DSH 包。已在全新隔离目录实跑联网预置（Windows，真实 npm）：`provisionRuntime` 返回 `{provisioned:true, ok:true, nodeVersion:'v24.22.3', dshVersion:'0.4.0-rc.2'}`，耗时约 145s；随后在该新 runtime 上用全新 profile 跑通 env-gated bridge/runtime 集成测试（2 pass）。
 - CI：`.github/workflows/dsh-compat.yml`（`workflow_dispatch` + 相关路径 push/PR）执行包单测 + 真实运行时集成 smoke（Ubuntu + Node 24.22.3 + pnpm 9.15，按托管布局准备 runtime）；YAML 已本地校验、`lint:gate-parity` 通过，但 GitHub 远端实际运行未在本会话验证。
-- superpowers gate：其 guard 明确跳过“无可推导 session 的直接工具调用”（避免无状态误拒）；bridge 直调没有 DSH Agent/Session，因此该 gate 不会拦截桥接直调；DSH 面板内 agent 会话仍由 DSH 自身管线执行该 gate。通用 guard/pre-execute 对桥接生效已由 `policy-deny` fixture 验证。
+- superpowers gate：其 guard 明确跳过“无可推导 session 的直接工具调用”（避免无状态误拒）；bridge 直调没有 DSH Agent/Session，因此该 gate 不会拦截桥接直调。DSH 面板内 agent 会话仍由 DSH 自身管线执行该 gate：需要插件行启用（bundle 默认 `disabled: true`）且 config `gate: true`（默认 false 为 observe-only）；它只拦截 DSH 的 `write`/`edit` 类工具并依据该会话日志里是否加载过 skill 判定。通用 guard/pre-execute 对桥接生效已由 `policy-deny` fixture 验证；桥接调用的权限仍由 Liri 工具的审批链保证（默认风险 `write`，实测 `TOOL_APPROVAL_REQUIRED`）。
 
 - `commands` 仅可读枚举，未映射 DSH 命令执行（`ctx.commands.execute` 需要 DSH Agent）。
 - 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。

@@ -93,6 +93,13 @@ export {
   type RuntimeInspectionOptions,
 } from './runtimeInspector';
 export {
+  DSH_COMPAT_TESTED_VERSIONS,
+  checkCompatibilityMatrix,
+  getVerifiedDshVersions,
+  type CompatibilityCheckResult,
+  type DshCompatMatrixEntry,
+} from './compatibility';
+export {
   DSH_PROVIDER_ENV_MAPPINGS,
   collectDshProviderEnv,
   type DshProviderConfigLike,

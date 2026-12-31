@@ -61,6 +61,7 @@ import { enqueueFileWrite } from './fileWriteQueue';
 
 import { appendEventLineWithRetry } from './eventAppendRetry';
 import { countEventLogEvents } from './eventLogEventCount';
+import { resetEventLogTailAndIdx, type EventLogRepairState } from './eventLogRepairState';
 export { appendEventLineWithRetry } from './eventAppendRetry';
 import type {
   EventIdxEntry,
@@ -920,6 +921,8 @@ export class EventLogStorage {
       }
     }
     if (!hit) return null;
+    // 行首校验：文件被重写/索引漂移时偏移可能落到行中间 ⇒ 回退全扫（只慢不错）
+    if (hit.byteOffset > 0 && !this.isLineStart(hit.byteOffset)) return null;
     // T3-10：目标超出末区间（末折叠批之后的**未索引尾部**，`events.idx` 只折叠满批）⇒
     // 从**末区间起点**续扫（尾部 ≤ `IDX_BATCH_SIZE` 行），替代自文件头全扫；结果不变。
     return hit.byteOffset;
@@ -1960,12 +1963,9 @@ export class EventLogStorage {
   // 以下 4 个公开方法 + `ensureRepairChecked` 保留为**对外契约入口**（薄委托）；
   // `eventLogRepairChain.test.ts` 与 `reconcileService.test.ts` 的端口桩经公开 API 消费。
 
-  /** 重置 tail 状态（供 `EventLogRepair.commitTornRepair` 截断后重算真实尾 seq） */
-  private resetTailState(): void {
-    this.tailSeq = 0;
-    this.tailSeqInitialized = false;
-    this.maxTurn = null;
-    this.tailFirstSeq = 0; // A：尾文件可能被截断/重写，首 seq 探测结果一并失效
+  /** 重置 tail/idx 状态（供 `EventLogRepair` 截断/隔离后重算真实尾） */
+  private resetTailState(): Promise<void> {
+    return resetEventLogTailAndIdx(this as unknown as EventLogRepairState, this.idxFilePath, this.sessionId);
   }
 
   /** D4-1：检测 events.jsonl 末尾是否存在半写行（torn tail）—— 实现见 `EventLogRepair` */

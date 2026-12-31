@@ -6,9 +6,106 @@
  * 读取/重写按 64KB 分块流式处理，单行超限后不再在内存中累积整行字符串。
  */
 import { promises as fs } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { MAX_EVENT_BYTES } from './eventSizeGuard';
 
 const CHUNK_SIZE = 64 * 1024;
+/** 隔离备份/外置原始行的保留期（7 天） */
+export const QUARANTINE_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** 残留 .quarantine-*.tmp 的保留期（1 小时；正常隔离远小于此时长） */
+export const QUARANTINE_TMP_RETENTION_MS = 60 * 60 * 1000;
+
+export interface QuarantineCleanupOptions {
+  maxAgeMs?: number;
+  tmpMaxAgeMs?: number;
+  now?: number;
+}
+
+export interface QuarantineCleanupResult {
+  removedFiles: number;
+  freedBytes: number;
+}
+
+function artifactKind(
+  name: string,
+  baseName: string
+): 'artifact' | 'tmp' | null {
+  const prefix = `${baseName}.`;
+  if (!name.startsWith(prefix)) return null;
+  const rest = name.slice(prefix.length);
+  if (/^bak-oversized-\d+$/.test(rest)) return 'artifact';
+  if (/^oversized-\d+\.jsonl$/.test(rest)) return 'artifact';
+  if (/^quarantine-\d+\.tmp$/.test(rest)) return 'tmp';
+  return null;
+}
+
+async function cleanupDir(
+  dir: string,
+  baseName: string,
+  options: QuarantineCleanupOptions
+): Promise<QuarantineCleanupResult> {
+  const result: QuarantineCleanupResult = { removedFiles: 0, freedBytes: 0 };
+  const now = options.now ?? Date.now();
+  const maxAgeMs = options.maxAgeMs ?? QUARANTINE_ARTIFACT_RETENTION_MS;
+  const tmpMaxAgeMs = options.tmpMaxAgeMs ?? QUARANTINE_TMP_RETENTION_MS;
+  let names: string[];
+  try {
+    names = await fs.readdir(dir);
+  } catch {
+    return result;
+  }
+  for (const name of names) {
+    const kind = artifactKind(name, baseName);
+    if (!kind) continue;
+    const full = join(dir, name);
+    try {
+      const st = await fs.stat(full);
+      if (!st.isFile()) continue;
+      const ttl = kind === 'tmp' ? tmpMaxAgeMs : maxAgeMs;
+      if (now - st.mtimeMs < ttl) continue;
+      await fs.rm(full, { force: true });
+      result.removedFiles += 1;
+      result.freedBytes += st.size;
+    } catch {
+      // @ignore-catch — 清理失败不影响主流程，下次继续尝试
+    }
+  }
+  return result;
+}
+
+/** 清理单个 events.jsonl 对应的过期隔离产物（按 mtime TTL） */
+export async function cleanupQuarantinedEventArtifactsForFile(
+  filePath: string,
+  options: QuarantineCleanupOptions = {}
+): Promise<QuarantineCleanupResult> {
+  return cleanupDir(dirname(filePath), basename(filePath), options);
+}
+
+/** 扫描 sessions 根目录，清理所有会话的过期隔离产物（启动/维护用） */
+export async function cleanupQuarantinedEventArtifactsInSessionsRoot(
+  sessionsRoot: string,
+  options: QuarantineCleanupOptions = {}
+): Promise<QuarantineCleanupResult> {
+  const total: QuarantineCleanupResult = { removedFiles: 0, freedBytes: 0 };
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    const part = await cleanupDir(dir, 'events.jsonl', options);
+    total.removedFiles += part.removedFiles;
+    total.freedBytes += part.freedBytes;
+    if (depth >= 4) return;
+    let entries: Array<{ name: string; isDirectory(): boolean }>;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      await walk(join(dir, entry.name), depth + 1);
+    }
+  };
+  await walk(sessionsRoot, 0);
+  return total;
+}
 
 export interface OversizedQuarantineResult {
   changed: boolean;
@@ -33,6 +130,9 @@ export async function quarantineOversizedEventLines(
   let input: fs.FileHandle | undefined;
   let tempOut: fs.FileHandle | undefined;
   let oversizeOut: fs.FileHandle | undefined;
+  let tempPath: string | undefined;
+  let oversizedPath: string | undefined;
+  let backupPath: string | undefined;
   try {
     // #2732：新建空会话尚无 events.jsonl 属正常初始态，入口 ENOENT 直接 no-op，不抛异常
     try {
@@ -54,9 +154,9 @@ export async function quarantineOversizedEventLines(
       return result;
     }
     const ts = Date.now();
-    const tempPath = `${filePath}.quarantine-${ts}.tmp`;
-    const oversizedPath = `${filePath}.oversized-${ts}.jsonl`;
-    const backupPath = `${filePath}.bak-oversized-${ts}`;
+    tempPath = `${filePath}.quarantine-${ts}.tmp`;
+    oversizedPath = `${filePath}.oversized-${ts}.jsonl`;
+    backupPath = `${filePath}.bak-oversized-${ts}`;
     tempOut = await fs.open(tempPath, 'w');
     let lineChunks: Buffer[] = [];
     let lineBytes = 0;
@@ -71,7 +171,7 @@ export async function quarantineOversizedEventLines(
         result.removedLines += 1;
         result.removedBytes += lineBytes;
         if (!oversizeOut) {
-          oversizeOut = await fs.open(oversizedPath, 'w');
+          oversizeOut = await fs.open(oversizedPath!, 'w');
         }
         if (lineChunks.length > 0) {
           await oversizeOut.write(Buffer.concat(lineChunks));
@@ -112,7 +212,7 @@ export async function quarantineOversizedEventLines(
         if (!lineOversize && lineBytes > limitBytes) {
           lineOversize = true;
           // 转存已累积的前缀并清空内存缓冲
-          if (!oversizeOut) oversizeOut = await fs.open(oversizedPath, 'w');
+          if (!oversizeOut) oversizeOut = await fs.open(oversizedPath!, 'w');
           if (lineChunks.length > 0) {
             await oversizeOut.write(Buffer.concat(lineChunks));
             lineChunks = [];
@@ -171,6 +271,12 @@ export async function quarantineOversizedEventLines(
     } catch {
       // ignore
     }
+    // 失败路径不遗留 .tmp / 未提交的隔离产物/备份
+    if (tempPath) await fs.rm(tempPath, { force: true }).catch(() => {});
+    if (oversizedPath) {
+      await fs.rm(oversizedPath, { force: true }).catch(() => {});
+    }
+    if (backupPath) await fs.rm(backupPath, { force: true }).catch(() => {});
     throw err;
   }
 }

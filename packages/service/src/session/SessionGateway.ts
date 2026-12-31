@@ -9,6 +9,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import {
+  resolveLegacySessionsDir,
   resolveSessionsDir,
   resolveDataDir,
   resolveWorktreeHash,
@@ -165,6 +166,7 @@ import type {
   ArchiveMetadata,
 } from './archive/ArchiveTypes.js';
 import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
+import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine.js';
 
 const logger = getLogger('session:gateway');
 
@@ -588,6 +590,23 @@ export class SessionGateway {
     await this.executePrune();
     this.startPruneInterval();
     ensureArtifactRetentionScheduler();
+    // #2786：启动时清扫会话目录下过期的超大行隔离产物（不阻塞初始化）
+    void cleanupQuarantinedEventArtifactsInSessionsRoot(
+      resolveLegacySessionsDir()
+    )
+      .then((cleaned) => {
+        if (cleaned.removedFiles > 0) {
+          logger.info('SessionGateway: 过期隔离产物已清理', {
+            removedFiles: cleaned.removedFiles,
+            freedBytes: cleaned.freedBytes,
+          });
+        }
+      })
+      .catch((err) => {
+        logger.warn('SessionGateway: 过期隔离产物清理失败', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
 
     // 初始化归档器
     if (this.archiver) {

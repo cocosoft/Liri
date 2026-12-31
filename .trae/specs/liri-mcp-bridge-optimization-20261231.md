@@ -131,18 +131,18 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 
 ### P0-2：真实 MCP-enabled 端到端测试
 
-- [ ] 提供一个测试用 minimal MCP fixture server（或复用现有独立仓库 server + 本地 devRoot）；
-- [ ] 每类能力至少覆盖一条“真实 MCP 工具被调用”的路径：
+- [x] 提供测试用 minimal MCP fixture server（`app/tests/mcp/fixtures/mcpToolFixtureServer.ts`）；
+- [x] 每类能力至少覆盖一条“真实 MCP 工具被调用”的路径（`workbenchMcpRealE2E.test.ts` 6 类各 1 条，真实 stdio server）：
   - office / media / mail-calendar / browser / notebook / evals；
   - 通过 `tryLoad*McpTools` 或能力包 loader 走真实 MCP server；
   - 断言：工具名、schema、调用结果、`backend=mcp`、异常 failureKind；
-- [ ] 覆盖降级路径：
+- [x] 覆盖降级路径（既有 bridge/fallback 测试保留并通过）：
   - MCP 未配置/连接失败 → 回退内置；
   - MCP 执行错误 → 正确元数据/错误分类；
   - proxy 工具未连接 → `env_unavailable`。
-- [ ] 明确测试隔离：临时 workspace，不修改用户真实数据/配置。
+- [x] 明确测试隔离：临时 workspace / 测试 preload 隔离 LIRI_HOME。
 
-**验收**：每类至少 1 条 MCP-enabled E2E + 1 条 fallback 测试；CI 可重复运行。
+**验收**：每类至少 1 条 MCP-enabled E2E + 1 条 fallback 测试；CI 可重复运行。\n\n**执行结果（P0-2）**：`workbenchMcpRealE2E.test.ts` 6 pass / 0 fail（office/media/mail-calendar/browser/notebook/evals 真实 stdio MCP fixture 调用）；既有 fallback/桥接测试回归 15 pass。
 
 ### P0-3：MCP 默认启用与消费策略
 
@@ -215,4 +215,5 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+
 

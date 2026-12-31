@@ -129,7 +129,7 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 | DSH | Node | Node engines | 状态 | 说明 |
 |---|---|---|---|---|
 | `0.4.0-rc.2` | `24.22.3` | `^24.22.3 \|\| >=26.13.1` | verified | P0–P3 基线实测（bridge/tools/skills/commands/systemPrompt、superpowers、MCP 配置行、guard、proxy、headless 渲染、daemon 启动） |
-| `0.4.1-alpha.1` | `24.22.3` | `^24.22.3 \|\| >=26.13.1` | verified | 2026-12-31 实测：bridge snapshot（tools 5/skills 4）/prompt（8 sections）/commands execute + app runtime 代理页面 200/`__DSH_BOOT__` |
+| `0.4.1-alpha.1` | `24.22.3` | `^24.22.3 \|\| >=26.13.1` | verified | 2026-12-31 完整回归：host-tool、MCP 配置行（mcp:hello）、superpowers 19 技能、policy guard 拒绝、superpowers gate 拒绝 + artifact 豁免、命令执行、代理面板 headless 渲染（badge 1、0 控制台错误）；默认基线仍为 `0.4.0-rc.2` |
 
 - 矩阵单一事实源：`src/dsh-compat/compatibility.ts` 的 `DSH_COMPAT_TESTED_VERSIONS`，单测 `compatibility.test.ts` 强制 `constants.ts` 基线必须对应一条 `verified` 记录且 Node engines 一致；`runtimeInspector` 默认接受矩阵中任意 `verified` 版本（显式 `expectedDshVersion` 时只接受该版本），`runtimeProvisioner` 默认仍安装 `constants.ts` 基线版本（可通过 option 指定版本）。
 - **升级流程**：新版本先装到隔离 scratch → 跑包单测 + env-gated 集成（bridge/runtime，必要时 fixtures/第三方 bundle）→ 全绿后在 `DSH_COMPAT_TESTED_VERSIONS` 追加新 `verified` 条目并更新 `constants.ts` + 本 README/ADR → 旧条目可改 `deprecated` 并保留说明，不静默删除。

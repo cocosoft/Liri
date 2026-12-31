@@ -177,6 +177,14 @@
       "dependencies": {
         "@openliri/infra": "file:../infra",
         "@openliri/kernel": "file:../kernel",
+        "@openliri/mcp-http": "file:../mcp-http",
+      },
+    },
+    "packages/mcp-http": {
+      "name": "@openliri/mcp-http",
+      "version": "0.1.0",
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.29.0",
       },
     },
     "packages/media-mcp": {
@@ -189,7 +197,7 @@
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
         "@openliri/infra": "file:../infra",
-        "@openliri/mcp": "file:../mcp",
+        "@openliri/mcp-http": "file:../mcp-http",
         "@openliri/tool-media": "file:../tool-media",
       },
     },
@@ -262,7 +270,7 @@
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
         "@openliri/infra": "file:../infra",
-        "@openliri/mcp": "file:../mcp",
+        "@openliri/mcp-http": "file:../mcp-http",
         "@openliri/office": "file:../office",
         "@openliri/tool-media": "file:../tool-media",
         "@openliri/tool-office": "file:../tool-office",
@@ -706,6 +714,8 @@
     "@openliri/mail-calendar-mcp": ["@openliri/mail-calendar-mcp@workspace:packages/mail-calendar-mcp"],
 
     "@openliri/mcp": ["@openliri/mcp@workspace:packages/mcp"],
+
+    "@openliri/mcp-http": ["@openliri/mcp-http@workspace:packages/mcp-http"],
 
     "@openliri/media-mcp": ["@openliri/media-mcp@workspace:packages/media-mcp"],
 
@@ -1235,8 +1245,6 @@
 
     "@openliri/media-mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
-    "@openliri/media-mcp/@openliri/mcp": ["@openliri/mcp@file:packages/mcp", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel" } }],
-
     "@openliri/media-mcp/@openliri/tool-media": ["@openliri/tool-media@file:packages/tool-media", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel", "@openliri/knowledge": "file:../knowledge", "@openliri/service": "file:../service", "@openliri/tool-base": "file:../tool-base", "@openliri/tool-runtime": "file:../tool-runtime", "@openliri/tool-web": "file:../tool-web" } }],
 
     "@openliri/notebook/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
@@ -1253,21 +1261,15 @@
 
     "@openliri/office-doc/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
-    "@openliri/office-doc/@openliri/mcp": ["@openliri/mcp@file:packages/mcp", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel" } }],
-
     "@openliri/office-doc/@openliri/service": ["@openliri/service@file:packages/service", { "dependencies": { "@growthbook/growthbook": "^1.6.5", "@modelcontextprotocol/sdk": "^1.29.0", "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel", "@openliri/mcp": "file:../mcp", "@opentelemetry/api": "^1.9.1", "axios": "^1.15.0", "chalk": "^5.3.0", "commander": "^12.1.0", "uuid": "^13.0.0", "zod": "^3.23.0" } }],
 
     "@openliri/office-mail/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
     "@openliri/office-mail/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
-    "@openliri/office-mail/@openliri/mcp": ["@openliri/mcp@file:packages/mcp", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel" } }],
-
     "@openliri/office-mail/@openliri/service": ["@openliri/service@file:packages/service", { "dependencies": { "@growthbook/growthbook": "^1.6.5", "@modelcontextprotocol/sdk": "^1.29.0", "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel", "@openliri/mcp": "file:../mcp", "@opentelemetry/api": "^1.9.1", "axios": "^1.15.0", "chalk": "^5.3.0", "commander": "^12.1.0", "uuid": "^13.0.0", "zod": "^3.23.0" } }],
 
     "@openliri/office-mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
-
-    "@openliri/office-mcp/@openliri/mcp": ["@openliri/mcp@file:packages/mcp", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel" } }],
 
     "@openliri/office-mcp/@openliri/tool-media": ["@openliri/tool-media@file:packages/tool-media", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel", "@openliri/knowledge": "file:../knowledge", "@openliri/service": "file:../service", "@openliri/tool-base": "file:../tool-base", "@openliri/tool-runtime": "file:../tool-runtime", "@openliri/tool-web": "file:../tool-web" } }],
 
@@ -1373,10 +1375,6 @@
 
     "@openliri/media-mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
-    "@openliri/media-mcp/@openliri/mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
-
-    "@openliri/media-mcp/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
     "@openliri/media-mcp/@openliri/tool-media/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
     "@openliri/media-mcp/@openliri/tool-media/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
@@ -1403,10 +1401,6 @@
 
     "@openliri/office-doc/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
-    "@openliri/office-doc/@openliri/mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
-
-    "@openliri/office-doc/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
     "@openliri/office-doc/@openliri/service/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
     "@openliri/office-doc/@openliri/service/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
@@ -1415,10 +1409,6 @@
 
     "@openliri/office-mail/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
-    "@openliri/office-mail/@openliri/mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
-
-    "@openliri/office-mail/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
     "@openliri/office-mail/@openliri/service/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
     "@openliri/office-mail/@openliri/service/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
@@ -1426,10 +1416,6 @@
     "@openliri/office-mail/@openliri/service/@openliri/mcp": ["@openliri/mcp@file:packages/mcp", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel" } }],
 
     "@openliri/office-mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
-    "@openliri/office-mcp/@openliri/mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
-
-    "@openliri/office-mcp/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/office-mcp/@openliri/tool-media/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
@@ -1451,8 +1437,6 @@
 
     "gray-matter/js-yaml/argparse": ["argparse@1.0.10", "", { "dependencies": { "sprintf-js": "~1.0.2" } }, "sha512-o5Roy6tNG4SL/FOkCAN6RzjiakZS25RLYFrcMttJqbdd8BWrnA+fGz57iN5Pb06pvBGvl5gQ0B48dJlslXvoTg=="],
 
-    "@openliri/media-mcp/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
     "@openliri/media-mcp/@openliri/tool-media/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/media-mcp/@openliri/tool-media/@openliri/service/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
@@ -1467,23 +1451,17 @@
 
     "@openliri/office-calendar/@openliri/service/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
-    "@openliri/office-doc/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
     "@openliri/office-doc/@openliri/service/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/office-doc/@openliri/service/@openliri/mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
     "@openliri/office-doc/@openliri/service/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
-    "@openliri/office-mail/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
     "@openliri/office-mail/@openliri/service/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/office-mail/@openliri/service/@openliri/mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
 
     "@openliri/office-mail/@openliri/service/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
-
-    "@openliri/office-mcp/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/office-mcp/@openliri/tool-media/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 

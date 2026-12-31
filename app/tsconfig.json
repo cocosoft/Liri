@@ -145,6 +145,8 @@
       "@openliri/mcp": ["../../packages/mcp/src/mcp/index.ts"],
       "@openliri/mcp.js": ["../../packages/mcp/src/mcp/index.ts"],
       "@openliri/mcp/*": ["../../packages/mcp/src/mcp/*"],
+      "@openliri/mcp-http": ["../../packages/mcp-http/src/index.ts"],
+      "@openliri/mcp-http/*": ["../../packages/mcp-http/src/*"],
       "@openliri/tool-browser": ["../../packages/tool-browser/src/tool-browser/index.ts"],
       "@openliri/tool-browser/*": ["../../packages/tool-browser/src/tool-browser/*"],
       "@openliri/tool-base": ["../../packages/tool-base/src/tool-base/index.ts"],
@@ -615,3 +617,4 @@
     "../packages/service/src/session/**/*.test.ts"
   ]
 }
+

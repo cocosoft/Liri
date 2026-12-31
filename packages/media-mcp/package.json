@@ -26,7 +26,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@openliri/infra": "file:../infra",
-    "@openliri/mcp": "file:../mcp",
+    "@openliri/mcp-http": "file:../mcp-http",
     "@openliri/tool-media": "file:../tool-media"
   }
 }

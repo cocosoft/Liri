@@ -12,6 +12,7 @@ import { BaseTool } from '@openliri/tool-base';
 import {
   ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
   DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+  describeShellTimeoutParam,
   formatShellTimeoutError,
   resolveShellTimeoutPolicy,
   validateShellTimeoutRequest,
@@ -247,10 +248,16 @@ const BashInputSchema = z.strictObject({
     .max(ABSOLUTE_SHELL_TIMEOUT_CAP_MS)
     .optional()
     .describe(
-      `执行超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`
+      `执行超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，绝对上限 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；当前宿主上限见 settings.shellTimeout.maxTimeoutMs，超限会被拒绝）`
     ),
   cwd: z.string().optional().describe('工作目录'),
   env: z.record(z.string()).optional().describe('环境变量'),
+}).superRefine((value, ctx) => {
+  // #2781：参数校验阶段按当前宿主上限 fail-fast，避免模型传大值后才在 execute 被拒
+  const message = validateShellTimeoutRequest(value.timeout);
+  if (message) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+  }
 });
 
 // G18（2026-10-11）：`DANGEROUS_COMMANDS` / `DANGEROUS_PATTERNS` / `ALLOWED_COMMANDS` /
@@ -441,6 +448,7 @@ export class BashTool extends BaseTool {
     const commandParamDesc =
       '要执行的命令（按当前平台默认 shell 执行：Windows 使用 cmd.exe —— 路径用 \\、环境变量用 %VAR%；Unix 使用 /bin/sh）';
     const commandParamExample = this.isWindows ? 'dir C:\\Users' : 'ls -la';
+    const timeoutPolicy = resolveShellTimeoutPolicy();
 
     this.params = [
       {
@@ -454,9 +462,9 @@ export class BashTool extends BaseTool {
       {
         name: 'timeout',
         type: 'number',
-        description: `超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`,
+        description: describeShellTimeoutParam('超时时间'),
         required: false,
-        default: DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+        default: timeoutPolicy.defaultTimeoutMs,
       },
       {
         name: 'cwd',

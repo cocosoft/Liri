@@ -105,6 +105,7 @@ import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolRes
 import {
   ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
   DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+  describeShellTimeoutParam,
   formatShellTimeoutError,
   resolveShellTimeoutPolicy,
   validateShellTimeoutRequest,
@@ -329,6 +330,12 @@ const APPROVABLE_ASK_VERBS: ReadonlySet<string> = new Set([
   'wget',
 ]);
 
+/** #2773：会话 `session_myay243za3d8441186` 中 6 个并发 Invoke-RestMethod 被拒后无出路提示 */
+const POWERSHELL_NETWORK_VERB_RE =
+  /\b(?:invoke-restmethod|invoke-webrequest|iwr|irm|curl|wget)\b/i;
+const POWERSHELL_NETWORK_ALTERNATIVE_HINT =
+  '｜网络请求：公网用 web_fetch（支持 GET/POST、headers，可 saveToFile:true）；本机/回环探测用 http_probe；不要在 PowerShell/Bash 里用 Invoke-RestMethod / Invoke-WebRequest / curl / wget';
+
 /**
  * 分析器 `ask` 且白名单未命中的命令，是否属于「可审批」类：
  * 全部未命中动词都必须在该白名单里（删除 / 下载族），且不含控制流/语法违规。
@@ -418,6 +425,10 @@ export function explainPowerShellNotAllowed(
     expandPowerShellTryBlocks(command) ?? splitPowerShellStatements(command);
   const verbs = statements.map(extractPowerShellStatementVerb);
 
+  const networkAlternativeHint = POWERSHELL_NETWORK_VERB_RE.test(command)
+    ? POWERSHELL_NETWORK_ALTERNATIVE_HINT
+    : '';
+
   // ③ 无可执行动词：纯赋值/注释仍拒；但**只读表达式**（方法链/静态调用）应放行 ——
   //    `[math]::Round(1.5)` / `$h.ContainsKey('x')` 这类语句的动词提取本就是 null，
   //    其安全性已由 ①（只读方法白名单）与 ②（只读类型白名单）逐条闸过。
@@ -467,7 +478,8 @@ export function explainPowerShellNotAllowed(
         reason:
           `控制流「${verb}」不在支持范围（安全门只判定单条命令/受限只读 foreach）；请改用管道 / Where-Object，或拆成多次工具调用` +
           foreachHint +
-          `｜${controlFlowSingleCommandHint(verb)}`,
+          `｜${controlFlowSingleCommandHint(verb)}` +
+          networkAlternativeHint,
         statement: statements[i].trim().slice(0, 120),
         verb,
       };
@@ -495,7 +507,8 @@ export function explainPowerShellNotAllowed(
         `｜写文件用 file_write / file_edit（不要用 Set-Content / Out-File）` +
         `｜等价单条写法示例：列目录「Get-ChildItem <目录>」；搜文本「Select-String -Path <文件> -Pattern '<词>'」` +
         integrityHint +
-        officeHint,
+        officeHint +
+        networkAlternativeHint,
       statement: statements[i].trim().slice(0, 120),
       verb,
     };
@@ -827,7 +840,7 @@ const PowerShellInputSchema = z.strictObject({
     .max(ABSOLUTE_SHELL_TIMEOUT_CAP_MS)
     .optional()
     .describe(
-      `超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`
+      `超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，绝对上限 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；当前宿主上限见 settings.shellTimeout.maxTimeoutMs，超限会被拒绝）`
     ),
   workingDirectory: z.string().optional().describe('命令工作目录'),
   executionPolicy: z
@@ -846,6 +859,12 @@ const PowerShellInputSchema = z.strictObject({
     .string()
     .optional()
     .describe('排除模式：从输出中排除包含此文本的行（简单文本匹配，非正则）'),
+}).superRefine((value, ctx) => {
+  // #2781：参数校验阶段按当前宿主上限 fail-fast
+  const message = validateShellTimeoutRequest(value.timeout);
+  if (message) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+  }
 });
 
 /**
@@ -941,9 +960,9 @@ export class PowerShellTool extends BaseTool {
     {
       name: 'timeout',
       type: 'number',
-      description: `超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`,
+      description: describeShellTimeoutParam('超时时间'),
       required: false,
-      default: DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+      default: resolveShellTimeoutPolicy().defaultTimeoutMs,
     },
     {
       name: 'workingDirectory',

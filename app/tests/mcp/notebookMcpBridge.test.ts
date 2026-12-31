@@ -6,7 +6,10 @@ import {
   tryLoadNotebookMcpTools,
 } from '../../src/tools/packs/notebookMcpBridge';
 
-const keys = ['LIRI_NOTEBOOK_MCP_COMMAND', 'LIRI_NOTEBOOK_MCP_AUTOSTART'] as const;
+const keys = [
+  'LIRI_NOTEBOOK_MCP_COMMAND',
+  'LIRI_NOTEBOOK_MCP_AUTOSTART',
+] as const;
 const previous = new Map<string, string | undefined>();
 afterEach(() => {
   for (const key of keys) {
@@ -42,7 +45,10 @@ describe('notebook-mcp 桥接（B2）', () => {
     for (const tool of tools) {
       expect(tool.getInfo().outputJsonSchema).toBeTruthy();
     }
-    const result = (await tools[0]!.execute({ path: 'a.ipynb' }, {} as never)) as {
+    const result = (await tools[0]!.execute(
+      { path: 'a.ipynb' },
+      {} as never
+    )) as {
       success?: boolean;
       failureKind?: string;
     };

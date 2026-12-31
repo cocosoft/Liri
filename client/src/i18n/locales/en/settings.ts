@@ -1400,6 +1400,7 @@ const enSettings = {
     sortNextRun: "Next Run",
     batchExecute: "Batch Execute",
     batchDelete: "Batch Delete",
+    batchPartialFailed: "Some task operations failed",
     runNow: "Run Now",
     deleteTask: "Delete Task",
     confirmDelete: "Are you sure you want to delete selected tasks?",

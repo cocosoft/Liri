@@ -101,6 +101,13 @@ describe("mapPdfRectToPercent", () => {
         value: ["B", "C"],
       }),
     ).toBe("B");
+    expect(
+      initialPdfFormFieldValue({
+        ...base,
+        type: "optionList",
+        value: ["A", "C"],
+      }),
+    ).toEqual(["A", "C"]);
     expect(initialPdfFormFieldValue(base)).toBe("");
   });
 });

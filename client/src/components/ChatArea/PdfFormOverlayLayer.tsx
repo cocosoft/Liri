@@ -3,6 +3,46 @@ import type { OfficePdfFormField } from "../../types/office";
 
 export type PdfFormFieldValue = string | boolean;
 
+export interface PdfPageViewport {
+  width: number;
+  height: number;
+  /** pdf.js viewport 变换矩阵 [a,b,c,d,e,f]（PDF 坐标 → 视口坐标） */
+  transform: number[];
+}
+
+export function mapPdfRectToPercent(
+  rect: { x: number; y: number; width: number; height: number },
+  viewport: PdfPageViewport,
+): { left: number; top: number; width: number; height: number } {
+  if (viewport.width <= 0 || viewport.height <= 0) {
+    return { left: 0, top: 0, width: 0, height: 0 };
+  }
+  const t =
+    viewport.transform.length >= 6
+      ? viewport.transform
+      : [1, 0, 0, -1, 0, viewport.height];
+  const toViewportX = (x: number, y: number) => t[0]! * x + t[2]! * y + t[4]!;
+  const toViewportY = (x: number, y: number) => t[1]! * x + t[3]! * y + t[5]!;
+  const corners: Array<[number, number]> = [
+    [rect.x, rect.y],
+    [rect.x + rect.width, rect.y],
+    [rect.x, rect.y + rect.height],
+    [rect.x + rect.width, rect.y + rect.height],
+  ];
+  const xs = corners.map(([x, y]) => toViewportX(x, y));
+  const ys = corners.map(([x, y]) => toViewportY(x, y));
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  return {
+    left: (minX / viewport.width) * 100,
+    top: (minY / viewport.height) * 100,
+    width: ((maxX - minX) / viewport.width) * 100,
+    height: ((maxY - minY) / viewport.height) * 100,
+  };
+}
+
 export function initialPdfFormFieldValue(
   field: OfficePdfFormField,
 ): PdfFormFieldValue {
@@ -28,21 +68,23 @@ function sameValue(a: PdfFormFieldValue, b: PdfFormFieldValue): boolean {
 /** 在 PDF 页面控件矩形上叠加 AcroForm 输入控件（文本/复选/下拉/单选）。 */
 export function PdfFormOverlayLayer({
   pageNumber,
-  pageSize,
+  pageViewport,
   fields,
   values,
   onChange,
   onCommit,
 }: {
   pageNumber: number;
-  pageSize: { width: number; height: number } | null;
+  pageViewport: PdfPageViewport | null;
   fields: OfficePdfFormField[];
   values: Record<string, PdfFormFieldValue>;
   onChange: (name: string, value: PdfFormFieldValue) => void;
   onCommit: (name: string, value: PdfFormFieldValue) => void;
 }) {
   const { t } = useTranslation();
-  if (!pageSize || pageSize.width <= 0 || pageSize.height <= 0) return null;
+  if (!pageViewport || pageViewport.width <= 0 || pageViewport.height <= 0) {
+    return null;
+  }
   const entries = fields.flatMap((field) =>
     (field.widgets ?? [])
       .filter((widget) => widget.pageIndex === pageNumber - 1)
@@ -54,11 +96,12 @@ export function PdfFormOverlayLayer({
       {entries.map(({ field, widget }) => {
         const value = controlValue(field, values);
         const initial = initialPdfFormFieldValue(field);
+        const mapped = mapPdfRectToPercent(widget, pageViewport);
         const style: React.CSSProperties = {
-          left: `${(widget.x / pageSize.width) * 100}%`,
-          top: `${(1 - (widget.y + widget.height) / pageSize.height) * 100}%`,
-          width: `${(widget.width / pageSize.width) * 100}%`,
-          height: `${(widget.height / pageSize.height) * 100}%`,
+          left: `${mapped.left}%`,
+          top: `${mapped.top}%`,
+          width: `${mapped.width}%`,
+          height: `${mapped.height}%`,
         };
         const stop = (event: React.SyntheticEvent) => event.stopPropagation();
         const commit = (next: PdfFormFieldValue) => {

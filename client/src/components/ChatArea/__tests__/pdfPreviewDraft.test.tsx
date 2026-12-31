@@ -53,6 +53,7 @@ function fakePdfPage() {
     getViewport: ({ scale }: { scale: number }) => ({
       width: 600 * scale,
       height: 800 * scale,
+      transform: [1, 0, 0, -1, 0, 800 * scale],
     }),
     render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
     getTextContent: async () => ({ items: [] }),

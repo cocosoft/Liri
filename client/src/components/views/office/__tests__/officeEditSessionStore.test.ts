@@ -74,6 +74,26 @@ describe("officeStore 编辑草稿会话", () => {
     expect(createMock).toHaveBeenCalledTimes(1);
   });
 
+  it("ensureEditSession：冲突会话不静默新建草稿", async () => {
+    useOfficeStore.setState({
+      editSessions: {
+        "report.docx": session({ status: "conflict" }),
+      },
+    });
+    const result = await useOfficeStore
+      .getState()
+      .ensureEditSession({
+        id: "report.docx",
+        name: "report.docx",
+        path: "/docs/report.docx",
+      });
+    expect(result).toBeNull();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.id).toBe(
+      "sess-1",
+    );
+  });
+
   it("refreshEditSession：revision 变化时更新并失效缓存；SESSION_NOT_FOUND 清理", async () => {
     useOfficeStore.setState({ editSessions: { "report.docx": session() } });
     getMock.mockResolvedValueOnce({

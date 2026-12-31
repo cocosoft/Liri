@@ -436,7 +436,7 @@ export default function OfficePage() {
         const session =
           sessionsAfterEnsure[ref.file.id] ??
           sessionsAfterEnsure[ref.file.name];
-        return session
+        return session && session.status === "active"
           ? {
               ...ref,
               editSessionId: session.id,

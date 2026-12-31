@@ -55,9 +55,9 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
     }
   });
 
-  it("条目总数 36 且 id 唯一（拆分不漏项、不重复登记）", () => {
+  it("条目总数 37 且 id 唯一（拆分不漏项、不重复登记）", () => {
     const items = groups.flatMap((group) => group.items);
-    expect(items).toHaveLength(36);
+    expect(items).toHaveLength(37);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     // 工作台条目必须是页面型（无 path 的动作型入口不该出现在目录页）
     expect(items.filter((item) => !item.path)).toEqual([]);

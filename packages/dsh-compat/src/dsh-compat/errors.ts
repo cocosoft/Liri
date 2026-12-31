@@ -14,6 +14,7 @@ export type DshCompatErrorCode =
   | 'STARTUP_TIMEOUT'
   | 'STOP_FAILED'
   | 'BRIDGE_FAILED'
+  | 'DISABLED'
   | 'INVALID_ARGUMENT';
 
 export class DshCompatError extends AppError {

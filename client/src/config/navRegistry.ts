@@ -422,6 +422,16 @@ export const CORE_NAV_ENTRIES: NavEntry[] = [
     workbenchGroup: "connect",
     order: { workbench: 240 },
   },
+  {
+    id: "wb-dsh",
+    labelKey: "nav.dshPlugins",
+    icon: PluginIcon,
+    path: "/workbench/dsh",
+    coreLocked: true,
+    surfaces: ["workbench"],
+    workbenchGroup: "connect",
+    order: { workbench: 250 },
+  },
 
   // ── 工作台「内容与媒体」 + 首页 ──────────────────────────
   {
@@ -880,6 +890,7 @@ export const CORE_LOCKED_NAV_IDS: readonly string[] = [
   // 规格 §9.2 中同样归为 Kernel locked / Kernel framework 的宿主入口
   "wb-cron",
   "wb-channels",
+  "wb-dsh",
   "wb-user",
   "wb-help",
 ];

@@ -119,6 +119,7 @@ const WorkbenchDirectoryPage = lazy(
 const ExtensionPage = lazy(
   () => import("../components/workbench/ExtensionPage"),
 );
+const DshPanelPage = lazy(() => import("../components/workbench/DshPanelPage"));
 // 2026-12-06：独立浏览器窗口面板（仅 Tauri 桌面端；入口经 navRegistry 的 tauriOnly 门控）
 const BrowserPage = lazy(() => import("../components/views/BrowserPage"));
 
@@ -191,6 +192,16 @@ export const routes: RouteObject[] = [
     element: (
       <AuthGuard>
         <ExtensionPage />
+      </AuthGuard>
+    ),
+  },
+
+  // DSH 插件面板（嵌入式 DSH Web；默认关闭，由宿主 /v1/dsh-compat/panel 决定）
+  {
+    path: "/workbench/dsh",
+    element: (
+      <AuthGuard>
+        <DshPanelPage />
       </AuthGuard>
     ),
   },

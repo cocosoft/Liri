@@ -315,6 +315,7 @@ const zhBase = {
     media: "媒体",
     knowledge: "知识库",
     browser: "浏览器",
+    dshPlugins: "DSH 插件",
   },
   // 2026-12-06：独立浏览器窗口（仅桌面端；见 .trae/specs/tauri-browser-panel.md）
   browser: {

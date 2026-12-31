@@ -132,6 +132,8 @@
       ],
       "@openliri/plugins": ["../../packages/plugins/src/plugins/index.ts"],
       "@openliri/plugins/*": ["../../packages/plugins/src/plugins/*"],
+      "@openliri/dsh-compat": ["../../packages/dsh-compat/src/dsh-compat/index.ts"],
+      "@openliri/dsh-compat/*": ["../../packages/dsh-compat/src/dsh-compat/*"],
       "@openliri/mcp": ["../../packages/mcp/src/mcp/index.ts"],
       "@openliri/mcp.js": ["../../packages/mcp/src/mcp/index.ts"],
       "@openliri/mcp/*": ["../../packages/mcp/src/mcp/*"],

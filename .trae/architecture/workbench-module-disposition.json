@@ -80,6 +80,10 @@
       "disposition": "coreLocked",
       "reason": "MCP/扩展宿主控制面"
     },
+    "wb-dsh": {
+      "disposition": "coreLocked",
+      "reason": "嵌入式 DSH 运行时插件面板（宿主托管、带 runtime token，默认关闭）"
+    },
     "wb-plugins": {
       "disposition": "coreLocked",
       "reason": "插件/扩展宿主控制面"

@@ -117,6 +117,14 @@
   - `dshWebAuth.ts`：`exchangeDshWebToken`（请求 `/?token=`，`redirect:'manual'`，断言 303/200 且捕获 `Set-Cookie` 会话 cookie；无效 token/缺 cookie 抛 `BRIDGE_FAILED`）、`fetchDshWebPage`（带 cookie 取页面）——为 Workbench 同源代理/会话做准备。
   - 实测：单元测试 35 pass / 2 env-gated skip；真实集成通过 Liri 适配器执行 `dsh__liri_fixture_ping` 返回 `pong:hello`（`{success:true, output:'pong:hello'}`）。
 - 尚未完成（P2 剩余）：把适配后的工具/技能注册进 Liri `ToolManager`/`SkillRegistry` 并接入 app 启动装配（含权限审批链与 feature flag）；Workbench iframe 面板 + 同源代理（使用 `dshWebAuth` 处理 303+cookie）；真实第三方 bundle smoke；commands/systemPrompt 暴露留 P3。
+- P2 app 装配与 Workbench 面板（2026-12-31 补充）：
+  - `packages/dsh-compat` 层级从 app 调整为 **service**（仅依赖 Node 内建 API 与 `@openliri/infra`；`scripts/modules-to-layers.json` 已更新），供 service/entry 复用；`app/tsconfig.json` 增加 `@openliri/dsh-compat` 路径映射。
+  - `app/src/runtime/dshCompatRuntime.ts`（service 单例门面）：`isDshCompatEnabled`（`LIRI_DSH_COMPAT_ENABLED==='true'` 才启用，默认关闭）、`resolveDshCompatPaths`（`resolveDataDir` + `LIRI_DSH_PROFILE`，默认 `liri`）、`ensureDshCompatBridge`（`ensureBridgeBundle` + `DshBridgeSession.start()`，共享单例/并发去重）、`getDshCompatPanelUrl`、`stopDshCompatBridge`。
+  - `app/src/entrypoints/dshCompatStartup.ts` + `initDeferredPrefetches` 预取任务：启用时把 `createLiriDshTools(snapshot.tools, client)` 通过 `globalToolManager.registerTool` 逐个注册进 Liri 工具面（走 Liri ToolRegistry 分档/审批链；默认 `write`），把 `loadDshSkills` 结果注册进 `skillRegistry`（`THIRD_PARTY`/`ADAPTER`，`impl.kind='prompt'`），并注册 shutdown 清理（注销工具/技能 + 停止 bridge）。
+  - `app/src/infrastructure/http/handlers/routes/dsh-compat-routes.ts` + route-table：`GET /v1/dsh-compat/panel` 返回 `{enabled,url}`（未启用 `{enabled:false}`）；加入 `adminWriteRoutes` 的 `ADMIN_READ_PATHS`（`/v1/dsh-compat`）以便暴露部署下管理面鉴权。
+  - 客户端：新增 `client/src/components/workbench/DshPanelPage.tsx`，路由 `/workbench/dsh`（`AuthGuard` + iframe `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`），导航条目 `wb-dsh`（workbenchGroup `connect`，`coreLocked`，`nav.dshPlugins` zh/en），并登记 `workbench-module-disposition.json`；更新 `workbenchGroups.test.ts` 条目总数 36→37。
+  - 实测：app `tsc` 0 错、client `tsc` 0 错；client nav/config 测试 26 pass；`i18n:check` 100% 一致；app eslint 0 错误；`lint:arch` 0 警告；真实嵌入 DSH 通过 `dshCompatRuntime` 跑通（`panelUrl` → 303→cookie→200 `__DSH_BOOT__`；snapshot 5 tools 含 `liri_fixture_ping`）；`dispatchDshCompatRoutes` 经真实 HTTP 服务返回 `{status:200,enabled:true,hasUrl:true}`。
+  - 未验证/限制：完整 Liri 应用启动下 deferred prefetch 的端到端装配（裸脚本无法注入变体标志，未跑全量 app 启动）；Liri 界面 iframe 实际渲染（无浏览器控制）；直连 DSH 端口时 token 会出现在面板 URL（P3 同源代理收紧）；真实第三方 bundle smoke 未做。
 
 ## 五、P1 入口约束（已锁定）
 

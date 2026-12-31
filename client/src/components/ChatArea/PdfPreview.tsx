@@ -61,11 +61,10 @@ import {
 } from "./PdfInlineOverlayEditor";
 import {
   PdfFormOverlayLayer,
-  initialPdfFormFieldValue,
   type PdfFormFieldValue,
   type PdfPageViewport,
 } from "./PdfFormOverlayLayer";
-import { officeEditSessionApi } from "../../services/officeEditSession";
+import { usePdfFormFields } from "./usePdfFormFields";
 import type { OfficePdfFormField } from "../../types/office";
 
 interface PdfPreviewProps {
@@ -214,19 +213,6 @@ export default function PdfPreview({
         selectedFile.id === file.name),
   );
   const [pdfSelectedText, setPdfSelectedText] = useState("");
-  const [pdfFormFields, setPdfFormFields] = useState<OfficePdfFormField[]>([]);
-  const [pdfFormValues, setPdfFormValues] = useState<
-    Record<string, PdfFormFieldValue>
-  >({});
-  const pdfActiveSession =
-    isOfficePreview && selectedFile
-      ? (editSessions[selectedFile.id] ?? editSessions[selectedFile.name])
-      : undefined;
-  const activePdfSession =
-    pdfActiveSession?.format === "pdf" &&
-    pdfActiveSession.status === "active"
-      ? pdfActiveSession
-      : null;
   const [pdfRegionAnchor, setPdfRegionAnchor] = useState<{
     page: number;
     x: number;
@@ -269,6 +255,26 @@ export default function PdfPreview({
   >(null);
   const [pdfInlineTool, setPdfInlineTool] = useState<PdfInlineTool>("text");
   const [pdfInlineError, setPdfInlineError] = useState<string | null>(null);
+  const pdfActiveSession =
+    isOfficePreview && selectedFile
+      ? (editSessions[selectedFile.id] ?? editSessions[selectedFile.name])
+      : undefined;
+  const activePdfSession =
+    pdfActiveSession?.format === "pdf" &&
+    pdfActiveSession.status === "active"
+      ? pdfActiveSession
+      : null;
+  const {
+    fields: pdfFormFields,
+    values: pdfFormValues,
+    handleChange: handlePdfFormFieldChange,
+    handleCommit: commitPdfFormField,
+  } = usePdfFormFields({
+    selectedFile,
+    activeSession: activePdfSession,
+    ready: state.kind === "ready",
+    onError: setPdfInlineError,
+  });
   const highlightModeRef = useRef(false);
   highlightModeRef.current = pdfInlineTool === "highlight";
 
@@ -553,64 +559,6 @@ export default function PdfPreview({
       prev && prev.page !== currentPage ? null : prev,
     );
   }, [currentPage]);
-
-  /** 加载当前 PDF 草稿的 AcroForm 字段与控件位置，支持页内直接填写 */
-  useEffect(() => {
-    let cancelled = false;
-    if (state.kind !== "ready" || !activePdfSession || !selectedFile) {
-      setPdfFormFields([]);
-      return;
-    }
-    void officeEditSessionApi
-      .formFields(activePdfSession.id)
-      .then((res) => {
-        if (cancelled || !res.ok) return;
-        setPdfFormFields(res.fields);
-        setPdfFormValues(() => {
-          const next: Record<string, PdfFormFieldValue> = {};
-          for (const field of res.fields) {
-            next[field.name] = initialPdfFormFieldValue(field);
-          }
-          return next;
-        });
-      })
-      .catch(() => {
-        // @ignore-catch — 表单字段加载失败不影响普通 PDF 预览
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    activePdfSession?.id,
-    activePdfSession?.revision,
-    state.kind,
-    selectedFile,
-  ]);
-
-  const commitPdfFormField = useCallback(
-    async (name: string, value: PdfFormFieldValue) => {
-      if (!selectedFile) return;
-      const result = await applyInlineOfficeEdit(selectedFile, {
-        action: "fill_form",
-        fields: { [name]: value },
-      });
-      if (!result.ok) {
-        const field = pdfFormFields.find((item) => item.name === name);
-        if (field) {
-          setPdfFormValues((prev) => ({
-            ...prev,
-            [name]: initialPdfFormFieldValue(field),
-          }));
-        }
-        setPdfInlineError(
-          result.error ?? t("office.pdfFormFieldFailed", "填写表单字段失败"),
-        );
-        return;
-      }
-      setPdfInlineError(null);
-    },
-    [pdfFormFields, selectedFile, t],
-  );
 
   /** 办公模块：消费 AI 回答定位标记中的 PDF 页码目标 */
   useEffect(() => {
@@ -1474,9 +1422,7 @@ export default function PdfPreview({
                 onTextEditCancel={() => setPdfTextEdit(null)}
                 formFields={pdfFormFields}
                 formValues={pdfFormValues}
-                onFormFieldChange={(name, value) =>
-                  setPdfFormValues((prev) => ({ ...prev, [name]: value }))
-                }
+                onFormFieldChange={handlePdfFormFieldChange}
                 onFormFieldCommit={(name, value) =>
                   void commitPdfFormField(name, value)
                 }

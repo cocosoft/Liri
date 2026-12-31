@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { OfficePdfFormField } from "../../types/office";
 
-export type PdfFormFieldValue = string | boolean;
+export type PdfFormFieldValue = string | boolean | string[];
 
 export interface PdfPageViewport {
   width: number;
@@ -47,7 +47,10 @@ export function initialPdfFormFieldValue(
   field: OfficePdfFormField,
 ): PdfFormFieldValue {
   if (field.type === "checkbox") return Boolean(field.value);
-  if (Array.isArray(field.value)) return field.value[0] ?? "";
+  if (Array.isArray(field.value)) {
+    if (field.type === "optionList") return [...field.value];
+    return field.value[0] ?? "";
+  }
   if (field.value === undefined || field.value === null) return "";
   return String(field.value);
 }
@@ -62,7 +65,7 @@ function controlValue(
 }
 
 function sameValue(a: PdfFormFieldValue, b: PdfFormFieldValue): boolean {
-  return String(a) === String(b);
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** 在 PDF 页面控件矩形上叠加 AcroForm 输入控件（文本/复选/下拉/单选）。 */
@@ -146,6 +149,29 @@ export function PdfFormOverlayLayer({
                 }}
                 className="h-full w-full accent-blue-600"
               />
+            ) : field.type === "optionList" &&
+              field.options &&
+              field.options.length > 0 ? (
+              <select
+                multiple
+                data-testid={`pdf-form-field-control-${field.name}`}
+                aria-label={field.name}
+                value={Array.isArray(value) ? value : value ? [String(value)] : []}
+                onChange={(event) => {
+                  const selected = Array.from(event.target.selectedOptions).map(
+                    (option) => option.value,
+                  );
+                  onChange(field.name, selected);
+                  commit(selected);
+                }}
+                className={inputClass}
+              >
+                {field.options.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
             ) : field.options && field.options.length > 0 ? (
               <select
                 data-testid={`pdf-form-field-control-${field.name}`}

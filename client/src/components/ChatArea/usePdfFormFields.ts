@@ -1,0 +1,93 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { officeEditSessionApi } from "../../services/officeEditSession";
+import type {
+  OfficeEditSession,
+  OfficePdfFormField,
+} from "../../types/office";
+import { applyInlineOfficeEdit } from "../views/office/officeInlineEdit";
+import {
+  initialPdfFormFieldValue,
+  type PdfFormFieldValue,
+} from "./PdfFormOverlayLayer";
+
+/**
+ * 加载当前 PDF 草稿的 AcroForm 字段与控件位置，并负责页内填写的
+ * 本地状态同步与 fill_form 草稿写回（失败时恢复服务端字段值）。
+ */
+export function usePdfFormFields({
+  selectedFile,
+  activeSession,
+  ready,
+  onError,
+}: {
+  selectedFile: { id: string; name: string; path?: string } | null | undefined;
+  activeSession: Pick<OfficeEditSession, "id" | "revision"> | null | undefined;
+  ready: boolean;
+  onError: (message: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const [fields, setFields] = useState<OfficePdfFormField[]>([]);
+  const [values, setValues] = useState<Record<string, PdfFormFieldValue>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!ready || !activeSession || !selectedFile) {
+      setFields([]);
+      return;
+    }
+    void officeEditSessionApi
+      .formFields(activeSession.id)
+      .then((res) => {
+        if (cancelled || !res.ok) return;
+        setFields(res.fields);
+        setValues(() => {
+          const next: Record<string, PdfFormFieldValue> = {};
+          for (const field of res.fields) {
+            next[field.name] = initialPdfFormFieldValue(field);
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        // @ignore-catch — 表单字段加载失败不影响普通 PDF 预览
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSession?.id, activeSession?.revision, ready, selectedFile]);
+
+  const handleChange = useCallback(
+    (name: string, value: PdfFormFieldValue) => {
+      setValues((prev) => ({ ...prev, [name]: value }));
+    },
+    [],
+  );
+
+  const handleCommit = useCallback(
+    async (name: string, value: PdfFormFieldValue) => {
+      if (!selectedFile) return;
+      const result = await applyInlineOfficeEdit(selectedFile, {
+        action: "fill_form",
+        fields: { [name]: value },
+      });
+      if (!result.ok) {
+        const field = fields.find((item) => item.name === name);
+        if (field) {
+          setValues((prev) => ({
+            ...prev,
+            [name]: initialPdfFormFieldValue(field),
+          }));
+        }
+        onError(
+          result.error ?? t("office.pdfFormFieldFailed", "填写表单字段失败"),
+        );
+        return;
+      }
+      onError(null);
+    },
+    [fields, onError, selectedFile, t],
+  );
+
+  return { fields, values, handleChange, handleCommit };
+}

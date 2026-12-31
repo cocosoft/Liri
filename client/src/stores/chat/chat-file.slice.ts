@@ -22,9 +22,6 @@ import { parseToolResultObject } from "./chat-message-shared";
 
 const logger = createLogger("stores:chat:file");
 
-/** #2739：同一项目并发 syncProjectFiles 共享同一在飞请求，避免重复网络与重复错误上报。 */
-const projectFilesInflight = new Map<string, Promise<void>>();
-
 /** #2739：同一 projectId 的项目文件同步请求去重（in-flight 复用同一 Promise） */
 const projectFilesSyncInFlight = new Map<
   string,
@@ -832,7 +829,7 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
           "warn",
         );
       } finally {
-        if (projectFilesSyncInFlight.get(projectId)?.promise === promise) {
+        if (projectFilesSyncInFlight.get(projectId)?.controller === controller) {
           projectFilesSyncInFlight.delete(projectId);
         }
       }

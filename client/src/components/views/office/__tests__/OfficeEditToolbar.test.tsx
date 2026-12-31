@@ -46,6 +46,66 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     expect(screen.getByTestId("office-edit-formatParagraph")).toBeTruthy();
   });
 
+  it("PDF 路径字段提供工作区 PDF/图片文件建议", () => {
+    const originalFileList = useOfficeStore.getState().fileList;
+    try {
+      useOfficeStore.setState({
+        fileList: [
+          {
+            id: "appendix.pdf",
+            name: "appendix.pdf",
+            path: "/docs/appendix.pdf",
+            size: 10,
+            mtime: 1,
+          },
+          {
+            id: "logo.png",
+            name: "logo.png",
+            path: "/docs/logo.png",
+            size: 10,
+            mtime: 1,
+          },
+          {
+            id: "report.docx",
+            name: "report.docx",
+            path: "/docs/report.docx",
+            size: 10,
+            mtime: 1,
+          },
+        ],
+      });
+      render(
+        <OfficeEditToolbar fileName="report.pdf" filePath="/docs/report.pdf" />,
+      );
+      fireEvent.click(screen.getByTestId("office-edit-pdfInsertPages"));
+      const pdfInput = screen.getByTestId("office-edit-field-source_filepath");
+      expect(pdfInput).toHaveAttribute(
+        "list",
+        "office-edit-suggestions-source_filepath",
+      );
+      const pdfOptions = document.querySelectorAll(
+        "#office-edit-suggestions-source_filepath option",
+      );
+      expect(pdfOptions).toHaveLength(1);
+      expect(pdfOptions[0]).toHaveAttribute("value", "/docs/appendix.pdf");
+      fireEvent.click(screen.getByTestId("office-edit-cancel"));
+
+      fireEvent.click(screen.getByTestId("office-edit-pdfImageOverlay"));
+      const imageInput = screen.getByTestId("office-edit-field-image_path");
+      expect(imageInput).toHaveAttribute(
+        "list",
+        "office-edit-suggestions-image_path",
+      );
+      const imageOptions = document.querySelectorAll(
+        "#office-edit-suggestions-image_path option",
+      );
+      expect(imageOptions).toHaveLength(1);
+      expect(imageOptions[0]).toHaveAttribute("value", "/docs/logo.png");
+    } finally {
+      useOfficeStore.setState({ fileList: originalFileList });
+    }
+  });
+
   it("PDF：旋转与添加水印提交 action 风格草稿操作", async () => {
     editDocMock.mockResolvedValue({
       ok: true,

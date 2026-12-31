@@ -391,6 +391,19 @@ export function OfficeEditToolbar({
 }: OfficeEditToolbarProps) {
   const { t } = useTranslation();
   const previewAnchor = useOfficeStore((state) => state.previewAnchor);
+  const fileList = useOfficeStore((state) => state.fileList);
+  const pathSuggestions = useMemo(() => {
+    const all = fileList
+      .map((item) => item.path ?? item.name)
+      .filter(Boolean);
+    const lower = (value: string) => value.toLowerCase();
+    return {
+      pdf: all.filter((item) => lower(item).endsWith(".pdf")),
+      image: all.filter((item) =>
+        /\.(?:png|jpe?g)$/i.test(item.toLowerCase()),
+      ),
+    };
+  }, [fileList]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -611,6 +624,14 @@ export function OfficeEditToolbar({
               <FieldInput
                 field={field}
                 value={values[field.name] ?? ""}
+                suggestions={
+                  field.name === "image_path"
+                    ? pathSuggestions.image
+                    : field.name === "source_filepath" ||
+                        field.name === "filepaths"
+                      ? pathSuggestions.pdf
+                      : []
+                }
                 onChange={(next) =>
                   setValues((prev) => ({ ...prev, [field.name]: next }))
                 }
@@ -659,14 +680,20 @@ export function OfficeEditToolbar({
 function FieldInput({
   field,
   value,
+  suggestions = [],
   onChange,
 }: {
   field: FieldDef;
   value: string;
+  suggestions?: string[];
   onChange: (value: string) => void;
 }) {
   const baseClass =
     "w-full rounded border border-gray-300 px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100";
+  const listId =
+    suggestions.length > 0
+      ? `office-edit-suggestions-${field.name}`
+      : undefined;
   if (field.options) {
     return (
       <select
@@ -696,13 +723,23 @@ function FieldInput({
     );
   }
   return (
-    <input
-      data-testid={`office-edit-field-${field.name}`}
-      type={field.type === "number" ? "number" : "text"}
-      value={value}
-      placeholder={field.placeholder}
-      onChange={(event) => onChange(event.target.value)}
-      className={baseClass}
-    />
+    <>
+      <input
+        data-testid={`office-edit-field-${field.name}`}
+        type={field.type === "number" ? "number" : "text"}
+        value={value}
+        placeholder={field.placeholder}
+        {...(listId ? { list: listId } : {})}
+        onChange={(event) => onChange(event.target.value)}
+        className={baseClass}
+      />
+      {listId && (
+        <datalist id={listId} data-testid={`${listId}-list`}>
+          {suggestions.map((item) => (
+            <option key={item} value={item} />
+          ))}
+        </datalist>
+      )}
+    </>
   );
 }

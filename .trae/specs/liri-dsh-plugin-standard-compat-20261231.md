@@ -1,7 +1,7 @@
 # Liri 兼容 DSH 插件标准改造方案
 
 > **日期**：2026-12-31
-> **状态**：📝 方案落盘（第四版：待确认项已确认；**P0 已完成**，结论见 `.trae/specs/liri-dsh-compat-adr-20261231.md`；进入 P1 实施）
+> **状态**：📝 方案落盘（第五版：待确认项已确认；**P0 已完成**、**P1 基础包与真实运行时托管已落地**，结论见 `.trae/specs/liri-dsh-compat-adr-20261231.md`；进入 P2）
 > **前置**：`.trae/specs/mcp-split-completion-dsh-compat-20261231.md`（C4/K0/K1）、`.trae/specs/liri-kernel-k2-seam-migration-20261231.md`（K2/K3）
 > **参照**：本机 DSH Desktop `0.2.2-rc.5`（`cordis@4.1.0`、`dsh-plugin-manager`/`dsh-mcp-manager`/`dsh-mcp-client@0.2.2-rc.5`）；npm 公开的 `@deepseek-ai/dsh`（MIT，latest `0.4.0-rc.2`，`engines.node: ^24.22.3 || >=26.13.1`，含 `dsh-web-app`、`dsh-plugin-manager`、全部 `dsh-client-ui-*`、SDK/headless profile）；第三方 bundle `@blugart-dev/dsh-superpowers@1.0.1`；`openliri/liri-dsh-plugin@0.1.0`
 
@@ -215,9 +215,10 @@
 - 新增待确认（来自 builder-check，ADR §四，已给建议默认，不阻塞 P1 基础工程）：嵌入运行时执行把关边界、DSH 插件 MCP 连接 owner、DSH 遥测/上传/模型外联控制、嵌入面板插件安装/配置/信任入口、UI 平台范围（仅 web）、分发形态（桌面优先、默认关闭按需启用）。
 - 验收：P0 技术验收已通过（Host/UI fixture 未修改加载证据）；真实第三方 bundle（`liri-dsh-plugin`、`dsh-superpowers`）与 Workbench iframe 实际渲染留 P1/P2 补验。
 
-### P1 运行时托管与 Profile/Bundle 管理（C0）
-- 实现 `runtimeSupervisor`、`profile/`、`bundleRegistry/`；驱动官方 plugin-manager 安装/启停/卸载/更新；版本门禁与错误展示。
-- 验收：安装/启用/禁用/卸载配置型 bundle（如 `liri-dsh-plugin` 的 `openliri-mcp` bundle、纯 `dsh-mcp-client` bundle）；不符合版本门禁的包被拒绝且原因可读；profile 与用户 `~/.dsh` 完全隔离。
+### P1 运行时托管与 Profile/Bundle 管理（C0）✅ 主体完成（2026-12-31，证据见 ADR §二/§四点五）
+- 已落地 `packages/dsh-compat`：`runtimePaths`（隔离布局 + profile 名保留名校验）、`version`（Node engines 判定）、`dshCli`/`profileManager`（`ensureProfile`/`readProfileManifest`/`setBundleSelected`/`addBundle`/`removeBundle`，固定 `-w`、失败 `DshCompatError`）、`runtimeInspector`（版本/文件 fail-closed 诊断）、`runtimeSupervisor`（官方 CLI 子进程、就绪 URL 解析、token 全量脱敏、`getConnectInfo()` 授权取用、Windows 进程树终止、超时/早退/缺文件处理）。
+- 验证：包测试 19 pass（+1 env-gated skip）；真实 `@deepseek-ai/dsh@0.4.0-rc.2` 集成测试 1 pass（启动→303 token 换 cookie→200→停止无残留端口）；版本门禁拒绝已实测（`engines.dsh: >=9.0.0` 被官方拒绝并回滚，原因可读）；用户 `~/.dsh` 未触碰；相关门禁（tsc/arch/package-graph/package-independence/eslint-coverage/infra/file-size）通过。
+- 待补（P1b/P2 前）：`bundleRegistry` 元数据读取与 app 层装配（`@openliri/infra/environment` 解析 dataRoot）；`liri-dsh-plugin@0.1.0` 因 peer `@deepseek-ai/dsh-mcp-manager: ^0.3.0-rc.4` 不匹配 0.4.0-rc.2 被版本门禁拒绝（另有 cordis peer 冲突）——需更新该插件 manifest peer 范围（不改代码）或走精确版本豁免后再做配置型 bundle 验收；真实第三方 bundle（`dsh-superpowers`、`liri-dsh-plugin`）smoke 留 P2。
 
 ### P2 Host 能力桥接（C1）与 WebUI 面板（U1）
 - 实现 `bridge/`（tools/skills/commands/prompt/MCP/配置）与 `permission/`；实现 `webui/` 工作台面板。

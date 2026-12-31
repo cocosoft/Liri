@@ -36,6 +36,7 @@ import cfg_office from './eslint.office.config.js';
 import cfg_plugins from './eslint.plugins.config.js';
 import cfg_mcp from './eslint.mcp.config.js';
 import cfg_plugin_sdk from './eslint.plugin-sdk.config.js';
+import cfg_dsh_compat from './eslint.dsh-compat.config.js';
 import cfg_proactive from './eslint.proactive.config.js';
 import cfg_project from './eslint.project.config.js';
 import cfg_query from './eslint.query.config.js';
@@ -89,6 +90,7 @@ export default [
   ...cfg_office,
   ...cfg_plugins,
   ...cfg_mcp,`n  ...cfg_plugin_sdk,
+  ...cfg_dsh_compat,
   ...cfg_proactive,
   ...cfg_project,
   ...cfg_query,

@@ -34,7 +34,10 @@
 | 10 | iframe 响应头 | 检查 HTML 响应头 | 未见 `X-Frame-Options` / `CSP frame-ancestors`；认证依赖 URL token；文档提供 `--trusted-host` 给 `/api` browser-trust fence 使用（`--public-url` 可声明受信入口） |
 | 11 | 移除 bundle | `dsh plugin --profile liri-p0-web remove -w @liri-fixture/dsh-host-tool` | 依赖与 `dsh.profile.bundles` 同步更新；`--dump-config` 不再出现该 bundle/row |
 | 12 | 子进程清理 | 终止后台 PowerShell 包装进程后检查端口 | Node 子进程仍在监听 39123，重启报 `EADDRINUSE`；需显式 `Stop-Process` 该 PID（`Get-NetTCPConnection`）才能释放 |
-| 13 | 版本门禁 | fixture 声明 `engines.dsh: ">=0.4.0-rc.2"` | 安装/启动通过；`*` 等不兼容范围应在 P1 用 DSH 官方行为验证拒绝/豁免流程 |
+| 13 | 版本门禁（通过） | fixture 声明 `engines.dsh: ">=0.4.0-rc.2"` | 安装/启动通过 |
+| 14 | 版本门禁（拒绝） | P1 实测：fixture 声明 `engines.dsh: ">=9.0.0"` 后 `dsh plugin --profile liri-gate-test add -w <tgz>` | 官方拒绝并给出可读原因（要求 `allow-version` 精确豁免），自动恢复 `package.json`/`pnpm-lock.yaml`/`node_modules`；`add` exit=1 |
+| 15 | DSH Web token 换 cookie | P1 实测：带 token GET 返回 303 + `Set-Cookie`，随后用 cookie 访问 `/` 返回 200 | Liri 同源代理必须处理 303 与 cookie 会话（不能仅把 token URL 塞进 iframe）；fetch 不自动带跨跳 cookie 时会 401 |
+| 16 | 第三方配置型 bundle 实测 | `liri-dsh-plugin@0.1.0` pack 后装入 0.4.0-rc.2 profile | 被版本门禁拒绝：peer `@deepseek-ai/dsh-mcp-manager: ^0.3.0-rc.4` 不匹配 0.4.0-rc.2，另有 `@deepseek-ai/cordis` peer/pnpm 冲突；需更新该插件 manifest 的 peer 范围（不改插件代码）或走精确版本豁免；并作为 P2 前处理项 |
 
 **未验证 / 留待后续**：
 - 浏览器内实际渲染（P0 无页面控制能力，只验证到 DSH Web 已把 UI 插件打入启动 bundle）。
@@ -79,6 +82,19 @@
    - 建议默认：**桌面（Workbench）优先、功能开关默认关闭/按需启用**；由独立安装/下载步骤获取 DSH 运行时与托管 Node（避免主安装包体积膨胀），服务端/CLI 与其它 OS 在 P1 稳定后评估跟进。
 
 ---
+
+## 四点五、P1 落地实现（2026-12-31）
+
+- 新包 `packages/dsh-compat`（`@openliri/dsh-compat`，层 app，已登记 `scripts/modules-to-layers.json`；已加 `app/eslint.dsh-compat.config.js` 并加入聚合 ESLint 与 `lint:packages`；依赖仅 `@openliri/infra`（AppError）与 Node 内建 API）：
+  - `runtimePaths.ts`：托管布局 `<dataRoot>/dsh-runtime/{node,...,node_modules/@deepseek-ai/dsh}`、`<dataRoot>/dsh-home/profiles/<name>`；profile 名正则与保留名校验。
+  - `version.ts`：Node 版本解析与 `^24.22.3 || >=26.13.1` 判定。
+  - `dshCli.ts` / `profileManager.ts`：`createDshEnv`（`DSH_HOME` 隔离 + PATH 前置托管 Node）、`ensureProfile`（缺失时 `--from-default-profile web --dump-config`）、`readProfileManifest`、`setBundleSelected`、`addBundle`/`removeBundle`（固定 `-w`、拒绝 `-` 开头参数、失败抛 `DshCompatError`）。
+  - `runtimeInspector.ts`：运行时文件/版本/Node engines 校验，fail-closed 诊断列表。
+  - `runtimeSupervisor.ts`：`DshRuntimeSupervisor`（`--profile --no-open --host 127.0.0.1 --port 0` 启动、解析 `dsh web:` 就绪 URL、303 token 换 cookie 由调用方/代理处理、日志与 state 全量 `token=[redacted]`、只经 `getConnectInfo()` 提供 token、Windows `taskkill /T /F` 杀进程树、超时/早退/缺失运行时 fail-closed）。
+- 测试证据：`bun test packages/dsh-compat/src` → 19 pass / 1 skip（单元+假进程集成）；`LIRI_DSH_IT_DATA_ROOT=<isolated scratch> LIRI_DSH_IT_PROFILE=liri-p0-web bun test packages/dsh-compat/src/dsh-compat/runtime.integration.test.ts` → 1 pass（真实 DSH 0.4.0-rc.2 启动→303+cookie→200 页面→stop 后无残留监听端口）。
+- 门禁：包 `tsc` 0 错；`lint:arch` 0 警告（需 `extends AppError`，已修）；`lint:package-graph`、`lint:package-independence`、`lint:eslint-coverage`、`lint:infra`、`lint:file-size` 通过。
+- 真实验收补验结果见 §二行 14–16：版本门禁拒绝行为已实测；`liri-dsh-plugin` 需更新 peer 范围后才能装入 0.4.0-rc.2。
+- 真实 disable/enable 补验：`setBundleSelected(paths,'@liri-fixture/dsh-web-panel',false)` → `dsh --dump-config` exit 0 且不含 `liri-fixture-web`；重新启用后 dump 重新包含该行（`{disabledHas:false,offExit:0,offContains:false,enabledHas:true,onExit:0,onContains:true}`）。
 
 ## 五、P1 入口约束（已锁定）
 

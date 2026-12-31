@@ -162,18 +162,10 @@ export function createSystemAbortReason(): Error {
  * 既有调用与跨边界还原场景使用（有意保留，非回退兜底 —— CS03）。
  */
 export function isSystemAbortReason(reason: unknown): boolean {
-  if (
-    typeof reason === 'object' &&
-    reason !== null &&
-    (reason as { [SYSTEM_ABORT_BRAND]?: boolean })[SYSTEM_ABORT_BRAND] === true
-  ) {
-    return true;
-  }
-  if (reason === SYSTEM_ABORT_REASON) return true;
-  if (reason instanceof Error && reason.message === SYSTEM_ABORT_REASON) {
-    return true;
-  }
-  return false;
+  const branded = typeof reason === 'object' && reason !== null &&
+    (reason as { [SYSTEM_ABORT_BRAND]?: boolean })[SYSTEM_ABORT_BRAND] === true;
+  return branded || reason === SYSTEM_ABORT_REASON ||
+    (reason instanceof Error && reason.message === SYSTEM_ABORT_REASON);
 }
 
 // `isAbortReason()`（广义「预期中断」判据，含裸字符串/品牌/AbortError 三形态）已**下沉**到
@@ -1510,8 +1502,7 @@ export abstract class ReActLoop<
               module: 'query:reactLoop',
               action: 'reasoning',
             }).catch(() => {});
-            // #2740：预期中止不是 reasoning_error；跳过错误日志/恢复 hook/error phase，
-            // 按 aborted 收尾（保留 system_aborted 归因与 handleError 的 EXPECTED_ABORT 口径）。
+            // #2740：预期中止不是 reasoning_error，按 aborted 收尾（保留 system_aborted 归因）
             if (isAbortReason(err)) {
               if (isSystemAbortReason(err)) this.state.abortSource = 'system';
               this.state.phase = 'aborted';

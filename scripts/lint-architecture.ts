@@ -1437,6 +1437,9 @@ class ArchitectureLinter {
       'src/office-doc/index.ts',
       'src\\office-mail\\index.ts',
       'src/office-mail/index.ts',
+      // 各物理包包根入口（package.json#exports "."）的公共 API barrel
+      'src\\index.ts',
+      'src/index.ts',
       'src\\mcp\\marketplace\\adapters\\index.ts',
       'src/mcp/marketplace/adapters/index.ts',
       'src\\tool\\orchestration\\index.ts',

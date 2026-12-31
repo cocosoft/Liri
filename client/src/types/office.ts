@@ -230,7 +230,7 @@ export interface MergedCalendarResponse {
 }
 
 /** 办公文件类型（AI 文件上下文） */
-export type OfficeFileExt = "docx" | "xlsx" | "pptx" | "other";
+export type OfficeFileExt = "docx" | "xlsx" | "pptx" | "pdf" | "other";
 
 /** 预览位置锚点（由三件套渲染器只读上报，供右侧 AI 助手附带文件上下文） */
 export type OfficeViewAnchor =
@@ -250,6 +250,13 @@ export type OfficeViewAnchor =
       slideCount: number;
       slideTitle?: string;
       selectedText?: string;
+    }
+  | {
+      kind: "pdf";
+      /** 1-based 当前页 */
+      page: number;
+      pageCount?: number;
+      selectedText?: string;
     };
 
 export type OfficeContextRefSource =
@@ -262,7 +269,8 @@ export const OFFICE_CONTEXT_MAX_REFS = 5;
 export type OfficeFocusTarget =
   | { kind: "xlsx"; sheetName: string; range?: string; activeCell?: string }
   | { kind: "pptx"; slideIndex: number }
-  | { kind: "docx"; page?: number; paragraphIndex?: number };
+  | { kind: "docx"; page?: number; paragraphIndex?: number }
+  | { kind: "pdf"; page: number };
 
 /** 待当前文件渲染器消费的一次性定位请求 */
 export interface OfficePendingFocus {
@@ -365,7 +373,7 @@ export interface OfficeEditSession {
   id: string;
   filePath: string;
   fileName: string;
-  format: "docx" | "xlsx" | "pptx";
+  format: "docx" | "xlsx" | "pptx" | "pdf";
   baseFingerprint?: {
     size: number;
     mtimeMs: number;

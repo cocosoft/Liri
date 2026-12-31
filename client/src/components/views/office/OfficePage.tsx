@@ -395,7 +395,7 @@ export default function OfficePage() {
       // Phase 1A：消息携带可编辑 Office 文件时，确保存在共享草稿会话，
       // 使 AI 的 office:edit 写入草稿而不是直接覆盖/另存；失败不阻塞发送。
       const editableRefs = contextRefs.filter((ref) =>
-        ["docx", "xlsx", "pptx"].includes(ref.file.ext),
+        ["docx", "xlsx", "pptx", "pdf"].includes(ref.file.ext),
       );
       const draftCandidates = new Map<
         string,

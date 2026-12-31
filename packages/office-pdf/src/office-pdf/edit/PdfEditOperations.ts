@@ -1,0 +1,482 @@
+/**
+ * PDF 协同编辑操作适配（Phase 2）。
+ *
+ * 以结构化操作（与现有 PDFTool action 参数兼容）作用于共享草稿缓冲区：
+ * - 页面操作：rotate / delete_pages / reorder / crop / insert_blank_page /
+ *   insert_pages / extract_pages；
+ * - 叠加式编辑：watermark / page_numbers / text_overlay / image_overlay；
+ * - 元数据与基础表单：set_metadata / fill_form。
+ * 复用 @openliri/infra/media/doc/pdfPageOperations 的矢量实现；
+ * 不支持 PDF 原文字流原地编辑、真脱敏、证书签名、merge/split 多产物（明确失败）。
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { isPathWithin } from '@openliri/infra/environment';
+import {
+  addPdfImageOverlayBuffer,
+  addPdfPageNumbersBuffer,
+  addPdfTextOverlayBuffer,
+  addPdfWatermarkBuffer,
+  cropPdfPagesBuffer,
+  deletePdfPagesBuffer,
+  extractPdfPagesBuffer,
+  fillPdfFormBuffer,
+  getPdfPageCount,
+  insertBlankPagesBuffer,
+  insertPdfPagesBuffer,
+  PdfPageOperationError,
+  reorderPdfPagesBuffer,
+  rotatePdfPagesBuffer,
+  slicePdfPagesBuffer,
+  updatePdfMetadataBuffer,
+  type PdfPageNumberPosition,
+} from '@openliri/infra/media/doc/pdfPageOperations';
+import { parsePdfPageSelection } from '@openliri/infra/media/pdf/PdfPageSelection';
+
+export interface PdfEditOperationOptions {
+  /** 允许读取的外部文件根目录（image_path / source_filepath 等） */
+  allowedRoots?: string[];
+}
+
+export interface PdfEditOperationResult {
+  buffer: Buffer;
+  summary: string;
+  pageCount: number;
+  referencePage?: number;
+}
+
+function pick(operation: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    const value = operation[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+}
+
+function str(operation: Record<string, unknown>, keys: string[]): string {
+  const value = pick(operation, keys);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function num(
+  operation: Record<string, unknown>,
+  keys: string[],
+  fallback?: number
+): number | undefined {
+  const value = pick(operation, keys);
+  if (value === undefined || value === '') return fallback;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (
+    typeof value === 'string' &&
+    value.trim() &&
+    Number.isFinite(Number(value))
+  ) {
+    return Number(value);
+  }
+  if (fallback !== undefined) return fallback;
+  throw new PdfPageOperationError(
+    'INVALID_ARGUMENT',
+    `${keys[0]} 必须是数值（收到 ${String(value)}）`
+  );
+}
+
+function bool(
+  operation: Record<string, unknown>,
+  keys: string[],
+  fallback = false
+): boolean {
+  const value = pick(operation, keys);
+  if (typeof value === 'boolean') return value;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return fallback;
+}
+
+function assertAllowedPath(
+  filePath: string,
+  options: PdfEditOperationOptions,
+  label: string
+): string {
+  if (!filePath) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', `${label} 不能为空`);
+  }
+  const roots = (options.allowedRoots ?? []).filter(Boolean);
+  if (roots.length > 0 && !roots.some((root) => isPathWithin(root, filePath))) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `${label} 不在允许的输出/工作区目录内：${filePath}`
+    );
+  }
+  if (!existsSync(filePath)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `${label} 文件不存在：${filePath}`
+    );
+  }
+  return filePath;
+}
+
+async function resolvePages(
+  raw: unknown,
+  totalPages: number,
+  defaultAll: boolean
+): Promise<number[] | 'all'> {
+  if (raw === undefined || raw === null || raw === '') {
+    if (defaultAll) return 'all';
+    throw new PdfPageOperationError('INVALID_ARGUMENT', 'pages 不能为空');
+  }
+  let pages: number[] | null = null;
+  if (raw === 'all' || raw === '*') return 'all';
+  if (Array.isArray(raw)) {
+    pages = raw.map((item) => Number(item));
+  } else if (typeof raw === 'number') {
+    pages = [raw];
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed === 'all' || trimmed === '*') return 'all';
+    const selection = parsePdfPageSelection(trimmed, totalPages);
+    if (!selection.pages) {
+      throw new PdfPageOperationError(
+        'PAGE_RANGE_INVALID',
+        selection.error ?? `页码范围解析失败：${trimmed}`
+      );
+    }
+    pages = selection.pages;
+  } else {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `pages 格式非法：${String(raw)}`
+    );
+  }
+  if (!Array.isArray(pages) || pages.length === 0) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', 'pages 不能为空');
+  }
+  for (const page of pages) {
+    if (!Number.isInteger(page) || page < 1 || page > totalPages) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `页码越界：${page}（PDF 共 ${totalPages} 页）`
+      );
+    }
+  }
+  return pages;
+}
+
+function parseOrder(operation: Record<string, unknown>): number[] {
+  const raw = operation['order'];
+  let list: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw) as unknown;
+    } catch {
+      list = raw
+        .split(/[,，\s]+/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+  }
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'order 必须是完整的页码排列数组（如 [3,1,2]）'
+    );
+  }
+  return list.map((item) => Number(item));
+}
+
+function firstPageOf(
+  pages: number[] | 'all' | undefined,
+  fallback = 1
+): number {
+  if (Array.isArray(pages) && pages.length > 0) return pages[0]!;
+  return fallback;
+}
+
+function parseKeywords(raw: unknown): string[] | undefined {
+  if (raw === undefined) return undefined;
+  if (Array.isArray(raw)) return raw.map((item) => String(item));
+  if (typeof raw === 'string') {
+    return raw
+      .split(/[,，]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return undefined;
+}
+
+export async function applyPdfEditOperation(
+  buffer: Buffer,
+  operation: Record<string, unknown>,
+  options: PdfEditOperationOptions = {}
+): Promise<PdfEditOperationResult> {
+  const actionRaw = str(operation, ['action', 'op']);
+  if (!actionRaw) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'PDF 操作必须提供 action/op'
+    );
+  }
+  const action = actionRaw.toLowerCase();
+  const totalPages = await getPdfPageCount(buffer);
+  let resultBuffer: Buffer;
+  let referencePage: number | undefined;
+  let detail = action;
+
+  switch (action) {
+    case 'rotate': {
+      const pages = await resolvePages(operation['pages'], totalPages, true);
+      const rotation = num(operation, ['rotation', 'angle'], 90);
+      resultBuffer = await rotatePdfPagesBuffer(buffer, pages, rotation!);
+      referencePage = firstPageOf(pages);
+      detail = `rotate ${rotation}°`;
+      break;
+    }
+    case 'delete_pages':
+    case 'delete': {
+      const pages = await resolvePages(operation['pages'], totalPages, false);
+      if (pages === 'all') {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          'delete_pages 不能删除全部页面'
+        );
+      }
+      resultBuffer = await deletePdfPagesBuffer(buffer, pages);
+      referencePage = 1;
+      detail = `delete pages ${pages.join(',')}`;
+      break;
+    }
+    case 'reorder': {
+      const order = parseOrder(operation);
+      resultBuffer = await reorderPdfPagesBuffer(buffer, order);
+      referencePage = 1;
+      detail = `reorder ${order.join(',')}`;
+      break;
+    }
+    case 'crop': {
+      const pages = await resolvePages(operation['pages'], totalPages, true);
+      resultBuffer = await cropPdfPagesBuffer(buffer, {
+        pages,
+        top: num(operation, ['top'], 0),
+        bottom: num(operation, ['bottom'], 0),
+        left: num(operation, ['left'], 0),
+        right: num(operation, ['right'], 0),
+      });
+      referencePage = firstPageOf(pages);
+      detail = 'crop';
+      break;
+    }
+    case 'insert_blank_page':
+    case 'insert_blank': {
+      const afterPage = num(operation, ['after_page', 'afterPage']);
+      const count = num(operation, ['blank_count', 'count'], 1);
+      resultBuffer = await insertBlankPagesBuffer(buffer, {
+        ...(afterPage !== undefined ? { afterPage } : {}),
+        count,
+        width: num(operation, ['width']),
+        height: num(operation, ['height']),
+      });
+      referencePage = afterPage && afterPage > 0 ? afterPage + 1 : 1;
+      detail = 'insert blank page';
+      break;
+    }
+    case 'insert_pages': {
+      const sourcePath = assertAllowedPath(
+        str(operation, ['source_filepath', 'sourceFilepath']),
+        options,
+        'source_filepath'
+      );
+      const sourceBuffer = readFileSync(sourcePath);
+      const sourceTotal = await getPdfPageCount(sourceBuffer);
+      const pages = await resolvePages(operation['pages'], sourceTotal, true);
+      const afterPage = num(operation, ['after_page', 'afterPage']);
+      resultBuffer = await insertPdfPagesBuffer(buffer, sourceBuffer, {
+        pages,
+        ...(afterPage !== undefined ? { afterPage } : {}),
+      });
+      referencePage = afterPage && afterPage > 0 ? afterPage + 1 : 1;
+      detail = 'insert pages';
+      break;
+    }
+    case 'extract_pages': {
+      const raw = operation['pages'];
+      if (Array.isArray(raw)) {
+        const pages = await resolvePages(raw, totalPages, false);
+        if (pages === 'all') {
+          throw new PdfPageOperationError(
+            'INVALID_ARGUMENT',
+            'extract_pages 需要指定页码范围'
+          );
+        }
+        resultBuffer = await extractPdfPagesBuffer(buffer, pages);
+        referencePage = 1;
+      } else if (typeof raw === 'string' && raw.trim()) {
+        const sliced = await slicePdfPagesBuffer(buffer, raw.trim());
+        resultBuffer = sliced.buffer;
+        referencePage = 1;
+      } else {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          'extract_pages 需要 pages 指定页码范围'
+        );
+      }
+      detail = 'extract pages';
+      break;
+    }
+    case 'watermark': {
+      const pages = await resolvePages(operation['pages'], totalPages, true);
+      resultBuffer = await addPdfWatermarkBuffer(buffer, {
+        text: str(operation, ['text']),
+        pages,
+        fontSize: num(operation, ['font_size', 'fontSize']),
+        opacity: num(operation, ['opacity']),
+        rotation: num(operation, ['rotation']),
+        color: str(operation, ['color']) || undefined,
+        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+      });
+      referencePage = firstPageOf(pages);
+      detail = 'watermark';
+      break;
+    }
+    case 'page_numbers':
+    case 'pagenumbers': {
+      const pages = await resolvePages(operation['pages'], totalPages, true);
+      const format = str(operation, ['page_number_format', 'format']);
+      const position = str(operation, ['position']) as
+        | PdfPageNumberPosition
+        | '';
+      resultBuffer = await addPdfPageNumbersBuffer(buffer, {
+        pages,
+        ...(format ? { format } : {}),
+        fontSize: num(operation, ['font_size', 'fontSize']),
+        margin: num(operation, ['margin']),
+        startNumber: num(operation, ['start_number', 'startNumber']),
+        ...(position ? { position } : {}),
+        opacity: num(operation, ['opacity']),
+        color: str(operation, ['color']) || undefined,
+        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+      });
+      referencePage = firstPageOf(pages);
+      detail = 'page numbers';
+      break;
+    }
+    case 'set_metadata': {
+      const patch: Record<string, unknown> = {};
+      for (const key of ['title', 'author', 'subject']) {
+        if (typeof operation[key] === 'string') patch[key] = operation[key];
+      }
+      const keywords = parseKeywords(operation['keywords']);
+      if (keywords !== undefined) patch['keywords'] = keywords;
+      resultBuffer = await updatePdfMetadataBuffer(buffer, patch);
+      referencePage = 1;
+      detail = 'metadata';
+      break;
+    }
+    case 'text_overlay':
+    case 'text': {
+      const hasPagesProp =
+        operation['pages'] !== undefined && operation['pages'] !== '';
+      const page = hasPagesProp
+        ? undefined
+        : (num(operation, ['page'], 1) ?? 1);
+      if (page !== undefined) {
+        await resolvePages([page], totalPages, false);
+      }
+      const pages = hasPagesProp
+        ? await resolvePages(operation['pages'], totalPages, false)
+        : undefined;
+      resultBuffer = await addPdfTextOverlayBuffer(buffer, {
+        text: str(operation, ['text']),
+        ...(page !== undefined ? { page } : {}),
+        ...(pages !== undefined ? { pages } : {}),
+        x: num(operation, ['x'], 72),
+        y: num(operation, ['y'], 72),
+        fontSize: num(operation, ['font_size', 'fontSize'], 14),
+        color: str(operation, ['color']) || undefined,
+        opacity: num(operation, ['opacity'], 1),
+        rotation: num(operation, ['rotation'], 0),
+        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+      });
+      referencePage = hasPagesProp ? firstPageOf(pages) : page;
+      detail = 'text overlay';
+      break;
+    }
+    case 'image_overlay':
+    case 'image': {
+      const imagePath = assertAllowedPath(
+        str(operation, ['image_path', 'imagePath']),
+        options,
+        'image_path'
+      );
+      const hasPagesProp =
+        operation['pages'] !== undefined && operation['pages'] !== '';
+      const page = hasPagesProp
+        ? undefined
+        : (num(operation, ['page'], 1) ?? 1);
+      if (page !== undefined) {
+        await resolvePages([page], totalPages, false);
+      }
+      const pages = hasPagesProp
+        ? await resolvePages(operation['pages'], totalPages, false)
+        : undefined;
+      resultBuffer = await addPdfImageOverlayBuffer(buffer, {
+        imagePath,
+        ...(page !== undefined ? { page } : {}),
+        ...(pages !== undefined ? { pages } : {}),
+        x: num(operation, ['x'], 72),
+        y: num(operation, ['y'], 72),
+        width: num(operation, ['width']),
+        height: num(operation, ['height']),
+        opacity: num(operation, ['opacity'], 1),
+      });
+      referencePage = hasPagesProp ? firstPageOf(pages) : page;
+      detail = 'image overlay';
+      break;
+    }
+    case 'fill_form':
+    case 'form_fill': {
+      const rawFields = pick(operation, ['fields', 'props']);
+      if (
+        !rawFields ||
+        typeof rawFields !== 'object' ||
+        Array.isArray(rawFields)
+      ) {
+        throw new PdfPageOperationError(
+          'INVALID_ARGUMENT',
+          'fill_form 需要 fields 对象（字段名 → 值）'
+        );
+      }
+      const fields: Record<string, string> = {};
+      for (const [key, value] of Object.entries(
+        rawFields as Record<string, unknown>
+      )) {
+        if (value !== undefined && value !== null) fields[key] = String(value);
+      }
+      resultBuffer = await fillPdfFormBuffer(
+        buffer,
+        fields,
+        bool(operation, ['flatten'], false)
+      );
+      referencePage = 1;
+      detail = 'fill form';
+      break;
+    }
+    case 'merge':
+    case 'split':
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `${action} 会生成多个文件/多源合并，暂不支持共享草稿单文件会话；请使用页面操作或 extract_pages`
+      );
+    default:
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `不支持的 PDF 编辑操作：${action}`
+      );
+  }
+
+  const pageCount = await getPdfPageCount(resultBuffer);
+  return {
+    buffer: resultBuffer,
+    summary: `PDF ${detail} 已应用到草稿（${totalPages} → ${pageCount} 页）`,
+    pageCount,
+    ...(referencePage !== undefined ? { referencePage } : {}),
+  };
+}

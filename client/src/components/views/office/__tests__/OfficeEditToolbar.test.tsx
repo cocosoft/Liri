@@ -26,14 +26,56 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     vi.restoreAllMocks();
   });
 
-  it("仅 Office 三件套显示编辑工具栏", () => {
-    const view = render(<OfficeEditToolbar fileName="report.pdf" />);
-    expect(screen.queryByTestId("office-edit-toolbar")).toBeNull();
-    view.unmount();
+  it("Office 三件套与 PDF 显示编辑工具栏", () => {
+    const pdfView = render(<OfficeEditToolbar fileName="report.pdf" />);
+    expect(screen.getByTestId("office-edit-toolbar")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-pdfRotate")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-pdfWatermark")).toBeTruthy();
+    pdfView.unmount();
 
     render(<OfficeEditToolbar fileName="report.docx" />);
     expect(screen.getByTestId("office-edit-toolbar")).toBeTruthy();
     expect(screen.getByTestId("office-edit-formatParagraph")).toBeTruthy();
+  });
+
+  it("PDF：旋转与添加水印提交 action 风格草稿操作", async () => {
+    editDocMock.mockResolvedValue({
+      ok: true,
+      filePath: "/docs/report.pdf",
+      output: "PDF 草稿已更新",
+    });
+    render(
+      <OfficeEditToolbar fileName="report.pdf" filePath="/docs/report.pdf" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-pdfRotate"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() =>
+      expect(editDocMock).toHaveBeenCalledWith("/docs/report.pdf", {
+        action: "rotate",
+        pages: "all",
+        rotation: 90,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("office-edit-form")).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByTestId("office-edit-pdfWatermark"));
+    fireEvent.change(screen.getByTestId("office-edit-field-text"), {
+      target: { value: "DRAFT" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() =>
+      expect(editDocMock).toHaveBeenLastCalledWith("/docs/report.pdf", {
+        action: "watermark",
+        text: "DRAFT",
+        pages: "all",
+        font_size: 48,
+        opacity: 0.15,
+        rotation: 45,
+        color: "#808080",
+      }),
+    );
   });
 
   it("图标式分组工具栏面板：按钮以图标呈现并带无障碍标签", () => {

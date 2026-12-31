@@ -84,6 +84,7 @@
     "notebook": { "layer": "infra", "description": "T6 从 tool-office 拆出的 Jupyter nbformat 数据模型与转换器物理包（`packages/notebook`，仅依赖 infra；tool-office 保留兼容 re-export）" },
     "office": { "layer": "app", "description": "办公业务物理包（`packages/office`，2026-12-08）：doc（文档流水线/模板/检测/编排/安装审计）+ mail（邮件工具/类型/渠道）+ calendar（日历工具/日程索引/合并/提醒钩子）+ email（邮件配置/收发/读取，原 `app/packages/office/email` 迁入）。三个 *Module 生命周期、HTTP handlers、workflow seam 注册与 CronJobStore 装配仍留 app，外部能力经 `ports.ts` 注入（R42）" },
     "office-doc": { "layer": "app", "description": "T1 (#2665) 从 office 拆出的文档业务子包（`packages/office-doc`）" },
+    "office-pdf": { "layer": "app", "description": "PDF 协同编辑操作适配子包（`packages/office-pdf`，Phase 2）：页面操作/叠加式编辑结构化操作，复用 infra PDF 矢量实现" },
     "office-mail": { "layer": "app", "description": "T1 (#2665) 从 office 拆出的邮件业务子包（`packages/office-mail`）" },
     "office-calendar": { "layer": "app", "description": "T1 (#2665) 从 office 拆出的日历业务子包（`packages/office-calendar`）" },
     "workbench-sdk": { "layer": "infra", "description": "T8 Workbench Extension 协议纯 SDK（manifest 校验/HostBridge/RPC；仅类型与纯函数）" },

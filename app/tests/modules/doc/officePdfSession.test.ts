@@ -1,0 +1,184 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getPdfPageCount } from '@openliri/infra/media/doc/pdfPageOperations';
+import { OfficeEditSessionService, OfficeEditSessionError } from '@openliri/office-doc/edit/OfficeEditSessionService';
+import { PDFTool } from '@openliri/tool-office/PDFTool';
+
+function buildPdf(pageCount: number): Buffer {
+  const bodies: Record<number, string> = {};
+  const pageIds: number[] = [];
+  const stream = '0 0 1 rg 20 20 100 100 re f';
+  for (let i = 0; i < pageCount; i++) {
+    const pageId = 3 + i * 2;
+    const contentId = pageId + 1;
+    pageIds.push(pageId);
+    bodies[pageId] =
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents ${contentId} 0 R >>`;
+    bodies[contentId] =
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+  }
+  bodies[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  bodies[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageCount} >>`;
+  const totalObjs = 2 + pageCount * 2;
+  let pdf = '%PDF-1.4\n';
+  const offsets = new Array<number>(totalObjs + 1).fill(0);
+  for (let n = 1; n <= totalObjs; n++) {
+    offsets[n] = pdf.length;
+    pdf += `${n} 0 obj\n${bodies[n]}\nendobj\n`;
+  }
+  const xrefStart = pdf.length;
+  pdf += `xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`;
+  for (let n = 1; n <= totalObjs; n++) {
+    pdf += `${String(offsets[n]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}
+
+async function makePdf(path: string, pages = 2): Promise<void> {
+  writeFileSync(path, buildPdf(pages));
+}
+
+describe('PDF 共享草稿会话（Phase 2）', () => {
+  let dir = '';
+  let outDir = '';
+  let source = '';
+  let service: OfficeEditSessionService;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'office-pdf-session-'));
+    outDir = join(dir, 'out');
+    mkdirSync(outDir, { recursive: true });
+    source = join(outDir, 'demo.pdf');
+    await makePdf(source, 2);
+    let tick = 1000;
+    service = new OfficeEditSessionService({
+      resolveOutputDir: () => outDir,
+      now: () => tick++,
+      idFactory: () => 'pdf-sess-1',
+    });
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('页面操作 + 叠加编辑统一写入 PDF 草稿，支持 undo/redo/commit', async () => {
+    const before = readFileSync(source);
+    const session = await service.create(source);
+    expect(session.format).toBe('pdf');
+    expect(session.draftRelativePath).toBe('.office-drafts/pdf-sess-1/demo.pdf');
+
+    const rotate = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: { action: 'rotate', pages: 'all', rotation: 90 },
+      expectedRevision: 0,
+    });
+    expect(rotate.applied).toBe(true);
+    expect(rotate.revision).toBe(1);
+    expect(rotate.reference).toContain('#pdf:page=1');
+    expect(readFileSync(source).equals(before)).toBe(true);
+
+    const watermark = await service.applyOperation('pdf-sess-1', {
+      origin: 'ai',
+      operation: { action: 'watermark', text: 'DRAFT', pages: '1', opacity: 0.2 },
+      expectedRevision: 1,
+    });
+    expect(watermark.revision).toBe(2);
+
+    const pageNumbers = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'page_numbers',
+        format: '{page}/{total}',
+        position: 'bottom-center',
+      },
+      expectedRevision: 2,
+    });
+    expect(pageNumbers.revision).toBe(3);
+
+    const textOverlay = await service.applyOperation('pdf-sess-1', {
+      origin: 'ai',
+      operation: {
+        action: 'text_overlay',
+        page: 2,
+        text: 'Hello',
+        x: 72,
+        y: 700,
+        font_size: 12,
+      },
+      expectedRevision: 3,
+    });
+    expect(textOverlay.revision).toBe(4);
+    expect(textOverlay.reference).toContain('#pdf:page=2');
+
+    const deleted = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: { action: 'delete_pages', pages: '2' },
+      expectedRevision: 4,
+    });
+    expect(deleted.revision).toBe(5);
+    expect(await getPdfPageCount(readFileSync(session.draftPath))).toBe(1);
+
+    const undone = await service.undo('pdf-sess-1', 5);
+    expect(undone.revision).toBe(4);
+    expect(await getPdfPageCount(readFileSync(session.draftPath))).toBe(2);
+
+    const redone = await service.redo('pdf-sess-1', 4);
+    expect(redone.revision).toBe(5);
+    expect(await getPdfPageCount(readFileSync(session.draftPath))).toBe(1);
+
+    const committed = await service.commit('pdf-sess-1', 5);
+    expect(committed.historyEntryId).toBeTruthy();
+    expect(readFileSync(source).equals(before)).toBe(false);
+    expect(await getPdfPageCount(readFileSync(source))).toBe(1);
+    expect(existsSync(session.draftPath)).toBe(false);
+  });
+
+  it('非法操作失败回滚草稿且不递增 revision', async () => {
+    await service.create(source);
+    const draftBefore = readFileSync(join(outDir, '.office-drafts', 'pdf-sess-1', 'demo.pdf'));
+    let err: unknown;
+    try {
+      await service.applyOperation('pdf-sess-1', {
+        origin: 'ai',
+        operation: { action: 'extract_pages', pages: '99' },
+        expectedRevision: 0,
+      });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(OfficeEditSessionError);
+    expect((err as OfficeEditSessionError).code).toBe('EDIT_FAILED');
+    const after = await service.get('pdf-sess-1');
+    expect(after?.revision).toBe(0);
+    expect(readFileSync(after!.draftPath).equals(draftBefore)).toBe(true);
+    expect(readFileSync(source).length).toBeGreaterThan(0);
+  });
+
+  it('PDFTool 会话感知：有活动会话时写入 PDF 草稿并返回 session/revision', async () => {
+    const before = readFileSync(source);
+    const session = await service.create(source);
+    const tool = new PDFTool(() => outDir, service);
+    const result = await tool.execute(
+      {
+        action: 'rotate',
+        filepath: source,
+        pages: 'all',
+        rotation: 90,
+      },
+      {} as never
+    );
+    expect(result.success).toBe(true);
+    const data = result.data as Record<string, unknown>;
+    expect(data.editSessionId).toBe(session.id);
+    expect(data.revision).toBe(1);
+    expect(data.draftPath).toBe(session.draftPath);
+    expect(data.file).toBe(source);
+    expect(readFileSync(source).equals(before)).toBe(true);
+    expect(readFileSync(session.draftPath).equals(before)).toBe(false);
+    expect((await service.get(session.id))?.revision).toBe(1);
+  });
+});

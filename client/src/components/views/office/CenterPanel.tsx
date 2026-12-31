@@ -116,6 +116,7 @@ function PreviewContent({
         file={file}
         contentZoom={contentZoom}
         onContentZoomChange={onZoomChange}
+        draftRelativePath={draftRelativePath}
       />
     </ErrorBoundary>
   );

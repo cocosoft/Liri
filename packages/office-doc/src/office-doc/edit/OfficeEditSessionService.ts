@@ -22,6 +22,8 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
+import { getPdfPageCount } from '@openliri/infra/media/doc/pdfPageOperations';
+import { applyPdfEditOperation } from '@openliri/office-pdf/edit/PdfEditOperations';
 import type {
   Tool,
   ToolUseContext,
@@ -30,6 +32,7 @@ import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResu
 import {
   captureFileFingerprint,
   isSameFileFingerprint,
+  sha256OfBuffer,
   type FileFingerprint,
 } from '../execution/FileFingerprint';
 import { ExecutionGuardian } from '../execution/ExecutionGuardian';
@@ -46,7 +49,7 @@ import {
   type OfficeEditToolDeps,
 } from './OfficeEditTool';
 
-const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
+const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx', '.pdf']);
 const READ_ONLY_OPS = new Set(['get', 'query', 'validate', 'view', 'help']);
 const SESSION_ID_RE = /^[A-Za-z0-9_-]+$/;
 const SESSION_FILE = '.session.json';
@@ -108,7 +111,7 @@ export interface OfficeEditSession {
   id: string;
   filePath: string;
   fileName: string;
-  format: 'docx' | 'xlsx' | 'pptx';
+  format: 'docx' | 'xlsx' | 'pptx' | 'pdf';
   baseFingerprint: FileFingerprint;
   draftPath: string;
   /** 相对输出目录的草稿路径（前端经 /v1/doc/download 读取草稿预览） */
@@ -372,7 +375,7 @@ export class OfficeEditSessionService {
       id,
       filePath: source,
       fileName: basename(source),
-      format: ext.slice(1) as 'docx' | 'xlsx' | 'pptx',
+      format: ext.slice(1) as 'docx' | 'xlsx' | 'pptx' | 'pdf',
       baseFingerprint,
       draftPath,
       draftRelativePath,
@@ -478,8 +481,17 @@ export class OfficeEditSessionService {
         'operation 必须是对象'
       );
     }
-    const opRaw = operation['op'];
-    if (typeof opRaw !== 'string' || READ_ONLY_OPS.has(opRaw)) {
+    const opRawValue =
+      typeof operation['op'] === 'string'
+        ? operation['op']
+        : typeof operation['action'] === 'string'
+          ? operation['action']
+          : undefined;
+    const opRaw = opRawValue;
+    if (
+      typeof opRaw !== 'string' ||
+      (session.format !== 'pdf' && READ_ONLY_OPS.has(opRaw))
+    ) {
       throw new OfficeEditSessionError(
         'INVALID_ARGUMENT',
         `会话操作必须是可写编辑动作：${String(opRaw)}`
@@ -491,41 +503,117 @@ export class OfficeEditSessionService {
     mkdirSync(dirname(snapshot), { recursive: true });
     copyFileSync(session.draftPath, snapshot);
 
-    const toolInput: Record<string, unknown> = { ...operation };
-    delete toolInput['source_filepath'];
-    delete toolInput['file_path'];
-    delete toolInput['save_mode'];
-    delete toolInput['output_path'];
-    delete toolInput['overwrite'];
-    toolInput['file_path'] = session.draftPath;
-    toolInput['save_mode'] = 'overwrite';
-
-    const context = {
-      sessionId: `draft:${session.id}`,
-      toolUseId: input.sourceToolUseId,
-      policyContext: { autoApproved: true },
-      options: { cwd: this.outputDir() },
-    } as unknown as ToolUseContext;
-
     let toolResult: Awaited<ReturnType<Tool['execute']>>;
-    try {
-      toolResult = await this.getRawTool().execute(toolInput, context);
-    } catch (err) {
-      // 失败保留原草稿（raw tool 原子写失败不会替换草稿），清理本轮快照
-      rmSync(snapshot, { force: true });
-      throw new OfficeEditSessionError(
-        'EDIT_FAILED',
-        err instanceof Error ? err.message : String(err),
-        session.revision
-      );
-    }
-    if (toolResult.status !== ToolExecutionStatus.SUCCESS) {
-      rmSync(snapshot, { force: true });
-      throw new OfficeEditSessionError(
-        'EDIT_FAILED',
-        failureMessage(toolResult),
-        session.revision
-      );
+    if (session.format === 'pdf') {
+      const beforeBytes = statSync(session.draftPath).size;
+      let pdfResult: Awaited<ReturnType<typeof applyPdfEditOperation>>;
+      try {
+        pdfResult = await applyPdfEditOperation(
+          readFileSync(session.draftPath),
+          operation,
+          { allowedRoots: [this.outputDir()] }
+        );
+      } catch (err) {
+        rmSync(snapshot, { force: true });
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          err instanceof Error ? err.message : String(err),
+          session.revision
+        );
+      }
+      try {
+        const guardian = new ExecutionGuardian();
+        await guardian.guardedWrite(
+          'edit',
+          session.draftPath,
+          async (tmpPath) => {
+            mkdirSync(dirname(tmpPath), { recursive: true });
+            writeFileSync(tmpPath, pdfResult.buffer);
+          }
+        );
+      } catch (err) {
+        rmSync(snapshot, { force: true });
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          err instanceof Error ? err.message : String(err),
+          session.revision
+        );
+      }
+      const reference = `[[office:${session.fileName}#pdf:page=${pdfResult.referencePage ?? 1}]]`;
+      const beforeBuf = readFileSync(snapshot);
+      const changeSummary: OfficeChangeSummary = {
+        mode: 'coarse',
+        changed: true,
+        summary: pdfResult.summary,
+        beforeSha256: sha256OfBuffer(beforeBuf),
+        afterSha256: sha256OfBuffer(pdfResult.buffer),
+        beforeBytes,
+        afterBytes: pdfResult.buffer.length,
+      };
+      toolResult = {
+        status: ToolExecutionStatus.SUCCESS,
+        success: true,
+        data: {
+          success: true,
+          file: session.filePath,
+          filePath: session.draftPath,
+          draftPath: session.draftPath,
+          draftRelativePath: session.draftRelativePath,
+          editSessionId: session.id,
+          op: opRaw,
+          saveMode: 'draft',
+          overwritten: false,
+          changeSummary,
+          reference,
+          filename: session.fileName,
+          sizeBytes: pdfResult.buffer.length,
+          title: session.fileName.replace(/\.pdf$/i, ''),
+          language: 'und',
+          pages: pdfResult.pageCount,
+        },
+        output: `PDF 草稿已更新：${pdfResult.summary}`,
+        errorOutput: '',
+        executionTime: 0,
+        executionId: `office_edit_${Date.now()}`,
+        toolName: 'office:edit',
+        timestamp: Date.now(),
+      } as unknown as Awaited<ReturnType<Tool['execute']>>;
+    } else {
+      const toolInput: Record<string, unknown> = { ...operation };
+      delete toolInput['source_filepath'];
+      delete toolInput['file_path'];
+      delete toolInput['save_mode'];
+      delete toolInput['output_path'];
+      delete toolInput['overwrite'];
+      toolInput['file_path'] = session.draftPath;
+      toolInput['save_mode'] = 'overwrite';
+
+      const context = {
+        sessionId: `draft:${session.id}`,
+        toolUseId: input.sourceToolUseId,
+        policyContext: { autoApproved: true },
+        options: { cwd: this.outputDir() },
+      } as unknown as ToolUseContext;
+
+      try {
+        toolResult = await this.getRawTool().execute(toolInput, context);
+      } catch (err) {
+        // 失败保留原草稿（raw tool 原子写失败不会替换草稿），清理本轮快照
+        rmSync(snapshot, { force: true });
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          err instanceof Error ? err.message : String(err),
+          session.revision
+        );
+      }
+      if (toolResult.status !== ToolExecutionStatus.SUCCESS) {
+        rmSync(snapshot, { force: true });
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          failureMessage(toolResult),
+          session.revision
+        );
+      }
     }
 
     const data =
@@ -649,6 +737,7 @@ export class OfficeEditSessionService {
       delete baseData['diffRef'];
       return {
         ...toolResult,
+        success: true,
         data: {
           ...baseData,
           success: true,
@@ -669,7 +758,7 @@ export class OfficeEditSessionService {
         },
         output:
           result.output ??
-          `已在共享草稿应用 ${String(input['op'] ?? 'edit')}（原文件未修改，待发布）`,
+          `已在共享草稿应用 ${String(input['op'] ?? input['action'] ?? 'edit')}（原文件未修改，待发布）`,
       };
     });
   }
@@ -830,15 +919,26 @@ export class OfficeEditSessionService {
         );
       }
       const draftBuffer = readFileSync(session.draftPath);
-      const validated = validateOoxmlBuffer(draftBuffer, {
-        format: session.format,
-      });
-      if (!validated.valid) {
-        const codes = validated.issues.map((issue) => issue.code).join(', ');
-        throw new OfficeEditSessionError(
-          'DRAFT_VALIDATION_FAILED',
-          `草稿结构校验失败：${codes || 'unknown'}`
-        );
+      if (session.format === 'pdf') {
+        try {
+          await getPdfPageCount(draftBuffer);
+        } catch (err) {
+          throw new OfficeEditSessionError(
+            'DRAFT_VALIDATION_FAILED',
+            `PDF 草稿校验失败：${err instanceof Error ? err.message : String(err)}`
+          );
+        }
+      } else {
+        const validated = validateOoxmlBuffer(draftBuffer, {
+          format: session.format,
+        });
+        if (!validated.valid) {
+          const codes = validated.issues.map((issue) => issue.code).join(', ');
+          throw new OfficeEditSessionError(
+            'DRAFT_VALIDATION_FAILED',
+            `草稿结构校验失败：${codes || 'unknown'}`
+          );
+        }
       }
 
       const guardian = new ExecutionGuardian();

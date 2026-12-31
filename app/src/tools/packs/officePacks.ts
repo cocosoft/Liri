@@ -39,7 +39,15 @@ function wrapMcpOfficeEditWithHost(
 
 async function loadHostSessionEditTool(): Promise<{
   tool: Tool;
-  sessions: { findActiveByFile(filePath: string): unknown };
+  pdfTool: Tool;
+  sessions: {
+    findActiveByFile(filePath: string): unknown;
+    applyFromTool(
+      filePath: string,
+      input: Record<string, unknown>,
+      options?: { sourceToolUseId?: string }
+    ): Promise<unknown>;
+  };
 } | null> {
   if (buildFeature('DROP_OFFICE')) return null;
   const editMod = buildFeature('DROP_OFFICE')
@@ -48,12 +56,39 @@ async function loadHostSessionEditTool(): Promise<{
   const runtimeMod = buildFeature('DROP_OFFICE')
     ? null
     : await import('@openliri/office-doc/edit/OfficeEditSessionRuntime');
-  if (!editMod || !runtimeMod) return null;
+  const pdfMod = buildFeature('DROP_OFFICE')
+    ? null
+    : await import('@openliri/tool-office/PDFTool');
+  if (!editMod || !runtimeMod || !pdfMod) return null;
   const sessions = runtimeMod.getOfficeEditSessionService();
   return {
     tool: editMod.createOfficeEditTool({ sessionToolPort: sessions }),
+    pdfTool: pdfMod.createPDFTool({ sessionToolPort: sessions }),
     sessions,
   };
+}
+
+/** PDF 工具的会话内编辑优先 host 草稿；无活动会话时走 MCP/原实现。 */
+function wrapMcpPdfWithHost(
+  hostTool: Tool,
+  mcpTool: Tool,
+  findActiveByFile: (filePath: string) => unknown
+): Tool {
+  return {
+    ...hostTool,
+    async execute(input, context) {
+      const rawPath =
+        input &&
+        typeof input === 'object' &&
+        typeof (input as Record<string, unknown>)['filepath'] === 'string'
+          ? ((input as Record<string, unknown>)['filepath'] as string)
+          : '';
+      if (rawPath && findActiveByFile(rawPath)) {
+        return hostTool.execute(input, context);
+      }
+      return mcpTool.execute(input, context);
+    },
+  } as Tool;
 }
 
 export const OFFICE_DOC_PACK: CapabilityPackManifest = {
@@ -128,7 +163,11 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
             ? wrapMcpOfficeEditWithHost(hostEdit.tool, tool, (filePath) =>
                 hostEdit.sessions.findActiveByFile(filePath)
               )
-            : tool
+            : tool.name === 'pdf'
+              ? wrapMcpPdfWithHost(hostEdit.pdfTool, tool, (filePath) =>
+                  hostEdit.sessions.findActiveByFile(filePath)
+                )
+              : tool
         )
       : mcp.tools;
     return { tools, cleanup: mcp.cleanup, backend: 'mcp' };
@@ -184,7 +223,7 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
     degradedReason: 'mcp_unavailable',
     tools: [
       new docGenMod.DocGenerateTool(),
-      pdfMod.createPDFTool(),
+      hostEdit?.pdfTool ?? pdfMod.createPDFTool(),
       new convertMod.FileConvertTool(),
       hostEdit?.tool ?? editMod.createOfficeEditTool(),
       docInspectMod.createDocInspectTool(),

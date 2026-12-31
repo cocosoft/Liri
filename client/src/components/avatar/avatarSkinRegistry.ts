@@ -6,7 +6,11 @@
  * - Live2D 适配器后续另开 spec 实现，本方案不引入任何新依赖。
  */
 import { createElement, type ComponentType } from "react";
-import { AVATAR_SKIN, type AvatarSkinId } from "../../avatar/avatarContract";
+import {
+  AVATAR_SKIN,
+  normalizeAvatarSkin,
+  type AvatarSkinId,
+} from "../../avatar/avatarContract";
 import {
   LiriPresenceAvatar,
   type LiriPresenceAvatarProps,
@@ -40,9 +44,7 @@ export const AVATAR_SKINS: readonly AvatarSkinDefinition[] = [
 ];
 
 export function resolveAvatarSkin(id?: string | null): AvatarSkinDefinition {
-  return id === AVATAR_SKIN.BUDDY
-    ? SKIN_DEFINITIONS[AVATAR_SKIN.BUDDY]
-    : SKIN_DEFINITIONS[AVATAR_SKIN.LIRI];
+  return SKIN_DEFINITIONS[normalizeAvatarSkin(id)];
 }
 
 export interface AvatarSkinRendererProps extends AvatarSkinProps {

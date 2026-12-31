@@ -85,6 +85,11 @@ describe("avatarPreferencesStore", () => {
     });
   });
 
+  it("setSkin 对非法值归一化为默认 Liri", () => {
+    useAvatarPreferencesStore.getState().setSkin("unknown" as never);
+    expect(useAvatarPreferencesStore.getState().skin).toBe("liri");
+  });
+
   it("写入失败不抛错（仅当前会话生效）", () => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = () => {

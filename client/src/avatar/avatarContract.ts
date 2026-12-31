@@ -28,6 +28,18 @@ export const AVATAR_SKIN = {
 
 export type AvatarSkinId = (typeof AVATAR_SKIN)[keyof typeof AVATAR_SKIN];
 
+export const AVATAR_SKIN_VALUES: readonly AvatarSkinId[] = [
+  AVATAR_SKIN.LIRI,
+  AVATAR_SKIN.BUDDY,
+];
+
+export function normalizeAvatarSkin(value: unknown): AvatarSkinId {
+  return typeof value === "string" &&
+    (AVATAR_SKIN_VALUES as readonly string[]).includes(value)
+    ? (value as AvatarSkinId)
+    : AVATAR_SKIN.LIRI;
+}
+
 export interface AvatarSignal {
   sessionStatus?: "idle" | "running" | "paused" | "error" | "active" | string;
   streaming?: boolean;

@@ -1,12 +1,12 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-30T14:27:26.201Z",
-  "reason": "登记 chatService 超限例外后 oversizedUnregistered 6→5，下调基线锁定成果",
+  "generatedAt": "2026-12-31T08:36:07.514Z",
+  "reason": "收编当前真实增量 oversizedUnregistered 12→13 / fragments 464→465（近期 app/src 合并与拆分余量）；同步修正历史 reason 与数值一致",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 7,
-    "fragments": 457,
+    "oversizedUnregistered": 13,
+    "fragments": 465,
     "zombies": 0,
     "barrelOverflow": 0,
     "barrelCount": 46

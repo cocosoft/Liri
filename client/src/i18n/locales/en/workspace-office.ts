@@ -165,6 +165,17 @@ export const enWorkspaceOffice = {
   draftSaveCopy: "Save as copy",
   draftCopySaved: "Saved copy to: {{path}}",
   draftCopyFailed: "Failed to save copy",
+  draftPublishConfirmTitle: "Confirm overwrite publish",
+  draftPublishConfirmMessage:
+    "This will overwrite the original file with the draft: {{path}}\nPublishing writes atomically and keeps a history backup that can be undone.",
+  draftPublishConfirmButton: "Overwrite & publish",
+  draftPublished: "Published to original file",
+  draftCopyDialogTitle: "Save draft as copy",
+  draftCopyDialogMessage:
+    "The copy is saved in the output directory while the original stays unchanged; name conflicts get a numeric suffix.",
+  draftCopyFilenameLabel: "Copy filename",
+  draftCopyNameRequired: "Please enter a copy filename",
+  draftCopyConfirmButton: "Save copy",
   editGroupPdfPages: "Pages",
   editGroupPdfOverlay: "Overlay",
   editActPdfRotate: "Rotate pages",

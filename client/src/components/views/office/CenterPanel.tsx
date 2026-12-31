@@ -147,6 +147,11 @@ export function CenterPanel() {
   const activeDraft =
     activeSession && activeSession.status === "active" ? activeSession : null;
   const [draftBusy, setDraftBusy] = useState(false);
+  /** 发布/另存副本确认弹窗 */
+  const [draftDialog, setDraftDialog] = useState<{
+    mode: "overwrite" | "copy";
+    filename: string;
+  } | null>(null);
 
   /** 操作失败提示（底部浮层，自动消失） */
   const [actionError, setActionError] = useState<string | null>(null);
@@ -306,42 +311,57 @@ export function CenterPanel() {
     }
   }, [selectedFile, draftBusy, showActionError, setPreviewState, t]);
 
-  const handleDraftCommit = useCallback(async () => {
+  const openDraftPublishDialog = useCallback(() => {
     if (!selectedFile || draftBusy) return;
-    setDraftBusy(true);
-    try {
-      const result = await useOfficeStore
-        .getState()
-        .commitEditSession(selectedFile.id);
-      if (!result.ok) {
-        showActionError(
-          result.error ?? t("office.draftPublishFailed", "发布草稿失败"),
-        );
-        return;
-      }
-      await handleRefreshPreview();
-    } finally {
-      setDraftBusy(false);
-    }
-  }, [selectedFile, draftBusy, handleRefreshPreview, showActionError, t]);
+    setDraftDialog({ mode: "overwrite", filename: "" });
+  }, [selectedFile, draftBusy]);
 
-  const handleDraftSaveCopy = useCallback(async () => {
+  const openDraftCopyDialog = useCallback(() => {
     if (!selectedFile || draftBusy) return;
+    const name = selectedFile.name;
+    const dot = name.lastIndexOf(".");
+    const ext = dot > 0 ? name.slice(dot) : "";
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    setDraftDialog({ mode: "copy", filename: `${stem}-副本${ext}` });
+  }, [selectedFile, draftBusy]);
+
+  const handleDraftConfirm = useCallback(async () => {
+    if (!selectedFile || draftBusy || !draftDialog) return;
+    const filename = draftDialog.filename.trim();
+    if (draftDialog.mode === "copy" && !filename) {
+      showActionError(
+        t("office.draftCopyNameRequired", "请填写副本文件名"),
+      );
+      return;
+    }
     setDraftBusy(true);
     try {
-      const result = await useOfficeStore
-        .getState()
-        .commitEditSession(selectedFile.id, { mode: "copy" });
+      const result =
+        draftDialog.mode === "copy"
+          ? await useOfficeStore
+              .getState()
+              .commitEditSession(selectedFile.id, {
+                mode: "copy",
+                filename,
+              })
+          : await useOfficeStore
+              .getState()
+              .commitEditSession(selectedFile.id);
       if (!result.ok) {
         showActionError(
-          result.error ?? t("office.draftCopyFailed", "另存副本失败"),
+          draftDialog.mode === "copy"
+            ? (result.error ?? t("office.draftCopyFailed", "另存副本失败"))
+            : (result.error ?? t("office.draftPublishFailed", "发布草稿失败")),
         );
         return;
       }
+      setDraftDialog(null);
       showActionNotice(
-        t("office.draftCopySaved", "已另存副本：{{path}}", {
-          path: result.filePath ?? "",
-        }),
+        draftDialog.mode === "copy"
+          ? t("office.draftCopySaved", "已另存副本：{{path}}", {
+              path: result.filePath ?? "",
+            })
+          : t("office.draftPublished", "已发布到原文件"),
       );
       await handleRefreshPreview();
     } finally {
@@ -350,6 +370,7 @@ export function CenterPanel() {
   }, [
     selectedFile,
     draftBusy,
+    draftDialog,
     handleRefreshPreview,
     showActionError,
     showActionNotice,
@@ -825,7 +846,7 @@ export function CenterPanel() {
                 (activeSession.status !== "active" &&
                   activeSession.status !== "conflict")
               }
-              onClick={() => void handleDraftSaveCopy()}
+              onClick={openDraftCopyDialog}
               className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
             >
               {t("office.draftSaveCopy", "另存副本")}
@@ -834,7 +855,7 @@ export function CenterPanel() {
               type="button"
               data-testid="office-draft-commit"
               disabled={draftBusy || activeSession.status !== "active"}
-              onClick={() => void handleDraftCommit()}
+              onClick={openDraftPublishDialog}
               className="rounded border border-blue-300 px-1.5 py-0.5 font-medium hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
             >
               {t("office.draftPublish", "发布到原文件")}
@@ -848,6 +869,90 @@ export function CenterPanel() {
             >
               {t("office.draftDiscard", "放弃草稿")}
             </button>
+          </div>
+        </div>
+      )}
+
+      {draftDialog && selectedFile && (
+        <div
+          data-testid="office-draft-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            draftDialog.mode === "copy"
+              ? t("office.draftCopyDialogTitle", "另存草稿副本")
+              : t("office.draftPublishConfirmTitle", "确认覆盖发布草稿")
+          }
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
+        >
+          <div className="w-[440px] max-w-full rounded-lg bg-white p-4 shadow-xl dark:bg-neutral-900">
+            <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              {draftDialog.mode === "copy"
+                ? t("office.draftCopyDialogTitle", "另存草稿副本")
+                : t("office.draftPublishConfirmTitle", "确认覆盖发布草稿")}
+            </h3>
+            <p className="mt-2 whitespace-pre-line text-xs text-gray-600 dark:text-gray-300">
+              {draftDialog.mode === "copy"
+                ? t(
+                    "office.draftCopyDialogMessage",
+                    "副本将保存到输出目录，原文件保持不变；文件名冲突会自动追加序号。",
+                  )
+                : t(
+                    "office.draftPublishConfirmMessage",
+                    "将用当前草稿覆盖原文件：{{path}}\n发布时原子写入并保留历史备份，可在历史中撤销。",
+                    { path: selectedFile.path ?? selectedFile.name },
+                  )}
+            </p>
+            {draftDialog.mode === "copy" && (
+              <label className="mt-3 block text-xs text-gray-700 dark:text-gray-300">
+                {t("office.draftCopyFilenameLabel", "副本文件名")}
+                <input
+                  data-testid="office-draft-copy-filename"
+                  value={draftDialog.filename}
+                  autoFocus
+                  onChange={(event) =>
+                    setDraftDialog((prev) =>
+                      prev ? { ...prev, filename: event.target.value } : prev,
+                    )
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handleDraftConfirm();
+                    } else if (event.key === "Escape") {
+                      setDraftDialog(null);
+                    }
+                  }}
+                  className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+                />
+              </label>
+            )}
+            <div className="mt-4 flex justify-end gap-2 text-xs">
+              <button
+                type="button"
+                data-testid="office-draft-dialog-cancel"
+                disabled={draftBusy}
+                onClick={() => setDraftDialog(null)}
+                className="rounded border border-gray-300 px-2.5 py-1 hover:bg-gray-100 disabled:opacity-40 dark:border-neutral-600 dark:hover:bg-neutral-800"
+              >
+                {t("common.cancel", "取消")}
+              </button>
+              <button
+                type="button"
+                data-testid="office-draft-dialog-confirm"
+                disabled={
+                  draftBusy ||
+                  (draftDialog.mode === "copy" &&
+                    !draftDialog.filename.trim())
+                }
+                onClick={() => void handleDraftConfirm()}
+                className="rounded bg-blue-600 px-2.5 py-1 font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+              >
+                {draftDialog.mode === "copy"
+                  ? t("office.draftCopyConfirmButton", "保存副本")
+                  : t("office.draftPublishConfirmButton", "确认覆盖发布")}
+              </button>
+            </div>
           </div>
         </div>
       )}

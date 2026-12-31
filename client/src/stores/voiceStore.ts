@@ -295,6 +295,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           wsConnected: false,
           sessionState: "disconnected",
           isPlaying: false,
+          isRecording: false,
         });
         break;
       case "pong":
@@ -576,6 +577,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
             wsConnected: false,
             sessionState: "error",
             error: "实时语音连接失败",
+            isRecording: false,
           });
           done();
         };
@@ -587,6 +589,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
               wsConnected: false,
               sessionState: get().sessionState === "error" ? "error" : "idle",
               isPlaying: false,
+              isRecording: false,
             });
           }
           done();
@@ -607,7 +610,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           // @ignore-catch 连接关闭失败忽略
         }
       }
-      set({ wsConnected: false, sessionState: "idle", isPlaying: false });
+      set({
+        wsConnected: false,
+        sessionState: "idle",
+        isPlaying: false,
+        isRecording: false,
+      });
     },
 
     startRecording: async () => {

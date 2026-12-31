@@ -179,6 +179,33 @@ describe("#1779 /voice 实时会话客户端", () => {
     expect(useVoiceStore.getState().sessionState).toBe("idle");
   });
 
+  it("WS 异常关闭/主动断开/session.ended 均复位 isRecording", async () => {
+    await useVoiceStore.getState().connectWebSocket();
+    const ws1 = wsInstances[0]!;
+    useVoiceStore.setState({ isRecording: true });
+    ws1.onclose?.();
+    expect(useVoiceStore.getState().isRecording).toBe(false);
+
+    await useVoiceStore.getState().connectWebSocket();
+    const ws2 = wsInstances[1]!;
+    useVoiceStore.setState({ isRecording: true });
+    useVoiceStore.getState().disconnectWebSocket();
+    expect(useVoiceStore.getState().isRecording).toBe(false);
+    expect(ws2.close).toHaveBeenCalled();
+
+    await useVoiceStore.getState().connectWebSocket();
+    const ws3 = wsInstances[2]!;
+    useVoiceStore.setState({ isRecording: true });
+    ws3.onmessage?.({
+      data: JSON.stringify({
+        type: "session.ended",
+        summary: "done",
+        duration: 1,
+      }),
+    });
+    expect(useVoiceStore.getState().isRecording).toBe(false);
+  });
+
   it("不支持的 provider 明确报错且不建立连接", async () => {
     useVoiceStore.setState({
       settings: {

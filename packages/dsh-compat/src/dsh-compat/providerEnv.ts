@@ -24,6 +24,15 @@ export const DSH_PROVIDER_ENV_MAPPINGS: readonly DshProviderEnvMapping[] = [
   },
   { envName: 'XAI_API_KEY', providerIds: ['xai', 'grok'] },
   { envName: 'SILICONFLOW_API_KEY', providerIds: ['siliconflow'] },
+  { envName: 'AZURE_OPENAI_API_KEY', providerIds: ['azure'] },
+  {
+    envName: 'GOOGLE_CLOUD_API_KEY',
+    providerIds: ['vertex', 'google-vertex'],
+  },
+  {
+    envName: 'AWS_BEARER_TOKEN_BEDROCK',
+    providerIds: ['bedrock', 'amazon-bedrock'],
+  },
 ];
 
 export function collectDshProviderEnv(

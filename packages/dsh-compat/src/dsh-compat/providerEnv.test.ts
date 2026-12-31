@@ -21,6 +21,25 @@ describe('collectDshProviderEnv', () => {
     expect(injected['ANTHROPIC_API_KEY']).toBeUndefined();
   });
 
+  test('maps cloud and enterprise provider credentials', () => {
+    const configs: Record<string, { apiKey?: string }> = {
+      azure: { apiKey: 'azure-key' },
+      vertex: { apiKey: 'vertex-key' },
+      bedrock: { apiKey: 'bedrock-token' },
+      grok: { apiKey: 'xai-key' },
+    };
+    const injected = collectDshProviderEnv(
+      (id) => configs[id],
+      {} as NodeJS.ProcessEnv
+    );
+    expect(injected).toEqual({
+      AZURE_OPENAI_API_KEY: 'azure-key',
+      GOOGLE_CLOUD_API_KEY: 'vertex-key',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-token',
+      XAI_API_KEY: 'xai-key',
+    });
+  });
+
   test('ignores empty keys and lookup failures', () => {
     const injected = collectDshProviderEnv((id) => {
       if (id === 'openai') throw new Error('db not ready');

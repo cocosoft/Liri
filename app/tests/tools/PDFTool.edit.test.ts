@@ -173,6 +173,33 @@ describe('PDFTool 常用编辑', () => {
     expect(text.pagesText?.[1] ?? '').toContain('OVERLAY-NOTE');
   });
 
+  it('image_overlay：支持 PNG 图片叠加（未指定宽高时按页自动等比缩放）', async () => {
+    const pngPath = join(dir, 'dot.png');
+    writeFileSync(
+      pngPath,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z9ZsAAAAASUVORK5CYII=',
+        'base64'
+      )
+    );
+    const r = await tool.execute(
+      {
+        action: 'image_overlay',
+        filepath: pdfPath,
+        image_path: pngPath,
+        page: 1,
+        x: 20,
+        y: 20,
+        filename: 'image-overlay.pdf',
+      },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const data = r.data as { filePath: string; pages: number };
+    expect(data.pages).toBe(2);
+    expect(existsSync(data.filePath)).toBe(true);
+  });
+
   it('duplicate_pages：复制指定页并插入到 after_page 之后', async () => {
     const r = await tool.execute(
       {

@@ -11,6 +11,7 @@ on:
       - 'app/src/tools/packs/evalsMcpBridge.ts'
       - 'app/scripts/build-mcp-deps-bundle.ts'
       - 'app/scripts/verify-mcp-shared-hashes.ts'
+      - 'app/scripts/verify-mcp-shared-manifest.ts'
       - 'shared/**'
       - '.github/workflows/mcp-cross-repo.yml'
 
@@ -62,6 +63,9 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+
+      - name: Verify canonical shared manifest matches Liri shared/
+        run: bun app/scripts/verify-mcp-shared-manifest.ts --contracts .cross-repos/liri-mcp-contracts
 
       - name: Verify shared-* hash parity with main shared/
         run: bun app/scripts/verify-mcp-shared-hashes.ts --root .cross-repos --shared shared

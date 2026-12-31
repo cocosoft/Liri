@@ -392,6 +392,57 @@ export default function OfficePage() {
         files: [...beforeFiles.keys()],
       });
 
+      // Phase 1A：消息携带可编辑 Office 文件时，确保存在共享草稿会话，
+      // 使 AI 的 office:edit 写入草稿而不是直接覆盖/另存；失败不阻塞发送。
+      const editableRefs = contextRefs.filter((ref) =>
+        ["docx", "xlsx", "pptx"].includes(ref.file.ext),
+      );
+      const draftCandidates = new Map<
+        string,
+        { id: string; name: string; path?: string }
+      >();
+      for (const ref of editableRefs) {
+        const file = officeStore.fileList.find(
+          (item) => item.id === ref.file.id || item.name === ref.file.name,
+        );
+        draftCandidates.set(ref.file.id, {
+          id: ref.file.id,
+          name: ref.file.name,
+          path: ref.file.path ?? file?.path,
+        });
+      }
+      const priorRevisions = new Map<string, number>();
+      try {
+        for (const candidate of draftCandidates.values()) {
+          const session = await useOfficeStore
+            .getState()
+            .ensureEditSession(candidate);
+          if (session) priorRevisions.set(candidate.id, session.revision);
+        }
+      } catch (err) {
+        handleClientError(
+          err,
+          {
+            module: "views:office:OfficePage",
+            action: "ensureEditSession",
+          },
+          "warn",
+        );
+      }
+      const sessionsAfterEnsure = useOfficeStore.getState().editSessions;
+      const enrichedContextRefs = contextRefs.map((ref) => {
+        const session =
+          sessionsAfterEnsure[ref.file.id] ??
+          sessionsAfterEnsure[ref.file.name];
+        return session
+          ? {
+              ...ref,
+              editSessionId: session.id,
+              revision: session.revision,
+            }
+          : ref;
+      });
+
       officeStore.setGenerationStatus({
         active: true,
         fileName: t("office.doc", "文档"),
@@ -400,7 +451,7 @@ export default function OfficePage() {
 
       try {
         // 通过主 AI 管线发送消息（附加当前文件上下文；无引用时原样发送）
-        const outgoing = buildMessageWithContext(message, contextRefs);
+        const outgoing = buildMessageWithContext(message, enrichedContextRefs);
         logger.debug("调用 chatStore.sendMessage", { sessionId });
         await chatStore.sendMessage(outgoing, sessionId);
         logger.debug("sendMessage 完成");
@@ -450,6 +501,46 @@ export default function OfficePage() {
               ),
               timestamp: Date.now(),
             });
+          }
+        }
+
+        // 刷新共享草稿会话：AI 编辑草稿后原文件 mtime 不变，不能依赖 fileList 差异；
+        // 优先按候选文件刷新 session，预览切换到最新草稿 revision。
+        let changedDraftFile: { id: string; name: string; path?: string } | null =
+          null;
+        for (const candidate of draftCandidates.values()) {
+          const previousRevision = priorRevisions.get(candidate.id);
+          const refreshed = await useOfficeStore
+            .getState()
+            .refreshEditSession(candidate.id);
+          if (
+            refreshed &&
+            previousRevision !== undefined &&
+            refreshed.revision > previousRevision
+          ) {
+            changedDraftFile = candidate;
+          }
+        }
+        if (changedDraftFile) {
+          const selectedNow = useOfficeStore.getState().selectedFile;
+          const draftFile =
+            useOfficeStore
+              .getState()
+              .fileList.find((file) => file.id === changedDraftFile?.id) ??
+            selectedNow;
+          if (draftFile) {
+            if (selectedNow?.id === draftFile.id) {
+              useOfficeStore.setState({ selectedFile: draftFile });
+            } else {
+              officeStore.selectFile(draftFile);
+            }
+            officeStore.setPreviewState("loading");
+            if (lastAssistant) {
+              officeStore.markChatMessageUpdated(
+                lastAssistant.id,
+                draftFile.name,
+              );
+            }
           }
         }
 
@@ -603,6 +694,14 @@ export default function OfficePage() {
           appendedAssistantId = message.id;
         }
         if (!appendedAssistantId) return;
+        const selectedForDraft = useOfficeStore.getState().selectedFile;
+        if (
+          selectedForDraft &&
+          useOfficeStore.getState().editSessions[selectedForDraft.id]
+        ) {
+          await officeStore.refreshEditSession(selectedForDraft.id);
+          officeStore.setPreviewState("loading");
+        }
         const beforeFiles = new Map(
           useOfficeStore
             .getState()

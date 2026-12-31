@@ -252,4 +252,6 @@ export interface DocLifecyclePorts {
   registerInstallPrompt?: () => void;
   /** 审计记录（缺省包内 OfficeAuditLogger） */
   audit?: DocAuditPort;
+  /** office:edit 工具工厂（app 可注入会话感知版本；缺省包内 createOfficeEditTool） */
+  createEditTool?: () => Tool;
 }

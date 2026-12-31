@@ -9,8 +9,10 @@ import type {
   MergedCalendarResponse,
   EventSource,
   EventStatus,
+  OfficeEditSession,
 } from "../types/office";
 import { officeApi } from "../services/officeApi";
+import { officeEditSessionApi } from "../services/officeEditSession";
 import {
   OFFICE_CONTEXT_MAX_REFS,
   type OfficeContextRef,
@@ -78,6 +80,8 @@ export interface OfficeState {
   /** 点击回答定位 chip 后写入，由匹配文件渲染器消费一次 */
   pendingFocusAnchor: OfficePendingFocus | null;
   previewCache: Record<string, CacheEntry>;
+  /** 共享编辑草稿会话（按原文件 id/name 索引；有 active 会话时预览草稿） */
+  editSessions: Record<string, OfficeEditSession>;
   previewZoom: number;
   generationStatus: {
     active: boolean;
@@ -146,6 +150,24 @@ export interface OfficeState {
   addToCache: (fileId: string, html: string, mtime?: number, data?: string) => void;
   /** 清除指定文件的预览缓存（手动刷新预览时强制重新解析） */
   invalidatePreviewCache: (fileId: string) => void;
+  /** 保存/更新草稿会话状态（按原文件名索引） */
+  setEditSession: (session: OfficeEditSession) => void;
+  clearEditSession: (fileId: string) => void;
+  /** 懒创建/复用活动草稿会话；失败返回 null（不伪造） */
+  ensureEditSession: (file: {
+    id?: string;
+    name: string;
+    path?: string;
+  }) => Promise<OfficeEditSession | null>;
+  /** 从服务端重新读取现有草稿会话（AI 工具/人工工具栏编辑后刷新预览） */
+  refreshEditSession: (fileId: string) => Promise<OfficeEditSession | null>;
+  undoEditSession: (fileId: string) => Promise<{ ok: boolean; error?: string }>;
+  commitEditSession: (
+    fileId: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  discardEditSession: (
+    fileId: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
 
   // --- 聊天操作 ---
   addChatMessage: (msg: ChatMessage) => void;
@@ -234,6 +256,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   previewAnchor: null,
   pendingFocusAnchor: null,
   previewCache: {},
+  editSessions: {},
   previewZoom: 100,
   generationStatus: { active: false },
 
@@ -403,6 +426,130 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       delete previewCache[fileId];
       return { previewCache };
     });
+  },
+
+  setEditSession: (session) =>
+    set((state) => ({
+      editSessions: {
+        ...state.editSessions,
+        [session.fileName]: session,
+      },
+    })),
+
+  clearEditSession: (fileId) =>
+    set((state) => {
+      if (!(fileId in state.editSessions)) return {};
+      const editSessions = { ...state.editSessions };
+      delete editSessions[fileId];
+      return { editSessions };
+    }),
+
+  ensureEditSession: async (file) => {
+    const key = file.id ?? file.name;
+    const existing = get().editSessions[key];
+    if (existing?.status === "active") return existing;
+    try {
+      const res = await officeEditSessionApi.create(file.path ?? file.name);
+      if (!res.ok) return null;
+      set((state) => ({
+        editSessions: {
+          ...state.editSessions,
+          [res.session.fileName]: res.session,
+        },
+      }));
+      get().invalidatePreviewCache(key);
+      return res.session;
+    } catch {
+      // @ignore-catch — 会话创建失败不阻塞消息发送；无会话时保留工具既有行为
+      return null;
+    }
+  },
+
+  refreshEditSession: async (fileId) => {
+    const current = get().editSessions[fileId];
+    if (!current) return null;
+    try {
+      const res = await officeEditSessionApi.get(current.id);
+      if (!res.ok) {
+        if (res.code === "SESSION_NOT_FOUND") {
+          get().clearEditSession(fileId);
+          get().invalidatePreviewCache(fileId);
+        }
+        return null;
+      }
+      const changed =
+        res.session.revision !== current.revision ||
+        res.session.status !== current.status;
+      set((state) => ({
+        editSessions: {
+          ...state.editSessions,
+          [res.session.fileName]: res.session,
+        },
+      }));
+      if (changed) get().invalidatePreviewCache(fileId);
+      return res.session;
+    } catch {
+      // @ignore-catch — 网络/服务不可用时不伪造会话状态
+      return null;
+    }
+  },
+
+  undoEditSession: async (fileId) => {
+    const current = get().editSessions[fileId];
+    if (!current) return { ok: false, error: "没有可撤销的编辑草稿" };
+    const res = await officeEditSessionApi.undo(
+      current.id,
+      current.revision,
+    );
+    if (!res.ok) return { ok: false, error: res.error };
+    set((state) => ({
+      editSessions: {
+        ...state.editSessions,
+        [fileId]: {
+          ...current,
+          revision: res.result.revision,
+          operations: current.operations.filter(
+            (item) => item.revision <= res.result.revision,
+          ),
+          updatedAt: Date.now(),
+        },
+      },
+    }));
+    get().invalidatePreviewCache(fileId);
+    return { ok: true };
+  },
+
+  commitEditSession: async (fileId) => {
+    const current = get().editSessions[fileId];
+    if (!current) return { ok: false, error: "没有可发布的编辑草稿" };
+    const res = await officeEditSessionApi.commit(
+      current.id,
+      current.revision,
+    );
+    if (!res.ok) {
+      if (res.code === "FILE_CHANGED") {
+        set((state) => ({
+          editSessions: {
+            ...state.editSessions,
+            [fileId]: { ...current, status: "conflict" },
+          },
+        }));
+      }
+      return { ok: false, error: res.error };
+    }
+    get().clearEditSession(fileId);
+    get().invalidatePreviewCache(fileId);
+    return { ok: true };
+  },
+
+  discardEditSession: async (fileId) => {
+    const current = get().editSessions[fileId];
+    if (!current) return { ok: false, error: "没有可放弃的编辑草稿" };
+    const res = await officeEditSessionApi.discard(current.id);
+    if (!res.ok) return { ok: false, error: res.error };
+    get().clearEditSession(fileId);
+    get().invalidatePreviewCache(fileId);
+    return { ok: true };
   },
 
   addChatMessage: (msg) =>

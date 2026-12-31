@@ -5,7 +5,12 @@
 
 import { http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
-import type { DocHistoryVersion, DocItem } from "../types/office";
+import { officeEditSessionApi } from "./officeEditSession";
+import type {
+  DocHistoryVersion,
+  DocItem,
+  OfficeEditSession,
+} from "../types/office";
 
 export const officeApi = {
   // ==================== 文档 ====================
@@ -102,7 +107,10 @@ export const officeApi = {
       ...(version !== undefined ? { version } : {}),
     }),
 
-  /** 预览工具栏直连编辑（overwrite 当前文件，后端先写历史备份） */
+  /**
+   * 预览工具栏编辑（Phase 1A：创建/复用共享草稿会话并应用操作；原文件发布前不变）。
+   * 保持既有 { ok, filePath, output } 返回形状兼容工具栏/测试；额外返回 session 供前端刷新预览。
+   */
   editDoc: async (
     target: string,
     input: Record<string, unknown>,
@@ -111,34 +119,26 @@ export const officeApi = {
     filePath?: string;
     output?: string;
     error?: string;
+    session?: OfficeEditSession;
   }> => {
-    const res = await http.post<{
-      success?: boolean;
-      filePath?: string;
-      output?: string;
-      message?: string;
-      error?: { message?: string } | string;
-    }>(ENDPOINTS.doc.edit, { target, ...input });
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: res.error?.message ?? "编辑失败",
-      };
-    }
-    if (!res.data || res.data.success === false) {
-      const rawError = res.data?.error;
-      return {
-        ok: false,
-        error:
-          (typeof rawError === "string" ? rawError : rawError?.message) ??
-          res.data?.message ??
-          "编辑失败",
-      };
-    }
+    const created = await officeEditSessionApi.create(target);
+    if (!created.ok) return { ok: false, error: created.error };
+    const applied = await officeEditSessionApi.applyOperation(
+      created.session.id,
+      {
+        origin: "user",
+        operation: input,
+        expectedRevision: created.session.revision,
+      },
+    );
+    if (!applied.ok) return { ok: false, error: applied.error };
+    const refreshed = await officeEditSessionApi.get(created.session.id);
+    const session = refreshed.ok ? refreshed.session : undefined;
     return {
       ok: true,
-      filePath: res.data.filePath,
-      output: res.data.output ?? "",
+      filePath: target,
+      output: applied.result.output ?? "编辑已应用到共享草稿",
+      ...(session ? { session } : {}),
     };
   },
 

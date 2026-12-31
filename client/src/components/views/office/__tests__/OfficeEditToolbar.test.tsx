@@ -18,7 +18,7 @@ import { OfficeEditToolbar } from "../OfficeEditToolbar";
 describe("OfficeEditToolbar 编辑工具栏", () => {
   beforeEach(() => {
     editDocMock.mockReset();
-    useOfficeStore.setState({ previewAnchor: null });
+    useOfficeStore.setState({ previewAnchor: null, editSessions: {} });
   });
 
   afterEach(() => {
@@ -1484,6 +1484,40 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     fireEvent.click(screen.getByTestId("office-edit-submit"));
     expect(screen.getByTestId("office-edit-error")).toBeTruthy();
     expect(editDocMock).not.toHaveBeenCalled();
+  });
+
+  it("编辑结果携带草稿会话时写入 store 以切换预览到草稿", async () => {
+    editDocMock.mockResolvedValue({
+      ok: true,
+      filePath: "/docs/report.docx",
+      output: "已在共享草稿应用",
+      session: {
+        id: "sess-1",
+        filePath: "/docs/report.docx",
+        fileName: "report.docx",
+        format: "docx",
+        draftPath: "/output/.office-drafts/sess-1/report.docx",
+        draftRelativePath: ".office-drafts/sess-1/report.docx",
+        revision: 1,
+        status: "active",
+        createdAt: 1000,
+        updatedAt: 1001,
+        operations: [],
+      },
+    });
+    render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-pageBreak"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() =>
+      expect(useOfficeStore.getState().editSessions["report.docx"]).toBeTruthy(),
+    );
+    const stored = useOfficeStore.getState().editSessions["report.docx"];
+    expect(stored?.revision).toBe(1);
+    expect(stored?.draftRelativePath).toBe(
+      ".office-drafts/sess-1/report.docx",
+    );
   });
 
   it("点击外部或按 Esc 关闭弹层", () => {

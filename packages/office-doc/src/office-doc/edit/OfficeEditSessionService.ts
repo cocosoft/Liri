@@ -1,0 +1,846 @@
+/**
+ * Office 共享编辑草稿会话服务（Phase 1A）。
+ *
+ * - 人/AI 的编辑都作用于同一份受管草稿（`<output>/.office-drafts/<sessionId>/`）；
+ * - 原文件在 commit 前只读不写；commit 复用 ExecutionGuardian 原子写 + 历史备份；
+ * - 会话内串行、乐观 revision、外部文件指纹冲突检测、undo 快照、TTL 清理；
+ * - 具体 OOXML 编辑复用现有 OfficeEditTool（原生回退 / officecli），不重复实现编辑算法。
+ */
+import { randomUUID } from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
+import type {
+  Tool,
+  ToolUseContext,
+} from '@openliri/infra/utils/toolContract/Tool';
+import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
+import {
+  captureFileFingerprint,
+  isSameFileFingerprint,
+  type FileFingerprint,
+} from '../execution/FileFingerprint';
+import { ExecutionGuardian } from '../execution/ExecutionGuardian';
+import {
+  resolveOfficeHistoryRoot,
+  sanitizeHistorySegment,
+} from '../execution/OfficeHistoryStore';
+import {
+  formatOfficeChangeSummary,
+  type OfficeChangeSummary,
+} from './OfficeEditDiff';
+import {
+  createOfficeEditTool,
+  type OfficeEditToolDeps,
+} from './OfficeEditTool';
+
+const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
+const READ_ONLY_OPS = new Set(['get', 'query', 'validate', 'view', 'help']);
+const SESSION_ID_RE = /^[A-Za-z0-9_-]+$/;
+const SESSION_FILE = '.session.json';
+const DRAFT_DIR = '.office-drafts';
+const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
+
+export type OfficeEditOrigin = 'user' | 'ai';
+export type OfficeEditSessionStatus =
+  | 'active'
+  | 'committed'
+  | 'discarded'
+  | 'conflict';
+
+export type OfficeEditSessionErrorCode =
+  | 'SESSION_NOT_FOUND'
+  | 'INVALID_ARGUMENT'
+  | 'UNSUPPORTED_FORMAT'
+  | 'FILE_ACCESS_DENIED'
+  | 'REVISION_CONFLICT'
+  | 'FILE_CHANGED'
+  | 'DRAFT_VALIDATION_FAILED'
+  | 'EDIT_FAILED'
+  | 'COMMIT_FAILED';
+
+export class OfficeEditSessionError extends AppError {
+  override code: OfficeEditSessionErrorCode;
+  currentRevision?: number;
+
+  constructor(
+    code: OfficeEditSessionErrorCode,
+    message: string,
+    currentRevision?: number
+  ) {
+    super(message, ErrorCategory.OPERATION, ErrorSeverity.MEDIUM, code);
+    this.name = 'OfficeEditSessionError';
+    this.code = code;
+    if (currentRevision !== undefined) this.currentRevision = currentRevision;
+  }
+}
+
+export interface OfficeEditOperationRecord {
+  revision: number;
+  origin: OfficeEditOrigin;
+  op: string;
+  summary: string;
+  timestamp: number;
+  changeSummary?: OfficeChangeSummary;
+  reference?: string;
+  sourceToolUseId?: string;
+}
+
+export interface OfficeEditSession {
+  id: string;
+  filePath: string;
+  fileName: string;
+  format: 'docx' | 'xlsx' | 'pptx';
+  baseFingerprint: FileFingerprint;
+  draftPath: string;
+  /** 相对输出目录的草稿路径（前端经 /v1/doc/download 读取草稿预览） */
+  draftRelativePath: string;
+  revision: number;
+  status: OfficeEditSessionStatus;
+  createdAt: number;
+  updatedAt: number;
+  operations: OfficeEditOperationRecord[];
+}
+
+export interface OfficeEditOperationInput {
+  origin: OfficeEditOrigin;
+  operation: Record<string, unknown>;
+  /** 可选：人/AI 当前锚点；用于结果定位（当前返回 operation 自带 reference） */
+  anchor?: Record<string, unknown>;
+  expectedRevision: number;
+  sourceToolUseId?: string;
+}
+
+export interface OfficeEditOperationResult {
+  sessionId: string;
+  revision: number;
+  applied: boolean;
+  undone?: boolean;
+  changeSummary?: OfficeChangeSummary;
+  reference?: string;
+  output?: string;
+}
+
+export interface OfficeEditCommitResult {
+  sessionId: string;
+  revision: number;
+  filePath: string;
+  historyEntryId?: string;
+  beforeSha256: string | null;
+  afterSha256: string;
+}
+
+export interface OfficeEditSessionServiceOptions {
+  resolveOutputDir?: () => string;
+  /** 传给底层 OfficeEditTool 的依赖（测试可注入 runner/isAvailable）；不传 session 端口避免递归 */
+  editDeps?: Omit<OfficeEditToolDeps, 'sessionToolPort'>;
+  now?: () => number;
+  idFactory?: () => string;
+  ttlMs?: number;
+  draftRoot?: (outputDir: string) => string;
+}
+
+function cloneSession(session: OfficeEditSession): OfficeEditSession {
+  return JSON.parse(JSON.stringify(session)) as OfficeEditSession;
+}
+
+function failureMessage(result: Awaited<ReturnType<Tool['execute']>>): string {
+  const data = result.data as Record<string, unknown> | undefined;
+  const fromData =
+    data && typeof data['error'] === 'string' ? data['error'] : '';
+  if (fromData) return fromData;
+  if (typeof result.errorOutput === 'string' && result.errorOutput.trim()) {
+    return result.errorOutput.trim();
+  }
+  if (typeof result.output === 'string' && result.output.trim()) {
+    return result.output.trim().split('\n')[0]!;
+  }
+  return '编辑草稿失败';
+}
+
+export class OfficeEditSessionService {
+  private readonly sessions = new Map<string, OfficeEditSession>();
+  private readonly locks = new Map<string, Promise<void>>();
+  private readonly now: () => number;
+  private readonly ttlMs: number;
+  private rawTool: Tool | null = null;
+
+  constructor(private readonly options: OfficeEditSessionServiceOptions = {}) {
+    this.now = options.now ?? (() => Date.now());
+    this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+  }
+
+  private outputDir(): string {
+    return (
+      this.options.resolveOutputDir?.() ??
+      this.options.editDeps?.resolveOutputDir?.() ??
+      resolveOutputDir()
+    );
+  }
+
+  private draftRootDir(): string {
+    return (
+      this.options.draftRoot?.(this.outputDir()) ??
+      join(this.outputDir(), DRAFT_DIR)
+    );
+  }
+
+  private sessionDir(id: string): string {
+    return join(this.draftRootDir(), id);
+  }
+
+  private getRawTool(): Tool {
+    if (!this.rawTool) {
+      this.rawTool = createOfficeEditTool({
+        ...this.options.editDeps,
+        resolveOutputDir: () => this.outputDir(),
+      });
+    }
+    return this.rawTool;
+  }
+
+  private async withLock<T>(
+    sessionId: string,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    const previous = this.locks.get(sessionId) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolveGate) => {
+      release = resolveGate;
+    });
+    const chained = previous.then(() => gate);
+    this.locks.set(sessionId, chained);
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.locks.get(sessionId) === chained) {
+        this.locks.delete(sessionId);
+      }
+    }
+  }
+
+  private persist(session: OfficeEditSession): void {
+    const dir = dirname(session.draftPath);
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, SESSION_FILE);
+    const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+    writeFileSync(tmp, JSON.stringify(session, null, 2), 'utf-8');
+    renameSync(tmp, file);
+  }
+
+  private loadFromDisk(id: string): OfficeEditSession | null {
+    if (!SESSION_ID_RE.test(id)) return null;
+    const file = join(this.sessionDir(id), SESSION_FILE);
+    if (!existsSync(file)) return null;
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf-8')) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        return null;
+      const session = parsed as OfficeEditSession;
+      if (
+        session.id !== id ||
+        typeof session.filePath !== 'string' ||
+        typeof session.draftPath !== 'string' ||
+        typeof session.draftRelativePath !== 'string' ||
+        typeof session.fileName !== 'string' ||
+        typeof session.revision !== 'number' ||
+        !Array.isArray(session.operations)
+      ) {
+        return null;
+      }
+      if (!isPathWithin(this.draftRootDir(), session.draftPath)) return null;
+      return session;
+    } catch {
+      return null;
+    }
+  }
+
+  private getMutable(id: string): OfficeEditSession | null {
+    const cached = this.sessions.get(id);
+    if (cached) return cached;
+    const loaded = this.loadFromDisk(id);
+    if (loaded) this.sessions.set(id, loaded);
+    return loaded;
+  }
+
+  private requireSession(id: string): OfficeEditSession {
+    if (!SESSION_ID_RE.test(id)) {
+      throw new OfficeEditSessionError('SESSION_NOT_FOUND', '编辑会话不存在');
+    }
+    const session = this.getMutable(id);
+    if (!session) {
+      throw new OfficeEditSessionError('SESSION_NOT_FOUND', '编辑会话不存在');
+    }
+    return session;
+  }
+
+  async get(sessionId: string): Promise<OfficeEditSession | null> {
+    const session = this.getMutable(sessionId);
+    return session ? cloneSession(session) : null;
+  }
+
+  findActiveByFile(filePath: string): OfficeEditSession | null {
+    const target = resolve(filePath);
+    let matched: OfficeEditSession | null = null;
+    for (const session of this.sessions.values()) {
+      if (session.status !== 'active') continue;
+      if (resolve(session.filePath) !== target) continue;
+      if (!matched || session.updatedAt > matched.updatedAt) matched = session;
+    }
+    return matched ? cloneSession(matched) : null;
+  }
+
+  async create(filePath: string): Promise<OfficeEditSession> {
+    const source = resolve(filePath);
+    if (!existsSync(source) || !statSync(source).isFile()) {
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        `文件不存在：${source}`
+      );
+    }
+    const outputDir = this.outputDir();
+    if (!isPathWithin(outputDir, source)) {
+      throw new OfficeEditSessionError(
+        'FILE_ACCESS_DENIED',
+        '仅允许编辑输出目录内的 Office 文档'
+      );
+    }
+    const ext = extname(source).toLowerCase();
+    if (!EDIT_FORMATS.has(ext)) {
+      throw new OfficeEditSessionError(
+        'UNSUPPORTED_FORMAT',
+        `仅支持编辑 docx/xlsx/pptx，收到：${ext || '(无扩展名)'}`
+      );
+    }
+    const existing = this.findActiveByFile(source);
+    if (existing) return existing;
+
+    let id = this.options.idFactory?.() ?? randomUUID();
+    if (!SESSION_ID_RE.test(id)) {
+      throw new OfficeEditSessionError('INVALID_ARGUMENT', '会话 id 非法');
+    }
+    const sessions = Array.from(this.sessions.values()).length;
+    if (this.sessions.has(id) || existsSync(this.sessionDir(id))) {
+      id = `${id}-${sessions + 1}`;
+    }
+    const draftDir = this.sessionDir(id);
+    const draftPath = join(draftDir, basename(source));
+    const draftRelativePath = relative(this.outputDir(), draftPath).replace(
+      /\\/g,
+      '/'
+    );
+    const now = this.now();
+    let baseFingerprint: FileFingerprint;
+    try {
+      baseFingerprint = captureFileFingerprint(source);
+      mkdirSync(draftDir, { recursive: true });
+      copyFileSync(source, draftPath);
+    } catch (err) {
+      rmSync(draftDir, { recursive: true, force: true });
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        `创建编辑草稿失败：${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+    const session: OfficeEditSession = {
+      id,
+      filePath: source,
+      fileName: basename(source),
+      format: ext.slice(1) as 'docx' | 'xlsx' | 'pptx',
+      baseFingerprint,
+      draftPath,
+      draftRelativePath,
+      revision: 0,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+      operations: [],
+    };
+    this.sessions.set(id, session);
+    this.persist(session);
+    return cloneSession(session);
+  }
+
+  private assertBaseUnchanged(session: OfficeEditSession): void {
+    let current: FileFingerprint;
+    try {
+      current = captureFileFingerprint(session.filePath);
+    } catch {
+      session.status = 'conflict';
+      session.updatedAt = this.now();
+      this.persist(session);
+      throw new OfficeEditSessionError(
+        'FILE_CHANGED',
+        '原文件已被删除或移动，无法继续编辑草稿'
+      );
+    }
+    if (!isSameFileFingerprint(session.baseFingerprint, current)) {
+      session.status = 'conflict';
+      session.updatedAt = this.now();
+      this.persist(session);
+      throw new OfficeEditSessionError(
+        'FILE_CHANGED',
+        '原文件已被外部程序修改，请放弃草稿或基于最新文件重新创建会话'
+      );
+    }
+  }
+
+  private snapshotDir(session: OfficeEditSession): string {
+    return join(dirname(session.draftPath), 'snapshots');
+  }
+
+  private snapshotPath(session: OfficeEditSession, revision: number): string {
+    return join(
+      this.snapshotDir(session),
+      `${revision}${extname(session.draftPath)}`
+    );
+  }
+
+  private cleanupDraftFiles(session: OfficeEditSession): void {
+    rmSync(dirname(session.draftPath), { recursive: true, force: true });
+    try {
+      const historyRoot = resolveOfficeHistoryRoot(this.outputDir());
+      rmSync(join(historyRoot, sanitizeHistorySegment(`draft:${session.id}`)), {
+        recursive: true,
+        force: true,
+      });
+    } catch {
+      // best-effort
+    }
+  }
+
+  private async applyLocked(
+    session: OfficeEditSession,
+    input: OfficeEditOperationInput
+  ): Promise<{
+    result: OfficeEditOperationResult;
+    toolResult: Awaited<ReturnType<Tool['execute']>>;
+  }> {
+    if (session.status !== 'active') {
+      throw new OfficeEditSessionError(
+        session.status === 'conflict' ? 'FILE_CHANGED' : 'EDIT_FAILED',
+        `编辑会话当前状态不可编辑：${session.status}`,
+        session.revision
+      );
+    }
+    if (
+      !Number.isInteger(input.expectedRevision) ||
+      input.expectedRevision !== session.revision
+    ) {
+      throw new OfficeEditSessionError(
+        'REVISION_CONFLICT',
+        `草稿版本已变化：期望 ${input.expectedRevision}，当前 ${session.revision}`,
+        session.revision
+      );
+    }
+    if (!input.origin || (input.origin !== 'user' && input.origin !== 'ai')) {
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        'origin 必须是 user 或 ai'
+      );
+    }
+    const operation =
+      input.operation &&
+      typeof input.operation === 'object' &&
+      !Array.isArray(input.operation)
+        ? input.operation
+        : null;
+    if (!operation) {
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        'operation 必须是对象'
+      );
+    }
+    const opRaw = operation['op'];
+    if (typeof opRaw !== 'string' || READ_ONLY_OPS.has(opRaw)) {
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        `会话操作必须是可写编辑动作：${String(opRaw)}`
+      );
+    }
+    this.assertBaseUnchanged(session);
+
+    const snapshot = this.snapshotPath(session, session.revision);
+    mkdirSync(dirname(snapshot), { recursive: true });
+    copyFileSync(session.draftPath, snapshot);
+
+    const toolInput: Record<string, unknown> = { ...operation };
+    delete toolInput['source_filepath'];
+    delete toolInput['file_path'];
+    delete toolInput['save_mode'];
+    delete toolInput['output_path'];
+    delete toolInput['overwrite'];
+    toolInput['file_path'] = session.draftPath;
+    toolInput['save_mode'] = 'overwrite';
+
+    const context = {
+      sessionId: `draft:${session.id}`,
+      toolUseId: input.sourceToolUseId,
+      policyContext: { autoApproved: true },
+      options: { cwd: this.outputDir() },
+    } as unknown as ToolUseContext;
+
+    let toolResult: Awaited<ReturnType<Tool['execute']>>;
+    try {
+      toolResult = await this.getRawTool().execute(toolInput, context);
+    } catch (err) {
+      // 失败保留原草稿（raw tool 原子写失败不会替换草稿），清理本轮快照
+      rmSync(snapshot, { force: true });
+      throw new OfficeEditSessionError(
+        'EDIT_FAILED',
+        err instanceof Error ? err.message : String(err),
+        session.revision
+      );
+    }
+    if (toolResult.status !== ToolExecutionStatus.SUCCESS) {
+      rmSync(snapshot, { force: true });
+      throw new OfficeEditSessionError(
+        'EDIT_FAILED',
+        failureMessage(toolResult),
+        session.revision
+      );
+    }
+
+    const data =
+      toolResult.data && typeof toolResult.data === 'object'
+        ? (toolResult.data as Record<string, unknown>)
+        : {};
+    const changeSummary = data['changeSummary'] as
+      | OfficeChangeSummary
+      | undefined;
+    const reference =
+      typeof data['reference'] === 'string' ? data['reference'] : undefined;
+    const now = this.now();
+    session.revision += 1;
+    session.updatedAt = now;
+    session.operations.push({
+      revision: session.revision,
+      origin: input.origin,
+      op: opRaw,
+      summary: changeSummary?.summary ?? `${opRaw} 已应用`,
+      timestamp: now,
+      ...(changeSummary ? { changeSummary } : {}),
+      ...(reference ? { reference } : {}),
+      ...(input.sourceToolUseId
+        ? { sourceToolUseId: input.sourceToolUseId }
+        : {}),
+    });
+    this.persist(session);
+
+    const summaryText = changeSummary
+      ? formatOfficeChangeSummary(changeSummary)
+      : `${opRaw} 已应用`;
+    const result: OfficeEditOperationResult = {
+      sessionId: session.id,
+      revision: session.revision,
+      applied: true,
+      ...(changeSummary ? { changeSummary } : {}),
+      ...(reference ? { reference } : {}),
+      output: [
+        `已在共享草稿应用 ${opRaw}（原文件未修改，待发布）：${session.fileName}`,
+        summaryText,
+        ...(reference ? [`引用：${reference}`] : []),
+      ].join('\n'),
+    };
+    return { result, toolResult };
+  }
+
+  async applyOperation(
+    sessionId: string,
+    input: OfficeEditOperationInput
+  ): Promise<OfficeEditOperationResult> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      const { result } = await this.applyLocked(session, input);
+      return result;
+    });
+  }
+
+  /**
+   * 供 office:edit 工具集成：若存在活动会话，则把工具调用应用到草稿；
+   * 只读操作直接读取草稿；无会话/不处理时返回 null（由调用方保持原行为）。
+   */
+  async applyFromTool(
+    filePath: string,
+    input: Record<string, unknown>,
+    options?: { sourceToolUseId?: string }
+  ): Promise<Awaited<ReturnType<Tool['execute']>> | null> {
+    const session = this.findActiveByFile(filePath);
+    if (!session) return null;
+    const op = typeof input['op'] === 'string' ? input['op'] : '';
+    if (READ_ONLY_OPS.has(op)) {
+      if (op === 'help') return null;
+      const toolInput: Record<string, unknown> = {
+        ...input,
+        file_path: session.draftPath,
+      };
+      delete toolInput['save_mode'];
+      const result = await this.getRawTool().execute(toolInput, {
+        sessionId: `draft:${session.id}`,
+        policyOptions: undefined,
+      } as unknown as ToolUseContext);
+      if (result.status === ToolExecutionStatus.SUCCESS) {
+        const data =
+          result.data && typeof result.data === 'object'
+            ? { ...(result.data as Record<string, unknown>) }
+            : {};
+        data['sourcePath'] = session.filePath;
+        data['editSessionId'] = session.id;
+        data['revision'] = session.revision;
+        data['draftPath'] = session.draftPath;
+        data['draftRelativePath'] = session.draftRelativePath;
+        return { ...result, data };
+      }
+      return result;
+    }
+
+    return this.withLock(session.id, async () => {
+      const fresh = this.requireSession(session.id);
+      const expectedRevision =
+        typeof input['expected_revision'] === 'number' &&
+        Number.isInteger(input['expected_revision'])
+          ? (input['expected_revision'] as number)
+          : fresh.revision;
+      const { result, toolResult } = await this.applyLocked(fresh, {
+        origin: 'ai',
+        operation: input,
+        expectedRevision,
+        ...(options?.sourceToolUseId
+          ? { sourceToolUseId: options.sourceToolUseId }
+          : {}),
+      });
+      const baseData =
+        toolResult.data && typeof toolResult.data === 'object'
+          ? { ...(toolResult.data as Record<string, unknown>) }
+          : {};
+      delete baseData['diffRef'];
+      return {
+        ...toolResult,
+        data: {
+          ...baseData,
+          success: true,
+          sourcePath: fresh.filePath,
+          filePath: fresh.draftPath,
+          file: fresh.filePath,
+          draftPath: fresh.draftPath,
+          draftRelativePath: fresh.draftRelativePath,
+          editSessionId: fresh.id,
+          revision: result.revision,
+          previewChanged: true,
+          saveMode: 'draft',
+          overwritten: false,
+          ...(result.changeSummary
+            ? { changeSummary: result.changeSummary }
+            : {}),
+          ...(result.reference ? { reference: result.reference } : {}),
+        },
+        output:
+          result.output ??
+          `已在共享草稿应用 ${String(input['op'] ?? 'edit')}（原文件未修改，待发布）`,
+      };
+    });
+  }
+
+  async undo(
+    sessionId: string,
+    expectedRevision: number
+  ): Promise<OfficeEditOperationResult> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      if (session.status !== 'active') {
+        throw new OfficeEditSessionError(
+          session.status === 'conflict' ? 'FILE_CHANGED' : 'EDIT_FAILED',
+          `编辑会话当前状态不可撤销：${session.status}`,
+          session.revision
+        );
+      }
+      if (expectedRevision !== session.revision) {
+        throw new OfficeEditSessionError(
+          'REVISION_CONFLICT',
+          `草稿版本已变化：期望 ${expectedRevision}，当前 ${session.revision}`,
+          session.revision
+        );
+      }
+      if (session.revision <= 0 || session.operations.length === 0) {
+        throw new OfficeEditSessionError(
+          'INVALID_ARGUMENT',
+          '没有可撤销的草稿操作'
+        );
+      }
+      this.assertBaseUnchanged(session);
+      const previousRevision = session.revision - 1;
+      const snapshot = this.snapshotPath(session, previousRevision);
+      if (!existsSync(snapshot)) {
+        throw new OfficeEditSessionError(
+          'DRAFT_VALIDATION_FAILED',
+          '草稿撤销快照缺失，无法撤销'
+        );
+      }
+      copyFileSync(snapshot, session.draftPath);
+      session.revision = previousRevision;
+      session.operations = session.operations.filter(
+        (item) => item.revision <= previousRevision
+      );
+      session.updatedAt = this.now();
+      this.persist(session);
+      return {
+        sessionId: session.id,
+        revision: session.revision,
+        applied: false,
+        undone: true,
+      };
+    });
+  }
+
+  async commit(
+    sessionId: string,
+    expectedRevision: number
+  ): Promise<OfficeEditCommitResult> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      if (session.status !== 'active') {
+        throw new OfficeEditSessionError(
+          session.status === 'conflict' ? 'FILE_CHANGED' : 'COMMIT_FAILED',
+          `编辑会话当前状态不可发布：${session.status}`,
+          session.revision
+        );
+      }
+      if (expectedRevision !== session.revision) {
+        throw new OfficeEditSessionError(
+          'REVISION_CONFLICT',
+          `草稿版本已变化：期望 ${expectedRevision}，当前 ${session.revision}`,
+          session.revision
+        );
+      }
+      this.assertBaseUnchanged(session);
+      if (!existsSync(session.draftPath)) {
+        throw new OfficeEditSessionError(
+          'DRAFT_VALIDATION_FAILED',
+          '草稿文件不存在，无法发布'
+        );
+      }
+      const draftBuffer = readFileSync(session.draftPath);
+      const validated = validateOoxmlBuffer(draftBuffer, {
+        format: session.format,
+      });
+      if (!validated.valid) {
+        const codes = validated.issues.map((issue) => issue.code).join(', ');
+        throw new OfficeEditSessionError(
+          'DRAFT_VALIDATION_FAILED',
+          `草稿结构校验失败：${codes || 'unknown'}`
+        );
+      }
+
+      const guardian = new ExecutionGuardian();
+      const historyRoot = resolveOfficeHistoryRoot(this.outputDir());
+      let writeResult: Awaited<ReturnType<ExecutionGuardian['guardedWrite']>>;
+      try {
+        writeResult = await guardian.guardedWrite(
+          'edit',
+          session.filePath,
+          async (tmpPath) => {
+            mkdirSync(dirname(tmpPath), { recursive: true });
+            writeFileSync(tmpPath, readFileSync(session.draftPath));
+          },
+          {
+            history: {
+              root: historyRoot,
+              sessionId: `edit-session:${session.id}`,
+              label: '发布编辑草稿',
+              metadata: {
+                editSessionId: session.id,
+                revision: session.revision,
+                saveMode: 'overwrite',
+              },
+            },
+          }
+        );
+      } catch (err) {
+        throw new OfficeEditSessionError(
+          'COMMIT_FAILED',
+          `发布草稿失败：${err instanceof Error ? err.message : String(err)}`,
+          session.revision
+        );
+      }
+
+      session.status = 'committed';
+      session.updatedAt = this.now();
+      this.sessions.delete(session.id);
+      this.cleanupDraftFiles(session);
+      return {
+        sessionId: session.id,
+        revision: session.revision,
+        filePath: session.filePath,
+        ...(writeResult.historyEntryId
+          ? { historyEntryId: writeResult.historyEntryId }
+          : {}),
+        beforeSha256: writeResult.beforeSha256,
+        afterSha256: writeResult.afterSha256,
+      };
+    });
+  }
+
+  async discard(sessionId: string): Promise<void> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      session.status = 'discarded';
+      session.updatedAt = this.now();
+      this.sessions.delete(session.id);
+      this.cleanupDraftFiles(session);
+    });
+  }
+
+  /** 由撤销/重做/关闭等调用的访问检查：返回活动会话列表（不含草稿内容） */
+  listSessions(): OfficeEditSession[] {
+    return Array.from(this.sessions.values()).map(cloneSession);
+  }
+
+  async cleanupExpired(): Promise<number> {
+    const cutoff = this.now() - this.ttlMs;
+    const ids: string[] = [];
+    for (const [id, session] of this.sessions.entries()) {
+      if (session.status !== 'active' || session.updatedAt < cutoff) {
+        ids.push(id);
+      }
+    }
+    let removed = 0;
+    for (const id of ids) {
+      const session = this.sessions.get(id);
+      if (!session) continue;
+      await this.withLock(id, async () => {
+        const current = this.sessions.get(id);
+        if (!current) return;
+        this.sessions.delete(id);
+        this.cleanupDraftFiles(current);
+        removed += 1;
+      });
+    }
+    // 清理磁盘上未被本实例加载的过期会话目录
+    const root = this.draftRootDir();
+    if (existsSync(root)) {
+      for (const entry of readdirSync(root, { withFileTypes: true })) {
+        if (!entry.isDirectory() || this.sessions.has(entry.name)) continue;
+        const loaded = this.loadFromDisk(entry.name);
+        if (!loaded) continue;
+        if (loaded.status === 'active' && loaded.updatedAt >= cutoff) continue;
+        this.cleanupDraftFiles(loaded);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+}

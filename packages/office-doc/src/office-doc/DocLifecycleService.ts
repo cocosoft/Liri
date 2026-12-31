@@ -361,7 +361,7 @@ export class DocLifecycleService {
    * 创建 `office:edit` 工具（T1-3：既有文档局部编辑）
    */
   createEditTool(): Tool {
-    return createOfficeEditTool();
+    return this.ports.createEditTool?.() ?? createOfficeEditTool();
   }
 
   /**

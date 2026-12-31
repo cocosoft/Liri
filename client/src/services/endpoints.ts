@@ -510,6 +510,17 @@ export const ENDPOINTS = {
     print: "/v1/doc/print",
     undo: "/v1/doc/undo",
     edit: "/v1/doc/edit",
+    editSessions: "/v1/doc/edit-sessions",
+    editSession: (id: string) =>
+      `/v1/doc/edit-sessions/${encodeURIComponent(id)}`,
+    editSessionOperations: (id: string) =>
+      `/v1/doc/edit-sessions/${encodeURIComponent(id)}/operations`,
+    editSessionUndo: (id: string) =>
+      `/v1/doc/edit-sessions/${encodeURIComponent(id)}/undo`,
+    editSessionCommit: (id: string) =>
+      `/v1/doc/edit-sessions/${encodeURIComponent(id)}/commit`,
+    editSessionDiscard: (id: string) =>
+      `/v1/doc/edit-sessions/${encodeURIComponent(id)}/discard`,
     history: "/v1/doc/history",
     rename: "/v1/doc/rename",
     delete: "/v1/doc/delete",

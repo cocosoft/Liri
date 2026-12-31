@@ -91,6 +91,15 @@ vi.mock("../../../../services/officeService", () => ({
   },
 }));
 
+const editSessionCreateMock = vi.hoisted(() => vi.fn());
+const editSessionGetMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../services/officeEditSession", () => ({
+  officeEditSessionApi: {
+    create: editSessionCreateMock,
+    get: editSessionGetMock,
+  },
+}));
+
 vi.mock("../../../../hooks/useOfficeHotkeys", () => ({
   useOfficeHotkeys: () => {},
 }));
@@ -185,6 +194,12 @@ describe("OfficePage 发送消息前的会话创建", () => {
     chatMessagesMock.current = [];
     chatMessagesMock.error = null;
     getMessagesMock.mockReset();
+    editSessionCreateMock.mockReset();
+    editSessionGetMock.mockReset();
+    editSessionCreateMock.mockResolvedValue({
+      ok: false,
+      error: "no session in test",
+    });
     sseMock.reset();
     localStorage.removeItem(SESSION_KEY);
     useOfficeStore.setState({
@@ -195,6 +210,7 @@ describe("OfficePage 发送消息前的会话创建", () => {
       previewAnchor: null,
       pendingFocusAnchor: null,
       previewZoom: 100,
+      editSessions: {},
       chatMessages: [],
       pendingMessage: null,
       generationStatus: { active: false },
@@ -295,6 +311,69 @@ describe("OfficePage 发送消息前的会话创建", () => {
     );
     expect(outgoing).toContain("<user_request>\n解释选区\n</user_request>");
     expect(outgoing).toContain("[[office:文件名#xlsx:工作表!A1:B2]]");
+  });
+
+  it("可编辑文件上下文：先创建草稿会话并在模型上下文携带 session/revision；AI 编辑后刷新草稿预览", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-draft" });
+    sendMessageMock.mockResolvedValue(undefined);
+    const session = {
+      id: "sess-1",
+      filePath: "/docs/周报.docx",
+      fileName: "周报.docx",
+      format: "docx" as const,
+      draftPath: "/output/.office-drafts/sess-1/周报.docx",
+      draftRelativePath: ".office-drafts/sess-1/周报.docx",
+      revision: 0,
+      status: "active" as const,
+      createdAt: 1,
+      updatedAt: 1,
+      operations: [],
+    };
+    editSessionCreateMock.mockResolvedValue({ ok: true, session });
+    editSessionGetMock.mockResolvedValue({
+      ok: true,
+      session: { ...session, revision: 1, updatedAt: 2 },
+    });
+    useOfficeStore.setState({
+      fileList: [
+        {
+          id: "周报.docx",
+          name: "周报.docx",
+          path: "/docs/周报.docx",
+          size: 10,
+          mtime: 1,
+        },
+      ],
+      selectedFile: {
+        id: "周报.docx",
+        name: "周报.docx",
+        path: "/docs/周报.docx",
+        size: 10,
+        mtime: 1,
+      },
+      previewState: "success",
+      editSessions: {},
+    });
+
+    render(<OfficePage />);
+    await flushAsync();
+    fireEvent.click(
+      screen.getByRole("button", { name: "发送当前文件上下文" }),
+    );
+
+    await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(1));
+    const [outgoing] = sendMessageMock.mock.calls[0]!;
+    expect(outgoing).toContain("  editSessionId: sess-1");
+    expect(outgoing).toContain("  revision: 0");
+    expect(editSessionCreateMock).toHaveBeenCalledWith("/docs/周报.docx");
+
+    await waitFor(() =>
+      expect(useOfficeStore.getState().editSessions["周报.docx"]?.revision).toBe(
+        1,
+      ),
+    );
+    expect(editSessionGetMock).toHaveBeenCalledWith("sess-1");
+    expect(useOfficeStore.getState().previewState).toBe("loading");
   });
 
   it("生成覆盖当前引用文件：助手消息标记已更新，保留缩放并刷新预览", async () => {

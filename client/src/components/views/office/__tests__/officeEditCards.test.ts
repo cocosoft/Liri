@@ -73,6 +73,48 @@ describe("extractOfficeEditCards", () => {
     });
   });
 
+  it("草稿模式：投影 draft/session/revision 字段", () => {
+    const cards = extractOfficeEditCards(
+      messageWithBlocks([
+        {
+          id: "b-draft",
+          type: "tool_call",
+          content: "",
+          toolCall: {
+            id: "call-draft",
+            name: "office:edit",
+            arguments: {},
+            status: "completed",
+            result: JSON.stringify({
+              success: true,
+              file: "/docs/周报.docx",
+              filePath: "/output/.office-drafts/sess/周报.docx",
+              op: "set",
+              saveMode: "draft",
+              overwritten: false,
+              editSessionId: "sess-1",
+              revision: 2,
+              changeSummary: {
+                mode: "text",
+                changed: true,
+                summary: "文本级变更：+1 行",
+                additions: ["新内容"],
+              },
+            }),
+          },
+        },
+      ]),
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      fileName: "周报.docx",
+      saveMode: "draft",
+      overwritten: false,
+      editSessionId: "sess-1",
+      revision: 2,
+    });
+  });
+
   it("coarse 摘要 / copy 模式 / 无 additions 正常投影", () => {
     const cards = extractOfficeEditCards(
       messageWithBlocks([

@@ -432,6 +432,9 @@ export function OfficeEditToolbar({
       const headline =
         result.output?.split("\n")[0]?.trim() ||
         t("office.editToolSuccess", "编辑已应用");
+      if (result.session) {
+        useOfficeStore.getState().setEditSession(result.session);
+      }
       setActiveKey(null);
       setValues({});
       setNotice(headline);

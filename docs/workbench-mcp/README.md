@@ -124,6 +124,10 @@ bun app/scripts/sync-mcp-vendor-bundle.ts --bundle release/mcp-deps --repos-root
 # 3) 更新消费仓 vendor（随后人工审阅并提交各仓库）
 bun app/scripts/sync-mcp-vendor-bundle.ts --bundle release/mcp-deps --repos-root .. --write
 
+# 版本 bump（dry-run 默认；--write 更新 package.json + release-matrix.json）
+bun app/scripts/bump-mcp-versions.ts --version 0.2.0 --repo liri-dsh-plugin
+bun app/scripts/bump-mcp-versions.ts --version 0.2.0 --repo liri-dsh-plugin --write
+
 # 4) shared 契约清单同步/校验
 bun app/scripts/verify-mcp-shared-manifest.ts --contracts ../liri-mcp-contracts
 bun app/scripts/verify-mcp-shared-manifest.ts --contracts ../liri-mcp-contracts --write

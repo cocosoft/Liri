@@ -595,6 +595,13 @@ export default function PdfPreview({
         fields: { [name]: value },
       });
       if (!result.ok) {
+        const field = pdfFormFields.find((item) => item.name === name);
+        if (field) {
+          setPdfFormValues((prev) => ({
+            ...prev,
+            [name]: initialPdfFormFieldValue(field),
+          }));
+        }
         setPdfInlineError(
           result.error ?? t("office.pdfFormFieldFailed", "填写表单字段失败"),
         );
@@ -602,7 +609,7 @@ export default function PdfPreview({
       }
       setPdfInlineError(null);
     },
-    [selectedFile, t],
+    [pdfFormFields, selectedFile, t],
   );
 
   /** 办公模块：消费 AI 回答定位标记中的 PDF 页码目标 */

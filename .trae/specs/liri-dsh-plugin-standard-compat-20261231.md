@@ -241,8 +241,9 @@
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。
 - 验收：只承诺清单内插件；其余 UI 插件仍走 U1。
 
-### P5 版本升级与长期维护
-- 升级嵌入的 `@deepseek-ai/dsh` 版本流程、兼容矩阵、真实 bundle smoke CI、弃用/迁移指南。
+### P5 版本升级与长期维护 🟡 文档已落（CI 待接入）
+- 已落 `packages/dsh-compat/README.md`：版本基线、运行时布局、模块职责、Liri 启用方式（`LIRI_DSH_COMPAT_ENABLED=true`）、单测/集成测试 env、DSH 升级步骤（锁版本→更新常量→校验 bridge 依赖 API→更新 fixtures/第三方 bundle→重跑门禁并记录矩阵）、已知边界与未做项。
+- 待做：GitHub Actions 真实 bundle smoke（安装托管 Node/DSH + 跑 env-gated 集成测试）；跨 DSH 版本兼容矩阵自动化；弃用/迁移指南。
 
 ---
 

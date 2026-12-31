@@ -1,0 +1,79 @@
+# @openliri/dsh-compat
+
+Liri 嵌入真实 DSH 运行时（`@deepseek-ai/dsh`）的兼容层：主进程**不重实现** DSH 插件标准，而是以
+独立子进程运行官方 DSH，通过 `packages/dsh-compat/dsh-bridge` 暴露能力，并在 Liri 侧桥接工具/技能与
+Workbench 面板。设计与验收记录见：
+
+- `.trae/specs/liri-dsh-plugin-standard-compat-20261231.md`
+- `.trae/specs/liri-dsh-compat-adr-20261231.md`
+
+## 版本基线
+
+| 项 | 值 | 位置 |
+|---|---|---|
+| DSH | `0.4.0-rc.2`（MIT，npm 公开） | `src/dsh-compat/constants.ts` |
+| Node | 托管 `24.22.3`（满足 DSH `^24.22.3 \|\| >=26.13.1`） | 同上 |
+| profile | 默认 `liri`（避开 DSH 保留名 `desktop`/`web` 等） | 同上 |
+
+运行时布局（由 Liri 数据目录下的 `dataRoot` 解析，生产经 `@openliri/infra/environment`）：
+
+```text
+<dataRoot>/dsh-runtime/node/node(.exe)                 # 托管 Node
+<dataRoot>/dsh-runtime/node_modules/@deepseek-ai/dsh  # 官方 DSH 包
+<dataRoot>/dsh-home/profiles/<profile>/               # 隔离 profile（不写用户 ~/.dsh）
+```
+
+## 模块
+
+| 文件 | 职责 |
+|---|---|
+| `runtimePaths.ts` / `version.ts` | 布局解析、profile 名校验、Node engines 判定 |
+| `runtimeInspector.ts` | 运行时文件/版本 fail-closed 诊断 |
+| `dshCli.ts` / `profileManager.ts` | `ensureProfile`、manifest 读写、`setBundleSelected`、`addBundle`/`removeBundle`（固定 `-w`） |
+| `runtimeSupervisor.ts` | 启动 `node dsh/bin --profile --no-open --host 127.0.0.1 --port 0`，解析就绪 URL，日志/状态 token 全量脱敏，Windows 进程树终止 |
+| `dshWebAuth.ts` / `dshWebProxy.ts` | 服务端 token→cookie 交换；本地回环代理（无 token URL，HTTP + WebSocket 转发，Host/Origin 改写满足 fence） |
+| `dsh-bridge/`（bundle） | 运行在 DSH 内的 Host 插件：`/status`、`/snapshot`（tools/skills/commands）、`/prompt`、`/tools/call`、`/skills/get`，`x-liri-bridge-token` 鉴权 |
+| `bridgeClient.ts` / `bridgeSession.ts` | 客户端；`ensureBridgeBundle` 自动装入 bridge bundle 并启动会话 |
+| `dshToolAdapter.ts` / `dshSkillAdapter.ts` | DSH 工具→Liri Tool（默认保守风险 `write`，可选 `authorize` 门禁）、技能摘要→正文加载 |
+| `runtime.integration.test.ts` / `bridge.integration.test.ts` | env 门控真实运行时集成测试 |
+
+## Liri 侧启用（默认关闭）
+
+```bash
+LIRI_DSH_COMPAT_ENABLED=true
+# 可选：LIRI_DSH_PROFILE=liri（默认）
+```
+
+- `app/src/runtime/dshCompatRuntime.ts`：单例门面（`ensureDshCompatBridge` / `getDshCompatPanelUrl` / `stopDshCompatBridge`）。
+- `app/src/entrypoints/dshCompatStartup.ts`：deferred prefetch 中把 `dsh__*` 工具注册进 `globalToolManager`（走 Liri 审批链），把 DSH 技能注册进 `skillRegistry`（同名跳过，不覆盖内置）。
+- `GET /v1/dsh-compat/panel`（admin 读）返回无 token 的代理 URL；客户端 `/workbench/dsh` 页面以 iframe 嵌入（U1）。
+
+## 测试
+
+```bash
+# 纯单元 + 假进程测试（不依赖真实 DSH 安装）
+bun test packages/dsh-compat/src
+
+# 真实运行时集成（需先准备托管 runtime + 隔离 profile；见 ADR P0/P1）
+LIRI_DSH_IT_DATA_ROOT=<dataRoot> \
+LIRI_DSH_IT_PROFILE=liri-p0-web \
+LIRI_DSH_IT_EXPECT_TOOL=liri_fixture_ping \
+bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
+```
+
+其他 env 门控：`LIRI_DSH_IT_EXPECT_SKILL`（技能存在+正文）、`LIRI_DSH_IT_EXPECT_MCP_TOOL`（config-only MCP bundle 工具）、`LIRI_DSH_IT_EXPECT_DENIED_TOOL`（C2 guard 拒绝经桥接生效）。
+
+## 升级 DSH 版本（P5）
+
+1. 安装新版本到隔离 runtime：`npm install @deepseek-ai/dsh@<version> --ignore-scripts`（锁定单一版本）。
+2. 更新 `constants.ts` 中 `DSH_COMPAT_DSH_VERSION`（及必要时的 Node 版本/engines 范围）。
+3. 检查 `dsh-bridge` 的 `inject` 服务名与其依赖的 API（`ctx.tools.execute`/`getAll`、`ctx.skills.list/get`、`ctx.commands.list`、`ctx.systemPrompt.assemble`）是否仍存在/签名兼容。
+4. 更新/校验 fixtures（`host-tool`、`web-panel`、`mcp-config`、`policy-deny`）与第三方 bundle（`dsh-superpowers`、`dsh plugin` 版本门禁）。
+5. 重新运行本包单测 + 集成测试 + 文档/架构门禁，并在 ADR 记录版本矩阵。
+
+## 已知边界/未做项
+
+- `commands` 仅可读枚举，未映射 DSH 命令执行（`ctx.commands.execute` 需要 DSH Agent）。
+- 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。
+- P4 原生 Liri UI slot 适配（U2）为可选/按需，未实现；UI 插件走 U1 DSH Web 面板。
+- 凭据注入增强/企业合规开关（DSH 遥测/上传/账号页面禁用等）未实现，沿用 ADR 待确认建议默认。

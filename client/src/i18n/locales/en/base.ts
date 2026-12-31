@@ -661,6 +661,9 @@ const enBase = {
     // Read-only attach (2026-11-18, Spec `.trae/specs/stream-attach.md`)
     attachStreamCta: "Attach",
     attachStreamHint: "Attach to the output this turn is still producing",
+    // #2748 suggestion 2: disconnect-grace countdown (turn aborts if not re-attached)
+    disconnectGraceCountdown:
+      "Connection lost — turn aborts in {{seconds}}s unless re-attached",
     attachFailureNoActiveRun:
       "This turn has ended (or is out of the attach window); messages were refreshed",
     attachFailureRunMismatch:

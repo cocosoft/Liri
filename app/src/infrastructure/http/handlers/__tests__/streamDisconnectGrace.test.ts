@@ -10,6 +10,7 @@ import { CLIENT_DISCONNECT_GRACE_MS } from '@openliri/infra/constants';
 
 import {
   createGracefulDetach,
+  getGraceRemainingMs,
   resolveDisconnectAction,
   shouldAbortWhenGraceExpires,
 } from '../streamDisconnectGrace';
@@ -124,5 +125,49 @@ describe('createGracefulDetach（主链路与续跑流共用的控制器）', ()
     expect(aborted).toBe(0);
     // 已收尾后的 close 不得 arm 宽限
     expect(ctl.tryDetach('close')).toBe(true);
+  });
+});
+
+describe('getGraceRemainingMs（#2748 建议 2：宽限期倒计时数据）', () => {
+  it('detach 后可见剩余毫秒；finish() 清除登记', () => {
+    const ctl = createGracefulDetach({
+      graceMs: 30_000,
+      sessionId: 's-deadline-1',
+      onAbort: () => {},
+      hasSubscribers: () => false,
+    });
+    expect(getGraceRemainingMs('s-deadline-1')).toBeUndefined();
+    ctl.tryDetach('close');
+    const remaining = getGraceRemainingMs('s-deadline-1') ?? 0;
+    expect(remaining).toBeGreaterThan(0);
+    expect(remaining).toBeLessThanOrEqual(30_000);
+    ctl.finish();
+    expect(getGraceRemainingMs('s-deadline-1')).toBeUndefined();
+  });
+
+  it('到期无人接入 ⇒ 中止并清除登记', async () => {
+    const ctl = createGracefulDetach({
+      graceMs: 20,
+      sessionId: 's-deadline-2',
+      onAbort: () => {},
+      hasSubscribers: () => false,
+    });
+    ctl.tryDetach('close');
+    expect(getGraceRemainingMs('s-deadline-2')).toBeGreaterThan(0);
+    await sleep(45);
+    expect(getGraceRemainingMs('s-deadline-2')).toBeUndefined();
+  });
+
+  it('到期前有订阅者接管 ⇒ 不中止且清除登记', async () => {
+    const ctl = createGracefulDetach({
+      graceMs: 20,
+      sessionId: 's-deadline-3',
+      onAbort: () => {},
+      hasSubscribers: () => true,
+    });
+    ctl.tryDetach('close');
+    expect(getGraceRemainingMs('s-deadline-3')).toBeGreaterThan(0);
+    await sleep(45);
+    expect(getGraceRemainingMs('s-deadline-3')).toBeUndefined();
   });
 });

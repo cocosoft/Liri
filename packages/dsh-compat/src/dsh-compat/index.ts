@@ -93,6 +93,12 @@ export {
   type RuntimeInspectionOptions,
 } from './runtimeInspector';
 export {
+  DSH_PROVIDER_ENV_MAPPINGS,
+  collectDshProviderEnv,
+  type DshProviderConfigLike,
+  type DshProviderEnvMapping,
+} from './providerEnv';
+export {
   DSH_HARDENING_DISABLED_ROWS,
   DSH_STRICT_HARDENING_DISABLED_ROWS,
   ensureHardeningPatch,

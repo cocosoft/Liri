@@ -1,0 +1,32 @@
+import { describe, expect, test } from 'bun:test';
+
+import { collectDshProviderEnv } from './providerEnv';
+
+describe('collectDshProviderEnv', () => {
+  test('maps configured provider keys and skips env that already exists', () => {
+    const configs: Record<string, { apiKey?: string }> = {
+      deepseek: { apiKey: 'sk-liri-deepseek' },
+      openai: { apiKey: '  sk-liri-openai  ' },
+      anthropic: { apiKey: 'sk-ant-existing' },
+      google: { apiKey: 'gemini-key' },
+    };
+    const injected = collectDshProviderEnv((id) => configs[id], {
+      ANTHROPIC_API_KEY: 'already-set',
+    } as NodeJS.ProcessEnv);
+    expect(injected).toEqual({
+      DEEPSEEK_API_KEY: 'sk-liri-deepseek',
+      OPENAI_API_KEY: 'sk-liri-openai',
+      GEMINI_API_KEY: 'gemini-key',
+    });
+    expect(injected['ANTHROPIC_API_KEY']).toBeUndefined();
+  });
+
+  test('ignores empty keys and lookup failures', () => {
+    const injected = collectDshProviderEnv((id) => {
+      if (id === 'openai') throw new Error('db not ready');
+      if (id === 'deepseek') return { apiKey: '   ' };
+      return undefined;
+    }, {} as NodeJS.ProcessEnv);
+    expect(injected).toEqual({});
+  });
+});

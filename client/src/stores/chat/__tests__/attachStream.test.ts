@@ -48,6 +48,10 @@ vi.mock("@/services/sessionRuntimeService", async (importOriginal) => {
 
 import { attachStreamImpl } from "../chat-message-actions";
 import {
+  REPLAY_UPDATE_FLUSH_INTERVAL_MS,
+  ReplayUpdateBatcher,
+} from "../streaming/replayUpdateBatcher";
+import {
   __resetClientSessionScopeForTests,
   bumpClientSessionEpoch,
 } from "../sessionScope";
@@ -397,5 +401,158 @@ describe("attachStreamImpl", () => {
     ).find((m) => m.id === "a1");
     expect(msg?.content).toContain("增量正文");
     expect(msg?.blocks?.length).toBeGreaterThan(0);
+  });
+
+  it("#2785 200 个 text 回放 chunk 合并批量更新：set(messages) ≤ 2 且正文完整", async () => {
+    mocks.attachStream.mockReturnValue(
+      (async function* () {
+        for (let i = 0; i < 200; i++) {
+          yield {
+            type: "text",
+            content: `t${i}-`,
+            messageId: "a1",
+          } as StreamChunk;
+        }
+        yield { type: "done", content: "" } as StreamChunk;
+      })(),
+    );
+    const h = harness();
+    let messageUpdates = 0;
+    const baseSet = h.set;
+    const recordingSet = (patch: Record<string, unknown>) => {
+      if ("messages" in patch) messageUpdates += 1;
+      baseSet(patch);
+    };
+
+    await attachStreamImpl(recordingSet as never, h.get as never, SID);
+
+    expect(messageUpdates).toBeLessThanOrEqual(2);
+    const msg = (
+      h.get().messages as Array<{ id: string; content?: string }>
+    ).find((m) => m.id === "a1");
+    expect(msg?.content).toContain("t0-");
+    expect(msg?.content).toContain("t199-");
+    expect(h.get().isStreaming).toBe(false);
+  });
+
+  it("#2785 回放后立即 error：先 flush 已到达正文再写错误状态，仅刷新一次落盘", async () => {
+    mocks.attachStream.mockReturnValue(
+      (async function* () {
+        for (let i = 0; i < 50; i++) {
+          yield {
+            type: "text",
+            content: `e${i}-`,
+            messageId: "a1",
+          } as StreamChunk;
+        }
+        yield {
+          type: "error",
+          content: "接不上",
+          errorCode: "ATTACH_NO_ACTIVE_RUN",
+        } as StreamChunk;
+      })(),
+    );
+    const h = harness();
+    let messageUpdates = 0;
+    let contentWhenErrorSet: string | undefined;
+    const baseSet = h.set;
+    const recordingSet = (patch: Record<string, unknown>) => {
+      if ("messages" in patch) messageUpdates += 1;
+      if (patch.error === "接不上") {
+        contentWhenErrorSet = (
+          (h.get().messages as Array<{ id: string; content?: string }>).find(
+            (m) => m.id === "a1",
+          ) ?? {}
+        ).content;
+      }
+      baseSet(patch);
+    };
+
+    await attachStreamImpl(recordingSet as never, h.get as never, SID);
+
+    expect(messageUpdates).toBeLessThanOrEqual(2);
+    expect(contentWhenErrorSet).toContain("e0-");
+    expect(contentWhenErrorSet).toContain("e49-");
+    expect(mocks.getMessages).toHaveBeenCalledTimes(1);
+    expect(h.get().mergeRefreshedMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("#2785 回放提前结束/中止：清理定时器且已到达正文已 flush", async () => {
+    const activeBatchTimers = new Set<unknown>();
+    const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+    const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+    const setTimeoutSpy = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((
+        handler: TimerHandler,
+        timeout?: number,
+        ...args: unknown[]
+      ) => {
+        const id = realSetTimeout(handler, timeout, ...args);
+        if (timeout === REPLAY_UPDATE_FLUSH_INTERVAL_MS) {
+          activeBatchTimers.add(id);
+        }
+        return id;
+      }) as typeof setTimeout);
+    const clearTimeoutSpy = vi
+      .spyOn(globalThis, "clearTimeout")
+      .mockImplementation(((id: unknown) => {
+        activeBatchTimers.delete(id);
+        return realClearTimeout(id as never);
+      }) as typeof clearTimeout);
+    try {
+      mocks.attachStream.mockReturnValue(
+        (async function* () {
+          yield {
+            type: "text",
+            content: "first-",
+            messageId: "a1",
+          } as StreamChunk;
+          yield {
+            type: "text",
+            content: "second-",
+            messageId: "a1",
+          } as StreamChunk;
+        })(),
+      );
+      const h = harness();
+
+      await attachStreamImpl(h.set as never, h.get as never, SID);
+
+      expect(activeBatchTimers.size).toBe(0);
+      const msg = (
+        h.get().messages as Array<{ id: string; content?: string }>
+      ).find((m) => m.id === "a1");
+      expect(msg?.content).toContain("first-");
+      expect(msg?.content).toContain("second-");
+    } finally {
+      setTimeoutSpy.mockRestore();
+      clearTimeoutSpy.mockRestore();
+    }
+  });
+
+  it("#2785 ReplayUpdateBatcher dispose 取消待执行定时器", () => {
+    const scheduled: Array<{ cb: () => void; cancelled: boolean }> = [];
+    const flushed: number[][] = [];
+    const batcher = new ReplayUpdateBatcher<number>(
+      (items) => flushed.push(items),
+      {
+        schedule: (cb) => {
+          const task = { cb, cancelled: false };
+          scheduled.push(task);
+          return () => {
+            task.cancelled = true;
+          };
+        },
+      },
+    );
+
+    batcher.push(1);
+    batcher.push(2);
+    expect(scheduled).toHaveLength(1);
+    batcher.dispose();
+    expect(scheduled[0]?.cancelled).toBe(true);
+    scheduled[0]?.cb();
+    expect(flushed).toEqual([]);
   });
 });

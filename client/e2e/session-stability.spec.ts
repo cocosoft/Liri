@@ -12,11 +12,13 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
  * - `[SWITCH35]` 40s → `SHOULD_ABORT`
  * - `[STOP]` 10s → `STOP_SHOULD_NOT`
  * - `[RETRY]` / `[QUICK]` 100ms → `RETRY_OK` / `QUICK_OK`
+ * - `[BURST]` 高频发送 ≥2000 个 text chunk（约 1~3s）→ 最终 `BURST_OK`（#2785 回放批处理验收）
  * 覆盖：
  * - >60s 长流中刷新页面 → 自动 attach 追平、最终正常完成；
  * - 切会话离开 5s 返回 → 自动 attach 追平；
  * - 切会话离开 35s（>30s 宽限）→ 安全收尾 + 立即重试无 30s SimpleMutex/空错误；
- * - 显式停止 → 立即取消 + 下一条消息快速成功。
+ * - 显式停止 → 立即取消 + 下一条消息快速成功；
+ * - `[BURST]` 高频回放中刷新/重新 attach → 正文完整且无 `action:"attachStream"` 错误上报。
  *
  * 运行隔离要求：使用临时 `LIRI_HOME` 的隔离后端 + 上述 LLM 替身；禁止指向用户真实数据目录。
  */
@@ -236,5 +238,45 @@ test.describe("会话稳定性真机 E2E", () => {
     const msgs = await assistantMessages(request, sid);
     const last = [...msgs].reverse().find((m) => m.role === "assistant");
     expect(last?.content).toContain("QUICK_OK");
+  });
+
+  test("[BURST] 高频回放中刷新并重新 attach ⇒ 正文完整且无 attachStream 错误上报", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    const attachReports: string[] = [];
+    page.on("request", (req) => {
+      if (!req.url().includes("/v1/errors/report")) return;
+      const body = req.postData() ?? "";
+      if (
+        body.includes('"action":"attachStream"') ||
+        body.includes('"action": "attachStream"')
+      ) {
+        attachReports.push(body);
+      }
+    });
+    const title = `E2E Burst ${Date.now()}`;
+    const sid = await createSession(request, title);
+    await page.goto("/chat");
+    await expect(
+      page.locator('[data-testid="session-list-scroll"]'),
+    ).toBeVisible({ timeout: 20_000 });
+    await selectSession(page, title);
+    await sendMessage(page, "[BURST] 高频回放验收");
+    await expect(await stopButton(page)).toBeVisible({ timeout: 15_000 });
+    // 流进行中刷新页面，触发自动重新 attach（服务端回放 ≥2000 帧）
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await expect(
+      page.locator('[data-testid="session-list-scroll"]'),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByText("BURST_OK", { exact: false }).first(),
+    ).toBeVisible({ timeout: 60_000 });
+    expect(attachReports).toEqual([]);
+    const msgs = await assistantMessages(request, sid);
+    const last = [...msgs].reverse().find((m) => m.role === "assistant");
+    expect(last?.content).toContain("BURST_OK");
   });
 });

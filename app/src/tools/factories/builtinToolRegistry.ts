@@ -90,7 +90,10 @@ import { CodeRunnerTool } from '@openliri/tool-code';
 import { createComputerUseTool } from '@openliri/tool-desktop';
 // ── 网络 / 浏览器 / 计划 ──
 import { BrowserTool, BrowserVisionTool } from '@openliri/tool-browser';
-import { wrapBrowserToolWithMcpFallback } from '../packs/browserMcpBridge';
+import {
+  wrapBrowserToolWithMcpFallback,
+  wrapBrowserVisionToolWithMcpFallback,
+} from '../packs/browserMcpBridge';
 import { ToolSearchTool } from '../ToolSearchTool/ToolSearchTool';
 // P2（2026-12-08）：可执行技能包（默认关；沙箱内执行）
 import { SkillRunTool } from '@openliri/tool-agent';
@@ -226,7 +229,10 @@ export const BUILTIN_TOOL_FACTORIES = {
   // ── 网络 / 浏览器 / 计划 ──
   createBrowserTool: () =>
     wrapBrowserToolWithMcpFallback(new BrowserTool() as unknown as Tool),
-  createBrowserVisionTool: () => new BrowserVisionTool(),
+  createBrowserVisionTool: () =>
+    wrapBrowserVisionToolWithMcpFallback(
+      new BrowserVisionTool() as unknown as Tool
+    ),
   createPlanTool: () =>
     new PlanTool() as unknown as Tool<unknown, unknown, ToolProgressData>,
   // 2026-10-16：`createProposePlanTool` 已随 `propose_plan` 下线移除（合并到 `ask_user_question` 审批入口）

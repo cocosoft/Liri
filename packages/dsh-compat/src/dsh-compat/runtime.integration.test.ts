@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { ensureProfile } from './profileManager';
 import { resolveDshRuntimePaths } from './runtimePaths';
 import { DshRuntimeSupervisor } from './runtimeSupervisor';
 
@@ -12,6 +13,7 @@ describe('DSH runtime integration (env-gated)', () => {
     'starts managed DSH web profile, serves authenticated page, stops cleanly',
     async () => {
       const paths = resolveDshRuntimePaths({ dataRoot, profileName });
+      await ensureProfile(paths);
       const supervisor = new DshRuntimeSupervisor({
         paths,
         startupTimeoutMs: 60000,

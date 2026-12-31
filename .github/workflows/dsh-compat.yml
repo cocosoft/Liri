@@ -58,13 +58,16 @@ jobs:
           npm install @deepseek-ai/dsh@0.4.0-rc.2 --ignore-scripts --no-audit --no-fund
           echo "DSH_COMPAT_IT_DATA_ROOT=$DATA" >> "$GITHUB_ENV"
 
+      # 在包目录内运行：避免加载仓库根 bunfig.toml 的 app 测试 preload（需 app 依赖）
       - name: Unit tests (@openliri/dsh-compat)
-        run: bun test packages/dsh-compat/src
+        working-directory: packages/dsh-compat
+        run: bun test src
 
       - name: Real runtime integration smoke (env-gated)
+        working-directory: packages/dsh-compat
         env:
           LIRI_DSH_IT_DATA_ROOT: ${{ env.DSH_COMPAT_IT_DATA_ROOT }}
           LIRI_DSH_IT_PROFILE: liri
         run: |
-          bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts \
-            packages/dsh-compat/src/dsh-compat/runtime.integration.test.ts
+          bun test src/dsh-compat/bridge.integration.test.ts \
+            src/dsh-compat/runtime.integration.test.ts

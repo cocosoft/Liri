@@ -256,7 +256,7 @@
 - 已完成（2026-12-31 续 3）：兼容矩阵自动化（`compatibility.ts` + 单测强制基线对应 verified 条目）与 README 升级/弃用策略；superpowers gate 行为边界文档化。
 - 已完成（2026-12-31 续 11）：多版本矩阵实测——`0.4.1-alpha.1` bridge snapshot/prompt/commands execute + app runtime 代理页面 200，已登记为 verified；`runtimeInspector` 默认接受任意 verified 版本。
 - 已完成（2026-12-31 续 12）：`0.4.1-alpha.1` 完整回归（host-tool/MCP/superpowers 19 技能/policy guard/superpowers gate 拒绝与豁免/命令执行/代理面板 headless 渲染 badge 1 且 0 错误）全部通过；默认基线仍维持 `0.4.0-rc.2`（alpha 为 verified 备选，是否切为推荐基线待决策）。
-- 待做：GitHub 远端 workflow 实跑确认。
+- 已完成（2026-12-31 续 13）：CI 工作流本地 WSL Ubuntu 端到端模拟通过（安装 Node/Bun/pnpm/DSH runtime → 包目录内单测 59 pass/2 skip → env-gated 集成 2 pass）；修复根 bunfig preload 依赖 app 导致干净检出失败（改包目录运行）与 runtime 集成测试未自建 profile（补 ensureProfile）。GitHub 远端 Actions 仍未实际触发，需推送后确认。
 
 ---
 

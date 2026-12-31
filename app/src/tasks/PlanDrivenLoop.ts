@@ -513,9 +513,30 @@ export class PlanDrivenLoop extends PlanDrivenLoopExecutionBase {
             turnCount: result.turnCount,
           });
 
+          // #2764：无 [STEP_STATUS] 标记（unverified）不得直接计 completed/100%：
+          // 首轮注入结论标记提醒重试一次；仍无标记则按未证实失败处理。
+          if (
+            stepVerdict.verdict === STEP_VERDICT_UNVERIFIED &&
+            attempt === 0
+          ) {
+            lastErr =
+              '上一步没有输出 [STEP_STATUS: step_done] 结论标记，无法证实任务已达成。' +
+              '请实际执行所需操作/工具并检查产物，最后一行必须输出 [STEP_STATUS: step_done]' +
+              '（若受阻或仅部分完成，请输出 STEP_BLOCKED / STEP_PARTIAL 并说明原因）。';
+            logger.warn('步骤未提供结论标记，注入提醒重试一次', {
+              sessionId: this.sessionId,
+              stepId,
+              durationMs: duration,
+              outputLength: stepText.length,
+              turnCount: result.turnCount,
+            });
+            continue;
+          }
+
           if (
             stepVerdict.verdict === STEP_VERDICT_BLOCKED ||
-            stepVerdict.verdict === STEP_VERDICT_PARTIAL
+            stepVerdict.verdict === STEP_VERDICT_PARTIAL ||
+            stepVerdict.verdict === STEP_VERDICT_UNVERIFIED
           ) {
             // 2026-11-13（暂停态，会话 `session_mwdcivrue74d4838ff`）：工具在等用户审批
             // **不是**"本步失败" —— 不得 markStepFailed（那会让计划终态化 + 熔断后续批次），
@@ -551,9 +572,13 @@ export class PlanDrivenLoop extends PlanDrivenLoopExecutionBase {
             }
             // 目标未达成 ⇒ 记 failed（不计完成）。不重试：缺信息/需人决策重跑同一 prompt
             // 不会改变结论，重试只会放大空转（会话导出实证：同一空转 × 5 步）。
+            const verdictNote =
+              stepVerdict.verdict === STEP_VERDICT_UNVERIFIED
+                ? `[STEP_UNVERIFIED] 步骤未提供 [STEP_STATUS] 结论标记，无法证实达成（已重试一次；turns=${result.turnCount}，outputLength=${stepText.length}）`
+                : stepVerdict.note;
             const failureText = degradedNote
-              ? `${degradedNote}\n${stepVerdict.note}`
-              : stepVerdict.note;
+              ? `${degradedNote}\n${verdictNote}`
+              : verdictNote;
             taskOrchestrator.markStepFailed(stepId, failureText, {
               partialOutput: stepText.slice(0, 2000) || undefined,
               terminationReason: result.terminationReason,

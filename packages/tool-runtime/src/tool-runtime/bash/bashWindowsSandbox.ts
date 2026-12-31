@@ -1618,6 +1618,29 @@ export interface WindowsIntegrityPosture {
   unreadable: string[];
 }
 
+/** 后代完整性扫描的最大并发 icacls 数（保持结果顺序，降低 5000 路径串行耗时） */
+const INTEGRITY_DESCENDANT_SCAN_CONCURRENCY = 16;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const runWorker = async (): Promise<void> => {
+    for (;;) {
+      const index = nextIndex;
+      nextIndex += 1;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index]);
+    }
+  };
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
 export async function inspectWindowsIntegrityPosture(
   deps: {
     runIcacls?: IcaclsRunner;
@@ -1672,13 +1695,40 @@ export async function inspectWindowsIntegrityPosture(
   for (const path of paths) await inspectOne(path);
   if (deps.scanProjectDescendants === true) {
     const seen = new Set<string>();
+    const descendants: string[] = [];
     for (const root of scanRoots) {
       if (!pathExists(root)) continue;
       for (const childPath of collectProjectDescendantPaths(root)) {
         const key = normalizePathForCompare(childPath);
         if (seen.has(key)) continue;
         seen.add(key);
-        await inspectOne(childPath);
+        descendants.push(childPath);
+      }
+    }
+    const resolvedChildren = await mapWithConcurrency(
+      descendants,
+      INTEGRITY_DESCENDANT_SCAN_CONCURRENCY,
+      async (childPath) => {
+        if (!pathExists(childPath)) return null;
+        const resolved = await resolveEffectiveLevelDetailed(
+          childPath,
+          run,
+          memo
+        );
+        return { childPath, resolved };
+      }
+    );
+    for (const entry of resolvedChildren) {
+      if (!entry) continue;
+      if (entry.resolved.unreadable) {
+        unreadable.push(entry.resolved.unreadable);
+        continue;
+      }
+      if (entry.resolved.level === 'Low') {
+        low.push({
+          path: entry.childPath,
+          source: entry.resolved.source ?? entry.childPath,
+        });
       }
     }
   }
@@ -1847,19 +1897,20 @@ export async function healWindowsIntegrityPosture(
       }
       const rootSource = low.source;
       const rootSourceKey = normalizePathForCompare(rootSource);
-      if (attemptedSources.has(rootSourceKey)) continue;
-      attemptedSources.add(rootSourceKey);
       const sourceScopeRoot = repairScopeRoots.find(
         (root) =>
           normalizePathForCompare(root) === normalizePathForCompare(rootSource)
       );
       if (!sourceScopeRoot) {
+        // 越界来源逐个上报（放在去重前，避免同源后续条目被静默跳过）
         failures.push({
           path: low.path,
           error: `根 Low 来自作用域之外的祖先（${rootSource}）⇒ 需用户在 Medium/High 终端修复`,
         });
         continue;
       }
+      if (attemptedSources.has(rootSourceKey)) continue;
+      attemptedSources.add(rootSourceKey);
       // 修复 Low 的真实来源（祖先显式标签），而不是只改被继承污染的 matchedRoot
       const repairTarget = sourceScopeRoot;
       let rootResult = await run(
@@ -2060,6 +2111,18 @@ export async function cleanupStaleWindowsBashGrants(
   for (const dir of currentJournal.writeOwners) {
     const key = grantKey(dir);
     if (protectedKeys.has(key)) continue;
+    // 历史版本可能把系统 Temp 根/盘根等宽根写进 writeOwners：对它们执行 icacls 会
+    // 递归整树并 120s 超时（每次启动阻塞清理）。宽根不再授权，直接剪除台账记录，
+    // 不尝试撤销（不扩大 ACL 操作面）。
+    const broadReason = detectBroadGrantRoot(dir);
+    if (broadReason) {
+      logger.warn('bash: windows-revoke-wo-skip-broad-root', {
+        dir,
+        reason: broadReason,
+      });
+      processedKeys.add(key);
+      continue;
+    }
     if (!pathExists(dir)) {
       // 目录已消失 ⇒ 无从撤销，随本次写回剪除
       logger.info('bash: windows-revoke-wo-missing-dir', { dir });

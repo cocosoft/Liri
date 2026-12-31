@@ -44,6 +44,12 @@ describe("#2748 ChatArea：自动接入后台运行流", () => {
       /if \(selectIsSessionStreaming\(useChatStore\.getState\(\), sid\)\) return;/,
     );
   });
+
+  it("切换会话进行中不自动 attach（防旧会话 detach 后立刻被重新接入，抵消 30s 宽限）", () => {
+    expect(chatAreaSrc).toContain("const switching = useRootStore");
+    expect(chatAreaSrc).toMatch(/!switching/);
+    expect(chatAreaSrc).toMatch(/^\s*switching,$/m);
+  });
 });
 
 describe("#2748 useNotificationSSE：SSE 重连后立即重拉运行态", () => {

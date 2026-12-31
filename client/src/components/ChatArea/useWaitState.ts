@@ -151,16 +151,20 @@ export function useWaitState(
    */
   probeNonce = 0,
 ): WaitState {
-  const [status, setStatus] = useState<SessionRuntimeStatus | undefined>(
-    undefined,
-  );
+  const [statusState, setStatusState] = useState<{
+    sessionId?: string;
+    status?: SessionRuntimeStatus;
+  }>({});
+  /** 仅暴露当前会话的运行态：切换会话的异步窗口内旧会话状态不得泄漏（否则误 auto-attach 旧流） */
+  const status =
+    statusState.sessionId === sessionId ? statusState.status : undefined;
   const [seconds, setSeconds] = useState(0);
   const waitingSinceRef = useRef<number | null>(null);
 
   // 拉取 + 条件轮询
   useEffect(() => {
     if (!sessionId) {
-      setStatus(undefined);
+      setStatusState({ sessionId: undefined, status: undefined });
       return;
     }
     let cancelled = false;
@@ -170,7 +174,7 @@ export function useWaitState(
       try {
         const s = await getSessionRuntimeStatus(sessionId);
         if (cancelled) return;
-        setStatus(s);
+        setStatusState({ sessionId, status: s });
         const d = deriveWaitState(s, isStreaming);
         // 仅"等待中且非 unresolved"继续轮询（unresolved 的查询在服务端更贵）；
         // 2026-11-18：后台运行中（本页未接入）也要继续观察，直到后端自己停下。
@@ -190,7 +194,7 @@ export function useWaitState(
         }
       } catch (e) {
         if (cancelled) return;
-        setStatus(undefined);
+        setStatusState({ sessionId, status: undefined });
         handleClientError(e, {
           module: "components:chat:useWaitState",
           action: "getSessionRuntimeStatus",

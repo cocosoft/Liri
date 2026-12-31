@@ -64,16 +64,20 @@ test.describe("会话消息过程块懒加载 E2E", () => {
     const target = await findLazySession(request);
     test.skip(!target, "当前环境没有 blocksOffset > 0 的会话消息，跳过懒加载 E2E");
 
-    const title = target!.session.title ?? target!.session.id;
+    const title = target!.session.title?.trim() || "未命名会话";
     await page.goto("/chat");
     await expect(
       page.locator('[data-testid="session-list-scroll"]'),
     ).toBeVisible({ timeout: 20_000 });
 
-    const sidebar = page.locator('[data-testid="session-list-scroll"]');
-    const row = sidebar.getByText(title, { exact: false }).first();
+    // 会话切换是异步 Promise（后端 switch + 消息加载）；必须等主区标题切到目标会话，
+    // 否则会点到旧会话残留的“加载更早过程”按钮，等待目标消息的 blocks 响应必然超时。
+    const row = page.locator(`#session-item-${target!.session.id}`);
     await expect(row).toBeVisible({ timeout: 15_000 });
-    await row.click();
+    await row.getByRole("button").first().click();
+    await expect(page.locator("main h2").first()).toContainText(title, {
+      timeout: 15_000,
+    });
 
     const button = page
       .getByRole("button", { name: /加载更早过程/ })

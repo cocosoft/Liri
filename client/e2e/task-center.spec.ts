@@ -11,18 +11,21 @@ import { test, expect } from "@playwright/test";
  * 已全部失效，重写为验证 /agent 页面的核心交互。
  */
 
+/** 应用 phase2/phase3 初始化在并发全量 E2E 下可能超过 10s（trace 实证 sessions 列表仍 pending） */
+const APP_READY_TIMEOUT_MS = 20_000;
+
 test.describe("Agent 任务管理 E2E", () => {
   test("导航到 Agent 任务页面并显示标题", async ({ page }) => {
     await page.goto("/agent");
     await expect(page.locator("text=Agent 任务").first()).toBeVisible({
-      timeout: 10_000,
+      timeout: APP_READY_TIMEOUT_MS,
     });
   });
 
   test("任务输入框与执行/刷新按钮可用", async ({ page }) => {
     await page.goto("/agent");
     const input = page.locator('input[placeholder*="任务名称"]').first();
-    await expect(input).toBeVisible({ timeout: 10_000 });
+    await expect(input).toBeVisible({ timeout: APP_READY_TIMEOUT_MS });
     await input.fill("E2E 测试任务");
     await expect(input).toHaveValue("E2E 测试任务");
     await expect(page.locator('button:has-text("执行")').first()).toBeVisible();
@@ -43,7 +46,7 @@ test.describe("Agent 任务管理 E2E", () => {
           const emptyCount = await page.locator("text=暂无任务").count();
           return listCount + emptyCount;
         },
-        { timeout: 10_000 },
+        { timeout: APP_READY_TIMEOUT_MS },
       )
       .toBeGreaterThan(0);
   });

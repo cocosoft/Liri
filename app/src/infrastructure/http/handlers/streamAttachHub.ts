@@ -326,9 +326,7 @@ export function getAttachRunStatus(sessionId: string): AttachRunStatus | null {
     nextSeq: entry.nextSeq,
     lastSeq: entry.nextSeq - 1,
     ended: entry.ended,
-    ...(entry.terminalStatus
-      ? { terminalStatus: entry.terminalStatus }
-      : {}),
+    ...(entry.terminalStatus ? { terminalStatus: entry.terminalStatus } : {}),
     ...(entry.terminationReason
       ? { terminationReason: entry.terminationReason }
       : {}),
@@ -412,9 +410,7 @@ export function openAttach(
       nextSeq: entry.nextSeq,
       lastSeq,
       ended: entry.ended,
-      ...(entry.terminalStatus
-        ? { terminalStatus: entry.terminalStatus }
-        : {}),
+      ...(entry.terminalStatus ? { terminalStatus: entry.terminalStatus } : {}),
       ...(entry.terminationReason
         ? { terminationReason: entry.terminationReason }
         : {}),

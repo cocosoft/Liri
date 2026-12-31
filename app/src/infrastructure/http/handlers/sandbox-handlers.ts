@@ -91,9 +91,7 @@ export function parseIntegrityScopeQuery(
 export function parseIntegrityRepairOptions(
   rawBody: string,
   projectRoot: string
-):
-  | { includeProjectRoot: boolean; cwd?: string }
-  | { error: string } {
+): { includeProjectRoot: boolean; cwd?: string } | { error: string } {
   const body = rawBody.trim();
   if (!body) return { includeProjectRoot: false };
   let parsed: { includeProjectRoot?: unknown; cwd?: unknown };

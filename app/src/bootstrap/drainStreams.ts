@@ -81,10 +81,7 @@ export async function drainActiveStreamsForShutdown(
   ops: ShutdownDrainOps,
   options: ShutdownDrainOptions
 ): Promise<ShutdownDrainResult> {
-  const outcome = await waitForStreamsIdle(
-    ops.hasActiveStreams,
-    options
-  );
+  const outcome = await waitForStreamsIdle(ops.hasActiveStreams, options);
   if (outcome !== 'timeout') {
     return { outcome, aborted: 0 };
   }

@@ -50,7 +50,10 @@ import {
   getGraceRemainingMs,
 } from './streamDisconnectGrace';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
-import { getLogger, recordSessionAttachRecovered } from '@openliri/infra/monitoring';
+import {
+  getLogger,
+  recordSessionAttachRecovered,
+} from '@openliri/infra/monitoring';
 import {
   safeFlush,
   SSE_RESPONSE_HEADERS,

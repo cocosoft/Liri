@@ -263,6 +263,9 @@ export function shellFailureKindForCode(code: string): ShellFailureKind {
   if (code.startsWith('wrong_shell') || code.startsWith('ps_')) {
     return 'tool_error';
   }
+  if (code.includes('integrity')) {
+    return 'sandbox_integrity_blocked';
+  }
   if (
     code.includes('redirect') ||
     code.includes('safety') ||

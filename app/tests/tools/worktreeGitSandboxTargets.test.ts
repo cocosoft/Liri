@@ -18,6 +18,7 @@ import {
   resetWindowsBashGrantsForTest,
   type IcaclsRunner,
 } from '@openliri/tool-runtime/bash/bashWindowsSandbox';
+import { collectSessionIntegrityRoots } from '@openliri/tool-runtime/bash/windowsIntegrityScan';
 import {
   buildWindowsShellSandboxEnv,
   resolveWindowsSandboxTempDir,
@@ -105,6 +106,32 @@ describe('linked worktree gitdir 写授权', () => {
       );
       expect(targets.map((p) => resolve(p))).toContain(resolve(gitDir));
       expect(targets.map((p) => resolve(p))).toContain(resolve(commonGitDir));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('恶意 .git 指针指向项目外仓库 ⇒ 拒绝写授权与完整性作用域', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-wt-git-evil-'));
+    try {
+      const project = join(root, 'project');
+      const outsideRepo = join(root, 'outside');
+      const outsideGitDir = join(outsideRepo, '.git', 'worktrees', 'wt');
+      mkdirSync(join(project, 'app'), { recursive: true });
+      mkdirSync(outsideGitDir, { recursive: true });
+      writeFileSync(join(outsideGitDir, 'commondir'), '../..\n');
+      writeFileSync(join(outsideGitDir, 'HEAD'), 'ref: refs/heads/evil\n');
+      writeFileSync(join(project, '.git'), `gitdir: ${outsideGitDir}\n`);
+
+      expect(resolveGitWriteContext(project)).toBeNull();
+      expect(
+        collectWorkspaceWriteTargetsForCommand('git fetch', [], project).some(
+          (target) => resolve(target).startsWith(resolve(outsideRepo))
+        )
+      ).toBe(false);
+      expect(collectSessionIntegrityRoots({ projectRoot: project, sessionCwd: project })).not.toContain(
+        resolve(outsideGitDir)
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

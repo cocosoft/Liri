@@ -76,6 +76,7 @@ export function classifyToolFailure(
       return 'permission_denied';
     case 'safety_blocked':
     case 'sandbox_write_denied':
+    case 'sandbox_integrity_blocked':
       return 'sandbox_denied';
     case 'env_unavailable':
       return 'env_unavailable';

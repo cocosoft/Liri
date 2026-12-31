@@ -39,6 +39,9 @@ describe('classifyToolFailure', () => {
     expect(classifyToolFailure({ failureKind: 'workspace_escape' })).toBe(
       'permission_denied'
     );
+    expect(
+      classifyToolFailure({ failureKind: 'sandbox_integrity_blocked' })
+    ).toBe('sandbox_denied');
     expect(classifyToolFailure({ failureKind: 'sandbox_write_denied' })).toBe(
       'sandbox_denied'
     );

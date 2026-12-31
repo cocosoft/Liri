@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'bun:test';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -23,6 +29,61 @@ describe('sandbox integrity session scope', () => {
         projectRoot
       )
     ).toEqual({ error: 'cwd 必须位于项目根目录内' });
+  });
+
+  it('cwd 默认开启子孙扫描；相对路径按 projectRoot 解析', () => {
+    expect(
+      parseIntegrityScopeQuery(
+        `?cwd=${encodeURIComponent(inside)}`,
+        projectRoot
+      )
+    ).toMatchObject({ scan: true });
+    const relativeParsed = parseIntegrityScopeQuery(
+      '?cwd=.agents/worktrees/wt',
+      projectRoot
+    );
+    expect('error' in relativeParsed).toBe(false);
+    if (!('error' in relativeParsed)) {
+      expect(relativeParsed.scan).toBe(true);
+      expect(relativeParsed.cwd?.toLowerCase()).toContain(
+        'worktrees'
+      );
+    }
+    expect(
+      parseIntegrityScopeQuery(
+        `?cwd=${encodeURIComponent(inside)}&scan=0`,
+        projectRoot
+      )
+    ).toMatchObject({ scan: false });
+  });
+
+  it('拒绝通过 symlink/junction 逃出 projectRoot 的 cwd', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-integrity-realpath-'));
+    try {
+      const repo = join(root, 'repo');
+      const outside = join(root, 'outside');
+      mkdirSync(repo, { recursive: true });
+      mkdirSync(outside, { recursive: true });
+      const link = join(repo, 'link-out');
+      try {
+        symlinkSync(
+          outside,
+          link,
+          process.platform === 'win32' ? 'junction' : 'dir'
+        );
+      } catch {
+        // 无权限创建 junction/symlink 的平台跳过该用例（生产仍需 realpath 校验）
+        return;
+      }
+      expect(parseIntegrityScopeQuery(`?cwd=${encodeURIComponent(link)}`, repo)).toEqual({
+        error: 'cwd 必须位于项目根目录内',
+      });
+      expect(
+        parseIntegrityRepairOptions(JSON.stringify({ cwd: link }), repo)
+      ).toEqual({ error: 'cwd 必须位于项目根目录内' });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('POST repair 解析 includeProjectRoot 与 cwd，并校验类型/作用域', () => {

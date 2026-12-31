@@ -17,6 +17,10 @@ import type {
 } from '@modules/query/ReActLoop';
 import { resolveTerminationOutput } from '../../src/chat/terminationOutput.js';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
+import {
+  getMetricsService,
+  getSessionStabilitySnapshot,
+} from '@openliri/infra/monitoring';
 
 // ── 1. 纯判定 ──────────────────────────────────────────────
 
@@ -361,6 +365,7 @@ describe('environment_blocked：环境阻塞独立预算与终止', () => {
   });
 
   test('连续 3 轮 sandbox_integrity_blocked ⇒ environment_blocked 而非 circuit_breaker，含修复指引', async () => {
+    getMetricsService().clearMetrics();
     const loop = new ScriptedLoop(
       ['integrity', 'integrity', 'integrity'],
       undefined,
@@ -376,6 +381,11 @@ describe('environment_blocked：环境阻塞独立预算与终止', () => {
     expect(msg).toContain('sandbox_integrity_blocked');
     expect(msg).toContain('/v1/sandbox/integrity');
     expect(msg).not.toContain('circuit_breaker');
+    expect(
+      getSessionStabilitySnapshot().circuitBreakersByReason[
+        'environment_blocked'
+      ]
+    ).toBe(1);
   });
 
   test('连续 3 轮普通 tool_error ⇒ circuit_breaker（既有语义保持）', async () => {

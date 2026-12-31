@@ -62,17 +62,20 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   statSync,
   type Dirent,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import {
+  basename,
   dirname,
   extname,
   isAbsolute,
   join,
   relative,
   resolve,
+  sep,
 } from 'node:path';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -583,6 +586,22 @@ export interface GitWriteContext {
  * 先看 `cwd/.git`：目录 = 主仓；文件 = git worktree 指针（由 `resolveLinkedWorktreeGitDir` 解析）。
  * 若 cwd 是仓库子目录，则**向上**找最近的 `.git`（上限 = 工作区根，不越出工作区）。
  */
+function realPathOrResolvedForGit(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+function isSameOrInsideGitPath(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return (
+    rel === '' ||
+    (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`))
+  );
+}
+
 export function resolveGitWriteContext(root: string): GitWriteContext | null {
   const start = resolve(root);
   const probe = (
@@ -625,17 +644,31 @@ export function resolveGitWriteContext(root: string): GitWriteContext | null {
   }
   if (!hit) return null;
 
-  const gitDir = resolve(hit.gitDir);
+  const gitDir = realPathOrResolvedForGit(resolve(hit.gitDir));
   let commonGitDir = gitDir;
   if (hit.linked) {
     try {
       const raw = readFileSync(join(gitDir, 'commondir'), 'utf8').trim();
-      if (raw) commonGitDir = resolve(gitDir, raw);
+      if (!raw) return null;
+      commonGitDir = realPathOrResolvedForGit(resolve(gitDir, raw));
+      if (!statSync(commonGitDir).isDirectory()) return null;
+      if (basename(commonGitDir) !== '.git') return null;
     } catch {
-      // @ignore-catch 缺 commondir ⇒ 退回 gitDir 自身（fail-safe：仍覆盖当前 worktree gitdir）
+      // @ignore-catch 缺/坏 commondir ⇒ 拒绝该 worktree 授权（fail-closed）
+      return null;
     }
   }
   const repoRoot = dirname(commonGitDir);
+  const repoReal = realPathOrResolvedForGit(repoRoot);
+  const startReal = realPathOrResolvedForGit(start);
+  // 安全边界：cwd、worktree gitdir、commonGitDir 都必须落在 repoRoot 的真实路径内，
+  // 拒绝 symlink/junction 或恶意 .git 指针把写授权带到仓库之外。
+  if (!isSameOrInsideGitPath(repoReal, startReal)) return null;
+  if (!isSameOrInsideGitPath(repoReal, gitDir)) return null;
+  if (!isSameOrInsideGitPath(repoReal, realPathOrResolvedForGit(commonGitDir))) {
+    return null;
+  }
+  if (hit.linked && !isSameOrInsideGitPath(commonGitDir, gitDir)) return null;
   return { gitDir, commonGitDir, repoRoot };
 }
 

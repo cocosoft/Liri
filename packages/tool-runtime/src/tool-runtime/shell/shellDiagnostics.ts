@@ -54,6 +54,7 @@ export function toShellFailureKind(value: string): ShellFailureKind {
   if (
     value === 'success' ||
     value === 'safety_blocked' ||
+    value === 'sandbox_integrity_blocked' ||
     value === 'permission_denied' ||
     value === 'env_unavailable' ||
     value === 'not_found' ||

@@ -1166,6 +1166,7 @@ export abstract class ReActLoop<
             kind: r.failureKind,
           })),
         });
+        recordCircuitBreaker('environment_blocked');
         return 'environment_blocked';
       }
       return null;

@@ -18,7 +18,7 @@
 | Task 6 | `617d29fe1` | `healWindowsIntegrityPosture` 不再因 `includeProjectRoot` 隐式全树扫描；Low 文件缺 WO 时补授重试恢复 |
 | 审查修复 | `3475208e3` | Critical/Important 审查整改：cwd/gitdir realpath+作用域校验、`.git` 指针结构校验、带 cwd 默认扫描、commonGitDir 巡检/修复源、新失败分类同步 shell/恢复文案与测试、environment_blocked 指标 |
 | 审查 Minor 跟进 | `3ce025ad9` | revoke 失败即使 journal 记录过 WO 也按实际 ACL 重试补授（防台账/ACE 漂移）；收窄 `classifyWindowsSandboxFailure` 文本匹配，避免非 Low 的 integrity 错误误判 |
-| E2E 投影修复 | `5d5b2f786` | 回放投影覆盖：投影正文为流式短桩时保留投影富块并采用事件聚合完整正文（修复切回会话后正文停在短桩的 E2E 波动） |
+| E2E 投影修复 | `5d5b2f786` | 回放投影覆盖：投影正文为流式短桩时保留投影富块（status 等）并采用事件聚合完整正文，修复切回会话后正文块停在短桩的 E2E 波动 |
 
 > 同期并行落地的相关提交：`939d42457`（timeout host cap 在 execute 阶段拒绝、schema 保持绝对上限）、`0ad05ec23`（#2784 daemon 优雅关闭 drain/exit provenance）等，均未纳入本计划的专门审查范围。
 
@@ -46,7 +46,7 @@ cd ../packages/tool-runtime && bun test src/tool-runtime/shell/__tests__/shellEx
 
 - Task 1：`bashWindowsSandbox` + `winSandbox` + API/CLI scope 相关 102/102 pass；Task 6 追加 2 个 heal 回归后 `bashWindowsSandbox`+scope+CLI 84/84 pass。
 - Task 2/3：沙箱授权/恢复相关 160/160、112/112 pass。
-- Task 4：指标/环境阻塞/恢复/熔断相关 159/159 pass。
+- Task 4：指标/环境阻塞/恢复/熔断相关 159/159 pass；E2E 暴露的投影 blocks 短桩修复回归 `EventMessageDeriver.test.ts` **25/25 pass**。
 - 说明：验收期间基线 `environmentBlockedTermination.test.ts` 中 `permission_denied/safety_blocked` 的旧期望已按 #2647 语义更新；`sandbox_integrity_blocked` 走环境阻塞独立预算。
 
 ### 2.2 前端（`client/`）
@@ -67,8 +67,9 @@ bun run typecheck
 ### 2.3 隔离 E2E（2026-12-31 18:27–18:31，临时 `LIRI_HOME` + 脚本化 SSE LLM 替身）
 
 - 命令：`cd client && STABILITY_E2E=1 E2E_BACKEND_URL=http://127.0.0.1:18990 bun run test:e2e -- e2e/session-stability.spec.ts`
-- 结果：**5 passed（2.1m）**：`[LONG]` 长流刷新自动 attach、`[SWITCH5]` 切会话 5s 自动 attach、`[SWITCH35]` 宽限到期安全收尾+立即重试、`[STOP]` 显式停止+立即重试、`[BURST]` 高频回放刷新重新 attach 且无 `attachStream` 错误上报。
-- 过程中最初失败并非测试假失败：回放投影正文块为流式前导短桩时覆盖了更完整的事件聚合正文；修复 `EventMessageDeriver.selectProjectionBlocks`（`5d5b2f786`，保留投影富块并采用更完整事件正文）后 5/5 稳定通过。`client/test-results/.last-run.json` = `{"status":"passed","failedTests":[]}`。
+- 隔离方式：临时 `LIRI_HOME`（`%TEMP%\liri-e2e-2785\home`）启动隔离 `--http-only` 后端，本地临时脚本化 SSE LLM 替身（`127.0.0.1:39444`，provider/model `e2e-stub`）响应 `[LONG]/[SWITCH5]/[SWITCH35]/[RETRY]/[QUICK]/[STOP]/[BURST]`；未触达用户会话数据。
+- 结果：**5 passed（2.1m）**：`[LONG]` 长流刷新自动 attach、`[SWITCH5]` 切会话 5s 自动 attach、`[SWITCH35]` 宽限到期安全收尾+立即重试、`[STOP]` 显式停止+立即重试、`[BURST]` 高频回放刷新重新 attach 且无 `attachStream` 错误上报。`client/test-results/.last-run.json` = `{"status":"passed","failedTests":[]}`。
+- 过程中最初失败并非测试假失败：回放投影正文块为流式前导短桩时覆盖了更完整的事件聚合正文；修复 `EventMessageDeriver.selectProjectionBlocks`（`5d5b2f786`，保留投影富块并采用更完整事件正文）后 5/5 稳定通过。
 - 说明：脚本化 LLM 替身仅存在于临时隔离目录（`%TEMP%\liri-e2e-2785\stub-llm.mjs`），未入库；spec 默认 `test.skip`，需显式 `STABILITY_E2E=1`。
 
 ## 3. 运行态验证与当前 workspace 修复

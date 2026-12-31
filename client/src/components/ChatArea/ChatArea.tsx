@@ -371,6 +371,19 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
     attachSessionStream,
   ]);
 
+  // #2748：页面从后台切回前台（visibility 恢复）立即重拉运行态；
+  // 若后台流仍在跑且 attachable，上方 autoAttach effect 随即自动接入追平。
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        useChatStore.getState().nudgeRuntimeProbe();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
   /**
    * RC-4（2026-12-07）：会话是否**空闲**（无在跑回合 / 无等待 / 非后台运行 / 非待审批）。
    * 任务卡的终态「已结束（x/y，N 项未完成）」只在此前提下成立；其余情形保持原状态。

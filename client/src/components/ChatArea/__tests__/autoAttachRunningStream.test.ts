@@ -55,3 +55,13 @@ describe("#2748 useNotificationSSE：SSE 重连后立即重拉运行态", () => 
     expect(body).toContain("useChatStore.getState()");
   });
 });
+
+describe("#2748 visibility 恢复：回到前台立即重拉运行态", () => {
+  it("ChatArea 监听 visibilitychange 并在 visible 时 nudgeRuntimeProbe", () => {
+    const start = chatAreaSrc.indexOf("visibilitychange");
+    expect(start).toBeGreaterThan(-1);
+    const around = chatAreaSrc.slice(Math.max(0, start - 300), start + 300);
+    expect(around).toContain("nudgeRuntimeProbe");
+    expect(around).toMatch(/visibilityState\s*===\s*["']visible["']/);
+  });
+});

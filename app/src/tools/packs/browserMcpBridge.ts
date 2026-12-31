@@ -115,6 +115,34 @@ function createAdapter(
   } as unknown as Tool;
 }
 
+/**
+ * 给内置 browser 工具套一层懒加载 MCP 代理：配置了 browser-mcp 时优先走 MCP，
+ * 未配置/连接失败/无工具时回退内置 BrowserTool；Tool 元数据与名称保持不变。
+ */
+export function wrapBrowserToolWithMcpFallback(builtinTool: Tool): Tool {
+  let mcpPromise: Promise<BrowserMcpBridgeResult | null> | null = null;
+  const resolveMcpTool = async (): Promise<Tool | null> => {
+    if (!mcpPromise) mcpPromise = tryLoadBrowserMcpTools();
+    const result = await mcpPromise;
+    return result?.tools.find((tool) => tool.name === 'browser') ?? null;
+  };
+  return new Proxy(builtinTool, {
+    get(target, prop, receiver) {
+      if (prop === 'execute') {
+        return async (...args: unknown[]) => {
+          const mcpTool = await resolveMcpTool();
+          if (mcpTool) {
+            return mcpTool.execute(...(args as [never, never, never]));
+          }
+          return target.execute(...(args as [never, never, never]));
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
 export async function tryLoadBrowserMcpTools(): Promise<BrowserMcpBridgeResult | null> {
   try {
     const { getMCPServerManager } =

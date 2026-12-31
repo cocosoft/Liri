@@ -157,7 +157,7 @@
 - [x] 盘点 `packages/tool-browser` 的 BrowserTool/BrowserVisionTool/PlaywrightDriver 依赖，抽离 `app/src` 耦合（browser-mcp 直接复用 PlaywrightDriver，避免 app 层 tool-runtime/query 依赖）；
 - [x] 在 `openliri/liri-browser-mcp` 建立独立仓库与 `packages/browser-mcp`；
 - [x] 实现 MCP tools/resources/prompts + stdio/HTTP 入口；
-- [~] 宿主侧 `browserMcpBridge`/能力包：桥接模块已落地；内置 loader 的 MCP 优先装载/回退接线待继续；
+- [x] 宿主侧 `browserMcpBridge`/能力包：`wrapBrowserToolWithMcpFallback` 接入 `createBrowserTool`，MCP 未配置/失败时回退内置 `BrowserTool`；`browser_vision` 暂保留内置完整视觉分析；
 - [~] 浏览器 session/profile/下载/上传路径仅由宿主配置注入；PlaywrightDriver 已有 URL/SSRF/会话策略，更细的 profile/下载/上传端口待补；
 - [x] 契约加入 `liri-mcp-contracts`（browser-mcp.json + kind browser 校验）。
 
@@ -219,10 +219,11 @@
 
 | 日期 | 任务 | 状态 | 提交 / 证据 |
 |---|---|---|---|
-| 2026-12-31 | B0/B1 启动 | 进行中 | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`（browser contract）；Liri `browserMcpBridge` + 测试 |
+| 2026-12-31 | B0/B1 启动 | 进行中（Liri 接线已落地） | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`（browser contract）；Liri `browserMcpBridge` + `wrapBrowserToolWithMcpFallback` 接入 `createBrowserTool` + 2 测试 |
 | — | B1 browser-mcp | 待执行 | — |
 | — | B2 notebook-mcp | 待执行 | — |
 | — | B3 evals-mcp | 待执行 | — |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
 | — | B5 统一收口 | 待执行 | — |
+
 

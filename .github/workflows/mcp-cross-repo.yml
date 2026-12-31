@@ -1,0 +1,85 @@
+name: MCP Cross-Repo Integration
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *'
+  push:
+    paths:
+      - 'app/src/tools/packs/browserMcpBridge.ts'
+      - 'app/src/tools/packs/notebookMcpBridge.ts'
+      - 'app/src/tools/packs/evalsMcpBridge.ts'
+      - 'app/scripts/build-mcp-deps-bundle.ts'
+      - '.github/workflows/mcp-cross-repo.yml'
+
+concurrency:
+  group: mcp-cross-repo
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Liri
+        uses: actions/checkout@v4
+
+      - name: Checkout shared contracts
+        uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-mcp-contracts
+          path: .cross-repos/liri-mcp-contracts
+
+      - name: Checkout MCP repositories
+        uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-mcp-http
+          path: .cross-repos/liri-mcp-http
+      - uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-office-mcp
+          path: .cross-repos/liri-office-mcp
+      - uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-media-mcp
+          path: .cross-repos/liri-media-mcp
+      - uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-browser-mcp
+          path: .cross-repos/liri-browser-mcp
+      - uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-notebook-mcp
+          path: .cross-repos/liri-notebook-mcp
+      - uses: actions/checkout@v4
+        with:
+          repository: openliri/liri-evals-mcp
+          path: .cross-repos/liri-evals-mcp
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Contract and smoke matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify() {
+            local dir="$1" kind="$2" smoke="$3"
+            echo "=== ${kind} (${dir}) ==="
+            (
+              cd ".cross-repos/${dir}"
+              bun install --frozen-lockfile
+              bun run typecheck
+              bun test
+              bun ../liri-mcp-contracts/scripts/verify-contracts.ts --kind "${kind}"
+              if [ "${smoke}" = "yes" ]; then bun run smoke; fi
+            )
+          }
+          verify liri-mcp-http mcp-http no
+          verify liri-office-mcp office yes
+          verify liri-media-mcp media yes
+          verify liri-browser-mcp browser yes
+          verify liri-notebook-mcp notebook yes
+          verify liri-evals-mcp evals yes

@@ -111,17 +111,68 @@ function splitShellSegments(command: string): string[] {
   return out.map((s) => s.trim()).filter(Boolean);
 }
 
-function isDangerousShellCommand(command: string): boolean {
-  for (const segment of splitShellSegments(command)) {
-    const lower = segment.toLowerCase();
-    for (const danger of DANGEROUS_COMMANDS) {
-      if (lower === danger || lower.startsWith(`${danger} `)) return true;
+/** 危险命令 token 化（Bash 安全门与共享策略共用同一实现，避免双份匹配逻辑） */
+export function tokenizeForDangerousCommand(command: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  const flush = (): void => {
+    if (current) {
+      tokens.push(current.toLowerCase());
+      current = '';
     }
-    for (const pattern of DANGEROUS_PATTERNS) {
-      if (pattern.test(segment)) return true;
+  };
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i] ?? '';
+    if (quote) {
+      if (ch === quote) quote = null;
+      else current += ch;
+      continue;
     }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (/[\s;|&<>]/.test(ch)) {
+      flush();
+      continue;
+    }
+    current += ch;
   }
-  return false;
+  flush();
+  return tokens;
+}
+
+/** 命中的危险命令（精确/含空格组合；与 Bash 安全门同口径） */
+export function findDangerousCommandMatch(command: string): string | null {
+  const lowerCommand = command.toLowerCase();
+  const tokens = tokenizeForDangerousCommand(lowerCommand);
+  return (
+    DANGEROUS_COMMANDS.find((dangerousCommand) => {
+      const d = dangerousCommand.toLowerCase().trim();
+      if (!d) return false;
+      return d.includes(' ')
+        ? lowerCommand.includes(d)
+        : tokens.includes(d);
+    }) ?? null
+  );
+}
+
+/** 命中的危险模式（重置 lastIndex，支持重复调用） */
+export function findDangerousPatternMatch(target: string): RegExp | null {
+  return (
+    DANGEROUS_PATTERNS.find((pattern) => {
+      pattern.lastIndex = 0;
+      return pattern.test(target);
+    }) ?? null
+  );
+}
+
+function isDangerousShellCommand(command: string): boolean {
+  return (
+    findDangerousCommandMatch(command) !== null ||
+    findDangerousPatternMatch(command) !== null
+  );
 }
 
 function isMutatingGhCommand(command: string): boolean {

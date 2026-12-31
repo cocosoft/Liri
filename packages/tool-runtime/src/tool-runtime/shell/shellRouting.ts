@@ -7,7 +7,7 @@ import {
   type ToolResult,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ShellPolicyDecision, ShellKind } from './shellContract';
-import { buildWrongShellHint } from './shellHints';
+import { evaluateShellPolicy } from './shellPolicy';
 
 export const WRONG_SHELL_ROUTING_ENV_FLAG = 'FEATURE_SHELL_WRONG_SHELL_ROUTING';
 
@@ -26,8 +26,8 @@ export function buildWrongShellRoutingDecision(
   env: Record<string, string | undefined> = process.env
 ): ShellPolicyDecision | null {
   if (!isWrongShellRoutingEnabled(env)) return null;
-  const decision = buildWrongShellHint(shell, command);
-  return decision.allowed ? null : decision;
+  const decision = evaluateShellPolicy({ shell, command });
+  return !decision.allowed && decision.code === 'wrong_shell' ? decision : null;
 }
 
 export function buildWrongShellRoutingResult(

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   mkdirSync,
@@ -25,14 +26,13 @@ function tempDir(prefix: string): string {
 }
 
 function run(script: string, args: string[]): { code: number; out: string } {
-  const result = Bun.spawnSync([process.execPath, script, ...args], {
+  const result = spawnSync(process.execPath, [script, ...args], {
     cwd: repoRoot,
-    stdout: 'pipe',
-    stderr: 'pipe',
+    encoding: 'utf8',
   });
   return {
-    code: result.exitCode,
-    out: `${result.stdout.toString()}\n${result.stderr.toString()}`,
+    code: result.status ?? 1,
+    out: `${result.stdout}\n${result.stderr}`,
   };
 }
 
@@ -164,8 +164,9 @@ describe('MCP maintenance scripts (P1-1)', () => {
     expect(dry.code).toBe(0);
     expect(dry.out).toContain('dry-run');
     expect(
-      JSON.parse(readFileSync(join(repos, 'liri-demo-mcp', 'package.json'), 'utf8'))
-        .version
+      JSON.parse(
+        readFileSync(join(repos, 'liri-demo-mcp', 'package.json'), 'utf8')
+      ).version
     ).toBe('0.1.0');
 
     const write = run(scripts.bump, [
@@ -179,12 +180,13 @@ describe('MCP maintenance scripts (P1-1)', () => {
     ]);
     expect(write.code).toBe(0);
     expect(
-      JSON.parse(readFileSync(join(repos, 'liri-demo-mcp', 'package.json'), 'utf8'))
-        .version
+      JSON.parse(
+        readFileSync(join(repos, 'liri-demo-mcp', 'package.json'), 'utf8')
+      ).version
     ).toBe('0.2.0');
     expect(
-      JSON.parse(readFileSync(matrixPath, 'utf8')).repos['liri-demo-mcp'].packages[0]
-        .version
+      JSON.parse(readFileSync(matrixPath, 'utf8')).repos['liri-demo-mcp']
+        .packages[0].version
     ).toBe('0.2.0');
     const after = run(scripts.verifyMatrix, [
       '--contracts',

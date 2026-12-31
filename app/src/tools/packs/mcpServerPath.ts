@@ -81,8 +81,7 @@ export function warnMcpAutoStartUnresolved(params: {
       devEntry: params.devRepo?.entry ?? null,
       devRootConfigured: Boolean(devRoot),
       devRoot: devRoot || null,
-      hint:
-        '请安装对应 @openliri/*-mcp 包、设置 LIRI_MCP_DEV_ROOT 指向独立仓库父目录，或显式设置对应 LIRI_*_MCP_COMMAND',
+      hint: '请安装对应 @openliri/*-mcp 包、设置 LIRI_MCP_DEV_ROOT 指向独立仓库父目录，或显式设置对应 LIRI_*_MCP_COMMAND',
     }
   );
 }

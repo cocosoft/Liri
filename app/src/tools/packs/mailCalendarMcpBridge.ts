@@ -179,12 +179,16 @@ async function tryLoadInProcessMailCalendarMcpTools(): Promise<MailCalendarMcpBr
       return null;
     }
     const tools = listed.tools.map((toolData) =>
-      createMcpToolAdapter(toolData as unknown as SerializedTool, () => client, {
-        serverName: MAIL_CALENDAR_MCP_SERVER_NAME,
-        canonicalNames: CANONICAL_NAMES,
-        readOnlyTools: MAIL_CALENDAR_READ_ONLY_TOOLS,
-        addCanonicalUnderscoreAlias: true,
-      })
+      createMcpToolAdapter(
+        toolData as unknown as SerializedTool,
+        () => client,
+        {
+          serverName: MAIL_CALENDAR_MCP_SERVER_NAME,
+          canonicalNames: CANONICAL_NAMES,
+          readOnlyTools: MAIL_CALENDAR_READ_ONLY_TOOLS,
+          addCanonicalUnderscoreAlias: true,
+        }
+      )
     );
     return {
       tools,

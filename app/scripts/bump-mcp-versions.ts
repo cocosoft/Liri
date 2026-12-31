@@ -49,7 +49,12 @@ interface PackageSpec {
 const matrix = JSON.parse(readFileSync(matrixPath, 'utf8')) as {
   repos?: Record<string, { packages?: PackageSpec[] }>;
 };
-const targets: Array<{ repo: string; pkg: PackageSpec; file: string; current: string }> = [];
+const targets: Array<{
+  repo: string;
+  pkg: PackageSpec;
+  file: string;
+  current: string;
+}> = [];
 
 for (const [repoName, spec] of Object.entries(matrix.repos ?? {})) {
   if (repoFilter && repoName !== repoFilter) continue;
@@ -91,7 +96,10 @@ for (const target of targets) {
 
 if (write) {
   for (const target of targets) {
-    const manifest = JSON.parse(readFileSync(target.file, 'utf8')) as Record<string, unknown>;
+    const manifest = JSON.parse(readFileSync(target.file, 'utf8')) as Record<
+      string,
+      unknown
+    >;
     manifest['version'] = versionArg;
     writeFileSync(target.file, `${JSON.stringify(manifest, null, 2)}\n`);
     target.pkg.version = versionArg!;
@@ -101,5 +109,7 @@ if (write) {
     `[mcp-version-bump] wrote ${targets.length} package manifest(s) + release-matrix.json`
   );
 } else {
-  console.log('[mcp-version-bump] dry-run; pass --write to apply (then review/commit each repo)');
+  console.log(
+    '[mcp-version-bump] dry-run; pass --write to apply (then review/commit each repo)'
+  );
 }

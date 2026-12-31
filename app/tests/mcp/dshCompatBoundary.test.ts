@@ -28,13 +28,7 @@ describe('DSH compat layer boundary (P1-2)', () => {
   });
 
   it('openliri/liri-dsh-plugin owns the mcpManager.register lifecycle', () => {
-    const pluginSrc = join(
-      root,
-      '..',
-      'liri-dsh-plugin',
-      'src',
-      'index.ts'
-    );
+    const pluginSrc = join(root, '..', 'liri-dsh-plugin', 'src', 'index.ts');
     let source: string | null = null;
     try {
       statSync(pluginSrc);

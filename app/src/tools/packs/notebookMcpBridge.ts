@@ -28,7 +28,10 @@ function defaultNotebookMcpConfig() {
   return buildStdioMcpConfig({
     bridge: 'notebook',
     packageSpecifier: '@openliri/notebook-mcp/server',
-    devRepo: { repo: 'liri-notebook-mcp', entry: 'packages/notebook-mcp/src/server.ts' },
+    devRepo: {
+      repo: 'liri-notebook-mcp',
+      entry: 'packages/notebook-mcp/src/server.ts',
+    },
     commandEnvNames: ['LIRI_NOTEBOOK_MCP_COMMAND'],
     argsEnvNames: ['LIRI_NOTEBOOK_MCP_ARGS'],
     autoStartEnvNames: ['LIRI_NOTEBOOK_MCP_AUTOSTART'],
@@ -173,7 +176,10 @@ export async function tryLoadNotebookMcpTools(): Promise<NotebookMcpBridgeResult
       NOTEBOOK_MCP_SERVER_NAME,
       defaultNotebookMcpConfig
     );
-    const connection = await connectConfiguredMcpServer(NOTEBOOK_MCP_SERVER_NAME, config);
+    const connection = await connectConfiguredMcpServer(
+      NOTEBOOK_MCP_SERVER_NAME,
+      config
+    );
     if (!connection) return null;
     return {
       tools: connection.tools.map((toolData) =>

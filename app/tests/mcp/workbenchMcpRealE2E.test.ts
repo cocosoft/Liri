@@ -108,9 +108,11 @@ describe('workbench MCP real-server E2E (P0-2)', () => {
   it('media: real stdio MCP server -> image domain tool', async () => {
     saveEnv();
     configureFixture('MEDIA', 'image_analysis', 'media-image-mcp');
-    process.env['LIRI_MEDIA_IMAGE_MCP_COMMAND'] = process.env['LIRI_MEDIA_MCP_COMMAND'];
+    process.env['LIRI_MEDIA_IMAGE_MCP_COMMAND'] =
+      process.env['LIRI_MEDIA_MCP_COMMAND'];
     delete process.env['LIRI_MEDIA_MCP_COMMAND'];
-    process.env['LIRI_MEDIA_IMAGE_MCP_ARGS'] = process.env['LIRI_MEDIA_MCP_ARGS'];
+    process.env['LIRI_MEDIA_IMAGE_MCP_ARGS'] =
+      process.env['LIRI_MEDIA_MCP_ARGS'];
     delete process.env['LIRI_MEDIA_MCP_ARGS'];
     const result = await tryLoadMediaMcpTools('image');
     expect(result).not.toBeNull();
@@ -158,7 +160,11 @@ describe('workbench MCP real-server E2E (P0-2)', () => {
 
   it('notebook: real stdio MCP server via lazy proxy tools', async () => {
     saveEnv();
-    configureFixture('NOTEBOOK', 'notebook_read,notebook_validate', NOTEBOOK_MCP_SERVER_NAME);
+    configureFixture(
+      'NOTEBOOK',
+      'notebook_read,notebook_validate',
+      NOTEBOOK_MCP_SERVER_NAME
+    );
     process.env['NOTEBOOK_MCP_WORKSPACE_ROOT'] = tempWorkspace();
     const tools = createNotebookMcpProxyTools();
     const read = tools.find((tool) => tool.name === 'notebook_read')!;
@@ -176,14 +182,18 @@ describe('workbench MCP real-server E2E (P0-2)', () => {
 
   it('evals: real stdio MCP server via read-only lazy proxy tools', async () => {
     saveEnv();
-    configureFixture('EVALS', 'eval_list_suites,eval_report', EVALS_MCP_SERVER_NAME);
+    configureFixture(
+      'EVALS',
+      'eval_list_suites,eval_report',
+      EVALS_MCP_SERVER_NAME
+    );
     process.env['EVALS_MCP_WORKSPACE_ROOT'] = tempWorkspace();
     const tools = createEvalsMcpProxyTools();
     const list = tools.find((tool) => tool.name === 'eval_list_suites')!;
     const res = (await list.execute({}, toolCtx)) as { success?: boolean };
     expect(res.success).not.toBe(false);
-    expect(tools.find((tool) => tool.name === 'eval_run_suite')?.isReadOnly()).toBe(
-      false
-    );
+    expect(
+      tools.find((tool) => tool.name === 'eval_run_suite')?.isReadOnly()
+    ).toBe(false);
   });
 });

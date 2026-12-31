@@ -127,7 +127,7 @@ export const enWorkspaceOffice = {
   draftEditingStatus:
     "Editing draft · step {{revision}} · original file unchanged",
   draftConflict:
-    "Draft conflict: the original file changed externally. Save the draft as a copy or discard it and restart from the latest file.",
+    "Draft conflict: the original file changed externally. Save as copy, discard, or rebuild from the latest file.",
   draftUndo: "Undo step",
   draftRedo: "Redo step",
   draftPublish: "Publish to original",
@@ -176,6 +176,12 @@ export const enWorkspaceOffice = {
   draftCopyFilenameLabel: "Copy filename",
   draftCopyNameRequired: "Please enter a copy filename",
   draftCopyConfirmButton: "Save copy",
+  draftRebuild: "Rebuild from latest",
+  draftRebuilt: "Conflict draft discarded and rebuilt from latest file",
+  draftRebuildConfirmTitle: "Rebuild draft from latest file",
+  draftRebuildConfirmMessage:
+    "This discards the conflicting draft and creates a new draft from the latest original file. Unsaved draft changes will be lost (save a copy first if needed).",
+  draftRebuildConfirmButton: "Discard & rebuild",
   editGroupPdfPages: "Pages",
   editGroupPdfOverlay: "Overlay",
   editActPdfRotate: "Rotate pages",

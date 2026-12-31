@@ -407,6 +407,7 @@ export interface OfficePdfFormField {
   name: string;
   type: "text" | "checkbox" | "dropdown" | "radio" | "optionList" | "other";
   value?: string | boolean | string[];
+  options?: string[];
 }
 
 export interface OfficeEditCommitOptions {

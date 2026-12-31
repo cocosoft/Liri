@@ -146,10 +146,29 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     );
     expect(formFieldsMock).toHaveBeenCalledWith("pdf-sess-1");
 
-    fireEvent.click(screen.getByTestId("office-edit-pdf-fill-template"));
     const fieldsInput = screen.getByTestId(
       "office-edit-field-fields",
     ) as HTMLTextAreaElement;
+    expect(JSON.parse(fieldsInput.value)).toEqual({
+      name: "张三",
+      agree: true,
+    });
+    fireEvent.change(
+      screen.getByTestId("office-edit-pdf-field-control-name"),
+      { target: { value: "李四" } },
+    );
+    expect(JSON.parse(fieldsInput.value)).toEqual({
+      name: "李四",
+      agree: true,
+    });
+    fireEvent.click(
+      screen.getByTestId("office-edit-pdf-field-control-agree"),
+    );
+    expect(JSON.parse(fieldsInput.value)).toEqual({
+      name: "李四",
+      agree: false,
+    });
+    fireEvent.click(screen.getByTestId("office-edit-pdf-fill-template"));
     expect(JSON.parse(fieldsInput.value)).toEqual({
       name: "张三",
       agree: true,

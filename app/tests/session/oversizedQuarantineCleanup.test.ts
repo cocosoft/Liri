@@ -70,6 +70,31 @@ describe('隔离产物清理', () => {
     expect(existsSync(base)).toBe(true);
   });
 
+  test('runArtifactRetention 周期路径清理会话隔离产物并计入报告', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'quarantine-retention-'));
+    dirs.push(root);
+    const sessionDir = join(root, '57971aa3', 'session_old');
+    mkdirSync(sessionDir, { recursive: true });
+    const now = 1_800_000_000_000;
+    const base = join(sessionDir, 'events.jsonl');
+    writeFileSync(base, '{}\n');
+    touch(`${base}.bak-oversized-1`, 11, now - 8 * 24 * 60 * 60 * 1000);
+    touch(`${base}.quarantine-1.tmp`, 13, now - 2 * 60 * 60 * 1000);
+    const { runArtifactRetention } = await import(
+      '@modules/session/ArtifactRetention'
+    );
+    const report = await runArtifactRetention({
+      dirs: { sessions: root },
+      now,
+    });
+    expect(report.quarantineArtifacts).toEqual({
+      deleted: 2,
+      bytesFreed: 24,
+    });
+    expect(existsSync(`${base}.bak-oversized-1`)).toBe(false);
+    expect(existsSync(`${base}.quarantine-1.tmp`)).toBe(false);
+  });
+
   test('单会话文件入口只清理同目录对应 events.jsonl 产物', async () => {
     const root = mkdtempSync(join(tmpdir(), 'quarantine-cleanup-file-'));
     dirs.push(root);

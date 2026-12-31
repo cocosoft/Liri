@@ -31,6 +31,8 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     expect(screen.getByTestId("office-edit-toolbar")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfRotate")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfDuplicate")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-pdfExtract")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-pdfInsertPages")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfWatermark")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfImageOverlay")).toBeTruthy();
     expect(screen.getByTestId("office-edit-pdfFillForm")).toBeTruthy();

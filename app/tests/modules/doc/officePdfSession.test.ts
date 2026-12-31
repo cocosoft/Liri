@@ -181,6 +181,36 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(await getPdfPageCount(readFileSync(session!.draftPath))).toBe(3);
   });
 
+  it('insert_pages / extract_pages 写入草稿会话并更新页数与 reference', async () => {
+    const other = join(outDir, 'other.pdf');
+    await makePdf(other, 1);
+    await service.create(source);
+    const inserted = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'insert_pages',
+        source_filepath: other,
+        pages: '1',
+        after_page: 1,
+      },
+      expectedRevision: 0,
+    });
+    expect(inserted.revision).toBe(1);
+    expect(inserted.reference).toContain('#pdf:page=2');
+    const afterInsert = await service.get('pdf-sess-1');
+    expect(await getPdfPageCount(readFileSync(afterInsert!.draftPath))).toBe(3);
+
+    const extracted = await service.applyOperation('pdf-sess-1', {
+      origin: 'ai',
+      operation: { action: 'extract_pages', pages: '3' },
+      expectedRevision: 1,
+    });
+    expect(extracted.revision).toBe(2);
+    expect(extracted.reference).toContain('#pdf:page=1');
+    const afterExtract = await service.get('pdf-sess-1');
+    expect(await getPdfPageCount(readFileSync(afterExtract!.draftPath))).toBe(1);
+  });
+
   it('非法操作失败回滚草稿且不递增 revision', async () => {
     await service.create(source);
     const draftBefore = readFileSync(join(outDir, '.office-drafts', 'pdf-sess-1', 'demo.pdf'));

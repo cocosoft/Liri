@@ -1075,7 +1075,8 @@ async function revokeLabel(
   restoreLevel: IntegrityLevel,
   run: IcaclsRunner,
   journalPath: string,
-  pathExists: (path: string) => boolean = existsSync
+  pathExists: (path: string) => boolean = existsSync,
+  sid?: string | null
 ): Promise<boolean> {
   // 2026-12-15（P0-5）：目标在命令执行期间被删除（如清理脚本删文件）⇒ 标签随对象消失，
   // 无需恢复；同时清掉台账条目与对应 WO 记录（否则每次启动都留着幽灵路径）。
@@ -1096,13 +1097,40 @@ async function revokeLabel(
     logger.info('bash: windows-revoke-target-gone', { dir });
     return true;
   }
-  const restore = await run(buildIntegrityLevelArgs(dir, restoreLevel));
-  const restoreError = restore.ok
+  const key = grantKey(dir);
+  let addedWriteOwnerHere = false;
+  let restore = await run(buildIntegrityLevelArgs(dir, restoreLevel));
+  let restoreError = restore.ok
     ? undefined
     : (restore.error ?? restore.stderr.trim());
-  const actual = await readEffectiveLevel(dir, run);
+  let actual = await readEffectiveLevel(dir, run);
   let restored = actual === restoreLevel;
   let usedFallback = false;
+
+  if (!restored) {
+    // 恢复失败/超时后，保留（或补授）临时 WRITE_OWNER 再重试；否则 ACL 不含 WO 时
+    // 直接 set Medium 会 Access denied，随后兜底 remove:g 也会失败，Low 永久残留。
+    const wasRecorded = readIntegrityJournal(journalPath).writeOwners.some(
+      (entry) => grantKey(entry) === key
+    );
+    if (!wasRecorded && sid) {
+      const granted = await run(buildWriteOwnerArgs(dir, sid));
+      if (granted.ok) {
+        addedWriteOwnerHere = true;
+        updateIntegrityJournal(journalPath, (journal) =>
+          journal.writeOwners.some((entry) => grantKey(entry) === key)
+            ? journal
+            : { ...journal, writeOwners: [...journal.writeOwners, dir] }
+        );
+      }
+    }
+    restore = await run(buildIntegrityLevelArgs(dir, restoreLevel));
+    restoreError = restore.ok
+      ? restoreError
+      : (restore.error ?? restore.stderr.trim());
+    actual = await readEffectiveLevel(dir, run);
+    restored = actual === restoreLevel;
+  }
 
   if (!restored && restoreLevel === 'Medium') {
     // 兜底只在目标为 Medium 时尝试：摘掉 Low 标签后对象的继承级别就是父目录级别，
@@ -1143,7 +1171,24 @@ async function revokeLabel(
     return false;
   }
 
-  const key = grantKey(dir);
+  if (addedWriteOwnerHere && sid) {
+    // 恢复成功后才撤本次为恢复临时补的 WO；失败时保留给下次启动清理重试（见 writeOwners 台账）。
+    const removed = await run(buildRemoveWriteOwnerArgs(dir, sid));
+    if (removed.ok) {
+      updateIntegrityJournal(journalPath, (journal) => ({
+        ...journal,
+        writeOwners: journal.writeOwners.filter(
+          (entry) => grantKey(entry) !== key
+        ),
+      }));
+    } else {
+      logger.warn('bash: windows-revoke-wo-failed', {
+        dir,
+        error: removed.error ?? removed.stderr.trim(),
+      });
+    }
+  }
+
   updateIntegrityJournal(journalPath, (journal) => {
     const owners = { ...journal.owners };
     const liveOwners = (owners[key] ?? []).filter(isOwnerTokenAlive);
@@ -1188,7 +1233,8 @@ async function releaseGrants(
   dirs: string[],
   run: IcaclsRunner,
   journalPath: string,
-  pathExists: (path: string) => boolean = existsSync
+  pathExists: (path: string) => boolean = existsSync,
+  sid?: string | null
 ): Promise<void> {
   const ownerToken = getCurrentIntegrityOwnerToken();
   for (const dir of dirs) {
@@ -1217,7 +1263,14 @@ async function releaseGrants(
       continue;
     }
     if (otherLiveOwners) continue;
-    await revokeLabel(dir, active.restoreLevel, run, journalPath, pathExists);
+    await revokeLabel(
+      dir,
+      active.restoreLevel,
+      run,
+      journalPath,
+      pathExists,
+      sid
+    );
   }
 }
 
@@ -1355,7 +1408,7 @@ export async function beginWindowsBashGrants(
         failure.kind === 'integrity-low' ||
         failure.kind === 'oversized-root'
     ),
-    release: () => releaseGrants(granted, run, journalPath, pathExists),
+    release: () => releaseGrants(granted, run, journalPath, pathExists, sid),
   };
 }
 
@@ -1896,6 +1949,7 @@ export async function cleanupStaleWindowsBashGrants(
   const failures: WindowsBashGrantFailure[] = [];
   const vanished: string[] = [];
   const liveProtected = new Set<string>();
+  const failedRestoreKeys = new Set<string>();
   for (const entry of journal.entries) {
     const key = grantKey(entry.dir);
     if (!pathExists(entry.dir)) {
@@ -1948,7 +2002,8 @@ export async function cleanupStaleWindowsBashGrants(
       restoreLevel,
       run,
       journalPath,
-      pathExists
+      pathExists,
+      sid
     );
     if (ok) {
       restored.push(entry.dir);
@@ -1957,6 +2012,7 @@ export async function cleanupStaleWindowsBashGrants(
         restoreLevel,
       });
     } else {
+      failedRestoreKeys.add(key);
       failures.push({
         dir: entry.dir,
         error: '恢复完整性标签失败（详见日志）',
@@ -1971,6 +2027,8 @@ export async function cleanupStaleWindowsBashGrants(
   if (!sid) return { restored, failures };
   const currentJournal = readIntegrityJournal(journalPath);
   const protectedKeys = new Set(liveProtected);
+  // 恢复失败的条目必须保留临时 WO，否则下一轮清理无法恢复 Low（2026-12-31 事故）。
+  for (const key of failedRestoreKeys) protectedKeys.add(key);
   for (const entry of currentJournal.entries) {
     const key = grantKey(entry.dir);
     if ((currentJournal.owners[key] ?? []).some(isOwnerTokenAlive)) {
@@ -2001,7 +2059,8 @@ export async function cleanupStaleWindowsBashGrants(
           'Medium',
           run,
           journalPath,
-          pathExists
+          pathExists,
+          sid
         );
         if (!restoredOrphan) {
           failures.push({

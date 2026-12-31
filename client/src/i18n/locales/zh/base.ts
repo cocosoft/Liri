@@ -627,6 +627,8 @@ const zhBase = {
     // 只读接入（2026-11-18，Spec `.trae/specs/stream-attach.md`）
     attachStreamCta: "接入",
     attachStreamHint: "接入这一轮正在后台运行的输出",
+    // #2748 建议 2：断连宽限期倒计时（超过期限无人接入，服务端会中止本轮）
+    disconnectGraceCountdown: "连接已断开，{{seconds}} 秒内未接入将中止本轮",
     attachFailureNoActiveRun: "本轮已结束（或超出接入窗口），已刷新为落盘内容",
     attachFailureRunMismatch: "目标回复已更换，不能把两轮的帧拼成一条",
     attachFailureCursorGap: "漏过的输出已超出可回放窗口，已刷新为落盘内容",

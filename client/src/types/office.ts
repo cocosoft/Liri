@@ -418,6 +418,7 @@ export interface OfficePdfFormField {
   value?: string | boolean | string[];
   options?: string[];
   widgets?: OfficePdfFormFieldWidget[];
+  readOnly?: boolean;
 }
 
 export interface OfficeEditCommitOptions {

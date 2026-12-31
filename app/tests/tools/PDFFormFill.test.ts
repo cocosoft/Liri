@@ -37,6 +37,8 @@ describe('PDF 表单填写（类型化字段）', () => {
     expect(byName.name?.widgets?.[0]?.pageIndex).toBe(0);
     expect(byName.name?.widgets?.[0]?.width).toBeGreaterThan(0);
     expect(byName.name?.widgets?.[0]?.height).toBeGreaterThan(0);
+    expect(byName.locked?.readOnly).toBe(true);
+    expect(byName.locked?.value).toBe('RO');
   });
 
   it('复选框 false 可取消勾选；不存在的字段明确失败', async () => {
@@ -46,5 +48,8 @@ describe('PDF 表单填写（类型化字段）', () => {
     await expect(
       fillPdfFormBuffer(fixture, { missing: 'x' }),
     ).rejects.toThrow(/不存在字段/);
+    await expect(
+      fillPdfFormBuffer(fixture, { locked: 'changed' }),
+    ).rejects.toThrow(/只读/);
   });
 });

@@ -89,9 +89,11 @@ export function PdfFormOverlayLayer({
     return null;
   }
   const entries = fields.flatMap((field) =>
-    (field.widgets ?? [])
-      .filter((widget) => widget.pageIndex === pageNumber - 1)
-      .map((widget) => ({ field, widget })),
+    field.type === "other"
+      ? []
+      : (field.widgets ?? [])
+          .filter((widget) => widget.pageIndex === pageNumber - 1)
+          .map((widget) => ({ field, widget })),
   );
   if (entries.length === 0) return null;
   return (
@@ -111,7 +113,8 @@ export function PdfFormOverlayLayer({
           if (!sameValue(next, initial)) onCommit(field.name, next);
         };
         const inputClass =
-          "h-full w-full rounded-sm border border-blue-400 bg-white/90 px-1 text-[11px] text-gray-800 outline-none focus:border-blue-600 dark:bg-neutral-900/90 dark:text-gray-100";
+          "h-full w-full rounded-sm border border-blue-400 bg-white/90 px-1 text-[11px] text-gray-800 outline-none focus:border-blue-600 disabled:opacity-60 dark:bg-neutral-900/90 dark:text-gray-100";
+        const disabled = Boolean(field.readOnly);
         return (
           <div
             key={`${field.name}:${widget.pageIndex}:${widget.x}:${widget.y}`}
@@ -129,6 +132,7 @@ export function PdfFormOverlayLayer({
                 type="checkbox"
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                disabled={disabled}
                 checked={Boolean(value)}
                 onChange={(event) => {
                   onChange(field.name, event.target.checked);
@@ -142,6 +146,7 @@ export function PdfFormOverlayLayer({
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={`${field.name} ${widget.option}`}
                 name={`pdf-radio-${field.name}`}
+                disabled={disabled}
                 checked={typeof value === "string" && value === widget.option}
                 onChange={() => {
                   onChange(field.name, widget.option!);
@@ -156,6 +161,7 @@ export function PdfFormOverlayLayer({
                 multiple
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                disabled={disabled}
                 value={Array.isArray(value) ? value : value ? [String(value)] : []}
                 onChange={(event) => {
                   const selected = Array.from(event.target.selectedOptions).map(
@@ -176,6 +182,7 @@ export function PdfFormOverlayLayer({
               <select
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                disabled={disabled}
                 value={typeof value === "string" ? value : ""}
                 onChange={(event) => {
                   onChange(field.name, event.target.value);
@@ -195,6 +202,7 @@ export function PdfFormOverlayLayer({
                 type="text"
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                disabled={disabled}
                 value={typeof value === "string" ? value : ""}
                 placeholder={t("office.pdfFormFieldPlaceholder", "填写字段")}
                 onChange={(event) => onChange(field.name, event.target.value)}

@@ -776,8 +776,15 @@ export async function fillPdfFormBuffer(
         `PDF 表单不存在字段：${name}`
       );
     }
+    const targetField = form.getField(name);
+    if (targetField.isReadOnly()) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `PDF 表单字段为只读，无法填写：${name}`
+      );
+    }
     try {
-      const field = form.getField(name);
+      const field = targetField;
       if (field instanceof PDFTextField) {
         field.setText(
           value === undefined || value === null ? '' : String(value)
@@ -1052,6 +1059,8 @@ export interface PdfFormFieldInfo {
   options?: string[];
   /** 字段在页面上的控件矩形（可用于页内叠加输入） */
   widgets?: PdfFormFieldWidget[];
+  /** 只读字段不可填写 */
+  readOnly?: boolean;
 }
 
 /** 读取 PDF AcroForm 字段清单与当前值（无表单返回空数组）。 */
@@ -1099,11 +1108,17 @@ export async function getPdfFormFieldsBuffer(
     .map((field): PdfFormFieldInfo => {
       const name = field.getName();
       const widgets = widgetsOf(field);
-      const withWidgets = <T extends Omit<PdfFormFieldInfo, 'widgets'>>(
+      const readOnly = field.isReadOnly();
+      const withWidgets = <
+        T extends Omit<PdfFormFieldInfo, 'widgets' | 'readOnly'>,
+      >(
         info: T,
         list: PdfFormFieldWidget[] = widgets
-      ): T & { widgets?: PdfFormFieldWidget[] } =>
-        list.length > 0 ? { ...info, widgets: list } : info;
+      ): T & { widgets?: PdfFormFieldWidget[]; readOnly?: boolean } => ({
+        ...info,
+        ...(list.length > 0 ? { widgets: list } : {}),
+        ...(readOnly ? { readOnly: true } : {}),
+      });
       if (field instanceof PDFTextField) {
         return withWidgets({
           name,

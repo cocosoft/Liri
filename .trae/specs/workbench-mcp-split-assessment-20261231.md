@@ -168,7 +168,7 @@
 - [x] 盘点 `packages/notebook`、`notebook-notes` 存储与 UI 调用边界（以 workspace .ipynb 文件为边界，MCP 不直连 Liri DB）；
 - [x] 形成 `notebook-mcp` 工具契约（notebook_read / write_cell / convert / validate + contracts/notebook-mcp.json）；
 - [x] 通过宿主注入 workspace 根，禁止 Server 直接依赖 Liri DB；
-- [x] 独立仓库、测试、冒烟、契约与 Liri 薄桥接（`TryLoadNotebookMcpTools`；loader 完整接入待后续）；
+- [x] 独立仓库、测试、冒烟、契约与 Liri 薄桥接（`notebookMcpBridge` + 4 个 lazy MCP proxy 工具，按 env 接入 `ToolManager` loader；未连接返回 `env_unavailable`）；
 - [ ] UI 继续通过 Workbench Extension 消费，不因 MCP 化迁移页面。
 
 **验收**：宿主外 notebook 文件可读/写/转换/校验；无 app 层导入；Liri fallback 回归通过。
@@ -221,10 +221,11 @@
 |---|---|---|---|
 | 2026-12-31 | B0/B1 启动 | Liri 接线已落地 | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`；Liri `402549dee`（browser MCP 优先代理/fallback）；`browser_vision` 宿主分析代理/fallback + 3 测试 |
 | 2026-12-31 | B1 browser-mcp | 进行中（独立仓库/桥接已落地） | `openliri/liri-browser-mcp` `d7cbae6`/`4c2df0c`；Liri `402549dee` |
-| 2026-12-31 | B2 notebook-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-notebook-mcp` `66e97bc`；`liri-mcp-contracts` `c4fe587`；Liri `d35ade3ec`（notebookMcpBridge + 测试） |
+| 2026-12-31 | B2 notebook-mcp | 已落地（含 loader 接入） | `openliri/liri-notebook-mcp` `66e97bc`；`liri-mcp-contracts` `c4fe587`；Liri `d35ade3ec` + lazy proxy 工具接入 `ToolManagerUtils`（2 测试） |
 | 2026-12-31 | B3 evals-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `d35ade3ec`（evalsMcpBridge + 测试） |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
 | 2026-12-31 | B5 统一门禁/发布 | 已落地 | 6 类契约门禁全绿；`openliri/liri-browser-mcp`、`liri-notebook-mcp`、`liri-evals-mcp` 均发布 `v0.1.0`；Liri 桥接测试 4 pass + typecheck 通过；新增跨仓库定时/手动集成 workflow `.github/workflows/mcp-cross-repo.yml`；Liri 提交 `b7907ec81` |
+
 
 
 

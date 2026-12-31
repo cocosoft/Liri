@@ -28,7 +28,7 @@ import type {
 import type { SessionGateway } from '@modules/session';
 import { SessionStateMachine } from '@openliri/infra/state/session/SessionStateMachine';
 import { getAIModelManager } from '@modules/ai';
-import { TOOL_RESULT_MAX_LENGTH } from '@openliri/infra/utils/toolResultLimits';
+import { TOOL_RESULT_MAX_LENGTH } from '@openliri/infra/utils/toolResultTruncator';
 // 2026-11-24：工具载荷 → 文本的单一实现（字符串直通）在契约模块，供本文件与
 // `MessageService.createToolResultMessage` 共用（CS01：不留第二份 stringify 口径）
 import { toolResultPayloadText } from './toolResultContract';
@@ -40,7 +40,7 @@ const logger = getLogger('chat:helper');
 /**
  * 工具结果默认最大字符数（Bug Fix: 从 2000 提升至 8000，防止截断丢失关键上下文导致 LLM 误判任务完成）
  *
- * 2026-10-02（戊 / D-234）：**定义已移至** `utils/toolResultLimits`（单一事实源，见该文件头注）；
+ * 2026-10-02（戊 / D-234）：**定义已移至** `utils/toolResultTruncator`（单一事实源，见该文件头注）；
  * 此处保留再导出以免波及既有调用方。
  */
 export { TOOL_RESULT_MAX_LENGTH };

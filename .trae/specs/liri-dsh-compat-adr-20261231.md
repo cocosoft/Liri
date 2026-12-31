@@ -111,7 +111,12 @@
   - 单元测试：`bun test packages/dsh-compat/src` → 25 pass / 2 env-gated skip；包 `tsc` 0 错；eslint 通过；arch/package-graph/eslint-coverage/infra 通过。
   - 真实集成（`LIRI_DSH_IT_DATA_ROOT=<scratch> LIRI_DSH_IT_PROFILE=liri-p0-web LIRI_DSH_IT_EXPECT_TOOL=liri_fixture_ping bun test .../bridge.integration.test.ts`）→ 1 pass：真实 DSH 启动（含 `@openliri/dsh-bridge` link 装入 profile），snapshot 含 `liri_fixture_ping`，`callTool` 得到 `pong:hello`，`stop()` 后无残留 `dsh-compat-p0` node 进程/端口。
   - profile 最终 bundles：`@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`、`@liri-fixture/dsh-web-panel`、`@liri-fixture/dsh-host-tool`、`@openliri/dsh-bridge`。
-- 尚未完成（P2 剩余）：Liri 侧把 snapshot 注册进工具/技能面（经 Liri 权限审批链）；Workbench iframe 面板 + 同源代理（含 303 token→cookie）；真实第三方 bundle smoke；commands/systemPrompt 暴露留 P3。
+- Liri 侧能力适配（2026-12-31 补充）：
+  - `dshToolAdapter.ts`：`DshBridgeToolDescriptor → Liri Tool`（名称 `dsh__<dshName>`、JSON Schema→ToolParam、**默认风险分档 `write`**（保守；不自报只读放行，允许调用方 `classifyRisk` 覆盖）、可选 `authorize` 门禁（拒绝/异常→`failureKind:'permission_denied'` / 明确错误且不调用 bridge）、DSH 结果→Liri `{success,output,data,error,status,failureKind}` 映射；调用经 `client.callTool`）。
+  - `dshSkillAdapter.ts`：`loadDshSkills(client)` 从 snapshot 摘要逐个 `getSkill` 拉正文映射为 `{name,description,content,provider:'dsh',path?,whenToUse?}`，单项失败记入 `warnings` 不中断。
+  - `dshWebAuth.ts`：`exchangeDshWebToken`（请求 `/?token=`，`redirect:'manual'`，断言 303/200 且捕获 `Set-Cookie` 会话 cookie；无效 token/缺 cookie 抛 `BRIDGE_FAILED`）、`fetchDshWebPage`（带 cookie 取页面）——为 Workbench 同源代理/会话做准备。
+  - 实测：单元测试 35 pass / 2 env-gated skip；真实集成通过 Liri 适配器执行 `dsh__liri_fixture_ping` 返回 `pong:hello`（`{success:true, output:'pong:hello'}`）。
+- 尚未完成（P2 剩余）：把适配后的工具/技能注册进 Liri `ToolManager`/`SkillRegistry` 并接入 app 启动装配（含权限审批链与 feature flag）；Workbench iframe 面板 + 同源代理（使用 `dshWebAuth` 处理 303+cookie）；真实第三方 bundle smoke；commands/systemPrompt 暴露留 P3。
 
 ## 五、P1 入口约束（已锁定）
 

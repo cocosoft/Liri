@@ -7,7 +7,8 @@
       "@openliri/dsh-compat/*": ["./src/dsh-compat/*"],
       "@openliri/infra/*": ["../infra/src/*"],
       "@openliri/kernel": ["../kernel/src/index.ts"],
-      "@openliri/kernel/*": ["../kernel/src/core/*"]
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@shared/*": ["../../shared/*"]
     }
   },
   "include": ["src/**/*"],

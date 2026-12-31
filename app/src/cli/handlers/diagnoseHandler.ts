@@ -32,9 +32,13 @@ export interface DiagnoseHandlerOptions {
   verbose?: boolean;
   /** 测试注入：覆盖平台与完整性巡检/修复实现（缺省 Windows 动态加载 tool-runtime） */
   platform?: NodeJS.Platform;
-  inspectIntegrity?: () => Promise<IntegrityReportLike>;
+  inspectIntegrity?: (options?: {
+    cwd?: string;
+    scan?: boolean;
+  }) => Promise<IntegrityReportLike>;
   repairIntegrity?: (options?: {
     includeProjectRoot?: boolean;
+    cwd?: string;
   }) => Promise<IntegrityHealResultLike>;
 }
 
@@ -275,16 +279,25 @@ export class DiagnoseHandler {
       );
       return;
     }
+    const cwdFlagIndex = args.indexOf('--cwd');
+    const cwd =
+      cwdFlagIndex >= 0 && args[cwdFlagIndex + 1]?.trim()
+        ? args[cwdFlagIndex + 1]!.trim()
+        : undefined;
     const inspect =
       this.options.inspectIntegrity ??
-      (async (): Promise<IntegrityReportLike> => {
+      (async (options): Promise<IntegrityReportLike> => {
         const { inspectWindowsIntegrityPosture } =
           await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
         return inspectWindowsIntegrityPosture({
+          ...(options?.cwd ? { sessionCwd: options.cwd } : {}),
           scanProjectDescendants: true,
         });
       });
-    const report = await inspect();
+    const report = await inspect({
+      ...(cwd ? { cwd } : {}),
+      scan: true,
+    });
     console.log(chalk.cyan('═'.repeat(60)));
     console.log(chalk.bold('  Windows 完整性标签诊断'));
     console.log(chalk.cyan('═'.repeat(60)));
@@ -325,15 +338,20 @@ export class DiagnoseHandler {
       (async (options): Promise<IntegrityHealResultLike> => {
         const { cleanupStaleWindowsBashGrants, healWindowsIntegrityPosture } =
           await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
-        if (options?.includeProjectRoot === true) {
+        if (options?.includeProjectRoot === true || options?.cwd) {
           await cleanupStaleWindowsBashGrants();
         }
         return healWindowsIntegrityPosture({
           includeProjectRoot: options?.includeProjectRoot === true,
-          scanProjectDescendants: options?.includeProjectRoot === true,
+          ...(options?.cwd ? { sessionCwd: options.cwd } : {}),
+          scanProjectDescendants:
+            options?.includeProjectRoot === true || Boolean(options?.cwd),
         });
       });
-    const result = await repair({ includeProjectRoot });
+    const result = await repair({
+      includeProjectRoot,
+      ...(cwd ? { cwd } : {}),
+    });
     console.log();
     if (result.repaired.length > 0) {
       console.log(chalk.green(`  已修复: ${result.repaired.join(', ')}`));
@@ -460,7 +478,7 @@ export class DiagnoseHandler {
     );
     console.log(
       chalk.gray(
-        '  diagnose integrity [--fix] [--project-root] - Windows 完整性标签诊断/修复'
+        '  diagnose integrity [--fix] [--project-root] [--cwd <worktree>] - Windows 完整性标签诊断/修复'
       )
     );
     console.log();

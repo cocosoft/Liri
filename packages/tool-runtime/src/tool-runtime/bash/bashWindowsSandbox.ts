@@ -65,7 +65,10 @@ import type {
   WinSandboxRunResult,
   WindowsSandboxCapability,
 } from '@openliri/sandbox';
-import { collectProjectDescendantPaths } from './windowsIntegrityScan';
+import {
+  collectProjectDescendantPaths,
+  collectSessionIntegrityRoots,
+} from './windowsIntegrityScan';
 import {
   addGrantOwner,
   getCurrentIntegrityOwnerToken,
@@ -1563,6 +1566,7 @@ export async function inspectWindowsIntegrityPosture(
     runIcacls?: IcaclsRunner;
     dataDir?: string;
     projectRoot?: string;
+    sessionCwd?: string;
     pathExists?: (path: string) => boolean;
     scanProjectDescendants?: boolean;
   } = {}
@@ -1575,34 +1579,49 @@ export async function inspectWindowsIntegrityPosture(
   const low: Array<{ path: string; source: string }> = [];
   const unreadable: string[] = [];
 
-  const paths = [
-    ...controlPlaneTargets(dataDir).map((target) => target.path),
+  const roots = collectSessionIntegrityRoots({
     projectRoot,
-  ];
-  for (const path of paths) {
-    if (!pathExists(path)) continue;
+    ...(deps.sessionCwd ? { sessionCwd: deps.sessionCwd } : {}),
+  });
+  const scanRoots = [
+    projectRoot,
+    ...(deps.sessionCwd ? [deps.sessionCwd] : []),
+  ].filter(
+    (root, index, list) =>
+      list.findIndex(
+        (item) =>
+          normalizePathForCompare(item) === normalizePathForCompare(root)
+      ) === index
+  );
+  const paths = Array.from(
+    new Map(
+      [
+        ...controlPlaneTargets(dataDir).map((target) => target.path),
+        ...roots,
+      ].map((path) => [normalizePathForCompare(path), path])
+    ).values()
+  );
+  const inspectOne = async (path: string): Promise<void> => {
+    if (!pathExists(path)) return;
     const resolved = await resolveEffectiveLevelDetailed(path, run, memo);
     if (resolved.unreadable) {
       unreadable.push(resolved.unreadable);
-      continue;
+      return;
     }
     if (resolved.level === 'Low') {
       low.push({ path, source: resolved.source ?? path });
     }
-  }
-  if (deps.scanProjectDescendants === true && pathExists(projectRoot)) {
-    for (const childPath of collectProjectDescendantPaths(projectRoot)) {
-      const resolved = await resolveEffectiveLevelDetailed(
-        childPath,
-        run,
-        memo
-      );
-      if (resolved.unreadable) {
-        unreadable.push(resolved.unreadable);
-        continue;
-      }
-      if (resolved.level === 'Low') {
-        low.push({ path: childPath, source: resolved.source ?? childPath });
+  };
+  for (const path of paths) await inspectOne(path);
+  if (deps.scanProjectDescendants === true) {
+    const seen = new Set<string>();
+    for (const root of scanRoots) {
+      if (!pathExists(root)) continue;
+      for (const childPath of collectProjectDescendantPaths(root)) {
+        const key = normalizePathForCompare(childPath);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await inspectOne(childPath);
       }
     }
   }
@@ -1646,6 +1665,7 @@ export async function healWindowsIntegrityPosture(
     runIcacls?: IcaclsRunner;
     dataDir?: string;
     projectRoot?: string;
+    sessionCwd?: string;
     pathExists?: (path: string) => boolean;
     platform?: NodeJS.Platform;
     includeProjectRoot?: boolean;
@@ -1667,12 +1687,14 @@ export async function healWindowsIntegrityPosture(
   const dataDir = deps.dataDir ?? resolveDataDir();
   const pathExists = deps.pathExists ?? existsSync;
   const projectRoot = deps.projectRoot ?? resolveProjectRoot();
+  const sessionCwd = deps.sessionCwd;
   const scanDescendants =
     deps.includeProjectRoot === true || deps.scanProjectDescendants === true;
   const posture = await inspectWindowsIntegrityPosture({
     runIcacls: run,
     dataDir,
     projectRoot,
+    ...(sessionCwd ? { sessionCwd } : {}),
     pathExists,
     scanProjectDescendants: scanDescendants,
   });
@@ -1686,30 +1708,44 @@ export async function healWindowsIntegrityPosture(
   const failures: Array<{ path: string; error: string }> = [];
   const attemptedSources = new Set<string>();
 
+  const sessionRoots = sessionCwd
+    ? collectSessionIntegrityRoots({ projectRoot, sessionCwd }).filter(
+        (root) =>
+          normalizePathForCompare(root) !== normalizePathForCompare(projectRoot)
+      )
+    : [];
+  const projectScopeRoots = deps.includeProjectRoot === true
+    ? [resolve(projectRoot)]
+    : [];
+  const repairScopeRoots = [...projectScopeRoots, ...sessionRoots];
+
   for (const low of posture.low) {
     const isControlPlane = controlPaths.some(
       (path) =>
         normalizePathForCompare(path) === normalizePathForCompare(low.path)
     );
     if (!isControlPlane) {
-      const isProjectRoot =
-        normalizePathForCompare(low.path) ===
-        normalizePathForCompare(projectRoot);
-      const isProjectDescendant =
-        isSameOrInside(low.path, projectRoot) && !isProjectRoot;
-      if (
-        deps.includeProjectRoot !== true ||
-        (!isProjectRoot && !isProjectDescendant)
-      ) {
-        // 项目根等非应用自有目录：默认不替用户改标签策略
-        skipped.push(low.path);
-        continue;
-      }
-      if (isProjectDescendant) {
-        if (!isSameOrInside(low.source, projectRoot)) {
+      const matchedRoot = repairScopeRoots.find(
+        (root) =>
+          normalizePathForCompare(root) === normalizePathForCompare(low.path)
+      );
+      if (!matchedRoot) {
+        const inScope = repairScopeRoots.some((root) =>
+          isSameOrInside(low.path, root)
+        );
+        if (!inScope) {
+          // 项目根等非应用自有目录：默认不替用户改标签策略
+          skipped.push(low.path);
+          continue;
+        }
+        if (
+          !repairScopeRoots.some(
+            (root) => root === low.source || isSameOrInside(low.source, root)
+          )
+        ) {
           failures.push({
             path: low.path,
-            error: `子项 Low 来自项目根之外的祖先（${low.source}）⇒ 需用户手工修复`,
+            error: `子项 Low 来自作用域之外的祖先（${low.source}）⇒ 需用户手工修复`,
           });
           continue;
         }
@@ -1747,7 +1783,9 @@ export async function healWindowsIntegrityPosture(
         repaired.push(low.path);
         logger.info('bash: windows-integrity-heal', {
           path: low.path,
-          scope: 'project-descendant',
+          scope: sessionRoots.some((root) => isSameOrInside(low.path, root))
+            ? 'session-descendant'
+            : 'project-descendant',
         });
         continue;
       }
@@ -1755,30 +1793,38 @@ export async function healWindowsIntegrityPosture(
       const rootSourceKey = normalizePathForCompare(rootSource);
       if (attemptedSources.has(rootSourceKey)) continue;
       attemptedSources.add(rootSourceKey);
-      if (rootSourceKey !== normalizePathForCompare(projectRoot)) {
-        // Low 来自项目根之外的祖先：不能替用户改项目根之外的目录
+      if (
+        rootSourceKey !== normalizePathForCompare(matchedRoot) &&
+        !repairScopeRoots.some(
+          (root) =>
+            normalizePathForCompare(root) ===
+            normalizePathForCompare(rootSource)
+        )
+      ) {
         failures.push({
           path: low.path,
-          error: `项目根 Low 来自项目根之外的祖先（${rootSource}）⇒ 需用户在 Medium/High 终端修复`,
+          error: `根 Low 来自作用域之外的祖先（${rootSource}）⇒ 需用户在 Medium/High 终端修复`,
         });
         continue;
       }
       const rootResult = await run(
-        buildIntegrityLevelArgs(projectRoot, 'Medium')
+        buildIntegrityLevelArgs(matchedRoot, 'Medium')
       );
       if (!rootResult.ok) {
         failures.push({
-          path: projectRoot,
+          path: matchedRoot,
           error:
             rootResult.error ??
             (rootResult.stderr.trim() || 'icacls 恢复完整性标签失败'),
         });
         continue;
       }
-      repaired.push(projectRoot);
+      repaired.push(matchedRoot);
       logger.info('bash: windows-integrity-heal', {
-        path: projectRoot,
-        scope: 'project-root',
+        path: matchedRoot,
+        scope: projectScopeRoots.includes(matchedRoot)
+          ? 'project-root'
+          : 'session-root',
       });
       continue;
     }
@@ -1811,6 +1857,7 @@ export async function healWindowsIntegrityPosture(
     runIcacls: run,
     dataDir,
     projectRoot,
+    ...(sessionCwd ? { sessionCwd } : {}),
     pathExists,
     scanProjectDescendants: scanDescendants,
   });

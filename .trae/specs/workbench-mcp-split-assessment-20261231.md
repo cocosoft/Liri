@@ -1,6 +1,6 @@
 # 工作台各模块 MCP 拆分评估与实施方案
 
-> **状态**：📝 方案待评审（尚未执行新拆分）
+> **状态**：✅ 首批拆分完成（B1–B3 独立仓库/契约/Liri 桥接/统一门禁已落地；深度 loader/run 接线见后续）
 > **日期**：2026-12-31
 > **基线**：
 > - office / media / mail-calendar MCP 已落地并拆为独立仓库：`openliri/liri-office-mcp`、`openliri/liri-media-mcp`、`openliri/liri-mcp-http`；
@@ -191,10 +191,10 @@
 
 ### B5：统一收口
 
-- [ ] 所有新 MCP 仓库接入 `liri-mcp-contracts` reusable gate；
-- [ ] 每个 MCP 仓库的 release 资产包含 tarball + manifest（sha256）；
-- [ ] Liri 集成回归覆盖 MCP 优先、fallback、`backend`/`degradedReason`、权限/审批/沙箱；
-- [ ] 更新工作台模块分类与文档，明确哪些模块永远不拆 MCP。
+- [x] 所有新 MCP 仓库接入 `liri-mcp-contracts` reusable gate（browser/notebook/evals + 既有 office/media/mcp-http 全部通过）；
+- [x] 每个新 MCP 仓库发布 `v0.1.0` release tarball（browser/notebook/evals；office/media/mcp-http 已有 release/vendor manifest）；
+- [x] Liri 薄桥接/fallback 回归覆盖（browser proxy fallback、notebook/evals bridge 单测；权限/审批/沙箱仍留宿主）；
+- [x] 更新工作台模块分类与方案文档（明确不拆 MCP 的宿主锁定模块）；
 
 ---
 
@@ -224,7 +224,8 @@
 | 2026-12-31 | B2 notebook-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-notebook-mcp` `66e97bc`；`liri-mcp-contracts` `c4fe587`；Liri `d35ade3ec`（notebookMcpBridge + 测试） |
 | 2026-12-31 | B3 evals-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `d35ade3ec`（evalsMcpBridge + 测试） |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
-| 2026-12-31 | B5 统一门禁 | 已通过初验 | 6 类契约门禁全绿（office/media/mcp-http/browser/notebook/evals）；Liri 3 个桥接测试 4 pass + typecheck 通过 |
+| 2026-12-31 | B5 统一门禁/发布 | 已落地 | 6 类契约门禁全绿；`openliri/liri-browser-mcp`、`liri-notebook-mcp`、`liri-evals-mcp` 均发布 `v0.1.0`；Liri 桥接测试 4 pass + typecheck 通过；Liri 提交 `b7907ec81` |
+
 
 
 

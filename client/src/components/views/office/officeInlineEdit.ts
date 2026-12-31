@@ -5,6 +5,7 @@
  */
 import { officeApi } from "../../../services/officeApi";
 import { useOfficeStore } from "../../../stores/officeStore";
+import { focusTargetFromReference } from "./officeEditFocus";
 
 export interface InlineOfficeEditResult {
   ok: boolean;
@@ -41,7 +42,17 @@ export async function applyInlineOfficeEdit(
       };
     }
     const store = useOfficeStore.getState();
-    if (result.session) store.setEditSession(result.session);
+    if (result.session) {
+      store.setEditSession(result.session);
+      const latest =
+        result.session.operations[result.session.operations.length - 1];
+      const target = focusTargetFromReference(latest?.reference);
+      if (target) {
+        useOfficeStore.setState({
+          pendingFocusAnchor: { fileId: file.id, target },
+        });
+      }
+    }
     store.invalidatePreviewCache(file.id);
     store.setPreviewState("loading");
     return { ok: true };

@@ -28,16 +28,18 @@ function baseSession(overrides: Record<string, unknown> = {}) {
 describe("applyInlineOfficeEdit 冲突同步", () => {
   const originalSession = useOfficeStore.getState().editSessions;
   const originalSet = useOfficeStore.getState().setEditSession;
+  const originalPending = useOfficeStore.getState().pendingFocusAnchor;
 
   beforeEach(() => {
     editDocMock.mockReset();
-    useOfficeStore.setState({ editSessions: {} });
+    useOfficeStore.setState({ editSessions: {}, pendingFocusAnchor: null });
   });
 
   afterEach(() => {
     useOfficeStore.setState({
       editSessions: originalSession,
       setEditSession: originalSet,
+      pendingFocusAnchor: originalPending,
     });
     vi.restoreAllMocks();
   });
@@ -71,6 +73,41 @@ describe("applyInlineOfficeEdit 冲突同步", () => {
     expect(useOfficeStore.getState().editSessions["a.docx"]?.status).toBe(
       "conflict",
     );
+  });
+
+  it("成功后在存在 reference 时写入一次待定位锚点", async () => {
+    const session = baseSession({
+      revision: 2,
+      operations: [
+        {
+          revision: 1,
+          origin: "user",
+          op: "set",
+          summary: "编辑",
+          timestamp: 2,
+          reference: "[[office:a.docx#docx:paragraph=3]]",
+        },
+      ],
+    });
+    useOfficeStore.setState({
+      editSessions: {},
+      pendingFocusAnchor: null,
+    });
+    editDocMock.mockResolvedValue({
+      ok: true,
+      filePath: "/docs/a.docx",
+      output: "ok",
+      session,
+    });
+    const res = await applyInlineOfficeEdit(
+      { id: "a.docx", name: "a.docx", path: "/docs/a.docx" },
+      { op: "set", path: "/body/p[3]", props: { text: "x" } },
+    );
+    expect(res.ok).toBe(true);
+    expect(useOfficeStore.getState().pendingFocusAnchor).toEqual({
+      fileId: "a.docx",
+      target: { kind: "docx", paragraphIndex: 2 },
+    });
   });
 
   it("刷新失败时 FILE_CHANGED 局部标记冲突，其他错误不改会话状态", async () => {

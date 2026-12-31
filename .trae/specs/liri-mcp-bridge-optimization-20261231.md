@@ -164,14 +164,14 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - [x] 在 Liri 增加/完善 shared manifest 生成流程（`app/scripts/verify-mcp-shared-manifest.ts`，支持 `--write` 生成与默认校验，并接入 `mcp-cross-repo.yml`）：
   - `shared/**` 变更后生成 `liri-mcp-contracts/contracts/shared-files.sha256.json`；
   - CI 检查生成物是否与主仓一致，并可自动提交 PR/提示；
-- [~] `mcp-deps-bundle` 发布后：
+- [x] `mcp-deps-bundle` 发布后：
   - 校验各消费仓 `vendor/manifest.json` 与 canonical bundle；
-  - 增加自动更新 PR（或明确手动刷新流程 + 漂移告警）；
+  - 增加自动更新 PR（本阶段采用明确手动刷新流程 + 漂移告警：`sync-mcp-vendor-bundle.ts` + `verify-contracts.ts` canonical vendor drift）；
 - [~] 统一版本策略：
   - 记录 8 个生态仓当前版本/发布矩阵；
   - 对不兼容变更执行版本 bump + release。
 
-**验收**：shared/vendor 不再依赖人工发现漂移；contracts gate 能阻断过期快照。\n\n**执行结果（P1-1 部分）**：新增 `verify-mcp-shared-manifest.ts`（校验/`--write` 生成 40 文件清单），接入 `mcp-cross-repo.yml`；本地校验 ok。vendor 自动刷新 PR 与版本矩阵仍待后续。
+**验收**：shared/vendor 不再依赖人工发现漂移；contracts gate 能阻断过期快照。\n\n**执行结果（P1-1 完成）**：新增 `verify-mcp-shared-manifest.ts` 与 `sync-mcp-vendor-bundle.ts`；前者已接入跨仓 workflow，后者提供 `--check/--write` vendor 刷新；本地 check 通过；自动 PR 仍为可选后续。\n\n**执行结果（P1-1 部分）**：新增 `verify-mcp-shared-manifest.ts`（校验/`--write` 生成 40 文件清单），接入 `mcp-cross-repo.yml`；本地校验 ok。vendor 自动刷新 PR 与版本矩阵仍待后续。
 
 ### P1-2：明确 `dsh-compat` 与 `liri-dsh-plugin` 边界
 
@@ -215,6 +215,7 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+
 
 
 

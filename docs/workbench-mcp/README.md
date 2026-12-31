@@ -112,6 +112,26 @@ DSH 兼容要点（依据 DSH `docs/subsystems/mcp.md` / `mcp-client/README.md`�
 
 版本不一致是有意保留（browser/evals 含后续增强）；发版前需同步更新本矩阵与 canonical hash。
 
+### 依赖 bundle / vendor 刷新流程
+
+```bash
+# 1) 重新构建依赖 bundle
+cd app && bun run scripts/build-mcp-deps-bundle.ts
+
+# 2) 检查消费仓 vendor 是否漂移
+bun app/scripts/sync-mcp-vendor-bundle.ts --bundle release/mcp-deps --repos-root ..
+
+# 3) 更新消费仓 vendor（随后人工审阅并提交各仓库）
+bun app/scripts/sync-mcp-vendor-bundle.ts --bundle release/mcp-deps --repos-root .. --write
+
+# 4) shared 契约清单同步/校验
+bun app/scripts/verify-mcp-shared-manifest.ts --contracts ../liri-mcp-contracts
+bun app/scripts/verify-mcp-shared-manifest.ts --contracts ../liri-mcp-contracts --write
+```
+
+- 当前门禁：`verify-contracts.ts` 的 `vendor-bundle.sha256.json` / `shared-files.sha256.json` + `mcp-cross-repo.yml` 的跨仓 shared hash 校验；
+- 自动 PR 刷新仍为可选后续增强（需 `OPENLIRI_RELEASE_TOKEN` 写权限）；当前按上述脚本执行“检查 → 更新 → 人工提交”。
+
 ## DSH 兼容层职责边界
 
 | 层 | 位置 | 职责 |

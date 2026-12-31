@@ -295,6 +295,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           wsConnected: false,
           sessionState: "disconnected",
           isPlaying: false,
+          // #2751：服务端结束会话后麦克风/录音状态必须同步复位，避免假聆听
+          isRecording: false,
+          isProcessing: false,
+          audioLevel: 0,
         });
         break;
       case "pong":
@@ -576,6 +580,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
             wsConnected: false,
             sessionState: "error",
             error: "实时语音连接失败",
+            // #2751：异常关闭同样复位录音/播放状态
+            isRecording: false,
+            isProcessing: false,
+            isPlaying: false,
+            audioLevel: 0,
           });
           done();
         };
@@ -587,6 +596,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
               wsConnected: false,
               sessionState: get().sessionState === "error" ? "error" : "idle",
               isPlaying: false,
+              // #2751：WS 非主动/异常关闭后麦克风采集已停，复位 isRecording 避免 UI 假聆听
+              isRecording: false,
+              isProcessing: false,
+              audioLevel: 0,
             });
           }
           done();
@@ -607,7 +620,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           // @ignore-catch 连接关闭失败忽略
         }
       }
-      set({ wsConnected: false, sessionState: "idle", isPlaying: false });
+      set({
+        wsConnected: false,
+        sessionState: "idle",
+        isPlaying: false,
+        // #2751：主动断开连接同样复位录音/处理/音量状态
+        isRecording: false,
+        isProcessing: false,
+        audioLevel: 0,
+      });
     },
 
     startRecording: async () => {

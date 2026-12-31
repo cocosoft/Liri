@@ -105,6 +105,11 @@ export {
   type ResolveExtraPatchPathsOptions,
 } from './extraPatches';
 export {
+  DEFAULT_DSH_COMMAND_TOOL_NAME,
+  createLiriDshCommandTool,
+  type DshLiriCommandToolOptions,
+} from './dshCommandTool';
+export {
   buildCustomProviderPatch,
   mapLiriCustomProviderApi,
   writeProviderPatchFile,

@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { PDFDocumentProxy, PDFWorker as PdfJsWorker } from "pdfjs-dist";
@@ -54,7 +55,7 @@ import { fillOfficeChatInput } from "../views/office/officeChatInput";
 import { applyInlineOfficeEdit } from "../views/office/officeInlineEdit";
 import { highlightOfficeFocusElement } from "../views/office/officeFocusHighlight";
 
-type PdfInlineTool = "text" | "stamp" | "annotation";
+type PdfInlineTool = "text" | "stamp" | "annotation" | "highlight";
 
 interface PdfInlineTextEdit {
   page: number;
@@ -231,6 +232,7 @@ export default function PdfPreview({
     number | null
   >(null);
   const [pdfInlineTool, setPdfInlineTool] = useState<PdfInlineTool>("text");
+  const [pdfInlineError, setPdfInlineError] = useState<string | null>(null);
 
   /** 当前页变化时同步页码输入框（滚动翻页/大纲/搜索跳转均可保持一致） */
   useEffect(() => {
@@ -595,6 +597,34 @@ export default function PdfPreview({
     }
     setPdfTextEdit(null);
   }, [pdfTextEdit, selectedFile, t]);
+
+  const addPdfHighlight = useCallback(
+    async (
+      page: number,
+      rect: { x: number; y: number; width: number; height: number },
+    ) => {
+      if (!selectedFile) return;
+      const result = await applyInlineOfficeEdit(selectedFile, {
+        action: "annotation",
+        annotation_type: "highlight",
+        page,
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        color: "#FFE066",
+        opacity: 0.35,
+      });
+      if (!result.ok) {
+        setPdfInlineError(
+          result.error ?? t("office.pdfInlineHighlightFailed", "高亮批注失败"),
+        );
+        return;
+      }
+      setPdfInlineError(null);
+    },
+    [selectedFile, t],
+  );
 
   /** 全文搜索：逐页取文本内容聚合命中（大小写不敏感），并定位到首个命中页 */
   useEffect(() => {
@@ -971,9 +1001,10 @@ export default function PdfPreview({
                 <select
                   data-testid="pdf-inline-tool"
                   value={pdfInlineTool}
-                  onChange={(event) =>
-                    setPdfInlineTool(event.target.value as PdfInlineTool)
-                  }
+                  onChange={(event) => {
+                    setPdfInlineTool(event.target.value as PdfInlineTool);
+                    setPdfInlineError(null);
+                  }}
                   className="h-5 rounded border border-gray-300 bg-white px-1 text-[10px] text-gray-700 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-200"
                 >
                   <option value="text">
@@ -985,8 +1016,21 @@ export default function PdfPreview({
                   <option value="annotation">
                     {t("office.pdfInlineToolAnnotation", "批注")}
                   </option>
+                  <option value="highlight">
+                    {t("office.pdfInlineToolHighlight", "高亮")}
+                  </option>
                 </select>
               </label>
+              {pdfInlineError && (
+                <span
+                  role="alert"
+                  data-testid="pdf-inline-error"
+                  className="max-w-[180px] truncate text-[10px] text-red-600 dark:text-red-400"
+                  title={pdfInlineError}
+                >
+                  {pdfInlineError}
+                </span>
+              )}
               <button
                 type="button"
                 data-testid="pdf-ask-ai-page"
@@ -1206,8 +1250,16 @@ export default function PdfPreview({
                     : null
                 }
                 inlineTool={pdfInlineTool}
+                highlightMode={pdfInlineTool === "highlight"}
                 onPageDoubleClick={
-                  isOfficePreview && selectedFile ? startPdfTextEdit : undefined
+                  isOfficePreview &&
+                  selectedFile &&
+                  pdfInlineTool !== "highlight"
+                    ? startPdfTextEdit
+                    : undefined
+                }
+                onAddHighlight={
+                  isOfficePreview && selectedFile ? addPdfHighlight : undefined
                 }
                 onTextEditChange={(text) =>
                   setPdfTextEdit((prev) =>
@@ -1245,9 +1297,14 @@ interface PdfPageProps {
   activeOccurrence?: number;
   textEdit?: PdfInlineTextEdit | null;
   inlineTool?: PdfInlineTool;
+  highlightMode?: boolean;
   onPageDoubleClick?: (
     page: number,
     point: { x: number; y: number; leftPct: number; topPct: number },
+  ) => void;
+  onAddHighlight?: (
+    page: number,
+    rect: { x: number; y: number; width: number; height: number },
   ) => void;
   onTextEditChange?: (text: string) => void;
   onTextEditSave?: () => void;
@@ -1263,7 +1320,9 @@ function PdfPage({
   activeOccurrence = -1,
   textEdit = null,
   inlineTool = "text",
+  highlightMode = false,
   onPageDoubleClick,
+  onAddHighlight,
   onTextEditChange,
   onTextEditSave,
   onTextEditCancel,
@@ -1277,6 +1336,12 @@ function PdfPage({
     "unrendered" | "rendering" | "ready" | "render-error"
   >("unrendered");
   const [error, setError] = useState<string | null>(null);
+  const [highlightDrag, setHighlightDrag] = useState<{
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
   /** 单页渲染尝试次数：失败后点「重试」只重绘本页，不重载整份文档 */
   const [renderAttempt, setRenderAttempt] = useState(0);
   /** 串行化本页渲染任务：上一次取消/完成后再开始下一次，避免 pdfjs 页代理并发冲突 */
@@ -1447,6 +1512,90 @@ function PdfPage({
     };
   }, [doc, pageNumber, width, t, visible, renderAttempt]);
 
+  const pointInPage = (
+    event: ReactPointerEvent<HTMLDivElement>,
+    rect: DOMRect,
+  ) => {
+    const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+    return {
+      x,
+      y,
+      xPct: rect.width > 0 ? (x / rect.width) * 100 : 0,
+      yPct: rect.height > 0 ? (y / rect.height) * 100 : 0,
+    };
+  };
+
+  const handleHighlightPointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (!highlightMode || !onAddHighlight) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const p = pointInPage(event, rect);
+    setHighlightDrag({
+      startX: p.xPct,
+      startY: p.yPct,
+      curX: p.xPct,
+      curY: p.yPct,
+    });
+  };
+
+  const handleHighlightPointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (!highlightDrag) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    event.preventDefault();
+    const p = pointInPage(event, rect);
+    setHighlightDrag((prev) =>
+      prev ? { ...prev, curX: p.xPct, curY: p.yPct } : prev,
+    );
+  };
+
+  const handleHighlightPointerUp = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (!highlightDrag || !onAddHighlight) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (rect.width <= 0 || rect.height <= 0) {
+      setHighlightDrag(null);
+      return;
+    }
+    event.preventDefault();
+    const p = pointInPage(event, rect);
+    const drag = highlightDrag;
+    setHighlightDrag(null);
+    const xMin = Math.min(drag.startX, p.xPct);
+    const xMax = Math.max(drag.startX, p.xPct);
+    const yMin = Math.min(drag.startY, p.yPct);
+    const yMax = Math.max(drag.startY, p.yPct);
+    if (xMax - xMin < 0.8 || yMax - yMin < 0.8) return;
+    void (async () => {
+      const page = await doc.getPage(pageNumber);
+      const unscaled = page.getViewport({ scale: 1 });
+      const xPt = Math.round((xMin / 100) * unscaled.width);
+      const widthPt = Math.round(((xMax - xMin) / 100) * unscaled.width);
+      const yTopPt = Math.round((yMin / 100) * unscaled.height);
+      const heightPt = Math.round(((yMax - yMin) / 100) * unscaled.height);
+      const yPt = Math.round(unscaled.height - yTopPt - heightPt);
+      if (widthPt < 2 || heightPt < 2) return;
+      onAddHighlight(pageNumber, {
+        x: Math.max(0, Math.min(unscaled.width - widthPt, xPt)),
+        y: Math.max(0, Math.min(unscaled.height - heightPt, yPt)),
+        width: Math.min(widthPt, unscaled.width),
+        height: Math.min(heightPt, unscaled.height),
+      });
+    })().catch(() => {
+      // @ignore-catch — 拖拽坐标换算失败不影响预览
+    });
+  };
+
   const handlePageDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!onPageDoubleClick) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -1506,27 +1655,37 @@ function PdfPage({
         </div>
       ) : (
         <div
-          className="relative"
+          className={`relative ${
+            highlightMode ? "cursor-crosshair select-none" : ""
+          }`}
           style={{ width: `${width}px` }}
           title={
-            onPageDoubleClick
-              ? t("office.pdfInlineHintFor", "双击页面位置添加{{tool}}", {
-                  tool: t(
-                    inlineTool === "stamp"
-                      ? "office.pdfInlineToolStamp"
-                      : inlineTool === "annotation"
-                        ? "office.pdfInlineToolAnnotation"
-                        : "office.pdfInlineToolText",
-                    inlineTool === "stamp"
-                      ? "印章"
-                      : inlineTool === "annotation"
-                        ? "批注"
-                        : "文字",
-                  ),
-                })
-              : undefined
+            highlightMode
+              ? t(
+                  "office.pdfInlineHighlightHint",
+                  "在页面上拖动绘制高亮批注",
+                )
+              : onPageDoubleClick
+                ? t("office.pdfInlineHintFor", "双击页面位置添加{{tool}}", {
+                    tool: t(
+                      inlineTool === "stamp"
+                        ? "office.pdfInlineToolStamp"
+                        : inlineTool === "annotation"
+                          ? "office.pdfInlineToolAnnotation"
+                          : "office.pdfInlineToolText",
+                      inlineTool === "stamp"
+                        ? "印章"
+                        : inlineTool === "annotation"
+                          ? "批注"
+                          : "文字",
+                    ),
+                  })
+                : undefined
           }
           onDoubleClick={handlePageDoubleClick}
+          onPointerDown={handleHighlightPointerDown}
+          onPointerMove={handleHighlightPointerMove}
+          onPointerUp={handleHighlightPointerUp}
         >
           <canvas
             ref={canvasRef}
@@ -1537,7 +1696,23 @@ function PdfPage({
             }}
             aria-label={`PDF ${pageNumber}`}
           />
-          <div ref={textLayerRef} className="pdf-text-layer" />
+          <div
+            ref={textLayerRef}
+            className="pdf-text-layer"
+            style={highlightMode ? { pointerEvents: "none" } : undefined}
+          />
+          {highlightDrag && (
+            <div
+              data-testid="pdf-highlight-drag"
+              className="pointer-events-none absolute z-20 border-2 border-yellow-500 bg-yellow-300/40"
+              style={{
+                left: `${Math.min(highlightDrag.startX, highlightDrag.curX)}%`,
+                top: `${Math.min(highlightDrag.startY, highlightDrag.curY)}%`,
+                width: `${Math.abs(highlightDrag.curX - highlightDrag.startX)}%`,
+                height: `${Math.abs(highlightDrag.curY - highlightDrag.startY)}%`,
+              }}
+            />
+          )}
           {textEdit && (
             <div
               data-testid="pdf-inline-text-editor"

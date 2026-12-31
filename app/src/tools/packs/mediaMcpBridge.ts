@@ -9,7 +9,6 @@
  */
 
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
 import { resolveMcpServerEntry } from './mcpServerPath';
@@ -70,10 +69,10 @@ function defaultMediaMcpConfig(
     process.env['LIRI_MEDIA_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolveMcpServerEntry(
-    '@openliri/media-mcp/server',
-    resolve(import.meta.dir, '../../../../packages/media-mcp/src/server.ts')
-  );
+  const serverPath = resolveMcpServerEntry('@openliri/media-mcp/server', {
+    repo: 'liri-media-mcp',
+    entry: 'packages/media-mcp/src/server.ts',
+  });
   const command = envCommand || 'bun';
   const envArgs = splitArgs(
     process.env[envName(domain, 'ARGS')] ?? process.env['LIRI_MEDIA_MCP_ARGS']

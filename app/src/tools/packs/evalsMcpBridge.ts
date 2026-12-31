@@ -5,7 +5,6 @@
  * 未配置/连接失败返回 null，宿主继续现有评测流程。
  */
 
-import { resolve } from 'node:path';
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
 import type { SerializedTool, ScopedMcpServerConfig } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
@@ -34,10 +33,10 @@ function defaultEvalsMcpConfig(): ScopedMcpServerConfig | null {
   const envCommand = process.env['LIRI_EVALS_MCP_COMMAND']?.trim();
   const autoStart = process.env['LIRI_EVALS_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
-  const serverPath = resolveMcpServerEntry(
-    '@openliri/evals-mcp/server',
-    resolve(import.meta.dir, '../../../../packages/evals-mcp/src/server.ts')
-  );
+  const serverPath = resolveMcpServerEntry('@openliri/evals-mcp/server', {
+    repo: 'liri-evals-mcp',
+    entry: 'packages/evals-mcp/src/server.ts',
+  });
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_EVALS_MCP_ARGS']);
   const args = envArgs.length > 0 ? envArgs : envCommand ? [] : serverPath ? ['run', serverPath] : [];

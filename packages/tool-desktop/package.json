@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
   },
   "dependencies": {
     "@openliri/infra": "file:../infra",

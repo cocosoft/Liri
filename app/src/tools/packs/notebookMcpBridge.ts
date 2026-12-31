@@ -4,7 +4,6 @@
  * 未配置/连接失败返回 null，宿主继续使用内置 NotebookToolAdapter fallback。
  */
 
-import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
 import type {
@@ -41,10 +40,10 @@ function defaultNotebookMcpConfig(): ScopedMcpServerConfig | null {
   const envCommand = process.env['LIRI_NOTEBOOK_MCP_COMMAND']?.trim();
   const autoStart = process.env['LIRI_NOTEBOOK_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
-  const serverPath = resolveMcpServerEntry(
-    '@openliri/notebook-mcp/server',
-    resolve(import.meta.dir, '../../../../packages/notebook-mcp/src/server.ts')
-  );
+  const serverPath = resolveMcpServerEntry('@openliri/notebook-mcp/server', {
+    repo: 'liri-notebook-mcp',
+    entry: 'packages/notebook-mcp/src/server.ts',
+  });
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_NOTEBOOK_MCP_ARGS']);
   const args =

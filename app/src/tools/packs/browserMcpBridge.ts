@@ -6,7 +6,6 @@
  */
 
 import { readFileSync, unlinkSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
 import { analyzeImageBuffer } from '@openliri/tool-runtime';
@@ -45,10 +44,10 @@ function defaultBrowserMcpConfig(): ScopedMcpServerConfig | null {
   const autoStart = process.env['LIRI_BROWSER_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolveMcpServerEntry(
-    '@openliri/browser-mcp/server',
-    resolve(import.meta.dir, '../../../../packages/browser-mcp/src/server.ts')
-  );
+  const serverPath = resolveMcpServerEntry('@openliri/browser-mcp/server', {
+    repo: 'liri-browser-mcp',
+    entry: 'packages/browser-mcp/src/server.ts',
+  });
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_BROWSER_MCP_ARGS']);
   const args =

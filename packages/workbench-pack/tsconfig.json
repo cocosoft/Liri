@@ -7,5 +7,6 @@
     "rootDir": "../.."
   },
   "include": ["src/**/*"],
+  "files": ["../global.d.ts", "../bun-bundle.d.ts"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]
 }

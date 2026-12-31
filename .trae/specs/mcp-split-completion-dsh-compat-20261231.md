@@ -209,7 +209,21 @@ DSH mcp-client / mcp-manager / tools / resources
 
 > 更新建议：将 #2756 纳入 C0/C1 优先级；#2757/#2758 纳入 C0；#2759/#contracts#1 纳入 C1；#2760 作为独立 sandbox 修复任务；#office#1 纳入 C2 前的独立仓 typecheck 修复。
 
-## 五、建议决策（待确认）
+## 五、决策固化（2026-12-31，按建议确定）
+
+1. **执行顺序**：先完成 C0/C1 收口与门禁，再进入 C2/C3；C4 kernel 单独排期。
+2. **DSH 兼容架构**：MCP 仓库保持标准 MCP Server；DSH 侧采用独立 Cordis 适配 bundle `openliri/liri-dsh-plugin`，不把每个 MCP 仓库改造成 Cordis 包。
+3. **Liri kernel 演进**：先做 K0 ServiceContext/effects/typed events、K1 capability seams/session log/projection，再在 K0 spike 后决定是否引入 Cordis；不做一次性全量替换。
+4. **发布渠道**：DSH 适配 bundle 首期沿用 GitHub Release tarball + 仓库内 `vendor`/契约快照；npm publish 作为后续增强，避免当前无 `.npmrc`/发布凭据阻塞。
+5. **契约扩展**：`liri-mcp-contracts` 先承担工具契约 + vendor/ shared hash 校验；DSH 适配层可先读取各仓库 server 入口/env 文档 + 契约；可选 `runtime` 元数据作为后续增强，不阻塞首期。
+6. **C0 执行状态**：
+   - #2756：19 个占位 `typecheck` 包已恢复真实 `tsc`，并新增 `scripts/check-typecheck-coverage.ts` 门禁；
+   - #2757：已移除指向已删除 `packages/*` 的隐式 fallback，改为「已安装包 > 显式 `LIRI_MCP_DEV_ROOT` 开发根」；删除空目录；
+   - #2758：空目录、死 eslint config/import、`deploy/mcp-http`、`modules-to-layers`/baseline 旧路径、README 损坏已清理；
+   - #2759：`mcp-deps-bundle.yml` 触发范围扩到 `packages/**`/`shared/**`，发布扩展到 5 个 MCP release；contracts 新增 shared-file hash 校验（40 个文件全匹配；6 类 gate 通过）。
+   - 仍待：#2760 Windows 沙箱 helper/Low integrity（环境侧）、`openliri/liri-office-mcp#1` any-module 类型打穿、DSH adapter（C3）与远端 Actions 实跑。
+
+## 六、原建议决策（历史记录）
 
 1. **收口优先**：先做 C0/C1，确认 Liri 不再依赖幽灵本地路径、发布/版本可追踪；
 2. **DSH 兼容采用“MCP 协议 + 独立适配 bundle”**，不改造每个 MCP Server 为 Cordis 包；
@@ -219,7 +233,7 @@ DSH mcp-client / mcp-manager / tools / resources
 
 ---
 
-## 六、验收与回滚
+## 七、验收与回滚
 
 - C0：空目录/残留引用清零；`bun run typecheck:baseline`、`lint:package-graph`、相关测试通过；所有 autostart 路径可解析。
 - C1：Liri 安装后 `resolveMcpServerEntry` 命中；6 仓库跨仓库 workflow 全绿。

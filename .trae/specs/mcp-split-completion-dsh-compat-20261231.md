@@ -221,7 +221,8 @@ DSH mcp-client / mcp-manager / tools / resources
    - #2757：已移除指向已删除 `packages/*` 的隐式 fallback，改为「已安装包 > 显式 `LIRI_MCP_DEV_ROOT` 开发根」；删除空目录；
    - #2758：空目录、死 eslint config/import、`deploy/mcp-http`、`modules-to-layers`/baseline 旧路径、README 损坏已清理；
    - #2759：`mcp-deps-bundle.yml` 触发范围扩到 `packages/**`/`shared/**`，发布扩展到 5 个 MCP release；contracts 新增 shared-file hash 校验（40 个文件全匹配；6 类 gate 通过）。
-   - 仍待：#2760 Windows 沙箱 helper/Low integrity（环境侧）、`openliri/liri-office-mcp#1` any-module 类型打穿、DSH adapter（C3）与远端 Actions 实跑。
+   - 已补：`openliri/liri-office-mcp#1` 已改为 typed `host-tools.d.ts` 边界（提交 `e9f16d7`）；`liri-media-mcp` 同步去除 `any-module`（提交 `c4e5cd2`）；`liri-browser-mcp` 保留 typed stub。
+   - 仍待：#2760 Windows 沙箱 helper/Low integrity（环境侧）、DSH adapter（C3）与远端 Actions 实跑。
 
 ## 六、原建议决策（历史记录）
 

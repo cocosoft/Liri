@@ -601,6 +601,12 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   });
   const [loading, setLoading] = useState(true);
   const tableWrapRef = useRef<HTMLDivElement>(null);
+  const pendingViewRef = useRef<{
+    sheet: number;
+    selection: CellRange | null;
+    scrollTop: number;
+    scrollLeft: number;
+  } | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draggingRef = useRef(false);
   const dragMovedRef = useRef(false);
@@ -666,6 +672,16 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
 
   useEffect(() => {
     let cancelled = false;
+    const previousTableWrap = tableWrapRef.current;
+    pendingViewRef.current =
+      sheets && previousTableWrap
+        ? {
+            sheet: activeSheet,
+            selection,
+            scrollTop: previousTableWrap.scrollTop,
+            scrollLeft: previousTableWrap.scrollLeft,
+          }
+        : null;
     setSheets(null);
     setRenderError(null);
     setUnsupported(null);
@@ -684,6 +700,24 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     setLoading(true);
     if (useOfficeCache) setPreviewState("loading");
     const controller = new AbortController();
+    const restorePreservedView = () => {
+      const pending = pendingViewRef.current;
+      if (!pending) return;
+      pendingViewRef.current = null;
+      setActiveSheet(pending.sheet);
+      if (pending.selection) setSelection(pending.selection);
+      window.setTimeout(() => {
+        const el = tableWrapRef.current;
+        if (!el) return;
+        el.scrollTop = pending.scrollTop;
+        el.scrollLeft = pending.scrollLeft;
+        setScrollViewport((prev) => ({
+          ...prev,
+          scrollTop: pending.scrollTop,
+          scrollLeft: pending.scrollLeft,
+        }));
+      }, 0);
+    };
 
     async function load() {
       const cached = useOfficeCache ? previewCache[file.id] : undefined;
@@ -711,6 +745,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                 ? (payload.unsupported as XlsxUnsupportedFeatures)
                 : null,
             );
+            restorePreservedView();
             setLoading(false);
             setPreviewState("success");
             return;
@@ -740,6 +775,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
 
         setSheets(models);
         setUnsupported(detected);
+        restorePreservedView();
         if (useOfficeCache) {
           addToCache(
             file.id,

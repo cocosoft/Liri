@@ -306,6 +306,8 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   } | null>(null);
   const useOfficeCache = !source;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const hadContentRef = useRef(false);
+  const pendingScrollTopRef = useRef<number | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -313,6 +315,10 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
 
   useEffect(() => {
     let cancelled = false;
+    pendingScrollTopRef.current =
+      hadContentRef.current && scrollRef.current
+        ? scrollRef.current.scrollTop
+        : null;
     setHtml(null);
     setPages(null);
     setPageSections(null);
@@ -340,6 +346,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         if (cancelled) return;
         const outline = buildDocxOutline(cached.html);
         setHtml(outline.html);
+        hadContentRef.current = true;
         setHeadings(outline.headings);
         setChrome(cachedChrome);
         setComments(parseCachedDocxComments(cached.data));
@@ -396,6 +403,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         );
         const outline = buildDocxOutline(normalized);
         setHtml(outline.html);
+        hadContentRef.current = true;
         setHeadings(outline.headings);
         if (useOfficeCache) {
           addToCache(
@@ -433,6 +441,19 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime, source]);
+
+  /** 草稿原地刷新后恢复刷新前的滚动位置 */
+  useEffect(() => {
+    if (loading || !html) return;
+    const pending = pendingScrollTopRef.current;
+    if (pending === null) return;
+    pendingScrollTopRef.current = null;
+    const timer = window.setTimeout(() => {
+      const el = scrollRef.current;
+      if (el) el.scrollTop = pending;
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loading, html]);
 
   /** 正文 HTML 就绪后按 A4 页高切分为多页（测量失败退化为单页） */
   useEffect(() => {

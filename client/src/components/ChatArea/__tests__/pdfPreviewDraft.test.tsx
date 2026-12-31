@@ -274,6 +274,68 @@ describe("PdfPreview 办公草稿协同", () => {
     );
   });
 
+  it("草稿 revision 变化原地重载并保留当前 PDF 页码", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      value: vi.fn(),
+      writable: true,
+      configurable: true,
+    });
+    getDocumentMock.mockImplementation(() => ({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    }));
+    getMock.mockResolvedValue({ ok: true, data: fakePdfBlob() });
+    const selectedFile = {
+      id: "demo.pdf",
+      name: "demo.pdf",
+      path: "/docs/demo.pdf",
+      size: 100,
+      mtime: 1,
+    };
+    useOfficeStore.setState({
+      selectedFile,
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    const { rerender } = render(
+      <PdfPreview
+        file={FILE}
+        draftRelativePath=".office-drafts/sess-1/demo.pdf"
+        draftRevision={1}
+      />,
+    );
+    await waitFor(() => expect(getDocumentMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByLabelText("下一页"));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("pdf-page-input") as HTMLInputElement).value,
+      ).toBe("2"),
+    );
+
+    rerender(
+      <PdfPreview
+        file={FILE}
+        draftRelativePath=".office-drafts/sess-1/demo.pdf"
+        draftRevision={2}
+      />,
+    );
+    await waitFor(() => expect(getDocumentMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("pdf-page-input") as HTMLInputElement).value,
+      ).toBe("2"),
+    );
+  });
+
   it("高亮工具：拖拽绘制页面区域并写入高亮批注", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),

@@ -49,6 +49,7 @@ const PptxRenderer = lazy(() =>
 function PreviewContent({
   file,
   draftRelativePath,
+  draftRevision,
   onActionError,
   contentZoom,
   onZoomChange,
@@ -56,6 +57,8 @@ function PreviewContent({
   file: FileInfo;
   /** 草稿会话存在时：从草稿相对路径加载字节（仍以原文件名/类型渲染） */
   draftRelativePath?: string;
+  /** 草稿 revision：变化时触发渲染器原地重载草稿，但不重挂载以保留视图位置 */
+  draftRevision?: number;
   onActionError: (message: string) => void;
   contentZoom: number;
   onZoomChange: (zoom: number) => void;
@@ -73,7 +76,9 @@ function PreviewContent({
         return blob.arrayBuffer();
       },
     };
-  }, [draftRelativePath]);
+    // draftRevision 仅用于触发草稿字节重载；源路径本身不变
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftRelativePath, draftRevision]);
 
   if (LEGACY_OFFICE_EXTENSIONS.has(ext)) {
     return <UnsupportedFormat file={file} onActionError={onActionError} />;
@@ -118,6 +123,7 @@ function PreviewContent({
         contentZoom={contentZoom}
         onContentZoomChange={onZoomChange}
         draftRelativePath={draftRelativePath}
+        draftRevision={draftRevision}
       />
     </ErrorBoundary>
   );
@@ -1232,9 +1238,10 @@ export function CenterPanel() {
             ) : (
               selectedFile && (
                 <PreviewContent
-                  key={`${selectedFile.id}:${previewVersion}:${activeDraft?.id ?? ""}:${activeDraft?.revision ?? 0}`}
+                  key={`${selectedFile.id}:${previewVersion}:${activeDraft?.id ?? ""}`}
                   file={selectedFile}
                   draftRelativePath={activeDraft?.draftRelativePath}
+                  draftRevision={activeDraft?.revision}
                   onActionError={showActionError}
                   contentZoom={previewZoom}
                   onZoomChange={setPreviewZoom}

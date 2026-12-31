@@ -536,13 +536,13 @@ OfficePdfPage
 
 | 候选能力 | 候选依赖/适配 | 阶段 | 说明 |
 |---|---|---|---|
-| 加密/解密/权限/修复/部分清理 | `qpdf`（或等价库/二进制） | 3A | 需能力探测；密码只在内存；跨平台打包策略在 Phase 0 评估 |
-| 压缩/PDF/A/部分内容流重写 | Ghostscript (`gs`) / MuPDF(`mutool`) | 1B/2B/3B | 需验证许可证、打包体积、Windows/macOS/Linux 可用性；探测失败不阻断其他工具 |
-| 图片提取/扫描 | `pdfimages`（poppler） | 1B | `pdftoppm` 同属 poppler，可统一探测；pdfjs image operator 作为备选 |
-| 数字签名/验签/时间戳 | `@signpdf/*` / `node-forge` 或等价库/sidecar | 3B | PoC 通过后再锁版本；不得把视觉签名冒充证书签名 |
+| 加密/解密/权限/修复/部分清理 | `qpdf`（可选系统 sidecar，不随默认安装包捆绑） | 3A | 能力探测；密码只在内存；未安装/探测失败即不可用并说明原因 |
+| 压缩/PDF/A/部分内容流重写 | Ghostscript (`gs`)（可选系统 sidecar，不捆绑）；MuPDF 不作为默认方案 | 1B/2B/3B | 有限压缩可用 pdf-lib 内置实现并如实标注；强压缩/PDF-A 依赖可选 `gs`，许可证/打包评审不过则保持不可用 |
+| 图片提取/扫描 | `pdfimages`（poppler，可选系统 sidecar） | 1B | `pdftoppm` 同属 poppler，可统一探测；pdfjs image operator 作为备选；不新增硬依赖 |
+| 数字签名/验签/时间戳 | Phase 3B 先用 MIT/BSD Node 库 PoC（`@signpdf/*` / `node-forge` 等，PoC 后锁版本）；不捆绑系统证书库/TSA 客户端 | 3B | 证书签名/时间戳默认关闭，显式配置证书/TSA 后启用；验签只读独立可用；不得把视觉签名冒充证书签名 |
 | 可搜索 OCR 文本层 | 复用现有 EasyOCR worker + pdf-lib 不可见文字层 | 2A | 不新增第二套 OCR；控制内存与页数限制 |
 
-**决策**：Phase 0–2A 只用现有依赖完成页面/编辑/转换/OCR/检查底座；需要新 sidecar 的功能在该阶段输出 `unavailable + reason`，经 PoC/打包/安全评估后再开启，不为“功能齐全”引入未经评估的系统依赖。同步更新 `packages/office-pdf/package.json`、`app/package.json`/根依赖、`officePacks.ts` 的 `npmDependencies`/`sidecars` 与 `DROP_OFFICE` 构建验证。
+**决策（2026-12-31 已确认）**：Phase 0–2A 只用现有依赖完成页面/编辑/转换/OCR/检查底座；**默认安装包不捆绑任何新 sidecar**，qpdf/poppler(`pdfimages`)/Ghostscript 只按可选系统能力探测启用；缺少依赖或评审未通过时输出 `unavailable + reason`，不为“功能齐全”引入未经评估的系统依赖。证书签名/时间戳默认关闭，详见 §14.3。同步更新 `packages/office-pdf/package.json`、`app/package.json`/根依赖、`officePacks.ts` 的 `npmDependencies`/`sidecars` 与 `DROP_OFFICE` 构建验证。
 
 ---
 
@@ -586,36 +586,40 @@ OfficePdfPage
 
 ---
 
-## 14. 风险、依赖与待确认决策
+## 14. 风险、依赖与已确认决策
 
 ### 14.1 主要风险
 
-1. **sidecar 跨平台打包**：qpdf/Ghostscript/poppler/signpdf 等会增大安装包并涉及许可证/Windows 路径；缓解：Phase 0 先做能力探测与适配接口，Phase 1–2A 不引入硬依赖，按功能 PoC 后逐个启用。
+1. **sidecar 跨平台打包**：qpdf/Ghostscript/poppler/signpdf 等会增大安装包并涉及许可证/Windows 路径；缓解：已确认默认安装包不捆绑新 sidecar，Phase 0 先做能力探测与适配接口，Phase 1–2A 不引入硬依赖，按需启用可选系统能力（见 §14.3）。
 2. **数据安全承诺风险**：脱敏、签名、PDF/A、无障碍若实现不彻底会误导用户；缓解：严格分阶段与验证测试，未验证能力标 unavailable/experimental，不写“安全/合规已保证”。
 3. **UI/API/工具三套漂移**：registries 不统一会重复参数/错误码；缓解：`office-pdf/capabilities.ts` 单一事实源 + 契约测试 + 共用服务。
 4. **模型工具面膨胀**：新增 4 组工具会提高审批/上下文成本；缓解：分组、按 pack/披露测量、先 UI 后工具、旧 `pdf` 兼容并保留 `tool_search` 发现路径。
 5. **长任务资源管理**：OCR/压缩/转换可能占用内存/CPU，取消不彻底会遗留子进程；缓解：持久化 job、队列并发限制、超时/取消检查、临时目录 TTL。
 6. **旧代码路径与拆分包边界误用**：旧 `packages/office`/`officeHandlers.ts` 仍存在，容易被顺手堆逻辑；缓解：架构门禁、代码审查清单、路径别名只暴露新包；旧文件只做兼容 re-export。
 
-### 14.2 默认决策（如无异议按此实施）
+### 14.2 已确认默认决策（2026-12-31）
 
-| 决策 | 默认选择 | 理由 |
+| 决策 | 默认选择 | 状态 |
 |---|---|---|
-| PDF 领域包 | 新建 `packages/office-pdf`，不并入 `office-doc`/旧 `office` | 与拆分后的 office 子域同构；PDF 功能/安全边界独立 |
-| app 装配 | 新建 `app/src/modules/pdf`，路由由 `officeRouteFacades` 新分发器接入 | 不改写 1954 行 `officeHandlers.ts` |
-| 首批范围 | Phase 0 → 1A → 1B，随后 2A/2B/3A/3B | 页面操作复用度最高、风险可控；先行交付用户可感知价值 |
-| 底层机制 | `pdfPageOperations.ts` 与 `infra/media/pdf` 保留在 infra，不复刻 | 多域共享且避免 infra 反向依赖上层 |
-| 模型工具 | 保留 `pdf`/`media_pdf_extract`/`document_render`/`file_convert`，新增 4 个分组工具（`pdf_pages`/`pdf_edit`/`pdf_security`/`pdf_inspect`），按披露预算决定默认可见性 | 不丢兼容性，避免 57 项工具膨胀 |
-| sidecar 策略 | 先能力探测、后按 PoC 引入；默认不捆绑未验证 sidecar | 控制包体与跨平台风险，缺依赖如实禁用 |
-| 云端行为 | 本地 OCR/处理默认；云端视觉/分类/表单检测仅显式开启并走审批 | 保持本地优先与隐私边界 |
-| UI 入口 | `/office/pdf`，并支持 `/office/pdf?file=&tool=` 深链 | 与 `/office/doc`、`/office/mail` 同级，便于从预览带入文件 |
+| PDF 领域包 | 新建 `packages/office-pdf`，不并入 `office-doc`/旧 `office` | 已确认 |
+| app 装配 | 新建 `app/src/modules/pdf`，路由由 `officeRouteFacades` 新分发器接入 | 已确认 |
+| 首批范围 | Phase 0 → 1A → 1B，随后 2A/2B/3A/3B | 已确认 |
+| 底层机制 | `pdfPageOperations.ts` 与 `infra/media/pdf` 保留在 infra，不复刻 | 已确认 |
+| 模型工具 | 保留 `pdf`/`media_pdf_extract`/`document_render`/`file_convert`，新增 4 个分组工具（`pdf_pages`/`pdf_edit`/`pdf_security`/`pdf_inspect`），按披露预算决定默认可见性 | 已确认（默认可见性按披露测量后定） |
+| sidecar 策略 | 默认不捆绑新 sidecar；现有依赖优先，新 sidecar 仅能力探测后按需启用 | 已确认（细则见 §14.3-1） |
+| 云端行为 | 本地 OCR/处理默认；云端视觉/分类/表单检测仅显式开启并走审批 | 已确认 |
+| UI 入口 | `/office/pdf`，并支持 `/office/pdf?file=&tool=` 深链 | 已确认 |
 
-### 14.3 需要在 PoC 后确认的开放项（不阻塞 Phase 0）
+### 14.3 已确认的待决策项（2026-12-31，按建议确认）
 
-1. sidecar 的最终组合与许可证/安装包策略（qpdf vs 纯 Node 加密库；Ghostscript vs MuPDF；是否随桌面端分发 poppler）；
-2. 证书签名/时间戳是否作为默认能力或企业可选（TSA 端点与证书管理策略）；
-3. PDF 文本编辑（`pdfTextEditor`）与完整批注协作是否立项（复杂度高，建议 PoC 后单独立项）；
-4. 工具是否最终拆成独立 `OFFICE_PDF_PACK` 与独立 `DROP_PDF` 裁剪特性（待 Phase 1 工具披露/包体数据评估）。
+| 待决策项 | 已确认决定 | 执行边界 / 验收 |
+|---|---|---|
+| 1. sidecar 最终组合与打包/许可证策略 | **默认安装包不捆绑任何新 sidecar**。`qpdf` 作为 3A 加密/解密/权限/修复/清理的可选系统 sidecar；`pdfimages`（poppler）作为 1B 图片提取的可选系统 sidecar，与现有 `pdftoppm` 统一探测；Ghostscript（`gs`）仅作为 2B 压缩/PDF-A 的可选系统 sidecar，若许可证/打包评审不通过则该能力保持 `unavailable`；MuPDF 不纳入默认方案。无 sidecar 时：1B 压缩可提供 pdf-lib 有限重写并明确标注“不重采样图片”，其余依赖能力禁用并说明原因。 | 能力探测单一入口；缺依赖返回 `DEPENDENCY_UNAVAILABLE`/UI 禁用；密码只在内存；Phase 0 落探测接口，不在打包中新增二进制。 |
+| 2. 证书签名/时间戳是否默认能力 | **默认关闭，作为可选/企业能力**。通过设置/特性开关（如 `pdf.certSign`，默认 `false`）启用；证书由用户显式提供 PKCS#12/证书文件，不自动读取系统证书库；时间戳仅在显式配置 RFC 3161 TSA 端点后可用。Phase 3B 先用 MIT/BSD Node 库做验证性 PoC，通过后锁版本；验签（只读）独立可用。视觉签名与证书签名分开命名。 | 默认安装无证书访问/TSA 请求；关闭时工具不注册/接口不可用；无证书/端点/库时 UI 与 API 均明确不可用；签名/验签测试覆盖错误密码、损坏签名、未知信任链。 |
+| 3. PDF 文本编辑与完整批注协作是否立项 | **`pdfTextEditor` 不纳入 Phase 0–2，也不作为本期交付承诺**；仅在 Phase 3B 做可行性 PoC 并置于实验开关后，若立项则单独立项。基础批注（高亮/评论/保存为新 PDF）可作为 Phase 2B/3B 的有限范围；**不做多人实时协作**。 | 未通过 PoC 前 UI 不提供“文本编辑”可点击入口；基础批注不覆盖源文件，输出独立 PDF/注释文件；实验能力明确标识。 |
+| 4. 是否拆独立 `OFFICE_PDF_PACK` / `DROP_PDF` | **Phase 0–1 保持现有 `OFFICE_DOC_PACK` 与 `DROP_OFFICE`**，不新增 pack 或 feature flag。Phase 2 结束前基于工具披露预算、包体大小与构建数据评估；只有达到明确需求门槛再单独立项拆分。 | Phase 0–1 不改变既有 pack 契约；`DROP_OFFICE` 下 PDF 领域与路由动态排除；评估数据进入 Phase 2 验收记录后再决定。 |
+
+> 注：以上为已确认的范围/策略决策；具体 sidecar 适配器、签名库版本与 PoC 是否通过仍按各阶段技术门槛验证，验证失败时对应能力保持 `unavailable` 或延后，不改变已确认的默认关闭/不捆绑/单独立项边界。
 
 ---
 
@@ -623,4 +627,4 @@ OfficePdfPage
 
 - 参考工具注册表：`E:\PY\Documents\CODES\REF\BA_REF\Stirling-PDF-main\Stirling-PDF-main\frontend\src\editor\core\data\useTranslatedToolRegistry.tsx`（57 个功能工具 + 4 个链接项）；工具分类与工作台：`frontend/src/editor/core/data/toolsTaxonomy.ts`；工具 UI 目录：`frontend/src/editor/core/components/tools/*`；后端工具/任务实现组织：`app/core/src/main/java/**`、`engine/src/stirling/**`。
 - 最新 Liri 基线：`5a5195e6b` → 落盘时 `4e68a4a1b`（2026-12-31；中间仅 docs/spec 提交）；office 拆分提交可追溯 `50c3c49e6`（office-doc/mail/calendar 拆分）、`2bb0d9942`（office/media 解耦）；本轮核对的主路径见 §3.1、§5.3。
-- 本方案不包含业务代码改动；后续实施按 Phase 拆分为独立 issue/切片，遵循 `AGENTS.md` 与 `.trae/rules/` 的门禁与完成总结模板。
+- 本方案不包含业务代码改动；4 项待决策已于 2026-12-31 按建议确认并更新至 §14.3；后续实施按 Phase 拆分为独立 issue/切片，遵循 `AGENTS.md` 与 `.trae/rules/` 的门禁与完成总结模板。

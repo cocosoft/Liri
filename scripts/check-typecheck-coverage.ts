@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-const root = process.cwd();
+// #2780：脚本以自身位置定位仓库根，避免从 app 子目录调用时解析成 app/app/tsconfig.json
+const root = resolve(import.meta.dir, '..');
 const appTs = readFileSync(join(root, 'app/tsconfig.json'), 'utf8');
 const includeMatch = appTs.match(/"include"\s*:\s*\[([\s\S]*?)\]/u);
 const included = new Set(

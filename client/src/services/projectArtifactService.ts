@@ -148,13 +148,28 @@ export interface ProjectFilesResult {
   sandboxPath: string;
 }
 
-/** S4: 获取项目 sandbox 文件列表 */
+/** S4: 获取项目 sandbox 文件列表（#2739：支持取消 + 8s 超时，避免挂起/重复报错） */
 export async function fetchProjectFiles(
   projectId: string,
+  signal?: AbortSignal,
 ): Promise<ProjectFilesResult | null> {
-  const res = await fetch(`${ARTIFACT_API_BASE}/${projectId}/files`);
-  if (!res.ok) return null;
-  return res.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  const onAbort = (): void => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  }
+  try {
+    const res = await fetch(`${ARTIFACT_API_BASE}/${projectId}/files`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
 }
 
 /** S4: 上传文件到项目 sandbox 文件夹 */

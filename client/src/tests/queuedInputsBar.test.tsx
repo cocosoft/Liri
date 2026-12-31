@@ -8,21 +8,38 @@ const mocks = vi.hoisted(() => ({
   reorderInputQueue: vi.fn(),
   startInputQueueItem: vi.fn(),
   cancelQueuedInput: vi.fn(),
+  toastError: vi.fn(),
+  handleClientError: vi.fn(),
 }));
 
 vi.mock("../services/sessionService", () => ({
   sessionService: mocks,
 }));
 vi.mock("../utils/handleError", () => ({
-  handleClientError: vi.fn(),
+  handleClientError: mocks.handleClientError,
+}));
+vi.mock("../stores/toastStore", () => ({
+  toastError: mocks.toastError,
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getInputQueue.mockResolvedValue({
     items: [
-      { inputId: "i1", text: "first", source: "user", status: "queued", createdAt: 1 },
-      { inputId: "i2", text: "second", source: "user", status: "queued", createdAt: 2 },
+      {
+        inputId: "i1",
+        text: "first",
+        source: "user",
+        status: "queued",
+        createdAt: 1,
+      },
+      {
+        inputId: "i2",
+        text: "second",
+        source: "user",
+        status: "queued",
+        createdAt: 2,
+      },
     ],
     queueRevision: "rev",
   });
@@ -68,5 +85,48 @@ describe("QueuedInputsBar 输入队列操作", () => {
     await waitFor(() =>
       expect(mocks.cancelQueuedInput).toHaveBeenCalledWith("s1", "i2"),
     );
+  });
+
+  it("#2746 切换会话后旧请求失败/返回不 toast、不上报且不覆盖新会话", async () => {
+    let rejectOld!: (reason: unknown) => void;
+    mocks.getInputQueue.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectOld = reject;
+        }),
+    );
+    mocks.getInputQueue.mockResolvedValueOnce({ items: [] });
+    const { rerender } = render(<QueuedInputsBar sessionId="s-old" />);
+    await waitFor(() =>
+      expect(mocks.getInputQueue).toHaveBeenCalledWith("s-old"),
+    );
+
+    rerender(<QueuedInputsBar sessionId="s-new" />);
+    await waitFor(() =>
+      expect(mocks.getInputQueue).toHaveBeenCalledWith("s-new"),
+    );
+    rejectOld(new Error("Failed to fetch"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.handleClientError).not.toHaveBeenCalled();
+    expect(screen.queryByText("first")).toBeNull();
+  });
+
+  it("#2746 404/abort 类错误静默处理，真实错误仍提示一次", async () => {
+    mocks.getInputQueue.mockRejectedValueOnce(
+      Object.assign(new Error("会话不存在"), { status: 404 }),
+    );
+    const { unmount } = render(<QueuedInputsBar sessionId="s-gone" />);
+    await waitFor(() =>
+      expect(mocks.getInputQueue).toHaveBeenCalledWith("s-gone"),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    unmount();
+
+    mocks.getInputQueue.mockRejectedValueOnce(new Error("network down"));
+    render(<QueuedInputsBar sessionId="s-fail" />);
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
   });
 });

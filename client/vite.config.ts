@@ -102,7 +102,15 @@ export default defineConfig({
       port: 1420,
     },
     watch: {
-      ignored: ["**/src-tauri/**"],
+      // #2749：编辑器/工具原子写临时目录（*.tmpdir）在 Windows 上会被 FSWatcher
+      // 短暂持有锁并触发 EBUSY 导致 dev server 退出；忽略临时目录/临时文件。
+      ignored: [
+        "**/src-tauri/**",
+        "**/*.tmpdir/**",
+        "**/.tmpdir/**",
+        "**/*.tmp",
+        "**/*.swp",
+      ],
     },
     // 2026-12-26（Phase 26）：monorepo/worktree 中 node_modules 可指向仓库根或主仓
     // （junction），Vite 默认只允许 client 根；显式允许仓库根，修复 `katex` 等

@@ -13,6 +13,7 @@ import {
   DSH_DEFAULT_PROFILE_NAME,
   DshWebProxy,
   ensureBridgeBundle,
+  ensureProvisionedRuntime,
   resolveDshRuntimePaths,
   type DshRuntimePaths,
 } from '@openliri/dsh-compat';
@@ -57,6 +58,9 @@ export async function ensureDshCompatBridge(): Promise<DshCompatBridgeHandle> {
   if (pendingBridge) return pendingBridge;
   const task = (async (): Promise<DshCompatBridgeHandle> => {
     const paths = resolveDshCompatPaths();
+    await ensureProvisionedRuntime(paths, {
+      autoProvision: process.env['LIRI_DSH_COMPAT_AUTO_PROVISION'] === 'true',
+    });
     await ensureBridgeBundle(paths);
     const session = new DshBridgeSession({ paths });
     let proxy: DshWebProxy | null = null;

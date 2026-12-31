@@ -7,6 +7,7 @@ export type DshCompatErrorCode =
   | 'INVALID_PROFILE_NAME'
   | 'INVALID_VERSION'
   | 'RUNTIME_MISSING'
+  | 'PROVISION_FAILED'
   | 'CLI_FAILED'
   | 'PROFILE_INVALID'
   | 'BUNDLE_INVALID'

@@ -42,7 +42,13 @@ Workbench 面板。设计与验收记录见：
 ```bash
 LIRI_DSH_COMPAT_ENABLED=true
 # 可选：LIRI_DSH_PROFILE=liri（默认）
+# 可选：运行时缺失/版本不匹配时自动经 npm 预置托管 Node + DSH（默认关闭，fail-closed）
+LIRI_DSH_COMPAT_AUTO_PROVISION=true
+# 可选：自定义 npm 可执行命令（默认 npm）
+LIRI_DSH_NPM_COMMAND=npm
 ```
+
+- 自动预置（`runtimeProvisioner.ts`）：`ensureProvisionedRuntime` 先 fail-closed 校验托管运行时；仅当 `LIRI_DSH_COMPAT_AUTO_PROVISION=true` 时执行：用 npm 安装平台对应的 `node-<platform>-<arch>@24.22.3`（如 Windows x64 为 `node-win-x64`）并复制 `bin/node(.exe)` 到布局，再在 runtime 根目录安装 `@deepseek-ai/dsh@0.4.0-rc.2`（均带 `--ignore-scripts --no-audit --no-fund`），最后 `inspectRuntime` 复验。需要本机有可用的 npm 与网络；失败抛 `PROVISION_FAILED` 并带 npm 诊断。
 
 - `app/src/runtime/dshCompatRuntime.ts`：单例门面（`ensureDshCompatBridge` / `getDshCompatPanelUrl` / `stopDshCompatBridge`）。
 - `app/src/entrypoints/dshCompatStartup.ts`：deferred prefetch 中把 `dsh__*` 工具注册进 `globalToolManager`（走 Liri 审批链），把 DSH 技能注册进 `skillRegistry`（同名跳过，不覆盖内置）。
@@ -72,6 +78,8 @@ bun test packages/dsh-compat/src/dsh-compat/bridge.integration.test.ts
 5. 重新运行本包单测 + 集成测试 + 文档/架构门禁，并在 ADR 记录版本矩阵。
 
 ## 已知边界/未做项
+
+- 自动预置依赖本机 npm + 网络；离线/无 npm 环境需按上面的布局手动准备托管 Node 与 DSH 包。完整的新机器自动预置联网路径尚未在本会话端到端实跑（已用注入 runner 单测验证参数/布局/幂等/失败路径，并在已有 scratch runtime 上验证 `provisioned:false/ok:true`）。
 
 - `commands` 仅可读枚举，未映射 DSH 命令执行（`ctx.commands.execute` 需要 DSH Agent）。
 - 插件行为钩子（C2 guard/pre-execute）对桥接调用生效，但只作用于嵌入 DSH 自身工具管线，不影响 Liri 主 agent loop。

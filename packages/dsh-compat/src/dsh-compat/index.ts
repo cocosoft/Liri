@@ -93,6 +93,14 @@ export {
   type RuntimeInspectionOptions,
 } from './runtimeInspector';
 export {
+  ensureProvisionedRuntime,
+  nodePackageForPlatform,
+  provisionRuntime,
+  type EnsureProvisionedRuntimeOptions,
+  type ProvisionRuntimeOptions,
+  type ProvisionRuntimeResult,
+} from './runtimeProvisioner';
+export {
   DshRuntimeSupervisor,
   parseDshWebReadyUrl,
   redactSecrets,

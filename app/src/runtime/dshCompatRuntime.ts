@@ -19,6 +19,7 @@ import {
   ensureProvisionedRuntime,
   resolveDshRuntimePaths,
   resolveExtraPatchPaths,
+  writeProviderPatchFile,
   type DshRuntimePaths,
 } from '@openliri/dsh-compat';
 import { resolveDataDir } from '@openliri/infra/environment';
@@ -57,6 +58,8 @@ export function resolveDshCompatPaths(
 export interface EnsureDshCompatBridgeOptions {
   /** 额外注入嵌入 DSH 子进程的环境变量（如 Liri 已配置的模型 Provider API Key）。 */
   env?: Record<string, string>;
+  /** 由 Liri 自定义 Provider 生成的 DSH `llm-pi-ai/provider` 覆盖层 YAML（空则忽略）。 */
+  providerPatch?: string;
 }
 
 export async function ensureDshCompatBridge(
@@ -82,6 +85,9 @@ export async function ensureDshCompatBridge(
           ? DSH_STRICT_HARDENING_DISABLED_ROWS
           : DSH_HARDENING_DISABLED_ROWS;
       patches.push(ensureHardeningPatch(paths, rows));
+    }
+    if (options.providerPatch && options.providerPatch.trim()) {
+      patches.push(writeProviderPatchFile(paths, options.providerPatch));
     }
     patches.push(
       ...resolveExtraPatchPaths(process.env['LIRI_DSH_COMPAT_EXTRA_PATCHES'])

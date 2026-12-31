@@ -105,6 +105,14 @@ export {
   type ResolveExtraPatchPathsOptions,
 } from './extraPatches';
 export {
+  buildCustomProviderPatch,
+  mapLiriCustomProviderApi,
+  writeProviderPatchFile,
+  type CustomProviderPatchBuildResult,
+  type CustomProviderPatchProvider,
+  type LiriCustomProviderInput,
+} from './providerPatch';
+export {
   DSH_PROVIDER_ENV_MAPPINGS,
   collectDshProviderEnv,
   type DshProviderConfigLike,

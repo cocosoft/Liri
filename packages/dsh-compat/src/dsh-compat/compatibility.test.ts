@@ -12,6 +12,7 @@ describe('DSH compatibility matrix', () => {
     expect(result.issues).toEqual([]);
     expect(result.ok).toBe(true);
     expect(getVerifiedDshVersions()).toContain('0.4.0-rc.2');
+    expect(getVerifiedDshVersions()).toContain('0.4.1-alpha.1');
     expect(
       DSH_COMPAT_TESTED_VERSIONS.every(
         (entry) => entry.nodeEngineRange.length > 0

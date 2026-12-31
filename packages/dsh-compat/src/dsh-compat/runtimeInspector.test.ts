@@ -81,6 +81,16 @@ describe('runtimeInspector', () => {
     expect(result.dshVersionMatches).toBe(true);
   });
 
+  test('accepts any verified DSH version from the compatibility matrix', async () => {
+    const paths = createFakeRuntime('0.4.1-alpha.1');
+    const result = await inspectRuntime(paths, {
+      runner: makeRunner('v24.22.3', '0.4.1-alpha.1'),
+    });
+    expect(result.ok).toBe(true);
+    expect(result.dshVersionMatches).toBe(true);
+    expect(result.dshVersion).toBe('0.4.1-alpha.1');
+  });
+
   test('flags unsupported node and version mismatch', async () => {
     const paths = createFakeRuntime('0.4.0-rc.1');
     const result = await inspectRuntime(paths, {

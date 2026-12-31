@@ -305,6 +305,8 @@ export class OfficeEditSessionService {
   }
 
   async create(filePath: string): Promise<OfficeEditSession> {
+    // 机会式清理过期草稿（含 App 重启后遗留的隐藏草稿目录）
+    await this.cleanupExpired();
     const source = resolve(filePath);
     if (!existsSync(source) || !statSync(source).isFile()) {
       throw new OfficeEditSessionError(

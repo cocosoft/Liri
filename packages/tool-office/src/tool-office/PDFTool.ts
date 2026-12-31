@@ -907,13 +907,30 @@ function ensurePdfExt(name: string): string {
   return name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`;
 }
 
+export interface PdfToolSessionPort {
+  /**
+   * 存在活动 PDF 共享草稿会话时，把 organize 操作应用到草稿并返回工具结果；
+   * 无活动会话/不处理时返回 null（调用方保持原有另存副本行为）。
+   */
+  applyFromTool(
+    filePath: string,
+    input: Record<string, unknown>,
+    options?: { sourceToolUseId?: string }
+  ): Promise<ToolResult | null>;
+}
+
 export class PDFTool extends BaseTool<Record<string, unknown>> {
   name = TOOL_NAME_CONSTANTS.pdf;
   private readonly resolveOutputDirOverride?: () => string;
+  private readonly sessionToolPort?: PdfToolSessionPort;
 
-  constructor(resolveOutputDirOverride?: () => string) {
+  constructor(
+    resolveOutputDirOverride?: () => string,
+    sessionToolPort?: PdfToolSessionPort
+  ) {
     super();
     this.resolveOutputDirOverride = resolveOutputDirOverride;
+    this.sessionToolPort = sessionToolPort;
   }
 
   /**
@@ -1231,7 +1248,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
 
   async execute(
     input: Record<string, unknown>,
-    _context: ToolUseContext
+    context: ToolUseContext
   ): Promise<ToolResult> {
     try {
       const { action, title, content, filename } = input as unknown as PDFInput;
@@ -1249,6 +1266,24 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         );
       }
       if (isOrganizeAction) {
+        if (
+          this.sessionToolPort &&
+          action !== 'merge' &&
+          action !== 'split' &&
+          typeof input['filepath'] === 'string' &&
+          input['filepath'].trim()
+        ) {
+          const delegated = await this.sessionToolPort.applyFromTool(
+            resolve(input['filepath']),
+            input,
+            {
+              ...(context?.toolUseId
+                ? { sourceToolUseId: context.toolUseId }
+                : {}),
+            }
+          );
+          if (delegated) return delegated;
+        }
         return this.executeOrganize(
           action as PdfOrganizeAction,
           input as Record<string, unknown>
@@ -1840,6 +1875,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
   }
 }
 
-export function createPDFTool(): PDFTool {
-  return new PDFTool();
+export function createPDFTool(deps?: {
+  resolveOutputDir?: () => string;
+  sessionToolPort?: PdfToolSessionPort;
+}): PDFTool {
+  return new PDFTool(deps?.resolveOutputDir, deps?.sessionToolPort);
 }

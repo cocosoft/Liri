@@ -104,6 +104,8 @@
       "@openliri/notebook/*": ["../../packages/notebook/src/notebook/*"],
       "@openliri/office-doc": ["../../packages/office-doc/src/office-doc/index.ts"],
       "@openliri/office-doc/*": ["../../packages/office-doc/src/office-doc/*"],
+      "@openliri/office-pdf": ["../../packages/office-pdf/src/office-pdf/index.ts"],
+      "@openliri/office-pdf/*": ["../../packages/office-pdf/src/office-pdf/*"],
       "@openliri/office-mail": ["../../packages/office-mail/src/office-mail/index.ts"],
       "@openliri/office-mail/*": ["../../packages/office-mail/src/office-mail/*"],
       "@openliri/office-calendar": ["../../packages/office-calendar/src/office-calendar/index.ts"],

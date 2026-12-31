@@ -44,6 +44,12 @@ import {
 
 import { computeWheelZoom } from "./previewZoomWheel";
 import { computeAnchoredScroll, type ZoomAnchor } from "./previewZoomAnchor";
+import { useOfficeStore } from "../../stores/officeStore";
+import {
+  contextRefFromFile,
+  OFFICE_CONTEXT_MAX_REFS,
+} from "../views/office/officeContext";
+import { fillOfficeChatInput } from "../views/office/officeChatInput";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -51,6 +57,8 @@ interface PdfPreviewProps {
   contentZoom?: number;
   /** Ctrl/Cmd + 滚轮缩放回调（办公模块工具栏缩放；缺省不拦截滚轮） */
   onZoomChange?: (zoom: number) => void;
+  /** 共享草稿相对路径（办公模块有活动 PDF 草稿时读取草稿预览） */
+  draftRelativePath?: string;
 }
 
 type LoadState =
@@ -158,8 +166,24 @@ export default function PdfPreview({
   file,
   contentZoom = 100,
   onZoomChange,
+  draftRelativePath,
 }: PdfPreviewProps) {
   const { t } = useTranslation();
+  const selectedFile = useOfficeStore((state) => state.selectedFile);
+  const composerRefs = useOfficeStore((state) => state.composerRefs);
+  const setPreviewAnchor = useOfficeStore((state) => state.setPreviewAnchor);
+  const pendingFocusAnchor = useOfficeStore((state) => state.pendingFocusAnchor);
+  const clearPendingFocusAnchor = useOfficeStore(
+    (state) => state.clearPendingFocusAnchor,
+  );
+  const addComposerContextRef = useOfficeStore(
+    (state) => state.addComposerContextRef,
+  );
+  const isOfficePreview = Boolean(
+    selectedFile &&
+      ((selectedFile.path && selectedFile.path === file.path) ||
+        selectedFile.id === file.name),
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<PDFDocumentProxy | null>(null);
   const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
@@ -218,7 +242,9 @@ export default function PdfPreview({
     async function load() {
       try {
         const blobRes = await http.get<Blob>(
-          `/api/file/stream?path=${encodeURIComponent(file.path)}`,
+          draftRelativePath
+            ? `/v1/doc/download?file=${encodeURIComponent(draftRelativePath)}`
+            : `/api/file/stream?path=${encodeURIComponent(file.path)}`,
           { responseType: "blob" },
         );
         if (blobRes.ok === false) {
@@ -285,7 +311,7 @@ export default function PdfPreview({
         releaseWorker();
       }
     };
-  }, [file.path, t, reloadTick]);
+  }, [file.path, draftRelativePath, t, reloadTick]);
 
   /** 跟随容器尺寸变化重算 Fit width 基准 */
   useEffect(() => {
@@ -403,6 +429,36 @@ export default function PdfPreview({
     },
     [totalPages],
   );
+
+  /** 办公模块：上报 PDF 当前页锚点供 AI 文件上下文使用 */
+  useEffect(() => {
+    if (!isOfficePreview || state.kind !== "ready") return;
+    setPreviewAnchor({
+      kind: "pdf",
+      page: currentPage,
+      pageCount: state.doc.numPages,
+    });
+  }, [currentPage, isOfficePreview, state, setPreviewAnchor]);
+
+  /** 办公模块：消费 AI 回答定位标记中的 PDF 页码目标 */
+  useEffect(() => {
+    if (
+      !isOfficePreview ||
+      state.kind !== "ready" ||
+      !pendingFocusAnchor ||
+      pendingFocusAnchor.target.kind !== "pdf"
+    ) {
+      return;
+    }
+    goToPage(pendingFocusAnchor.target.page);
+    clearPendingFocusAnchor();
+  }, [
+    pendingFocusAnchor,
+    isOfficePreview,
+    state,
+    goToPage,
+    clearPendingFocusAnchor,
+  ]);
 
   /** 全文搜索：逐页取文本内容聚合命中（大小写不敏感），并定位到首个命中页 */
   useEffect(() => {
@@ -638,6 +694,52 @@ export default function PdfPreview({
   const { doc } = state;
   const pageNumbers = Array.from({ length: doc.numPages }, (_, i) => i + 1);
   const activeHit = activeMatch >= 0 ? searchMatches[activeMatch] : undefined;
+  const handleAskAiPage = () => {
+    if (!selectedFile) return;
+    const selectedText = window.getSelection()?.toString().trim() || undefined;
+    const ref = contextRefFromFile(
+      selectedFile,
+      {
+        kind: "pdf",
+        page: currentPage,
+        pageCount: doc.numPages,
+        ...(selectedText ? { selectedText: selectedText.slice(0, 2000) } : {}),
+      },
+      {
+        source: "selection",
+        ...(selectedText ? { excerpt: selectedText } : {}),
+      },
+    );
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t("office.pdfAskAiPagePrompt", "请帮我分析第 {{page}} 页的内容：", {
+        page: currentPage,
+      }),
+    );
+  };
+  const handleEditAiPage = () => {
+    if (!selectedFile) return;
+    const selectedText = window.getSelection()?.toString().trim() || undefined;
+    const ref = contextRefFromFile(
+      selectedFile,
+      {
+        kind: "pdf",
+        page: currentPage,
+        pageCount: doc.numPages,
+        ...(selectedText ? { selectedText: selectedText.slice(0, 2000) } : {}),
+      },
+      {
+        source: "selection",
+        ...(selectedText ? { excerpt: selectedText } : {}),
+      },
+    );
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t("office.pdfEditPagePrompt", "请按我的要求修改第 {{page}} 页：", {
+        page: currentPage,
+      }),
+    );
+  };
   const navButtonClass =
     "flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700";
 
@@ -726,6 +828,30 @@ export default function PdfPreview({
           </button>
         </div>
         <div className="flex items-center gap-1">
+          {isOfficePreview && (
+            <>
+              <button
+                type="button"
+                data-testid="pdf-ask-ai-page"
+                onClick={handleAskAiPage}
+                disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+                title={t("office.pdfAskAiPage", "询问 AI 关于本页")}
+                className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+              >
+                {t("office.pdfAskAiPage", "询问 AI 本页")}
+              </button>
+              <button
+                type="button"
+                data-testid="pdf-ask-ai-edit"
+                onClick={handleEditAiPage}
+                disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+                title={t("office.pdfEditPage", "让 AI 修改本页")}
+                className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-600 hover:bg-indigo-100 disabled:opacity-40 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
+              >
+                {t("office.pdfEditPage", "让 AI 修改本页")}
+              </button>
+            </>
+          )}
           {searchOpen ? (
             <>
               <input

@@ -49,6 +49,8 @@ interface FilePreviewContentProps {
   contentZoom?: number;
   /** Ctrl/Cmd + 滚轮缩放回调（办公模块工具栏缩放；缺省不拦截滚轮） */
   onContentZoomChange?: (zoom: number) => void;
+  /** 共享草稿相对路径（PDF 草稿预览） */
+  pdfDraftPath?: string;
 }
 
 /**
@@ -67,6 +69,7 @@ function FilePreviewContent({
   hideHeader = false,
   contentZoom,
   onContentZoomChange,
+  pdfDraftPath,
 }: FilePreviewContentProps) {
   const { t } = useTranslation();
   const paging = usePreviewPaging(file);
@@ -141,6 +144,7 @@ function FilePreviewContent({
             file={file}
             contentZoom={effectiveZoom}
             onZoomChange={handleZoomChange}
+            draftRelativePath={pdfDraftPath}
           />
           {!zoomControlled && (
             <PreviewZoomOverlay

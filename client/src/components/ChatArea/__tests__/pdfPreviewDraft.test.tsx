@@ -1,0 +1,133 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const getMock = vi.fn();
+vi.mock("../../../services/httpClient", () => ({
+  http: { get: (...args: unknown[]) => getMock(...args) },
+}));
+const getDocumentMock = vi.fn();
+vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
+  GlobalWorkerOptions: {},
+  PDFWorker: class {
+    destroy() {}
+  },
+  getDocument: (...args: unknown[]) => getDocumentMock(...args),
+  TextLayer: class {
+    render() {
+      return Promise.resolve();
+    }
+    cancel() {}
+  },
+}));
+vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker", () => ({
+  default: class {
+    terminate() {}
+  },
+}));
+
+import { useOfficeStore } from "../../../stores/officeStore";
+import PdfPreview from "../PdfPreview";
+
+const FILE = {
+  path: "/docs/demo.pdf",
+  name: "demo.pdf",
+  content: "",
+  type: "pdf" as const,
+};
+
+function fakePdfBlob(): Blob {
+  const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+  return {
+    arrayBuffer: async () =>
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    size: bytes.byteLength,
+  } as unknown as Blob;
+}
+
+function fakePdfPage() {
+  return {
+    getViewport: ({ scale }: { scale: number }) => ({
+      width: 600 * scale,
+      height: 800 * scale,
+    }),
+    render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+    getTextContent: async () => ({ items: [] }),
+  };
+}
+
+describe("PdfPreview 办公草稿协同", () => {
+  afterEach(() => {
+    cleanup();
+    getMock.mockReset();
+    getDocumentMock.mockReset();
+    vi.restoreAllMocks();
+    useOfficeStore.setState({
+      selectedFile: null,
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+  });
+
+  it("有草稿时从 /v1/doc/download 读草稿，上报 PDF 页锚点并提供 AI 本页入口", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    getMock.mockResolvedValue({ ok: true, data: fakePdfBlob() });
+    useOfficeStore.setState({
+      selectedFile: {
+        id: "demo.pdf",
+        name: "demo.pdf",
+        path: "/docs/demo.pdf",
+        size: 100,
+        mtime: 1,
+      },
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    const input = document.createElement("input");
+    input.setAttribute("data-office-chat-input", "");
+    document.body.appendChild(input);
+    try {
+      render(
+        <PdfPreview
+          file={FILE}
+          draftRelativePath=".office-drafts/sess-1/demo.pdf"
+        />,
+      );
+      await waitFor(() => expect(getDocumentMock).toHaveBeenCalled());
+      const loadUrl = getMock.mock.calls[0]?.[0] as string;
+      expect(loadUrl).toContain("/v1/doc/download?file=");
+      expect(loadUrl).toContain(
+        encodeURIComponent(".office-drafts/sess-1/demo.pdf"),
+      );
+      await waitFor(() =>
+        expect(useOfficeStore.getState().previewAnchor).toMatchObject({
+          kind: "pdf",
+          page: 1,
+          pageCount: 2,
+        }),
+      );
+
+      fireEvent.click(await screen.findByTestId("pdf-ask-ai-edit"));
+      const refs = useOfficeStore.getState().composerRefs;
+      expect(refs).toHaveLength(1);
+      expect(refs[0]).toMatchObject({
+        source: "selection",
+        anchor: { kind: "pdf", page: 1, pageCount: 2 },
+      });
+      expect(input.value).toBe("请按我的要求修改第 1 页：");
+    } finally {
+      input.remove();
+    }
+  });
+});

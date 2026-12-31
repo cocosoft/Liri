@@ -51,6 +51,8 @@ interface GenericFileRendererProps {
   contentZoom?: number;
   /** Ctrl/Cmd + 滚轮缩放回调（办公模块工具栏缩放） */
   onContentZoomChange?: (zoom: number) => void;
+  /** 共享草稿相对路径（PDF 草稿预览） */
+  draftRelativePath?: string;
 }
 
 type MarkdownViewStatus = "loading" | MarkdownRenderStatus | "render-error";
@@ -90,6 +92,7 @@ export function GenericFileRenderer({
   file,
   contentZoom,
   onContentZoomChange,
+  draftRelativePath,
 }: GenericFileRendererProps) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<FilePreview | null>(null);
@@ -614,6 +617,7 @@ export function GenericFileRenderer({
       hideHeader
       contentZoom={contentZoom}
       onContentZoomChange={onContentZoomChange}
+      pdfDraftPath={draftRelativePath}
     />
   );
 }

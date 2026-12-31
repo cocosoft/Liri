@@ -545,6 +545,176 @@ export async function addPdfPageNumbersBuffer(
   return savePdf(doc);
 }
 
+export interface PdfTextOverlayOptions {
+  text: string;
+  page?: number;
+  pages?: number[] | 'all';
+  /** PDF 坐标（pt，左下角原点）；缺省左上角附近 */
+  x?: number;
+  y?: number;
+  fontSize?: number;
+  color?: string;
+  opacity?: number;
+  rotation?: number;
+  fontPath?: string;
+}
+
+/** 在指定页的坐标位置叠加一段文字（矢量文字，不修改原页面内容流）。 */
+export async function addPdfTextOverlayBuffer(
+  buffer: Buffer,
+  options: PdfTextOverlayOptions
+): Promise<Buffer> {
+  const text = (options.text ?? '').trim();
+  if (!text) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', '叠加文字不能为空');
+  }
+  const fontSize = validateFontSize(options.fontSize, 14);
+  const opacity = validateOpacity(options.opacity, 1);
+  const color = parseColor(options.color ?? '#111111');
+  const rotation = options.rotation ?? 0;
+  if (!Number.isFinite(rotation)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'rotation 必须是数值（度）'
+    );
+  }
+  const x = options.x ?? 72;
+  const y = options.y ?? 72;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'x/y 必须是数值坐标（pt）'
+    );
+  }
+  const doc = await loadPdf(buffer);
+  const total = doc.getPageCount();
+  const targets =
+    options.pages !== undefined
+      ? resolveTargetPages(doc, options.pages)
+      : resolveTargetPages(doc, [options.page ?? 1]);
+  if (total <= 0) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', 'PDF 没有任何页面');
+  }
+  const font = await loadOverlayFont(doc, text, options.fontPath);
+  for (const pageNumber of targets) {
+    const page = doc.getPage(pageNumber - 1);
+    page.drawText(text, {
+      x,
+      y,
+      size: fontSize,
+      font,
+      color,
+      opacity,
+      rotate: degrees(rotation),
+    });
+  }
+  return savePdf(doc);
+}
+
+export interface PdfImageOverlayOptions {
+  imagePath: string;
+  page?: number;
+  pages?: number[] | 'all';
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  opacity?: number;
+}
+
+/** 在指定页叠加一张 PNG/JPEG 图片；可指定位置与宽高（pt）。 */
+export async function addPdfImageOverlayBuffer(
+  buffer: Buffer,
+  options: PdfImageOverlayOptions
+): Promise<Buffer> {
+  const imagePath = (options.imagePath ?? '').trim();
+  if (!imagePath) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', 'image_path 不能为空');
+  }
+  if (!existsSync(imagePath)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `图片文件不存在：${imagePath}`
+    );
+  }
+  const lower = imagePath.toLowerCase();
+  if (!lower.endsWith('.png') && !lower.endsWith('.jpg') && !lower.endsWith('.jpeg')) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '图片叠加仅支持 PNG / JPEG'
+    );
+  }
+  const opacity = validateOpacity(options.opacity, 1);
+  const x = options.x ?? 72;
+  const y = options.y ?? 72;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'x/y 必须是数值坐标（pt）'
+    );
+  }
+  const doc = await loadPdf(buffer);
+  const imageBytes = readFileSync(imagePath);
+  const embedded = lower.endsWith('.png')
+    ? await doc.embedPng(imageBytes)
+    : await doc.embedJpg(imageBytes);
+  const width =
+    options.width !== undefined ? options.width : embedded.width;
+  const height =
+    options.height !== undefined ? options.height : embedded.height;
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'width/height 必须是正数（pt）'
+    );
+  }
+  const targets =
+    options.pages !== undefined
+      ? resolveTargetPages(doc, options.pages)
+      : resolveTargetPages(doc, [options.page ?? 1]);
+  for (const pageNumber of targets) {
+    const page = doc.getPage(pageNumber - 1);
+    page.drawImage(embedded, { x, y, width, height, opacity });
+  }
+  return savePdf(doc);
+}
+
+/**
+ * 填写 PDF 已有 AcroForm 文本字段（仅对已存在字段赋值；未找到字段时报错）。
+ * flatten=true 时将表单值压平进页面内容（不可再编辑）。
+ */
+export async function fillPdfFormBuffer(
+  buffer: Buffer,
+  fields: Record<string, string>,
+  flatten = false
+): Promise<Buffer> {
+  const entries = Object.entries(fields ?? {});
+  if (entries.length === 0) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', 'fields 不能为空');
+  }
+  const doc = await loadPdf(buffer);
+  const form = doc.getForm();
+  const available = new Set(
+    form.getFields().map((field) => field.getName())
+  );
+  for (const [name, value] of entries) {
+    if (!available.has(name)) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `PDF 表单不存在字段：${name}`
+      );
+    }
+    form.getTextField(name).setText(String(value));
+  }
+  if (flatten) form.flatten();
+  return savePdf(doc);
+}
+
 export interface PdfMetadata {
   title?: string;
   author?: string;

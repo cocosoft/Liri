@@ -1,0 +1,12 @@
+{
+  "extends": "../../app/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "sourceMap": false,
+    "rootDir": "../.."
+  },
+  "include": ["src/**/*"],
+  "files": ["../global.d.ts"],
+  "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]
+}

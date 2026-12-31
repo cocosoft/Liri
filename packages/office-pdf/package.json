@@ -1,0 +1,23 @@
+{
+  "name": "@openliri/office-pdf",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri office-pdf 子包 —— PDF 协同编辑操作适配（页面操作/叠加式编辑）",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/office-pdf/index.ts",
+      "import": "./src/office-pdf/index.ts"
+    },
+    "./*": {
+      "types": "./src/office-pdf/*.ts",
+      "import": "./src/office-pdf/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@openliri/infra": "file:../infra"
+  }
+}

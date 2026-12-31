@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@openliri/infra": "file:../infra",
+    "@openliri/office-pdf": "file:../office-pdf",
     "@openliri/kernel": "file:../kernel",
     "@openliri/mcp": "file:../mcp",
     "@openliri/service": "file:../service"

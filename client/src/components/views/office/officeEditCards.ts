@@ -16,6 +16,7 @@ const OFFICE_EDIT_TOOL_NAMES = new Set([
   "office:edit",
   "office_edit",
   "doc_edit",
+  "pdf",
 ]);
 
 function fileNameOf(filePath: string): string {

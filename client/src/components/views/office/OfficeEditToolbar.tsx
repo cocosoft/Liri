@@ -108,6 +108,14 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   slideDelete: Trash2,
   slideHidden: EyeOff,
   slideTransition: Play,
+  pdfRotate: Replace,
+  pdfDeletePages: Trash2,
+  pdfReorder: ListChecks,
+  pdfInsertBlank: FilePlus2,
+  pdfCrop: SquareDashed,
+  pdfWatermark: Sparkles,
+  pdfPageNumbers: ListOrdered,
+  pdfTextOverlay: TextCursorInput,
 };
 
 interface ToolbarGroupDef {
@@ -252,6 +260,26 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       labelKey: "office.editGroupTemplate",
       labelDefault: "模板",
       actionKeys: ["fillTemplate"],
+    },
+  ],
+  pdf: [
+    {
+      key: "pages",
+      labelKey: "office.editGroupPdfPages",
+      labelDefault: "页面",
+      actionKeys: [
+        "pdfRotate",
+        "pdfDeletePages",
+        "pdfReorder",
+        "pdfInsertBlank",
+        "pdfCrop",
+      ],
+    },
+    {
+      key: "overlay",
+      labelKey: "office.editGroupPdfOverlay",
+      labelDefault: "叠加",
+      actionKeys: ["pdfWatermark", "pdfPageNumbers", "pdfTextOverlay"],
     },
   ],
 };

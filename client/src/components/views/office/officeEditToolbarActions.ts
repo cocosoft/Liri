@@ -6,6 +6,7 @@ import type { ActionDef } from "./officeEditToolbarActionsShared";
 import { DOCX_ACTIONS } from "./officeEditToolbarActionsDocx";
 import { XLSX_ACTIONS } from "./officeEditToolbarActionsXlsx";
 import { PPTX_ACTIONS } from "./officeEditToolbarActionsPptx";
+import { PDF_ACTIONS } from "./officeEditToolbarActionsPdf";
 
 export type {
   ActionDef,
@@ -19,5 +20,6 @@ export function actionsForFile(fileName: string): ActionDef[] {
   if (ext === "docx") return DOCX_ACTIONS;
   if (ext === "xlsx") return XLSX_ACTIONS;
   if (ext === "pptx") return PPTX_ACTIONS;
+  if (ext === "pdf") return PDF_ACTIONS;
   return [];
 }

@@ -77,6 +77,35 @@ describe("officeContext 文件上下文（Phase A）", () => {
     expect(out).toContain("expected_revision=revision");
   });
 
+  it("PDF 锚点与定位标记：页码标签、上下文 view 与 [[office:...#pdf:page=N]] 解析", () => {
+    expect(formatAnchorLabel({ kind: "pdf", page: 2, pageCount: 5 })).toBe(
+      "第 2 页",
+    );
+    expect(formatFocusTargetLabel("a.pdf", { kind: "pdf", page: 3 })).toBe(
+      "a.pdf · 第 3 页",
+    );
+    const out = buildMessageWithContext("修改第二页", [
+      {
+        id: "ctx-a.pdf",
+        file: { id: "a.pdf", name: "a.pdf", ext: "pdf" },
+        anchor: { kind: "pdf", page: 2, pageCount: 5, selectedText: "标题" },
+        excerpt: "标题",
+        source: "selection",
+      },
+    ]);
+    expect(out).toContain("  view: page=2; pageCount=5");
+    expect(out).toContain("[[office:文件名#pdf:page=页码]]");
+    const segments = splitOfficeMessageSegments(
+      "见 [[office:a.pdf#pdf:page=3]]",
+    );
+    const locator = segments.find((item) => item.type === "locator");
+    expect(locator).toMatchObject({
+      type: "locator",
+      fileRef: "a.pdf",
+      target: { kind: "pdf", page: 3 },
+    });
+  });
+
   it("锚点标签格式（Excel 工作表+选区 / PPT 页 / Word 页）", () => {
     expect(
       formatAnchorLabel({

@@ -165,21 +165,21 @@
 
 ### B2：`notebook-mcp` 拆分（P2）
 
-- [ ] 盘点 `packages/notebook`、`notebook-notes` 存储与 UI 调用边界；
-- [ ] 形成 `notebook-mcp` 工具契约（读取/单元格写入/转换/校验）；
-- [ ] 通过宿主注入 storage/workspace 端口，禁止 Server 直接依赖 Liri DB；
-- [ ] 独立仓库、测试、冒烟、契约与 Liri 薄桥接；
+- [x] 盘点 `packages/notebook`、`notebook-notes` 存储与 UI 调用边界（以 workspace .ipynb 文件为边界，MCP 不直连 Liri DB）；
+- [x] 形成 `notebook-mcp` 工具契约（notebook_read / write_cell / convert / validate + contracts/notebook-mcp.json）；
+- [x] 通过宿主注入 workspace 根，禁止 Server 直接依赖 Liri DB；
+- [x] 独立仓库、测试、冒烟、契约与 Liri 薄桥接（`TryLoadNotebookMcpTools`；loader 完整接入待后续）；
 - [ ] UI 继续通过 Workbench Extension 消费，不因 MCP 化迁移页面。
 
 **验收**：宿主外 notebook 文件可读/写/转换/校验；无 app 层导入；Liri fallback 回归通过。
 
 ### B3：`evals-mcp` 拆分（P2）
 
-- [ ] 盘点 `packages/evals` 的 suite 运行、报告、消融与外部命令依赖；
-- [ ] 确定模型调用/凭据/工作区由宿主注入的端口；
-- [ ] 独立仓库 `liri-evals-mcp`，先暴露低频/low-risk 查询与报告工具，再开放 run；
-- [ ] 高风险 run 需宿主审批与沙箱；禁止在 Server 内硬编码凭据；
-- [ ] `wb-evals` UI 继续作为官方 UI 扩展。
+- [x] 盘点 `packages/evals` 的 suite 运行、报告、消融与外部命令依赖（evals-mcp 先做不执行命令/不调模型的套件管理/报告/消融规划面）；
+- [x] 确定模型调用/凭据/工作区由宿主注入的端口（MCP 不持有模型凭据、不执行命令）；
+- [x] 独立仓库 `liri-evals-mcp`，暴露低频/low-risk 查询、校验、报告与消融规划工具（run 由宿主后续受控接入）；
+- [x] 禁止在 Server 内硬编码凭据/执行任意命令（运行/模型调用留宿主）；
+- [x] `wb-evals` UI 继续作为官方 UI 扩展（未改 UI）。
 
 **验收**：独立 suite 冒烟通过；Liri 可经 MCP 执行只读报告查询与受控 run；回退/错误结构化。
 
@@ -220,10 +220,13 @@
 | 日期 | 任务 | 状态 | 提交 / 证据 |
 |---|---|---|---|
 | 2026-12-31 | B0/B1 启动 | 进行中（Liri 接线已落地） | `openliri/liri-browser-mcp` `d7cbae6` / `4c2df0c`；`liri-mcp-contracts` `b71ad6a`（browser contract）；Liri `browserMcpBridge` + `wrapBrowserToolWithMcpFallback` 接入 `createBrowserTool` + 2 测试 |
-| — | B1 browser-mcp | 待执行 | — |
-| — | B2 notebook-mcp | 待执行 | — |
-| — | B3 evals-mcp | 待执行 | — |
+| 2026-12-31 | B1 browser-mcp | 进行中（独立仓库/桥接已落地） | `openliri/liri-browser-mcp` `d7cbae6`/`4c2df0c`；Liri `402549dee` |
+| 2026-12-31 | B2 notebook-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-notebook-mcp`；`liri-mcp-contracts` `c4fe587`；Liri `notebookMcpBridge` + 测试 |
+| 2026-12-31 | B3 evals-mcp | 进行中（独立仓库/契约/桥接模块已落地） | `openliri/liri-evals-mcp` `a159461`；`liri-mcp-contracts` `5b5f756`；Liri `evalsMcpBridge` + 测试 |
 | — | B4 knowledge-mcp 评估 | 待执行 | — |
 | — | B5 统一收口 | 待执行 | — |
+
+
+
 
 

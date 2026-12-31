@@ -1373,6 +1373,7 @@ const enSettings = {
     history: "History",
     retry: "Retry Config",
     pageTitle: "Cron Tasks",
+    batchPartialFailed: "Some scheduled tasks failed",
     newTask: "New Task",
     creating: "Creating...",
     tabTasks: "Tasks",

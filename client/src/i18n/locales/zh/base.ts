@@ -949,6 +949,7 @@ const zhBase = {
     searchingOlder: "正在搜索更早消息…",
     sessionDetail: "会话详情",
     sessionId: "会话 ID",
+    sessionActions: "会话操作",
     messageCount: "消息数",
     roundCount: "对话轮次",
     tokenUsage: "Token 用量",

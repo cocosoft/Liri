@@ -8,6 +8,16 @@ import { voiceService } from "../services/voiceService";
 beforeEach(() => {
   // 避免 connectWebSocket 读取设置时发起真实网络请求，导致测试在 CI 上受网络/超时影响
   vi.spyOn(voiceService, "getSettings").mockRejectedValue(new Error("offline"));
+  // 模拟 WebSocket 已建立连接（测试只验证 startSession 成功后错误状态清除）
+  vi.spyOn(useVoiceStore.getState(), "connectWebSocket").mockImplementation(
+    async () => {
+      useVoiceStore.setState({
+        wsConnected: true,
+        sessionState: "connected",
+        error: "stale connect error",
+      });
+    },
+  );
   useVoiceStore.setState({
     isRecording: false,
     isProcessing: false,

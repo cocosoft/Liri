@@ -994,6 +994,7 @@ const enBase = {
     searchingOlder: "Searching older messages…",
     sessionDetail: "Session Detail",
     sessionId: "Session ID",
+    sessionActions: "Session actions",
     messageCount: "Messages",
     roundCount: "Rounds",
     tokenUsage: "Token Usage",

@@ -24,6 +24,7 @@ import {
   isScopeCurrent,
 } from "./sessionScope";
 import type { MessageSet, MessageGet } from "./chat-message.types";
+import { EventBasedStreamAggregator } from "./streaming/EventBasedStreamAggregator";
 
 const logger = createLogger("stores:chat:message");
 
@@ -794,6 +795,46 @@ export async function attachStreamImpl(
     activeStreamSessionId: sid,
   });
 
+  // #2770：attach 回放 text/thinking/tool_call/tool_completed/done 等实时 chunk 时，
+  // 复用事件聚合器增量派生 assistant 消息，避免切回运行中会话后界面假死到本轮结束。
+  const initialMessages = get().messages ?? [];
+  const lastMessage = initialMessages[initialMessages.length - 1];
+  const attachAssistantId =
+    lastMessage?.role === "assistant" && lastMessage.session_id === sid
+      ? lastMessage.id
+      : crypto.randomUUID();
+  const attachAggregator = new EventBasedStreamAggregator();
+  await attachAggregator.init([], sid, {
+    assistantMessageId: attachAssistantId,
+  });
+  const applyReplayChunk = (chunk: Parameters<
+    EventBasedStreamAggregator["appendChunk"]
+  >[0]): void => {
+    if (!isCurrentUiSession(get, sid)) return;
+    attachAggregator.appendChunk(chunk);
+    if (!isScopeCurrent(scope, get())) return;
+    const derived = attachAggregator.deriveMessages();
+    const derivedAssistant = [...derived]
+      .reverse()
+      .find((m) => m.id === attachAssistantId);
+    if (!derivedAssistant) return;
+    const nextMessage = {
+      ...derivedAssistant,
+      id: attachAssistantId,
+      session_id: sid,
+    };
+    const current = get().messages ?? [];
+    if (current.some((m) => m.id === attachAssistantId)) {
+      set({
+        messages: current.map((m) =>
+          m.id === attachAssistantId ? { ...m, ...nextMessage } : m,
+        ),
+      });
+    } else {
+      set({ messages: [...current, nextMessage] });
+    }
+  };
+
   let failure: string | null = null;
   let attachFromSeq: number | undefined;
   let attachRunId: string | undefined;
@@ -851,6 +892,9 @@ export async function attachStreamImpl(
           if (uiActive) {
             set({ error: chunk.content, errorCode: chunk.errorCode ?? null });
           }
+        } else {
+          // #2770：text / thinking / tool_call / tool_completed / done 等实时回放帧
+          applyReplayChunk(chunk);
         }
       }
       if (retryAfterCursorGap) {

@@ -259,4 +259,53 @@ describe("attachStreamImpl", () => {
     expect(seenSending).toEqual([false]);
     expect(h.get().isSending).toBe(false);
   });
+
+  it("#2770 回放 text/tool chunk 在流结束前增量更新当前会话", async () => {
+    const h = harness();
+    let textDuringStream: string | undefined;
+    mocks.attachStream.mockImplementation(async function* () {
+      yield {
+        type: "text",
+        content: "增量正文",
+        messageId: "a1",
+      } as StreamChunk;
+      textDuringStream = (
+        (h.get().messages as Array<{ id: string; content?: string }>).find(
+          (m) => m.id === "a1",
+        ) ?? {}
+      ).content;
+      yield {
+        type: "tool_call",
+        content: "",
+        messageId: "a1",
+        toolCall: {
+          id: "tc1",
+          name: "bash",
+          arguments: { command: "ls" },
+          status: "running",
+        },
+      } as StreamChunk;
+      yield {
+        type: "tool_completed",
+        content: "",
+        tool_call_id: "tc1",
+        tool_name: "bash",
+        result_data: { ok: true },
+      } as StreamChunk;
+      yield { type: "done", content: "" } as StreamChunk;
+    });
+
+    await attachStreamImpl(h.set as never, h.get as never, SID);
+
+    expect(textDuringStream).toContain("增量正文");
+    const msg = (
+      h.get().messages as Array<{
+        id: string;
+        content?: string;
+        blocks?: unknown[];
+      }>
+    ).find((m) => m.id === "a1");
+    expect(msg?.content).toContain("增量正文");
+    expect(msg?.blocks?.length).toBeGreaterThan(0);
+  });
 });

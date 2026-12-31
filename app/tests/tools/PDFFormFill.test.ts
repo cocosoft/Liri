@@ -21,6 +21,7 @@ describe('PDF 表单填写（类型化字段）', () => {
       name: 'Alice',
       agree: true,
       choice: 'B',
+      theme: 'Dark',
     });
     const fields = await getPdfFormFieldsBuffer(filled);
     const byName = Object.fromEntries(fields.map((f) => [f.name, f]));
@@ -28,6 +29,11 @@ describe('PDF 表单填写（类型化字段）', () => {
     expect(byName.agree?.value).toBe(true);
     expect(byName.choice?.value).toEqual(['B']);
     expect(byName.choice?.options).toEqual(['A', 'B']);
+    expect(byName.theme?.value).toBe('Dark');
+    expect(byName.theme?.options).toEqual(['Light', 'Dark']);
+    expect(
+      byName.theme?.widgets?.map((widget) => widget.option).sort(),
+    ).toEqual(['Dark', 'Light']);
     expect(byName.name?.widgets?.[0]?.pageIndex).toBe(0);
     expect(byName.name?.widgets?.[0]?.width).toBeGreaterThan(0);
     expect(byName.name?.widgets?.[0]?.height).toBeGreaterThan(0);

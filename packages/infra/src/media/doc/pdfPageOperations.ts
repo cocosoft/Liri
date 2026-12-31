@@ -1040,6 +1040,8 @@ export interface PdfFormFieldWidget {
   y: number;
   width: number;
   height: number;
+  /** radio/checkbox 控件对应的导出值 */
+  option?: string;
 }
 
 export interface PdfFormFieldInfo {
@@ -1059,12 +1061,20 @@ export async function getPdfFormFieldsBuffer(
   const doc = await loadPdf(buffer);
   const fields = doc.getForm().getFields();
   const pageIndexByRef = new Map(
-    doc
-      .getPages()
-      .map((page, index) => [page.ref.toString(), index] as const)
+    doc.getPages().map((page, index) => [page.ref.toString(), index] as const)
   );
   const widgetsOf = (field: {
-    acroField: { getWidgets(): Array<{ P(): unknown; getRectangle(): { x: number; y: number; width: number; height: number } }> };
+    acroField: {
+      getWidgets(): Array<{
+        P(): unknown;
+        getRectangle(): {
+          x: number;
+          y: number;
+          width: number;
+          height: number;
+        };
+      }>;
+    };
   }): PdfFormFieldWidget[] => {
     const widgets: PdfFormFieldWidget[] = [];
     for (const widget of field.acroField.getWidgets()) {
@@ -1090,11 +1100,16 @@ export async function getPdfFormFieldsBuffer(
       const name = field.getName();
       const widgets = widgetsOf(field);
       const withWidgets = <T extends Omit<PdfFormFieldInfo, 'widgets'>>(
-        info: T
+        info: T,
+        list: PdfFormFieldWidget[] = widgets
       ): T & { widgets?: PdfFormFieldWidget[] } =>
-        widgets.length > 0 ? { ...info, widgets } : info;
+        list.length > 0 ? { ...info, widgets: list } : info;
       if (field instanceof PDFTextField) {
-        return withWidgets({ name, type: 'text', value: field.getText() ?? '' });
+        return withWidgets({
+          name,
+          type: 'text',
+          value: field.getText() ?? '',
+        });
       }
       if (field instanceof PDFCheckBox) {
         return withWidgets({
@@ -1112,12 +1127,20 @@ export async function getPdfFormFieldsBuffer(
         });
       }
       if (field instanceof PDFRadioGroup) {
-        return withWidgets({
-          name,
-          type: 'radio',
-          value: field.getSelected() ?? '',
-          options: field.getOptions(),
-        });
+        const options = field.getOptions();
+        const radioWidgets = widgets.map((widget, index) => ({
+          ...widget,
+          ...(options[index] ? { option: options[index] } : {}),
+        }));
+        return withWidgets(
+          {
+            name,
+            type: 'radio',
+            value: field.getSelected() ?? '',
+            options,
+          },
+          radioWidgets
+        );
       }
       if (field instanceof PDFOptionList) {
         return withWidgets({

@@ -133,6 +133,19 @@ export function PdfFormOverlayLayer({
                 }}
                 className="h-full w-full accent-blue-600"
               />
+            ) : field.type === "radio" && widget.option ? (
+              <input
+                type="radio"
+                data-testid={`pdf-form-field-control-${field.name}`}
+                aria-label={`${field.name} ${widget.option}`}
+                name={`pdf-radio-${field.name}`}
+                checked={typeof value === "string" && value === widget.option}
+                onChange={() => {
+                  onChange(field.name, widget.option!);
+                  onCommit(field.name, widget.option!);
+                }}
+                className="h-full w-full accent-blue-600"
+              />
             ) : field.options && field.options.length > 0 ? (
               <select
                 data-testid={`pdf-form-field-control-${field.name}`}

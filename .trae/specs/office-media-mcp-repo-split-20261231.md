@@ -3,7 +3,7 @@
 > **状态**：📝 方案待评审（尚未执行代码迁移）
 > **日期**：2026-12-31
 > **范围**：`packages/office-mcp`、`packages/media-mcp`、`packages/mail-calendar-mcp`、共享 Streamable HTTP 传输层，以及上述包依赖的 Liri 内部 `@openliri/*` 包与 Liri 宿主侧薄适配。
-> **目标**：先把 **MCP Server 执行面** 独立成可单独测试、构建、发布和部署的仓库（暂名 `liri-office-mcp`）；Liri 继续持有权限/审批/凭据/UI 扩展/工作台集成；领域实现包（`office-*`、`tool-office`、`tool-media`）待 MCP 仓库稳定后再评估是否迁出。
+> **目标**：先把 **MCP Server 执行面** 独立成可单独测试、构建、发布和部署的仓库（已创建 `openliri/liri-office-mcp`）；Liri 继续持有权限/审批/凭据/UI 扩展/工作台集成；领域实现包（`office-*`、`tool-office`、`tool-media`）待 MCP 仓库稳定后再评估是否迁出。
 > **基线**：`office/media` 能力包拆分、MCP 化、Streamable HTTP 远端传输、状态持久化均已落地（见 `office-media-mcp-capability-packs-20261230.md`）。
 
 ---
@@ -107,7 +107,7 @@ liri-office-mcp/
 
 ### T0：决策冻结与包清单
 
-- [ ] 确认新仓库名/归属组织（默认：`liri-office-mcp`，组织 `openliri`）；
+- [x] 确认新仓库名/归属组织：`openliri/liri-office-mcp`（已创建，bootstrap commit 见执行记录）；
 - [ ] 确认发布渠道：默认 GitHub Packages；记录是否允许公开 npm；
 - [ ] 确认首批迁移包清单：`office-mcp`、`media-mcp`、`mail-calendar-mcp`、`mcp-http`；
 - [ ] 确认 `@openliri/*` 发布包清单与 semver 策略（建议先 `0.1.x`，工具契约变更走 `0.2.0`）；
@@ -210,9 +210,10 @@ liri-office-mcp/
 
 | 日期 | 任务 | 状态 | 提交 / 证据 |
 |---|---|---|---|
-| — | T0 决策冻结 | 待执行 | — |
+| 2026-12-31 | T0 决策冻结 | 仓库已创建 | `https://github.com/openliri/liri-office-mcp`（bootstrap: docs: bootstrap liri-office-mcp repository） |
 | — | T1 mcp-http 独立 | 待执行 | — |
 | — | T2 发布准备 | 待执行 | — |
 | — | T3 新仓库迁移 | 待执行 | — |
 | — | T4 Liri 薄适配 | 待执行 | — |
 | — | T5 可选深化 | 待执行 | — |
+

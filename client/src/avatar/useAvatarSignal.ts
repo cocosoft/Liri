@@ -6,11 +6,11 @@
  * - 流式/工具/错误：chat store；工具运行态复用 deriveToolOutcome
  * - 待审批：pendingApprovalsStore（SSE 驱动，只取是否/数量，不取文案）
  * - 耳朵/嘴巴：voiceStore（真实录音/唤醒监听、真实播放）
- * - 离线：backendStore
+ * - 离线：backendStore + connectionMonitor（订阅连接态实时变化）
  *
  * 不复制状态、不写入 store、不创建后端接口；卸载由 React/Zustand 自动清理。
  */
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { SESSION_STATUS } from "@shared/types/status-types";
 import type { Message } from "../types";
 import type { PendingApprovalItem } from "../stores/pendingApprovalsStore";
@@ -24,6 +24,10 @@ import {
 import { usePendingApprovalsStore } from "../stores/pendingApprovalsStore";
 import { useVoiceStore } from "../stores/voiceStore";
 import { useBackendStore } from "../stores/backendStore";
+import {
+  ConnectionState,
+  connectionMonitor,
+} from "../services/connectionMonitor";
 import {
   AVATAR_STATE,
   deriveAvatarState,
@@ -50,6 +54,14 @@ function toShortErrorCode(
   if (!error) return null;
   const code = typeof errorCode === "string" ? errorCode.trim() : "";
   return code.length > 0 && code.length <= 64 ? code : AVATAR_STATE.ERROR;
+}
+
+function subscribeConnection(onChange: () => void): () => void {
+  return connectionMonitor.subscribe(() => onChange());
+}
+
+function getConnectionConnectedSnapshot(): boolean {
+  return connectionMonitor.getState() === ConnectionState.CONNECTED;
 }
 
 /** 视觉输入/分析相关工具（工具名为协议标识，不参与状态语义判断） */
@@ -166,7 +178,13 @@ export function useAvatarSignal(
     (s) => s.isRecording || s.wakeWordListening,
   );
   const ttsSpeaking = useVoiceStore((s) => s.isPlaying);
-  const connected = useBackendStore((s) => s.status.running);
+  const backendRunning = useBackendStore((s) => s.status.running);
+  const connectionConnected = useSyncExternalStore(
+    subscribeConnection,
+    getConnectionConnectedSnapshot,
+    getConnectionConnectedSnapshot,
+  );
+  const connected = backendRunning && connectionConnected;
 
   const sessionStatus = runtime?.sessionStatus ?? sessionStoreStatus;
   const paused =

@@ -998,9 +998,11 @@ export class BashTool extends BaseTool {
         message: rawMsg,
       })
     ) {
-      const missingMsg =
-        '目标不存在（事实结果）：目标路径确实没有（这是事实查询结果，不是命令执行失败）。' +
-        '如需确认路径，请用 glob / list 工具；如需创建目录，请用对应的写工具。';
+      const missingMsg = buildShellHint({
+        shell: this.isWindows ? 'windows-cmd' : 'posix-bash',
+        code: 'path_not_found',
+        command: executedCommand,
+      });
       logger.info('bash: path_not_found', {
         sessionId: context.sessionId,
         commandPreview: executedCommandPreview ?? '',

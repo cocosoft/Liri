@@ -61,6 +61,7 @@ export {
 export {
   handleDocEditSessionCreate,
   handleDocEditSessionGet,
+  handleDocEditSessionFormFields,
   handleDocEditSessionApplyOperation,
   handleDocEditSessionUndo,
   handleDocEditSessionRedo,

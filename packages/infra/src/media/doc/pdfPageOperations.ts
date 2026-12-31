@@ -10,7 +10,17 @@
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { existsSync, readFileSync } from 'node:fs';
 import fontkit from '@pdf-lib/fontkit';
-import { degrees, PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import {
+  degrees,
+  PDFCheckBox,
+  PDFDocument,
+  PDFDropdown,
+  PDFOptionList,
+  PDFRadioGroup,
+  PDFTextField,
+  rgb,
+  StandardFonts,
+} from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
 import { parsePdfPageSelection } from '../pdf/PdfPageSelection';
 import {
@@ -638,7 +648,11 @@ export async function addPdfImageOverlayBuffer(
     );
   }
   const lower = imagePath.toLowerCase();
-  if (!lower.endsWith('.png') && !lower.endsWith('.jpg') && !lower.endsWith('.jpeg')) {
+  if (
+    !lower.endsWith('.png') &&
+    !lower.endsWith('.jpg') &&
+    !lower.endsWith('.jpeg')
+  ) {
     throw new PdfPageOperationError(
       'INVALID_ARGUMENT',
       '图片叠加仅支持 PNG / JPEG'
@@ -658,8 +672,7 @@ export async function addPdfImageOverlayBuffer(
   const embedded = lower.endsWith('.png')
     ? await doc.embedPng(imageBytes)
     : await doc.embedJpg(imageBytes);
-  const width =
-    options.width !== undefined ? options.width : embedded.width;
+  const width = options.width !== undefined ? options.width : embedded.width;
   const height =
     options.height !== undefined ? options.height : embedded.height;
   if (
@@ -699,9 +712,7 @@ export async function fillPdfFormBuffer(
   }
   const doc = await loadPdf(buffer);
   const form = doc.getForm();
-  const available = new Set(
-    form.getFields().map((field) => field.getName())
-  );
+  const available = new Set(form.getFields().map((field) => field.getName()));
   for (const [name, value] of entries) {
     if (!available.has(name)) {
       throw new PdfPageOperationError(
@@ -866,7 +877,15 @@ export async function addPdfAnnotationBuffer(
     const opacity = validateOpacity(options.opacity, 0.35);
     for (const pageNumber of targets) {
       const page = doc.getPage(pageNumber - 1);
-      page.drawRectangle({ x, y, width, height, color, opacity, borderWidth: 0 });
+      page.drawRectangle({
+        x,
+        y,
+        width,
+        height,
+        color,
+        opacity,
+        borderWidth: 0,
+      });
     }
     return savePdf(doc);
   }
@@ -922,6 +941,41 @@ export async function addPdfAnnotationBuffer(
     });
   }
   return savePdf(doc);
+}
+
+export interface PdfFormFieldInfo {
+  name: string;
+  type: 'text' | 'checkbox' | 'dropdown' | 'radio' | 'optionList' | 'other';
+  value?: string | boolean | string[];
+}
+
+/** 读取 PDF AcroForm 字段清单与当前值（无表单返回空数组）。 */
+export async function getPdfFormFieldsBuffer(
+  buffer: Buffer
+): Promise<PdfFormFieldInfo[]> {
+  const doc = await loadPdf(buffer);
+  const fields = doc.getForm().getFields();
+  return fields
+    .map((field): PdfFormFieldInfo => {
+      const name = field.getName();
+      if (field instanceof PDFTextField) {
+        return { name, type: 'text', value: field.getText() ?? '' };
+      }
+      if (field instanceof PDFCheckBox) {
+        return { name, type: 'checkbox', value: field.isChecked() };
+      }
+      if (field instanceof PDFDropdown) {
+        return { name, type: 'dropdown', value: field.getSelected() };
+      }
+      if (field instanceof PDFRadioGroup) {
+        return { name, type: 'radio', value: field.getSelected() ?? '' };
+      }
+      if (field instanceof PDFOptionList) {
+        return { name, type: 'optionList', value: field.getSelected() };
+      }
+      return { name, type: 'other' };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export interface PdfMetadata {
@@ -1156,7 +1210,11 @@ export async function duplicatePdfPagesBuffer(
   const doc = await loadPdf(buffer);
   const total = doc.getPageCount();
   const targetAfter = afterPage ?? total;
-  if (!Number.isInteger(targetAfter) || targetAfter < 0 || targetAfter > total) {
+  if (
+    !Number.isInteger(targetAfter) ||
+    targetAfter < 0 ||
+    targetAfter > total
+  ) {
     throw new PdfPageOperationError(
       'INVALID_ARGUMENT',
       `after_page 必须在 0–${total} 之间（收到 ${String(afterPage)}）`

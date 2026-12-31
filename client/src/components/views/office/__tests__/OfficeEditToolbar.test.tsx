@@ -12,12 +12,17 @@ const editDocMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/officeApi", () => ({
   officeApi: { editDoc: editDocMock },
 }));
+const formFieldsMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../services/officeEditSession", () => ({
+  officeEditSessionApi: { formFields: formFieldsMock },
+}));
 
 import { OfficeEditToolbar } from "../OfficeEditToolbar";
 
 describe("OfficeEditToolbar 编辑工具栏", () => {
   beforeEach(() => {
     editDocMock.mockReset();
+    formFieldsMock.mockReset();
     useOfficeStore.setState({ previewAnchor: null, editSessions: {} });
   });
 
@@ -104,6 +109,54 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     } finally {
       useOfficeStore.setState({ fileList: originalFileList });
     }
+  });
+
+  it("PDF 填写表单：读取表单字段并填充字段模板/追加字段", async () => {
+    formFieldsMock.mockResolvedValue({
+      ok: true,
+      fields: [
+        { name: "name", type: "text", value: "张三" },
+        { name: "agree", type: "checkbox", value: true },
+      ],
+    });
+    useOfficeStore.setState({
+      editSessions: {
+        "report.pdf": {
+          id: "pdf-sess-1",
+          filePath: "/docs/report.pdf",
+          fileName: "report.pdf",
+          format: "pdf",
+          draftPath: "/output/.office-drafts/pdf-sess-1/report.pdf",
+          draftRelativePath: ".office-drafts/pdf-sess-1/report.pdf",
+          revision: 1,
+          status: "active",
+          createdAt: 1,
+          updatedAt: 1,
+          operations: [],
+        },
+      },
+    });
+    render(
+      <OfficeEditToolbar fileName="report.pdf" filePath="/docs/report.pdf" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-pdfFillForm"));
+    fireEvent.click(screen.getByTestId("office-edit-pdf-fetch-fields"));
+    await waitFor(() =>
+      expect(screen.getByTestId("office-edit-pdf-fields")).toBeTruthy(),
+    );
+    expect(formFieldsMock).toHaveBeenCalledWith("pdf-sess-1");
+
+    fireEvent.click(screen.getByTestId("office-edit-pdf-fill-template"));
+    const fieldsInput = screen.getByTestId(
+      "office-edit-field-fields",
+    ) as HTMLTextAreaElement;
+    expect(JSON.parse(fieldsInput.value)).toEqual({
+      name: "张三",
+      agree: true,
+    });
+    fireEvent.change(fieldsInput, { target: { value: "{}" } });
+    fireEvent.click(screen.getByTestId("office-edit-pdf-field-name"));
+    expect(JSON.parse(fieldsInput.value)).toEqual({ name: "张三" });
   });
 
   it("PDF：旋转与添加水印提交 action 风格草稿操作", async () => {

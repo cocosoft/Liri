@@ -229,6 +229,29 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(await getPdfPageCount(readFileSync(session!.draftPath))).toBe(3);
   });
 
+  it('getPdfFormFields：无 AcroForm 的 PDF 草稿返回空字段列表；非 PDF 会话拒绝', async () => {
+    await service.create(source);
+    expect(await service.getPdfFormFields('pdf-sess-1')).toEqual([]);
+    const docxService = new OfficeEditSessionService({
+      resolveOutputDir: () => outDir,
+      now: () => 2_000,
+      idFactory: () => 'docx-sess-1',
+    });
+    // 构造带合法 zip 结构的 docx 以创建会话
+    const { createNativeDocx } = await import('@openliri/tool-office');
+    const realDocx = createNativeDocx('表单测试', '# 标题\n\n正文', outDir)
+      .filePath;
+    await docxService.create(realDocx);
+    let err: unknown;
+    try {
+      await docxService.getPdfFormFields('docx-sess-1');
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(OfficeEditSessionError);
+    expect((err as OfficeEditSessionError).code).toBe('UNSUPPORTED_FORMAT');
+  });
+
   it('非法操作失败回滚草稿且不递增 revision', async () => {
     await service.create(source);
     const draftBefore = readFileSync(join(outDir, '.office-drafts', 'pdf-sess-1', 'demo.pdf'));

@@ -22,7 +22,11 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
-import { getPdfPageCount } from '@openliri/infra/media/doc/pdfPageOperations';
+import {
+  getPdfFormFieldsBuffer,
+  getPdfPageCount,
+  type PdfFormFieldInfo,
+} from '@openliri/infra/media/doc/pdfPageOperations';
 import { applyPdfEditOperation } from '@openliri/office-pdf/edit/PdfEditOperations';
 import type {
   Tool,
@@ -322,6 +326,36 @@ export class OfficeEditSessionService {
       }
     }
     return cloneSession(session);
+  }
+
+  /** 读取当前 PDF 草稿的 AcroForm 字段清单（仅 PDF 会话支持） */
+  async getPdfFormFields(sessionId: string): Promise<PdfFormFieldInfo[]> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      if (session.format !== 'pdf') {
+        throw new OfficeEditSessionError(
+          'UNSUPPORTED_FORMAT',
+          '仅 PDF 编辑会话支持读取表单字段',
+          session.revision
+        );
+      }
+      if (!existsSync(session.draftPath)) {
+        throw new OfficeEditSessionError(
+          'DRAFT_VALIDATION_FAILED',
+          '草稿文件不存在，无法读取表单字段',
+          session.revision
+        );
+      }
+      try {
+        return await getPdfFormFieldsBuffer(readFileSync(session.draftPath));
+      } catch (err) {
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          `读取 PDF 表单字段失败：${err instanceof Error ? err.message : String(err)}`,
+          session.revision
+        );
+      }
+    });
   }
 
   findActiveByFile(filePath: string): OfficeEditSession | null {

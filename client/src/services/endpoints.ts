@@ -515,6 +515,8 @@ export const ENDPOINTS = {
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}`,
     editSessionOperations: (id: string) =>
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}/operations`,
+    editSessionFormFields: (id: string) =>
+      `/v1/doc/edit-sessions/${encodeURIComponent(id)}/form-fields`,
     editSessionUndo: (id: string) =>
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}/undo`,
     editSessionRedo: (id: string) =>

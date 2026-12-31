@@ -469,7 +469,6 @@ const zhBase = {
     insightsPending: "待决问题",
     insightsFiles: "涉及文件",
     insightsSuggestions: "建议",
-    sessionActions: "会话操作",
     replyPrefsTitle: "回复设置",
     effortLabel: "详略",
     effortAuto: "自动",

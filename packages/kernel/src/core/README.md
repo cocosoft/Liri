@@ -31,6 +31,14 @@
 当前仅作为可复用原语，**不替换**既有 `DIContainer` / `EventBus` / SPI；K1/K2 再决定
 如何将 tools/session/llm/agent 的定义收敛到 seam 与插件组合模型。
 
+## K1：capability seam + event log 原语（2026-12-31）
+
+`capabilitySeam.ts` 提供：
+- `defineCapability<T>()` + `ScopedRegistry<T>`：按 scope 注册/解析 provider，子 scope 继承并可覆盖/撤销；
+- `EventLog<E>`：append-only 事件序列 + 订阅 + `fold()` 投影（不持久化，持久化由 infra/app 注入）。
+
+同样仅作为可迁移原语，现有 tools/session 实现保持不变。
+
 ## 明确**不在** core
 
 - 业务域：`session` / `chat` / `query` / `tools` / `channels` / `runtime` / `infrastructure`（service / app 层）；

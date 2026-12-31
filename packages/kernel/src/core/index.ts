@@ -188,4 +188,5 @@ export * from './systemgraph/SystemGraph';
 export * from './systemgraph/types';
 // P1（2026-10-28）：`estop/estop`（fs 落盘）迁 `@modules/runtimeHost`，内核不再转出。
 export * from './serviceContext';
+export * from './capabilitySeam';
 

@@ -3,7 +3,7 @@
 > **状态**：📝 方案待评审（尚未执行代码迁移）
 > **日期**：2026-12-31
 > **范围**：`packages/office-mcp`、`packages/media-mcp`、`packages/mail-calendar-mcp`、共享 Streamable HTTP 传输层，以及上述包依赖的 Liri 内部 `@openliri/*` 包与 Liri 宿主侧薄适配。
-> **目标**：先把 **MCP Server 执行面** 独立成可单独测试、构建、发布和部署的仓库（`openliri/liri-office-mcp` + `openliri/liri-media-mcp`；media-mcp 已独立，避免与 office-mcp 捆绑）；Liri 继续持有权限/审批/凭据/UI 扩展/工作台集成；领域实现包（`office-*`、`tool-office`、`tool-media`）待 MCP 仓库稳定后再评估是否迁出。
+> **目标**：先把 **MCP Server 执行面** 独立成可单独测试、构建、发布和部署的仓库（`openliri/liri-office-mcp` + `openliri/liri-media-mcp` + `openliri/liri-mcp-http`（共享 HTTP 传输层））；Liri 继续持有权限/审批/凭据/UI 扩展/工作台集成；领域实现包（`office-*`、`tool-office`、`tool-media`）待 MCP 仓库稳定后再评估是否迁出。
 > **基线**：`office/media` 能力包拆分、MCP 化、Streamable HTTP 远端传输、状态持久化均已落地（见 `office-media-mcp-capability-packs-20261230.md`）。
 
 ---
@@ -215,7 +215,8 @@ liri-office-mcp/
 | 2026-12-31 | T2 发布准备 | 已落地 | `b75cba87d`；`v0.1.0-deps` release bundle；`app/scripts/build-mcp-deps-bundle.ts` |
 | 2026-12-31 | T3 新仓库迁移 | 已落地 | `openliri/liri-office-mcp` `0854a74`（迁移 4 个包 + tests/scripts/docs/CI/release/Dockerfile + vendor bundle） |
 | 2026-12-31 | T4 Liri 薄适配 | 已落地 | `492f7a408`；新仓库 `0854a74` + `b15628a`；Liri 删除 4 个 MCP Server 源包与重复测试/脚本，保留领域 fallback 与薄桥接 |
-| 2026-12-31 | T5 独立 media 仓库 | 已落地 | `openliri/liri-media-mcp` `057f73f`；`openliri/liri-office-mcp` `ffcdd14`（移出 media-mcp，office/mail 独立仓库） |
+| 2026-12-31 | T5 独立 media 仓库 | 已落地 | `openliri/liri-media-mcp` `057f73f`；`openliri/liri-office-mcp` `ffcdd14`（移出 media-mcp，office/mail 独立仓库）；`openliri/liri-mcp-http` `8ddd02e`（共享传输层独立，office/media 仓库改为消费 vendor tarball） |
+
 
 
 

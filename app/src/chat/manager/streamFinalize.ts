@@ -311,12 +311,9 @@ export class ChatStreamFinalize {
     }
     getOTelTracing().endSpan(streamSpan, SpanStatusCode.OK);
 
-    // Bug Fix: 清理 AbortController（当前流已完成，允许新请求）
-    if (
-      deps.sessionAbortControllers.get(session.id) === streamAbortController
-    ) {
-      deps.sessionAbortControllers.delete(session.id);
-    }
+    // #2745：AbortController 清理已推迟到 finalizeStreamFlow 的 finally（releaseStreamOwnership 之后），
+    // 保证收尾期间 isSessionStreaming 与仍有锁的 mutex 一致；此处不再提前删除。
+    void streamAbortController;
     // B-05（2026-10-09）：同步清理会话 `executionId`（仅当仍属本次流）
     if (deps.sessionExecutionIds.get(session.id) === options?.executionId) {
       deps.sessionExecutionIds.delete(session.id);

@@ -156,6 +156,13 @@ export async function finalizeStreamFlow(
   } finally {
     // P2 修复（AB-2）+ BUG-1/2 收敛 + P2-1e：**唯一释放点**，释放恰好一次。
     releaseStreamOwnership(mutex, session.id, mutexHeld, governorAdmitted);
+    // #2745：controller 与 mutex 同源派生 —— 先释放锁，再按同一实例清理注册，
+    // 收尾事件落盘期间 isSessionStreaming 仍为 true（与锁一致）；失败/早退路径也必经此处。
+    if (
+      host.sessionAbortControllers?.get(session.id) === streamAbortController
+    ) {
+      host.sessionAbortControllers.delete(session.id);
+    }
     interactionTracing.endInteractionSpan();
     savePlainTextCheckpoint({
       checkpoint: plainTextCheckpoint,

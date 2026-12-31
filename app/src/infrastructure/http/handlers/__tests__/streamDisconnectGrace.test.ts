@@ -185,4 +185,26 @@ describe('getGraceRemainingMs（#2748 建议 2：宽限期倒计时数据）', (
     expect(getGraceRemainingMs('s-deadline-attach')).toBeUndefined();
     ctl.finish();
   });
+
+  it('attach 后订阅者离开 ⇒ 取消旧定时器，重新进入后台时获得新的宽限窗口', async () => {
+    let subscribers = true;
+    let aborted = 0;
+    const ctl = createGracefulDetach({
+      graceMs: 200,
+      sessionId: 's-attach-cycle',
+      onAbort: () => aborted++,
+      hasSubscribers: () => subscribers,
+    });
+    ctl.tryDetach('close');
+    clearGraceDeadlineOnAttach('s-attach-cycle');
+    subscribers = false;
+    // 原定时器若未取消会在 t=200ms 提前 abort；新窗口应从本次 tryDetach 起重新计 200ms
+    await sleep(50);
+    ctl.tryDetach('loop');
+    await sleep(170); // t≈220ms：旧定时器已过期，新窗口尚未过期（t≈250ms）
+    expect(aborted).toBe(0);
+    await sleep(60); // t≈280ms：新窗口过期
+    expect(aborted).toBe(1);
+    ctl.finish();
+  });
 });

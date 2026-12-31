@@ -54,15 +54,20 @@ export type DisconnectReason = 'close' | 'loop';
  * 到期 / 有订阅者接管 / finish 时清除。
  */
 const graceDeadlines = new Map<string, number>();
+/** #2748：会话 → 当前宽限控制器（attach 成功时用于取消旧定时器，避免重新订阅后按旧截止时间误杀） */
+const graceControllers = new Map<string, GracefulDetachController>();
 
 /**
- * #2748：attach 成功登记订阅后立即清除该会话的宽限倒计时登记。
+ * #2748：attach 成功登记订阅后立即清除该会话的宽限倒计时登记与定时器。
  *
  * 宽限计时与订阅状态必须同源：有人接管后 `/streaming` 不应再下发「xx 秒后中止」，
- * 到期时仍由 `hasSubscribers` 二次判定（防清除登记后被误 abort）。
+ * 旧定时器也不能在订阅者离开后按原截止时间提前 abort；订阅者离开后由下一次
+ * `tryDetach` 重新开启完整宽限窗口。
  */
 export function clearGraceDeadlineOnAttach(sessionId: string): void {
-  graceDeadlines.delete(sessionId);
+  const controller = graceControllers.get(sessionId);
+  if (controller) controller.notifyAttached();
+  else graceDeadlines.delete(sessionId);
 }
 
 /**
@@ -106,6 +111,8 @@ export interface GracefulDetachController {
    * （已 detach / 本轮已收尾 / 无宽限期但已在后台）。
    */
   tryDetach(reason: DisconnectReason): boolean;
+  /** attach 成功接管：取消待执行的宽限定时器/倒计时登记（不改变 detached 写路径） */
+  notifyAttached(): void;
   /** 本轮已收尾：清定时器，且此后的 `tryDetach` 一律视为"无需处理" */
   finish(): void;
 }
@@ -134,52 +141,83 @@ export function createGracefulDetach(
     }
     deadlineAt = undefined;
   };
+  const clearTimer = (): void => {
+    if (timer) clearTimeout(timer);
+    timer = undefined;
+  };
+  const armGrace = (graceMs: number): void => {
+    clearTimer();
+    // #2748 建议 2：登记宽限截止时刻，供 /streaming 状态接口下发剩余倒计时
+    deadlineAt = Date.now() + graceMs;
+    graceDeadlines.set(opts.sessionId, deadlineAt);
+    timer = setTimeout(() => {
+      timer = undefined;
+      clearDeadline();
+      if (!shouldAbortWhenGraceExpires(opts.hasSubscribers(opts.sessionId))) {
+        logger.info('attach 宽限期结束：已有订阅者接管，本轮继续', {
+          sessionId: opts.sessionId,
+        });
+        return;
+      }
+      logger.info('attach 宽限期结束且无人接入，中止本轮', {
+        sessionId: opts.sessionId,
+        graceMs,
+      });
+      opts.onAbort();
+    }, graceMs);
+    // 宽限定时器不得阻止进程退出（与后端其它定时器口径一致）
+    (timer as unknown as { unref?: () => void }).unref?.();
+  };
 
-  return {
+  const controller: GracefulDetachController = {
     isDetached: () => detached,
 
     finish(): void {
       finished = true;
-      if (timer) clearTimeout(timer);
-      timer = undefined;
+      clearTimer();
+      clearDeadline();
+      if (graceControllers.get(opts.sessionId) === controller) {
+        graceControllers.delete(opts.sessionId);
+      }
+    },
+
+    notifyAttached(): void {
+      if (finished) return;
+      // 订阅者接管：取消旧宽限定时代与倒计时登记；detached 写路径保持不变
+      clearTimer();
       clearDeadline();
     },
 
     tryDetach(reason: DisconnectReason): boolean {
       // 已收尾：`res.end()` 之后触发的 close 属正常完结
       if (finished) return true;
+      // 已 detached 且已有订阅者接管：后台继续，不重新启用宽限倒计时
+      if (detached && opts.hasSubscribers(opts.sessionId)) {
+        clearTimer();
+        clearDeadline();
+        return true;
+      }
+      // 已 detached 且宽限定时仍在运行：幂等 continue（不重置原截止时间）
+      if (detached && timer) return true;
       const action = resolveDisconnectAction(opts.graceMs, detached);
-      if (action.kind === 'continue') return true;
       if (action.kind === 'abort') return false;
+      if (action.kind === 'continue') {
+        // 已 detached 但旧定时器因订阅者接管被清除；订阅者离开后重新计完整宽限
+        if (opts.graceMs > 0) armGrace(opts.graceMs);
+        return true;
+      }
 
       detached = true;
       opts.onDetach?.();
-      // #2748 建议 2：登记宽限截止时刻，供 /streaming 状态接口下发剩余倒计时
-      deadlineAt = Date.now() + action.graceMs;
-      graceDeadlines.set(opts.sessionId, deadlineAt);
       logger.info('SSE 客户端断开，进入后台继续（宽限期内等待接入）', {
         sessionId: opts.sessionId,
         graceMs: action.graceMs,
         reason,
       });
-      timer = setTimeout(() => {
-        timer = undefined;
-        clearDeadline();
-        if (!shouldAbortWhenGraceExpires(opts.hasSubscribers(opts.sessionId))) {
-          logger.info('attach 宽限期结束：已有订阅者接管，本轮继续', {
-            sessionId: opts.sessionId,
-          });
-          return;
-        }
-        logger.info('attach 宽限期结束且无人接入，中止本轮', {
-          sessionId: opts.sessionId,
-          graceMs: opts.graceMs,
-        });
-        opts.onAbort();
-      }, action.graceMs);
-      // 宽限定时器不得阻止进程退出（与后端其它定时器口径一致）
-      (timer as unknown as { unref?: () => void }).unref?.();
+      armGrace(action.graceMs);
       return true;
     },
   };
+  graceControllers.set(opts.sessionId, controller);
+  return controller;
 }

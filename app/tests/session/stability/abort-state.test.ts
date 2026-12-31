@@ -40,4 +40,23 @@ describe('#2745 abortSessionStream 状态一致性', () => {
         ?.get()
     ).toBe(beforeAbort + 1);
   });
+
+  it('显式用户停止按 reason=user 计数，与系统中止分维', () => {
+    const svc = getMetricsService();
+    const beforeUser =
+      svc.getMetric('session_abort_total', { reason: 'user' })?.get() ?? 0;
+    const controller = new AbortController();
+    const controllers = new Map<string, AbortController>([
+      ['s-user-stop', controller],
+    ]);
+    const host = {
+      getAbortController: (sid: string) => controllers.get(sid),
+      deleteAbortControllerIfSame: () => {},
+    };
+    abortSessionStream(host, 's-user-stop', 'user');
+    expect(controller.signal.aborted).toBe(true);
+    expect(
+      svc.getMetric('session_abort_total', { reason: 'user' })?.get()
+    ).toBe(beforeUser + 1);
+  });
 });

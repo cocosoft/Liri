@@ -29,12 +29,16 @@
 import http from 'http';
 import path from 'path';
 
-import { getLogger } from '@openliri/infra/monitoring';
+import {
+  getLogger,
+  recordExpectedAbortErrorMisclassification,
+} from '@openliri/infra/monitoring';
 import {
   AppError,
   ErrorCategory,
   ErrorSeverity,
   handleError,
+  isAbortReason,
 } from '@openliri/infra/error';
 import {
   resolveOutputDir,
@@ -246,6 +250,10 @@ export function sendApiError(
   init: ApiErrorInit
 ): void {
   const { status, code, message, details, cause, module, action } = init;
+  // Task 7 门禁：预期中止本不应进入错误响应边界；一旦被当作 API 错误暴露，计入误分类指标（期望 0）。
+  if (cause !== undefined && isAbortReason(cause)) {
+    recordExpectedAbortErrorMisclassification();
+  }
   if (isServerFaultStatus(status) && cause !== undefined) {
     void handleError(cause, {
       module: module ?? 'infrastructure:http',

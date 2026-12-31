@@ -186,7 +186,10 @@ export interface ChatOrchestratorHost {
    */
   getStreamMaxTurn(sessionId: string): Promise<number>;
   /** P3-3：中止指定会话的流式请求（卡死看门狗中断回调用，ChatManager 已实现） */
-  abortSessionStream?(sessionId: string): void;
+  abortSessionStream?(
+    sessionId: string,
+    reason?: import('../manager/streamAbort').StreamAbortReason
+  ): void;
   getSessionMachine(sessionId: string): {
     start(reason?: string): unknown;
     finish(reason?: string): unknown;

@@ -30,13 +30,17 @@ export interface StreamAbortHost {
   ) => void;
 }
 
+/** 中止来源（指标 `session_abort_total{reason}` 标签） */
+export type StreamAbortReason = 'system' | 'user';
+
 /**
  * S1：中止指定会话的流式请求
  * 用于 req.on('close') → 通知后端停止工具执行
  */
 export function abortSessionStream(
   host: StreamAbortHost,
-  sessionId: string
+  sessionId: string,
+  reason: StreamAbortReason = 'system'
 ): void {
   // issue #2050：中止流时清理未消费的模型主动压缩请求，避免跨轮误压缩
   clearModelCompactionRequest(sessionId);
@@ -69,7 +73,7 @@ export function abortSessionStream(
       // 传 Error 形态 reason（带真实栈）—— 该 reason 若在下游外泄，栈可定位遗漏的 catch；
       // 每次新实例（禁止共享单例，否则栈全指向模块加载点）。
       controller.abort(createSystemAbortReason());
-      recordSessionAbort('system');
+      recordSessionAbort(reason);
     }
     // #2745：**不再在 abort 入口立即删除 controller**。
     // 仅清 controller 会把「已中止但仍在 finalize（写 request/end、turn/end、持锁）」误报为

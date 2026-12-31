@@ -19,7 +19,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export const name = 'liri-dsh-bridge';
-export const inject = ['tools'];
+export const inject = ['tools', 'skills'];
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_CALL_TIMEOUT_MS = 60000;

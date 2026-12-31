@@ -124,7 +124,12 @@
   - `app/src/infrastructure/http/handlers/routes/dsh-compat-routes.ts` + route-table：`GET /v1/dsh-compat/panel` 返回 `{enabled,url}`（未启用 `{enabled:false}`）；加入 `adminWriteRoutes` 的 `ADMIN_READ_PATHS`（`/v1/dsh-compat`）以便暴露部署下管理面鉴权。
   - 客户端：新增 `client/src/components/workbench/DshPanelPage.tsx`，路由 `/workbench/dsh`（`AuthGuard` + iframe `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`），导航条目 `wb-dsh`（workbenchGroup `connect`，`coreLocked`，`nav.dshPlugins` zh/en），并登记 `workbench-module-disposition.json`；更新 `workbenchGroups.test.ts` 条目总数 36→37。
   - 实测：app `tsc` 0 错、client `tsc` 0 错；client nav/config 测试 26 pass；`i18n:check` 100% 一致；app eslint 0 错误；`lint:arch` 0 警告；真实嵌入 DSH 通过 `dshCompatRuntime` 跑通（`panelUrl` → 303→cookie→200 `__DSH_BOOT__`；snapshot 5 tools 含 `liri_fixture_ping`）；`dispatchDshCompatRoutes` 经真实 HTTP 服务返回 `{status:200,enabled:true,hasUrl:true}`。
-  - 未验证/限制：完整 Liri 应用启动下 deferred prefetch 的端到端装配（裸脚本无法注入变体标志，未跑全量 app 启动）；Liri 界面 iframe 实际渲染（无浏览器控制）；直连 DSH 端口时 token 会出现在面板 URL（P3 同源代理收紧）；真实第三方 bundle smoke 未做。
+  - 真实第三方 bundle / 权限链验收（2026-12-31 补充）：
+    - 修复 `dsh-bridge` 插件 `inject`：由 `['tools']` 改为 `['tools','skills']`（Cordis 拒绝访问未注入的 `ctx.skills`，superpowers smoke 发现并修复；原实现 skills 恒为空且带 warning）。
+    - `@blugart-dev/dsh-superpowers@1.0.1` **未修改**装入 0.4.0-rc.2 隔离 profile：bridge snapshot 返回 20 个 skills（含 `brainstorming`、`test-driven-development`）；`loadDshSkills` 全部加载 20 个正文（brainstorming 正文 17214 字符）。
+    - app 装配探针（提前 `initVariantFlags`）：`startDshCompatBridge` 后 Liri `skillRegistry` 含 `brainstorming`/`test-driven-development`、size=20、prompt impl 可取正文；`globalToolManager` 注册 `dsh__liri_fixture_ping` 等 5 个工具，`executeTool('dsh__liri_fixture_ping', ...)` 返回 `TOOL_APPROVAL_REQUIRED`（需要人工审批）⇒ 证明 DSH 工具调用受 Liri 权限审批链约束（未绕过）。
+    - 兄弟仓库 `liri-dsh-plugin` 更新 peer 范围（`@deepseek-ai/cordis: ">=4.2.1 <5.0.0"`、`@deepseek-ai/dsh-mcp-manager: ">=0.3.0-rc.4 <1.0.0"`，10 个测试通过）后，`dsh plugin --profile liri-cfg-test add -w <tgz>` exit 0，bundle 进入 `dsh.profile.bundles`；该 profile 启动与 bridge 集成测试通过（pnpm 仍提示其 peer 传递依赖的 cordis 版本 warning，但官方版本门禁通过）。
+  - 未验证/限制：完整 Liri 应用启动（`init.ts` 完整链路）下 deferred prefetch 的端到端装配（用 `initVariantFlags` + 装配函数探针已覆盖核心注册逻辑）；Liri 界面 iframe 实际渲染（无浏览器控制）；直连 DSH 端口时 token 会出现在面板 URL（P3 同源代理收紧）；真实第三方 UI 插件（dsh.client 非 fixture）渲染未验证。
 
 ## 五、P1 入口约束（已锁定）
 

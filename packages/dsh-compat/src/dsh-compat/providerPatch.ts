@@ -29,6 +29,28 @@ export interface CustomProviderPatchBuildResult {
   skipped: Array<{ id: string; reason: string }>;
 }
 
+export interface LiriCatalogProviderRouteSpec {
+  /** pi-ai 已安装 provider id（catalog route）。 */
+  routeId: string;
+  /** 是否把 Liri 配置的 baseURL 写入 catalog 行（azure/标准类型为 true）。 */
+  includeBaseUrl: boolean;
+}
+
+/** Liri ProviderType → pi-ai catalog 路由规格（由启动器消费，单测保证与 env 映射一致）。 */
+export const LIRI_CATALOG_PROVIDER_ROUTES: Readonly<
+  Record<string, LiriCatalogProviderRouteSpec>
+> = {
+  openai: { routeId: 'openai', includeBaseUrl: true },
+  deepseek: { routeId: 'deepseek', includeBaseUrl: true },
+  anthropic: { routeId: 'anthropic', includeBaseUrl: true },
+  google: { routeId: 'google', includeBaseUrl: true },
+  moonshot: { routeId: 'moonshotai', includeBaseUrl: true },
+  grok: { routeId: 'xai', includeBaseUrl: true },
+  azure: { routeId: 'azure', includeBaseUrl: true },
+  vertex: { routeId: 'google-vertex', includeBaseUrl: false },
+  bedrock: { routeId: 'amazon-bedrock', includeBaseUrl: false },
+};
+
 export interface DshCatalogProviderInput {
   /** Liri provider 记录 id（仅用于错误/日志定位）。 */
   id: string;

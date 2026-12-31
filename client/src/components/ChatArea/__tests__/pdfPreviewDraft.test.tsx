@@ -417,6 +417,89 @@ describe("PdfPreview 办公草稿协同", () => {
     );
   });
 
+  it("PDF 表单字段：按控件矩形叠加输入，失焦写回 fill_form 草稿操作", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    applyInlineEditMock.mockResolvedValue({ ok: true });
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    getMock.mockImplementation((url: unknown) => {
+      if (typeof url === "string" && url.includes("/form-fields")) {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            success: true,
+            fields: [
+              {
+                name: "name",
+                type: "text",
+                value: "Alice",
+                widgets: [
+                  { pageIndex: 0, x: 100, y: 100, width: 100, height: 20 },
+                ],
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ ok: true, data: fakePdfBlob() });
+    });
+    const selectedFile = {
+      id: "demo.pdf",
+      name: "demo.pdf",
+      path: "/docs/demo.pdf",
+      size: 100,
+      mtime: 1,
+    };
+    useOfficeStore.setState({
+      selectedFile,
+      editSessions: {
+        "demo.pdf": {
+          id: "pdf-sess-1",
+          filePath: "/docs/demo.pdf",
+          fileName: "demo.pdf",
+          format: "pdf",
+          draftPath: "/output/.office-drafts/pdf-sess-1/demo.pdf",
+          draftRelativePath: ".office-drafts/pdf-sess-1/demo.pdf",
+          revision: 1,
+          status: "active",
+          createdAt: 1,
+          updatedAt: 1,
+          operations: [],
+        },
+      },
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    render(
+      <PdfPreview
+        file={FILE}
+        draftRelativePath=".office-drafts/pdf-sess-1/demo.pdf"
+        draftRevision={1}
+      />,
+    );
+    const control = (await screen.findByTestId(
+      "pdf-form-field-control-name",
+    )) as HTMLInputElement;
+    expect(control.value).toBe("Alice");
+    fireEvent.change(control, { target: { value: "Bob" } });
+    fireEvent.blur(control);
+    await waitFor(() =>
+      expect(applyInlineEditMock).toHaveBeenCalledWith(selectedFile, {
+        action: "fill_form",
+        fields: { name: "Bob" },
+      }),
+    );
+  });
+
   it("高亮工具：拖拽绘制页面区域并写入高亮批注", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),

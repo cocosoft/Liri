@@ -232,6 +232,8 @@ export const zhWorkspaceOffice = {
   pdfFormFieldsEmpty: "未发现 AcroForm 字段",
   pdfFormFieldsFillTemplate: "填入字段模板",
   pdfFormFieldsSessionFailed: "无法创建草稿会话以读取表单字段",
+  pdfFormFieldPlaceholder: "填写字段",
+  pdfFormFieldFailed: "填写表单字段失败",
   editFieldPdfFlatten: "压平表单",
   editFieldPdfPages: "页码范围（如 all / 1-3 / 1,3）",
   editFieldPdfText: "文本内容",

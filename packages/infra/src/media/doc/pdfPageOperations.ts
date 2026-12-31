@@ -1032,12 +1032,24 @@ export async function addPdfAnnotationBuffer(
   return savePdf(doc);
 }
 
+export interface PdfFormFieldWidget {
+  /** 0-based 页下标 */
+  pageIndex: number;
+  /** PDF 坐标（pt，左下角原点） */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface PdfFormFieldInfo {
   name: string;
   type: 'text' | 'checkbox' | 'dropdown' | 'radio' | 'optionList' | 'other';
   value?: string | boolean | string[];
   /** dropdown / radio / optionList 的候选值 */
   options?: string[];
+  /** 字段在页面上的控件矩形（可用于页内叠加输入） */
+  widgets?: PdfFormFieldWidget[];
 }
 
 /** 读取 PDF AcroForm 字段清单与当前值（无表单返回空数组）。 */
@@ -1046,40 +1058,76 @@ export async function getPdfFormFieldsBuffer(
 ): Promise<PdfFormFieldInfo[]> {
   const doc = await loadPdf(buffer);
   const fields = doc.getForm().getFields();
+  const pageIndexByRef = new Map(
+    doc
+      .getPages()
+      .map((page, index) => [page.ref.toString(), index] as const)
+  );
+  const widgetsOf = (field: {
+    acroField: { getWidgets(): Array<{ P(): unknown; getRectangle(): { x: number; y: number; width: number; height: number } }> };
+  }): PdfFormFieldWidget[] => {
+    const widgets: PdfFormFieldWidget[] = [];
+    for (const widget of field.acroField.getWidgets()) {
+      const pageRef = widget.P();
+      const pageIndex =
+        pageRef && typeof pageRef.toString === 'function'
+          ? pageIndexByRef.get(pageRef.toString())
+          : undefined;
+      if (pageIndex === undefined) continue;
+      const rect = widget.getRectangle();
+      widgets.push({
+        pageIndex,
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      });
+    }
+    return widgets;
+  };
   return fields
     .map((field): PdfFormFieldInfo => {
       const name = field.getName();
+      const widgets = widgetsOf(field);
+      const withWidgets = <T extends Omit<PdfFormFieldInfo, 'widgets'>>(
+        info: T
+      ): T & { widgets?: PdfFormFieldWidget[] } =>
+        widgets.length > 0 ? { ...info, widgets } : info;
       if (field instanceof PDFTextField) {
-        return { name, type: 'text', value: field.getText() ?? '' };
+        return withWidgets({ name, type: 'text', value: field.getText() ?? '' });
       }
       if (field instanceof PDFCheckBox) {
-        return { name, type: 'checkbox', value: field.isChecked() };
+        return withWidgets({
+          name,
+          type: 'checkbox',
+          value: field.isChecked(),
+        });
       }
       if (field instanceof PDFDropdown) {
-        return {
+        return withWidgets({
           name,
           type: 'dropdown',
           value: field.getSelected(),
           options: field.getOptions(),
-        };
+        });
       }
       if (field instanceof PDFRadioGroup) {
-        return {
+        return withWidgets({
           name,
           type: 'radio',
           value: field.getSelected() ?? '',
           options: field.getOptions(),
-        };
+        });
       }
       if (field instanceof PDFOptionList) {
-        return {
+        return withWidgets({
           name,
           type: 'optionList',
           value: field.getSelected(),
           options: field.getOptions(),
-        };
+        });
       }
-      return { name, type: 'other' };
+      return withWidgets({ name, type: 'other' });
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -64,10 +64,9 @@ describe('browser-mcp 桥接（B1）', () => {
     } as never;
     const wrapped = wrapBrowserVisionToolWithMcpFallback(builtin);
     expect(wrapped.name).toBe('browser_vision');
-    const result = (await wrapped.execute(
-      { prompt: 'x' },
-      {} as never
-    )) as { data?: { analysis?: string } };
+    const result = (await wrapped.execute({ prompt: 'x' }, {} as never)) as {
+      data?: { analysis?: string };
+    };
     expect(result.data?.analysis).toBe('builtin analysis');
   });
 });

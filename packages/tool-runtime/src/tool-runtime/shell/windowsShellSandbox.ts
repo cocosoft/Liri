@@ -3,10 +3,18 @@
  * - 统一 TEMP/TMP/TMPDIR 指向受管临时目录
  * - 将 Low 完整性/icacls 失败转成结构化 safety_blocked/env_unavailable
  */
-import { mkdirSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { ShellFailureKind } from './shellContract';
+
+const WINDOWS_SANDBOX_TEMP_PREFIX = 'liri-sandbox-';
+const WINDOWS_SANDBOX_TEMP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * 每次沙箱 shell 运行使用**专用叶子临时目录**，而不是共享的 `%TEMP%` 根或整个受管 temp 目录：
@@ -15,7 +23,49 @@ import type { ShellFailureKind } from './shellContract';
 export function resolveWindowsSandboxTempDir(
   pid: number = process.pid
 ): string {
-  return join(tmpdir(), `liri-sandbox-${pid}`);
+  return join(tmpdir(), `${WINDOWS_SANDBOX_TEMP_PREFIX}${pid}`);
+}
+
+/**
+ * 清理历史遗留的 `liri-sandbox-<pid>` 叶子临时目录：
+ * - 只处理当前 OS 临时根下的目录（不递归跟随 symlink）；
+ * - 跳过当前进程目录；
+ * - 仅清理超过 maxAge（默认 24h）的目录，避免误删并发进程正在使用的叶子。
+ */
+export function cleanupStaleWindowsSandboxTempDirs(
+  options: {
+    baseTmp?: string;
+    maxAgeMs?: number;
+    nowMs?: number;
+  } = {}
+): string[] {
+  const base = resolve(options.baseTmp ?? tmpdir());
+  const maxAgeMs = options.maxAgeMs ?? WINDOWS_SANDBOX_TEMP_MAX_AGE_MS;
+  const nowMs = options.nowMs ?? Date.now();
+  const currentName = `${WINDOWS_SANDBOX_TEMP_PREFIX}${process.pid}`;
+  const removed: string[] = [];
+  let entries: string[];
+  try {
+    entries = readdirSync(base);
+  } catch {
+    // @ignore-catch 临时根不可读 ⇒ 不做清理（不阻断调用方）
+    return removed;
+  }
+  for (const name of entries) {
+    if (!name.startsWith(WINDOWS_SANDBOX_TEMP_PREFIX)) continue;
+    if (name === currentName) continue;
+    const full = resolve(join(base, name));
+    try {
+      const stat = lstatSync(full);
+      if (!stat.isDirectory()) continue;
+      if (nowMs - stat.mtimeMs < maxAgeMs) continue;
+      rmSync(full, { recursive: true, force: true });
+      removed.push(full);
+    } catch {
+      // @ignore-catch 已消失/被并发删除/权限不足 ⇒ 留待下次清理
+    }
+  }
+  return removed;
 }
 
 export function buildWindowsShellSandboxEnv(

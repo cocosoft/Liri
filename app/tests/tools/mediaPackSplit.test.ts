@@ -19,18 +19,6 @@ import { capabilityPackRegistry } from '../../src/tools/packs/CapabilityPackRegi
 import { MediaModule } from '../../src/tools/media/MediaModule';
 import { getToolRegistry } from '../../src/tools/ToolRegistry';
 import { getRuntimeToolMeta } from '../../src/tools/runtimeToolMeta';
-import { createMediaMcpServer } from '@openliri/media-mcp/server';
-import {
-  executeMediaMcpTool,
-  getMediaMcpToolDefinitions,
-} from '@openliri/media-mcp/tools';
-import {
-  MEDIA_MCP_PROMPTS,
-  MEDIA_MCP_RESOURCES,
-  buildMediaPrompt,
-  readMediaResource,
-} from '@openliri/media-mcp/content';
-
 const REPO_ROOT = join(import.meta.dir, '../../..');
 const ALL_TEST_TOOLS = [
   ...MEDIA_IMAGE_PACK.tools,
@@ -97,44 +85,3 @@ describe('媒体子域拆包（T4）', () => {
   });
 });
 
-describe('media-mcp server（T4）', () => {
-  it('按 domain 暴露对应工具集，默认 image；描述受预算约束', () => {
-    const image = getMediaMcpToolDefinitions('image');
-    const video = getMediaMcpToolDefinitions('video');
-    const audio = getMediaMcpToolDefinitions('audio');
-    expect(image.map((t) => t.name)).toContain('image');
-    expect(image.map((t) => t.name)).not.toContain('video');
-    expect(video.map((t) => t.name)).toContain('video_generate');
-    expect(video.map((t) => t.name)).not.toContain('tts');
-    expect(audio.map((t) => t.name)).toContain('tts');
-    for (const def of [...image, ...video, ...audio]) {
-      expect(def.description?.length ?? 0).toBeLessThanOrEqual(800);
-    }
-    expect(typeof createMediaMcpServer).toBe('function');
-    expect(typeof createMediaMcpServer({ domain: 'audio' })).toBe('object');
-  });
-
-  it('拒绝越界路径并返回结构化 workspace_escape', async () => {
-    const outside = join(process.cwd(), '..', 'outside-media.png');
-    const result = await executeMediaMcpTool(
-      'media_info',
-      { filePath: outside },
-      { workspaceRoot: process.cwd() }
-    );
-    expect(result.isError).toBe(true);
-    const payload = JSON.parse(
-      String((result.content?.[0] as { text?: string } | undefined)?.text)
-    ) as { failureKind?: string };
-    expect(payload.failureKind).toBe('workspace_escape');
-  });
-
-  it('resources / prompts 可供 MCP client 读取', () => {
-    expect(MEDIA_MCP_RESOURCES.length).toBeGreaterThan(0);
-    expect(readMediaResource('media://capabilities')).toContain('sharp');
-    expect(MEDIA_MCP_PROMPTS.map((p) => p.name)).toEqual(['media-generate']);
-    expect(buildMediaPrompt('media-generate', { domain: 'image' })).toContain(
-      'image'
-    );
-    expect(readMediaResource('media://missing')).toBeNull();
-  });
-});

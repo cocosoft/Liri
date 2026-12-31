@@ -3,7 +3,7 @@
  *
  * - 按子域（image/video/audio）连接宿主配置的 `media-<domain>-mcp`；
  * - 也可通过显式环境变量（LIRI_MEDIA_<DOMAIN>_MCP_COMMAND / AUTOSTART）启动
- *   `packages/media-mcp/src/server.ts`（通过 MEDIA_MCP_DOMAIN 选择子域）；
+ *   `@openliri/media-mcp` 的 HTTP/stdio server（通过 MEDIA_MCP_DOMAIN 选择子域）；
  * - 未配置/启动失败/不可用 ⇒ 返回 null，由 mediaPacks 降级到内置 fallback；
  * - 权限/审批/沙箱仍由宿主 ToolRegistry / 权限链决定。
  */
@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
+import { resolveMcpServerEntry } from './mcpServerPath';
 import type {
   SerializedTool,
   ScopedMcpServerConfig,
@@ -69,17 +70,23 @@ function defaultMediaMcpConfig(
     process.env['LIRI_MEDIA_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolve(
-    import.meta.dir,
-    '../../../../packages/media-mcp/src/server.ts'
+  const serverPath = resolveMcpServerEntry(
+    '@openliri/media-mcp/server',
+    resolve(import.meta.dir, '../../../../packages/media-mcp/src/server.ts')
   );
   const command = envCommand || 'bun';
   const envArgs = splitArgs(
     process.env[envName(domain, 'ARGS')] ?? process.env['LIRI_MEDIA_MCP_ARGS']
   );
   const args =
-    envArgs.length > 0 ? envArgs : envCommand ? [] : ['run', serverPath];
-  if (!envCommand && !existsSync(serverPath)) return null;
+    envArgs.length > 0
+      ? envArgs
+      : envCommand
+        ? []
+        : serverPath
+          ? ['run', serverPath]
+          : [];
+  if (!envCommand && !serverPath) return null;
   const workspaceRoot =
     process.env[`MEDIA_MCP_WORKSPACE_ROOT`]?.trim() || undefined;
   return {
@@ -183,3 +190,4 @@ export async function tryLoadMediaMcpTools(
     return null;
   }
 }
+

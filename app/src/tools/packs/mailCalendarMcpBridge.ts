@@ -15,7 +15,39 @@ import type {
   ScopedMcpServerConfig,
 } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
-import type { MailCalendarAdapter } from '@openliri/mail-calendar-mcp/tools';
+import { resolveMcpServerEntry } from './mcpServerPath';
+
+interface MailCalendarSendInput {
+  to: string | string[];
+  subject: string;
+  body: string;
+  cc?: string[];
+  attachments?: string[];
+}
+
+interface MailCalendarEventInput {
+  id?: string;
+  summary: string;
+  start: string;
+  end: string;
+  description?: string;
+  location?: string;
+  attendees?: string[];
+}
+
+interface MailCalendarListInput {
+  start?: string;
+  end?: string;
+}
+
+/** 宿主注入端口（与 @openliri/mail-calendar-mcp 的结构契约保持兼容） */
+interface MailCalendarAdapter {
+  sendMail(args: MailCalendarSendInput): Promise<unknown>;
+  addEvent(event: MailCalendarEventInput): Promise<unknown>;
+  listEvents(input?: MailCalendarListInput): Promise<unknown>;
+  updateEvent(event: MailCalendarEventInput): Promise<unknown>;
+  deleteEvent(id: string): Promise<unknown>;
+}
 
 export const MAIL_CALENDAR_MCP_SERVER_NAME = 'mail-calendar-mcp';
 
@@ -51,15 +83,24 @@ function defaultMailCalendarMcpConfig(): ScopedMcpServerConfig | null {
   const autoStart = process.env['LIRI_MAIL_CALENDAR_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolve(
-    import.meta.dir,
-    '../../../../packages/mail-calendar-mcp/src/server.ts'
+  const serverPath = resolveMcpServerEntry(
+    '@openliri/mail-calendar-mcp/server',
+    resolve(
+      import.meta.dir,
+      '../../../../packages/mail-calendar-mcp/src/server.ts'
+    )
   );
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_MAIL_CALENDAR_MCP_ARGS']);
   const args =
-    envArgs.length > 0 ? envArgs : envCommand ? [] : ['run', serverPath];
-  if (!envCommand && !existsSync(serverPath)) return null;
+    envArgs.length > 0
+      ? envArgs
+      : envCommand
+        ? []
+        : serverPath
+          ? ['run', serverPath]
+          : [];
+  if (!envCommand && !serverPath) return null;
 
   return {
     type: 'stdio',
@@ -187,12 +228,24 @@ async function createLocalMailCalendarAdapter(): Promise<MailCalendarAdapter> {
 }
 
 async function tryLoadInProcessMailCalendarMcpTools(): Promise<MailCalendarMcpBridgeResult | null> {
-  const [{ Client }, { InMemoryTransport }, { createMailCalendarMcpServer }] =
+  const serverSpecifier = ['@openliri', 'mail-calendar-mcp', 'server'].join(
+    '/'
+  );
+  const [{ Client }, { InMemoryTransport }, mailServerMod] =
     await Promise.all([
       import('@modelcontextprotocol/sdk/client/index.js'),
       import('@modelcontextprotocol/sdk/inMemory.js'),
-      import('@openliri/mail-calendar-mcp/server'),
+      import(serverSpecifier) as Promise<{
+        createMailCalendarMcpServer: (options: {
+          adapter: MailCalendarAdapter;
+          workspaceRoot: string;
+        }) => {
+          connect(transport: unknown): Promise<void>;
+          close(): Promise<void>;
+        };
+      }>,
     ]);
+  const { createMailCalendarMcpServer } = mailServerMod;
   const adapter = await createLocalMailCalendarAdapter();
   const server = createMailCalendarMcpServer({
     adapter,

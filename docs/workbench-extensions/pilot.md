@@ -16,7 +16,7 @@
 | 启动静态图 | `bun run lint:startup-graph` | 不因扩展增加 eager 模块 |
 | 领域包基线 | `bun run scripts/measure-domain-pack-size.ts`（`--features=DROP_OFFICE --features=DROP_MEDIA`） | core/personal/coding/headless 不打包完整 office/media 运行时 |
 | 工具披露预算 | `bun run measure:tool-disclosure` | 默认披露面只减不增（T5 已将 `skill` 纳入并更新基线） |
-| MCP 冒烟 | `bun run scripts/smoke-office-media-mcp.ts` | office + media(image/video/audio) tools/resources/prompts 可列 |
+| MCP 冒烟 | `cd liri-office-mcp && bun run smoke`（已迁至独立仓库） | office + media(image/video/audio) tools/resources/prompts 可列 |
 | 扩展安全 | `bun test tests/extension/` + client `iframeBridge` 测试 | origin/version/权限 fail-closed；卸载清理 |
 | 类型/架构 | `bun run typecheck`、`bun run lint:arch`、`bun run lint:infra` | 无新增违规 |
 
@@ -33,3 +33,4 @@
   `lint:infra` 通过（R1–R47 无未登记违规）。
 - 第三方 Workbench UI 首期仅开放 `iframe`（sandbox 无 `allow-same-origin`）与
   `declarative`；受信任 React SDK 仍留待后续受审核通道。
+

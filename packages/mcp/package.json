@@ -19,7 +19,6 @@
   },
   "dependencies": {
     "@openliri/infra": "file:../infra",
-    "@openliri/kernel": "file:../kernel",
-    "@openliri/mcp-http": "file:../mcp-http"
+    "@openliri/kernel": "file:../kernel"
   }
 }

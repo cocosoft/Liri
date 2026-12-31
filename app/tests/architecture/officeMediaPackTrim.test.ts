@@ -45,20 +45,10 @@ describe('office/media 变体裁剪（T6）', () => {
 
   it('跨宿主接入文档与独立 MCP 冒烟脚本存在且覆盖关键约定', () => {
     const docPath = join(REPO_ROOT, 'docs/office-media-mcp/README.md');
-    const smokePath = join(REPO_ROOT, 'app/scripts/smoke-office-media-mcp.ts');
     expect(existsSync(docPath)).toBe(true);
-    expect(existsSync(smokePath)).toBe(true);
     const doc = readFileSync(docPath, 'utf8');
     for (const token of [
-      'office-mcp',
-      'media-mcp',
-      'doc_generate',
-      'office_edit',
-      'tools/resources/prompts',
-      'OFFICE_MCP_WORKSPACE_ROOT',
-      'MEDIA_MCP_DOMAIN',
-      'workspace_escape',
-      'no base64',
+      'https://github.com/openliri/liri-office-mcp',
       'DROP_OFFICE',
       'DROP_MEDIA',
     ]) {
@@ -66,3 +56,4 @@ describe('office/media 变体裁剪（T6）', () => {
     }
   });
 });
+

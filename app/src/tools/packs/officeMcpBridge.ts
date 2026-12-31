@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
+import { resolveMcpServerEntry } from './mcpServerPath';
 import type {
   SerializedTool,
   ScopedMcpServerConfig,
@@ -51,15 +52,21 @@ function defaultOfficeMcpConfig(): ScopedMcpServerConfig | null {
   const autoStart = process.env['LIRI_OFFICE_MCP_AUTOSTART'] === 'true';
   if (!envCommand && !autoStart) return null;
 
-  const serverPath = resolve(
-    import.meta.dir,
-    '../../../../packages/office-mcp/src/server.ts'
+  const serverPath = resolveMcpServerEntry(
+    '@openliri/office-mcp/server',
+    resolve(import.meta.dir, '../../../../packages/office-mcp/src/server.ts')
   );
   const command = envCommand || 'bun';
   const envArgs = splitArgs(process.env['LIRI_OFFICE_MCP_ARGS']);
   const args =
-    envArgs.length > 0 ? envArgs : envCommand ? [] : ['run', serverPath];
-  if (!envCommand && !existsSync(serverPath)) return null;
+    envArgs.length > 0
+      ? envArgs
+      : envCommand
+        ? []
+        : serverPath
+          ? ['run', serverPath]
+          : [];
+  if (!envCommand && !serverPath) return null;
 
   return {
     type: 'stdio',
@@ -184,3 +191,4 @@ export async function tryLoadOfficeMcpTools(): Promise<OfficeMcpBridgeResult | n
     return null;
   }
 }
+

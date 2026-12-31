@@ -12,7 +12,7 @@
 | `openliri/liri-mcp-http` | `@openliri/mcp-http` Streamable HTTP 传输 | 各 MCP 仓库 HTTP 入口依赖 | `mcp-http` |
 | `openliri/liri-browser-mcp` | `browser`、`browser_vision` | `browserMcpBridge`：MCP 优先 + 内置 `BrowserTool` / `BrowserVisionTool` fallback | `browser` |
 | `openliri/liri-notebook-mcp` | `notebook_read`、`notebook_write_cell`、`notebook_convert`、`notebook_validate` | `notebookMcpBridge`：4 个 lazy proxy 工具；内置 `notebook` 保留 | `notebook` |
-| `openliri/liri-evals-mcp` | `eval_list_suites`、`eval_validate_suite`、`eval_report`、`eval_ablation_plan` | `evalsMcpBridge`：4 个只读 lazy proxy 工具 | `evals` |
+| `openliri/liri-evals-mcp` | `eval_list_suites`、`eval_validate_suite`、`eval_report`、`eval_ablation_plan`、`eval_run_suite`（宿主 allow flag） | `evalsMcpBridge`：4 只读 + 1 受控 run lazy proxy 工具 | `evals` |
 
 所有 MCP 仓库均已发布 `v0.1.0` release tarball，并接入共享 reusable gate
 `openliri/liri-mcp-contracts/.github/workflows/mcp-gate.yml`。
@@ -45,7 +45,7 @@
 
 - `LIRI_EVALS_MCP_COMMAND` / `LIRI_EVALS_MCP_ARGS` / `LIRI_EVALS_MCP_AUTOSTART=true`
 - `EVALS_MCP_WORKSPACE_ROOT`
-- 4 个只读工具；不调用模型、不执行命令；受控 run 仍由宿主审批/模型凭据链路负责
+- 4 个只读工具 + 1 个受控 `eval_run_suite`（仅当 `EVALS_MCP_ALLOW_RUN=true` 且宿主审批；运行 workspace 内 `.ts/.js/.mjs` runner，输出 `evals/runs/*.json`）；模型凭据仍由宿主提供
 
 ## 安全边界
 

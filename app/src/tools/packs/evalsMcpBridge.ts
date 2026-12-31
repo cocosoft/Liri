@@ -117,6 +117,16 @@ const EVALS_MCP_TOOL_SPECS: ReadonlyArray<{
       { name: 'variants', type: 'string', description: 'Optional variant labels (array in MCP call)' },
     ],
   },
+  {
+    name: 'eval_run_suite',
+    description:
+      'Controlled eval run: invoke a workspace runner script for a validated suite; requires host approval and EVALS_MCP_ALLOW_RUN=true.',
+    params: [
+      { name: 'path', type: 'string', description: 'Suite JSON path in workspace', required: true },
+      { name: 'runner', type: 'string', description: 'Workspace-relative .ts/.js/.mjs runner', required: true },
+      { name: 'timeoutMs', type: 'number', description: 'Timeout ms (default 60000, max 300000)' },
+    ],
+  },
 ];
 
 export function isEvalsMcpConfigured(): boolean {
@@ -140,6 +150,7 @@ export function createEvalsMcpProxyTool(toolName: string): Tool {
     required: spec.params.filter((param) => param.required).map((param) => param.name),
   };
   const outputJsonSchema = { type: 'object' };
+  const readOnly = spec.name !== 'eval_run_suite';
   let mcpPromise: Promise<EvalsMcpBridgeResult | null> | null = null;
   return {
     name: spec.name,
@@ -149,11 +160,11 @@ export function createEvalsMcpProxyTool(toolName: string): Tool {
     inputJSONSchema,
     outputJsonSchema,
     isMcp: true,
-    riskClass: 'read',
+    riskClass: readOnly ? 'read' : 'write',
     isEnabled: () => true,
-    isReadOnly: () => true,
-    isDestructive: () => false,
-    isConcurrencySafe: () => true,
+    isReadOnly: () => readOnly,
+    isDestructive: () => !readOnly,
+    isConcurrencySafe: () => readOnly,
     execute: async (input: unknown, context: unknown, onProgress?: unknown) => {
       if (!mcpPromise) mcpPromise = tryLoadEvalsMcpTools();
       const result = await mcpPromise;
@@ -175,9 +186,9 @@ export function createEvalsMcpProxyTool(toolName: string): Tool {
       aliases: [],
       inputJSONSchema,
       outputJsonSchema,
-      readOnly: true,
-      destructive: false,
-      concurrencySafe: true,
+      readOnly,
+      destructive: !readOnly,
+      concurrencySafe: readOnly,
     }),
   } as unknown as Tool;
 }

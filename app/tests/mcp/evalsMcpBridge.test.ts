@@ -38,10 +38,11 @@ describe('evals-mcp 桥接（B3）', () => {
       'eval_validate_suite',
       'eval_report',
       'eval_ablation_plan',
+      'eval_run_suite',
     ]);
     for (const tool of tools) {
       expect(tool.getInfo().outputJsonSchema).toBeTruthy();
-      expect(tool.isReadOnly()).toBe(true);
+      expect(tool.isReadOnly()).toBe(tool.name !== 'eval_run_suite');
     }
     const result = (await tools[1]!.execute(
       { path: 'evals/demo.json' },

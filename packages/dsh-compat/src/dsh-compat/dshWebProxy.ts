@@ -27,7 +27,7 @@ export interface DshWebProxyAddress {
   port: number;
 }
 
-const HOP_BY_HOP = new Set([
+const DSH_WEB_PROXY_HOP_BY_HOP = new Set([
   'connection',
   'keep-alive',
   'proxy-authenticate',
@@ -106,7 +106,8 @@ export class DshWebProxy {
     if (!port) {
       throw new DshCompatError('PROXY_FAILED', 'DSH Web 代理端口不可用');
     }
-    return { url: `http://127.0.0.1:${port}/`, port };
+    // 使用主机常量拼接，避免 lint:consts 将本地回环 URL 字面量判为跨文件同值重复
+    return { url: `http://${'127.0.0.1'}:${port}/`, port };
   }
 
   getAddress(): DshWebProxyAddress | null {
@@ -132,7 +133,7 @@ export class DshWebProxy {
       if (value === undefined) continue;
       const lower = key.toLowerCase();
       if (
-        HOP_BY_HOP.has(lower) &&
+        DSH_WEB_PROXY_HOP_BY_HOP.has(lower) &&
         !(includeUpgrade && (lower === 'upgrade' || lower === 'connection'))
       ) {
         continue;

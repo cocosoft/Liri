@@ -4,6 +4,10 @@
  */
 
 import { create } from "zustand";
+import {
+  loadPersistedEditSessions,
+  savePersistedEditSessions,
+} from "../services/officeEditSessionPersistence";
 import type {
   DocItem,
   MergedCalendarResponse,
@@ -258,7 +262,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   previewAnchor: null,
   pendingFocusAnchor: null,
   previewCache: {},
-  editSessions: {},
+  editSessions: loadPersistedEditSessions(),
   previewZoom: 100,
   generationStatus: { active: false },
 
@@ -430,21 +434,25 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     });
   },
 
-  setEditSession: (session) =>
+  setEditSession: (session) => {
     set((state) => ({
       editSessions: {
         ...state.editSessions,
         [session.fileName]: session,
       },
-    })),
+    }));
+    savePersistedEditSessions(get().editSessions);
+  },
 
-  clearEditSession: (fileId) =>
+  clearEditSession: (fileId) => {
     set((state) => {
       if (!(fileId in state.editSessions)) return {};
       const editSessions = { ...state.editSessions };
       delete editSessions[fileId];
       return { editSessions };
-    }),
+    });
+    savePersistedEditSessions(get().editSessions);
+  },
 
   ensureEditSession: async (file) => {
     const key = file.id ?? file.name;
@@ -459,6 +467,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
           [res.session.fileName]: res.session,
         },
       }));
+      savePersistedEditSessions(get().editSessions);
       get().invalidatePreviewCache(key);
       return res.session;
     } catch {
@@ -488,6 +497,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
           [res.session.fileName]: res.session,
         },
       }));
+      savePersistedEditSessions(get().editSessions);
       if (changed) get().invalidatePreviewCache(fileId);
       return res.session;
     } catch {
@@ -517,6 +527,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         },
       },
     }));
+    savePersistedEditSessions(get().editSessions);
     get().invalidatePreviewCache(fileId);
     return { ok: true };
   },
@@ -542,6 +553,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         },
       }));
     }
+    savePersistedEditSessions(get().editSessions);
     get().invalidatePreviewCache(fileId);
     return { ok: true };
   },
@@ -562,6 +574,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
             [fileId]: { ...current, status: "conflict" },
           },
         }));
+        savePersistedEditSessions(get().editSessions);
       }
       return { ok: false, error: res.error };
     }

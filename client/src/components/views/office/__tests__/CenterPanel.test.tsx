@@ -700,6 +700,54 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     }
   });
 
+  it("打开文件时校验恢复的草稿会话：失效会话被清理", async () => {
+    const refresh = vi.fn(async (fileId: string) => {
+      useOfficeStore.setState((state) => {
+        if (!(fileId in state.editSessions)) return state;
+        const editSessions = { ...state.editSessions };
+        delete editSessions[fileId];
+        return { editSessions };
+      });
+      return null;
+    });
+    const originalRefresh = useOfficeStore.getState().refreshEditSession;
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("report.docx"),
+        previewState: "success",
+        fileList: [file("report.docx")],
+        editSessions: {
+          "report.docx": {
+            id: "sess-1",
+            filePath: "/docs/report.docx",
+            fileName: "report.docx",
+            format: "docx",
+            draftPath: "/output/.office-drafts/sess-1/report.docx",
+            draftRelativePath: ".office-drafts/sess-1/report.docx",
+            revision: 1,
+            status: "active",
+            createdAt: 1,
+            updatedAt: 1,
+            operations: [],
+          },
+        },
+        refreshEditSession: refresh,
+      });
+      render(<CenterPanel />);
+      await waitFor(() =>
+        expect(refresh).toHaveBeenCalledWith("report.docx"),
+      );
+      await waitFor(() =>
+        expect(screen.queryByTestId("office-draft-bar")).toBeNull(),
+      );
+    } finally {
+      useOfficeStore.setState({
+        refreshEditSession: originalRefresh,
+        editSessions: {},
+      });
+    }
+  });
+
   it("选中普通文本文件走 GenericFileRenderer，旧版 .doc 显示不支持提示", () => {
     useOfficeStore.setState({
       selectedFile: file("note.txt"),

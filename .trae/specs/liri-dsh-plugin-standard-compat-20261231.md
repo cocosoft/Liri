@@ -243,7 +243,8 @@
 - 已完成（2026-12-31 续 8）：DSH 命令可选暴露为 Liri 工具 `dsh__slash_command`（`LIRI_DSH_COMPAT_EXPOSE_COMMAND_TOOL=true` 开启，write 风险走 Liri 审批链；默认关闭）；daemon 实测 tools:6/panel 200；单测 2 pass（包 58 pass / 2 skip）。
 - 已完成（2026-12-31 续 9）：README 增加“Liri 主 agent loop 与嵌入 DSH 运行时边界”章节（两条独立执行链/工具审批顺序/技能与命令/prompt/C2 钩子边界/不做反向导出）；自定义 Provider 自动路由扩展至 `custom`/`ollama`/`llamacpp`。
 - 已完成（2026-12-31 续 10）：superpowers gate 端到端拒绝实测——嵌入 DSH 内临时 write probe 工具 + 临时 Agent：`superpowers-gate: denied write`，`src/probe.ts` 被拒（isError true，提示先加载 skill），`docs/superpowers/plans/probe.md` artifact 豁免放行；P3 验收“dsh-superpowers gate 类插件在嵌入 DSH 内行为一致”已闭环（skill 解锁路径未单独演练）。
-- 剩余：DSH 斜杠命令是否映射进 Liri 斜杠命令系统待决策；其他非 custom/ollama/llamacpp Provider 自动映射（手工 extra patch 兜底）；P4 可选 UI slot；P5 远端 CI/多版本矩阵实测。
+- 用户确认（2026-12-31）：DSH 斜杠命令维持可选 `dsh__slash_command` 工具、默认关闭，不映射进 Liri 原生斜杠命令系统；默认基线保持 `0.4.0-rc.2`；P4 暂不启动（UI 插件走 U1）。
+- 剩余：其他非 custom/ollama/llamacpp Provider 自动映射（手工 extra patch 兜底）；GitHub 远端 Actions 实跑确认（需推送后触发）。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。
@@ -256,7 +257,7 @@
 - 已完成（2026-12-31 续 3）：兼容矩阵自动化（`compatibility.ts` + 单测强制基线对应 verified 条目）与 README 升级/弃用策略；superpowers gate 行为边界文档化。
 - 已完成（2026-12-31 续 11）：多版本矩阵实测——`0.4.1-alpha.1` bridge snapshot/prompt/commands execute + app runtime 代理页面 200，已登记为 verified；`runtimeInspector` 默认接受任意 verified 版本。
 - 已完成（2026-12-31 续 12）：`0.4.1-alpha.1` 完整回归（host-tool/MCP/superpowers 19 技能/policy guard/superpowers gate 拒绝与豁免/命令执行/代理面板 headless 渲染 badge 1 且 0 错误）全部通过；默认基线仍维持 `0.4.0-rc.2`（alpha 为 verified 备选，是否切为推荐基线待决策）。
-- 已完成（2026-12-31 续 13）：CI 工作流本地 WSL Ubuntu 端到端模拟通过（安装 Node/Bun/pnpm/DSH runtime → 包目录内单测 59 pass/2 skip → env-gated 集成 2 pass）；修复根 bunfig preload 依赖 app 导致干净检出失败（改包目录运行）与 runtime 集成测试未自建 profile（补 ensureProfile）。GitHub 远端 Actions 仍未实际触发，需推送后确认。
+- 已完成（2026-12-31 续 13）：CI 工作流本地 WSL Ubuntu 端到端模拟通过（安装 Node/Bun/pnpm/DSH runtime → 包目录内单测 59 pass/2 skip → env-gated 集成 2 pass）；修复根 bunfig preload 依赖 app 导致干净检出失败（改包目录运行）与 runtime 集成测试未自建 profile（补 ensureProfile）。GitHub 远端 Actions 仍未实际触发，需推送后确认；工作区中与本任务无关的并发改动导致的 `lint:health`/`lint:tool-governance` 失败由对应负责人处理。
 
 ---
 

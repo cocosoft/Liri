@@ -56,4 +56,3 @@ describe('office/media 变体裁剪（T6）', () => {
     }
   });
 });
-

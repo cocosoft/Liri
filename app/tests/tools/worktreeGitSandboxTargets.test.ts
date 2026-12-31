@@ -43,7 +43,8 @@ function fakeIcacls(): {
     }
     if (op === '/remove:g') {
       if (arg === '*S-1-16-4096') {
-        if (writeOwner.has(dir)) return { ok: false, stdout: '', stderr: 'Access is denied.' };
+        if (writeOwner.has(dir))
+          return { ok: false, stdout: '', stderr: 'Access is denied.' };
         levels.delete(dir);
         return { ok: true, stdout: '', stderr: '' };
       }
@@ -137,7 +138,10 @@ describe('linked worktree gitdir 写授权', () => {
       try {
         expect(session.ok).toBe(true);
         const grantedDirs = icacls.calls
-          .filter((args) => args[1] === '/setintegritylevel' && args[2] === '(OI)(CI)Low')
+          .filter(
+            (args) =>
+              args[1] === '/setintegritylevel' && args[2] === '(OI)(CI)Low'
+          )
           .map((args) => resolve(args[0]));
         expect(grantedDirs).toContain(resolve(gitDir));
       } finally {

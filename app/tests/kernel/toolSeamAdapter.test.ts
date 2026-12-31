@@ -52,7 +52,10 @@ describe('K2-0 ToolSeam adapter', () => {
     ]);
     expect(seam.list().map((d) => d.name)).toEqual(['demo']);
     const ok = await seam.execute({ name: 'demo', input: { fail: false } });
-    expect(ok).toEqual({ status: 'success', data: { echoed: { fail: false } } });
+    expect(ok).toEqual({
+      status: 'success',
+      data: { echoed: { fail: false } },
+    });
     expect(calls.length).toBe(1);
     const failed = await seam.execute({ name: 'demo', input: { fail: true } });
     expect(failed).toMatchObject({

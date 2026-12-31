@@ -28,7 +28,10 @@ afterEach(() => {
 });
 
 function makeParams(overrides: {
-  emitEvent: (event: { type: string }, onFailure?: unknown) => Promise<{
+  emitEvent: (
+    event: { type: string },
+    onFailure?: unknown
+  ) => Promise<{
     ok: boolean;
     tailSeq: number;
   }>;
@@ -214,9 +217,9 @@ describe('#2750 finalizeStreamFlow 收尾顺序', () => {
     };
     const promise = finalizeStreamFlow(params as never);
     await emitStarted;
-    expect(
-      params.host.sessionAbortControllers.get(params.session.id)
-    ).toBe(params.streamAbortController);
+    expect(params.host.sessionAbortControllers.get(params.session.id)).toBe(
+      params.streamAbortController
+    );
     expect(params.host.sessionAbortControllers.has(params.session.id)).toBe(
       true
     );

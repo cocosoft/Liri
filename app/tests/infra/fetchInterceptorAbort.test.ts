@@ -5,10 +5,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { addLogHandler } from '@openliri/infra/monitoring';
 import { FetchInterceptor } from '@openliri/infra/trace-recording';
-import type {
-  TraceEngine,
-  TraceRecord,
-} from '@openliri/infra/trace-recording';
+import type { TraceEngine, TraceRecord } from '@openliri/infra/trace-recording';
 import { createSystemAbortReason } from '@modules/query';
 
 const originalFetch = globalThis.fetch;
@@ -25,9 +22,7 @@ function streamResponse(error: unknown): Response {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(
-        encoder.encode(
-          'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'
-        )
+        encoder.encode('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n')
       );
       setTimeout(() => controller.error(error), 0);
     },

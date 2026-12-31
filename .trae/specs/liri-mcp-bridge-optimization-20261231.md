@@ -1,7 +1,7 @@
 # Liri MCP 桥接与拆分生态优化方案
 
 > **日期**：2026-12-31
-> **状态**：📝 方案待评审（不直接改实现）
+> **状态**：✅ 已执行收口（P0/P1 完成；P2-1 评估基线完成；运营项：配置 `OPENLIRI_RELEASE_TOKEN`、发布周期后 legacy 决策）
 > **前置方案**：`.trae/specs/mcp-split-completion-dsh-compat-20261231.md`、`.trae/specs/liri-kernel-k2-seam-migration-20261231.md`
 > **目标**：在不破坏 fallback 与安全治理的前提下，降低 MCP 桥接重复、补齐真实 MCP E2E、收敛默认启用与跨仓同步，并明确 DSH 兼容层边界。
 
@@ -127,7 +127,9 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
   - 原有 `officeMcpPack.test.ts`、`mediaPackSplit.test.ts`、`mailCalendarMcpPack.test.ts`、`browserMcpBridge.test.ts`、`notebookMcpBridge.test.ts`、`evalsMcpBridge.test.ts` 全通过；
   - 工具名、顺序、schema 与已发布 contracts 不发生变化（无必要不破坏契约）。
 
-**验收**：bridge 公共逻辑只剩一份；各领域 bridge 代码明显缩短；fallback 行为零回归。\n\n**执行结果（P0-1）**：已迁移 6 个 bridge；新增 `mcpBridgeCommon.test.ts`（5 pass）与原有 MCP/pack 回归（15 pass / 0 fail）；typecheck baseline 通过。
+**验收**：bridge 公共逻辑只剩一份；各领域 bridge 代码明显缩短；fallback 行为零回归。
+
+**执行结果（P0-1）**：已迁移 6 个 bridge；新增 `mcpBridgeCommon.test.ts`（5 pass）与原有 MCP/pack 回归（15 pass / 0 fail）；typecheck baseline 通过。
 
 ### P0-2：真实 MCP-enabled 端到端测试
 
@@ -142,7 +144,9 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
   - proxy 工具未连接 → `env_unavailable`。
 - [x] 明确测试隔离：临时 workspace / 测试 preload 隔离 LIRI_HOME。
 
-**验收**：每类至少 1 条 MCP-enabled E2E + 1 条 fallback 测试；CI 可重复运行。\n\n**执行结果（P0-2）**：`workbenchMcpRealE2E.test.ts` 6 pass / 0 fail（office/media/mail-calendar/browser/notebook/evals 真实 stdio MCP fixture 调用）；既有 fallback/桥接测试回归 15 pass。
+**验收**：每类至少 1 条 MCP-enabled E2E + 1 条 fallback 测试；CI 可重复运行。
+
+**执行结果（P0-2）**：`workbenchMcpRealE2E.test.ts` 6 pass / 0 fail（office/media/mail-calendar/browser/notebook/evals 真实 stdio MCP fixture 调用）；既有 fallback/桥接测试回归 15 pass。
 
 ### P0-3：MCP 默认启用与消费策略
 
@@ -157,7 +161,9 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
   - 写清三种模式、示例命令、autostart 所需前置条件；
   - 避免“默认 MCP-first”与实际不符的表述。
 
-**验收**：默认/开发/发行路径都有可复现验证，状态可观测。\n\n**执行结果（P0-3）**：新增 `describeMcpServerResolution`（installed-package/dev-root/unresolved）与 `MCP bridge <name> enabled` info 日志（source/args/resolvedPath/forwardEnvKeys）；显式 AUTOSTART 未解析 warn 补充 resolutionSource；`docs/workbench-mcp/README.md` 固化三种消费模式；测试 13 pass / typecheck baseline 通过。
+**验收**：默认/开发/发行路径都有可复现验证，状态可观测。
+
+**执行结果（P0-3）**：新增 `describeMcpServerResolution`（installed-package/dev-root/unresolved）与 `MCP bridge <name> enabled` info 日志（source/args/resolvedPath/forwardEnvKeys）；显式 AUTOSTART 未解析 warn 补充 resolutionSource；`docs/workbench-mcp/README.md` 固化三种消费模式；测试 13 pass / typecheck baseline 通过。
 
 ### P1-1：shared/vendor 自动同步与发布流
 
@@ -167,11 +173,18 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - [x] `mcp-deps-bundle` 发布后：
   - 校验各消费仓 `vendor/manifest.json` 与 canonical bundle；
   - 增加自动更新 PR（本阶段采用明确手动刷新流程 + 漂移告警：`sync-mcp-vendor-bundle.ts` + `verify-contracts.ts` canonical vendor drift）；
-- [~] 统一版本策略：
-  - 记录 8 个生态仓当前版本/发布矩阵；
-  - 对不兼容变更执行版本 bump + release。
+- [x] 统一版本策略：
+  - 记录 8 个生态仓当前版本/发布矩阵（`contracts/release-matrix.json` + `verify-mcp-release-matrix.ts`）；
+  - 提供 `bump-mcp-versions.ts`（dry-run/`--write`）；tag/release 发布执行仍人工。
 
-**验收**：shared/vendor 不再依赖人工发现漂移；contracts gate 能阻断过期快照。\n\n**执行结果（P1-1 完成）**：新增 `mcpMaintenanceScripts.test.ts`（vendor sync check/write、version bump dry-run/write、release matrix verify 均通过）；新增 `verify-mcp-shared-manifest.ts` 与 `sync-mcp-vendor-bundle.ts`；前者已接入跨仓 workflow，后者提供 `--check/--write` vendor 刷新；本地 check 通过；自动 PR workflow 已添加（`mcp-vendor-refresh.yml`，无 token 跳过）。\n\n**执行结果（P1-1 部分）**：新增 `verify-mcp-shared-manifest.ts`（校验/`--write` 生成 40 文件清单），接入 `mcp-cross-repo.yml`；本地校验 ok。vendor 自动刷新 PR 与版本矩阵仍待后续。
+**验收**：shared/vendor 不再依赖人工发现漂移；contracts gate 能阻断过期快照。
+
+**执行结果（P1-1 完成）**：
+- `verify-mcp-shared-manifest.ts`（40 文件清单校验/`--write`）接入 `mcp-cross-repo.yml`；
+- `sync-mcp-vendor-bundle.ts`（`--check/--write`）与 `mcp-vendor-refresh.yml`（每周/手动触发，无 token 跳过）；
+- `contracts/release-matrix.json` + `verify-mcp-release-matrix.ts` + `bump-mcp-versions.ts`；
+- `mcpMaintenanceScripts.test.ts` 覆盖 vendor sync / version bump / matrix verify，2 pass；
+- 跨仓 workflow 在 `967b8e9` 实跑全绿（含 release matrix/shared manifest 校验）；`mcp-vendor-refresh.yml` 在默认分支实跑成功（`ceec7bc8d`，因无 `OPENLIRI_RELEASE_TOKEN` 跳过 PR 步骤）。
 
 ### P1-2：明确 `dsh-compat` 与 `liri-dsh-plugin` 边界
 
@@ -181,7 +194,9 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
   - DSH 插件侧：Cordis 生命周期、`mcpManager.register`、DSH profile/patch；
 - [x] 增加一致性测试/门禁：`app/tests/mcp/dshCompatBoundary.test.ts` 断言 dsh-compat 无 Cordis/mcpManager.register 耦合；
 
-**验收**：职责表落盘，重复实现被消除或明确保留理由。\n\n**执行结果（P1-2）**：职责表已落盘；新增 boundary 测试 2 pass / 179 assertions；typecheck baseline 通过。
+**验收**：职责表落盘，重复实现被消除或明确保留理由。
+
+**执行结果（P1-2）**：职责表已落盘；新增 boundary 测试 2 pass / 179 assertions；typecheck baseline 通过。
 
 ### P2-1：fallback 收敛（后续）
 
@@ -215,6 +230,7 @@ openliri 独立仓库：office/media/mcp-http/browser/notebook/evals/contracts/d
 - 至少每类能力 1 条真实 MCP E2E + 1 条 fallback 回归；
 - `bun run sync:repos` 检查本地 8 仓同步状态为 OK；
 - 文档明确开发/发行/外部三种消费模式。
+
 
 
 

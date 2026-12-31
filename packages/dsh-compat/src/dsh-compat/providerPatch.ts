@@ -29,6 +29,28 @@ export interface CustomProviderPatchBuildResult {
   skipped: Array<{ id: string; reason: string }>;
 }
 
+export interface DshCatalogProviderInput {
+  /** Liri provider 记录 id（仅用于错误/日志定位）。 */
+  id: string;
+  name?: string;
+  /** pi-ai 已安装 provider id（如 azure、google-vertex、amazon-bedrock）。 */
+  routeId: string;
+  /** 凭据环境变量名；缺省时不写 apiKeyEnv，交给 pi-ai ambient discovery。 */
+  envName?: string;
+  baseUrl?: string;
+  headers?: Record<string, string>;
+}
+
+export interface CatalogProviderPatchBuildResult {
+  patchYaml: string;
+  providers: Array<{
+    routeId: string;
+    displayName: string;
+    envName?: string;
+  }>;
+  skipped: Array<{ id: string; reason: string }>;
+}
+
 function quote(value: string): string {
   return JSON.stringify(value);
 }
@@ -66,6 +88,90 @@ export function writeProviderPatchFile(
   const file = join(dir, 'liri-providers.patch.yml');
   writeFileSync(file, patchYaml, { encoding: 'utf8', mode: 0o600 });
   return file;
+}
+
+export function buildCatalogProviderPatch(
+  inputs: readonly DshCatalogProviderInput[]
+): CatalogProviderPatchBuildResult {
+  const providers: CatalogProviderPatchBuildResult['providers'] = [];
+  const skipped: Array<{ id: string; reason: string }> = [];
+  const rows: string[] = [];
+  const usedRouteIds = new Set<string>();
+
+  for (const input of inputs) {
+    const rawId = typeof input.id === 'string' ? input.id.trim() : '';
+    const routeId =
+      typeof input.routeId === 'string' ? input.routeId.trim() : '';
+    if (!routeId) {
+      skipped.push({ id: rawId, reason: 'missing routeId' });
+      continue;
+    }
+    if (usedRouteIds.has(routeId)) {
+      skipped.push({ id: rawId, reason: `duplicate route ${routeId}` });
+      continue;
+    }
+    usedRouteIds.add(routeId);
+    const displayName =
+      (typeof input.name === 'string' && input.name.trim()) || routeId;
+    const envName =
+      typeof input.envName === 'string' && input.envName.trim()
+        ? input.envName.trim()
+        : undefined;
+    const baseUrl =
+      typeof input.baseUrl === 'string' && input.baseUrl.trim()
+        ? input.baseUrl.trim()
+        : undefined;
+    const headers =
+      input.headers && typeof input.headers === 'object'
+        ? Object.entries(input.headers).filter(
+            (entry): entry is [string, string] =>
+              typeof entry[0] === 'string' && typeof entry[1] === 'string'
+          )
+        : [];
+
+    const lines: string[] = [];
+    lines.push(
+      `    - id: ${quote(`llm-pi-ai-liri-${sanitizeRouteFragment(routeId) || 'provider'}`)}`
+    );
+    lines.push(`      name: "@deepseek-ai/dsh-llm-pi-ai/provider"`);
+    lines.push(`      config:`);
+    lines.push(`        provider: ${quote(routeId)}`);
+    lines.push(`        displayName: ${quote(displayName)}`);
+    if (envName) lines.push(`        apiKeyEnv: ${quote(envName)}`);
+    if (baseUrl) lines.push(`        baseURL: ${quote(baseUrl)}`);
+    if (headers.length > 0) {
+      lines.push(`        headers:`);
+      for (const [key, value] of headers) {
+        lines.push(`          ${quote(key)}: ${quote(value)}`);
+      }
+    }
+    rows.push(lines.join('\n'));
+    providers.push({
+      routeId,
+      displayName,
+      ...(envName ? { envName } : {}),
+    });
+  }
+
+  return {
+    patchYaml: rows.length > 0 ? `- insert:\n${rows.join('\n')}\n` : '',
+    providers,
+    skipped,
+  };
+}
+
+export function combineProviderPatches(...patches: string[]): string {
+  const nonEmpty = patches
+    .map((patch) => patch.trim())
+    .filter((patch) => patch.length > 0);
+  if (nonEmpty.length === 0) return '';
+  if (nonEmpty.length === 1) return `${nonEmpty[0]}\n`;
+  const header = '- insert:\n';
+  const rows = nonEmpty.map((patch) => {
+    if (!patch.startsWith(header)) return patch;
+    return patch.slice(header.length).trimEnd();
+  });
+  return `${header}${rows.join('\n')}\n`;
 }
 
 export function buildCustomProviderPatch(

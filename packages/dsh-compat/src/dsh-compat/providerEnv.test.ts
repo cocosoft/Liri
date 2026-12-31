@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { collectDshProviderEnv } from './providerEnv';
+import { collectDshProviderEnv, findDshProviderEnvName } from './providerEnv';
 
 describe('collectDshProviderEnv', () => {
   test('maps configured provider keys and skips env that already exists', () => {
@@ -38,6 +38,12 @@ describe('collectDshProviderEnv', () => {
       AWS_BEARER_TOKEN_BEDROCK: 'bedrock-token',
       XAI_API_KEY: 'xai-key',
     });
+    expect(findDshProviderEnvName('azure')).toBe('AZURE_OPENAI_API_KEY');
+    expect(findDshProviderEnvName('VERTEX')).toBe('GOOGLE_CLOUD_API_KEY');
+    expect(findDshProviderEnvName('amazon-bedrock')).toBe(
+      'AWS_BEARER_TOKEN_BEDROCK'
+    );
+    expect(findDshProviderEnvName('unknown')).toBeUndefined();
   });
 
   test('ignores empty keys and lookup failures', () => {

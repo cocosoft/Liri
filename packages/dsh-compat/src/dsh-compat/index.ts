@@ -110,16 +110,21 @@ export {
   type DshLiriCommandToolOptions,
 } from './dshCommandTool';
 export {
+  buildCatalogProviderPatch,
   buildCustomProviderPatch,
+  combineProviderPatches,
   mapLiriCustomProviderApi,
   writeProviderPatchFile,
+  type CatalogProviderPatchBuildResult,
   type CustomProviderPatchBuildResult,
   type CustomProviderPatchProvider,
+  type DshCatalogProviderInput,
   type LiriCustomProviderInput,
 } from './providerPatch';
 export {
   DSH_PROVIDER_ENV_MAPPINGS,
   collectDshProviderEnv,
+  findDshProviderEnvName,
   type DshProviderConfigLike,
   type DshProviderEnvMapping,
 } from './providerEnv';

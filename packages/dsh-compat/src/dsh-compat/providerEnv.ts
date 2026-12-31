@@ -22,7 +22,7 @@ export const DSH_PROVIDER_ENV_MAPPINGS: readonly DshProviderEnvMapping[] = [
     envName: 'MOONSHOT_API_KEY',
     providerIds: ['moonshot', 'moonshotai', 'kimi'],
   },
-  { envName: 'XAI_API_KEY', providerIds: ['xai'] },
+  { envName: 'XAI_API_KEY', providerIds: ['xai', 'grok'] },
   { envName: 'SILICONFLOW_API_KEY', providerIds: ['siliconflow'] },
 ];
 

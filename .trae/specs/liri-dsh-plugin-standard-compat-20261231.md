@@ -236,7 +236,8 @@
 - 验收：`dsh-superpowers` gate 类插件在 DSH 面板内行为与 DSH 一致；文档明确 Liri 主 agent loop 与 DSH 运行时的边界。
 - 已完成（2026-12-31 续）：`GET /prompt` 暴露 systemPrompt 装配结果（实测 8 sections/6 contexts，warnings 空）与 `DshBridgeClient.getPrompt()`；新增 `policy-deny` fixture（`ctx.tools.guard`）并在 `liri-policy-test` profile 实测经 bridge 调用 `liri_fixture_ping` 返回 `isError:true`/`denied by liri fixture guard`——C2 行为钩子（guard/pre-execute 管线）对桥接调用生效。
 - 已完成（2026-12-31 续 2）：模型凭据注入——Liri `ModelRegistry` 已配置 Provider API Key → DSH 环境变量（DeepSeek/OpenAI/Anthropic/Gemini/Moonshot/xAI/SiliconFlow，仅注入未设置项，值不落日志），`dshCompatStartup` 启动时传入，可用 `LIRI_DSH_COMPAT_INJECT_PROVIDER_KEYS=false` 关闭（单测 2 pass）。
-- 剩余：`commands` 执行映射；superpowers gate 具体策略等价文档；Liri 自定义 Provider/企业网关映射；Liri 主 agent loop 与 DSH 运行时边界最终确认。
+- 已完成（2026-12-31 续 4）：自定义 Provider/企业网关支持通过 `LIRI_DSH_COMPAT_EXTRA_PATCHES` 传入 DSH 原生 patch（`@deepseek-ai/dsh-llm-pi-ai/provider` 行，不覆盖 `providers` 字典）；缺失文件 fail-fast；实测注入 provider 行后 dump-config 可见且 DSH 正常启动（proxy 200）；`providerEnv` 映射补 `grok`。
+- 剩余：`commands` 执行映射；superpowers gate 具体策略等价文档；Liri DB Provider 自动生成 DSH provider 行（当前由 extra patch 手工配置）；Liri 主 agent loop 与 DSH 运行时边界最终确认。
 
 ### P4 原生 Liri UI slot 适配（U2，可选/按需）
 - 仅在确有需求时立项：按目标插件清单反推需实现的 DSH client 服务与 slot 子集，在 Liri 前端提供对应 host 容器。

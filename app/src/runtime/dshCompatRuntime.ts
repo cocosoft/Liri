@@ -18,6 +18,7 @@ import {
   ensureHardeningPatch,
   ensureProvisionedRuntime,
   resolveDshRuntimePaths,
+  resolveExtraPatchPaths,
   type DshRuntimePaths,
 } from '@openliri/dsh-compat';
 import { resolveDataDir } from '@openliri/infra/environment';
@@ -82,6 +83,9 @@ export async function ensureDshCompatBridge(
           : DSH_HARDENING_DISABLED_ROWS;
       patches.push(ensureHardeningPatch(paths, rows));
     }
+    patches.push(
+      ...resolveExtraPatchPaths(process.env['LIRI_DSH_COMPAT_EXTRA_PATCHES'])
+    );
     const extraEnv = options.env ?? {};
     const sessionEnv =
       Object.keys(extraEnv).length > 0

@@ -42,6 +42,13 @@
 
 同样仅作为可迁移原语，现有 tools/session 实现保持不变。
 
+## K2-0：seam 契约壳（2026-12-31）
+
+`seamContracts.ts` 定义零 I/O 的 capability seam 最小接口与 key：
+`ToolSeam`（seam.tools）、`LlmSeam`（seam.llm）、`AgentSeam`（seam.agent）、
+`SessionSeam`（seam.session，含 append/events/project/subscribe）。
+现有实现通过 provider 适配器接入，旧 API 与行为保持不变。
+
 ## 明确**不在** core
 
 - 业务域：`session` / `chat` / `query` / `tools` / `channels` / `runtime` / `infrastructure`（service / app 层）；

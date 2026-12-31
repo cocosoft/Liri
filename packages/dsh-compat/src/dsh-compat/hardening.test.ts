@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import {
   DSH_HARDENING_DISABLED_ROWS,
+  DSH_STRICT_HARDENING_DISABLED_ROWS,
   ensureHardeningPatch,
   renderHardeningPatch,
 } from './hardening';
@@ -28,6 +29,21 @@ describe('hardening patch', () => {
     expect(yaml).not.toContain('deepseek-account');
     expect(yaml).not.toContain('ui-settings-account');
     expect(yaml).not.toContain('ui-plugin-manager');
+  });
+
+  test('strict hardening additionally disables DSH plugin/account UI rows', () => {
+    const yaml = renderHardeningPatch(DSH_STRICT_HARDENING_DISABLED_ROWS);
+    for (const row of [
+      'ui-plugin-manager',
+      'plugin-recommendations',
+      'client-ui-plugin-recommendations',
+      'ui-settings-account',
+      'ui-account-notifications',
+    ]) {
+      expect(yaml).toContain(`- id: ${row}\n  disabled: true\n`);
+    }
+    expect(yaml).not.toContain('- id: deepseek-account\n');
+    expect(yaml).not.toContain('- id: plugin-manager\n');
   });
 
   test('writes idempotent patch file under dataRoot', () => {

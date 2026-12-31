@@ -2,8 +2,8 @@
  * 只读 AvatarSignal Hook（状态驱动虚拟人 2026-12-31）
  *
  * 所有信号来自现有权威源：
- * - 会话运行态：useWaitState（后端 /streaming，含 paused/requires_action）
- * - 流式/工具/错误：chat store
+ * - 会话运行态：ChatArea 的 useWaitState 单点拉取后经 runtime 传入（不重复轮询）
+ * - 流式/工具/错误：chat store；工具运行态复用 deriveToolOutcome
  * - 待审批：pendingApprovalsStore（SSE 驱动，只取是否/数量，不取文案）
  * - 耳朵/嘴巴：voiceStore（真实录音/唤醒监听、真实播放）
  * - 离线：backendStore
@@ -11,16 +11,21 @@
  * 不复制状态、不写入 store、不创建后端接口；卸载由 React/Zustand 自动清理。
  */
 import { useMemo } from "react";
+import { SESSION_STATUS } from "@shared/types/status-types";
 import type { Message } from "../types";
 import type { PendingApprovalItem } from "../stores/pendingApprovalsStore";
 import { useSessionStore } from "../stores/sessionStore";
 import { useChatStore } from "../stores/chat";
 import { selectIsSessionStreaming } from "../stores/chat/sessionScopedState";
+import {
+  deriveToolOutcome,
+  TOOL_OUTCOME_RUNNING,
+} from "../stores/chat/toolOutcome";
 import { usePendingApprovalsStore } from "../stores/pendingApprovalsStore";
 import { useVoiceStore } from "../stores/voiceStore";
 import { useBackendStore } from "../stores/backendStore";
-import { useWaitState } from "../components/ChatArea/useWaitState";
 import {
+  AVATAR_STATE,
   deriveAvatarState,
   type AvatarSignal,
   type AvatarState,
@@ -31,13 +36,20 @@ export interface AvatarSignalSnapshot {
   state: AvatarState;
 }
 
+/** ChatArea 已计算的等待态切片（单一拉取点；Avatar 不另起轮询） */
+export interface AvatarRuntimeSlice {
+  sessionStatus?: string | null;
+  remoteStreaming?: boolean;
+  waiting?: boolean;
+}
+
 function toShortErrorCode(
   error: string | null,
   errorCode: string | null,
 ): string | null {
   if (!error) return null;
   const code = typeof errorCode === "string" ? errorCode.trim() : "";
-  return code.length > 0 && code.length <= 64 ? code : "error";
+  return code.length > 0 && code.length <= 64 ? code : AVATAR_STATE.ERROR;
 }
 
 /** 视觉输入/分析相关工具（工具名为协议标识，不参与状态语义判断） */
@@ -81,25 +93,34 @@ export function selectVisionFocused(
   return false;
 }
 
-/** 当前会话是否有真实运行中的工具调用（pendingApproval 交给审批态） */
+/**
+ * 当前会话最新一轮是否有真实运行中的工具调用。
+ *
+ * 复用 `deriveToolOutcome`（单一事实源）：流已结束仍残留 `running` 判为
+ * interrupted，不再让 Avatar 卡在 tool_running；pendingApproval 交给审批态。
+ */
 export function selectHasRunningTool(
   messages: ReadonlyArray<Message>,
   sessionId?: string,
+  isStreaming = false,
 ): boolean {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
     if (sessionId && message.session_id && message.session_id !== sessionId) {
       continue;
     }
+    if (message.role === "user") return false;
+    if (message.role !== "assistant") continue;
     for (const block of message.blocks ?? []) {
+      if (block.type !== "tool_call" || !block.toolCall) continue;
       if (
-        block.type === "tool_call" &&
-        block.toolCall?.status === "running" &&
-        block.toolCall?.pendingApproval !== true
+        deriveToolOutcome(block.toolCall, { isStreaming }) ===
+        TOOL_OUTCOME_RUNNING
       ) {
         return true;
       }
     }
+    return false;
   }
   return false;
 }
@@ -113,17 +134,21 @@ export function selectHasPendingApproval(
   return items.some((item) => item.sessionId === sessionId);
 }
 
-export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
+export function useAvatarSignal(
+  sessionId?: string,
+  runtime?: AvatarRuntimeSlice,
+): AvatarSignalSnapshot {
   const storeSessionId = useSessionStore((s) => s.currentSession?.id);
   const activeSessionId = sessionId ?? storeSessionId;
   const sessionStoreStatus = useSessionStore((s) => s.currentSession?.status);
 
-  const streaming = useChatStore((s) =>
+  const localStreaming = useChatStore((s) =>
     selectIsSessionStreaming(s, activeSessionId),
   );
-  const runtimeProbeNonce = useChatStore((s) => s.runtimeProbeNonce);
+  const remoteStreaming = runtime?.remoteStreaming === true;
+  const streaming = localStreaming || remoteStreaming;
   const toolRunning = useChatStore((s) =>
-    selectHasRunningTool(s.messages, activeSessionId),
+    selectHasRunningTool(s.messages, activeSessionId, streaming),
   );
   const visionFocused = useChatStore((s) =>
     selectVisionFocused(s.messages, activeSessionId),
@@ -140,18 +165,19 @@ export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
   const ttsSpeaking = useVoiceStore((s) => s.isPlaying);
   const connected = useBackendStore((s) => s.status.running);
 
-  const wait = useWaitState(activeSessionId, streaming, runtimeProbeNonce);
-  const sessionStatus = wait.sessionStatus ?? sessionStoreStatus;
+  const sessionStatus = runtime?.sessionStatus ?? sessionStoreStatus;
   const paused =
-    typeof sessionStatus === "string" && sessionStatus.trim() === "paused";
+    typeof sessionStatus === "string" &&
+    sessionStatus.trim() === SESSION_STATUS.PAUSED;
+  const waitingExternal = runtime?.waiting === true && !paused;
 
   const signal = useMemo<AvatarSignal>(
     () => ({
       ...(sessionStatus ? { sessionStatus } : {}),
-      streaming: streaming || wait.remoteStreaming,
+      streaming,
       toolRunning,
       pendingApproval,
-      waitingExternal: wait.waiting && !paused,
+      waitingExternal,
       voiceListening,
       ttsSpeaking,
       error: errorSignal,
@@ -161,11 +187,9 @@ export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
     [
       sessionStatus,
       streaming,
-      wait.remoteStreaming,
       toolRunning,
       pendingApproval,
-      wait.waiting,
-      paused,
+      waitingExternal,
       voiceListening,
       ttsSpeaking,
       errorSignal,

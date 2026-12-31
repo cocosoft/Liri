@@ -6,20 +6,13 @@ import { useChatStore } from "../../stores/chat";
 import { usePendingApprovalsStore } from "../../stores/pendingApprovalsStore";
 import { useVoiceStore } from "../../stores/voiceStore";
 import { useBackendStore } from "../../stores/backendStore";
-
-const mocks = vi.hoisted(() => ({ getSessionRuntimeStatus: vi.fn() }));
-
-vi.mock("../../services/sessionService", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../services/sessionService")>();
-  return {
-    ...actual,
-    getSessionRuntimeStatus: mocks.getSessionRuntimeStatus,
-  };
-});
-
 import { useAvatarSignal } from "../useAvatarSignal";
-import { WAIT_POLL_MS } from "../../components/ChatArea/useWaitState";
+
+const ACTIVE_RUNTIME = {
+  sessionStatus: "active",
+  remoteStreaming: false,
+  waiting: false,
+} as const;
 
 function makeSession(id: string): Session {
   return {
@@ -54,6 +47,14 @@ function runningToolMessage(sessionId: string): Message {
   } as Message;
 }
 
+function streamingFor(sessionId: string) {
+  return {
+    isStreaming: true,
+    streamControllers: { [sessionId]: new AbortController() },
+    activeStreamSessionId: sessionId,
+  };
+}
+
 function resetStores(): void {
   useSessionStore.setState({
     currentSession: null,
@@ -62,6 +63,7 @@ function resetStores(): void {
   useChatStore.setState({
     messages: [],
     error: null,
+    errorCode: null,
     isStreaming: false,
     streamControllers: {},
     activeStreamSessionId: null,
@@ -85,11 +87,6 @@ function resetStores(): void {
     status: { running: true, port: null },
     error: null,
   });
-  mocks.getSessionRuntimeStatus.mockReset();
-  mocks.getSessionRuntimeStatus.mockResolvedValue({
-    streaming: false,
-    sessionStatus: "idle",
-  });
 }
 
 beforeEach(() => {
@@ -97,17 +94,20 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("useAvatarSignal — 只读信号派生", () => {
   it("从权威 store 派生状态并遵循优先级，且不修改原始 store", async () => {
     useSessionStore.setState({ currentSession: makeSession("s1") });
     const messages = [runningToolMessage("s1")];
-    useChatStore.setState({ messages });
+    useChatStore.setState({ messages, ...streamingFor("s1") });
     useVoiceStore.setState({ isRecording: true });
 
-    const { result } = renderHook(() => useAvatarSignal());
+    const { result } = renderHook(() =>
+      useAvatarSignal(undefined, ACTIVE_RUNTIME),
+    );
     await act(async () => {});
 
     expect(result.current.state).toBe("listening");
@@ -167,13 +167,16 @@ describe("useAvatarSignal — 只读信号派生", () => {
           blocks: [],
         } as Message,
       ],
+      ...streamingFor("s1"),
     });
     usePendingApprovalsStore.setState({
       items: [{ id: "ib2", title: "approval", sessionId: "s2" }],
       total: 1,
     });
 
-    const { result } = renderHook(() => useAvatarSignal());
+    const { result } = renderHook(() =>
+      useAvatarSignal(undefined, ACTIVE_RUNTIME),
+    );
     await act(async () => {});
     expect(result.current.state).toBe("tool_running");
 
@@ -189,23 +192,41 @@ describe("useAvatarSignal — 只读信号派生", () => {
     expect(result.current.state).toBe("idle");
   });
 
-  it("卸载时清理等待态轮询订阅", async () => {
-    vi.useFakeTimers();
+  it("流已结束的残留 running 工具不滞留为 tool_running；真实流式才显示", async () => {
     useSessionStore.setState({ currentSession: makeSession("s1") });
-    mocks.getSessionRuntimeStatus.mockResolvedValue({
-      streaming: false,
-      yieldState: "waiting",
-    });
+    useChatStore.setState({ messages: [runningToolMessage("s1")] });
 
-    const { result, unmount } = renderHook(() => useAvatarSignal());
+    const { result } = renderHook(() =>
+      useAvatarSignal(undefined, ACTIVE_RUNTIME),
+    );
     await act(async () => {});
-    expect(result.current.state).toBe("waiting_external");
-    expect(mocks.getSessionRuntimeStatus).toHaveBeenCalledTimes(1);
+    expect(result.current.signal.toolRunning).toBe(false);
+    expect(result.current.state).toBe("idle");
 
-    unmount();
     await act(async () => {
-      vi.advanceTimersByTime(WAIT_POLL_MS * 3);
+      useChatStore.setState(streamingFor("s1"));
     });
-    expect(mocks.getSessionRuntimeStatus).toHaveBeenCalledTimes(1);
+    expect(result.current.signal.toolRunning).toBe(true);
+    expect(result.current.state).toBe("tool_running");
+  });
+
+  it("以外部 runtime 为唯一运行态来源，不自行请求 /streaming 轮询", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    useSessionStore.setState({ currentSession: makeSession("s1") });
+
+    const { result, unmount } = renderHook(() =>
+      useAvatarSignal("s1", {
+        sessionStatus: "paused",
+        remoteStreaming: false,
+        waiting: true,
+      }),
+    );
+    await act(async () => {});
+
+    expect(result.current.state).toBe("paused");
+    expect(result.current.signal.waitingExternal).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    unmount();
   });
 });

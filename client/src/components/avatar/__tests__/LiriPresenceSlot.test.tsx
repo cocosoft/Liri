@@ -10,20 +10,13 @@ import {
   AVATAR_PREFERENCE_STORAGE_KEY,
   useAvatarPreferencesStore,
 } from "../../../stores/avatarPreferencesStore";
-
-const mocks = vi.hoisted(() => ({ getSessionRuntimeStatus: vi.fn() }));
-
-vi.mock("../../../services/sessionService", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../services/sessionService")>();
-  return {
-    ...actual,
-    getSessionRuntimeStatus: mocks.getSessionRuntimeStatus,
-  };
-});
-
 import { LiriPresenceSlot } from "../LiriPresenceSlot";
-import { WAIT_POLL_MS } from "../../ChatArea/useWaitState";
+
+const ACTIVE_RUNTIME = {
+  sessionStatus: "active",
+  remoteStreaming: false,
+  waiting: false,
+} as const;
 
 function makeSession(id: string): Session {
   return {
@@ -58,6 +51,14 @@ function runningToolMessage(sessionId: string): Message {
   } as Message;
 }
 
+function streamingFor(sessionId: string) {
+  return {
+    isStreaming: true,
+    streamControllers: { [sessionId]: new AbortController() },
+    activeStreamSessionId: sessionId,
+  };
+}
+
 beforeEach(() => {
   localStorage.clear();
   useAvatarPreferencesStore.setState({ enabled: false, collapsed: false });
@@ -68,6 +69,7 @@ beforeEach(() => {
   useChatStore.setState({
     messages: [],
     error: null,
+    errorCode: null,
     isStreaming: false,
     streamControllers: {},
     activeStreamSessionId: null,
@@ -91,58 +93,50 @@ beforeEach(() => {
     status: { running: true, port: null },
     error: null,
   });
-  mocks.getSessionRuntimeStatus.mockReset();
-  mocks.getSessionRuntimeStatus.mockResolvedValue({
-    streaming: false,
-    sessionStatus: "idle",
-  });
 });
 
 afterEach(() => {
-  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("LiriPresenceSlot", () => {
-  it("默认关闭：不渲染 Avatar 且不订阅运行态", async () => {
-    const { container } = render(<LiriPresenceSlot />);
+  it("默认关闭：不渲染 Avatar，也不额外请求运行态", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const { container } = render(<LiriPresenceSlot runtime={ACTIVE_RUNTIME} />);
     await act(async () => {});
     expect(container.querySelector("[data-avatar-state]")).toBeNull();
-    expect(mocks.getSessionRuntimeStatus).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("开启后渲染；关闭后卸载并停止轮询/动画订阅", async () => {
-    vi.useFakeTimers();
-    mocks.getSessionRuntimeStatus.mockResolvedValue({
-      streaming: false,
-      yieldState: "waiting",
-    });
-    useVoiceStore.setState({ isRecording: true });
-
-    render(<LiriPresenceSlot />);
-    expect(document.querySelector("[data-avatar-state]")).toBeNull();
+  it("开启后渲染外部运行态；关闭后卸载展示层且不自行轮询", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const { container } = render(
+      <LiriPresenceSlot runtime={{ sessionStatus: "active", waiting: true }} />,
+    );
+    expect(container.querySelector("[data-avatar-state]")).toBeNull();
 
     await act(async () => {
       useAvatarPreferencesStore.getState().setEnabled(true);
     });
     await act(async () => {});
     expect(
-      document.querySelector('[data-avatar-state="waiting_external"]'),
+      container.querySelector('[data-avatar-state="waiting_external"]'),
     ).not.toBeNull();
-    expect(mocks.getSessionRuntimeStatus).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
 
     await act(async () => {
       useAvatarPreferencesStore.getState().setEnabled(false);
     });
-    expect(document.querySelector("[data-avatar-state]")).toBeNull();
-    await act(async () => {
-      vi.advanceTimersByTime(WAIT_POLL_MS * 3);
-    });
-    expect(mocks.getSessionRuntimeStatus).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("[data-avatar-state]")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("关闭按钮隐藏 Avatar 并持久化开关；折叠按钮持久化折叠态", () => {
     useAvatarPreferencesStore.setState({ enabled: true, collapsed: false });
-    render(<LiriPresenceSlot />);
+    render(<LiriPresenceSlot runtime={ACTIVE_RUNTIME} />);
 
     fireEvent.click(screen.getByRole("button", { name: "折叠虚拟形象" }));
     expect(useAvatarPreferencesStore.getState().collapsed).toBe(true);
@@ -166,9 +160,12 @@ describe("LiriPresenceSlot", () => {
 
   it("切换会话后状态不串扰", async () => {
     useAvatarPreferencesStore.setState({ enabled: true, collapsed: false });
-    useChatStore.setState({ messages: [runningToolMessage("s1")] });
+    useChatStore.setState({
+      messages: [runningToolMessage("s1")],
+      ...streamingFor("s1"),
+    });
 
-    const { container } = render(<LiriPresenceSlot />);
+    const { container } = render(<LiriPresenceSlot runtime={ACTIVE_RUNTIME} />);
     await act(async () => {});
     expect(
       container.querySelector('[data-avatar-state="tool_running"]'),

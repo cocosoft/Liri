@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AvatarState } from "../../avatar/avatarContract";
+import { AVATAR_STATE, type AvatarState } from "../../avatar/avatarContract";
 import "./avatarStyles.css";
 
 export interface LiriPresenceAvatarProps {
@@ -58,7 +58,10 @@ export function LiriPresenceAvatar({
 }: LiriPresenceAvatarProps) {
   const { t } = useTranslation();
   const reducedMotion = usePrefersReducedMotion();
-  const animated = !reducedMotion && state !== "paused" && state !== "offline";
+  const animated =
+    !reducedMotion &&
+    state !== AVATAR_STATE.PAUSED &&
+    state !== AVATAR_STATE.OFFLINE;
   const normalizedAmplitude = clampAmplitude(amplitude);
   const label = t(`avatar.state.${state}`);
   const mouthStyle =
@@ -96,7 +99,9 @@ export function LiriPresenceAvatar({
             className="liri-avatar__svg h-14 w-14"
           >
             <g
-              data-ear-active={state === "listening" ? "true" : "false"}
+              data-ear-active={
+                state === AVATAR_STATE.LISTENING ? "true" : "false"
+              }
               className="liri-avatar__ears"
             >
               <circle
@@ -180,7 +185,9 @@ export function LiriPresenceAvatar({
             </g>
 
             <rect
-              data-mouth-active={state === "speaking" ? "true" : "false"}
+              data-mouth-active={
+                state === AVATAR_STATE.SPEAKING ? "true" : "false"
+              }
               data-avatar-amplitude={
                 normalizedAmplitude !== undefined
                   ? String(normalizedAmplitude)
@@ -196,7 +203,7 @@ export function LiriPresenceAvatar({
               style={mouthStyle}
             />
 
-            {state === "awaiting_approval" && (
+            {state === AVATAR_STATE.AWAITING_APPROVAL && (
               <g data-approval-badge="true" className="liri-avatar__badge">
                 <circle cx="72" cy="24" r="10" fill="currentColor" />
                 <path
@@ -208,7 +215,7 @@ export function LiriPresenceAvatar({
                 />
               </g>
             )}
-            {state === "waiting_external" && (
+            {state === AVATAR_STATE.WAITING_EXTERNAL && (
               <g data-waiting-badge="true" className="liri-avatar__badge">
                 <circle cx="72" cy="24" r="10" fill="currentColor" />
                 <circle
@@ -234,7 +241,7 @@ export function LiriPresenceAvatar({
                 />
               </g>
             )}
-            {state === "tool_running" && (
+            {state === AVATAR_STATE.TOOL_RUNNING && (
               <g data-tool-badge="true" className="liri-avatar__gear">
                 <circle cx="72" cy="24" r="10" fill="currentColor" />
                 <circle cx="72" cy="24" r="4" fill="#fff" />
@@ -246,14 +253,14 @@ export function LiriPresenceAvatar({
                 />
               </g>
             )}
-            {state === "thinking" && (
+            {state === AVATAR_STATE.THINKING && (
               <g data-thinking-badge="true" className="liri-avatar__badge">
                 <circle cx="66" cy="24" r="2" fill="currentColor" />
                 <circle cx="72" cy="24" r="2" fill="currentColor" />
                 <circle cx="78" cy="24" r="2" fill="currentColor" />
               </g>
             )}
-            {state === "paused" && (
+            {state === AVATAR_STATE.PAUSED && (
               <g data-paused-badge="true">
                 <rect
                   x="64"
@@ -273,7 +280,7 @@ export function LiriPresenceAvatar({
                 />
               </g>
             )}
-            {state === "error" && (
+            {state === AVATAR_STATE.ERROR && (
               <g data-error-badge="true">
                 <path d="M72 13l11 18H61z" fill="currentColor" />
                 <path
@@ -284,7 +291,7 @@ export function LiriPresenceAvatar({
                 />
               </g>
             )}
-            {state === "offline" && (
+            {state === AVATAR_STATE.OFFLINE && (
               <g data-offline-badge="true">
                 <circle cx="72" cy="24" r="10" fill="currentColor" />
                 <path

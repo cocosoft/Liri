@@ -4,18 +4,22 @@
  * 纯类型/常量/纯函数：不 import React、store、网络或 DOM。
  * 只消费权威源派生出的布尔/枚举/短错误码信号，不接收 prompt、路径、正文。
  */
+import { SESSION_STATUS } from "@shared/types/status-types";
 
-export type AvatarState =
-  | "idle"
-  | "listening"
-  | "thinking"
-  | "tool_running"
-  | "awaiting_approval"
-  | "waiting_external"
-  | "speaking"
-  | "paused"
-  | "error"
-  | "offline";
+export const AVATAR_STATE = {
+  IDLE: "idle",
+  LISTENING: "listening",
+  THINKING: "thinking",
+  TOOL_RUNNING: "tool_running",
+  AWAITING_APPROVAL: "awaiting_approval",
+  WAITING_EXTERNAL: "waiting_external",
+  SPEAKING: "speaking",
+  PAUSED: "paused",
+  ERROR: "error",
+  OFFLINE: "offline",
+} as const;
+
+export type AvatarState = (typeof AVATAR_STATE)[keyof typeof AVATAR_STATE];
 
 export interface AvatarSignal {
   sessionStatus?: "idle" | "running" | "paused" | "error" | "active" | string;
@@ -38,16 +42,16 @@ export interface AvatarSignal {
 }
 
 export const AVATAR_STATE_PRIORITY: readonly AvatarState[] = [
-  "offline",
-  "error",
-  "awaiting_approval",
-  "waiting_external",
-  "speaking",
-  "listening",
-  "tool_running",
-  "thinking",
-  "paused",
-  "idle",
+  AVATAR_STATE.OFFLINE,
+  AVATAR_STATE.ERROR,
+  AVATAR_STATE.AWAITING_APPROVAL,
+  AVATAR_STATE.WAITING_EXTERNAL,
+  AVATAR_STATE.SPEAKING,
+  AVATAR_STATE.LISTENING,
+  AVATAR_STATE.TOOL_RUNNING,
+  AVATAR_STATE.THINKING,
+  AVATAR_STATE.PAUSED,
+  AVATAR_STATE.IDLE,
 ];
 
 function normalizeStatus(value: unknown): string {
@@ -64,23 +68,29 @@ function hasError(value: unknown): boolean {
  *
  * `sessionStatus=paused` 是服务端权威状态，优先于 `streaming`/`toolRunning` 的
  * 假运行态（#2727 收敛前仍避免显示 running）。
+ *
+ * `thinking` 只由实时 `streaming` 信号驱动：持久化 `active` / `running` 是正常
+ * 静止态（active = 可继续对话，不是“正在跑”），不得伪造思考动画。
  */
 export function deriveAvatarState(signal: AvatarSignal = {}): AvatarState {
   const input = signal ?? {};
   const status = normalizeStatus(input.sessionStatus);
 
-  if (input.connected === false) return "offline";
-  if (hasError(input.error) || status === "error") return "error";
-  if (input.pendingApproval === true || status === "requires_action") {
-    return "awaiting_approval";
+  if (input.connected === false) return AVATAR_STATE.OFFLINE;
+  if (hasError(input.error) || status === SESSION_STATUS.ERROR) {
+    return AVATAR_STATE.ERROR;
   }
-  if (input.waitingExternal === true) return "waiting_external";
-  if (input.ttsSpeaking === true) return "speaking";
-  if (input.voiceListening === true) return "listening";
-  if (status === "paused") return "paused";
-  if (input.toolRunning === true) return "tool_running";
-  if (input.streaming === true || status === "running" || status === "active") {
-    return "thinking";
+  if (
+    input.pendingApproval === true ||
+    status === SESSION_STATUS.REQUIRES_ACTION
+  ) {
+    return AVATAR_STATE.AWAITING_APPROVAL;
   }
-  return "idle";
+  if (input.waitingExternal === true) return AVATAR_STATE.WAITING_EXTERNAL;
+  if (input.ttsSpeaking === true) return AVATAR_STATE.SPEAKING;
+  if (input.voiceListening === true) return AVATAR_STATE.LISTENING;
+  if (status === SESSION_STATUS.PAUSED) return AVATAR_STATE.PAUSED;
+  if (input.toolRunning === true) return AVATAR_STATE.TOOL_RUNNING;
+  if (input.streaming === true) return AVATAR_STATE.THINKING;
+  return AVATAR_STATE.IDLE;
 }

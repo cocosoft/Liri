@@ -127,7 +127,7 @@ export const enWorkspaceOffice = {
   draftEditingStatus:
     "Editing draft · step {{revision}} · original file unchanged",
   draftConflict:
-    "Draft conflict: the original file changed externally. Discard the draft or restart editing from the latest file.",
+    "Draft conflict: the original file changed externally. Save the draft as a copy or discard it and restart from the latest file.",
   draftUndo: "Undo step",
   draftRedo: "Redo step",
   draftPublish: "Publish to original",
@@ -162,6 +162,9 @@ export const enWorkspaceOffice = {
   pdfInlineTextSave: "Add text",
   pdfInlineTextRequired: "Enter text to overlay",
   pdfInlineTextFailed: "Failed to add text overlay",
+  draftSaveCopy: "Save as copy",
+  draftCopySaved: "Saved copy to: {{path}}",
+  draftCopyFailed: "Failed to save copy",
   editGroupPdfPages: "Pages",
   editGroupPdfOverlay: "Overlay",
   editActPdfRotate: "Rotate pages",

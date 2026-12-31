@@ -111,7 +111,7 @@ export const zhWorkspaceOffice = {
   editCardNoTextDiff: "文本级内容未变化（仅字节/元数据变化）",
   draftEditingStatus: "草稿编辑中 · 第 {{revision}} 步 · 原文件未修改",
   draftConflict:
-    "草稿冲突：原文件已被外部修改，请放弃草稿或基于最新文件重新编辑",
+    "草稿冲突：原文件已被外部修改，可另存副本或放弃草稿后重新编辑",
   draftUndo: "撤销一步",
   draftRedo: "重做一步",
   draftPublish: "发布到原文件",
@@ -145,6 +145,9 @@ export const zhWorkspaceOffice = {
   pdfInlineTextSave: "添加文字",
   pdfInlineTextRequired: "请输入要叠加的文字",
   pdfInlineTextFailed: "文字叠加失败",
+  draftSaveCopy: "另存副本",
+  draftCopySaved: "已另存副本：{{path}}",
+  draftCopyFailed: "另存副本失败",
   editGroupPdfPages: "页面",
   editGroupPdfOverlay: "叠加",
   editActPdfRotate: "旋转页面",

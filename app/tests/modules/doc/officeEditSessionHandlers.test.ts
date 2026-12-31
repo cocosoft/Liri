@@ -193,6 +193,48 @@ describe('office edit-session HTTP handlers', () => {
     expect(out.read().status).toBe(404);
   });
 
+  it('commit mode=copy：另存副本不改原文件；非法 mode 返回 400', async () => {
+    const before = readFileSync(source);
+    await service.create(source);
+    await service.applyOperation('http-sess-1', {
+      origin: 'user',
+      operation: { op: 'set', path: '/body/p[1]', props: { text: 'HTTP 副本' } },
+      expectedRevision: 0,
+    });
+    let req = mockReq({
+      url: '/v1/doc/edit-sessions/http-sess-1/commit',
+      body: { expectedRevision: 1, mode: 'bad-mode' },
+    });
+    let out = mockRes();
+    await handleDocEditSessionCommit(req, out.res);
+    expect(out.read().status).toBe(400);
+    expect(await service.get('http-sess-1')).not.toBeNull();
+
+    req = mockReq({
+      url: '/v1/doc/edit-sessions/http-sess-1/commit',
+      body: {
+        expectedRevision: 1,
+        mode: 'copy',
+        filename: 'HTTP-副本',
+      },
+    });
+    out = mockRes();
+    await handleDocEditSessionCommit(req, out.res);
+    const payload = out.read();
+    expect(payload.status).toBe(200);
+    const commit = payload.body.commit as {
+      mode: string;
+      savedAsCopy: boolean;
+      filePath: string;
+    };
+    expect(commit.mode).toBe('copy');
+    expect(commit.savedAsCopy).toBe(true);
+    expect(commit.filePath).toBe(join(outDir, 'HTTP-副本.docx'));
+    expect(existsSync(commit.filePath)).toBe(true);
+    expect(readFileSync(source).equals(before)).toBe(true);
+    expect(await service.get('http-sess-1')).toBeNull();
+  });
+
   it('discard 清理草稿且不改原文件；错误输入返回 400/404', async () => {
     const before = readFileSync(source);
     const req = mockReq({ url: '/v1/doc/edit-sessions', body: { file: source } });

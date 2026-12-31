@@ -86,6 +86,63 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     expect((await service.get('sess-1'))?.operations).toHaveLength(1);
   });
 
+  it('commit copy：默认另有副本名且不改原文件；冲突状态也可另存副本', async () => {
+    const service = makeService();
+    const before = readFileSync(source);
+    const session = await service.create(source);
+    await service.applyOperation('sess-1', {
+      origin: 'user',
+      operation: { op: 'set', path: '/body/p[1]', props: { text: '副本内容' } },
+      expectedRevision: 0,
+    });
+    const draftBytes = readFileSync(session.draftPath);
+    const copied = await service.commit('sess-1', 1, { mode: 'copy' });
+    expect(copied.mode).toBe('copy');
+    expect(copied.savedAsCopy).toBe(true);
+    expect(copied.originalFilePath).toBe(source);
+    expect(copied.filePath).toBe(join(outDir, '源文档-副本.docx'));
+    expect(copied.historyEntryId).toBeUndefined();
+    expect(existsSync(copied.filePath)).toBe(true);
+    expect(readFileSync(copied.filePath).equals(draftBytes)).toBe(true);
+    expect(readFileSync(source).equals(before)).toBe(true);
+    expect(existsSync(session.draftPath)).toBe(false);
+    expect(await service.get('sess-1')).toBeNull();
+
+    const service2 = makeService({ idFactory: () => 'sess-2' });
+    const session2 = await service2.create(source);
+    await service2.applyOperation('sess-2', {
+      origin: 'ai',
+      operation: { op: 'set', path: '/body/p[1]', props: { text: '冲突前草稿' } },
+      expectedRevision: 0,
+    });
+    const conflictDraft = readFileSync(session2.draftPath);
+    writeFileSync(source, Buffer.from('external-change'));
+    let err: unknown;
+    try {
+      await service2.applyOperation('sess-2', {
+        origin: 'user',
+        operation: { op: 'set', path: '/body/p[1]', props: { text: '继续' } },
+        expectedRevision: 1,
+      });
+    } catch (e) {
+      err = e;
+    }
+    expect((err as OfficeEditSessionError).code).toBe('FILE_CHANGED');
+    expect((await service2.get('sess-2'))?.status).toBe('conflict');
+    const conflictCopy = await service2.commit('sess-2', 1, {
+      mode: 'copy',
+      filename: '冲突副本',
+    });
+    expect(conflictCopy.mode).toBe('copy');
+    expect(conflictCopy.savedAsCopy).toBe(true);
+    expect(conflictCopy.filePath).toBe(join(outDir, '冲突副本.docx'));
+    expect(readFileSync(conflictCopy.filePath).equals(conflictDraft)).toBe(true);
+    expect(readFileSync(source).equals(Buffer.from('external-change'))).toBe(
+      true
+    );
+    expect(existsSync(session2.draftPath)).toBe(false);
+  });
+
   it('undo：恢复上一版草稿并回退 revision；发布前原文件始终不变', async () => {
     const service = makeService();
     const before = readFileSync(source);

@@ -400,10 +400,19 @@ export interface OfficeEditOperationResult {
   output?: string;
 }
 
+export interface OfficeEditCommitOptions {
+  mode?: "overwrite" | "copy";
+  /** 仅 copy 模式：输出目录内的副本文件名 */
+  filename?: string;
+}
+
 export interface OfficeEditCommitResult {
   sessionId: string;
   revision: number;
   filePath: string;
+  mode?: "overwrite" | "copy";
+  savedAsCopy?: boolean;
+  originalFilePath?: string;
   historyEntryId?: string;
   beforeSha256?: string | null;
   afterSha256?: string;

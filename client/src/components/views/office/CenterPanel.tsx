@@ -150,6 +150,8 @@ export function CenterPanel() {
 
   /** 操作失败提示（底部浮层，自动消失） */
   const [actionError, setActionError] = useState<string | null>(null);
+  /** 操作成功提示（底部浮层，自动消失） */
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   /** 撤销上次编辑进行中 */
   const [undoing, setUndoing] = useState(false);
   /** 预览模式：三件套交互预览 / 高保真打印视图（服务端 PDF 内联） */
@@ -157,14 +159,30 @@ export function CenterPanel() {
   const actionErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  const actionNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const showActionError = useCallback((message: string) => {
     if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
     setActionError(message);
     actionErrorTimerRef.current = setTimeout(() => setActionError(null), 3000);
   }, []);
+  const showActionNotice = useCallback((message: string) => {
+    if (actionNoticeTimerRef.current) {
+      clearTimeout(actionNoticeTimerRef.current);
+    }
+    setActionNotice(message);
+    actionNoticeTimerRef.current = setTimeout(
+      () => setActionNotice(null),
+      4000,
+    );
+  }, []);
   useEffect(() => {
     return () => {
       if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
+      if (actionNoticeTimerRef.current) {
+        clearTimeout(actionNoticeTimerRef.current);
+      }
     };
   }, []);
 
@@ -306,6 +324,37 @@ export function CenterPanel() {
       setDraftBusy(false);
     }
   }, [selectedFile, draftBusy, handleRefreshPreview, showActionError, t]);
+
+  const handleDraftSaveCopy = useCallback(async () => {
+    if (!selectedFile || draftBusy) return;
+    setDraftBusy(true);
+    try {
+      const result = await useOfficeStore
+        .getState()
+        .commitEditSession(selectedFile.id, { mode: "copy" });
+      if (!result.ok) {
+        showActionError(
+          result.error ?? t("office.draftCopyFailed", "另存副本失败"),
+        );
+        return;
+      }
+      showActionNotice(
+        t("office.draftCopySaved", "已另存副本：{{path}}", {
+          path: result.filePath ?? "",
+        }),
+      );
+      await handleRefreshPreview();
+    } finally {
+      setDraftBusy(false);
+    }
+  }, [
+    selectedFile,
+    draftBusy,
+    handleRefreshPreview,
+    showActionError,
+    showActionNotice,
+    t,
+  ]);
 
   const handleDraftDiscard = useCallback(async () => {
     if (!selectedFile || draftBusy) return;
@@ -733,7 +782,7 @@ export function CenterPanel() {
             {activeSession.status === "conflict"
               ? t(
                   "office.draftConflict",
-                  "草稿冲突：原文件已被外部修改，请放弃草稿或基于最新文件重新编辑",
+                  "草稿冲突：原文件已被外部修改，可另存副本或放弃草稿后重新编辑",
                 )
               : t(
                   "office.draftEditingStatus",
@@ -767,6 +816,19 @@ export function CenterPanel() {
               className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
             >
               {t("office.draftRedo", "重做一步")}
+            </button>
+            <button
+              type="button"
+              data-testid="office-draft-save-copy"
+              disabled={
+                draftBusy ||
+                (activeSession.status !== "active" &&
+                  activeSession.status !== "conflict")
+              }
+              onClick={() => void handleDraftSaveCopy()}
+              className="rounded border border-blue-300 px-1.5 py-0.5 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
+            >
+              {t("office.draftSaveCopy", "另存副本")}
             </button>
             <button
               type="button"
@@ -861,6 +923,20 @@ export function CenterPanel() {
         )}
       </div>
       <ActionErrorToast message={actionError} />
+      <ActionNoticeToast message={actionNotice} />
+    </div>
+  );
+}
+
+/** 操作成功提示浮层（底部居中，自动消失由父组件控制） */
+function ActionNoticeToast({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="status"
+      className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white shadow-lg"
+    >
+      {message}
     </div>
   );
 }

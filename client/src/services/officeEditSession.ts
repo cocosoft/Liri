@@ -5,6 +5,7 @@
 import { http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 import type {
+  OfficeEditCommitOptions,
   OfficeEditCommitResult,
   OfficeEditOperationResult,
   OfficeEditSession,
@@ -170,10 +171,14 @@ export const officeEditSessionApi = {
   commit: async (
     id: string,
     expectedRevision: number,
+    options?: OfficeEditCommitOptions,
   ): Promise<EditSessionApiResult<{ commit: OfficeEditCommitResult }>> => {
+    const body: Record<string, unknown> = { expectedRevision };
+    if (options?.mode) body.mode = options.mode;
+    if (options?.filename?.trim()) body.filename = options.filename.trim();
     const res = (await http.post<Envelope>(
       ENDPOINTS.doc.editSessionCommit(id),
-      { expectedRevision },
+      body,
     )) as unknown as HttpResponseLike;
     const parsed = unwrap(res, "commit") as
       | { ok: true; commit?: OfficeEditCommitResult }

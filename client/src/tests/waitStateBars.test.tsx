@@ -157,6 +157,23 @@ describe("StatusFloatBar —— 只读接入入口（2026-11-18）", () => {
     expect(attach).toHaveBeenCalledWith("s1");
   });
 
+  it("断连宽限期剩余时间 ⇒ 显示倒计时提示（#2748 建议 2）", () => {
+    render(
+      <StatusFloatBar
+        sessionId="s1"
+        wait={{
+          waiting: false,
+          unresolved: false,
+          remoteStreaming: true,
+          attachable: true,
+          seconds: 0,
+          graceRemainingMs: 25000,
+        }}
+      />,
+    );
+    expect(screen.getByText(/25 秒内未接入将中止本轮/)).toBeTruthy();
+  });
+
   it("remoteStreaming=false ⇒ 不显示「接入」按钮（不提供无效动作）", () => {
     render(
       <StatusFloatBar

@@ -153,6 +153,32 @@ function TaskMiniPanel({
  * - 任务进度：从最后一条 assistant 消息的 todo 块中提取，显示完成数/总数
  * - 点击任务进度可展开 Mini 面板查看具体任务状态
  */
+/**
+ * #2748 建议 2：断连宽限期倒计时（秒）。
+ *
+ * 输入为后端 `/streaming` 下发的 `graceRemainingMs`（每次轮询刷新）：
+ * 有值 ⇒ 以「现在 + 剩余毫秒」为截止点，每秒重算剩余秒数；
+ * 缺省（旧后端 / 不在宽限期）⇒ null。
+ */
+function useDisconnectGraceCountdown(
+  graceRemainingMs: number | undefined,
+): number | null {
+  const [seconds, setSeconds] = useState<number | null>(null);
+  useEffect(() => {
+    if (typeof graceRemainingMs !== "number" || graceRemainingMs <= 0) {
+      setSeconds(null);
+      return;
+    }
+    const deadlineAt = Date.now() + graceRemainingMs;
+    const tick = () =>
+      setSeconds(Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [graceRemainingMs]);
+  return seconds;
+}
+
 export default function StatusFloatBar({
   fluid = false,
   sessionId,
@@ -236,6 +262,15 @@ export default function StatusFloatBar({
    * ⇒ 此前按钮必 404 `no_active_run`，属于给出注定失败的动作。
    */
   const attachable = wait?.attachable === true;
+  /**
+   * #2748 建议 2：断开后宽限期倒计时（仅在「后台在跑 + 可接入 + 服务端下发剩余时间」时有效）。
+   * 让用户看到「xx 秒内未接入将中止本轮」，而不是静默等 30s 后被中止。
+   */
+  const graceSeconds = useDisconnectGraceCountdown(
+    remoteStreaming && attachable ? wait?.graceRemainingMs : undefined,
+  );
+  const showGraceCountdown =
+    graceSeconds !== null && remoteStreaming && attachable;
   /**
    * 2026-11-13：等待审批 ≠ 已完成。此前浮动栏只看"有没有字节在流"，审批暂停时卸载或
    * 继续显示「已完成 x/y」⇒ 用户读到"任务结束了"。审批期间保持渲染并改文案。
@@ -429,7 +464,12 @@ export default function StatusFloatBar({
       // "正在生成 / 编排进行中"等谎报文案（原实现即因此显示成"答完了"）
       if (isWaiting) return waitText();
       // 2026-11-18：后端仍在跑、本页未接入 ⇒ 如实说明"在后台运行"，不谎报"已完成"
-      if (remoteStreaming) return t("chat.remoteStreamingLabel");
+      if (remoteStreaming) {
+        // #2748 建议 2：处于断连宽限期 ⇒ 显示倒计时，而非静默等超时被中止
+        return showGraceCountdown
+          ? t("chat.disconnectGraceCountdown", { seconds: graceSeconds })
+          : t("chat.remoteStreamingLabel");
+      }
       if (pdca?.visible || research)
         return research ? t("chat.researchRunning") : t("chat.pdcaIdle");
       /**
@@ -529,7 +569,13 @@ export default function StatusFloatBar({
             {/* 状态文本 + 任务进度 */}
             <div className="flex items-center flex-1 min-w-0">
               {statusText && (
-                <span className="text-sm text-gray-600 dark:text-gray-300 truncate">
+                <span
+                  className={`text-sm truncate ${
+                    showGraceCountdown
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-gray-600 dark:text-gray-300"
+                  }`}
+                >
                   {statusText}
                 </span>
               )}

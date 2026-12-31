@@ -5,7 +5,8 @@
   "description": "Host-neutral Media MCP Server (stdio) — image/video/audio domains, artifact-path outputs, no inline base64.",
   "type": "module",
   "bin": {
-    "media-mcp": "./src/server.ts"
+    "media-mcp": "./src/server.ts",
+    "media-mcp-http": "./src/httpServer.ts"
   },
   "exports": {
     ".": {
@@ -19,11 +20,13 @@
   },
   "scripts": {
     "start": "bun run src/server.ts",
+    "start:http": "bun run src/httpServer.ts",
     "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@openliri/infra": "file:../infra",
+    "@openliri/mcp": "file:../mcp",
     "@openliri/tool-media": "file:../tool-media"
   }
 }

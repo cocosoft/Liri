@@ -1303,6 +1303,7 @@ const zhSettings = {
     history: "执行历史",
     retry: "重试配置",
     pageTitle: "定时任务",
+    batchPartialFailed: "部分定时任务执行失败",
     newTask: "新建任务",
     creating: "创建中...",
     tabTasks: "任务列表",

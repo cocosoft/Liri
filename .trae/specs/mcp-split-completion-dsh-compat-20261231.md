@@ -220,7 +220,7 @@ DSH mcp-client / mcp-manager / tools / resources
    - #2756：19 个占位 `typecheck` 包已恢复真实 `tsc`，并新增 `scripts/check-typecheck-coverage.ts` 门禁；
    - #2757：已移除指向已删除 `packages/*` 的隐式 fallback，改为「已安装包 > 显式 `LIRI_MCP_DEV_ROOT` 开发根」；删除空目录；
    - #2758：空目录、死 eslint config/import、`deploy/mcp-http`、`modules-to-layers`/baseline 旧路径、README 损坏已清理；
-   - #2759：`mcp-deps-bundle.yml` 触发范围扩到 `packages/**`/`shared/**`，发布扩展到 5 个 MCP release；contracts 新增 shared-file hash 校验（40 个文件全匹配；6 类 gate 通过）。
+   - #2759：`mcp-deps-bundle.yml` 触发范围扩到 `packages/**`/`shared/**`，发布扩展到 5 个 MCP release；contracts 新增 shared-file hash 校验（40 个文件全匹配）与 canonical `vendor-bundle.sha256.json` 漂移校验；6 类 gate 通过；自动 PR/vendor refresh 仍为后续增强。
    - 已补：`openliri/liri-office-mcp#1` 已改为 typed `host-tools.d.ts` 边界（提交 `e9f16d7`）；`liri-media-mcp` 同步去除 `any-module`（提交 `c4e5cd2`）；`liri-browser-mcp` 保留 typed stub。
    - C3 启动：已创建 `openliri/liri-dsh-plugin`（提交 `99e47e8`），实现 `openliri-mcp` Cordis 插件（`inject: ['mcpManager']`、`ctx.mcpManager.register`、stdio/streamable-http 配置校验、local preset、dispose/rollback、locale/docs/patch），本地 bun test 4 pass；已补 build 脚本并生成 `lib/index.js` + `lib/types/index.d.ts`、CI 构建验证（提交 `7ec1555`）；尚需在真实 DSH host 安装/加载验证（本地未安装 DSH 依赖，未实跑 Cordis loader / dsh plugin）。
    - C4 启动：kernel 新增 K0 `serviceContext`（ServiceKey、父子服务解析、effect LIFO、inject 插件挂载/回滚、emit/parallel/serial/bail/waterfall），单测 3 pass；K1 新增 `capabilitySeam`（defineCapability/ScopedRegistry/EventLog + fold 投影）单测 3 pass；K2-0 新增 `seamContracts`（ToolSeam/LlmSeam/AgentSeam/SessionSeam + capability keys）单测 2 pass、ToolSeam provider 适配器 3 pass、InMemorySessionSeam 1 pass；尚未替换现有 DI/EventBus/session，仅提供可迁移原语。
@@ -244,6 +244,7 @@ DSH mcp-client / mcp-manager / tools / resources
 - C3：DSH plugin manager 可列出/启用/禁用适配 bundle；插件挂载后 tools/resources 可见；卸载清理无残留；版本不兼容给出 DSH 标准错误。
 - C4：独立设计评审后再拆任务，不改动本文件的 C0-C3 验收。
 - 回滚：每个仓库/适配层独立开关；Liri 保留内置 fallback；DSH 适配 bundle 可禁用；不删除历史 release/tag。
+
 
 
 

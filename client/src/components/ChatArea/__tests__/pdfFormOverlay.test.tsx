@@ -123,6 +123,55 @@ describe("mapPdfRectToPercent", () => {
     expect(screen.queryByTestId("pdf-form-field-control-signature")).toBeNull();
   });
 
+  it("必填字段为空时标记 aria-invalid，填写后清除", () => {
+    const viewport = {
+      width: 600,
+      height: 800,
+      transform: [1, 0, 0, -1, 0, 800],
+    };
+    const fields = [
+      {
+        name: "email",
+        type: "text" as const,
+        value: "",
+        required: true,
+        widgets: [
+          { pageIndex: 0, x: 50, y: 200, width: 100, height: 20 },
+        ],
+      },
+    ];
+    const { rerender } = render(
+      <PdfFormOverlayLayer
+        pageNumber={1}
+        pageViewport={viewport}
+        fields={fields}
+        values={{}}
+        onChange={() => {}}
+        onCommit={() => {}}
+      />,
+    );
+    const empty = screen.getByTestId(
+      "pdf-form-field-control-email",
+    ) as HTMLInputElement;
+    expect(empty.getAttribute("aria-required")).toBe("true");
+    expect(empty.getAttribute("aria-invalid")).toBe("true");
+    rerender(
+      <PdfFormOverlayLayer
+        pageNumber={1}
+        pageViewport={viewport}
+        fields={fields}
+        values={{ email: "a@b.c" }}
+        onChange={() => {}}
+        onCommit={() => {}}
+      />,
+    );
+    expect(
+      screen
+        .getByTestId("pdf-form-field-control-email")
+        .getAttribute("aria-invalid"),
+    ).toBeNull();
+  });
+
   it("字段初始值：复选框布尔、数组取首项、空值为空串", () => {
     const base: OfficePdfFormField = { name: "f", type: "text" };
     expect(initialPdfFormFieldValue({ ...base, value: "x" })).toBe("x");

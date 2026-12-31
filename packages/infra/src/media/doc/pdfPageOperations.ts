@@ -818,7 +818,32 @@ export async function fillPdfFormBuffer(
       );
     }
   }
-  if (flatten) form.flatten();
+  if (flatten) {
+    const missing: string[] = [];
+    for (const field of form.getFields()) {
+      if (!field.isRequired()) continue;
+      let filled = true;
+      if (field instanceof PDFTextField) {
+        filled = Boolean(field.getText()?.trim());
+      } else if (field instanceof PDFCheckBox) {
+        filled = field.isChecked();
+      } else if (field instanceof PDFDropdown) {
+        filled = field.getSelected().length > 0;
+      } else if (field instanceof PDFRadioGroup) {
+        filled = Boolean(field.getSelected());
+      } else if (field instanceof PDFOptionList) {
+        filled = field.getSelected().length > 0;
+      }
+      if (!filled) missing.push(field.getName());
+    }
+    if (missing.length > 0) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `必填表单字段未填写：${missing.join(', ')}`
+      );
+    }
+    form.flatten();
+  }
   return savePdf(doc);
 }
 
@@ -1061,6 +1086,8 @@ export interface PdfFormFieldInfo {
   widgets?: PdfFormFieldWidget[];
   /** 只读字段不可填写 */
   readOnly?: boolean;
+  /** 必填字段（flatten 前校验） */
+  required?: boolean;
 }
 
 /** 读取 PDF AcroForm 字段清单与当前值（无表单返回空数组）。 */
@@ -1109,15 +1136,21 @@ export async function getPdfFormFieldsBuffer(
       const name = field.getName();
       const widgets = widgetsOf(field);
       const readOnly = field.isReadOnly();
+      const required = field.isRequired();
       const withWidgets = <
-        T extends Omit<PdfFormFieldInfo, 'widgets' | 'readOnly'>,
+        T extends Omit<PdfFormFieldInfo, 'widgets' | 'readOnly' | 'required'>,
       >(
         info: T,
         list: PdfFormFieldWidget[] = widgets
-      ): T & { widgets?: PdfFormFieldWidget[]; readOnly?: boolean } => ({
+      ): T & {
+        widgets?: PdfFormFieldWidget[];
+        readOnly?: boolean;
+        required?: boolean;
+      } => ({
         ...info,
         ...(list.length > 0 ? { widgets: list } : {}),
         ...(readOnly ? { readOnly: true } : {}),
+        ...(required ? { required: true } : {}),
       });
       if (field instanceof PDFTextField) {
         return withWidgets({

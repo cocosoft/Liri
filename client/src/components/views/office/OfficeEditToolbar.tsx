@@ -816,12 +816,13 @@ export function OfficeEditToolbar({
                           }
                           onClick={() => addPdfFormField(field)}
                           className="max-w-[45%] shrink-0 truncate rounded px-1 py-0.5 text-left text-blue-700 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                          title={`${field.name} (${field.type}${field.readOnly ? " · read-only" : ""})`}
+                          title={`${field.name} (${field.type}${field.readOnly ? " · read-only" : ""}${field.required ? " · required" : ""})`}
                         >
                           {field.name}{" "}
                           <span className="text-gray-400">
                             ({field.type}
-                            {field.readOnly ? " · read-only" : ""})
+                            {field.readOnly ? " · read-only" : ""}
+                            {field.required ? " · required" : ""})
                           </span>
                         </button>
                         {field.type === "checkbox" ? (

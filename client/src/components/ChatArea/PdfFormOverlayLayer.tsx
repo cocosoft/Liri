@@ -112,9 +112,19 @@ export function PdfFormOverlayLayer({
         const commit = (next: PdfFormFieldValue) => {
           if (!sameValue(next, initial)) onCommit(field.name, next);
         };
-        const inputClass =
-          "h-full w-full rounded-sm border border-blue-400 bg-white/90 px-1 text-[11px] text-gray-800 outline-none focus:border-blue-600 disabled:opacity-60 dark:bg-neutral-900/90 dark:text-gray-100";
         const disabled = Boolean(field.readOnly);
+        const missingRequired =
+          Boolean(field.required) &&
+          (Array.isArray(value)
+            ? value.length === 0
+            : typeof value === "string"
+              ? value.trim() === ""
+              : !value);
+        const inputClass = `h-full w-full rounded-sm border bg-white/90 px-1 text-[11px] text-gray-800 outline-none focus:border-blue-600 disabled:opacity-60 dark:bg-neutral-900/90 dark:text-gray-100 ${
+          missingRequired
+            ? "border-red-500 ring-1 ring-red-400"
+            : "border-blue-400"
+        }`;
         return (
           <div
             key={`${field.name}:${widget.pageIndex}:${widget.x}:${widget.y}`}
@@ -125,13 +135,15 @@ export function PdfFormOverlayLayer({
             onClick={stop}
             onDoubleClick={stop}
             onPointerDown={stop}
-            title={`${field.name} (${field.type})`}
+            title={`${field.name} (${field.type}${field.readOnly ? " · read-only" : ""}${field.required ? " · required" : ""})`}
           >
             {field.type === "checkbox" ? (
               <input
                 type="checkbox"
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                aria-required={Boolean(field.required)}
+                aria-invalid={missingRequired ? true : undefined}
                 disabled={disabled}
                 checked={Boolean(value)}
                 onChange={(event) => {
@@ -145,6 +157,8 @@ export function PdfFormOverlayLayer({
                 type="radio"
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={`${field.name} ${widget.option}`}
+                aria-required={Boolean(field.required)}
+                aria-invalid={missingRequired ? true : undefined}
                 name={`pdf-radio-${field.name}`}
                 disabled={disabled}
                 checked={typeof value === "string" && value === widget.option}
@@ -161,6 +175,8 @@ export function PdfFormOverlayLayer({
                 multiple
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                aria-required={Boolean(field.required)}
+                aria-invalid={missingRequired ? true : undefined}
                 disabled={disabled}
                 value={Array.isArray(value) ? value : value ? [String(value)] : []}
                 onChange={(event) => {
@@ -182,6 +198,8 @@ export function PdfFormOverlayLayer({
               <select
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                aria-required={Boolean(field.required)}
+                aria-invalid={missingRequired ? true : undefined}
                 disabled={disabled}
                 value={typeof value === "string" ? value : ""}
                 onChange={(event) => {
@@ -202,6 +220,8 @@ export function PdfFormOverlayLayer({
                 type="text"
                 data-testid={`pdf-form-field-control-${field.name}`}
                 aria-label={field.name}
+                aria-required={Boolean(field.required)}
+                aria-invalid={missingRequired ? true : undefined}
                 disabled={disabled}
                 value={typeof value === "string" ? value : ""}
                 placeholder={t("office.pdfFormFieldPlaceholder", "填写字段")}

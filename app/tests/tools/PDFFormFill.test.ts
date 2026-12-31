@@ -39,6 +39,7 @@ describe('PDF 表单填写（类型化字段）', () => {
     expect(byName.name?.widgets?.[0]?.height).toBeGreaterThan(0);
     expect(byName.locked?.readOnly).toBe(true);
     expect(byName.locked?.value).toBe('RO');
+    expect(byName.email?.required).toBe(true);
   });
 
   it('复选框 false 可取消勾选；不存在的字段明确失败', async () => {
@@ -51,5 +52,14 @@ describe('PDF 表单填写（类型化字段）', () => {
     await expect(
       fillPdfFormBuffer(fixture, { locked: 'changed' }),
     ).rejects.toThrow(/只读/);
+    await expect(
+      fillPdfFormBuffer(fixture, { name: 'Alice' }, true),
+    ).rejects.toThrow(/必填表单字段未填写：email/);
+    const flattened = await fillPdfFormBuffer(
+      fixture,
+      { name: 'Alice', email: 'alice@example.com' },
+      true,
+    );
+    expect(flattened.length).toBeGreaterThan(0);
   });
 });

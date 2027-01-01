@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8642,
-    "reported": 4964,
+    "catchTotal": 8590,
+    "reported": 4921,
     "rethrow": 500,
-    "structured": 462,
-    "ignoreCatch": 961,
-    "silent": 1755
+    "structured": 461,
+    "ignoreCatch": 958,
+    "silent": 1750
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -205,7 +205,6 @@
     "app/src/infrastructure/http/handlers/knowledge-handlers.ts": 5,
     "app/src/infrastructure/http/handlers/knowledge-maintenance-handlers.ts": 3,
     "app/src/infrastructure/http/handlers/knowledge-request-validation.ts": 1,
-    "app/src/infrastructure/http/handlers/knowledgeBaseHandlers.ts": 2,
     "app/src/infrastructure/http/handlers/knowledgeCrudHandlers.ts": 3,
     "app/src/infrastructure/http/handlers/mcp-marketplace-handlers.ts": 6,
     "app/src/infrastructure/http/handlers/memory-handlers.ts": 1,
@@ -279,8 +278,6 @@
     "app/src/tasks/sources/githubIssuePoller.ts": 1,
     "app/src/tasks/sources/ticketSink.ts": 1,
     "app/src/tasks/watchdog/WatchdogBridge.ts": 3,
-    "app/src/testing/channels/ChannelTestHarness.ts": 1,
-    "app/src/testing/integration/IntegrationTestRunner.ts": 1,
     "app/src/tools/CompatibilityValidator.ts": 2,
     "app/src/tools/DependencyGraphScanner.ts": 3,
     "app/src/tools/executor/ExtendedToolExecutor.ts": 1,
@@ -798,7 +795,6 @@
     "packages/service/src/session/SessionArtifacts.ts": 1,
     "packages/service/src/session/SessionGateway.ts": 1,
     "packages/service/src/session/SessionLock.ts": 7,
-    "packages/service/src/session/SessionPruning.ts": 1,
     "packages/service/src/session/storage/eventLineParse.ts": 3,
     "packages/service/src/session/storage/FileCheckpointStorage.ts": 1,
     "packages/service/src/session/storage/MessageToEventMigrator.ts": 1,

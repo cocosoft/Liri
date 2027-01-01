@@ -288,7 +288,6 @@
     "裸字面量:app/src/ink/ink/line-width-cache.ts": 1,
     "裸字面量:app/src/ink/ink/renderNodeSupport.ts": 1,
     "裸字面量:app/src/ink/repl/InputArea.tsx": 1,
-    "裸字面量:app/src/keybindings/KeybindingProviderSetup.tsx": 1,
     "裸字面量:app/src/tasks/LocalBashTask.ts": 2,
     "裸字面量:app/src/tasks/LongRunningTaskOrchestrator.ts": 1,
     "裸字面量:app/src/tasks/PersistentTaskQueue.ts": 2,

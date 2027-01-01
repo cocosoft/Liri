@@ -259,14 +259,7 @@ export class CoreAPIImpl extends CoreAPIImplSessionBase implements CoreAPI {
       this.appDeps.kernelObservationOps
     );
     await this.ensureSessionsLoaded();
-    const kernelMeta = await kernelOps.observeSessionMeta(sessionId);
-    if (kernelMeta) return kernelMeta;
-    // legacy/未切内核会话：轻量计数与 revision，不读完整事件数组
-    const session = await this.getSession(sessionId, {
-      skipMessageCounts: true,
-    });
-    if (!session) return null;
-    return this.sessionMessagesRead.getLegacyObservationMeta(sessionId);
+    return kernelOps.observeSessionMeta(sessionId);
   }
 
   async getSessionObservationLite(sessionId: string): Promise<{
@@ -278,16 +271,7 @@ export class CoreAPIImpl extends CoreAPIImplSessionBase implements CoreAPI {
       this.appDeps.kernelObservationOps
     );
     await this.ensureSessionsLoaded();
-    const kernelLite = await kernelOps.observeSessionLite(sessionId);
-    if (kernelLite) return kernelLite;
-    const session = await this.getSession(sessionId, {
-      skipMessageCounts: true,
-    });
-    if (!session) return null;
-    const observation =
-      await this.sessionMessagesRead.getLegacyObservationMeta(sessionId);
-    if (!observation) return null;
-    return { observation, liveTurnSnapshot: null };
+    return kernelOps.observeSessionLite(sessionId);
   }
 
   async recoverStaleSession(sessionId: string): Promise<boolean> {

@@ -196,6 +196,8 @@ export default function PdfPreview({
     clearFailedFieldPage,
     highlightedField: highlightedPdfFormField,
     missingRequiredFields,
+    loadError: pdfFormFieldsError,
+    retry: retryPdfFormFields,
   } = usePdfFormFields({
     selectedFile,
     activeSession: activePdfSession,
@@ -1123,6 +1125,17 @@ export default function PdfPreview({
                   </option>
                 </select>
               </label>
+              {pdfFormFieldsError && (
+                <button
+                  type="button"
+                  data-testid="pdf-form-fields-retry"
+                  title={pdfFormFieldsError}
+                  onClick={retryPdfFormFields}
+                  className="max-w-[180px] truncate rounded border border-red-300 px-1 text-[10px] text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/40"
+                >
+                  {t("office.pdfFormFieldsRetry", "表单字段读取失败，点击重试")}
+                </button>
+              )}
               {missingRequiredFields.length > 0 && (
                 <button
                   type="button"

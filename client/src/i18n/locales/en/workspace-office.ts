@@ -268,6 +268,8 @@ export const enWorkspaceOffice = {
   pdfFormFieldsSessionFailed: "Failed to create draft session to read form fields",
   pdfFormFieldPlaceholderNamed: "Fill {{name}}",
   pdfFormRequiredMissing: "{{count}} required field(s) still empty",
+  pdfFormFieldsLoadFailed: "Failed to read form fields",
+  pdfFormFieldsRetry: "Failed to read form fields, click to retry",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

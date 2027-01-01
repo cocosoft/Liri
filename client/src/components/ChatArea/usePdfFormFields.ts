@@ -29,6 +29,9 @@ export function usePdfFormFields({
   const { t } = useTranslation();
   const [fields, setFields] = useState<OfficePdfFormField[]>([]);
   const [values, setValues] = useState<Record<string, PdfFormFieldValue>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadTick, setLoadTick] = useState(0);
+  const retry = useCallback(() => setLoadTick((value) => value + 1), []);
   const [failedFieldPage, setFailedFieldPage] = useState<number | null>(null);
   const [failedFieldName, setFailedFieldName] = useState<string | null>(null);
   const [highlightedField, setHighlightedField] = useState<string | null>(null);
@@ -43,6 +46,7 @@ export function usePdfFormFields({
     let cancelled = false;
     if (!ready || !selectedFile) {
       setFields([]);
+      setLoadError(null);
       return;
     }
     const request = activeSession
@@ -52,7 +56,14 @@ export function usePdfFormFields({
         );
     void request
       .then((res) => {
-        if (cancelled || !res.ok) return;
+        if (cancelled) return;
+        if (!res.ok) {
+          setLoadError(
+            res.error ?? t("office.pdfFormFieldsLoadFailed", "读取表单字段失败"),
+          );
+          return;
+        }
+        setLoadError(null);
         setFields(res.fields);
         setValues(() => {
           const next: Record<string, PdfFormFieldValue> = {};
@@ -62,13 +73,25 @@ export function usePdfFormFields({
           return next;
         });
       })
-      .catch(() => {
-        // @ignore-catch — 表单字段加载失败不影响普通 PDF 预览
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : t("office.pdfFormFieldsLoadFailed", "读取表单字段失败"),
+        );
       });
     return () => {
       cancelled = true;
     };
-  }, [activeSession?.id, activeSession?.revision, ready, selectedFile]);
+  }, [
+    activeSession?.id,
+    activeSession?.revision,
+    ready,
+    selectedFile,
+    loadTick,
+    t,
+  ]);
 
   const handleChange = useCallback(
     (name: string, value: PdfFormFieldValue) => {
@@ -135,5 +158,7 @@ export function usePdfFormFields({
     clearFailedFieldPage,
     highlightedField,
     missingRequiredFields,
+    loadError,
+    retry,
   };
 }

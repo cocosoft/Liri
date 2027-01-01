@@ -1,0 +1,93 @@
+# 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
+
+- 状态：📐 待执行（证据已落盘；各子项均有对应 Issue；实施按批次/并行会话冻结窗口安排）
+- 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
+- 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
+
+---
+
+## 1. 运行时数据与 Retention（#2960）
+
+### 证据
+
+- `app.db` 398.02MB / 108 表；Top：`llm_call_records` 282,672、`skill_usage_records` 155,622、`task_audit_log` 59,593、`kg_edges` 32,069、`kg_lineage` 30,999、`model_usage_logs` 25,986、`query_logs` 24,068、`file_files` 19,977、`cost_records` 9,256、`goal_metrics` 9,217、`approval_audit_log` 7,771、`loop_runs` 5,053、`usage_records` 4,922；
+- 多份 `app.db.bak-*`（约 86/289/389/381/329/343MB）和 `backups/app/app-*.db` 3 份各 398MB；`semantic-index/index.jsonl` 768.9MB；`traces/trace_2027-01-01.jsonl` 622.8MB；`transcripts/...jsonl` 37.8MB；多份 10–18MB app.log/security-audit.log；`knowledge/metrics.jsonl` 7.1MB；FTS shards 单会话 45.4MB；
+- 26 个显式 CREATE TABLE 名中 18 个未命中直接 delete/retention 模式（启发式，需核实通用清理）。
+
+### 方案
+
+| 任务 | 内容 | 验收 |
+|---|---|---|
+| ST-0 数据目录 owner/retention 清单 | 列出 data 下 DB/备份/索引/轨迹/日志/FTS/session-kernel 等每类路径的 owner、scope、retention、备份/清理/压缩入口；与 #2946 StorageLayout 对齐 | 无未登记数据类；每类有 owner/retention |
+| ST-1 SQLite 大表策略 | 为 `llm_call_records`/`skill_usage_records`/`task_audit_log`/`model_usage_logs`/`query_logs`/`approval_audit_log`/usage 等确定归档/汇总/删除窗口、索引保留与 VACUUM/备份协调；避免误删审计必需数据 | 表级 retention 策略与执行任务；行数/体积受控；审计字段仍可追溯 |
+| ST-2 备份去重/轮转 | `.bak-*` 与 `backups/app` 分治：保留最近 N 份/恢复窗口，清理过期（先确认恢复窗口）；避免每次备份整库无限堆积 | 备份总量/上限/轮转验证；恢复演练通过 |
+| ST-3 索引/轨迹/转录保留 | semantic-index、traces、transcripts、otel-traces、session-kernel 事件日志按 owner 设保留/压缩/清理；清理不得破坏回放/检索 | 保留策略执行与诊断可见；删除不影响 XLA replay/搜索 |
+| ST-4 日志/FTS 保留 | 统一 app.log/security-audit.log 轮转/保留与 FTS shard 孤儿清理；与日志方案 #2944 联动 | 日志总量受限；FTS 孤儿/旧 shard 有清理 |
+| ST-5 诊断/预算/门禁 | 数据目录体积/最大文件/备份数纳入监测与告警；超预算阻断/提示；清理任务可观测（开始/跳过/失败/完成） | 健康报告可见；预算测试；清理事件可追踪 |
+| ST-6 安全与回滚 | 清理仅针对可重建/过期数据；用户数据/会话保留优先；提供 dry-run/确认与回滚说明 | dry-run 测试；无误删；文档同步 |
+
+**0.5.0 最小切片**：ST-0 清单 + ST-2 备份轮转 + ST-4 日志/FTS 保留 + ST-5 诊断预算；ST-1/ST-3 分批按表/目录执行，先只加监控不贸然删除。
+
+---
+
+## 2. 重复导出类名与多实现清理（#2961）
+
+### 证据
+
+生产源码扫描 **61 个重复 `export class` 名称**，Top：
+- `CommandManager`×3、`PerformanceAnalyzer`×3；
+- `SessionMemoryManager`、`ExitHandler`、`UserContextService`、`KeybindingManager`、`HeartbeatManager`、`ToolManager`、`FileTypeDetector`、`DenialTracker`、`ConfigValidator`、`ConfigMerger`、`CacheManager`、`MemoryCache`、`PerformanceMonitor`、`PerformanceTimer`、`ContextEngine`、`HookExecutor`、`MemoryStorage`、`SessionCache`、`HeartbeatMonitor`、`CircuitBreaker`、`UnifiedSearchService`、`StreamingContextScrubber`、`OTelTracing`、`InputValidator`、`ResourceManager`、`AppError` 等 ×2；
+- `office`/`office-calendar`/`office-doc` 多组同名类（`AIScheduleIndex`、`CalendarError`、`CalendarMerger`、`CalendarTool` 等）。
+
+### 方案
+
+| 任务 | 内容 | 验收 |
+|---|---|---|
+| DC-0 分类 | 61 组逐一分类：合理领域隔离（改名/命名空间）/ 旧包残留（删）/ 重复实现（合并）/ 兼容 re-export（收敛到单一实现）；标注消费者/owner | 61 组全部分类；无未处理组 |
+| DC-1 高重复包清理 | 优先 `infra/performance` vs `infra/utils/{performance,cache,config}`、`config` vs `utils/config`、`office` vs `office-calendar`/`office-doc`；避免误删迁移/历史入口，按 CD01–CD09 | 目标组清理或改名；测试/引用通过 |
+| DC-2 app/mcp/client 同名 | `CommandManager`×3、`ToolManager`、`ExitHandler`、`UserContextService`、`SessionMemoryManager` 等确认是否历史残留/领域隔离 | 无未解释同名实现；命名明确 |
+| DC-3 门禁 | 新增同名导出类必须登记理由；同一 package/相邻 domain 重复导出类禁止（或白名单带 owner/到期）；负向自证 | 新同名导出类门禁必红；存量清单可追踪 |
+| DC-4 验收 | 重复类清单数量下降；行为/测试/typecheck 不回归；与 #2955 基线治理联动 | 清点下降；门禁通过 |
+
+---
+
+## 3. Skip 测试治理（#2962）
+
+- 证据：`.skip(` 29 行/10 文件（含登记样例）；`.skipIf(` 38 行/17 文件；无条件 skip 例 `app/tests/query/CompactionIntegration.test.ts` 7 个 `test.skip`、`app/tests/performance/benchmark.test.ts` `describe.skip('OAuth 认证')`；`skipRegistry` 有 S1/S2/S3 门禁但允许长期登记。
+- 任务：TS-0 逐项确认失效原因（缺依赖/平台/历史性能/未实现）；TS-1 修复并恢复执行，或替换为明确条件 skip/删除测试；TS-2 `skipRegistry` 增加 owner/到期/原因；TS-3 门禁禁止无 owner/无到期无条件 skip；TS-4 验收：无条件 skip 清单闭环，门禁通过且存量下降。
+
+---
+
+## 4. Feature flag 死配置治理（#2957）
+
+- 证据：`packages/kernel/src/core/featureFlags.ts` 默认表 181 个 flag；按“除定义/测试外无精确引用”启发式约 50 个疑似无读取方（含已文档化的 `PERMISSION_CHECKS`/`SANDBOX`；其它需排除变量/映射式读取）。
+- 任务：FF-0 精确消费方映射（含 `feature(...)`、env 映射、字符串/变量 key）；FF-1 逐项分类有效/映射读取/废弃/待接入；FF-2 删除死 flag，同步安全开关表/project_rules/env 文档/lint:doc-code；FF-3 `注册-消费方` 门禁（新增 flag 必须有读取方或明确登记理由）；FF-4 与测试/README/defaults 同步；验收：181 项有结论，无死开关，门禁负向自证。
+
+---
+
+## 5. Error-handling 基线治理（#2958）
+
+- 证据：`.trae/architecture/error-handling-baseline.json` 941 文件；`catchTotal=8859`、`silent=1830`、`reported=5089`、`rethrow=519`、`structured=465`、`ignoreCatch=956`；Top silent 含 `DiagnosticService`、`initDeferredPrefetches`、`SettingsPage`、`MemoryStore`、`SnapshotStorage`、`LinuxAdapter`、`EmailReader` 等。
+- 任务：EH-0 按 owner/模块分类 silent catch（应传播/统一 handleError/需 `@ignore-catch` 理由/删除代码）；EH-1 关键路径接入统一 Logger/错误指标（与 #2944/#2945）；EH-2 基线只减不增、设 owner/到期；EH-3 门禁禁止新增 silent catch，例外/`@ignore-catch` 必须带理由；EH-4 验收：silent 文件/数量下降，关键路径可归因，基线有 owner/到期。
+
+---
+
+## 6. 下一轮横向审计与拆分（事件总线 / 前端 storage / 进程监听 / 缓存 / 插件 MCP）
+
+| 信号 | 证据 | 处理 |
+|---|---|---|
+| 事件总线多实例/桥接 | 288 行/127 文件，含 `UiEventBus`、`ChannelEventBus`、`SessionLifecycleEventBus`、`InternalEventBus`；R01-001 等例外 | 新建独立 Issue 做边界审计/收敛；区分合理领域桥接 vs 第二事实源 |
+| 前端 storage | `localStorage/sessionStorage` 100 行/39 文件（如话稿/媒体缓存/认证/任务历史/设置页） | 新建独立 Issue：key 命名空间、敏感数据、迁移/清理、SSR/测试隔离 |
+| 进程监听 | `process.on/once` 52 行/26 文件（`ExitRecorder`、CLI、persistence、gracefulShutdown 等） | 先做审计候选：注册/释放/测试隔离分类，确认泄漏或冲突后立 Issue |
+| 缓存/Map 注册 | 宽口径 1016 行/662 文件（含普通 Map），不能直接判违规 | 按 owner/预算/失效策略盘点（R01-004 等），禁止无主缓存；不凭宽口径立 bug |
+| 插件/MCP | `process.env` 17 行/9 文件，spawn/exec 5 行/4 文件 | 结合 `local-first-boundary`/插件隔离规则审计宿主边界，暂不立 Issue |
+| 门禁正面实况 | `lint-unref` 通过；gate-parity 83 条（82 覆盖+1 豁免）；permission-single-source 通过；infra-boundary 通过 | 作为基线保留，后续变化需回归 |
+
+---
+
+## 7. 执行顺序与协调
+
+1. 先做 ST-0/DC-0/TS-0/FF-0/EH-0 只读清单/分类（不改行为，可与会话迭代并行）；
+2. 0.5.0 前最小切片：ST-2/ST-4/ST-5、DC-1/DC-3、TS-1/TS-3、FF-2/FF-3、EH-1/EH-3；批量删除按 CD01–CD09 独立提交；
+3. 大迁移（DB 大表清理、semantic-index/traces retention、重复类合并、silent catch 清理）与当前会话迭代/存储迁移冻结窗口对齐，避免并发改共享文件/基线；
+4. 每项验收用负向门禁 + dry-run/测试 + 可度量下降；不把清理任务与功能重构混合提交；清理执行前保留本地数据/回滚证据。

@@ -18,7 +18,8 @@ import { STATUS_TYPE } from '@shared/types';
  * **行为等价**：日志文案/级别、阈值常数、退避公式、`.catch` 兜底与顺序**逐字未变**。
  */
 
-import type { ChatMessage } from '@modules/ai';
+import { estimateMessagesTokens, type ChatMessage } from '@modules/ai';
+import { isEffectiveCompactionReduction } from '@modules/context-engine/compaction/compactionOutcome';
 import { configManager } from '@openliri/infra/config';
 import { isContextMeterEnabled } from '@openliri/infra/config/contextMeterSetting';
 import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
@@ -562,12 +563,35 @@ export async function runBeforeReasoning(
             string,
             unknown
           >[];
-          deps.loopState.consecutiveCompactNoEffect = 0;
-          deps.loopState.noEffectNoticeEmitted = false;
+          const afterTokens = estimateMessagesTokens(
+            layered.messages as unknown as ChatMessage[]
+          );
+          const effective = isEffectiveCompactionReduction(estLayer, afterTokens, {
+            maxTokens: layerWindowTokens,
+          });
+          if (effective) {
+            deps.loopState.consecutiveCompactNoEffect = 0;
+            deps.loopState.noEffectNoticeEmitted = false;
+          } else {
+            deps.loopState.consecutiveCompactNoEffect =
+              (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
+            logger.warn('reactToolLoop:分层窗口压缩低收益（计入退避）', {
+              sessionId: session.id,
+              toolTurn: deps.loopState.toolTurnCount,
+              beforeTokens: estLayer,
+              afterTokens,
+              savingRatio:
+                estLayer > 0 ? Number(((estLayer - afterTokens) / estLayer).toFixed(4)) : 0,
+              layerWindow: layerWindowTokens,
+              consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
+            });
+            maybeNotifyNoEffect(deps);
+          }
           logger.info('reactToolLoop:分层窗口压缩完成', {
             sessionId: session.id,
             toolTurn: deps.loopState.toolTurnCount,
             afterMessageCount: layered.messages.length,
+            effective,
           });
         } else {
           // R2（2026-09-16）：路径①压缩未生效也递增 no_effect —— 与路径②行为对齐，

@@ -63,6 +63,8 @@ import { runTier3WithTimeout } from './tier3Timeout';
 import {
   COMPACTION_REQUEST_OUTCOME,
   isCompactionReduction,
+  isEffectiveCompactionReduction,
+  MIN_EFFECTIVE_COMPACTION_SAVING_RATIO,
   type CompactionFailure,
   type CompactionOutcome,
   type CompactionRequestOutcome,

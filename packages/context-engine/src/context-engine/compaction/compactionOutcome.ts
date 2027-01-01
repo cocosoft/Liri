@@ -75,6 +75,27 @@ export function isCompactionReduction(
   return afterTokens < beforeTokens;
 }
 
+/** #2814：有效压缩的最小节省比例（低收益不得清零 no_effect 退避） */
+export const MIN_EFFECTIVE_COMPACTION_SAVING_RATIO = 0.01;
+
+/**
+ * #2814：是否属于「有效压缩」——必须真实变小、节省率达标，且（传入预算时）
+ * 压缩后不再超出预算。0%/0.1% 这类微压仍可保留 applied 事件语义，但不得清退避。
+ */
+export function isEffectiveCompactionReduction(
+  beforeTokens: number,
+  afterTokens: number,
+  options: { minSavingRatio?: number; maxTokens?: number } = {}
+): boolean {
+  if (!(beforeTokens > 0) || !(afterTokens < beforeTokens)) return false;
+  if (typeof options.maxTokens === 'number' && afterTokens > options.maxTokens) {
+    return false;
+  }
+  const minRatio =
+    options.minSavingRatio ?? MIN_EFFECTIVE_COMPACTION_SAVING_RATIO;
+  return (beforeTokens - afterTokens) / beforeTokens >= minRatio;
+}
+
 /** P0-2 / B17（2026-12-15）：compaction 请求结局归因（宿主映射到 request/end.outcome） */
 export const COMPACTION_REQUEST_OUTCOME = {
   success: 'success',

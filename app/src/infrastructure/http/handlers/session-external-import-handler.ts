@@ -17,6 +17,7 @@ import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, tryParseJson } from './session-handlers-utils';
 import { sendApiError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
+import { resolveExternalImportPath } from './session-import-scope';
 
 const logger = getLogger('infra:http:session-external-import');
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -64,7 +65,7 @@ export async function handleImportExternalSession(
       sendBadRequest(res, 'invalid JSON body');
       return;
     }
-    const sourcePath =
+    let sourcePath =
       typeof data.sourcePath === 'string' && data.sourcePath.trim()
         ? data.sourcePath.trim()
         : undefined;
@@ -78,9 +79,21 @@ export async function handleImportExternalSession(
     if (inlineContent !== undefined) {
       raw = inlineContent;
     } else {
+      // issue #2862：sourcePath 必须落在当前 principal 允许目录内，realpath 后做 containment；
+      // 越界/符号链接逃逸在 stat/readFile 前拒绝。
+      const scopedPath = resolveExternalImportPath(sourcePath!);
+      if (!scopedPath.ok) {
+        sendApiError(res, {
+          status: scopedPath.status,
+          code: scopedPath.code,
+          message: scopedPath.message,
+        });
+        return;
+      }
+      sourcePath = scopedPath.path;
       // issue #2129：读取前先校验路径/文件类型/大小，避免先 readFile 到内存
       try {
-        const sourceStat = await fs.stat(sourcePath!);
+        const sourceStat = await fs.stat(sourcePath);
         if (!sourceStat.isFile()) {
           sendBadRequest(res, '外部会话 sourcePath 必须是文件');
           return;
@@ -89,7 +102,7 @@ export async function handleImportExternalSession(
           sendBadRequest(res, '外部会话文件超过 10MB 限制');
           return;
         }
-        raw = await fs.readFile(sourcePath!, 'utf8');
+        raw = await fs.readFile(sourcePath, 'utf8');
       } catch (err) {
         // @ignore-catch — 读取失败已在响应中明确返回
         sendBadRequest(

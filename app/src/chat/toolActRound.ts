@@ -432,10 +432,31 @@ export async function* runToolActRound(
         // R4（2026-12-08）：同一文件未变更且上次结果仍在上下文 ⇒ 复用，不重复读盘。
         const reused = readReuse.tryReuse(tc, loopState.messages);
         if (reused) {
+          // #2904/#2905：补充参数签名与分页字段，便于定位误复用
+          const reusedArgs = tc.input ?? {};
+          let argsKey = '';
+          try {
+            argsKey = JSON.stringify(reusedArgs);
+          } catch {
+            argsKey = '';
+          }
           logger.info('reactToolLoop:read_reused', {
             sessionId: ctx.session.id,
             toolName: tc.name,
             basedOnCallId: reused.metadata['basedOnCallId'],
+            argsKey,
+            ...(reusedArgs['pageRange'] !== undefined
+              ? { pageRange: reusedArgs['pageRange'] }
+              : {}),
+            ...(reusedArgs['page'] !== undefined
+              ? { page: reusedArgs['page'] }
+              : {}),
+            ...(reusedArgs['offset'] !== undefined
+              ? { offset: reusedArgs['offset'] }
+              : {}),
+            ...(reusedArgs['limit'] !== undefined
+              ? { limit: reusedArgs['limit'] }
+              : {}),
           });
           return reused;
         }

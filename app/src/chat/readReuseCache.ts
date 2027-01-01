@@ -48,8 +48,13 @@ function resolveStableTarget(
   if (!REUSABLE_READ_TOOL_NAMES.has(call.name)) return null;
   const raw = call.input['file_path'];
   if (typeof raw !== 'string' || raw.trim().length === 0) return null;
-  // 分页读取的"内容"与 offset/limit 绑定 ⇒ 不复用
-  if (call.input['offset'] !== undefined || call.input['limit'] !== undefined) {
+  // #2904：分页读取的"内容"与 offset/limit/page/pageRange 绑定 ⇒ 不复用
+  if (
+    call.input['offset'] !== undefined ||
+    call.input['limit'] !== undefined ||
+    call.input['page'] !== undefined ||
+    call.input['pageRange'] !== undefined
+  ) {
     return null;
   }
   const filePath = raw.trim();

@@ -159,6 +159,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         text_stroke: true,
         text_shadow_color: '#112233',
         text_shadow_offset: 4,
+        text_shadow_angle: 135,
         text_stroke_color: '#445566',
         text_stroke_width: 1.5,
       },
@@ -179,6 +180,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(stampOverlay?.textStroke).toBe(true);
     expect(stampOverlay?.textShadowColor).toBe('#112233');
     expect(stampOverlay?.textShadowOffset).toBe(4);
+    expect(stampOverlay?.textShadowAngle).toBe(135);
     expect(stampOverlay?.textStrokeColor).toBe('#445566');
     expect(stampOverlay?.textStrokeWidth).toBe(1.5);
     const annotation = await service.applyOperation('pdf-sess-1', {

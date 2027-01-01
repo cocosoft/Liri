@@ -572,6 +572,7 @@ export interface PdfTextOverlayOptions {
   textStroke?: boolean;
   textShadowColor?: string;
   textShadowOffset?: number;
+  textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
 }
@@ -615,6 +616,10 @@ export async function addPdfTextOverlayBuffer(
   const font = await loadOverlayFont(doc, text, options.fontPath);
   const boldOffset = Math.max(0.2, fontSize * 0.03);
   const shadowOffset = validateShadowOffset(options.textShadowOffset, fontSize);
+  const shadowVector = resolveShadowVector(
+    shadowOffset,
+    options.textShadowAngle
+  );
   const shadowColor = parseColor(options.textShadowColor ?? '#000000');
   const strokeOffset = validateStrokeWidth(options.textStrokeWidth, fontSize);
   const strokeColor = parseColor(options.textStrokeColor ?? '#000000');
@@ -649,8 +654,8 @@ export async function addPdfTextOverlayBuffer(
     if (options.textShadow) {
       page.drawText(text, {
         ...textOptions,
-        x: x + shadowOffset,
-        y: y - shadowOffset,
+        x: x + shadowVector.dx,
+        y: y + shadowVector.dy,
         color: shadowColor,
         opacity: Math.min(1, opacity * 0.35),
       });
@@ -991,6 +996,7 @@ export interface PdfStampOptions {
   textStroke?: boolean;
   textShadowColor?: string;
   textShadowOffset?: number;
+  textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
 }
@@ -1021,6 +1027,29 @@ function validateShadowOffset(
     );
   }
   return value;
+}
+
+function resolveShadowVector(
+  offset: number,
+  angle: number | undefined
+): { dx: number; dy: number } {
+  const resolvedAngle = angle ?? 45;
+  if (
+    !Number.isFinite(resolvedAngle) ||
+    resolvedAngle < 0 ||
+    resolvedAngle > 360
+  ) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'textShadowAngle 必须是 0–360 的数值（度）'
+    );
+  }
+  const rad = (resolvedAngle * Math.PI) / 180;
+  const scale = Math.SQRT2;
+  return {
+    dx: offset * Math.cos(rad) * scale,
+    dy: -offset * Math.sin(rad) * scale,
+  };
 }
 
 function roundedRectSvgPath(
@@ -1188,6 +1217,10 @@ export async function addPdfStampBuffer(
       options.textShadowOffset,
       fontSize
     );
+    const shadowVector = resolveShadowVector(
+      shadowOffset,
+      options.textShadowAngle
+    );
     const shadowColor = parseColor(options.textShadowColor ?? '#000000');
     const strokeOffset = validateStrokeWidth(options.textStrokeWidth, fontSize);
     const strokeColor = parseColor(options.textStrokeColor ?? '#000000');
@@ -1210,8 +1243,8 @@ export async function addPdfStampBuffer(
     if (options.textShadow) {
       page.drawText(text, {
         ...textOptions,
-        x: textX + shadowOffset,
-        y: textY - shadowOffset,
+        x: textX + shadowVector.dx,
+        y: textY + shadowVector.dy,
         color: shadowColor,
         opacity: Math.min(1, opacity * 0.35),
       });
@@ -1246,6 +1279,7 @@ export interface PdfAnnotationOptions {
   textStroke?: boolean;
   textShadowColor?: string;
   textShadowOffset?: number;
+  textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
 }
@@ -1350,6 +1384,10 @@ export async function addPdfAnnotationBuffer(
       options.textShadowOffset,
       fontSize
     );
+    const shadowVector = resolveShadowVector(
+      shadowOffset,
+      options.textShadowAngle
+    );
     const shadowColor = parseColor(options.textShadowColor ?? '#000000');
     const strokeOffset = validateStrokeWidth(options.textStrokeWidth, fontSize);
     const strokeColor = parseColor(options.textStrokeColor ?? '#000000');
@@ -1383,8 +1421,8 @@ export async function addPdfAnnotationBuffer(
       if (options.textShadow) {
         page.drawText(line, {
           ...textOptions,
-          x: lineX + shadowOffset,
-          y: lineY - shadowOffset,
+          x: lineX + shadowVector.dx,
+          y: lineY + shadowVector.dy,
           color: shadowColor,
           opacity: Math.min(1, opacity * 0.35),
         });

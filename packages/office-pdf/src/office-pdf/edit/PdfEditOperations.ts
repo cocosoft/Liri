@@ -92,6 +92,8 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'textShadowColor',
   'text_shadow_offset',
   'textShadowOffset',
+  'text_shadow_angle',
+  'textShadowAngle',
   'text_stroke_color',
   'textStrokeColor',
   'text_stroke_width',
@@ -540,6 +542,10 @@ export async function applyPdfEditOperation(
           'text_shadow_offset',
           'textShadowOffset',
         ]),
+        textShadowAngle: num(operation, [
+          'text_shadow_angle',
+          'textShadowAngle',
+        ]),
         textStrokeColor:
           str(operation, ['text_stroke_color', 'textStrokeColor']) || undefined,
         textStrokeWidth: num(operation, [
@@ -681,6 +687,10 @@ export async function applyPdfEditOperation(
           'text_shadow_offset',
           'textShadowOffset',
         ]),
+        textShadowAngle: num(operation, [
+          'text_shadow_angle',
+          'textShadowAngle',
+        ]),
         textStrokeColor:
           str(operation, ['text_stroke_color', 'textStrokeColor']) || undefined,
         textStrokeWidth: num(operation, [
@@ -756,6 +766,10 @@ export async function applyPdfEditOperation(
         textShadowOffset: num(operation, [
           'text_shadow_offset',
           'textShadowOffset',
+        ]),
+        textShadowAngle: num(operation, [
+          'text_shadow_angle',
+          'textShadowAngle',
         ]),
         textStrokeColor:
           str(operation, ['text_stroke_color', 'textStrokeColor']) || undefined,

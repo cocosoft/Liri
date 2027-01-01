@@ -306,6 +306,7 @@ export const enWorkspaceOffice = {
   pdfOverlayTextStroke: "Text stroke",
   pdfOverlayTextShadowColor: "Shadow color",
   pdfOverlayTextShadowOffset: "Shadow offset",
+  pdfOverlayTextShadowAngle: "Shadow angle",
   pdfOverlayTextStrokeColor: "Stroke color",
   pdfOverlayTextStrokeWidth: "Stroke width",
   pdfOverlayRotateLeft: "Rotate -15°",

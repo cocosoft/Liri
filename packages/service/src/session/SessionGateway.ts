@@ -557,7 +557,17 @@ export class SessionGateway {
         // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
         (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id),
         {
-          getStorage: async () => new UnifiedStorageAdapter(await this.store()),
+          getStorage: async () =>
+            ({
+              listSessions: async () =>
+                (await this.listSessions({ includeTemporary: true })).map(
+                  (s) => s.id
+                ),
+              loadSession: async (id: string) => await this.getSession(id),
+              deleteSession: async (id: string) => {
+                await this.deleteSession(id);
+              },
+            }) as never,
           isSessionActive: (id) => this.sessionActiveProbe?.(id) ?? false,
           // #2915：修剪必须走网关统一删除管线（含内核回收站/转录/FTS），避免内核数据残留
           deleteSession: async (id: string) => {
@@ -936,8 +946,7 @@ export class SessionGateway {
       session.updatedAt = Date.now();
       session.lastActivityAt = Date.now();
     }
-    await (await this.store()).updateSession(session);
-    // #2933：metadata 更新同步落 kernel sidecar，写入路径逐步脱离 legacy session.json
+    // metadata 更新仅写内核 sidecar（不再写 legacy session.json）
     writeSessionMetadataSidecar(this.metadataKernelRoot(), session);
     // M2：直写 storage 后失效 SessionStore 缓存对应 key（底层共用同一存储实例）
     this.sessionStore?.invalidate(session.id);

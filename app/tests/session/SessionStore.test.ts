@@ -177,7 +177,7 @@ describe('M2: saveMessage 联动失效 sessionCache/metadataCache', () => {
 });
 
 describe('M2: 网关写路径失效 SessionStore 缓存——写后 adapter 读一致（S3 门禁）', () => {
-  it('updateSession 后经 SessionStore 读到新值（非缓存旧值）', async () => {
+  it('updateSession 后经网关读取到新 metadata（sidecar 写路径）', async () => {
     const gw = new SessionGateway({
       storageConfig: { type: StorageType.MEMORY },
     });
@@ -191,17 +191,12 @@ describe('M2: 网关写路径失效 SessionStore 缓存——写后 adapter 读�
         metadata: { title: 'old' },
       });
 
-      // 首次加载命中缓存
-      const cached = await store.loadSession(session.id);
-      expect(cached!.metadata.title).toBe('old');
-
-      // 网关直写 storage（内部调用 store.invalidate）
       await gw.updateSession({
         ...session,
         metadata: { ...session.metadata, title: 'new' },
       });
 
-      const fresh = await store.loadSession(session.id);
+      const fresh = await gw.getSession(session.id);
       expect(fresh!.metadata.title).toBe('new');
     } finally {
       await gw.close();

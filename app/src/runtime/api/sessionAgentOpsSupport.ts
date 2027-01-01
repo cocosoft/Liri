@@ -43,6 +43,16 @@ import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('runtime:api:CoreAPIImpl');
 
+/** #2824：会话标题统一解析（顶层 title 优先，缺失回退 metadata.title）。 */
+export function resolveSessionTitle(
+  title: unknown,
+  metadata?: unknown
+): string {
+  if (typeof title === 'string' && title.trim()) return title;
+  const md = metadata as { title?: unknown } | undefined;
+  return typeof md?.title === 'string' ? md.title : '';
+}
+
 export function countConversationMessages(
   messages: Array<{ role: string }> | undefined
 ): number {

@@ -355,9 +355,15 @@ export class SessionLifecycleManager {
             tool_calls: m.metadata?.tool_calls,
           } as Message;
         });
+        const resolvedTitle =
+          storedSession.title ||
+          (typeof storedSession.metadata?.title === 'string'
+            ? storedSession.metadata.title
+            : '') ||
+          '';
         const chatSession: ChatSession = {
           id: storedSession.id,
-          title: storedSession.title,
+          title: resolvedTitle,
           state: mapSessionStatusToState(storedSession.status),
           metadata: {
             ...storedSession.metadata,

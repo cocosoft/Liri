@@ -56,7 +56,10 @@ import {
   ErrorCodes,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { syncSessionCountMetadata } from './sessionAgentOpsSupport';
+import {
+  resolveSessionTitle,
+  syncSessionCountMetadata,
+} from './sessionAgentOpsSupport';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
 // P1-5（2026-11-05）：计数口径的**单一事实源**在 infra（存储层写元数据时同样调用）
 import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
@@ -663,7 +666,7 @@ export class SessionAgentOps {
 
     return {
       id: session.id,
-      title: session.title,
+      title: resolveSessionTitle(session.title, session.metadata),
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,
       messageCount: countConversationMessages(session.messages),
@@ -710,7 +713,7 @@ export class SessionAgentOps {
       success: true,
       session: {
         id: s.id,
-        title: s.title,
+        title: resolveSessionTitle(s.title, s.metadata),
         createdAt: new Date(s.createdAt),
         updatedAt: new Date(s.updatedAt),
         messageCount: 0,
@@ -806,7 +809,7 @@ export class SessionAgentOps {
     session.metadata.roundCount = counts.roundCount;
     return {
       id: session.id,
-      title: session.title,
+      title: resolveSessionTitle(session.title, session.metadata),
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,
       messageCount: counts.messageCount,
@@ -1140,7 +1143,7 @@ export class SessionAgentOps {
         const roundCount = persistedRoundCount ?? fallbackCounts.roundCount;
         return {
           id: session.id,
-          title: session.title,
+          title: resolveSessionTitle(session.title, session.metadata),
           createdAt: session.createdAt,
           updatedAt: session.updatedAt,
           messageCount,
@@ -1275,7 +1278,7 @@ export class SessionAgentOps {
         const md = (s.metadata ?? {}) as Record<string, unknown>;
         return {
           id: s.id,
-          title: s.title,
+          title: resolveSessionTitle(s.title, s.metadata),
           status: s.state,
           updatedAt: s.updatedAt?.toISOString(),
           moduleType: md.moduleType != null ? String(md.moduleType) : undefined,

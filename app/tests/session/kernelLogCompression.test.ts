@@ -133,7 +133,6 @@ describe('内核冷日志压缩（T9）', () => {
       await import('@modules/session/kernel/SessionKernelMaintenance');
     const dry = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.compress,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelRoot,
       sessionId: 's-compress',
       execute: false,
@@ -147,7 +146,6 @@ describe('内核冷日志压缩（T9）', () => {
 
     const applied = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.compress,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelRoot,
       sessionId: 's-compress',
       execute: true,
@@ -198,7 +196,6 @@ describe('内核冷日志压缩（T9）', () => {
       await import('@modules/session/kernel/SessionKernelMaintenance');
     const result = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.compress,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelRoot,
       execute: true,
     });
@@ -292,7 +289,6 @@ describe('内核冷日志压缩（T9）', () => {
       await import('@modules/session/kernel/SessionKernelMaintenance');
     const dry = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.compress,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelRoot,
       sessionId: 's-compress',
       execute: false,
@@ -303,7 +299,6 @@ describe('内核冷日志压缩（T9）', () => {
     }
     const busy = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.compress,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelRoot,
       execute: true,
     });

@@ -16,7 +16,6 @@ import {
   JsonlSessionPersistence,
   kernelSessionDirPath,
 } from '@modules/session/kernel/JsonlSessionPersistence';
-import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
 import {
   SessionGateway,
@@ -396,6 +395,7 @@ describe('内核运行时生产提供器（P3）', () => {
   });
 
 });
+
 
 
 

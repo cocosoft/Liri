@@ -71,7 +71,6 @@ describe('Task 18 长日志读路径', () => {
     const { sid, kernelRoot } = await seedLargeSession(root);
     const report = await buildSessionKernelHealthReport({
       kernelSessionsDir: kernelRoot,
-      legacySessionsDir: join(root, 'legacy'),
     });
     const session = report.sessions.find((s) => s.sessionId === sid);
     expect(session?.eventCount).toBe(COUNT);

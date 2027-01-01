@@ -6,7 +6,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
-import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
 import { SESSION_FACT_SOURCE } from '@modules/session/kernel/SessionFactSource';
 import {
   KernelSessionRuntime,
@@ -45,20 +44,25 @@ const legacyLines = [
 ];
 
 async function setup(root: string) {
-  const legacyDir = join(root, 'legacy');
-  mkdirSync(legacyDir, { recursive: true });
-  const legacyPath = join(legacyDir, 's1.jsonl');
-  writeFileSync(legacyPath, `${legacyLines.join('\n')}\n`, 'utf-8');
   const port = new JsonlSessionPersistence(join(root, 'kernel'));
-  await migrateLegacyMessagesToKernel({
-    legacyFilePath: legacyPath,
-    sessionId: 's1',
-    port,
+  const writer = await port.openForWrite('s1');
+  await writer.append({
+    type: 'user/message',
+    time: 1700000000001,
+    data: { content: 'hello alpha', messageId: 'u1' },
+    schemaVersion: 1,
   });
+  await writer.append({
+    type: 'assistant/text',
+    time: 1700000000002,
+    data: { content: 'world beta', messageId: 'a1' },
+    schemaVersion: 1,
+  });
+  await writer.close();
   const runtime = new KernelSessionRuntime({
     port,
   });
-  return { port, runtime, legacyPath };
+  return { port, runtime };
 }
 
 describe('新内核会话运行时门面（P2/P3）', () => {

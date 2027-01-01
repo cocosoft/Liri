@@ -72,7 +72,6 @@ describe('upgrade-format 维护命令', () => {
 
     const dry = await runSessionKernelMaintenance({
       command: 'upgrade-format',
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
     });
     expect(dry.command).toBe('upgrade-format');
@@ -95,7 +94,6 @@ describe('upgrade-format 维护命令', () => {
 
     const exec = await runSessionKernelMaintenance({
       command: 'upgrade-format',
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       execute: true,
     });
@@ -116,7 +114,6 @@ describe('upgrade-format 维护命令', () => {
 
     const repeated = await runSessionKernelMaintenance({
       command: 'upgrade-format',
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       sessionId: 's-upgrade',
       execute: true,
@@ -153,7 +150,6 @@ describe('upgrade-format 维护命令', () => {
     }
     const first = await runSessionKernelMaintenance({
       command: 'upgrade-format',
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       limit: 1,
     });
@@ -169,7 +165,6 @@ describe('upgrade-format 维护命令', () => {
 
     const exec = await runSessionKernelMaintenance({
       command: 'upgrade-format',
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       limit: 1,
       execute: true,
@@ -180,7 +175,6 @@ describe('upgrade-format 维护命令', () => {
 
     const second = await runSessionKernelMaintenance({
       command: 'upgrade-format',
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       limit: 1,
       execute: true,
@@ -196,7 +190,6 @@ describe('upgrade-format 维护命令', () => {
     const { legacyDir, kernelDir } = await seedKernel(root);
     const result = await runSessionKernelMaintenance({
       command: 'upgrade-format',
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       sessionId: 'missing-session',
     });

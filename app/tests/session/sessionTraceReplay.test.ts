@@ -58,7 +58,6 @@ describe('Phase P1 真实会话日志只读回放校验', () => {
 
     const cli = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.replay,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelRoot,
       sessionId: 's-replay',
     });

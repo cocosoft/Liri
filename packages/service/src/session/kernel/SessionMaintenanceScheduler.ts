@@ -24,7 +24,6 @@ const DEFAULT_COLD_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_INTERVAL_MS = Math.pow(2, 31) - 1;
 
 export interface SessionMaintenanceSchedulerOptions {
-  legacySessionsDir: string;
   kernelSessionsDir: string;
   intervalMs: number;
   execute: boolean;
@@ -224,7 +223,6 @@ export class SessionMaintenanceScheduler {
     if (this.options.runRecovery !== false) {
       try {
         const recovery = await recover({
-          legacySessionsDir: this.options.legacySessionsDir,
           kernelSessionsDir: this.options.kernelSessionsDir,
           execute: this.options.execute,
         });
@@ -252,3 +250,4 @@ export class SessionMaintenanceScheduler {
     return report;
   }
 }
+

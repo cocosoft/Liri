@@ -68,7 +68,6 @@ describe('T11 故障指标与 doctor', () => {
     const legacyDir = join(root, 'legacy');
     const result = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.doctor,
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
     });
     expect(result.command).toBe('doctor');
@@ -83,7 +82,6 @@ describe('T11 故障指标与 doctor', () => {
     const root = newRoot();
     const baseOptions = {
       command: SESSION_KERNEL_COMMAND.soak,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: join(root, 'kernel'),
     };
     const okResult = await runSessionKernelMaintenance(baseOptions);
@@ -155,7 +153,6 @@ describe('T11 故障指标与 doctor', () => {
     kernelMetrics.reset();
     const result = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.soak,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: join(root, 'kernel'),
       runtimeHealthFilePath: healthPath,
     });
@@ -177,7 +174,6 @@ describe('T11 故障指标与 doctor', () => {
     writeFileSync(join(badDir, 'format.json'), '{broken', 'utf-8');
     const doctor = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.doctor,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelDir,
     });
     expect(doctor.command).toBe('doctor');
@@ -187,7 +183,6 @@ describe('T11 故障指标与 doctor', () => {
     }
     const soak = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.soak,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelDir,
     });
     expect(soak.command).toBe('soak');
@@ -222,7 +217,6 @@ describe('T11 故障指标与 doctor', () => {
     });
     const doctor = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.doctor,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelDir,
     });
     expect(doctor.command).toBe('doctor');
@@ -235,53 +229,7 @@ describe('T11 故障指标与 doctor', () => {
     }
     const soak = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.soak,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelDir,
-    });
-    expect(soak.command).toBe('soak');
-    if (soak.command === 'soak') {
-      expect(soak.soak.ok).toBe(false);
-      expect(soak.soak.failures).toContain('pendingMaintenance');
-    }
-  });
-
-  test('doctor/soak 能发现遗留的维护 journal（半成品回退不可见问题）', async () => {
-    const root = newRoot();
-    const legacyDir = join(root, 'legacy');
-    const legacyFilePath = join(legacyDir, 's-half', 'messages.jsonl');
-    mkdirSync(join(legacyDir, 's-half'), { recursive: true });
-    const {
-      MAINTENANCE_JOURNAL_KIND,
-      MAINTENANCE_JOURNAL_PHASE,
-      rollbackMaintenanceJournalPath,
-      writeMaintenanceJournal,
-    } = await import('@modules/session/kernel/SessionMaintenanceJournal');
-    await writeMaintenanceJournal(
-      rollbackMaintenanceJournalPath('s-half', legacyFilePath),
-      {
-        version: 1,
-        kind: MAINTENANCE_JOURNAL_KIND.rollback,
-        phase: MAINTENANCE_JOURNAL_PHASE.prepared,
-        sessionId: 's-half',
-        startedAt: 1,
-      }
-    );
-    const doctor = await runSessionKernelMaintenance({
-      command: SESSION_KERNEL_COMMAND.doctor,
-      legacySessionsDir: legacyDir,
-      kernelSessionsDir: join(root, 'kernel'),
-    });
-    expect(doctor.command).toBe('doctor');
-    if (doctor.command === 'doctor') {
-      expect(doctor.health.pendingMaintenance.pending.length).toBe(1);
-      expect(doctor.health.pendingMaintenance.pending[0]?.sessionId).toBe(
-        's-half'
-      );
-    }
-    const soak = await runSessionKernelMaintenance({
-      command: SESSION_KERNEL_COMMAND.soak,
-      legacySessionsDir: legacyDir,
-      kernelSessionsDir: join(root, 'kernel'),
     });
     expect(soak.command).toBe('soak');
     if (soak.command === 'soak') {
@@ -320,7 +268,6 @@ describe('T11 故障指标与 doctor', () => {
     );
     const result = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.doctor,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: kernelDir,
     });
     expect(result.command).toBe('doctor');

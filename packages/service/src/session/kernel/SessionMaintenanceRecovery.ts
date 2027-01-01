@@ -10,12 +10,9 @@ import path from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   MAINTENANCE_JOURNAL_KIND,
-  MAINTENANCE_JOURNAL_PHASE,
   clearMaintenanceJournal,
   deleteMaintenanceJournalPath,
-  rollbackMaintenanceJournalPath,
   scanPendingKernelMaintenanceJournals,
-  scanPendingMaintenanceJournals,
   type MaintenanceJournalEntry,
 } from './SessionMaintenanceJournal';
 
@@ -42,7 +39,6 @@ export interface MaintenanceRecoveryReport {
 }
 
 export interface RunMaintenanceRecoveryOptions {
-  legacySessionsDir: string;
   kernelSessionsDir: string;
   execute?: boolean;
 }
@@ -59,51 +55,6 @@ async function pathExists(target: string): Promise<boolean> {
 
 function sessionDirFor(kernelSessionsDir: string, sessionId: string): string {
   return path.join(kernelSessionsDir, `s_${encodeURIComponent(sessionId)}`);
-}
-
-function journalPathForLegacyEntry(
-  entry: MaintenanceJournalEntry,
-  legacySessionsDir: string,
-  kernelSessionsDir: string
-): string {
-  if (entry.kind === MAINTENANCE_JOURNAL_KIND.rollback && entry.outputPath) {
-    return rollbackMaintenanceJournalPath(entry.sessionId, entry.outputPath);
-  }
-  return path.join(
-    legacySessionsDir,
-    entry.sessionId,
-    `.kernel-rollback-${encodeURIComponent(entry.sessionId)}.journal.json`
-  );
-}
-
-function journalPathForKernelEntry(
-  entry: MaintenanceJournalEntry,
-  kernelSessionsDir: string
-): string {
-  return deleteMaintenanceJournalPath(entry.sessionId, kernelSessionsDir);
-}
-
-async function reportRollbackEntry(
-  entry: MaintenanceJournalEntry,
-  journalPath: string
-): Promise<MaintenanceRecoveryEntryReport> {
-  if (entry.phase !== MAINTENANCE_JOURNAL_PHASE.policyPending) {
-    return {
-      journalPath,
-      sessionId: entry.sessionId,
-      action: 'report-only',
-      applied: false,
-      reason: 'rollback-not-published',
-    };
-  }
-  // 双轨金丝雀回滚（反向导出 + disableList）已退休：旧 journal 仅报告，不再写策略/改旧投影
-  return {
-    journalPath,
-    sessionId: entry.sessionId,
-    action: 'report-only',
-    applied: false,
-    reason: 'rollback-retired',
-  };
 }
 
 async function reportDeleteEntry(
@@ -143,15 +94,12 @@ async function reportDeleteEntry(
 export async function runMaintenanceRecovery(
   options: RunMaintenanceRecoveryOptions
 ): Promise<MaintenanceRecoveryReport> {
-  const legacyScan = await scanPendingMaintenanceJournals(
-    options.legacySessionsDir
-  );
   const kernelScan = await scanPendingKernelMaintenanceJournals(
     options.kernelSessionsDir
   );
   const entries: MaintenanceRecoveryEntryReport[] = [];
 
-  for (const corruptPath of [...legacyScan.corrupt, ...kernelScan.corrupt]) {
+  for (const corruptPath of [...kernelScan.corrupt]) {
     entries.push({
       journalPath: corruptPath,
       sessionId: '',
@@ -161,28 +109,9 @@ export async function runMaintenanceRecovery(
     });
   }
 
-  for (const entry of legacyScan.pending) {
-    const journalPath = journalPathForLegacyEntry(
-      entry,
-      options.legacySessionsDir,
-      options.kernelSessionsDir
-    );
-    if (entry.kind === MAINTENANCE_JOURNAL_KIND.rollback) {
-      entries.push(await reportRollbackEntry(entry, journalPath));
-      continue;
-    }
-    entries.push({
-      journalPath,
-      sessionId: entry.sessionId,
-      action: 'report-only',
-      applied: false,
-      reason: 'unsupported-journal',
-    });
-  }
-
   for (const entry of kernelScan.pending) {
-    const journalPath = journalPathForKernelEntry(
-      entry,
+    const journalPath = deleteMaintenanceJournalPath(
+      entry.sessionId,
       options.kernelSessionsDir
     );
     if (entry.kind === MAINTENANCE_JOURNAL_KIND.delete) {
@@ -205,3 +134,5 @@ export async function runMaintenanceRecovery(
     entries,
   };
 }
+
+

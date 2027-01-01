@@ -21,7 +21,6 @@ import {
 } from './SessionProjectionSnapshot';
 import {
   scanPendingKernelMaintenanceJournals,
-  scanPendingMaintenanceJournals,
   type MaintenanceJournalEntry,
 } from './SessionMaintenanceJournal';
 
@@ -213,8 +212,6 @@ async function inspectSession(
 
 export async function buildSessionKernelHealthReport(options: {
   kernelSessionsDir: string;
-  /** 可选：旧会话目录，用于扫描遗留维护 journal */
-  legacySessionsDir?: string;
   /** 可选：允许注入已构造端口（测试/复用） */
   port?: SessionPersistencePort;
 }): Promise<SessionKernelHealthReport> {
@@ -315,17 +312,15 @@ export async function buildSessionKernelHealthReport(options: {
       compressedLogs,
     },
     pendingMaintenance: await (async () => {
-      const legacy = options.legacySessionsDir
-        ? await scanPendingMaintenanceJournals(options.legacySessionsDir)
-        : { pending: [], corrupt: [] };
       const kernel = await scanPendingKernelMaintenanceJournals(
         options.kernelSessionsDir
       );
       return {
-        pending: [...legacy.pending, ...kernel.pending],
-        corrupt: [...legacy.corrupt, ...kernel.corrupt],
+        pending: kernel.pending,
+        corrupt: kernel.corrupt,
       };
     })(),
     sessions,
   };
 }
+

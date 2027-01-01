@@ -225,7 +225,6 @@ describe('内核格式代际迁移与回退（T8）', () => {
       await import('@modules/session/kernel/SessionKernelMaintenance');
     const verified = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.verify,
-      legacySessionsDir: join(root, 'legacy'),
       kernelSessionsDir: join(root, 'kernel'),
       sessionId: 's-fmt',
     });
@@ -240,7 +239,6 @@ describe('内核格式代际迁移与回退（T8）', () => {
     await expect(
       runSessionKernelMaintenance({
         command: SESSION_KERNEL_COMMAND.rollbackGeneration,
-        legacySessionsDir: join(root, 'legacy'),
         kernelSessionsDir: join(root, 'kernel'),
         sessionId: 's-fmt',
         targetGeneration: 9,

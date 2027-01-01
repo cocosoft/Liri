@@ -13,7 +13,6 @@ import {
   MAINTENANCE_JOURNAL_KIND,
   MAINTENANCE_JOURNAL_PHASE,
   deleteMaintenanceJournalPath,
-  rollbackMaintenanceJournalPath,
   writeMaintenanceJournal,
 } from '@modules/session/kernel/SessionMaintenanceJournal';
 
@@ -43,57 +42,6 @@ function setup(root: string) {
 }
 
 describe('Task 17 维护 journal 恢复执行器（双轨回滚已退休）', () => {
-  test('旧 rollback journal 仅报告 rollback-retired，不再写策略/旧投影也不清 journal', async () => {
-    const root = newRoot();
-    const { legacyDir, kernelDir } = setup(root);
-    const sid = 's-half';
-    const legacySessionDir = join(legacyDir, sid);
-    mkdirSync(legacySessionDir, { recursive: true });
-    const legacyFilePath = join(legacySessionDir, 'messages.jsonl');
-    writeFileSync(legacyFilePath, '{"id":"u1"}\n', 'utf-8');
-    const journalPath = rollbackMaintenanceJournalPath(sid, legacyFilePath);
-    await writeMaintenanceJournal(journalPath, {
-      version: 1,
-      kind: MAINTENANCE_JOURNAL_KIND.rollback,
-      phase: MAINTENANCE_JOURNAL_PHASE.policyPending,
-      sessionId: sid,
-      startedAt: 1,
-      outputPath: legacyFilePath,
-    });
-
-    const dry = await runSessionKernelMaintenance({
-      command: SESSION_KERNEL_COMMAND.recover,
-      legacySessionsDir: legacyDir,
-      kernelSessionsDir: kernelDir,
-    });
-    expect(dry.command).toBe('recover');
-    if (dry.command === 'recover') {
-      expect(dry.recovery.entries[0]).toMatchObject({
-        action: 'report-only',
-        applied: false,
-        reason: 'rollback-retired',
-      });
-    }
-    expect(existsSync(journalPath)).toBe(true);
-
-    const run = await runSessionKernelMaintenance({
-      command: SESSION_KERNEL_COMMAND.recover,
-      legacySessionsDir: legacyDir,
-      kernelSessionsDir: kernelDir,
-      execute: true,
-    });
-    if (run.command === 'recover') {
-      expect(run.recovery.entries[0]).toMatchObject({
-        action: 'report-only',
-        applied: false,
-        reason: 'rollback-retired',
-      });
-      expect(run.recovery.recovered).toBe(0);
-    }
-    expect(existsSync(journalPath)).toBe(true);
-    expect(existsSync(join(root, 'session-kernel-canary.json'))).toBe(false);
-  });
-
   test('delete journal：目标 session 目录已不存在时 execute 清理', async () => {
     const root = newRoot();
     const { legacyDir, kernelDir } = setup(root);
@@ -108,7 +56,6 @@ describe('Task 17 维护 journal 恢复执行器（双轨回滚已退休）', ()
     });
     const dry = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.recover,
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
     });
     if (dry.command === 'recover') {
@@ -121,7 +68,6 @@ describe('Task 17 维护 journal 恢复执行器（双轨回滚已退休）', ()
 
     const run = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.recover,
-      legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       execute: true,
     });

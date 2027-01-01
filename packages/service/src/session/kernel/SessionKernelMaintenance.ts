@@ -9,29 +9,6 @@ import path from 'path';
 import type { LiriEvent } from '../types/events';
 import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import {
-  migrateLegacySessionsBatch,
-  type LegacyMigrationBatchReport,
-} from './LegacyMigrationBatch';
-import {
-  scanSessionShadow,
-  type ShadowScanResult,
-} from './SessionShadowScanner';
-import {
-  redactSensitiveText,
-  renderSessionDiffReportHtml,
-  type SessionCanonicalDiffReport,
-} from './SessionCanonicalDigest';
-import {
-  bisectFirstDivergentEventSegment,
-  summarizeSessionEventSegments,
-  type EventPrefixBisectionResult,
-  type SegmentableEvent,
-  type SessionEventSegmentSummary,
-} from './SessionEventSegmentation';
-import { parseLegacyEventsJsonl } from './LegacyEventsMigration';
-import { deriveSessionSurface } from './SessionSurfaceProjection';
-import { computeCanonicalSessionDigest } from './SessionCanonicalDigest';
-import {
   buildSessionKernelHealthReport,
   type SessionKernelHealthReport,
 } from './SessionKernelHealth';
@@ -55,7 +32,6 @@ import {
 } from './SessionFormatUpgrade';
 
 export const SESSION_KERNEL_COMMAND = {
-  migrate: 'migrate',
   status: 'status',
   verify: 'verify',
   rollbackGeneration: 'rollback-generation',
@@ -64,8 +40,6 @@ export const SESSION_KERNEL_COMMAND = {
   soak: 'soak',
   recover: 'recover',
   upgradeFormat: 'upgrade-format',
-  diff: 'diff',
-  bisect: 'bisect',
   replay: 'replay',
 } as const;
 
@@ -74,7 +48,6 @@ export type SessionKernelCommand =
 
 export interface SessionKernelMaintenanceOptions {
   command: SessionKernelCommand;
-  legacySessionsDir: string;
   kernelSessionsDir: string;
   /** 会话 ID（rollback 专用） */
   sessionId?: string;
@@ -90,17 +63,9 @@ export interface SessionKernelMaintenanceOptions {
   allowTargetAheadOfDefault?: boolean;
   /** upgrade-format 专用：单批最多处理待升级会话数 */
   limit?: number;
-  /** diff 专用：附加 HTML 可读报告 */
-  htmlReport?: boolean;
-  /** diff 专用：首个分歧事件前后展开的原始事件窗口半径（0=不展开） */
-  window?: number;
 }
 
 export type SessionKernelMaintenanceResult =
-  | {
-      command: typeof SESSION_KERNEL_COMMAND.migrate;
-      migration: LegacyMigrationBatchReport;
-    }
   | {
       command: typeof SESSION_KERNEL_COMMAND.status;
       status: SessionKernelHealthReport;
@@ -141,27 +106,6 @@ export type SessionKernelMaintenanceResult =
       upgradeFormat: UpgradeSessionFormatsReport;
     }
   | {
-      command: typeof SESSION_KERNEL_COMMAND.diff;
-      diff: ShadowScanResult;
-      canonicalDiff?: SessionCanonicalDiffReport;
-      htmlReport?: string;
-      segments?: SessionEventSegmentSummary[];
-      eventWindow?: Array<{ seq: number; type: string; preview: string }>;
-      sources?: { legacyPath: string; kernel: string; readOnly: boolean };
-      preflight?: {
-        ok: boolean;
-        status: ShadowScanResult['status'];
-        badLines: number;
-        reason?: string;
-      };
-    }
-  | {
-      command: typeof SESSION_KERNEL_COMMAND.bisect;
-      sessionId: string;
-      bisect: EventPrefixBisectionResult;
-      sources: { legacyPath: string; kernel: string; readOnly: boolean };
-    }
-  | {
       command: typeof SESSION_KERNEL_COMMAND.replay;
       sessionId: string;
       replay: import('./SessionTraceReplay').SessionTraceReplayReport;
@@ -188,16 +132,6 @@ export async function runSessionKernelMaintenance(
       }),
     };
   }
-  if (options.command === SESSION_KERNEL_COMMAND.migrate) {
-    return {
-      command: SESSION_KERNEL_COMMAND.migrate,
-      migration: await migrateLegacySessionsBatch({
-        legacySessionsDir: options.legacySessionsDir,
-        port,
-        execute: options.execute === true,
-      }),
-    };
-  }
   if (options.command === SESSION_KERNEL_COMMAND.verify) {
     if (!options.sessionId) {
       throw new Error('verify requires sessionId');
@@ -219,153 +153,6 @@ export async function runSessionKernelMaintenance(
       command: SESSION_KERNEL_COMMAND.replay,
       sessionId: options.sessionId,
       replay,
-    };
-  }
-  if (options.command === SESSION_KERNEL_COMMAND.bisect) {
-    if (!options.sessionId) throw new Error('bisect requires sessionId');
-    const legacyEventsPath = path.join(
-      options.legacySessionsDir,
-      options.sessionId,
-      'events.jsonl'
-    );
-    let legacyRaw: string;
-    try {
-      legacyRaw = await fs.readFile(legacyEventsPath, 'utf-8');
-    } catch {
-      throw new Error(
-        `bisect requires legacy events.jsonl: ${legacyEventsPath}`
-      );
-    }
-    const parsedLegacy = parseLegacyEventsJsonl(legacyRaw);
-    const legacyEvents = parsedLegacy.events as unknown as SegmentableEvent[];
-    let kernelEvents: LiriEvent[] = [];
-    try {
-      const reader = await port.openReadOnly(options.sessionId);
-      try {
-        for await (const event of reader.readAll()) kernelEvents.push(event);
-      } finally {
-        await reader.close();
-      }
-    } catch {
-      throw new Error(`bisect: kernel session unreadable: ${options.sessionId}`);
-    }
-    const deriveDigest = (events: readonly SegmentableEvent[]) => {
-      const messages = deriveSessionSurface(events as never).messages;
-      const lastSeq = events.length > 0 ? events[events.length - 1]!.seq : 0;
-      return computeCanonicalSessionDigest({
-        sessionId: options.sessionId!,
-        generation: 1,
-        lastSeq,
-        eventCount: events.length,
-        messages: messages as unknown as Array<{ role: string }>,
-      });
-    };
-    const bisect = bisectFirstDivergentEventSegment({
-      leftEvents: legacyEvents,
-      rightEvents: kernelEvents as unknown as SegmentableEvent[],
-      deriveDigest,
-    });
-    return {
-      command: SESSION_KERNEL_COMMAND.bisect,
-      sessionId: options.sessionId,
-      bisect,
-      sources: {
-        legacyPath: legacyEventsPath,
-        kernel: 'session-kernel events (read-only)',
-        readOnly: true,
-      },
-    };
-  }
-  if (options.command === SESSION_KERNEL_COMMAND.diff) {
-    if (!options.sessionId) {
-      throw new Error('diff requires sessionId');
-    }
-    const legacyDir = path.join(options.legacySessionsDir, options.sessionId);
-    const candidates = [
-      path.join(legacyDir, 'messages.jsonl'),
-      path.join(legacyDir, 'events.jsonl'),
-    ];
-    let legacyFilePath: string | null = null;
-    for (const candidate of candidates) {
-      try {
-        await fs.access(candidate);
-        legacyFilePath = candidate;
-        break;
-      } catch {
-        // 尝试下一个候选（v0 messages / v1 events）
-      }
-    }
-    if (!legacyFilePath) {
-      throw new Error(`diff: legacy session file not found: ${legacyDir}`);
-    }
-    const diff = await scanSessionShadow({
-      sessionId: options.sessionId,
-      legacyFilePath,
-      port,
-    });
-    // Phase C：只读读取内核事件用于紧凑分段表与（可选）最小分歧窗口，不写盘
-    let kernelEvents: LiriEvent[] = [];
-    try {
-      const reader = await port.openReadOnly(options.sessionId);
-      try {
-        for await (const event of reader.readAll()) {
-          kernelEvents.push(event);
-        }
-      } finally {
-        await reader.close();
-      }
-    } catch {
-      // @ignore-catch — 内核不存在/不可读时 diff 仍返回影子对比结果与来源标注
-      kernelEvents = [];
-    }
-    const segments = summarizeSessionEventSegments(kernelEvents);
-    const firstSeq = diff.canonicalDiff?.firstDivergence?.eventSeq;
-    const radius = Math.max(0, Math.floor(options.window ?? 0));
-    let eventWindow:
-      | Array<{ seq: number; type: string; preview: string }>
-      | undefined;
-    if (radius > 0 && firstSeq !== undefined && kernelEvents.length > 0) {
-      const idx = kernelEvents.findIndex((e) => e.seq === firstSeq);
-      if (idx >= 0) {
-        eventWindow = kernelEvents
-          .slice(Math.max(0, idx - radius), idx + radius + 1)
-          .map((e) => ({
-            seq: e.seq,
-            type: e.type,
-            preview: redactSensitiveText(
-              JSON.stringify(e.data ?? {})
-            ).slice(0, 300),
-          }));
-      }
-    }
-    return {
-      command: SESSION_KERNEL_COMMAND.diff,
-      diff,
-      ...(diff.canonicalDiff
-        ? {
-            canonicalDiff: diff.canonicalDiff,
-            ...(options.htmlReport
-              ? { htmlReport: renderSessionDiffReportHtml(diff.canonicalDiff) }
-              : {}),
-          }
-        : {}),
-      ...(segments.length > 0 ? { segments } : {}),
-      ...(eventWindow ? { eventWindow } : {}),
-      sources: {
-        legacyPath: legacyFilePath,
-        kernel: 'session-kernel events (read-only)',
-        readOnly: true,
-      },
-      preflight: {
-        ok: diff.status === 'compared' && diff.badLines === 0,
-        status: diff.status,
-        badLines: diff.badLines,
-        ...(diff.status === 'compared'
-          ? diff.badLines > 0
-            ? { reason: 'bad-lines' }
-            : {}
-          : { reason: diff.status }),
-      },
     };
   }
   if (options.command === SESSION_KERNEL_COMMAND.rollbackGeneration) {
@@ -391,8 +178,7 @@ export async function runSessionKernelMaintenance(
     return {
       command: SESSION_KERNEL_COMMAND.recover,
       recovery: await runMaintenanceRecovery({
-        legacySessionsDir: options.legacySessionsDir,
-        kernelSessionsDir: options.kernelSessionsDir,
+          kernelSessionsDir: options.kernelSessionsDir,
         execute: options.execute === true,
       }),
     };
@@ -402,8 +188,7 @@ export async function runSessionKernelMaintenance(
       command: SESSION_KERNEL_COMMAND.status,
       status: await buildSessionKernelHealthReport({
         kernelSessionsDir: options.kernelSessionsDir,
-        legacySessionsDir: options.legacySessionsDir,
-        port,
+          port,
       }),
     };
   }
@@ -412,8 +197,7 @@ export async function runSessionKernelMaintenance(
       command: SESSION_KERNEL_COMMAND.doctor,
       health: await buildSessionKernelHealthReport({
         kernelSessionsDir: options.kernelSessionsDir,
-        legacySessionsDir: options.legacySessionsDir,
-        port,
+          port,
       }),
     };
   }
@@ -461,7 +245,6 @@ export async function runSessionKernelMaintenance(
   if (options.command === SESSION_KERNEL_COMMAND.soak) {
     const health = await buildSessionKernelHealthReport({
       kernelSessionsDir: options.kernelSessionsDir,
-      legacySessionsDir: options.legacySessionsDir,
       port,
     });
     if (options.runtimeHealthFilePath) {
@@ -533,3 +316,4 @@ export async function runSessionKernelMaintenance(
   }
   throw new Error(`unsupported maintenance command: ${options.command}`);
 }
+

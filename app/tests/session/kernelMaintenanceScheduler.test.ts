@@ -71,7 +71,6 @@ function schedulerOptions(
   mkdirSync(legacyDir, { recursive: true });
   mkdirSync(kernelDir, { recursive: true });
   return {
-    legacySessionsDir: legacyDir,
     kernelSessionsDir: kernelDir,
     intervalMs: 1000,
     execute: true,

@@ -420,7 +420,10 @@ export function checkSingletonInstance(): void {
   const drainActiveStreams = async (): Promise<void> => {
     if (!(SHUTDOWN_DRAIN_TIMEOUT_MS > 0)) return;
     let hasActiveStreams: (() => boolean) | null = null;
-    let abortAllActiveStreams: (() => number) | null = null;
+    let abortAllActiveStreams:
+      | ((reason?: 'daemon_restart') => number)
+      | null = null;
+    let saveCheckpoints: (() => Promise<void>) | null = null;
     try {
       const { getCoreAPI } = await import('./runtime/api/CoreAPIImpl.js');
       hasActiveStreams = () => {
@@ -430,14 +433,34 @@ export function checkSingletonInstance(): void {
           return false;
         }
       };
-      abortAllActiveStreams = () => {
+      abortAllActiveStreams = (reason = 'daemon_restart') => {
         try {
           const cm = getCoreAPI().getChatManager();
           return typeof cm.abortAllActiveStreams === 'function'
-            ? cm.abortAllActiveStreams()
+            ? cm.abortAllActiveStreams(reason)
             : 0;
         } catch {
           return 0;
+        }
+      };
+      saveCheckpoints = async () => {
+        try {
+          const cm = getCoreAPI().getChatManager();
+          const ids =
+            typeof cm.getActiveStreamSessionIds === 'function'
+              ? cm.getActiveStreamSessionIds()
+              : [];
+          for (const sid of ids) {
+            if (typeof cm.createCheckpoint === 'function') {
+              await cm.createCheckpoint(sid, `abort_${Date.now()}`, {
+                abortRecovery: true,
+              });
+            }
+          }
+        } catch (err) {
+          logger.warning('优雅关闭：保存在飞检查点失败（继续退出）', {
+            error: err instanceof Error ? err.message : String(err),
+          });
         }
       };
     } catch {
@@ -451,7 +474,9 @@ export function checkSingletonInstance(): void {
     const result = await drainActiveStreamsForShutdown(
       {
         hasActiveStreams: () => hasActiveStreams!(),
-        abortAllActiveStreams: () => abortAllActiveStreams!(),
+        ...(saveCheckpoints ? { saveCheckpoints: () => saveCheckpoints!() } : {}),
+        abortAllActiveStreams: (reason) =>
+          abortAllActiveStreams!(reason ?? 'daemon_restart'),
       },
       {
         timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
@@ -465,6 +490,8 @@ export function checkSingletonInstance(): void {
         timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
         abortedStreams: result.aborted,
         settledAfterAbort: result.settledAfterAbort === true,
+        abortReason: result.abortReason,
+        checkpointed: result.checkpointed === true,
       });
     }
   };

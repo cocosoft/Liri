@@ -483,6 +483,8 @@ export interface ChatManager {
    * 供系统级空闲判定（梦境）等消费者使用。
    */
   hasActiveStreams(): boolean;
+  /** #2819：当前活跃流会话 id 列表（退出排空超时前保存检查点用） */
+  getActiveStreamSessionIds?(): string[];
 
   /**
    * S1: 中止指定会话的流式请求

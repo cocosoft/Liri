@@ -55,8 +55,10 @@ export async function waitForStreamsIdle(
 
 export interface ShutdownDrainOps {
   hasActiveStreams: () => boolean;
-  /** #2784：排空超时后中止残留活跃流（返回中止数量）；缺省则只记录超时 */
-  abortAllActiveStreams?: () => number;
+  /** #2819：中止前为在飞会话保存可恢复检查点（失败不阻断退出） */
+  saveCheckpoints?: () => Promise<void> | void;
+  /** #2784：排空超时后中止残留活跃流（返回中止数量）；#2819 传入 daemon_restart */
+  abortAllActiveStreams?: (reason?: 'daemon_restart') => number;
 }
 
 export interface ShutdownDrainOptions extends DrainOptions {
@@ -68,6 +70,9 @@ export interface ShutdownDrainResult {
   outcome: DrainOutcome;
   aborted: number;
   settledAfterAbort?: boolean;
+  /** #2819：排空超时中止时使用的可恢复原因 */
+  abortReason?: 'daemon_restart';
+  checkpointed?: boolean;
 }
 
 /**
@@ -85,15 +90,26 @@ export async function drainActiveStreamsForShutdown(
   if (outcome !== 'timeout') {
     return { outcome, aborted: 0 };
   }
+  // #2819：先保存在飞回合检查点（标记 abortRecovery 供重启后恢复入口使用），
+  // 再以 daemon_restart 原因中止；保存失败不阻断退出链。
+  let checkpointed = false;
+  if (ops.saveCheckpoints) {
+    try {
+      await ops.saveCheckpoints();
+      checkpointed = true;
+    } catch {
+      // @ignore-catch — 检查点保存失败仍继续中止退出
+    }
+  }
   let aborted = 0;
   try {
-    aborted = Math.max(0, ops.abortAllActiveStreams?.() ?? 0);
+    aborted = Math.max(0, ops.abortAllActiveStreams?.('daemon_restart') ?? 0);
   } catch {
     // @ignore-catch — 中止回调失败不应阻断退出链
     aborted = 0;
   }
   if (aborted <= 0) {
-    return { outcome, aborted: 0 };
+    return { outcome, aborted: 0, abortReason: 'daemon_restart', checkpointed };
   }
   const settle = await waitForStreamsIdle(ops.hasActiveStreams, {
     ...options,
@@ -103,5 +119,7 @@ export async function drainActiveStreamsForShutdown(
     outcome,
     aborted,
     settledAfterAbort: settle === 'settled',
+    abortReason: 'daemon_restart',
+    checkpointed,
   };
 }

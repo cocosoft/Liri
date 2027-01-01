@@ -31,7 +31,7 @@ export interface StreamAbortHost {
 }
 
 /** 中止来源（指标 `session_abort_total{reason}` 标签） */
-export type StreamAbortReason = 'system' | 'user';
+export type StreamAbortReason = 'system' | 'user' | 'daemon_restart';
 
 /**
  * S1：中止指定会话的流式请求
@@ -65,7 +65,12 @@ export function abortSessionStream(
   const controller = host.getAbortController(sessionId);
   if (controller) {
     if (!controller.signal.aborted) {
-      logger.info('req.on(close) 触发 — 中止会话流', { sessionId });
+      logger.info('req.on(close) 触发 — 中止会话流', { sessionId, reason });
+      if (reason === 'daemon_restart') {
+        logger.warn('daemon_restart 中止在飞流：可恢复检查点应由退出链保存', {
+          sessionId,
+        });
+      }
       // 二期 O2-1（2026-09-24）：本路径由 **HTTP 连接关闭（页面刷新/断线/请求中止）** 触发，
       // 属**系统侧**中止 —— 显式带 reason 声明来源，避免被记成"用户主动放弃"
       //（并据此把 Goal 落成 `system_aborted` 而非 `user_aborted`）。

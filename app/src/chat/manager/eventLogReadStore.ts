@@ -417,12 +417,12 @@ export abstract class EventLogReadStoreBase {
     return buffer;
   }
 
-  /** 该消息的流式正文是否已进入事件通道（内核文本缓冲或旧事件日志）。 */
+  /** 该消息的流式正文是否已进入内核事件缓冲（v0.5.0 起无旧事件日志回退）。 */
   hasStreamedTextForMessage(sessionId: string, messageId: string): boolean {
-    const kernelBuffer = this._kernelTextBuffers.get(sessionId);
-    if (kernelBuffer?.hasStreamedTextForMessage(messageId)) return true;
-    return this.getOrCreateEventLog(sessionId).hasStreamedTextForMessage(
-      messageId
+    return (
+      this._kernelTextBuffers
+        .get(sessionId)
+        ?.hasStreamedTextForMessage(messageId) === true
     );
   }
 

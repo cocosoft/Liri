@@ -1514,8 +1514,7 @@ export class SessionGateway {
     let kernelAllowed = allowedSessionIds;
     if (!isLocalPrincipal(principal)) {
       // 非本地租户：按当前 principal 的归属集合与调用方 scope 取交集后下推。
-      const store = await this.store();
-      const sessions = await store.listSessions({ includeTemporary: true });
+      const sessions = await this.listSessions({ includeTemporary: true });
       const accessible = new Set<string>();
       for (const s of sessions) {
         if (canAccessSession(s.metadata?.owner, principal)) {

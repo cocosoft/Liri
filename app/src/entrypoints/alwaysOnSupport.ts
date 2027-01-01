@@ -74,6 +74,8 @@ export const projectMeta = new Map<string, { name: string; path: string }>();
 /** DI 端口键（`/v1/autonomy/status` 由 handler 侧注入；未提供 ⇒ 前端显示"未启动"） */
 export const AUTONOMY_STATUS_PORT_KEY = 'autonomy:status';
 export let statusPortProvided = false;
+/** O1-2：人类触发单项目立即运行端口（`POST /v1/autonomy/projects/:id/run`） */
+export const AUTONOMY_TRIGGER_PORT_KEY = 'autonomy:trigger';
 
 /** 2026-11-03 P1：单个项目的自主执行运行态（前端「运行状况」直接渲染） */
 export interface AlwaysOnProjectStatus {
@@ -150,6 +152,40 @@ export function ensureStatusPort(): void {
   dependencyRegistry.provide(AUTONOMY_STATUS_PORT_KEY, () =>
     getAlwaysOnStatus()
   );
+  dependencyRegistry.provide(
+    AUTONOMY_TRIGGER_PORT_KEY,
+    (projectId: string) => triggerAlwaysOnProject(projectId)
+  );
+}
+
+/**
+ * O1-2：把一轮 AlwaysOn 的触发来源映射为派工准入参数（origin / human 优先槽 / 幂等 key）。
+ * 纯函数，便于对 entry 接线做单测断言。
+ */
+export function resolveAlwaysOnAssignmentAdmission(record: {
+  trigger?: 'system' | 'human';
+  workItemId: string;
+  assignmentId: string;
+}): {
+  origin: 'user' | 'alwayson';
+  priority: 'human' | 'worker';
+  idempotencyKey: string;
+} {
+  const human = record.trigger === 'human';
+  return {
+    origin: human ? 'user' : 'alwayson',
+    priority: human ? 'human' : 'worker',
+    idempotencyKey: `${human ? 'user' : 'alwayson'}:${record.workItemId}:${record.assignmentId}`,
+  };
+}
+
+/** O1-2：人类显式触发某项目立即运行（经 activeManager；未启动 ⇒ `unavailable`） */
+export function triggerAlwaysOnProject(projectId: string): {
+  status: 'accepted' | 'not_found' | 'gate_rejected' | 'unavailable';
+  reason?: string;
+} {
+  if (!activeManager) return { status: 'unavailable' };
+  return activeManager.triggerHumanRun(projectId);
 }
 
 /**

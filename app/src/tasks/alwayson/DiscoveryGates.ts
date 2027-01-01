@@ -180,6 +180,27 @@ export class DiscoveryGates {
   }
 
   /**
+   * 人类显式触发的门控：只保留“禁止执行”的硬约束（全局关闭 / 项目暂停 / 项目路径缺失），
+   * 跳过后台专用门控（dormant/busy/recent_user_msg/cooldown/daily_budget）——
+   * 人类主动要求立即运行，不该被“用户刚活跃/冷却中/日预算用完”拦住。
+   */
+  evaluateHumanTrigger(): GateResult {
+    if (!this.enabled)
+      return this.fail('disabled', 'AlwaysOn is globally disabled');
+    if (this.projectPaused)
+      return this.fail(
+        'project_disabled',
+        'Autonomy is paused for this project by user setting'
+      );
+    if (!this.projectPath || !existsSync(this.projectPath))
+      return this.fail(
+        'project_missing',
+        `Project path not found: ${this.projectPath}`
+      );
+    return this.pass();
+  }
+
+  /**
    * 快速重检：仅检查可能在门控通过后发生变化的关键条件。
    * 用于 discovery()/execution() 入口前二次确认（防止用户突然发消息）
    */

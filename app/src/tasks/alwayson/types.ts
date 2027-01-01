@@ -61,6 +61,13 @@ export interface GateResult {
 /** 4 阶段 */
 export type PipelinePhase = 'discovery' | 'workspace' | 'execution' | 'report';
 
+/**
+ * 本轮触发来源（O1-2 人类优先派工入口）：
+ * - `system`：后台调度 tick（受全套后台门控约束，占 worker 槽）
+ * - `human`：人类显式触发（跳过“用户活跃/冷却/日预算”等后台门控，占 human 保留槽）
+ */
+export type AlwaysOnRunTrigger = 'system' | 'human';
+
 /** 发现阶段产出的执行计划 */
 export interface DiscoveryPlan {
   id: string;

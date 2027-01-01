@@ -63,6 +63,14 @@ export class AlwaysOnRuntime {
     );
   }
 
+  /**
+   * O1-2 人类显式触发：以 human 触发身份跑一轮（跳过后台门控、占 human 优先资源锁）。
+   * 异步 fire-and-forget 时可先经 `gates.evaluateHumanTrigger()` 预检。
+   */
+  async tryRunHuman(): Promise<void> {
+    return this.runGuarded('human');
+  }
+
   /** P0-2: 核心入口 */
   async tryRun(): Promise<void> {
     // 多租户 P3：有归属 ⇒ 整轮（4 阶段 + 桥接器里的 ChatManager 调用）都在归属者身份作用域内，
@@ -73,34 +81,53 @@ export class AlwaysOnRuntime {
   }
 
   /** 门控 + 配额 + 4 阶段（`tryRun` 的身份作用域包装在它外面） */
-  private async runGuarded(): Promise<void> {
-    if (!this.resourceArbiter.acquire('alwayson')) return;
+  private async runGuarded(
+    trigger: import('./types').AlwaysOnRunTrigger = 'system'
+  ): Promise<void> {
+    const human = trigger === 'human';
+    const resource = human ? 'user' : 'alwayson';
+    // 同一 runtime 的 4 阶段不允许重叠（human 也需避让正在进行的后台轮次）
+    if (this.resourceArbiter.isBusy()) {
+      if (human) {
+        cg3Log('tasks:alwayson:runtime', 'debug', 'humanTriggerBusy', {
+          ownerKey: this.ownerKey,
+        });
+      }
+      return;
+    }
+    if (!this.resourceArbiter.acquire(resource)) return;
 
     try {
-      const gate = this.gates.evaluate();
+      const gate = human
+        ? this.gates.evaluateHumanTrigger()
+        : this.gates.evaluate();
       if (!gate.passed) {
         cg3Log('tasks:alwayson:runtime', 'debug', 'gateBlocked', {
           reason: gate.reason,
           detail: gate.detail,
+          trigger,
         });
         return;
       }
 
       cg3Log('tasks:alwayson:runtime', 'info', 'gatePassed', {
         ownerKey: this.ownerKey,
+        trigger,
       });
 
       // P3-3（2026-08-31）：统一排空协议——排空中不启动新自主运行循环
       if (drainManager.isDraining()) {
         cg3Log('tasks:alwayson:runtime', 'debug', 'drainingBlocked', {
           reason: drainManager.getReason(),
+          trigger,
         });
         return;
       }
 
       // 多租户 P3：归属配额（跨该归属的所有项目共享）。放在门控/排空之后 ⇒
-      // 被拦下的 tick 不消耗租户配额；无归属 ⇒ 直接放行。
-      if (!this.acquireOwnerQuota()) return;
+      // 被拦下的 tick 不消耗租户配额；无归属 / 人类显式触发 ⇒ 直接放行
+      // （human 占独立优先锁，不计入后台日配额）。
+      if (!human && !this.acquireOwnerQuota()) return;
 
       // 阶段 1: Discovery
       const plan = await this.fireRunner.discovery();
@@ -118,31 +145,36 @@ export class AlwaysOnRuntime {
       // 声称的 `waitForSlot()` 实际不存在 ⇒ 头注失实）。
       // 重启条件：同时补上「①队列 ②注入 ③drainer ④registerProject 上游」后再恢复本段入队。
 
-      // 重检关键门控
-      const recheck1 = this.gates.quickRecheck();
-      if (!recheck1.passed) {
-        cg3Log('tasks:alwayson:runtime', 'info', 'quickRecheckBlocked', {
-          reason: recheck1.reason,
-        });
-        return;
+      // 重检关键门控（仅后台轮次；human 触发不受用户活跃/busy 影响）
+      if (!human) {
+        const recheck1 = this.gates.quickRecheck();
+        if (!recheck1.passed) {
+          cg3Log('tasks:alwayson:runtime', 'info', 'quickRecheckBlocked', {
+            reason: recheck1.reason,
+          });
+          return;
+        }
       }
 
       // 阶段 2: Workspace
       const workspace = await this.fireRunner.workspace(plan);
 
       // 阶段 3: Execution
-      const result = await this.fireRunner.execution(workspace);
+      const result = await this.fireRunner.execution(workspace, trigger);
 
       // 阶段 4: Report
       const report = await this.fireRunner.report(result);
       cg3Log('tasks:alwayson:runtime', 'info', 'completed', {
         success: result.success,
         durationMs: result.durationMs,
+        trigger,
       });
       // 多租户 P3：整轮跑完才计入归属每日次数（与 gates.recordRun 同一点）——
-      // 无计划 / 中途失败 / 被中止的轮次不消耗租户配额。
-      this.gates.recordRun();
-      this.recordOwnerQuotaRun();
+      // 无计划 / 中途失败 / 被中止的轮次不消耗租户配额；human 不计后台预算。
+      if (!human) {
+        this.gates.recordRun();
+        this.recordOwnerQuotaRun();
+      }
     } catch (err) {
       handleError(err, {
         module: 'tasks:alwayson',
@@ -151,7 +183,7 @@ export class AlwaysOnRuntime {
       });
     } finally {
       this.releaseOwnerQuota();
-      this.resourceArbiter.release('alwayson');
+      this.resourceArbiter.release(resource);
     }
   }
 
@@ -193,7 +225,10 @@ export class AlwaysOnRuntime {
   }
 
   setExecutionFn(
-    fn: (workspace: string) => Promise<import('./types').ExecutionResult>
+    fn: (
+      workspace: string,
+      trigger?: import('./types').AlwaysOnRunTrigger
+    ) => Promise<import('./types').ExecutionResult>
   ): void {
     this.fireRunner.execution = fn;
   }
@@ -266,7 +301,10 @@ export class DiscoveryFire {
   }
 
   /** 阶段 3: Execution — bypassPermissions 自动执行（由 AlwaysOnRuntime 注入发现计划的具体步骤） */
-  async execution(_workspace: string): Promise<ExecutionResult> {
+  async execution(
+    _workspace: string,
+    _trigger: import('./types').AlwaysOnRunTrigger = 'system'
+  ): Promise<ExecutionResult> {
     return {
       success: true,
       output: '',

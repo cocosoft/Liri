@@ -77,6 +77,64 @@ export async function handleGetAutonomyStatus(
   }
 }
 
+/**
+ * POST /v1/autonomy/projects/:id/run —— O1-2 人类显式触发该项目立即运行一轮。
+ *
+ * 经 entry 侧注入的 `autonomy:trigger` 端口调用运行时（human 优先锁 + human 槽位，
+ * 跳过后台 recent_user_msg/cooldown 等门控）；不等待整轮完成，返回 202。
+ * - 未启动/未接线 ⇒ 503 `alwayson_unavailable`
+ * - 项目未注册 ⇒ 404 `not_found`
+ * - 硬门控拒绝（全局关闭/项目暂停/路径缺失）⇒ 409 `trigger_blocked` 带 reason
+ */
+export async function handleTriggerAutonomyProject(
+  res: http.ServerResponse,
+  projectId: string
+): Promise<void> {
+  try {
+    const trigger = dependencyRegistry.inject<
+      (id: string) => { status: string; reason?: string }
+    >('autonomy:trigger');
+    if (typeof trigger !== 'function') {
+      sendJSON(res, 503, {
+        error: { message: 'alwayson unavailable', type: 'alwayson_unavailable' },
+      });
+      return;
+    }
+    const result = trigger(projectId);
+    if (result.status === 'unavailable') {
+      sendJSON(res, 503, {
+        error: { message: 'alwayson unavailable', type: 'alwayson_unavailable' },
+      });
+      return;
+    }
+    if (result.status === 'not_found') {
+      sendJSON(res, 404, {
+        error: { message: 'project not registered', type: 'not_found' },
+      });
+      return;
+    }
+    if (result.status === 'gate_rejected') {
+      sendJSON(res, 409, {
+        error: {
+          message: 'human trigger rejected by gate',
+          type: 'trigger_rejected',
+          ...(result.reason ? { reason: result.reason } : {}),
+        },
+      });
+      return;
+    }
+    sendJSON(res, 202, { status: 'accepted', projectId });
+  } catch (e) {
+    await handleError(e, {
+      module: 'http:cockpit',
+      action: 'triggerAutonomyProject',
+    });
+    if (!res.headersSent) {
+      sendJSON(res, 500, { error: { message: 'internal_error' } });
+    }
+  }
+}
+
 /** GET /v1/cockpit/:id/history */
 export async function handleGetCockpitHistory(
   res: http.ServerResponse,

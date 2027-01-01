@@ -71,6 +71,7 @@ import {
   collectProjects,
   ensureStatusPort,
   projectMeta,
+  resolveAlwaysOnAssignmentAdmission,
   resolveAlwaysOnEnabled,
   setAlwaysOnActive,
   setAlwaysOnManager,
@@ -790,13 +791,13 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
         recordAssignment: async (record) => {
           if (record.state === ALWAYSON_ASSIGNMENT_STATE_RUNNING) {
             // O1-2：经协调器准入（唯一 active Assignment + 幂等 + workspacePath 持久化）
+            const admission = resolveAlwaysOnAssignmentAdmission(record);
             const begun = await assignmentCoordinator.beginAssignment({
               assignmentId: record.assignmentId,
               workItemId: record.workItemId,
               executor: record.executor,
               projectId: project.id,
-              origin: 'alwayson',
-              idempotencyKey: `alwayson:${record.workItemId}:${record.assignmentId}`,
+              ...admission,
               ...(record.sessionId ? { sessionId: record.sessionId } : {}),
               ...(record.workspacePath
                 ? { workspacePath: record.workspacePath }
@@ -852,7 +853,7 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
             executor: record.executor,
             state: record.state,
             projectId: project.id,
-            origin: 'alwayson',
+            origin: record.trigger === 'human' ? 'user' : 'alwayson',
             ...(record.reportState ? { reportState: record.reportState } : {}),
             ...(record.reportText ? { reportText: record.reportText } : {}),
             ...(record.sessionId ? { sessionId: record.sessionId } : {}),

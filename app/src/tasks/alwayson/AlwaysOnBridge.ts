@@ -17,7 +17,11 @@
  * 仍不做：并行；discovery 高风险或解析失败 ⇒ `null`（本次不执行）。
  */
 import { cg3Log } from '../cg3Env';
-import type { DiscoveryPlan, ExecutionResult } from './types';
+import type {
+  AlwaysOnRunTrigger,
+  DiscoveryPlan,
+  ExecutionResult,
+} from './types';
 import { parseAlwaysOnPlan } from './planParser';
 import {
   formatGoalAchievementLine,
@@ -192,6 +196,8 @@ export interface AlwaysOnAssignmentRecord {
   sessionId?: string;
   /** O1-2：本轮隔离工作区目录（重启恢复时据此检查现场，避免重复外部动作） */
   workspacePath?: string;
+  /** O1-2：本轮触发来源（system=后台调度，human=人类显式触发） */
+  trigger?: AlwaysOnRunTrigger;
   startedAt: number;
   endedAt?: number;
 }
@@ -251,7 +257,10 @@ export function resolveAttentionCondition(input: {
 export interface AlwaysOnBridge {
   discovery: () => Promise<DiscoveryPlan | null>;
   workspace: (plan: DiscoveryPlan) => Promise<string>;
-  execution: (workspacePath: string) => Promise<ExecutionResult>;
+  execution: (
+    workspacePath: string,
+    trigger?: AlwaysOnRunTrigger
+  ) => Promise<ExecutionResult>;
   report: (result: ExecutionResult) => Promise<string>;
 }
 
@@ -392,6 +401,8 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
   let lastUsage: AlwaysOnUsage = {};
   /** 本轮隔离区（workspace 阶段写入，execution 收尾后清空） */
   let workspaceState: AlwaysOnWorkspaceRef | null = null;
+  /** O1-2：当前轮触发来源（execution 入参，recordAssignment 写入 assignment.trigger） */
+  let currentTrigger: AlwaysOnRunTrigger = 'system';
   /** 本轮未隔离的原因（跳过执行，仅报告） */
   let workspaceSkipReason: string | undefined;
   /** 本轮收尾结果（补丁导出 / 清理） */
@@ -429,6 +440,7 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
         workItemId: deps.workItemId ?? plan.id,
         executor: 'alwayson',
         state,
+        trigger: currentTrigger,
         startedAt: assignmentStartedAt || Date.now(),
         ...extra,
       });
@@ -531,7 +543,11 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
     return prepared.workspace.cwd;
   };
 
-  const execution = async (workspacePath: string): Promise<ExecutionResult> => {
+  const execution = async (
+    workspacePath: string,
+    trigger: AlwaysOnRunTrigger = 'system'
+  ): Promise<ExecutionResult> => {
+    currentTrigger = trigger;
     const start = Date.now();
 
     /** P1-1：本轮执行收尾统一落 loop_runs（含提前返回的跳过分支） */

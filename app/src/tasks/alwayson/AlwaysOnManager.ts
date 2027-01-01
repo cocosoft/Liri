@@ -101,6 +101,30 @@ export class AlwaysOnManager {
     }
   }
 
+  /**
+   * O1-2：人类显式触发某个项目立即跑一轮（优先锁 + human 槽位；异步执行）。
+   *
+   * - 未注册项目 ⇒ `not_found`；
+   * - 硬门控未通过（全局关闭 / 项目暂停 / 路径缺失）⇒ `blocked` 且不启动；
+   * - 预检通过 ⇒ 启动并返回 `accepted`（真正的门控/执行结果见运行时日志与 Assignment）。
+   */
+  triggerHumanRun(projectId: string): {
+    status: 'accepted' | 'not_found' | 'gate_rejected';
+    reason?: string;
+  } {
+    const runtime = this.runtimes.get(projectId);
+    if (!runtime) return { status: 'not_found' };
+    const gate = runtime.gates.evaluateHumanTrigger();
+    if (!gate.passed) {
+      return {
+        status: 'gate_rejected',
+        ...(gate.reason ? { reason: gate.reason } : {}),
+      };
+    }
+    void runtime.tryRunHuman();
+    return { status: 'accepted' };
+  }
+
   /** 获取项目数量 */
   getProjectCount(): number {
     return this.runtimes.size;

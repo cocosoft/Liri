@@ -11,6 +11,7 @@ import {
   handleGetCockpit,
   handleGetCockpitHistory,
   handleTakeoverCockpitItem,
+  handleTriggerAutonomyProject,
 } from '../cockpit-handlers';
 import {
   handleEstimateTurnCost,
@@ -174,6 +175,13 @@ export async function dispatchCockpitRoutes(
   // 2026-11-03 P1：自主执行运行态（与驾驶舱同属"运行状况"观测面）
   if (method === 'GET' && url === '/v1/autonomy/status') {
     await handleGetAutonomyStatus(res);
+    return true;
+  }
+
+  // O1-2：人类显式触发单项目立即运行（human 优先槽位）
+  const autonomyRun = url.match(/^\/v1\/autonomy\/projects\/([^/]+)\/run$/);
+  if (method === 'POST' && autonomyRun) {
+    await handleTriggerAutonomyProject(res, decodeURIComponent(autonomyRun[1]));
     return true;
   }
 

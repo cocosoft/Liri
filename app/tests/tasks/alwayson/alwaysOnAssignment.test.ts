@@ -126,6 +126,22 @@ describe('P34 · 一轮流水线记录两次派工', () => {
     expect(records[0]!.assignmentId).not.toBe(records[0]!.workItemId);
   });
 
+  it('O1-2 human 触发：running/ended 记录带 trigger=human（供入口映射 human 槽位/origin）', async () => {
+    const records: AlwaysOnAssignmentRecord[] = [];
+    const bridge = createAlwaysOnBridge(
+      makeDeps(records, { workItemId: 'alwayson:p-human' })
+    );
+    const plan = await bridge.discovery();
+    await bridge.workspace(plan!);
+    const result = await bridge.execution('/repo/demo-wt', 'human');
+    await bridge.report(result);
+    expect(records).toHaveLength(2);
+    expect(records.every((r) => r.trigger === 'human')).toBe(true);
+    expect(records.every((r) => r.workItemId === 'alwayson:p-human')).toBe(
+      true
+    );
+  });
+
   it('未注入 recordAssignment ⇒ 流水线照常完成（零影响）', async () => {
     const bridge = createAlwaysOnBridge(
       makeDeps([], { recordAssignment: undefined })

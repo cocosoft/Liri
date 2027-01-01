@@ -3,7 +3,7 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**515** ｜ 后端路径：**586**
+> 客户端端点：**515** ｜ 后端路径：**585**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
 ## 客户端端点（515）
@@ -526,7 +526,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（586）
+## 后端路由（585）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -564,6 +564,7 @@
 | `/v1/auth/register` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/auto-reply/rules` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
 | `/v1/auto-reply/rules/:p` | `DELETE`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
+| `/v1/autonomy/projects/:p/run` | — | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/autonomy/status` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/background/status` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/buddy/companion` | `GET`, `PATCH` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
@@ -887,8 +888,6 @@
 | `/v1/projects/:p/worktrees/remove` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/health` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/health/cleanup` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
-| `/v1/projects/migrate` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
-| `/v1/projects/migrate-files` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/reorder` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/providers` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/providers/:p` | `DELETE`, `GET`, `PUT` | `app/src/ai/ModelManagementAPI.ts` |
@@ -1119,7 +1118,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（134）：
+- 仅后端有、客户端未匹配路径（135）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1132,6 +1131,7 @@
 - `/v1/agents/usage`
 - `/v1/app/info`
 - `/v1/audio/static`
+- `/v1/autonomy/projects/:p/run`
 - `/v1/autonomy/status`
 - `/v1/channels/inbound/stream`
 - `/v1/channels/mobile/messages`

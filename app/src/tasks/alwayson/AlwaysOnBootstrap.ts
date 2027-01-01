@@ -118,7 +118,9 @@ export function bootstrapAlwaysOn(
     const bridge = deps.createBridge(project, limits);
     runtime.setDiscoveryFn(bridge.discovery);
     runtime.setWorkspaceFn(bridge.workspace);
-    runtime.setExecutionFn(bridge.execution);
+    runtime.setExecutionFn((workspace, trigger) =>
+      bridge.execution(workspace, trigger)
+    );
     runtime.setReportFn(bridge.report);
 
     registered.push(project.id);

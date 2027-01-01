@@ -190,6 +190,12 @@ export interface InboxAttentionInput {
   ticketId?: string;
   /** 触发该工作项的 Trigger id（P35；可选） */
   triggerId?: string;
+  /** P3：触发这次人工交接的来源消息 id */
+  sourceMessageId?: string;
+  /** P3：当前等待对象（结构化声明，不从自由文本推断） */
+  waitingOn?: string;
+  /** P3：可执行动作（id 与 reply/options 词汇同源） */
+  actions?: Array<{ id: string; label?: string }>;
 }
 
 /** `submit()` 入参（在既有条目字段上追加可选注意力载荷） */
@@ -672,6 +678,15 @@ export class InboxManager {
           ...(ticketId ? { ticketId } : {}),
           ...(item.attention?.triggerId
             ? { triggerId: item.attention.triggerId }
+            : {}),
+          ...(item.attention?.sourceMessageId
+            ? { sourceMessageId: item.attention.sourceMessageId }
+            : {}),
+          ...(item.attention?.waitingOn
+            ? { waitingOn: item.attention.waitingOn }
+            : {}),
+          ...(item.attention?.actions
+            ? { actions: item.attention.actions }
             : {}),
           ...(item.options ? { options: item.options } : {}),
           createdAt: now,

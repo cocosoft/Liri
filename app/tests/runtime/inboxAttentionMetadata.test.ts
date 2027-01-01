@@ -51,6 +51,43 @@ describe('InboxManager.submit：结构化 attention 元数据', () => {
     });
   });
 
+  it('P3 结构化人工交接：sourceMessageId / waitingOn / actions 写入并还原', async () => {
+    const manager = new InboxManager(':memory:');
+    const item = await manager.submit(
+      base({
+        attention: {
+          question: '是否允许修改工作区外文件？',
+          ticketId: 'w-2',
+          sourceMessageId: 'msg-42',
+          waitingOn: 'human',
+          actions: [
+            { id: 'approve', label: '批准' },
+            { id: 'deny', label: '拒绝' },
+          ],
+        },
+      })
+    );
+    expect(item.metadata).toMatchObject({
+      attentionSourceMessageId: 'msg-42',
+      attentionWaitingOn: 'human',
+      attentionActions: [
+        { id: 'approve', label: '批准' },
+        { id: 'deny', label: '拒绝' },
+      ],
+    });
+    expect(readInboxAttention(item.metadata)).toEqual({
+      kind: 'approval',
+      question: '是否允许修改工作区外文件？',
+      ticketId: 'w-2',
+      sourceMessageId: 'msg-42',
+      waitingOn: 'human',
+      actions: [
+        { id: 'approve', label: '批准' },
+        { id: 'deny', label: '拒绝' },
+      ],
+    });
+  });
+
   it('无 attention ⇒ 仍写 kind/question；显式 metadata 同名字段优先', async () => {
     const manager = new InboxManager(':memory:');
     const item = await manager.submit(

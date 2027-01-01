@@ -119,9 +119,21 @@ export interface InboxAttentionPayload {
   ticketId?: string;
   /** 触发该工单的 Trigger id（P35；可空） */
   triggerId?: string;
+  /** P3：触发这次人工交接的来源消息 id（可空，避免从标题/正文反推） */
+  sourceMessageId?: string;
+  /** P3：当前等待对象（如 human；结构化声明，不从自由文本推断） */
+  waitingOn?: string;
+  /** P3：可执行动作（id 与 options/reply 词汇同源；label 仅展示） */
+  actions?: HumanActionOption[];
   /** 可选项（与 `InboxItem.options` 同义） */
   options?: string[];
   createdAt: number;
+}
+
+/** P3 结构化人工交接的可行动作（id 必须是后端可受理的 reply 值） */
+export interface HumanActionOption {
+  id: string;
+  label?: string;
 }
 
 /** 转成 `inbox_items.metadata`（键名固定，供 SQL/面板消费） */
@@ -133,6 +145,13 @@ export function toInboxMetadata(
     attentionQuestion: payload.question,
     ...(payload.ticketId ? { ticketId: payload.ticketId } : {}),
     ...(payload.triggerId ? { triggerId: payload.triggerId } : {}),
+    ...(payload.sourceMessageId
+      ? { attentionSourceMessageId: payload.sourceMessageId }
+      : {}),
+    ...(payload.waitingOn ? { attentionWaitingOn: payload.waitingOn } : {}),
+    ...(payload.actions && payload.actions.length > 0
+      ? { attentionActions: payload.actions.map((a) => ({ ...a })) }
+      : {}),
     ...(payload.options ? { options: [...payload.options] } : {}),
     attentionAt: payload.createdAt,
   };
@@ -151,6 +170,9 @@ export function readInboxAttention(
       question: string;
       ticketId?: string;
       triggerId?: string;
+      sourceMessageId?: string;
+      waitingOn?: string;
+      actions?: HumanActionOption[];
     }
   | undefined {
   if (!metadata) return undefined;
@@ -159,6 +181,18 @@ export function readInboxAttention(
   if (typeof kind !== 'string' || typeof question !== 'string')
     return undefined;
   if (!(ATTENTION_KINDS as readonly string[]).includes(kind)) return undefined;
+  const rawActions = metadata.attentionActions;
+  const actions = Array.isArray(rawActions)
+    ? rawActions
+        .filter(
+          (a): a is Record<string, unknown> =>
+            typeof a === 'object' && a !== null && typeof a.id === 'string'
+        )
+        .map((a) => ({
+          id: a.id as string,
+          ...(typeof a.label === 'string' ? { label: a.label } : {}),
+        }))
+    : undefined;
   return {
     kind: kind as AttentionKind,
     question,
@@ -168,5 +202,12 @@ export function readInboxAttention(
     ...(typeof metadata.triggerId === 'string'
       ? { triggerId: metadata.triggerId }
       : {}),
+    ...(typeof metadata.attentionSourceMessageId === 'string'
+      ? { sourceMessageId: metadata.attentionSourceMessageId }
+      : {}),
+    ...(typeof metadata.attentionWaitingOn === 'string'
+      ? { waitingOn: metadata.attentionWaitingOn }
+      : {}),
+    ...(actions && actions.length > 0 ? { actions } : {}),
   };
 }

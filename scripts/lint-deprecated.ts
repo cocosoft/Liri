@@ -55,6 +55,7 @@ interface BaselineFile {
   version?: number;
   markers?: Record<string, number>;
   reason?: string;
+  generatedAt?: string;
 }
 
 const ZH_DEPRECATED_RE = /已废弃|已弃用|已过时/;

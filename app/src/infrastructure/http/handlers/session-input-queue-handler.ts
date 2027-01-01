@@ -410,6 +410,51 @@ export async function handleStartSessionInput(
           ? { idempotencyKey: plan.item.idempotencyKey }
           : {}),
       });
+      if (delivered.ok && delivered.delivery === 'queued') {
+        // #2872：判空闲后到 deliver 之间启动了新轮次 ⇒ deliver 以同一 inputId 写 queued
+        // 会被 admitted→queued 状态机丢弃；改用新 inputId 重新落 queued 并如实返回 started:false
+        const retryInputId = `${plan.item.inputId}_queued_${Date.now().toString(36)}`;
+        const restored = await appendQueueEvent(coreAPI, sessionId, {
+          message: plan.item.text,
+          text: plan.item.text,
+          source: plan.item.source,
+          inputId: retryInputId,
+          status: SESSION_INPUT_STATUS.queued,
+          createdAt: plan.item.createdAt,
+          ...(plan.item.idempotencyKey
+            ? { idempotencyKey: plan.item.idempotencyKey }
+            : {}),
+        });
+        if (!restored) {
+          logger.warn('提前开始竞态转排队后重新入队失败', {
+            sessionId,
+            inputId,
+            retryInputId,
+          });
+          sendApiError(res, {
+            status: 500,
+            code: 'session_persist_failed',
+            message: '竞态转排队落盘失败',
+          });
+          return;
+        }
+        notifyInputQueueUpdated(ctx, sessionId);
+        sendJsonPayload(
+          req,
+          res,
+          {
+            ok: true,
+            sessionId,
+            inputId: retryInputId,
+            requestedInputId: inputId,
+            started: false,
+            queued: true,
+            promoted: true,
+          },
+          200
+        );
+        return;
+      }
       if (!delivered.ok) {
         // 2026-12-28 Issue #1761：admitted 已写但启动失败 ⇒ 用新 inputId 重新入队保留输入
         const retryInputId = `${plan.item.inputId}_retry_${Date.now().toString(36)}`;
@@ -438,7 +483,7 @@ export async function handleStartSessionInput(
         });
         return;
       }
-      started = true;
+      started = delivered.delivery !== 'queued';
     }
     notifyInputQueueUpdated(ctx, sessionId);
     sendJsonPayload(

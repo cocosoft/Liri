@@ -4,21 +4,16 @@
  * 覆盖三件事：
  *   ① 持久化定位 —— `findPendingSuspension` 能按 questionId 取回 `toolCallId`（且只认未解析、
  *      尾轮未收口的提问）；
- *   ② 事件扫描入口 —— `findPendingQuestionToolCallId` 走事件日志的窗口与类型过滤；
- *   ③ 一次性答案注入 —— 登记/取走/覆盖/清理语义（取走即消费，绝不重复注入）。
+ *   ② 一次性答案注入 —— 登记/取走/覆盖/清理语义（取走即消费，绝不重复注入）。
  */
 import { describe, it, expect } from 'bun:test';
 import type { LiriEvent } from '@modules/session/types/events.js';
-import type { EventLogStorage } from '@modules/session';
 import {
   findPendingSuspension,
   projectPendingSuspensions,
 } from '../../src/chat/services/pendingSuspensions.js';
 import { QuestionAnswerResumeRegistry } from '../../src/chat/services/questionAnswerResume.js';
-import {
-  findPendingQuestionToolCallId,
-  QUESTION_SCAN_EVENT_WINDOW,
-} from '../../src/chat/manager/questionResume.js';
+import { findPendingQuestionToolCallIdInEvents } from '../../src/chat/manager/questionResume.js';
 
 const SID = 'session_l4';
 
@@ -100,44 +95,17 @@ describe('findPendingSuspension（按 questionId 定位可续跑提问）', () =
   });
 });
 
-describe('findPendingQuestionToolCallId（事件日志入口）', () => {
-  function fakeLog(events: LiriEvent[]): {
-    log: EventLogStorage;
-    calls: Array<{ fromSeq: number; types?: readonly string[] }>;
-  } {
-    const calls: Array<{ fromSeq: number; types?: readonly string[] }> = [];
-    const log = {
-      getTailSeq: async () => 5000,
-      read: async (query: { fromSeq: number; types?: readonly string[] }) => {
-        calls.push(query);
-        return events;
-      },
-    } as unknown as EventLogStorage;
-    return { log, calls };
-  }
-
-  it('命中：返回该提问所属调用 id，并按窗口 + 类型过滤读取', async () => {
-    const { log, calls } = fakeLog([
+describe('findPendingQuestionToolCallIdInEvents（内核事件入口）', () => {
+  it('命中：返回该提问所属调用 id', () => {
+    const events = [
       ev('turn/start', { turn: 1 }, 1000, 1),
       ev('assistant/question', { questionId: 'q1', toolCallId: 'c1' }, 1200, 2),
-    ]);
-    const found = await findPendingQuestionToolCallId(log, SID, 'q1');
-    expect(found).toBe('c1');
-    expect(calls[0]?.fromSeq).toBe(5000 - QUESTION_SCAN_EVENT_WINDOW);
-    expect(calls[0]?.types).toContain('assistant/question');
+    ];
+    expect(findPendingQuestionToolCallIdInEvents(events, SID, 'q1')).toBe('c1');
   });
 
-  it('窗口下界不为负（事件日志 fromSeq 从 1 起）', async () => {
-    const calls: Array<{ fromSeq: number }> = [];
-    const log = {
-      getTailSeq: async () => 10,
-      read: async (query: { fromSeq: number }) => {
-        calls.push(query);
-        return [];
-      },
-    } as unknown as EventLogStorage;
-    expect(await findPendingQuestionToolCallId(log, SID, 'q1')).toBeUndefined();
-    expect(calls[0]?.fromSeq).toBe(1);
+  it('无挂起提问返回 undefined', () => {
+    expect(findPendingQuestionToolCallIdInEvents([], SID, 'q1')).toBeUndefined();
   });
 });
 

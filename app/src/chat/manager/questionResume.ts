@@ -13,7 +13,6 @@
  * **判定复用**：`findPendingSuspension`（与启动恢复的挂起清单投影同一实现，不另写一套口径）。
  */
 
-import type { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import { findPendingSuspension } from '../services/pendingSuspensions';
 
@@ -39,21 +38,4 @@ export function findPendingQuestionToolCallIdInEvents(
   return pending?.toolCallId;
 }
 
-export async function findPendingQuestionToolCallId(
-  log: EventLogStorage,
-  sessionId: string,
-  questionId: string
-): Promise<string | undefined> {
-  const tailSeq = await log.getTailSeq();
-  const events = await log.read({
-    fromSeq: Math.max(1, tailSeq - QUESTION_SCAN_EVENT_WINDOW),
-    types: [
-      'turn/start',
-      'turn/end',
-      'assistant/question',
-      'user/message',
-      'assistant/status',
-    ],
-  });
-  return findPendingQuestionToolCallIdInEvents(events, sessionId, questionId);
-}
+

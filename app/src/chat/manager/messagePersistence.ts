@@ -24,7 +24,7 @@ import type { Message } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 import { DataSessionStatus } from '@modules/session/types/session.js';
 import { SessionStatus } from '@modules/session/types/UnifiedSession';
-import type { EventLogStorage, SessionGateway } from '@modules/session';
+import type { SessionGateway } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import { MessageToEventMigrator } from '@modules/session';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
@@ -406,7 +406,7 @@ export class ChatMessagePersistence {
    * M1 事件溯源：把消息转换为事件并追加到 per-session 事件日志。
    *
    * 流程：
-   *   1. 获取 per-session EventLogStorage 实例（缓存）
+   *   1. 通过内核 appendEventChecked 写入事件
    *   2. 首次使用时检测并迁移旧数据
    *   3. 复用 MessageToEventMigrator.convertMessage 转换
    *   4. 内存维护 toolCallId → seq 映射，回填 tool/result.callSeq

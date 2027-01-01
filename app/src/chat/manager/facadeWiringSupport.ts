@@ -15,7 +15,6 @@ import type {
 } from '@modules/session/types/session';
 import type {
   EventLogQuery,
-  EventLogStorage,
   SessionGateway,
 } from '@modules/session';
 import type { Message } from '@modules/session/types/message';

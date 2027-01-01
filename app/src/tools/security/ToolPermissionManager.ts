@@ -4,14 +4,13 @@ import type {
 } from '@openliri/infra/utils/toolContract/ToolTypes';
 
 /**
- * 工具权限管理器（向后兼容门面）
+ * 工具权限管理器（已退役的兼容门面，fail-closed）
  *
- * ⚠️ **2026-10-19 实测（U-03 P2 收口）**：`validatePermission()` **全仓零调用点**，且实现恒
- * `allowed: true`（不读任何规则）⇒ 它是"假权限门面"：**今天不会拦住任何东西**，将来若有人接线
- * 会得到"永远允许"的静默放行。按 CD07（安全/权限属关键域，禁止仅凭静态零引用删除）：
- * **暂不删除**，仅做两件事 —— ① 移除从未被读取的 `delegate`（死状态，`createPermissionManager()`
- * 实例化后无任何使用）；② 在本注释与 `validatePermission` 上标注"未接线的放行桩"，
- * 真正接线必须委托 `@openliri/infra/permission` 的真实判定，不得直接复用本实现。
+ * 历史问题（2026-10-19 收口记录）：`validatePermission()` 零调用且恒返回 `allowed: true`，
+ * 是“假权限门面/放行桩”。按 CD07 暂不删除后，2027-01-01（#2936 / 核心骨架权限 P0）将其改为
+ * **fail-closed**：任何未接入真实判定链的调用一律返回 `allowed: false`，绝不静默放行。
+ * 真正接线必须委托 `@openliri/infra/permission` 的 `PermissionManager` / `authorizeToolCall`，
+ * 不得复用本方法作为权限判定。
  */
 export interface PermissionValidationResult {
   allowed: boolean;
@@ -23,23 +22,24 @@ export interface PermissionValidationResult {
 
 export class ToolPermissionManager {
   /**
-   * 放行桩（零调用点；见类注释）。
+   * 已退役兼容入口：**始终 fail-closed**。
    *
-   * @deprecated 未接线且恒 `allowed: true`；如需权限判定，请直接使用 `@openliri/infra/permission`
-   * 的 `PermissionManager`，不要接线本方法。
+   * @deprecated 请使用 `@openliri/infra/permission` 的 `PermissionManager` / `authorizeToolCall`；
+   * 本方法不再做任何判定，调用即拒绝，防止旧调用方误用为静默放行。
    */
   async validatePermission(
     _toolName: string,
     _context: ToolExecutionContext,
     requiredPermissions: ToolPermission[]
   ): Promise<PermissionValidationResult> {
-    const baseResult: PermissionValidationResult = {
-      allowed: true,
+    return {
+      allowed: false,
+      reason:
+        'ToolPermissionManager.validatePermission 已退役并 fail-closed；请使用 @openliri/infra/permission 的 PermissionManager / authorizeToolCall',
       requiredPermissions,
-      grantedPermissions: requiredPermissions,
-      deniedPermissions: [],
+      grantedPermissions: [],
+      deniedPermissions: [...requiredPermissions],
     };
-    return baseResult;
   }
 
   getConfig(): Record<string, unknown> {

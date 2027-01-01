@@ -66,26 +66,6 @@ export interface ImplicitPersistResultDto {
   deliverables: number;
 }
 
-/** 迁移结果 —— 文件级（调用方仅整体 `JSON.stringify` ⇒ 字段照 app 侧） */
-export interface MigrateFilesResultDto {
-  copied: number;
-  skipped: number;
-}
-
-/** 迁移结果 —— worktree 级 */
-export interface MigrateWorktreesResultDto {
-  created: number;
-  skipped: number;
-}
-
-/** 迁移结果 —— 旧工作区（registry/data-workspaces）级 */
-export interface MigrateLegacyWorkspacesResultDto {
-  scanned: number;
-  created: number;
-  skipped: number;
-  errors: string[];
-}
-
 /** issue #1044：需求 → 产物证据覆盖投影 */
 export interface ProjectRequirementCoverageDto {
   requirement: {
@@ -130,13 +110,4 @@ export interface ProjectOpsPort {
     text: string,
     projectsDir: string
   ): Promise<ImplicitPersistResultDto>;
-  /** 原 `migrateLegacyFiles()`（app 侧**同步** ⇒ 端口仍返回 Promise） */
-  migrateLegacyFiles(): Promise<MigrateFilesResultDto>;
-  /** 原 `migrateWorktrees(worktrees, workspaceId?)`（app 侧**同步**） */
-  migrateWorktrees(
-    worktrees: Array<Record<string, unknown>>,
-    workspaceId?: string | undefined
-  ): Promise<MigrateWorktreesResultDto>;
-  /** Phase 0.F：旧 workspaces.json / data/workspaces 幂等迁移到 ProjectStore */
-  migrateLegacyWorkspaces(): Promise<MigrateLegacyWorkspacesResultDto>;
 }

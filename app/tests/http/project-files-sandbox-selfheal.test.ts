@@ -2,7 +2,7 @@
  * GET /v1/projects/:id/files —— 沙箱目录缺失时的读侧自愈（F-23，2026-10-29）
  *
  * 背景：`ProjectStore.create()` 的 `delaySandbox: true` 只把「首次使用再 mkdir」接在
- * **写**路径（首次写文件 / 上传 `00_input/`）。经 `migrateWorktrees` 建的项目如果旧
+ * **写**路径（首次写文件 / 上传 `00_input/`）。历史迁移建的项目如果旧
  * worktree 路径已不存在，就**永远**没有目录（真机 3 个）⇒ `project-context.md` 的
  * 「文件夹」指向不存在路径、提示词里的项目文件列表恒为空。
  *
@@ -146,3 +146,4 @@ describe('handleListProjectFiles：沙箱目录缺失时读侧自愈（F-23）',
     });
   });
 });
+

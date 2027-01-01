@@ -54,8 +54,6 @@ import {
   handleDeleteProject,
   handleGetProject,
   handleListProjects,
-  handleMigrateFiles,
-  handleMigrateProjects,
   handleRelocateProject,
   handleReorderProjects,
   handleProjectHealth,
@@ -213,16 +211,6 @@ async function dispatchProjectCollectionRoutes(
   }
   if (method === 'POST' && url === '/v1/projects/health/cleanup') {
     await handleCleanupProjectHealth(req, res, broadcastEvent);
-    return true;
-  }
-
-  // P0b-4: 迁移路由（必须在 /v1/projects/:id 之前）
-  if (method === 'POST' && url === '/v1/projects/migrate') {
-    await handleMigrateProjects(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/projects/migrate-files') {
-    await handleMigrateFiles(req, res);
     return true;
   }
 

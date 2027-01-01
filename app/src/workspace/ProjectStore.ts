@@ -368,7 +368,7 @@ export class ProjectStore {
     template?: Project['template'];
     tags?: string[];
     sandboxPath?: string;
-    /** E-7: 显式指定项目 ID（migrateWorktrees 保留旧 worktreeId，避免会话/历史无法关联） */
+    /** E-7: 显式指定项目 ID（保留既有会话/历史关联） */
     id?: string;
     /** P0-5: 延迟创建 sandbox 文件夹（自动建项目时设为 true，等首次使用再 mkdir） */
     delaySandbox?: boolean;
@@ -1153,3 +1153,4 @@ export function createProjectStore(
   }
   return new ProjectStore(liriDir, workItemStore);
 }
+

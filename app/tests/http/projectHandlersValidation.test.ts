@@ -41,8 +41,6 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
     getProjectStore: async () => fakeStore,
   }),
   getProjectOpsPort: async () => ({
-    migrateLegacyFiles: async () => ({ copied: 0, skipped: 0 }),
-    migrateWorktrees: async () => ({ created: 0, skipped: 0 }),
   }),
 } as never);
 
@@ -51,7 +49,6 @@ const {
   handleUpdateProject,
   handleSetProjectAutonomy,
   handleRelocateProject,
-  handleMigrateProjects,
 } = await import('../../src/infrastructure/http/handlers/project-handlers');
 
 afterEach(() => {
@@ -137,14 +134,6 @@ describe('project-handlers — 非法 JSON 返回 400', () => {
             makeReq('POST', '/v1/projects/proj_x/relocate', '{bad'),
             res,
             'proj_x'
-          ),
-      },
-      {
-        name: 'migrate',
-        run: (res) =>
-          handleMigrateProjects(
-            makeReq('POST', '/v1/projects/migrate', '{bad'),
-            res
           ),
       },
     ];

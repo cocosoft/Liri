@@ -361,32 +361,6 @@ export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
           await import('@modules/project/ImplicitEngineHook');
         return ImplicitEngineHook.persist(projectId, text, projectsDir);
       },
-      migrateLegacyFiles: async () => {
-        const { migrateLegacyFiles } =
-          await import('@modules/project/MigrationService');
-        return migrateLegacyFiles();
-      },
-      migrateWorktrees: async (
-        worktrees: Array<Record<string, unknown>>,
-        workspaceId?: string
-      ) => {
-        const { migrateWorktrees } =
-          await import('@modules/project/MigrationService');
-        return migrateWorktrees(worktrees as never, workspaceId);
-      },
-      migrateLegacyWorkspaces: async () => {
-        const { createProjectStore } =
-          await import('@modules/workspace/ProjectStore');
-        const { WorkItemStore } =
-          await import('@modules/workspace/WorkItemStore');
-        const { migrateLegacyWorkspaces } =
-          await import('@modules/workspace/LegacyWorkspaceMigration');
-        const { resolveDataDir } = await import('@openliri/infra/environment');
-        const dataDir = resolveDataDir();
-        return migrateLegacyWorkspaces({
-          store: createProjectStore(dataDir, new WorkItemStore(dataDir)),
-        });
-      },
     };
   };
 }

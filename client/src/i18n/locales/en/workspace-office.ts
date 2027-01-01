@@ -266,7 +266,7 @@ export const enWorkspaceOffice = {
   pdfFormFieldsEmpty: "No AcroForm fields found",
   pdfFormFieldsFillTemplate: "Fill field template",
   pdfFormFieldsSessionFailed: "Failed to create draft session to read form fields",
-  pdfFormFieldPlaceholder: "Fill field",
+  pdfFormFieldPlaceholderNamed: "Fill {{name}}",
   pdfFormRequiredMissing: "{{count}} required field(s) still empty",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",

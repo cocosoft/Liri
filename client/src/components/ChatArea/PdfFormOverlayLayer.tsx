@@ -253,7 +253,11 @@ export function PdfFormOverlayLayer({
                 aria-invalid={missingRequired ? true : undefined}
                 disabled={disabled}
                 value={typeof value === "string" ? value : ""}
-                placeholder={t("office.pdfFormFieldPlaceholder", "填写字段")}
+                placeholder={t(
+                  "office.pdfFormFieldPlaceholderNamed",
+                  "填写 {{name}}",
+                  { name: field.name },
+                )}
                 onChange={(event) => onChange(field.name, event.target.value)}
                 onBlur={(event) => commit(event.target.value)}
                 onKeyDown={(event) => {

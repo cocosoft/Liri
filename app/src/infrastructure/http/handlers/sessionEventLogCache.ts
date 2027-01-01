@@ -9,22 +9,32 @@ import type { LiriEvent } from '@modules/session/types/events';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
 
-const rawEventsCache = new SessionLogProjectionCache<LiriEvent[]>(32);
+const rawEventsCache = new SessionLogProjectionCache<LiriEvent[]>(
+  32,
+  undefined,
+  'rawEvents'
+);
 
 // #2919：会话事件全量缓存向内存归因注册轻量采样（entries/bytes/top sessions）
 registerMemoryAttributionProvider({
   name: 'sessionEventLogCache',
   collect: () => {
     const stats = rawEventsCache.getStats();
+    const all = SessionLogProjectionCache.getAllStats();
     return {
-      entries: stats.entries,
-      bytes: stats.approxBytes,
+      entries: all.reduce((sum, item) => sum + item.entries, 0),
+      bytes: all.reduce((sum, item) => sum + item.approxBytes, 0),
       details: {
-        maxEntries: stats.maxEntries,
-        maxBytes: stats.maxBytes,
-        evictions: stats.evictions,
-        rejectedOversize: stats.rejectedOversize,
-        topSessions: stats.topSessions,
+        rawEvents: {
+          entries: stats.entries,
+          bytes: stats.approxBytes,
+          maxEntries: stats.maxEntries,
+          maxBytes: stats.maxBytes,
+          evictions: stats.evictions,
+          rejectedOversize: stats.rejectedOversize,
+          topSessions: stats.topSessions,
+        },
+        allProjectionCaches: all,
       },
     };
   },

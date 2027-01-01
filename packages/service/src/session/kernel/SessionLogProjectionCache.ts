@@ -20,6 +20,9 @@ export interface SessionLogProjectionCacheStats {
 }
 
 export class SessionLogProjectionCache<T> {
+  private static readonly registry = new Set<SessionLogProjectionCache<unknown>>();
+  private static nextLabel = 1;
+  private readonly label: string;
   private readonly entries = new Map<
     string,
     { identity: string; value: T; approxBytes: number; sessionId: string }
@@ -30,8 +33,34 @@ export class SessionLogProjectionCache<T> {
 
   constructor(
     private readonly maxEntries = 128,
-    private readonly maxBytes = 64 * 1024 * 1024
-  ) {}
+    private readonly maxBytes = 64 * 1024 * 1024,
+    label?: string
+  ) {
+    this.label = label ?? `projection-cache-${SessionLogProjectionCache.nextLabel++}`;
+    SessionLogProjectionCache.registry.add(
+      this as unknown as SessionLogProjectionCache<unknown>
+    );
+  }
+
+  /** #2919：聚合所有已实例化投影缓存的预算/占用/淘汰统计（内存归因与自检用） */
+  static getAllStats(): Array<{ label: string } & SessionLogProjectionCacheStats> {
+    const result: Array<{ label: string } & SessionLogProjectionCacheStats> = [];
+    for (const cache of SessionLogProjectionCache.registry) {
+      result.push({ label: cache.label, ...cache.getStats() });
+    }
+    return result;
+  }
+
+  /** #2919：压力场景统一清空所有投影缓存（只清派生缓存，不推进事实源） */
+  static clearAll(): number {
+    let cleared = 0;
+    for (const cache of SessionLogProjectionCache.registry) {
+      const size = cache.entries.size;
+      cache.clear();
+      cleared += size;
+    }
+    return cleared;
+  }
 
   private measureBytes(value: T): number {
     try {
@@ -94,7 +123,7 @@ export class SessionLogProjectionCache<T> {
   }
 
   /** #2919：供 memoryAttribution / 自检读取的轻量预算与 top sessions 统计 */
-  getStats(): SessionLogProjectionCacheStats {
+  getStats(): SessionLogProjectionCacheStats & { label?: string } {
     const bySession = new Map<string, number>();
     for (const entry of this.entries.values()) {
       bySession.set(
@@ -130,5 +159,6 @@ export class SessionLogProjectionCache<T> {
 
   clear(): void {
     this.entries.clear();
+    this.approxBytes = 0;
   }
 }

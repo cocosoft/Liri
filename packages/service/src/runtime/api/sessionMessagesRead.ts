@@ -75,6 +75,7 @@ import {
 } from '@openliri/infra/security/identity';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope';
 import { getLogger } from '@openliri/infra/monitoring';
+import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
 import { handleError } from '@openliri/infra/error';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）默认不进用户面读取
 import { filterTaskPartitionMessages } from './messagePartition';
@@ -108,6 +109,34 @@ import {
 } from './approvalBlockSelection';
 
 const logger = getLogger('runtime:api:CoreAPIImpl');
+
+/** #2919：已实例化 SessionMessagesRead 的派生消息缓存集合（供内存归因聚合） */
+const derivedMessagesCacheInstances = new Set<SessionMessagesRead>();
+
+registerMemoryAttributionProvider({
+  name: 'sessionMessagesReadDerived',
+  collect: () => {
+    let entries = 0;
+    let approxBytes = 0;
+    const topSessions: Array<{ sessionId: string; approxBytes: number }> = [];
+    for (const instance of derivedMessagesCacheInstances) {
+      const stats = instance.getDerivedMessagesCacheStats();
+      entries += stats.entries;
+      approxBytes += stats.approxBytes;
+      topSessions.push(...stats.topSessions);
+    }
+    topSessions.sort((a, b) => b.approxBytes - a.approxBytes);
+    return {
+      entries,
+      bytes: approxBytes,
+      details: {
+        instances: derivedMessagesCacheInstances.size,
+        maxEntriesPerInstance: 32,
+        topSessions: topSessions.slice(0, 10),
+      },
+    };
+  },
+});
 
 /** #2886：纯 tool 回退告警按会话/窗口节流，避免同一会话重复读取刷屏 */
 const pureToolFallbackWarnAt = new Map<string, number>();
@@ -246,13 +275,52 @@ export interface SessionMessagesReadDeps {
   getFilterDeletedRanges: () => <T>(sessionId: string, messages: T[]) => T[];
   /** 可重建的持久化消息读快照存储；缺失/未启用时返回 null。 */
   getMessageSnapshotStore?: () => SessionMessageSnapshotStore | null;
+  /**
+   * #2918：无 pending 审批时，把读路径清理掉陈旧 awaiting_approval 标记的消息一次性落盘
+   * （metadata 读时覆盖 + 旧链投影清理）；缺失/失败时仅读时清理，不阻断读取。
+   */
+  persistClearedApprovalMarkers?: (
+    sessionId: string,
+    messageIds: readonly string[]
+  ) => Promise<void>;
 }
 
 /**
  * B2（2026-10-05）：消息读取 / 事件派生 / 派生校验 / 事件流 / 审批块。
  */
 export class SessionMessagesRead {
-  constructor(private readonly deps: SessionMessagesReadDeps) {}
+  constructor(private readonly deps: SessionMessagesReadDeps) {
+    derivedMessagesCacheInstances.add(this);
+  }
+
+  /** #2919：派生消息缓存统计（供内存归因采样；约算字节数，不触发派生） */
+  getDerivedMessagesCacheStats(): {
+    entries: number;
+    approxBytes: number;
+    topSessions: Array<{ sessionId: string; approxBytes: number }>;
+  } {
+    let approxBytes = 0;
+    const topSessions: Array<{ sessionId: string; approxBytes: number }> = [];
+    for (const sessionId of this._derivedMessagesCache.keys()) {
+      const value = this._derivedMessagesCache.get(sessionId);
+      if (!value) continue;
+      let bytes = 0;
+      try {
+        bytes = JSON.stringify(value.messages).length;
+      } catch {
+        // @ignore-catch — 序列化失败按 0 字节统计，不影响读取
+        bytes = 0;
+      }
+      approxBytes += bytes;
+      topSessions.push({ sessionId, approxBytes: bytes });
+    }
+    topSessions.sort((a, b) => b.approxBytes - a.approxBytes);
+    return {
+      entries: topSessions.length,
+      approxBytes,
+      topSessions: topSessions.slice(0, 5),
+    };
+  }
 
   /**
    * 多租户 P3 续（2026-10-23）：**事件派生读取的显式归属校验**。
@@ -1326,6 +1394,7 @@ export class SessionMessagesRead {
         // 「等待审批」占位保留在上一段 assistant 消息上（末条是续跑的最终回答），
         // 只清末条会让历史占位永久留在气泡与摘要里。会话已无 pending 审批时，
         // 清理所有 assistant 消息上的陈旧收尾标记与提示文案。
+        const cleanedIds: string[] = [];
         for (const assistant of messages.filter(
           (m) => m.role === 'assistant'
         )) {
@@ -1356,13 +1425,34 @@ export class SessionMessagesRead {
                 );
               })
             : blocks;
-          logger.info(
-            'attachPendingApprovalBlocks: 清理陈旧的 awaiting_approval 收尾标记',
-            {
-              sessionId,
-              messageId: (assistant as { id?: string }).id,
+          const id = (assistant as { id?: unknown }).id;
+          if (typeof id === 'string' && id.length > 0) cleanedIds.push(id);
+        }
+        if (cleanedIds.length > 0) {
+          const persisted = this.deps.persistClearedApprovalMarkers;
+          if (persisted) {
+            try {
+              await persisted(sessionId, cleanedIds);
+              logger.info(
+                'attachPendingApprovalBlocks: 清理并持久化陈旧 awaiting_approval 收尾标记',
+                { sessionId, messageIds: cleanedIds }
+              );
+            } catch (err) {
+              logger.warn(
+                'attachPendingApprovalBlocks: 陈旧审批标记持久化失败（本次仅读时清理）',
+                {
+                  sessionId,
+                  messageIds: cleanedIds,
+                  error: err instanceof Error ? err.message : String(err),
+                }
+              );
             }
-          );
+          } else {
+            logger.debug(
+              'attachPendingApprovalBlocks: 清理陈旧的 awaiting_approval 收尾标记（未接线持久化）',
+              { sessionId, messageIds: cleanedIds }
+            );
+          }
         }
       }
 

@@ -13,11 +13,25 @@ export interface WorkspaceCreateInput {
   name: string;
   description?: string;
   path: string;
+  /** #2830：后端项目状态（active/paused/completed/archived） */
+  status?: Workspace["status"];
   workspaceSource: "user";
   workspaceType: "project";
   pinned?: boolean;
   sortOrder?: number;
   remoteUpdatedAt?: string;
+}
+
+/** #2830：后端项目状态 → 前端 Workspace 状态（未知状态不臆测） */
+function mapProjectStatus(
+  status: string | undefined,
+): Workspace["status"] | undefined {
+  return status === "active" ||
+    status === "paused" ||
+    status === "completed" ||
+    status === "archived"
+    ? status
+    : undefined;
 }
 
 /** 后端列表中尚未进入本地 worktrees 的项目 */
@@ -32,11 +46,13 @@ export function selectMissingProjects(
 export function toWorkspaceCreateInput(
   project: ProjectListItem,
 ): WorkspaceCreateInput {
+  const status = mapProjectStatus(project.status);
   return {
     id: project.id,
     name: project.name,
     description: project.description,
     path: project.sandboxPath ?? "",
+    ...(status ? { status } : {}),
     workspaceSource: "user",
     workspaceType: "project",
     ...(typeof project.pinned === "boolean" ? { pinned: project.pinned } : {}),
@@ -49,14 +65,13 @@ export function toWorkspaceCreateInput(
 
 export interface ProjectStatusUpdate {
   id: string;
-  status: "active" | "completed";
+  status: NonNullable<Workspace["status"]>;
 }
 
 /**
- * 后端状态 → 本地 status 的差异（P2-5 前置：完成状态持久化后的回写）。
+ * 后端状态 → 本地 status 的差异（P2-5 前置 + #2830：active/paused/completed/archived 全量回写）。
  *
- * 只返回本地已存在且状态不同的项目；未知状态（既非 active 也非 completed）
- * 忽略，避免把后端扩展状态误映射成前端两态。
+ * 只返回本地已存在且状态不同的项目；未知状态忽略，不臆测。
  */
 export function selectProjectStatusUpdates(
   backendProjects: readonly ProjectListItem[],
@@ -68,12 +83,7 @@ export function selectProjectStatusUpdates(
   for (const project of backendProjects) {
     const local = worktrees[project.id];
     if (!local) continue;
-    const status =
-      project.status === "completed"
-        ? "completed"
-        : project.status === "active"
-          ? "active"
-          : undefined;
+    const status = mapProjectStatus(project.status);
     if (!status || local.status === status) continue;
     updates.push({ id: project.id, status });
   }
@@ -88,13 +98,14 @@ export function projectToWorkspace(project: ProjectListItem): Workspace {
     const ts = Date.parse(value);
     return Number.isFinite(ts) ? ts : now;
   };
+  const status = mapProjectStatus(project.status);
   return {
     id: project.id,
     name: project.name,
     path: project.sandboxPath ?? "",
     description: project.description,
-    // 只透传完成态；未知/缺省不造第二个状态
-    ...(project.status === "completed" ? { status: "completed" as const } : {}),
+    // #2830：透传后端 active/paused/completed/archived；未知/缺省不造状态
+    ...(status ? { status } : {}),
     ...(typeof project.pinned === "boolean"
       ? { pinned: project.pinned }
       : {}),
@@ -132,8 +143,10 @@ export function reconcileProjectCatalog(
     const local = localById.get(project.id);
     if (!local) return projectToWorkspace(project);
     // Phase 0.C：置顶/排序以后端为事实源；后端未提供字段时保留本地值。
+    const status = mapProjectStatus(project.status);
     return {
       ...local,
+      ...(status ? { status } : {}),
       ...(typeof project.pinned === "boolean"
         ? { pinned: project.pinned }
         : {}),

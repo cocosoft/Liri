@@ -59,7 +59,26 @@ describe("selectProjectStatusUpdates", () => {
 
     expect(selectProjectStatusUpdates(backendStatus, worktrees)).toEqual([
       { id: "p1", status: "completed" },
+      { id: "p3", status: "archived" },
     ]);
+  });
+
+  it("#2830 归档/暂停状态回写与创建入参/展示快照保留", () => {
+    const backendStatus = [
+      { id: "p1", name: "a", status: "paused" },
+      { id: "p2", name: "b", status: "archived" },
+    ] as ProjectListItem[];
+    expect(
+      selectProjectStatusUpdates(backendStatus, {
+        p1: { status: "active" },
+        p2: { status: "active" },
+      }),
+    ).toEqual([
+      { id: "p1", status: "paused" },
+      { id: "p2", status: "archived" },
+    ]);
+    expect(toWorkspaceCreateInput(backendStatus[0]).status).toBe("paused");
+    expect(projectToWorkspace(backendStatus[1]).status).toBe("archived");
   });
 
   it("后端缺 status 时忽略（不把未知状态映射成两态）", () => {

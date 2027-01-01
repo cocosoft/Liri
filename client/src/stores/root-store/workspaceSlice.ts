@@ -109,6 +109,8 @@ export interface WorkspaceSlice {
     workspaceType?: "module" | "project" | "chat";
     /** P0b: 使用后端返回的 projectId 作为 worktree ID，统一前后端 */
     id?: string;
+    /** #2830：后端项目状态 */
+    status?: Workspace["status"];
     /** Phase 0.C：后端持久化的置顶状态 */
     pinned?: boolean;
     /** Phase 4.1：后端持久化的排序权重 */
@@ -202,6 +204,7 @@ export const createWorkspaceSlice: StateCreator<
       name: config.name,
       path: config.path,
       description: config.description,
+      ...(config.status ? { status: config.status } : {}),
       workspaceSource: config.workspaceSource ?? "user",
       workspaceType: config.workspaceType ?? "project",
       ...(config.pinned !== undefined ? { pinned: config.pinned } : {}),

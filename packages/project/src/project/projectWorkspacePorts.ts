@@ -18,6 +18,10 @@ export interface ProjectItemRecordLike {
   id?: string;
   type?: string;
   requirementId?: string;
+  sessionId?: string;
+  messageId?: string;
+  workItemId?: string;
+  assignmentId?: string;
   title: string;
   content: string;
 }
@@ -31,6 +35,10 @@ export interface ProjectItemWriteInput {
   type?: string;
   domain?: string;
   requirementId?: string;
+  sessionId?: string;
+  messageId?: string;
+  workItemId?: string;
+  assignmentId?: string;
   title: string;
   content: string;
   createdAt: string;

@@ -124,12 +124,6 @@ function getProjectsDir(): string {
   return join(resolveDataDir(), 'projects');
 }
 
-/** C1（D-117）：构件存储（`project` 域；原**模块级单例**）经端口取用 */
-async function getArtifactStore() {
-  return (await getCoreAPI().getProjectOpsPort()).getProjectArtifactStore(
-    getProjectsDir()
-  );
-}
 
 /**
  * F-19（2026-10-28）：读端点必须先确认项目存在。
@@ -176,22 +170,11 @@ export async function handleListArtifacts(
     return;
   }
 
-  // E-1 修复：合并两处来源（artifacts.json 旧格式 + items.db 已迁移成果）。
-  // 原实现"优先 artifacts.json、仅当空才回退 items.db"——双写时某一侧数据被隐藏，
-  // 且"保存→迁移→保存"无限循环。items.db 通过 type=artifact_input 区分 input，
-  // input/output/全部查询都需合并并按 effectiveKind 过滤。
-  const artifactStore = await getArtifactStore();
-  const jsonArtifacts = artifactStore.list(projectId, effectiveKind);
-  const dbArtifacts = await listArtifactsFromItemsDb(projectId);
-  const merged = [...jsonArtifacts];
-  const seen = new Set(merged.map((a) => a.id));
-  for (const a of dbArtifacts) {
-    if (effectiveKind && a.kind !== effectiveKind) continue;
-    if (!seen.has(a.id)) {
-      merged.push(a);
-      seen.add(a.id);
-    }
-  }
+  // 项目成果唯一来源为 ProjectItemStore（items.db）
+  const artifacts = await listArtifactsFromItemsDb(projectId);
+  const merged = effectiveKind
+    ? artifacts.filter((a) => a.kind === effectiveKind)
+    : artifacts;
   json(res, 200, merged);
 }
 
@@ -310,40 +293,31 @@ export async function handleSaveArtifact(
       if (owner.assignmentId) artifact.assignmentId = owner.assignmentId;
     }
 
-    // E-1 修复：按迁移状态分流写入，避免 artifacts.json ↔ items.db 双写分裂。
-    // input 型 items.db 不承载（kind 仅 context/artifact），始终写 artifacts.json；
-    // output 型已迁移（rules.md 不存在 → items.db 为当前存储）写 items.db，
-    // 与 ImplicitEngineHook 的 migrated 判断一致。
-    const migrated = !existsSync(join(getProjectsDir(), projectId, 'rules.md'));
-    if (kind === 'output' && migrated) {
-      const itemStore = await getItemStore(projectId);
-      try {
-        await itemStore.initialize();
-        await itemStore.upsert({
-          id: artifact.id,
-          projectId,
-          kind: 'artifact',
-          type: 'artifact',
-          title: artifact.title,
-          content: artifact.content,
-          sessionId: artifact.sessionId,
-          messageId: artifact.refId,
-          ...(artifact.requirementId
-            ? { requirementId: artifact.requirementId }
-            : {}),
-          ...(artifact.workItemId ? { workItemId: artifact.workItemId } : {}),
-          ...(artifact.assignmentId
-            ? { assignmentId: artifact.assignmentId }
-            : {}),
-          createdAt: artifact.createdAt,
-          updatedAt: new Date().toISOString(),
-        });
-      } finally {
-        await itemStore.close().catch(() => {});
-      }
-    } else {
-      const artifactStore = await getArtifactStore();
-      artifactStore.save(artifact);
+    // 项目成果统一写入 items.db（type 区分 input/output）
+    const itemStore = await getItemStore(projectId);
+    try {
+      await itemStore.initialize();
+      await itemStore.upsert({
+        id: artifact.id,
+        projectId,
+        kind: 'artifact',
+        type: kind === 'input' ? 'artifact_input' : 'artifact',
+        title: artifact.title,
+        content: artifact.content,
+        sessionId: artifact.sessionId,
+        messageId: artifact.refId,
+        ...(artifact.requirementId
+          ? { requirementId: artifact.requirementId }
+          : {}),
+        ...(artifact.workItemId ? { workItemId: artifact.workItemId } : {}),
+        ...(artifact.assignmentId
+          ? { assignmentId: artifact.assignmentId }
+          : {}),
+        createdAt: artifact.createdAt,
+        updatedAt: new Date().toISOString(),
+      });
+    } finally {
+      await itemStore.close().catch(() => {});
     }
     logger.info('构件已保存', { projectId, artifactId: artifact.id });
     json(res, 200, artifact);
@@ -373,10 +347,7 @@ export async function handleDeleteArtifact(
     rejectUnknownProject(res);
     return;
   }
-  // E-1 修复：同时删 artifacts.json 与 items.db（原实现只删 json，
-  // 已迁移成果（items.db）删不掉 → 列表删了又"冒出"）。
-  const artifactStore = await getArtifactStore();
-  const jsonDeleted = artifactStore.delete(projectId, artifactId);
+  // 项目成果仅存于 items.db
   let dbDeleted = false;
   const itemStore = await getItemStore(projectId);
   try {
@@ -387,14 +358,14 @@ export async function handleDeleteArtifact(
       dbDeleted = true;
     }
   } catch {
-    // @ignore-catch itemStore 初始化/读取失败不影响 artifacts.json 删除结果
+    // @ignore-catch items.db 删除失败按未找到处理
   } finally {
     await itemStore.close().catch(() => {});
   }
   json(
     res,
-    jsonDeleted || dbDeleted ? 200 : 404,
-    jsonDeleted || dbDeleted ? { ok: true } : { error: '构件不存在' }
+    dbDeleted ? 200 : 404,
+    dbDeleted ? { ok: true } : { error: '构件不存在' }
   );
 }
 

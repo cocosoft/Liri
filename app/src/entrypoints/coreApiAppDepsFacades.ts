@@ -42,7 +42,6 @@ import type { PluginAdminPort } from '@openliri/service/runtime/api/pluginAdminP
 import type {
   ArtifactKindDto,
   ProjectArtifactDto,
-  ProjectArtifactStorePort,
   ProjectOpsPort,
   ProjectRequirementCoverageDto,
 } from '@openliri/service/runtime/api/projectOpsPorts';
@@ -331,22 +330,6 @@ export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
       },
 
       // ---- `project` 域静态面（2026-09-30 台账 D-117）----
-      getProjectArtifactStore: async (
-        storeDir: string
-      ): Promise<ProjectArtifactStorePort> => {
-        // P1（2026-11-14）：`project` 已迁 `packages/project`，走别名动态导入
-        const { ProjectArtifactStore } =
-          await import('@modules/project/ProjectArtifactStore');
-        const store = new ProjectArtifactStore(storeDir);
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
-        return {
-          list: (projectId: string, kind?: ArtifactKindDto) =>
-            store.list(projectId, kind),
-          save: (artifact: ProjectArtifactDto) => store.save(artifact),
-          delete: (projectId: string, artifactId: string) =>
-            store.delete(projectId, artifactId),
-        };
-      },
       parseProjectRulesFile: async (rulesPath: string) => {
         const { ProjectContextService } =
           await import('@modules/project/ProjectContextService');

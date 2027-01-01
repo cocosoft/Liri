@@ -461,31 +461,35 @@ export class WriteProjectFileTool {
             bytes: readBackBytes,
           });
 
-          // P0-1 方案一 1b：交付类文件自动登记为项目「成果」，让成果面板立即可见
+          // P0-1 方案一 1b：交付类文件自动登记为项目「成果」（items.db）
           try {
             if (isDeliverablePath(targetRelative)) {
-              const { ProjectArtifactStore } =
-                await import('@modules/project/ProjectArtifactStore');
-              const artifactStore = new ProjectArtifactStore(
-                join(resolveDataDir(), 'projects')
-              );
-              // P34（2026-11-02）：按会话反查持有者 ⇒ 产物绑定到工作项 / 派工。
-              // 普通对话（无 running 派工）⇒ 两者皆缺省，行为与改造前一致。
+              const itemStore =
+                getProjectWorkspacePorts().createProjectItemStore(
+                  projectId,
+                  resolveDataDir()
+                );
               const owner = await getSessionOwner(context.sessionId ?? '');
-              artifactStore.save({
-                // 以「write + projectId + 相对路径」为稳定 id，重复写同路径走 upsert 更新
-                id: `write:${projectId}:${targetRelative}`,
-                projectId,
-                kind: 'output',
-                sessionId: context.sessionId,
-                ...(owner.ticketId ? { workItemId: owner.ticketId } : {}),
-                ...(owner.assignmentId
-                  ? { assignmentId: owner.assignmentId }
-                  : {}),
-                title: basename(targetRelative),
-                content: targetRelative,
-                createdAt: new Date().toISOString(),
-              });
+              try {
+                await itemStore.initialize();
+                await itemStore.upsert({
+                  id: `write:${projectId}:${targetRelative}`,
+                  projectId,
+                  kind: 'artifact',
+                  type: 'artifact',
+                  title: basename(targetRelative),
+                  content: targetRelative,
+                  sessionId: context.sessionId,
+                  ...(owner.ticketId ? { workItemId: owner.ticketId } : {}),
+                  ...(owner.assignmentId
+                    ? { assignmentId: owner.assignmentId }
+                    : {}),
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                });
+              } finally {
+                await itemStore.close().catch(() => {});
+              }
             }
           } catch (e) {
             logger.warn('成果自动登记失败', {

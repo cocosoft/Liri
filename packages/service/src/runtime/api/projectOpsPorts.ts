@@ -25,7 +25,7 @@
  * **范围（本批仅 `project-artifact-handlers.ts` 的**动态**取用）**：
  * `createProjectHistoryStore(projectId)` + `store.getGrouped(since)` × 1。
  * ⚠️ `project` 域其余并集（`project-handlers` · `project-artifact-handlers` 的 **静态**
- * `ProjectArtifactStore` / `ProjectContextService` / `ImplicitEngineHook` / `MigrationService`，
+ * `ProjectContextService` / `ImplicitEngineHook`，
  * 共 6 处）**未纳入本批**，见 spec §3.14。
  */
 
@@ -48,16 +48,6 @@ export interface ProjectArtifactDto {
   title: string;
   content: string;
   createdAt: string;
-}
-
-/** 构件存储**句柄**（`new ProjectArtifactStore(storeDir)`；方法均 app 侧**同步** ⇒ 规则 37） */
-export interface ProjectArtifactStorePort {
-  list(
-    projectId: string,
-    kind?: ArtifactKindDto | undefined
-  ): ProjectArtifactDto[];
-  save(artifact: ProjectArtifactDto): void;
-  delete(projectId: string, artifactId: string): boolean;
 }
 
 /** 隐式引擎持久化结果（调用方读 `contexts` / `deliverables`，其余字段展开透传 ⇒ 不必声明） */
@@ -97,8 +87,6 @@ export interface ProjectOpsPort {
   ): Promise<ProjectRequirementCoverageDto[]>;
 
   // ---- `project` 域静态面（2026-09-30 台账 D-117）----
-  /** 原 `new ProjectArtifactStore(storeDir)`（**模块级单例** ⇒ 句柄） */
-  getProjectArtifactStore(storeDir: string): Promise<ProjectArtifactStorePort>;
   /**
    * 原 `ProjectContextService.parseRulesFile(rulesPath)`
    * （调用方仅读 `.length` 与整数组 `JSON.stringify` ⇒ `unknown[]`）。
@@ -111,3 +99,4 @@ export interface ProjectOpsPort {
     projectsDir: string
   ): Promise<ImplicitPersistResultDto>;
 }
+

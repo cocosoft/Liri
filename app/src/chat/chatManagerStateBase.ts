@@ -14,7 +14,6 @@ import {
 } from './lifecycle/shutdownHooks';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 import { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';
-import { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import { SessionAccessFacade } from './services/SessionAccessFacade';
 import { SessionLifecycleManager } from './services/SessionLifecycleManager.js';
@@ -85,7 +84,6 @@ import { SessionGateway, createSessionGateway } from '@modules/session';
 import { RollbackIntegration } from '@openliri/infra/security';
 
 export abstract class ChatManagerStateBase {
-  protected abstract _getOrCreateEventLog(sessionId: string): EventLogStorage;
   protected abstract getToolRound(sessionId: string): number;
   protected abstract isSessionStreaming(sessionId: string): boolean;
   protected abstract resumeStream(

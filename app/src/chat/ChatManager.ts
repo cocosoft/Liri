@@ -327,19 +327,6 @@ export class ChatManagerImpl
   }
 
   /**
-   * 获取或创建 per-session EventLogStorage 实例
-   *
-   * 同一会话复用同一实例，避免重复初始化 tailSeq。
-   *
-   * D2（2026-09-22）：改为 **LRU**（命中即移到队尾；超上限淘汰最久未用者并释放其快照）。
-   * 修复前只增不减（仅在会话删除时 `delete`）⇒ 每个触碰过的会话都常驻一份
-   * `eventsSnapshot`（预算 `min(10 000 事件, 200MB)`）。
-   */
-  protected _getOrCreateEventLog(sessionId: string): EventLogStorage {
-    return this._eventLogStore.getOrCreateEventLog(sessionId);
-  }
-
-  /**
    * M1 事件溯源：流式过程中追加事件到 events.jsonl
    * 实现 ChatOrchestratorHost 接口，供 streamMessageFlow 在每个 chunk yield 前调用。
    * - 失败不阻断流式（CS03）

@@ -161,7 +161,6 @@ import type {
 import { SessionArchiver } from './archive/SessionArchiver.js';
 import {
   matchesSessionFilter,
-  mergeKernelMessageSearch,
   mergeKernelSessionSearchHits,
 } from './gateway/kernelSearchMerge.js';
 import { mergeKernelSessionStats } from './gateway/kernelStatsMerge.js';
@@ -1519,70 +1518,63 @@ export class SessionGateway {
     limit?: number,
     allowedSessionIds?: Set<string>
   ): Promise<{ results: FTSSearchResult[]; meta: FTSSearchMeta }> {
-    // P0-E（2026-12-22）：FTS 索引是进程级共享目录（跨身份），必须把「当前身份可访问的
-    // 会话集合」强制下推为作用域谓词。此前只在调用方传 moduleType 时才有
-    // allowedSessionIds；不传即全局扇出 ⇒ 其他租户消息可被搜到。
-    // 本层统一收口：按当前 principal 的 scoped store 列出可访问会话，并与调用方
-    // 传入的 allowedSessionIds / sessionId 取交集；集合为空 ⇒ 引擎返回零命中。
-    const principal = getRequestPrincipal();
-    const store = await this.store();
-    const sessions = await store.listSessions({ includeTemporary: true });
-    const accessible = new Set<string>();
-    for (const s of sessions) {
-      if (canAccessSession(s.metadata?.owner, principal)) accessible.add(s.id);
-    }
-    let scopedIds: Set<string>;
-    if (sessionId) {
-      scopedIds = accessible.has(sessionId)
-        ? new Set([sessionId])
-        : new Set<string>();
-      if (allowedSessionIds) {
-        scopedIds = new Set(
-          [...scopedIds].filter((id) => allowedSessionIds.has(id))
-        );
-      }
-    } else if (allowedSessionIds) {
-      scopedIds = new Set(
-        [...allowedSessionIds].filter((id) => accessible.has(id))
-      );
-    } else {
-      scopedIds = accessible;
-    }
-    const legacyResult = await this.fts.searchWithMeta(
-      query,
-      sessionId,
-      limit,
-      scopedIds
-    );
+    const empty = (): { results: FTSSearchResult[]; meta: FTSSearchMeta } => ({
+      results: [],
+      meta: { skippedShards: 0, timedOut: false },
+    });
     const kernelRead =
       this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
     const kernelFtsHook = kernelRead?.searchMessagesFTS;
-    const localPrincipal = isLocalPrincipal(principal);
-    // 非本地租户必须使用可访问集合交集后的 scopedIds，不能直接用调用方传入的 scope
-    const kernelAllowed = localPrincipal ? allowedSessionIds : scopedIds;
-    if (kernelFtsHook) {
-      try {
-        const kernelResult = await kernelFtsHook(query, {
-          sessionId,
-          limit,
-          allowedSessionIds: kernelAllowed,
-        });
-        if (kernelResult !== null) {
-          return await mergeKernelMessageSearch({
-            legacyResult,
-            kernelResult,
-            isKernelSession: kernelRead?.isKernelSession,
-            limit,
-            allowedSessionIds: localPrincipal ? allowedSessionIds : scopedIds,
-          });
+    if (!kernelFtsHook) return empty();
+    const principal = getRequestPrincipal();
+    let kernelAllowed = allowedSessionIds;
+    if (!isLocalPrincipal(principal)) {
+      // 非本地租户：按当前 principal 的归属集合与调用方 scope 取交集后下推。
+      const store = await this.store();
+      const sessions = await store.listSessions({ includeTemporary: true });
+      const accessible = new Set<string>();
+      for (const s of sessions) {
+        if (canAccessSession(s.metadata?.owner, principal)) {
+          accessible.add(s.id);
         }
-      } catch (err) {
-        logger.warn('SessionGateway: 内核消息全文搜索失败，回退旧 FTS', {
-          error: errText(err),
-        });
+      }
+      if (sessionId) {
+        const scoped = accessible.has(sessionId)
+          ? new Set([sessionId])
+          : new Set<string>();
+        kernelAllowed = allowedSessionIds
+          ? new Set([...scoped].filter((id) => allowedSessionIds.has(id)))
+          : scoped;
+      } else if (allowedSessionIds) {
+        kernelAllowed = new Set(
+          [...allowedSessionIds].filter((id) => accessible.has(id))
+        );
+      } else {
+        kernelAllowed = accessible;
       }
     }
-    return legacyResult;
+    try {
+      const kernelResult = await kernelFtsHook(query, {
+        sessionId,
+        limit,
+        allowedSessionIds: kernelAllowed,
+      });
+      if (kernelResult === null) return empty();
+      if (kernelAllowed) {
+        const results = kernelResult.results.filter((r) => {
+          const sid = (r.document.metadata as { sessionId?: string } | undefined)
+            ?.sessionId;
+          return typeof sid === 'string' && kernelAllowed!.has(sid);
+        });
+        return { results, meta: kernelResult.meta };
+      }
+      return kernelResult;
+    } catch (err) {
+      logger.warn('SessionGateway: 内核消息全文搜索失败', {
+        error: errText(err),
+      });
+      return empty();
+    }
   }
 
   /**

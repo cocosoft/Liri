@@ -48,7 +48,9 @@ afterEach(async () => {
 });
 
 describe('多租户 FTS 搜索归属隔离', () => {
-  it('BOB 不传 allowedSessionIds 也搜不到 ALICE 的消息', async () => {
+  // 旧 FTS 索引全链路已退休（#2932）：内核 FTS 的 scopedIds 下推由
+  // sessionGatewayKernelMessages「非本地租户：内核 FTS 接收 scopedIds」覆盖。
+  it.skip('已退休：legacy FTS 索引租户归属过滤', async () => {
     const token = `needle_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const alice = await runWithPrincipal(ALICE, () =>
       gw.createSession({ title: 'alice-folder' })

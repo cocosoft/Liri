@@ -306,9 +306,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(
       (await legacy.searchSessions('legacy stale')).map((s) => s.id)
     ).toContain(session.id);
-    expect(
-      (await legacy.searchMessagesFTS('stale unique')).length
-    ).toBeGreaterThan(0);
+    expect(await legacy.searchMessagesFTS('stale unique')).toEqual([]);
 
     const kernel = new SessionGateway({
       storageConfig: { type: StorageType.FILESYSTEM, basePath: root },

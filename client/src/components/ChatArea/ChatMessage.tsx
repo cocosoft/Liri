@@ -1589,6 +1589,10 @@ function AssistantMessage({
   const hasThinkBlock = blocks.some(
     (b) => b.type === "thinking" && (b.content || "").trim(),
   );
+  // #2812：工具调用/审批/状态卡承载的轮次，正文为空属正常，不落「生成中断」兜底。
+  const hasCarrierBlock = blocks.some(
+    (b) => b.type === "tool_call" || b.type === "inbox" || b.type === "status",
+  );
   const contentEmpty = !(
     typeof message.content === "string" && message.content.trim()
   );
@@ -1652,6 +1656,7 @@ function AssistantMessage({
     // 2026-11-12：工具收尾 / 等待审批的正常轮次同样不得误报"生成中断"
     !isNormalToolFinish &&
     !hasTextBlock &&
+    !hasCarrierBlock &&
     hasThinkBlock &&
     contentEmpty
   ) {

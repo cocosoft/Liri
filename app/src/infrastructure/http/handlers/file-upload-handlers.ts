@@ -171,17 +171,15 @@ export async function handleSendFileToAI(
     }
 
     // 沙箱权限检查
-    if (
-      !(await ctx.checkFilePathPermission(
-        filePath,
-        SandboxPermission.READ_FILE
-      ))
-    ) {
+    const filePermission = await ctx.checkFilePathPermission(
+      filePath,
+      SandboxPermission.READ_FILE
+    );
+    if (!filePermission.allowed) {
+      const reason = filePermission.reason ?? 'not allowed';
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(
-        JSON.stringify({
-          error: { message: 'Access denied: file path not in whitelist' },
-        })
+        JSON.stringify({ error: { message: `Access denied: ${reason}` } })
       );
       return;
     }

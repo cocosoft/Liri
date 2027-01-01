@@ -97,6 +97,18 @@ export type DeliveryState =
   | 'failed'
   | 'dropped';
 
+/** 结算投递状态转移规则表（唯一转移事实源，2027-01-02 迁移；终态 delivered/dropped 不可改写） */
+export const SETTLEMENT_DELIVERY_TRANSITIONS: Record<
+  DeliveryState,
+  DeliveryState[]
+> = {
+  pending: ['attempting', 'delivered', 'failed', 'dropped'],
+  attempting: ['delivered', 'failed', 'dropped'],
+  delivered: [],
+  failed: ['attempting', 'delivered', 'dropped'],
+  dropped: [],
+};
+
 export interface SettlementDeliveryRow {
   id: number;
   sessionId: string;

@@ -27,6 +27,9 @@ import {
   isLoopShadowObserve,
   recordLoopShadow,
 } from '@openliri/infra/system/loopShadow';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 const logger = getLogger('knowledge:knowledgeCompileScheduler');
 
@@ -50,6 +53,17 @@ const DEFAULT_CONFIG: SchedulerConfig = {
  */
 export type SchedulerState = 'idle' | 'running' | 'waiting' | 'stopped';
 
+/** 编译调度器状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const KNOWLEDGE_SCHEDULER_TRANSITIONS: TransitionRules<SchedulerState> =
+  {
+    idle: ['running', 'waiting', 'stopped'],
+    running: ['waiting', 'idle', 'stopped'],
+    waiting: ['running', 'idle', 'stopped'],
+    stopped: ['idle', 'running', 'waiting'],
+  };
+
+let knowledgeSchedulerSeq = 0;
+
 /**
  * 定时编译调度器
  */
@@ -58,7 +72,8 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
   /** 统一 due 源上的注销句柄（null = 未启动） */
   private tickUnsubscribe: (() => void) | null = null;
   private delayTimer: ReturnType<typeof setTimeout> | null = null;
-  private state: SchedulerState = 'stopped';
+  private readonly machine: StateMachine<SchedulerState>;
+  private readonly registryId: string;
   private compileFn: (force?: boolean) => Promise<CompileResult>;
   private sleepSubs: EventSubscription[] = [];
   private readonly tickSource: SchedulerTick;
@@ -90,6 +105,39 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
           : DEFAULT_CONFIG.runOnStart,
     };
     this.tickSource = tickSource;
+    this.registryId = `knowledge:scheduler:${++knowledgeSchedulerSeq}`;
+    this.machine = new StateMachine<SchedulerState>({
+      initialState: 'stopped',
+      rules: KNOWLEDGE_SCHEDULER_TRANSITIONS,
+      contextId: this.registryId,
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<SchedulerState> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
+  }
+
+  private get state(): SchedulerState {
+    return this.getStateMachine().getState();
+  }
+
+  private set state(next: SchedulerState) {
+    this.getStateMachine().transition(next, 'scheduler-state');
   }
 
   /**

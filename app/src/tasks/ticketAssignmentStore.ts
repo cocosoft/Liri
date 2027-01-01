@@ -30,6 +30,16 @@ export const TICKET_ASSIGNMENTS_TABLE = 'ticket_assignments';
 /** 派工状态（与参考实现一致：独立于 Ticket 生命周期） */
 export type AssignmentState = 'pending' | 'running' | 'ended';
 
+/** 派工状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const TICKET_ASSIGNMENT_TRANSITIONS: Record<
+  AssignmentState,
+  AssignmentState[]
+> = {
+  pending: ['running', 'ended'],
+  running: ['ended'],
+  ended: [],
+};
+
 /**
  * 状态字面量的**唯一事实源**（`lint:state-ratchet` Register-or-Fail）：
  * 判定"派工是否在跑"必须引用本常量，不得再裸写 `'running'`（CS02）。
@@ -53,6 +63,19 @@ export type ReportState =
   | 'blocked'
   | 'failed'
   | 'dropped';
+
+/** 派工报告状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const TICKET_REPORT_TRANSITIONS: Record<
+  ReportState,
+  ReportState[]
+> = {
+  progress: ['waiting', 'ready', 'blocked', 'failed', 'dropped'],
+  waiting: ['progress', 'ready', 'blocked', 'failed', 'dropped'],
+  ready: ['progress', 'waiting', 'blocked', 'failed', 'dropped'],
+  blocked: ['progress', 'waiting', 'ready', 'failed', 'dropped'],
+  failed: ['progress', 'waiting', 'ready', 'blocked', 'dropped'],
+  dropped: ['progress', 'waiting', 'ready', 'blocked', 'failed'],
+};
 
 /** 一条派工记录 */
 export interface TicketAssignmentRecord {

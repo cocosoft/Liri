@@ -45,8 +45,8 @@ interface LiveRuleManager {
 /**
  * 取**判定链路共用的**规则管理器（与工具执行时判权用的是同一份 `tool_rules.json`）。
  *
- * 不用 `SecurityPermissionView`：它只是 `PermissionManager` 的只读视图，`addRule/removeRule`
- * 只改本地 Map、不落盘、不参与判定。
+ * 不用旧安全模块权限视图（`SecurityPermissionView` 已按 PERM-3 删除）：该视图曾只是
+ * `PermissionManager` 的只读同步副本，`addRule/removeRule` 只改本地 Map、不落盘、不参与判定。
  */
 function liveRuleManager(): LiveRuleManager | undefined {
   return livePermissionManager()?.getRuleManager();
@@ -220,9 +220,9 @@ async function handleShow(toolName?: string): Promise<CommandResult> {
 /**
  * 允许某个工具（真实规则：写入 `tool_rules.json`，判定链路立即生效）
  *
- * 2026-11-11：原实现调 `SecurityPermissionView.addRule('allow', name)` —— 参数形态都不对
+ * 2026-11-11：原实现调旧安全视图的 `addRule('allow', name)` —— 参数形态都不对
  * （该方法要 `PermissionRule` 对象），实际只往它的私有 Map 塞一条 `id=undefined` 的垃圾记录，
- * 既不落盘也不参与判定。现改走与判定同源的 `RuleManager`。
+ * 既不落盘也不参与判定（旧视图已按 PERM-3 删除）。现改走与判定同源的 `RuleManager`。
  */
 async function handleGrant(
   args: string[],

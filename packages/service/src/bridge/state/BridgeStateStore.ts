@@ -4,11 +4,31 @@
  */
 
 import { createStore, type Store } from '@openliri/infra/system/state/Store';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 /**
- * 桥接系统状态
+ * 桥接系统状态（Connection 域）
  */
 export type BridgeState = 'ready' | 'connected' | 'reconnecting' | 'failed';
+
+/** 桥接连接状态机在 StateMachineRegistry 中的注册 id */
+export const BRIDGE_STATE_MACHINE_ID = 'bridge:connection';
+
+/**
+ * 桥接连接状态转移规则表（唯一转移事实源）
+ *
+ * 现状业务路径可达：ready/connected/reconnecting/failed 之间均可复位/重连
+ * （`reset()`/`setError()`/轮询错误/心跳成功），四态均非终态；状态变化经
+ * `StateMachine.transition` 校验并记日志（关键态 failed 为 warn）。
+ */
+export const BRIDGE_STATE_TRANSITIONS: TransitionRules<BridgeState> = {
+  ready: ['connected', 'reconnecting', 'failed'],
+  connected: ['ready', 'reconnecting', 'failed'],
+  reconnecting: ['ready', 'connected', 'failed'],
+  failed: ['ready', 'connected', 'reconnecting'],
+};
 
 /**
  * 连接信息
@@ -80,9 +100,20 @@ export function createDefaultBridgeState(): BridgeSystemState {
 export class BridgeStateStore {
   private static instance: BridgeStateStore;
   private store: Store<BridgeSystemState>;
+  private readonly machine: StateMachine<BridgeState>;
 
   private constructor() {
     this.store = createStore<BridgeSystemState>(createDefaultBridgeState());
+    this.machine = new StateMachine<BridgeState>({
+      initialState: 'ready',
+      rules: BRIDGE_STATE_TRANSITIONS,
+      contextId: BRIDGE_STATE_MACHINE_ID,
+      criticalStates: ['failed'],
+    });
+    StateMachineRegistry.getInstance().register(
+      BRIDGE_STATE_MACHINE_ID,
+      this.machine as unknown as StateMachine<string>
+    );
   }
 
   /**
@@ -93,6 +124,20 @@ export class BridgeStateStore {
       BridgeStateStore.instance = new BridgeStateStore();
     }
     return BridgeStateStore.instance;
+  }
+
+  /**
+   * 获取连接状态机实例（R09-002：注册到 StateMachineRegistry；若注册表被测试重置则自愈重登记）
+   */
+  getStateMachine(): StateMachine<BridgeState> {
+    const registry = StateMachineRegistry.getInstance();
+    if (registry.find<BridgeState>(BRIDGE_STATE_MACHINE_ID) !== this.machine) {
+      registry.register(
+        BRIDGE_STATE_MACHINE_ID,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
   }
 
   /**
@@ -122,10 +167,16 @@ export class BridgeStateStore {
    * @param detail 状态详情
    */
   setBridgeState(state: BridgeState, detail?: string): void {
+    this.getStateMachine().transition(state, 'setBridgeState');
     this.setState((prev) => ({
       ...prev,
       bridgeState: state,
-      error: state === 'failed' ? detail : prev.error,
+      error:
+        detail !== undefined
+          ? detail
+          : state === 'failed'
+            ? undefined
+            : prev.error,
       lastConnectedAt:
         state === 'connected' ? Date.now() : prev.lastConnectedAt,
       lastDisconnectedAt:
@@ -175,6 +226,7 @@ export class BridgeStateStore {
    * @param error 错误信息
    */
   setError(error: string): void {
+    this.getStateMachine().transition('failed', 'setError');
     this.setState((prev) => ({
       ...prev,
       error,
@@ -275,6 +327,7 @@ export class BridgeStateStore {
    * 重置状态
    */
   reset(): void {
+    this.getStateMachine().transition('ready', 'reset');
     this.store.setState(() => createDefaultBridgeState());
   }
 

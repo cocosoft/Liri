@@ -14,7 +14,7 @@
  * | `checkWhitelistAndSandbox` | 基命令白名单（F3）+ 沙箱二次校验（F2，`SandboxSecurityChecker`） |
  * | `checkInterpreterGuard` | A4 高能力解释器**升级人工确认**（+ O1-B2 观测日志） |
  *
- * ⚠️ 与 `permission/PermissionPolicies.ts` / `sandbox/utils/DangerousCommandChecker.ts` 的
+ * ⚠️ 与 `旧 `permission/PermissionPolicies.ts`（已删除）` / `sandbox/utils/DangerousCommandChecker.ts` 的
  * "危险命令"判据**并存且刻意分层**（纵深防御，见 CD07；不归并）。
  *
  * 设计：**纯函数 / 无实例状态**（`BashTool` 以参数传入 `analyzer`）⇒ 便于单测与复用；
@@ -179,7 +179,7 @@ export function checkPathSafety(
 /**
  * 硬拦截②：**危险命令列表 + 危险模式**检查（对标 CC 安全策略）。
  *
- * ⚠️ 命名说明：本函数属**工具层**危险命令判据；`permission/PermissionPolicies.ts` 与
+ * ⚠️ 命名说明：本函数属**工具层**危险命令判据；`旧 `permission/PermissionPolicies.ts`（已删除）` 与
  * `sandbox/utils/DangerousCommandChecker.ts` 各自有**独立**的同名/同类判据 —— 三者是**刻意的
  * 纵深防御分层**（CD07 关键域，不归并）；此处以 `Bash` 前缀区分，避免门禁 R02-002 的同名误报。
  *

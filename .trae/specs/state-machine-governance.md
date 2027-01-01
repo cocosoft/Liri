@@ -323,6 +323,8 @@ interface StateMachineEntry {
 | 2026-11-24 | **P2-1 实施完成**：新增 `state/transition` 事件（三处登记 + 客户端载荷镜像）· infra 注入式审计端口 + service 适配 + 宿主编织 · 目录 `audit` 声明（6 台接入 / 3 台复用既有事件 / 其余按证据豁免）· R09-013 覆盖门禁 | AI |
 | 2026-11-24 | **P2-2 遗留清理完成**：按 CD05/CD06 两段式删除 `extractToolCalls` / `buildLogEvents` / `resolveGroupStatus`（先摘测试入口 `771854de7`，再删实现） | AI |
 | 2026-12-02 | **P1-2 补登**：`shared/stateVocabulary.ts` 新增 `sessionState`（持久化 10 态 → 3 态投影）；R09-012 增「三端同集」断言（kernel `DataSessionStatus` · service `UnifiedSession.SessionStatus` · client `SessionStatus`） | AI |
+| 2027-01-02 | **SM-0…SM-5 状态机默认化与门禁扩展**（[硬化 spec](./core-skeleton-hardening-state-machine-20270101.md)）：R09-006 扩面覆盖 `type *Status/*State = 字面量联合` + `client/src/**`；存量 142 条类型联合分类（`to-migrate` 39 条带 P1/P2+到期）；豁免清单棘轮基线；Connection 域 `bridgeConnection` 接入引擎、`connectionMonitor` 补登记；新域清单 + PR 模板 | AI |
+| 2027-01-02 | **P1 `to-migrate` 批次收口**：`CapabilityPackState` / `ChannelSessionStatus` / `VoiceSessionState` / `MCPClientState` / `StageStatus` 迁入引擎+目录+Registry；`BackgroundTaskStatus` 归 `derived-vocabulary`；目录 24→29 台；豁免清单 188→181（`to-migrate` 39→33，P1=0） | AI |
 
 ---
 
@@ -513,3 +515,22 @@ interface StateMachineEntry {
 **回滚路径（CD06）**：删除集中在极少数文件，`git revert` 本提交即可完整复原；入口摘除提交可单独 revert（回滚后仅测试恢复，不影响运行）。
 
 **验证**：client `tsc --noEmit` 通过；client `vitest run` → **1118 pass / 0 fail**（158 文件，较清理前 1125 减少 7 例——均为被删死路径的专属用例）；改动文件 ESLint 0 error。
+
+---
+
+## §21 2027-01-02：状态机默认化与门禁扩展（SM-0…SM-5 实施记录）
+
+见 [core-skeleton-hardening-state-machine-20270101.md](./core-skeleton-hardening-state-machine-20270101.md) §7。要点：
+
+- **门禁**：`R09-006` 新增识别 `export type *Status/*State = 'a' | 'b'`（≥2 个纯字符串字面量联合），扫描面加入 `client/src/**`；`architectureRuleSelfProof.test.ts` 增负向样例（app/client 未登记联合）与正向对照。
+- **分类**：存量 142 条类型联合收口到 `scripts/state-machine-allowlist.json`（`kind/category/owner/reason`；`to-migrate` 39 条带 `priority` + `expiresOn`），分类计数 `ui-display 13 / frontend-mirror 25 / protocol-contract 12 / domain-local 53 / to-migrate 39`；棘轮守卫 `stateMachineRegistrationGate.test.ts` + `scripts/state-machine-allowlist-core.ts` + `.trae/architecture/state-machine-allowlist-baseline.json`（188 条上限，只减不增，到期即红）。
+- **迁移**：Connection 域后端 `BridgeStateStore` 的 `bridgeState` 改为 `StateMachine<BridgeState>` 驱动（`BRIDGE_STATE_TRANSITIONS`、`bridge:connection` 注册 `StateMachineRegistry`、`/v1/state/all` 可见）；`PollManager` / `HeartbeatManager` 的 4 处直接 `setState({bridgeState})` 写点收敛到 `setBridgeState`；`connectionMonitor`（前端本地连接态）与 `bridgeConnection` 登记入目录（22 → 24 台）。
+- **基线**：登记新机器词汇（`ready/connected/reconnecting/disconnected/offline`）后按 Register-or-Fail 以 `--reason` 重生成 `state-literal-baseline.json`，同时清理 17 个幽灵文件对。
+- **默认化**：新增 [状态机新域清单](../docs/state-machine-new-domain-checklist.md) + `.github/pull_request_template.md` State Machine Checklist。
+
+**P1 批次（2027-01-02 第二批）**：`to-migrate` P1 6 条全部收口 —— `CapabilityPackState` / `ChannelSessionStatus` / `VoiceSessionState` / `MCPClientState` / `StageStatus` 迁入引擎 + 目录 + Registry（新增 5 台，目录 24→29）；`BackgroundTaskStatus` 归 `derived-vocabulary`；豁免清单 188→181（`to-migrate` 39→33，全部 P2，到期 2026-06-30 口径不变为 2027-06-30）；状态字面量基线随新词汇 `--reason` 重生成。
+
+**P2 批次 1（2027-01-02 第三批）**：新增 7 台目录（`dshRuntime` / `bridgePoll` / `bridgeHeartbeat` / `bridgeWebSocket` / `wakeWordEngine` / `audioPlayer` / `knowledgeScheduler`，目录 29→36）；3 条 `derived-vocabulary` + 3 条 `protocol-contract` 证据降类；豁免清单 181→174（`to-migrate` 33→21，全部 P2）。
+- 2027-01-02 | **P2 批次 2（`to-migrate` 收口）**：剩余 21 条全部登记目录并导出规则表（目录 36→57 台），`WorkbenchExtensionState` / `CliState` 接入 StateMachine 实例；豁免清单 174→153，**`to-migrate` 归零**；state-literal 基线 92 值 / 3303 对。
+
+**P2 批次 2（2027-01-02 第四批 · 收口）**：剩余 21 条 `to-migrate` 全部登记目录并导出规则表（目录 36→57 台，边界 9）；`WorkbenchExtensionState` / `CliState` 接入 `StateMachine` 实例；豁免清单 174→153（`to-migrate` **0**，type-union 109）；状态字面量基线重生成（92 值 / 3303 对 / 幽灵 0）。

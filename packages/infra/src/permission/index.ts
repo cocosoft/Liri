@@ -173,23 +173,6 @@ export type {
   ResolvePolicyRequest,
 } from './resolvePolicy';
 
-export {
-  PermissionCache,
-  PermissionRuleValidator,
-  permissionCache,
-  generateInputHash,
-  checkPermissionsWithCache,
-} from './PermissionCache';
-
-export {
-  checkDangerousCommand,
-  validatePath,
-  checkFileOperationPermission,
-  checkNetworkOperationPermission,
-  checkProcessOperationPermission,
-  PermissionPolicyManager,
-} from './PermissionPolicies';
-
 // 工具执行审批链路（P0-3/P0-6）：已批准命令放行缓存
 export {
   ApprovedCommandRegistry,
@@ -519,6 +502,9 @@ export {
   shellOfCommandTool,
   suggestReadToolForShellCommand,
 } from './classifiers/read-via-shell-correction';
+// PERM-2b（2027-01-02）：HTTP 文件边界适配器（统一内核入口）
+export { checkFilePathPermission } from './httpFileAccessAdapter';
+export type { FilePathPermissionResult } from './httpFileAccessAdapter';
 export type {
   ReadViaShellCorrection,
   ReadViaShellSuggestion,

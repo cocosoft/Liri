@@ -42,6 +42,16 @@ export interface EmbeddingManagerOptions {
 
 export type EmbeddingCircuitState = 'closed' | 'open' | 'half-open';
 
+/** Embedding 熔断状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const EMBEDDING_CIRCUIT_TRANSITIONS: Record<
+  EmbeddingCircuitState,
+  EmbeddingCircuitState[]
+> = {
+  closed: ['open'],
+  open: ['half-open', 'closed'],
+  'half-open': ['closed', 'open'],
+};
+
 export interface EmbeddingCircuitStatus {
   state: EmbeddingCircuitState;
   failures: number;

@@ -3,9 +3,13 @@
  * 限制 Shell 命令只能在指定的子目录范围内执行
  */
 
-import { resolve, normalize, relative, sep } from 'path';
+import { resolve, normalize, sep } from 'path';
 import { existsSync, statSync } from 'fs';
 import { configManager } from '@openliri/infra/config';
+import {
+  canonicalizeWorkspacePath,
+  isPathWithin,
+} from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -159,6 +163,7 @@ export class DirectoryScopeRestriction {
     }
 
     const scopePath = this.getAllowedScope();
+    const canonicalPath = canonicalizeWorkspacePath(resolvedPath);
 
     if (this.config.enableTraversalCheck) {
       const traversalCheck = this.checkTraversal(targetPath);
@@ -174,7 +179,7 @@ export class DirectoryScopeRestriction {
     }
 
     if (this.config.enableSymlinkCheck) {
-      const symlinkCheck = this.checkSymlink(resolvedPath);
+      const symlinkCheck = this.checkSymlink(resolvedPath, canonicalPath);
 
       if (symlinkCheck) {
         return {
@@ -186,7 +191,7 @@ export class DirectoryScopeRestriction {
       }
     }
 
-    const denyCheck = this.checkDenyPaths(resolvedPath);
+    const denyCheck = this.checkDenyPaths(resolvedPath, canonicalPath);
 
     if (denyCheck) {
       return {
@@ -198,16 +203,9 @@ export class DirectoryScopeRestriction {
     }
 
     if (this.config.allowedDirs.length > 0) {
-      const inScope = this.config.allowedDirs.some((dir) => {
-        const resolvedDir = resolve(dir);
-        const normalizedTarget = normalize(resolvedPath);
-        const normalizedDir = normalize(resolvedDir);
-
-        return (
-          normalizedTarget.startsWith(normalizedDir + sep) ||
-          normalizedTarget === normalizedDir
-        );
-      });
+      const inScope = this.config.allowedDirs.some((dir) =>
+        isPathWithin(dir, canonicalPath)
+      );
 
       if (!inScope) {
         return {
@@ -388,29 +386,27 @@ export class DirectoryScopeRestriction {
    * @param resolvedPath 解析后的路径
    * @returns 检测到越界时返回原因，否则返回 null
    */
-  private checkSymlink(resolvedPath: string): string | null {
+  private checkSymlink(
+    resolvedPath: string,
+    canonicalPath: string
+  ): string | null {
     try {
-      if (existsSync(resolvedPath)) {
-        const stats = statSync(resolvedPath);
+      const normalizedResolved = normalize(resolvedPath);
+      const resolvedKey =
+        process.platform === 'win32'
+          ? normalizedResolved.toLowerCase()
+          : normalizedResolved;
+      const canonicalKey =
+        process.platform === 'win32'
+          ? canonicalPath.toLowerCase()
+          : canonicalPath;
 
-        if (stats.isSymbolicLink()) {
-          const realPath = resolve(require('fs').readlinkSync(resolvedPath));
-
-          const isInScope =
-            this.config.allowedDirs.length === 0 ||
-            this.config.allowedDirs.some((dir) => {
-              const resolvedDir = resolve(dir);
-
-              return (
-                realPath.startsWith(resolvedDir + sep) ||
-                realPath === resolvedDir
-              );
-            });
-
-          if (!isInScope) {
-            return `符号链接指向范围外: ${resolvedPath} -> ${realPath}`;
-          }
-        }
+      if (
+        canonicalKey !== resolvedKey &&
+        this.config.allowedDirs.length > 0 &&
+        !this.config.allowedDirs.some((dir) => isPathWithin(dir, canonicalPath))
+      ) {
+        return `符号链接指向范围外: ${resolvedPath} -> ${canonicalPath}`;
       }
     } catch {
       return null;
@@ -422,17 +418,17 @@ export class DirectoryScopeRestriction {
   /**
    * 检查路径是否在拒绝列表中
    * @param resolvedPath 解析后的路径
+   * @param canonicalPath 规范化真实路径
    * @returns 命中禁止列表时返回原因，否则返回 null
    */
-  private checkDenyPaths(resolvedPath: string): string | null {
-    const normalizedPath = normalize(resolvedPath);
-
+  private checkDenyPaths(
+    resolvedPath: string,
+    canonicalPath: string
+  ): string | null {
     for (const denyDir of this.config.denyDirs) {
-      const normalizedDeny = normalize(resolve(denyDir));
-
       if (
-        normalizedPath.startsWith(normalizedDeny + sep) ||
-        normalizedPath === normalizedDeny
+        isPathWithin(denyDir, resolvedPath) ||
+        isPathWithin(denyDir, canonicalPath)
       ) {
         return `路径在禁止列表中: ${denyDir}`;
       }

@@ -22,6 +22,11 @@ import {
   STATE_MACHINES,
 } from '../packages/infra/src/state/engine/stateMachineCatalog';
 import { CLIENT_STATE_VOCABULARY } from '../shared/stateVocabulary';
+import {
+  evaluateAllowlistRatchet,
+  type StateMachineAllowlistBaseline,
+  type StateMachineAllowlistEntry,
+} from './state-machine-allowlist-core';
 
 const repoRoot = resolve(import.meta.dir, '..');
 const checkMode = process.argv.includes('--check');
@@ -124,6 +129,26 @@ const dupConcepts = concepts.filter((c, i) => c && concepts.indexOf(c) !== i);
 const deprecatedClient = scanDeprecated('client/src');
 const deprecatedApp = scanDeprecated('app/src');
 
+// SM-0 / SM-3（2027-01-02）：豁免清单分类盘点与棘轮健康
+const allowlistFile = readJson<{ exemptions?: StateMachineAllowlistEntry[] }>(
+  'scripts/state-machine-allowlist.json'
+);
+const allowlistEntries = allowlistFile?.exemptions ?? [];
+const allowlistBaseline = readJson<StateMachineAllowlistBaseline>(
+  '.trae/architecture/state-machine-allowlist-baseline.json'
+);
+const allowlistCategoryCounts: Record<string, number> = {};
+for (const e of allowlistEntries) {
+  const key =
+    e.kind === 'type-union'
+      ? (e.category ?? 'unclassified')
+      : 'legacy-enum-const';
+  allowlistCategoryCounts[key] = (allowlistCategoryCounts[key] ?? 0) + 1;
+}
+const allowlistRatchetViolations = allowlistBaseline
+  ? evaluateAllowlistRatchet(allowlistEntries, allowlistBaseline)
+  : ['豁免清单棘轮基线缺失'];
+
 const lines = [
   '=== 状态机治理巡检（只读） ===',
   `目录：${STATE_MACHINES.length} 台 + 边界 ${BOUNDARY_STATE_MACHINES.length} 台`,
@@ -134,6 +159,17 @@ const lines = [
   `  · 值 ${baselineValues.length} / 文件对 ${baselinePairs}`,
   `  · 幽灵值 ${ghostValues.length}${ghostValues.length ? `（${ghostValues.slice(0, 5).join(', ')}）` : ''}`,
   `  · 幽灵文件 ${ghostFiles.length}${ghostFiles.length ? `（${ghostFiles.slice(0, 3).join(', ')}）` : ''}`,
+  `豁免清单：${allowlistEntries.length} 条（${Object.entries(
+    allowlistCategoryCounts
+  )
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k} ${v}`)
+    .join(' / ')}）`,
+  `  · 棘轮：${
+    allowlistRatchetViolations.length === 0
+      ? `通过（上限 ${allowlistBaseline?.maxExemptions ?? '?'} 条）`
+      : allowlistRatchetViolations.join('；')
+  }`,
   `派生登记：${derivationsList.length} 条，重复 concept ${dupConcepts.length}`,
   `跨端词汇：${CLIENT_STATE_VOCABULARY.length} 项`,
   `@deprecated：client/src ${deprecatedClient.hits} 处 / ${deprecatedClient.files} 文件；app/src ${deprecatedApp.hits} 处 / ${deprecatedApp.files} 文件`,
@@ -154,6 +190,9 @@ if (auditedSessionEvent + auditedExempt !== auditable.length) {
 if (ghostValues.length > 0) problems.push('基线含幽灵值（不在词汇表）');
 if (ghostFiles.length > 0) problems.push('基线含幽灵文件（不存在）');
 if (dupConcepts.length > 0) problems.push('派生登记存在重复 concept');
+if (!allowlistFile) problems.push('状态机豁免清单缺失或解析失败');
+if (allowlistRatchetViolations.length > 0)
+  problems.push(`豁免清单棘轮违规（${allowlistRatchetViolations.length} 项）`);
 
 if (checkMode) {
   if (problems.length > 0) {

@@ -11,15 +11,18 @@ import { handleError } from '@openliri/infra/error';
 import { VoiceEventBus } from './VoiceEventBus';
 import { buildVoiceToolDeclarations } from './toolDeclarations';
 import { VoiceToolBridge } from './VoiceToolBridge';
-import type {
-  VoiceConnection,
-  VoiceClientEvent,
-  VoiceServerEvent,
-  VoiceSessionConfigEvent,
-  VoiceSessionSummary,
-  VoiceSessionState,
-  VoiceProviderAdapter,
+import {
+  VOICE_SESSION_TRANSITIONS,
+  type VoiceConnection,
+  type VoiceClientEvent,
+  type VoiceServerEvent,
+  type VoiceSessionConfigEvent,
+  type VoiceSessionSummary,
+  type VoiceSessionState,
+  type VoiceProviderAdapter,
 } from './types';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
 import { GeminiLiveAdapter } from './GeminiLiveAdapter';
 import { OpenAIRealtimeAdapter } from './OpenAIRealtimeAdapter';
 // P33（2026-11-05）：原 `import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl'`
@@ -81,8 +84,10 @@ export class VoiceSession {
   /** Provider 适配器 */
   private adapter: VoiceProviderAdapter | null = null;
 
-  /** 会话状态 */
-  private _state: VoiceSessionState = 'idle';
+  /** 会话状态机（唯一状态事实源；注册到 StateMachineRegistry） */
+  private readonly machine: StateMachine<VoiceSessionState>;
+  /** 清理后不再自动重登记（避免已结束会话重新出现在 Registry） */
+  private machineDisposed = false;
 
   /** 会话开始时间 */
   private _startedAt: number = 0;
@@ -149,6 +154,13 @@ export class VoiceSession {
     this.connection = connection;
     this.eventBus = new VoiceEventBus();
     this.toolBridge = new VoiceToolBridge();
+    this.machine = new StateMachine<VoiceSessionState>({
+      initialState: 'idle',
+      rules: VOICE_SESSION_TRANSITIONS,
+      contextId: `voice:session:${this.id}`,
+      criticalStates: ['error'],
+    });
+    this.registerMachine();
     this.sessionManager = integrationOptions?.sessionManager ?? null;
     this.transcriptManager = integrationOptions?.transcriptManager ?? null;
     this.onUserTranscript = integrationOptions?.onUserTranscript ?? null;
@@ -159,7 +171,43 @@ export class VoiceSession {
 
   /** 获取当前状态 */
   get state(): VoiceSessionState {
-    return this._state;
+    return this.machine.getState();
+  }
+
+  /** 获取会话状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<VoiceSessionState> {
+    if (!this.machineDisposed) {
+      const registry = StateMachineRegistry.getInstance();
+      const registryId = `voice:session:${this.id}`;
+      if (
+        registry.find(registryId) !==
+        (this.machine as unknown as StateMachine<string>)
+      ) {
+        registry.register(
+          registryId,
+          this.machine as unknown as StateMachine<string>
+        );
+      }
+    }
+    return this.machine;
+  }
+
+  private registerMachine(): void {
+    const registry = StateMachineRegistry.getInstance();
+    const registryId = `voice:session:${this.id}`;
+    const existing = registry.find(registryId);
+    if (
+      existing &&
+      existing !== (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.unregister(registryId);
+    }
+    if (!existing) {
+      registry.register(
+        registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
   }
 
   /** 获取事件总线 */
@@ -174,8 +222,8 @@ export class VoiceSession {
 
   /** 设置内部状态并更新事件总线，同时通过 WebSocket 推送状态变更 */
   private setState(state: VoiceSessionState): void {
-    const previous = this._state;
-    this._state = state;
+    const previous = this.machine.getState();
+    this.getStateMachine().transition(state, 'setState');
     this.eventBus.setState(state);
 
     // P2-2: 通过 WebSocket 向前端推送状态变更事件
@@ -268,15 +316,15 @@ export class VoiceSession {
 
   /** 处理 session.config 事件 */
   private async handleConfig(config: VoiceSessionConfigEvent): Promise<void> {
-    if (this._state !== 'idle' && this._state !== 'disconnected') {
+    if (this.state !== 'idle' && this.state !== 'disconnected') {
       this.logger.warn('会话配置 · 无效状态', {
         sessionId: this.id,
-        state: this._state,
+        state: this.state,
       });
       this.connection.send({
         type: 'error',
         code: 'INVALID_STATE',
-        message: `无法在 ${this._state} 状态下配置会话`,
+        message: `无法在 ${this.state} 状态下配置会话`,
       });
       return;
     }
@@ -370,7 +418,7 @@ export class VoiceSession {
       )();
 
       // issue #2093：connect 期间断开/清理后不得继续置 connected 或访问空 adapter
-      if (this._state === 'disconnected' || !this.adapter) {
+      if (this.state === 'disconnected' || !this.adapter) {
         this.logger.info('会话配置 · 连接期间已断开，忽略完成态', {
           sessionId: this.id,
         });
@@ -424,7 +472,7 @@ export class VoiceSession {
       return;
     }
 
-    if (this._state !== 'connected' && this._state !== 'active') {
+    if (this.state !== 'connected' && this.state !== 'active') {
       this.setState('active');
     }
 
@@ -469,8 +517,7 @@ export class VoiceSession {
   /** 处理来自 Provider 的事件 */
   private handleProviderEvent(event: VoiceServerEvent): void {
     // 断开过程中适配器上报的 session.ended 与 handleDisconnect 自身发送重复，过滤之
-    if (event.type === 'session.ended' && this._state === 'disconnected')
-      return;
+    if (event.type === 'session.ended' && this.state === 'disconnected') return;
     if (event.type === 'error') {
       // issue #2116：Provider 错误计入会话 errors（摘要/告警/OTel 同源）
       this.errors.push(event.message || event.code || 'Provider error');
@@ -631,7 +678,7 @@ export class VoiceSession {
   /** 处理断开连接 */
   private handleDisconnect(reason: string): void {
     // 幂等：已断开后重复 close()/onClose 不再重复上报/记录
-    if (this._state === 'disconnected') return;
+    if (this.state === 'disconnected') return;
 
     // issue #2089：先确定结束时间，后续 OTel 耗时/清理记忆摘要使用同一时间
     this._endedAt = Date.now();
@@ -716,6 +763,15 @@ export class VoiceSession {
   /** 清理资源 */
   private cleanup(): void {
     this.logger.info('会话清理', { sessionId: this.id });
+    this.machineDisposed = true;
+    const registry = StateMachineRegistry.getInstance();
+    const registryId = `voice:session:${this.id}`;
+    if (
+      registry.find(registryId) ===
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.unregister(registryId);
+    }
     this.saveSessionToMemory();
     this.disconnectAdapter();
     this.clearTimeoutTimer();
@@ -744,7 +800,7 @@ export class VoiceSession {
   getSummary(): VoiceSessionSummary {
     return {
       sessionId: this.id,
-      state: this._state,
+      state: this.state,
       startedAt: this._startedAt,
       endedAt: this._endedAt || undefined,
       duration: this._endedAt

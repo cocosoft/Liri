@@ -12,6 +12,15 @@ export type IncidentStatus =
   | 'resolved'
   | 'closed';
 
+/** 告警事件状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const INCIDENT_TRANSITIONS: Record<IncidentStatus, IncidentStatus[]> = {
+  firing: ['acknowledged', 'investigating', 'resolved', 'closed'],
+  acknowledged: ['firing', 'investigating', 'resolved', 'closed'],
+  investigating: ['firing', 'acknowledged', 'resolved', 'closed'],
+  resolved: ['firing', 'acknowledged', 'investigating', 'closed'],
+  closed: ['firing', 'acknowledged', 'investigating', 'resolved'],
+};
+
 export interface Incident {
   id: string;
   title: string;

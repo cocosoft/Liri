@@ -2,7 +2,8 @@
  * HTTP 文件入口权限收敛回归（PERM-2b，2027-01-02）
  *
  * 目标：`checkFilePathPermission` 保留既有白名单/沙箱约束，同时把最终授权
- * 委托给统一权限内核（`authorizeToolCall`），不再自成一套 allow/deny 判定。
+ * 委托给统一权限内核（`authorizeToolCall`），不再自成一套 allow/deny 判定；
+ * 拒绝原因结构化返回，供 HTTP 403 如实归因。
  */
 import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import path from 'node:path';
@@ -56,12 +57,13 @@ beforeEach(() => {
 
 describe('HTTP 文件入口统一授权（PERM-2b）', () => {
   test('白名单外路径 ⇒ 直接拒绝且不进入统一内核', async () => {
-    const allowed = await checkFilePathPermission(
+    const result = await checkFilePathPermission(
       OUTSIDE_PATH,
       SandboxPermission.READ_FILE
     );
 
-    expect(allowed).toBe(false);
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toContain('whitelist');
     expect(seenRequests).toHaveLength(0);
   });
 
@@ -70,12 +72,13 @@ describe('HTTP 文件入口统一授权（PERM-2b）', () => {
       isWorkspacePermissionDenied: () => true,
     } as never);
     try {
-      const allowed = await checkFilePathPermission(
+      const result = await checkFilePathPermission(
         VALID_PATH,
         SandboxPermission.READ_FILE
       );
 
-      expect(allowed).toBe(false);
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toContain('sandbox');
       expect(seenRequests).toHaveLength(0);
     } finally {
       sandboxSpy.mockRestore();
@@ -83,12 +86,12 @@ describe('HTTP 文件入口统一授权（PERM-2b）', () => {
   });
 
   test('READ_FILE ⇒ 以 file_read 走统一内核并传文件路径/非交互上下文', async () => {
-    const allowed = await checkFilePathPermission(
+    const result = await checkFilePathPermission(
       VALID_PATH,
       SandboxPermission.READ_FILE
     );
 
-    expect(allowed).toBe(true);
+    expect(result.allowed).toBe(true);
     expect(seenRequests).toHaveLength(1);
     expect(seenRequests[0]?.toolName).toBe('file_read');
     expect(seenRequests[0]?.args).toEqual({ file_path: VALID_PATH });
@@ -96,19 +99,21 @@ describe('HTTP 文件入口统一授权（PERM-2b）', () => {
     expect(seenRequests[0]?.context?.userId).toBe('local');
   });
 
-  test('统一内核 deny ⇒ 拒绝', async () => {
+  test('统一内核 deny ⇒ 拒绝并透传原因', async () => {
     outcome = { allowed: false, kind: 'deny', reason: 'rule-file-deny' };
 
-    const allowed = await checkFilePathPermission(
+    const result = await checkFilePathPermission(
       VALID_PATH,
       SandboxPermission.READ_FILE
     );
 
-    expect(allowed).toBe(false);
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toContain('rule-file-deny');
+    expect(result.reason).not.toContain('whitelist');
     expect(seenRequests).toHaveLength(1);
   });
 
-  test('统一内核 ask ⇒ 非交互 HTTP 入口 fail-closed 拒绝', async () => {
+  test('统一内核 ask ⇒ 非交互 HTTP 入口 fail-closed 且如实标注需审批', async () => {
     outcome = {
       allowed: false,
       kind: 'ask',
@@ -116,24 +121,30 @@ describe('HTTP 文件入口统一授权（PERM-2b）', () => {
       submittedToInbox: false,
     };
 
-    const allowed = await checkFilePathPermission(
+    const result = await checkFilePathPermission(
       VALID_PATH,
       SandboxPermission.READ_FILE
     );
 
-    expect(allowed).toBe(false);
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toContain('approval');
+    expect(result.reason).not.toContain('whitelist');
     expect(seenRequests).toHaveLength(1);
   });
 
   test('WRITE_FILE ⇒ 映射到 file_write；非文件权限 fail-closed', async () => {
     expect(
-      await checkFilePathPermission(VALID_PATH, SandboxPermission.WRITE_FILE)
+      (await checkFilePathPermission(VALID_PATH, SandboxPermission.WRITE_FILE))
+        .allowed
     ).toBe(true);
     expect(seenRequests[0]?.toolName).toBe('file_write');
 
-    expect(
-      await checkFilePathPermission(VALID_PATH, SandboxPermission.EXECUTE)
-    ).toBe(false);
+    const unsupported = await checkFilePathPermission(
+      VALID_PATH,
+      SandboxPermission.EXECUTE
+    );
+    expect(unsupported.allowed).toBe(false);
+    expect(unsupported.reason).toContain('unsupported');
     expect(seenRequests).toHaveLength(1);
   });
 });

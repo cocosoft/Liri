@@ -9,6 +9,9 @@ import { randomIdSuffix } from '@openliri/infra/utils/common';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 const logger = getLogger('bridge:websocket:WebSocketClient');
 
 /**
@@ -33,6 +36,17 @@ export type WebSocketState =
   | 'disconnected'
   | 'failed';
 
+/** WebSocket 客户端状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const WEBSOCKET_STATE_TRANSITIONS: TransitionRules<WebSocketState> = {
+  connecting: ['connected', 'failed', 'disconnected', 'reconnecting'],
+  connected: ['reconnecting', 'failed', 'disconnected', 'connecting'],
+  reconnecting: ['connecting', 'connected', 'failed', 'disconnected'],
+  disconnected: ['connecting', 'reconnecting', 'failed'],
+  failed: ['connecting', 'reconnecting', 'disconnected'],
+};
+
+let webSocketClientSeq = 0;
+
 /**
  * WebSocket消息接口
  */
@@ -49,7 +63,8 @@ export interface WebSocketMessage {
 export class WebSocketClient extends EventEmitter {
   private ws: WebSocket | null = null;
   private config: Required<WebSocketClientConfig>;
-  private state: WebSocketState = 'disconnected';
+  private readonly machine: StateMachine<WebSocketState>;
+  private readonly registryId: string;
   private reconnectAttempts: number = 0;
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
@@ -68,6 +83,40 @@ export class WebSocketClient extends EventEmitter {
       heartbeatInterval: config.heartbeatInterval ?? 30000,
       heartbeatTimeout: config.heartbeatTimeout ?? 60000,
     };
+    this.registryId = `bridge:websocket:${++webSocketClientSeq}`;
+    this.machine = new StateMachine<WebSocketState>({
+      initialState: 'disconnected',
+      rules: WEBSOCKET_STATE_TRANSITIONS,
+      contextId: this.registryId,
+      criticalStates: ['failed'],
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<WebSocketState> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
+  }
+
+  private get state(): WebSocketState {
+    return this.getStateMachine().getState();
+  }
+
+  private set state(next: WebSocketState) {
+    this.getStateMachine().transition(next, 'ws-state');
   }
 
   /**
@@ -317,7 +366,7 @@ export class WebSocketClient extends EventEmitter {
    */
   private setState(state: WebSocketState): void {
     if (this.state !== state) {
-      this.state = state;
+      this.getStateMachine().transition(state, 'setState');
       this.emit('stateChange', state);
     }
   }

@@ -16,7 +16,7 @@ import { handleError } from '@openliri/infra/error';
  *
  * ⚠️ 命名（2026-10-06，spec §45）：原名 `AuditLogEntry`，但该名在
  * `knowledge/KnowledgeAuditLogger.ts` 与
- * `security/permission/logging/PermissionAuditLogger.ts` 已有同名**导出**接口 ⇒
+ * 原 `security/permission/logging/PermissionAuditLogger.ts`（已按 PERM-3 删除）曾有同名**导出**接口 ⇒
  * 导出后触发门禁 **R02-002**（同一名在 ≥3 模块定义）。本处属**任务生命周期审计**语义、
  * 与上述两者无契约关系 ⇒ 改名为 `TaskAuditLogEntry` 消歧（**不**合并，避免错误统一）。
  */

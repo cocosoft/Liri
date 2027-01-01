@@ -340,6 +340,28 @@ async function evaluateHardDeny(
 }
 
 /**
+ * TG01 R-1（2027-01-02）：权限 hook `allow` 的 deny 地板预检。
+ *
+ * 受保护路径（写/读凭据）→ 硬 deny（规则 / RBAC / 命令黑名单 / 内容指纹）
+ * 命中即返回 deny；未命中返回 null（由调用方决定是否 allow）。
+ */
+export async function evaluateDenyForHookAllow(
+  deps: ModeHandlerDeps,
+  toolOrName: Tool | string,
+  input: Record<string, unknown>,
+  context: PermissionContext,
+  ruleContext?: RuleContext
+): Promise<PermissionDecision | null> {
+  const toolName =
+    typeof toolOrName === 'string' ? toolOrName : toolOrName.name;
+  const protectedDeny =
+    protectedWriteDeny(toolName, input, context) ??
+    protectedReadDeny(toolName, input, context);
+  if (protectedDeny) return protectedDeny;
+  return await evaluateHardDeny(deps, toolOrName, input, context, ruleContext);
+}
+
+/**
  * Q1（2026-11-28）：`bypass` 档 = 既有安全地板 + **硬 deny**（不再无条件放行）。
  *
  * 顺序：受保护路径 / killswitch（`handleBypassPermissions`）→ 显式 deny 规则 /

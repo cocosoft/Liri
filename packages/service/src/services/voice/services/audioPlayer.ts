@@ -22,11 +22,24 @@ import { getPlatform } from '@openliri/infra/utils/platform';
 import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import type { AudioDevice } from './audioUtils';
 import { WAV_HEADER_SIZE } from './audioUtils';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 const logger = getLogger('voice:audioPlayer');
 
 /** PCM 音频播放器状态 */
 export type AudioPlayerState = 'idle' | 'playing' | 'paused' | 'stopped';
+
+/** 音频播放器状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const AUDIO_PLAYER_TRANSITIONS: TransitionRules<AudioPlayerState> = {
+  idle: ['playing', 'paused', 'stopped'],
+  playing: ['paused', 'stopped', 'idle'],
+  paused: ['playing', 'idle', 'stopped'],
+  stopped: ['playing', 'paused', 'idle'],
+};
+
+let audioPlayerSeq = 0;
 
 /** 播放优先级 */
 export type PlayPriority = 'high' | 'normal' | 'low';
@@ -126,7 +139,8 @@ function createWavHeader(
 export class PCMAudioPlayer {
   private options: Required<AudioPlayerOptions>;
   private callbacks: AudioPlayerCallbacks;
-  private _state: AudioPlayerState = 'idle';
+  private readonly machine: StateMachine<AudioPlayerState>;
+  private readonly registryId: string;
   private queue: QueueItem[] = [];
   private activeProcess: ChildProcess | null = null;
   private tempDir: string | null = null;
@@ -140,7 +154,22 @@ export class PCMAudioPlayer {
 
   /** 当前播放器状态 */
   get state(): AudioPlayerState {
-    return this._state;
+    return this.getStateMachine().getState();
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<AudioPlayerState> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
   }
 
   constructor(options?: AudioPlayerOptions, callbacks?: AudioPlayerCallbacks) {
@@ -151,6 +180,17 @@ export class PCMAudioPlayer {
       device: options?.device as AudioDevice,
     };
     this.callbacks = callbacks ?? {};
+    this.registryId = `voice:audioPlayer:${++audioPlayerSeq}`;
+    this.machine = new StateMachine<AudioPlayerState>({
+      initialState: 'idle',
+      rules: AUDIO_PLAYER_TRANSITIONS,
+      contextId: this.registryId,
+      criticalStates: ['stopped'],
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
   }
 
   /**
@@ -204,7 +244,7 @@ export class PCMAudioPlayer {
     this.stopInternal();
     this.queue = [];
     this.queue.push({ data: pcmData, priority: 'high' });
-    if (this._state === 'paused') {
+    if (this.state === 'paused') {
       this.setState('idle');
     }
     this.scheduleProcessQueue();
@@ -219,7 +259,7 @@ export class PCMAudioPlayer {
   enqueue(pcmData: Buffer, priority: PlayPriority = 'normal'): void {
     if (this.closed) return;
     this.insertByPriority({ data: pcmData, priority });
-    if (this._state === 'idle' || this._state === 'stopped') {
+    if (this.state === 'idle' || this.state === 'stopped') {
       this.scheduleProcessQueue();
     }
   }
@@ -239,7 +279,7 @@ export class PCMAudioPlayer {
    * 暂停播放
    */
   pause(): void {
-    if (this._state === 'playing') {
+    if (this.state === 'playing') {
       // issue #1984：保留当前播放项并放回队首，resume 时重播当前音频
       const pausedItem = this.currentItem;
       this.currentItem = null;
@@ -250,7 +290,7 @@ export class PCMAudioPlayer {
         this.queue.unshift(pausedItem);
       }
       this.setState('paused');
-    } else if (this._state === 'idle') {
+    } else if (this.state === 'idle') {
       this.setState('paused');
     }
   }
@@ -259,7 +299,7 @@ export class PCMAudioPlayer {
    * 恢复播放
    */
   resume(): void {
-    if (this._state === 'paused') {
+    if (this.state === 'paused') {
       this.setState('playing');
       this.scheduleProcessQueue();
     }
@@ -395,8 +435,8 @@ export class PCMAudioPlayer {
    * 设置播放器状态并触发回调
    */
   private setState(state: AudioPlayerState): void {
-    if (this._state !== state) {
-      this._state = state;
+    if (this.state !== state) {
+      this.getStateMachine().transition(state, 'setState');
       try {
         this.callbacks.onStateChange?.(state);
       } catch (err) {
@@ -446,7 +486,7 @@ export class PCMAudioPlayer {
       this.isProcessing &&
       this.queueRunId === runId
     ) {
-      if (this._state === 'paused') {
+      if (this.state === 'paused') {
         this.isProcessing = false;
         return;
       }
@@ -470,7 +510,7 @@ export class PCMAudioPlayer {
     if (this.queueRunId !== runId) return;
     this.isProcessing = false;
 
-    if (this._state === 'playing') {
+    if (this.state === 'playing') {
       this.setState('idle');
       try {
         this.callbacks.onComplete?.();
@@ -611,8 +651,8 @@ export class PCMAudioPlayer {
           this.activeProcess = null;
         }
         if (
-          this._state === 'stopped' ||
-          this._state === 'paused' ||
+          this.state === 'stopped' ||
+          this.state === 'paused' ||
           code === 0 ||
           code === null
         ) {

@@ -8,6 +8,9 @@ import { createDshEnv } from './dshCli';
 import { DshCompatError } from './errors';
 import { terminateProcessTree } from './processControl';
 import type { DshRuntimePaths } from './runtimePaths';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 export type DshRuntimeStatus =
   | 'stopped'
@@ -15,6 +18,17 @@ export type DshRuntimeStatus =
   | 'running'
   | 'stopping'
   | 'failed';
+
+/** DSH 运行时监督状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const DSH_RUNTIME_TRANSITIONS: TransitionRules<DshRuntimeStatus> = {
+  stopped: ['starting', 'failed', 'stopping'],
+  starting: ['running', 'failed', 'stopped', 'stopping'],
+  running: ['stopping', 'failed', 'stopped'],
+  stopping: ['stopped', 'failed', 'starting'],
+  failed: ['starting', 'stopped', 'failed', 'stopping'],
+};
+
+let dshRuntimeSupervisorSeq = 0;
 
 export interface DshRuntimeLogEntry {
   at: number;
@@ -105,7 +119,8 @@ export class DshRuntimeSupervisor {
   private readonly onLog?: (entry: DshRuntimeLogEntry) => void;
 
   private child: ChildProcess | null = null;
-  private status: DshRuntimeStatus = 'stopped';
+  private readonly machine: StateMachine<DshRuntimeStatus>;
+  private readonly registryId: string;
   private connectInfo: DshRuntimeConnectInfo | null = null;
   private logs: DshRuntimeLogEntry[] = [];
   private lastError: string | null = null;
@@ -123,6 +138,40 @@ export class DshRuntimeSupervisor {
     this.maxLogLines = options.maxLogLines ?? 500;
     this.env = options.env ?? process.env;
     this.onLog = options.onLog;
+    this.registryId = `dsh:runtime:${++dshRuntimeSupervisorSeq}`;
+    this.machine = new StateMachine<DshRuntimeStatus>({
+      initialState: 'stopped',
+      rules: DSH_RUNTIME_TRANSITIONS,
+      contextId: this.registryId,
+      criticalStates: ['failed'],
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<DshRuntimeStatus> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
+  }
+
+  private get status(): DshRuntimeStatus {
+    return this.getStateMachine().getState();
+  }
+
+  private set status(next: DshRuntimeStatus) {
+    this.getStateMachine().transition(next, 'runtime-status');
   }
 
   async start(): Promise<DshRuntimeConnectInfo> {

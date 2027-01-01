@@ -218,10 +218,30 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
     expect(r.status).toBe(0);
   });
 
-  it('已登记旧入口（fail-closed 门面）不误报 ⇒ exit 0', () => {
+  it('负向对照：统一内核外定义 checkFilePathPermission ⇒ exit 1（HTTP adapter 已迁入内核）', () => {
     const dir = fixture(
-      `export class ToolPermissionManager {\n  async validatePermission() {\n    return { allowed: false, reason: 'fail-closed' };\n  }\n}\n`,
-      'app/src/tools/security/ToolPermissionManager.ts'
+      `export async function checkFilePathPermission() {\n  return { allowed: false, reason: 'adapter' };\n}\n`,
+      'app/src/infrastructure/http/handlers/handler-utils.ts'
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('checkFilePathPermission');
+  });
+
+  it('负向对照：旧命名 checkToolPermission 在非内核定义 ⇒ exit 1（allowlist 已清空）', () => {
+    const dir = fixture(
+      `export function checkToolPermission() {\n  return 'ask_each_time';\n}\n`,
+      'packages/infra/src/security/policy/ChannelPermission.ts'
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('checkToolPermission');
+  });
+
+  it('领域策略使用领域专用名 checkChannelToolPermission ⇒ exit 0', () => {
+    const dir = fixture(
+      `export function checkChannelToolPermission() {\n  return 'ask_each_time';\n}\n`,
+      'packages/infra/src/security/policy/ChannelPermission.ts'
     );
     const r = run(dir);
     expect(r.status).toBe(0);

@@ -84,9 +84,6 @@ export {
 
 // 沙箱管理（security/SandboxManager 已删除：零消费遗留，P0 清理）
 
-// 权限管理（T-①05 D1/D3：改名消歧 —— 与 permission/PermissionManager 主管理器区分）
-export { SecurityPermissionView } from './SecurityPermissionView';
-
 // 审计
 export { SecurityAudit } from './SecurityAudit';
 // TR-12-B（2026-09-22）：内容 hash 经门面导出（安全模块禁止子路径导入）
@@ -131,8 +128,8 @@ export {
   setChannelPermissionConfig,
   getChannelPermissionConfig,
   removeChannelPermissionConfig,
-  checkResourcePermission,
-  checkToolPermission,
+  checkChannelResourcePermission,
+  checkChannelToolPermission,
   isResourceAccessAllowed,
   isToolAccessAllowed,
   channelPermissions,
@@ -248,13 +245,6 @@ export type {
 } from './commandSemantics';
 export type { DestructiveCommandConfig } from './destructiveCommandWarning';
 export type { ReadOnlyValidationOptions } from './readOnlyValidation';
-export type {
-  PermissionBehavior as PermissionCheckBehavior,
-  PermissionCheckResult,
-  PermissionCheckFn,
-  PermissionDenialRecord,
-  PermissionDenialSummary,
-} from './PermissionWrapper';
 export type { RedactConfig, RedactMode } from './redact';
 export type {
   InjectionSeverity,

@@ -11,6 +11,7 @@ import {
   createDefaultGovernanceConfig,
 } from '@modules/governance/types/GovernanceTypes';
 import { PermissionManager, PermissionMode } from '@openliri/infra/permission';
+import { PermissionDecisionType } from '@openliri/infra/permission/types/PermissionDecision';
 import type { PermissionContext } from '@openliri/infra/permission/types/PermissionContext';
 import { ToolHookManager } from '@openliri/hooks';
 import { SandboxManager } from '@modules/sandbox';
@@ -175,10 +176,18 @@ export class GovernanceManager {
       events.push(permissionEvent);
       this.auditService.logEvent(permissionEvent);
 
-      if (permissionDecision.type === 'deny') {
+      if (permissionDecision.type === PermissionDecisionType.DENY) {
         return {
           allowed: false,
           reason: permissionDecision.reason || 'Permission denied',
+        };
+      }
+      if (permissionDecision.type === PermissionDecisionType.ASK) {
+        return {
+          allowed: false,
+          reason: permissionDecision.reason
+            ? `Permission requires approval: ${permissionDecision.reason}`
+            : 'Permission requires approval',
         };
       }
     }
@@ -437,8 +446,12 @@ export class GovernanceManager {
         // S7-c（2026-11-29）：与 `canExecute` 同源，补传会话上下文。
         buildGovernancePermissionContext(context)
       );
-      if (permissionResult.type === 'deny') {
+      if (permissionResult.type === PermissionDecisionType.DENY) {
         violations.push(`Permission denied: ${permissionResult.reason}`);
+      } else if (permissionResult.type === PermissionDecisionType.ASK) {
+        violations.push(
+          `Permission requires approval: ${permissionResult.reason}`
+        );
       }
     }
 

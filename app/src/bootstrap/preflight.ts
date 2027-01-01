@@ -48,7 +48,6 @@ import {
   setFrozenSnapshotUnfreezer,
 } from '@openliri/infra/constants';
 import { setDaemonMetricsSink } from '@openliri/infra/daemon/metricsSink';
-import { setMainPermissionRuleSource } from '@openliri/infra/security/permissionRuleSource';
 import { setNativeStructureCloserLoader } from '@openliri/infra/utils/structureCut';
 import { setNativeBashParserLoader } from '@openliri/infra/security/bash/BashAST';
 import { setNativeBashAnalyzerLoader } from '@openliri/infra/security/BashSecurityAnalyzer';
@@ -167,14 +166,10 @@ export function wireDaemonDeps(): void {
 }
 
 /**
- * B7 解环（2026-11-01）：把 `security` 的「主权限规则来源」接到 `permission`。
- *
- * `security/SecurityPermissionView.ts` 曾直接 `new RuleManager().loadRules()`，与 `permission → security`
- * 构成 infra 内最后的两元环。解环后 security 只保留端口（`security/permissionRuleSource`），
- * 实现在此注入。取规则保持**延迟**（首次判定时才新建 `RuleManager`），与历史"惰性同步"同口径。
+ * 工具规则播种与安全原生桥接线。
+ * 说明：原 `security/SecurityPermissionView` 及规则注入端口已按 PERM-3 删除（2027-01-02）。
  */
 export function wireSecurityDeps(): void {
-  setMainPermissionRuleSource(() => new RuleManager().loadRules());
   // 2026-11-25：**工具规则播种**（换机/重装后恢复"安全窄口"白名单）。
   // 只补缺失项、不覆盖用户规则、不复活手动删除的旧规则（版本标记在数据目录）。
   // 仅在本接线函数（生产启动）执行 ⇒ 测试里 `new PermissionManager()` 不会被播种污染。
@@ -706,4 +701,3 @@ export async function checkFirstRunAndOnboard(): Promise<void> {
     }
   }
 }
-

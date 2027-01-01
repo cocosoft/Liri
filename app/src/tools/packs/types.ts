@@ -11,15 +11,31 @@
  */
 
 import type { Tool } from '../types/Tool';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 /** 工具面 profile（包元数据声明维度；与 toolCategoryData 共享，避免目录循环依赖） */
 export type ToolPackProfile = 'minimal' | 'standard' | 'full';
 
 export type CapabilityPackState =
+  | 'unloaded'
   | 'installed'
   | 'enabled'
-  | 'loaded'
-  | 'unloaded';
+  | 'loaded';
+
+/**
+ * 能力包生命周期转移规则表（唯一转移事实源，2027-01-02 迁移）。
+ *
+ * `unloaded → installed → enabled → loaded`，`loaded → unloaded`（unload）；
+ * 恢复持久化意图可 `unloaded → installed/enabled`；`installed/enabled` 可回退 `unloaded`。
+ * 所有状态非终态（可重新安装/加载）。
+ */
+export const CAPABILITY_PACK_TRANSITIONS: TransitionRules<CapabilityPackState> =
+  {
+    unloaded: ['installed', 'enabled'],
+    installed: ['enabled', 'unloaded'],
+    enabled: ['installed', 'loaded', 'unloaded'],
+    loaded: ['unloaded', 'enabled'],
+  };
 
 /** 可跨重启持久化的状态子集（loaded/unloaded 仅运行期） */
 export const PERSISTED_CAPABILITY_PACK_STATES = [

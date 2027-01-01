@@ -160,10 +160,11 @@ export function isChannelPermissionRelayEnabled(): boolean {
 }
 
 export async function sendChannelPermissionRequest(
-  serverName: string,
-  content: string
+  _serverName: string,
+  _content: string
 ): Promise<string> {
-  return 'approved';
+  // 未接线真实权限中继前 fail-closed：不得把 ask 当作 approved（PERM-6）。
+  return 'denied';
 }
 
 export function setChannelPermissionConfig(
@@ -184,7 +185,7 @@ export function removeChannelPermissionConfig(serverName: string): void {
   logger.info(`Removed channel permission config for server: ${serverName}`);
 }
 
-export function checkResourcePermission(
+export function checkChannelResourcePermission(
   serverName: string,
   resourceUri: string
 ): PermissionBehavior {
@@ -199,7 +200,7 @@ export function checkResourcePermission(
   return config.defaultBehavior;
 }
 
-export function checkToolPermission(
+export function checkChannelToolPermission(
   serverName: string,
   toolName: string
 ): PermissionBehavior {
@@ -216,23 +217,25 @@ export function isResourceAccessAllowed(
   serverName: string,
   resourceUri: string
 ): boolean {
-  const behavior = checkResourcePermission(serverName, resourceUri);
-  return behavior !== 'always_deny';
+  // ask_each_time 不是 allow：布尔辅助只对显式 always_allow 返回 true（PERM-6 fail-closed）。
+  return (
+    checkChannelResourcePermission(serverName, resourceUri) === 'always_allow'
+  );
 }
 
 export function isToolAccessAllowed(
   serverName: string,
   toolName: string
 ): boolean {
-  const behavior = checkToolPermission(serverName, toolName);
-  return behavior !== 'always_deny';
+  // ask_each_time 不是 allow：布尔辅助只对显式 always_allow 返回 true（PERM-6 fail-closed）。
+  return checkChannelToolPermission(serverName, toolName) === 'always_allow';
 }
 
 export const channelPermissions = {
   setChannelPermissionConfig,
   getChannelPermissionConfig,
-  checkResourcePermission,
-  checkToolPermission,
+  checkChannelResourcePermission,
+  checkChannelToolPermission,
   isResourceAccessAllowed,
   isToolAccessAllowed,
   createChannelPermissionCallbacks,

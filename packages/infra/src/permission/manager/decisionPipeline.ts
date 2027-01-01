@@ -31,6 +31,7 @@ import { auditDecision } from './decisionTelemetry';
 import { recordRuleHit } from '../ruleHitStats';
 import {
   ModeHandlerDeps,
+  evaluateDenyForHookAllow,
   handleAuto,
   handleBypass,
   handleDefault,
@@ -105,9 +106,19 @@ export async function checkPermissionInner(
   if (hookDecision) {
     let decision: PermissionDecision;
     if (hookDecision.behavior === 'allow') {
-      decision = createAllowDecision(
-        hookDecision.message || 'Allowed by permission hook'
+      // TG01 R-1：hook allow 不得越过安全地板 / 硬 deny（deny 绝对优先）。
+      const deny = await evaluateDenyForHookAllow(
+        deps.modeHandlerDeps,
+        toolOrName,
+        input,
+        permissionContext,
+        ruleContext
       );
+      decision =
+        deny ??
+        createAllowDecision(
+          hookDecision.message || 'Allowed by permission hook'
+        );
     } else if (hookDecision.behavior === 'deny') {
       deps.denialTracker.trackDenial(toolName, permissionContext.sessionId);
       decision = createDenyDecision(

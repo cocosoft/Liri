@@ -25,6 +25,18 @@ export type PairingStatus =
   | 'expired'
   | 'rejected';
 
+/** 设备配对状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const DEVICE_PAIRING_TRANSITIONS: Record<
+  PairingStatus,
+  PairingStatus[]
+> = {
+  unpaired: ['pairing'],
+  pairing: ['paired', 'expired', 'rejected'],
+  paired: [],
+  expired: [],
+  rejected: [],
+};
+
 /**
  * 设备信息
  */

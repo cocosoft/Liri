@@ -501,6 +501,13 @@ src/<module>/
 - 常见具体约束（**示例**，非穷举；完整判据以事实源为准）：`core` 仅依赖 `core` ⇒ `core/` 不依赖 `modules/`(app) 或 `utils/`(infra)；`infra`（含 `utils/`）**允许**依赖 `core`（含 `types/`）；`app`（含 `modules/` · `chat/` · `tools/`）允许依赖 `service` · `infra` · `core`
 - ⚠️ 本节 2026-10-01 按事实源订正：此前写「依赖方向：`modules/` → `core/` → `utils/`」与「`utils/` 不依赖 `core/`」——**方向与层归属均与现行模型相反**（现行 `utils`=infra 在 core **之上**，`modules`=app 在 infra **之上**）
 
+### R06-012 [MUST] 权限授权入口收敛（PERM 单一决策链）
+
+- 工具 / HTTP 文件 / MCP 的执行授权必须经统一内核 `@openliri/infra/permission` 的 `authorizeToolCall` / `checkPermissionForTool`；其他位置只允许构造 `AuthorizeRequest` 或作为明确领域授权输入。
+- 安全模块不保留第二套权限视图；`SecurityIntegration.checkSecurity` 只做安全分析与沙箱要求（原 `SecurityPermissionView` 已按 PERM-3 删除）。
+- 领域权限（`ChannelPermission` / `TeamStore` / `SecurityManager.validatePath` 等）保留各自 domain API；若用于决定是否可执行工具/动作，必须把结果作为 `AuthorizeRequest` 输入交给统一内核。
+- 具体入口边界、无会话 `ask` fail-closed 与 allowlist 约束见 `.trae/rules/tool-governance.md` TG01.1。
+
 ---
 
 ## R07 碎片化防回潮与工作区卫生（SHOULD）
@@ -587,7 +594,7 @@ src/<module>/
 
 ### R09-001 [MUST] 有状态域必须使用状态机引擎
 
-新增有状态模块（连接/任务/后台进程）必须基于 `state/engine/StateMachine` 建模，禁止手写布尔标志/字符串状态判断（配合 CS02）。存量手写状态按域迁移（已完成：AppStateMachine 接线 + BackgroundTask 域；Task/Connection 域待专项）。
+新增有状态模块（连接/任务/后台进程）必须基于 `state/engine/StateMachine` 建模，禁止手写布尔标志/字符串状态判断（配合 CS02），并按 [状态机新域清单](../docs/state-machine-new-domain-checklist.md) 登记。存量手写状态按域迁移（已完成：AppStateMachine 接线 · BackgroundTask 域 · Task 域 · 前端 Connection `connectionMonitor` · 后端桥接连接 `BridgeStateStore`（SM-2）· P1 域 `CapabilityPackState` / `ChannelSessionStatus` / `VoiceSessionState` / `MCPClientState` / `StageStatus` · P2 批次 1：`DshRuntimeStatus` / `PollState` / `HeartbeatState` / `WebSocketState` / `WakeWordEngineStatus` / `AudioPlayerState` / `SchedulerState` · P2 批次 2：剩余 21 条全部登记目录并导出转移表（`embeddingCircuit` / `llamaServer` / `settlementOutbox` / `workbenchExtension` / `persistentTaskQueue` / `ticketAssignment` / `ticketReport` / `devicePairing` / `wechatCli` / `governanceToolExecution` / `approvalWorkflow` / `execApproval` / `enterpriseSandbox` / `incident` / `knowledgeTaskQueue` / `officeEditSession` / `teammate` / `agentRun` / `agentRunPersisted` / `officeCliInstall` / `officeCliInstallDoc`）+ `WorkbenchExtensionState` / `CliState` 接入 `StateMachine` 实例；`BackgroundTaskStatus`、`WorkItemStatus`（phases 派生映射）、`DshCompatRuntimeState` 经证明为派生词汇（`derived-vocabulary`），工作区数据模型状态 `ProjectStatus` / `TaskStatus` / `WorkItemStatus` 归 `protocol-contract`；`to-migrate` 清零，`scripts/state-machine-allowlist.json` 余下条目均为已分类豁免/派生/协议词汇，见 `state-machine-allowlist-baseline.json` 棘轮上限）。
 
 ### R09-002 [MUST] 状态机必须注册到 StateMachineRegistry
 
@@ -607,19 +614,22 @@ src/<module>/
 
 ### R09-006 [MUST] 状态机定义必须登记（编译期**硬门禁**，未登记 ⇒ 阻断构建）
 
-**判据**：`app/src/**`（排除测试文件）中出现的**有运行时锚点**的状态机形状导出，必须**要么**在**定义目录** `packages/infra/src/state/engine/stateMachineCatalog.ts` 登记，**要么**在 `scripts/state-machine-allowlist.json` **显式豁免**（每条附 `reason`）：
+**判据**：`app/src/**`、`packages/*/src/**` 与 `client/src/**`（排除测试文件）中出现的状态机形状导出，必须**要么**在**定义目录** `packages/infra/src/state/engine/stateMachineCatalog.ts` 登记，**要么**在 `scripts/state-machine-allowlist.json` **显式豁免**（每条附 `reason`；类型联合另需 `kind/category/owner` 分类）：
 
 - ① `export enum <Name>`（`Name` 以 `Status` / `State` 结尾）
 - ② `export const <NAME> = [ … ]` / `= new Set([ … ])`（`NAME` 以 `_STATUSES` / `_STATES` 结尾）
+- ③ `export type <Name> = 'a' | 'b' …`（`Name` 以 `Status` / `State` 结尾，右值为 ≥2 个字符串字面量的纯联合；2027-01-02 SM-1 扩面）
 
 **登记来源**（三处，全部显式可追溯）：`STATE_MACHINES[].verifyRef`（精确 `module#exportName`）· `STATE_MACHINES[].sourceFile` / `BOUNDARY_STATE_MACHINES[].sourceFile`（文件级；后者为"**同名不同物**"登记）· `state-machine-allowlist.json`。
 
 **为什么是硬报错而非松散告警**（状态机规范管理方案 阶段 1.4 裁断）：稳定性依赖**完全可预测性**，松散告警终将退化为 streaming 层那种裸字符串碎片。
 
-- 配套 lint：`bun run lint:arch` → **R09-006**（error）
+- 配套 lint：`bun run lint:arch` → **R09-006**（error）；负向自证 `app/tests/gates/architectureRuleSelfProof.test.ts`（未登记 enum / type union，含 `client/src`）
 - 豁免清单**缺失即 fail-closed**（报 error）——白名单型门禁若在清单缺失时静默放行，等于门禁关闭
-- **产物归属**：定义目录 = `packages/infra/src/state/engine/stateMachineCatalog.ts`（P13 起在 infra 包）；豁免清单 = `scripts/state-machine-allowlist.json`
-- ⚠️ **局限（如实）**：仅识别 **`enum` / `as const`(Set) 数组**两类有运行时锚点的形态；`type X = 'a' | 'b'` 类型联合与内联字面量**不在**门禁范围（全仓逾 150 处，逐一豁免即"噪音门禁"）⇒ 该类由目录的 `source-read` 条目 + `tests/state/stateMachineCatalog.test.ts` 人工取证覆盖。**只漏报、不误报。**
+- **产物归属**：定义目录 = `packages/infra/src/state/engine/stateMachineCatalog.ts`（P13 起在 infra 包）；豁免清单 = `scripts/state-machine-allowlist.json`；分类/棘轮 = `scripts/state-machine-allowlist-core.ts` + `.trae/architecture/state-machine-allowlist-baseline.json`（只减不增；`to-migrate` 带 P1/P2 + 到期日，到期即红）
+- **存量分类（SM-0，2027-01-02）**：类型联合存量按 `ui-display` / `frontend-mirror` / `protocol-contract` / `domain-local` / `derived-vocabulary` / `to-migrate` 分类并标注 owner；P1 6 条已迁移/归并；P2 批次 1 收口 12 条；P2 批次 2 收口剩余 21 条（全部登记目录并导出规则表，目录 57 台 + 边界 9 台）；**`to-migrate` 清零**（豁免清单 153 条：domain-local 53 / legacy-enum-const 44 / frontend-mirror 25 / protocol-contract 15 / ui-display 13 / derived-vocabulary 3；type-union 109）。清单守卫：`app/tests/state/stateMachineRegistrationGate.test.ts`
+- **新状态域默认化**：新增/修改有状态运行时域按 [状态机新域清单](../docs/state-machine-new-domain-checklist.md) 执行；PR 模板含对应检查项
+- ⚠️ **局限（如实）**：不解析内联字面量（`'idle' | 'running'` 直接写在字段/参数上的位置）与非字符串字面量联合（`string` / 对象类型）；内联字面量由 `lint:state-ratchet` 棘轮覆盖，非字面量形态由目录 `source-read` 条目 + `tests/state/stateMachineCatalog.test.ts` 人工取证覆盖。**只漏报、不误报。**
 
 > **治理总纲（2026-11-24）**：R09-007…R09-013 的判据、五层模型与分批路线见
 > [`.trae/specs/state-machine-governance.md`](../specs/state-machine-governance.md)。
@@ -1163,6 +1173,10 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 |------|-----|
 | 版本 | 1.12.0 |
 | 创建 | 2026-06-09 |
+| 更新 | 2027-01-02 — **R09 状态机默认化与门禁扩展（SM-0…SM-5）**：R09-006 扩面覆盖 `export type *Status/*State = 字面量联合` 并把 `client/src/**` 纳入扫描面；存量 142 条类型联合按 `category/owner` 分类（`to-migrate` 带 P1/P2+到期）；新增豁免棘轮基线 `.trae/architecture/state-machine-allowlist-baseline.json`；Connection 域 `BridgeStateStore` 接入统一 `StateMachine` + 目录 + `StateMachineRegistry`、`connectionMonitor` 补登记；新增 [状态机新域清单](../docs/state-machine-new-domain-checklist.md) 与 PR 模板检查项；R09-001/006 条文同步 |
+| 更新 | 2027-01-02 — **R09 P1 `to-migrate` 批次收口**：`CapabilityPackState` / `ChannelSessionStatus` / `VoiceSessionState` / `MCPClientState` / `StageStatus` 迁移到 `StateMachine` + 目录 + `StateMachineRegistry`（含转移表与非法迁移 fail-fast 测试）；`BackgroundTaskStatus` 证明为 `TaskStatus` 兼容派生词汇（`derived-vocabulary`）；豁免清单 188→181（`to-migrate` 39→33，P1=0 / P2=33）；目录 24→29 台；`lint:arch` / `lint:state-ratchet` / `state-governance-report --check` 通过 |
+| 更新 | 2027-01-02 — **R09 P2 批次 1**：新增 7 台目录条目（`dshRuntime` / `bridgePoll` / `bridgeHeartbeat` / `bridgeWebSocket` / `wakeWordEngine` / `audioPlayer` / `knowledgeScheduler`，均含转移表 + 实例注册 Registry + 规则/目录测试）；3 条 `derived-vocabulary`（`WorkItemStatus`@phases、`DshCompatRuntimeState`、`BackgroundTaskStatus`）与 3 条 `protocol-contract`（工作区实体状态）证据降类；豁免清单 181→174（`to-migrate` 33→21，全部 P2）；目录 29→36 台；`lint:arch` 0 错 / `lint:state-ratchet` ✅ / `state-governance-report --check` ✅ |
+| 更新 | 2027-01-02 — **R09 P2 批次 2（收口）**：剩余 21 条 `to-migrate` 全部登记目录（目录 36→57 台，均含导出转移表锚点与运行规则/目录测试；`WorkbenchExtensionState` / `CliState` 额外接入 `StateMachine` 实例与 Registry）；豁免清单 174→153（**`to-migrate` 归零**，仅余已分类豁免/派生/协议词汇；type-union 109）；状态字面量基线随新词汇 `--reason` 重生成（92 值 / 3303 对 / 幽灵 0）；`lint:arch` 0 错 / `lint:state-ratchet` ✅ / `state-governance-report --check` ✅（57 台 + 边界 9、持久化 20/20 对账、审计 56/56） |
 | 更新 | 2026-12-25 — 新增 **R49 视觉能力域边界**（视觉=第一方可插拔能力域，不是 Skill/内核；工具间禁止互相依赖；云端视觉单一实现点 `infra/media/vision/cloudVisionService.ts`；可选引擎经适配器+`getVisionCapabilities()` 诊断；沿用现有能力包开关；守门 `app/tests/tools/visionBoundary.test.ts`） |
 | 更新 | 2026-12-13 — **场景化分类契约**：新增 `classifyError(err, { effect: 'idempotent' \| 'at-most-once' })`（四轴：Cause / Disposition / Severity / Effect），`categorizeAPIError` 改为其 `idempotent` 投影、query 重试循环显式声明场景；`at-most-once` 仅对 `STALE_CONNECTION` / `TIMEOUT`（请求可能已发出）收口为 `fail`，`CONNECTION_ERROR` 仍可重试；R48 白名单 +1 |
 | 更新 | 2026-12-17 — **门禁数值同步（防文档漂移）**：实测 `lint:infra` 报「合规（R1–R47）」、`lint:gate-parity` 报「78 条（CI 覆盖 77 + 登记豁免 1）」⇒ 订正 §R06 检查覆盖行的旧值（R1–R34 / 75 条），并同步 `AGENTS.md` 的「75 条 → 78 条」「R1–R34 → R1–R47」「规则文件 17 → 18」「执行契约 18 → 19 条」 |

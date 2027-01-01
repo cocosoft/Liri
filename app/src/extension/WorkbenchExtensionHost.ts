@@ -14,12 +14,27 @@ import {
 } from '@openliri/workbench-sdk';
 import type { MCPServerConfig } from '@openliri/mcp/types';
 import type { WorkbenchExtensionMcpCoordinator } from './WorkbenchExtensionMcp';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
 
 export type WorkbenchExtensionState =
   | 'installed'
   | 'enabled'
   | 'loaded'
   | 'unloaded';
+
+/** Workbench 扩展状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const WORKBENCH_EXTENSION_TRANSITIONS: Record<
+  WorkbenchExtensionState,
+  WorkbenchExtensionState[]
+> = {
+  installed: ['enabled', 'unloaded'],
+  enabled: ['loaded', 'installed', 'unloaded'],
+  loaded: ['installed', 'enabled', 'unloaded'],
+  unloaded: ['installed', 'enabled', 'loaded'],
+};
+
+let workbenchExtensionHostSeq = 0;
 
 export interface WorkbenchExtensionRecord {
   manifest: WorkbenchExtensionManifest;
@@ -70,13 +85,63 @@ export interface WorkbenchExtensionHostOptions {
 
 export class WorkbenchExtensionHost {
   private readonly records = new Map<string, WorkbenchExtensionRecord>();
+  private readonly machines = new Map<
+    string,
+    StateMachine<WorkbenchExtensionState>
+  >();
   private readonly loaded = new Map<string, WorkbenchExtensionManifest>();
+  private readonly registryPrefix: string;
   readonly audit: WorkbenchExtensionAuditEvent[] = [];
 
   constructor(
     private readonly hooks: WorkbenchExtensionHostHooks = {},
     private readonly options: WorkbenchExtensionHostOptions = {}
-  ) {}
+  ) {
+    this.registryPrefix = `workbenchExtension:${++workbenchExtensionHostSeq}`;
+  }
+
+  /** 获取扩展状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(id: string): StateMachine<WorkbenchExtensionState> {
+    const record = this.records.get(id);
+    let machine = this.machines.get(id);
+    if (!machine) {
+      machine = new StateMachine<WorkbenchExtensionState>({
+        initialState: record?.state ?? 'unloaded',
+        rules: WORKBENCH_EXTENSION_TRANSITIONS,
+        contextId: `${this.registryPrefix}:${id}`,
+      });
+      this.machines.set(id, machine);
+    }
+    const registry = StateMachineRegistry.getInstance();
+    const registryId = `${this.registryPrefix}:${id}`;
+    if (
+      registry.find(registryId) !== (machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        registryId,
+        machine as unknown as StateMachine<string>
+      );
+    }
+    return machine;
+  }
+
+  private transitionExtension(
+    id: string,
+    record: WorkbenchExtensionRecord,
+    to: WorkbenchExtensionState,
+    reason: string
+  ): void {
+    const machine = this.getStateMachine(id);
+    machine.transition(to, reason);
+    record.state = machine.getState();
+  }
+
+  private dropExtensionMachine(id: string): void {
+    this.machines.delete(id);
+    StateMachineRegistry.getInstance().unregister(
+      `${this.registryPrefix}:${id}`
+    );
+  }
 
   private auditEvent(
     action: WorkbenchExtensionAuditEvent['action'],
@@ -145,12 +210,14 @@ export class WorkbenchExtensionHost {
       this.auditEvent('reject', manifest.id, errors[0]);
       return { ok: false, id: manifest.id, errors };
     }
-    this.records.set(manifest.id, {
+    const record: WorkbenchExtensionRecord = {
       manifest,
       state: 'installed',
       grants: new Set(),
       installedAt: Date.now(),
-    });
+    };
+    this.records.set(manifest.id, record);
+    this.getStateMachine(manifest.id);
     this.auditEvent('install', manifest.id);
     return { ok: true, id: manifest.id };
   }
@@ -201,13 +268,15 @@ export class WorkbenchExtensionHost {
       this.options.mcp?.coordinator.unregister(manifest.id);
       this.loaded.delete(manifest.id);
     }
-    this.records.set(manifest.id, {
+    const updatedRecord: WorkbenchExtensionRecord = {
       manifest,
-      state: 'installed',
+      state: existing.state,
       // 能力声明变更 ⇒ 原授权作废，需重新批准
       grants: changed ? new Set() : existing.grants,
       installedAt: existing.installedAt,
-    });
+    };
+    this.transitionExtension(manifest.id, updatedRecord, 'installed', 'update');
+    this.records.set(manifest.id, updatedRecord);
     this.auditEvent(
       'update',
       manifest.id,
@@ -270,7 +339,7 @@ export class WorkbenchExtensionHost {
       this.auditEvent('reject', id, errors[0]);
       return { ok: false, errors };
     }
-    record.state = 'enabled';
+    this.transitionExtension(id, record, 'enabled', 'enable');
     this.auditEvent('enable', id);
     return { ok: true };
   }
@@ -298,7 +367,7 @@ export class WorkbenchExtensionHost {
       this.options.mcp?.coordinator.unregister(id);
       this.loaded.delete(id);
     }
-    record.state = 'installed';
+    this.transitionExtension(id, record, 'installed', 'disable');
     this.auditEvent('disable', id);
     return { ok: true };
   }
@@ -334,7 +403,7 @@ export class WorkbenchExtensionHost {
       this.auditEvent('reject', id, `load failed: ${detail}`);
       return { ok: false, errors: [`load failed: ${detail}`] };
     }
-    record.state = 'loaded';
+    this.transitionExtension(id, record, 'loaded', 'load');
     this.loaded.set(id, manifest);
     this.auditEvent('load', id);
     return { ok: true };
@@ -357,7 +426,9 @@ export class WorkbenchExtensionHost {
       this.options.mcp?.coordinator.unregister(id);
     }
     this.loaded.delete(id);
+    this.transitionExtension(id, record, 'unloaded', 'unload');
     this.records.delete(id);
+    this.dropExtensionMachine(id);
     this.auditEvent('unload', id);
     return true;
   }

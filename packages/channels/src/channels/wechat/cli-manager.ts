@@ -20,6 +20,8 @@ import fs from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolvePluginsInstalledDir } from '@openliri/infra/environment';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
 const logger = getLogger('channels:wechat:cli-manager');
 
 // ─── 日志工具（独立轻量，不依赖外部 logger） ─────────────
@@ -46,6 +48,43 @@ export type CliState =
   | 'waiting_scan'
   | 'logged_in'
   | 'error';
+
+/** weixin-cli 状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const WECHAT_CLI_TRANSITIONS: Record<CliState, CliState[]> = {
+  idle: [
+    'installing',
+    'installed',
+    'starting',
+    'running',
+    'waiting_scan',
+    'logged_in',
+    'error',
+  ],
+  installing: ['installed', 'error', 'idle'],
+  installed: ['installing', 'starting', 'idle', 'error', 'waiting_scan'],
+  starting: [
+    'waiting_scan',
+    'logged_in',
+    'running',
+    'error',
+    'idle',
+    'installing',
+  ],
+  running: ['idle', 'error', 'starting', 'waiting_scan', 'logged_in'],
+  waiting_scan: ['logged_in', 'running', 'starting', 'error', 'idle'],
+  logged_in: ['running', 'idle', 'starting', 'error', 'waiting_scan'],
+  error: [
+    'installing',
+    'starting',
+    'idle',
+    'installed',
+    'waiting_scan',
+    'logged_in',
+    'running',
+  ],
+};
+
+let wechatCliManagerSeq = 0;
 
 /** 对外暴露的状态快照 */
 export interface CliStatus {
@@ -77,8 +116,9 @@ const QR_RAW_REGEX = /qrlogin|qrcode|扫码/i;
 export class WeixinCliManager extends EventEmitter {
   private static instance: WeixinCliManager;
 
-  /** 当前状态 */
-  private _state: CliState = 'idle';
+  /** 当前状态机（唯一状态事实源；注册到 StateMachineRegistry） */
+  private readonly machine: StateMachine<CliState>;
+  private readonly registryId: string;
   /** 子进程引用 */
   private _process: ChildProcess | null = null;
   /** 进程启动时间 */
@@ -98,6 +138,40 @@ export class WeixinCliManager extends EventEmitter {
 
   private constructor() {
     super();
+    this.registryId = `wechat:cli:${++wechatCliManagerSeq}`;
+    this.machine = new StateMachine<CliState>({
+      initialState: 'idle',
+      rules: WECHAT_CLI_TRANSITIONS,
+      contextId: this.registryId,
+      criticalStates: ['error'],
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<CliState> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
+  }
+
+  private get _state(): CliState {
+    return this.getStateMachine().getState();
+  }
+
+  private set _state(next: CliState) {
+    this.getStateMachine().transition(next, 'wechat-cli-state');
   }
 
   /** 获取单例 */

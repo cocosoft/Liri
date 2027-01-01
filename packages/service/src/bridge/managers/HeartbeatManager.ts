@@ -5,6 +5,9 @@
 
 import type { BridgeApiClient } from '../types/index.js';
 import { bridgeStateStore } from '../state/BridgeStateStore.js';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -14,6 +17,15 @@ const logger = getLogger('bridge:managers:HeartbeatManager');
  * 心跳状态
  */
 export type HeartbeatState = 'idle' | 'running' | 'paused';
+
+/** 心跳管理器状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const HEARTBEAT_MANAGER_TRANSITIONS: TransitionRules<HeartbeatState> = {
+  idle: ['running', 'paused'],
+  running: ['paused', 'idle'],
+  paused: ['running', 'idle'],
+};
+
+let heartbeatManagerSeq = 0;
 
 /**
  * 会话心跳信息
@@ -88,7 +100,8 @@ export class HeartbeatManager {
   private readonly signal?: AbortSignal;
   private readonly maxConsecutiveFailures: number;
 
-  private state: HeartbeatState = 'idle';
+  private readonly machine: StateMachine<HeartbeatState>;
+  private readonly registryId: string;
   private sessions: Map<string, SessionHeartbeat> = new Map();
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -105,6 +118,39 @@ export class HeartbeatManager {
     this.signal = options.signal;
     this.maxConsecutiveFailures =
       options.maxConsecutiveFailures ?? DEFAULT_MAX_CONSECUTIVE_FAILURES;
+    this.registryId = `bridge:heartbeat:${++heartbeatManagerSeq}`;
+    this.machine = new StateMachine<HeartbeatState>({
+      initialState: 'idle',
+      rules: HEARTBEAT_MANAGER_TRANSITIONS,
+      contextId: this.registryId,
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<HeartbeatState> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
+  }
+
+  private get state(): HeartbeatState {
+    return this.getStateMachine().getState();
+  }
+
+  private set state(next: HeartbeatState) {
+    this.getStateMachine().transition(next, 'heartbeat-state');
   }
 
   /**
@@ -291,11 +337,8 @@ export class HeartbeatManager {
           info.leaseExtended = result.lease_extended;
           info.serverState = result.state;
 
-          // 更新状态存储
-          bridgeStateStore.setState((prev) => ({
-            ...prev,
-            bridgeState: 'connected',
-          }));
+          // 更新状态存储（经统一状态机转移）
+          bridgeStateStore.setBridgeState('connected');
         } catch (error) {
           this.totalHeartbeatsSent++;
           this.failedHeartbeats++;

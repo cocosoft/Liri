@@ -1,6 +1,8 @@
 import { EventEmitter } from 'events';
 import { join, resolve, dirname } from 'path';
 import {
+  canonicalizeWorkspacePath,
+  isPathWithin,
   resolveProjectRoot,
   resolveSecurityDir,
 } from '@openliri/infra/environment';
@@ -486,23 +488,20 @@ export class SecurityManager extends EventEmitter {
     const { allowedPaths: configAllowedPaths, blockedPaths } =
       this.sandboxConfig;
 
-    if (configAllowedPaths && configAllowedPaths.length > 0) {
-      const isAllowed = configAllowedPaths.some((allowedPath) =>
-        path.startsWith(allowedPath)
-      );
-      if (!isAllowed) {
-        this.logSecurityAction(
-          'validate_path',
-          'deny',
-          'Path not in allowed list',
-          { path, allowedPaths: configAllowedPaths }
-        );
-        return { valid: false, error: 'Path is not in the allowed paths list' };
-      }
-    }
+    const normalizedInput =
+      process.platform === 'win32' ? path.toLowerCase() : path;
+    const canonicalInput =
+      process.platform === 'win32'
+        ? canonicalizeWorkspacePath(path).toLowerCase()
+        : canonicalizeWorkspacePath(path);
 
     for (const blockedPath of blockedPaths || []) {
-      if (path.includes(blockedPath)) {
+      const normalizedBlocked =
+        process.platform === 'win32' ? blockedPath.toLowerCase() : blockedPath;
+      if (
+        normalizedInput.includes(normalizedBlocked) ||
+        canonicalInput.includes(normalizedBlocked)
+      ) {
         this.logSecurityAction(
           'validate_path',
           'deny',
@@ -530,20 +529,9 @@ export class SecurityManager extends EventEmitter {
       return { valid: false, error: 'File system operations are disabled' };
     }
 
+    let resolvedPath: string;
     try {
-      const resolvedPath = resolve(path);
-      if (resolvedPath.startsWith(this.workspaceRoot)) {
-        return { valid: true };
-      }
-      for (const allowedPath of this.options.allowedPaths || []) {
-        if (resolvedPath.startsWith(resolve(allowedPath))) {
-          return { valid: true };
-        }
-      }
-      return {
-        valid: false,
-        error: 'Path is outside workspace and not in allowed paths',
-      };
+      resolvedPath = resolve(path);
     } catch {
       void handleError(new Error('路径解析失败'), {
         module: 'hooks:security',
@@ -551,14 +539,44 @@ export class SecurityManager extends EventEmitter {
       });
       return { valid: false, error: 'Failed to resolve path' };
     }
+
+    if (configAllowedPaths && configAllowedPaths.length > 0) {
+      const isAllowed = configAllowedPaths.some((allowedPath) =>
+        isPathWithin(resolve(allowedPath), resolvedPath)
+      );
+      if (!isAllowed) {
+        this.logSecurityAction(
+          'validate_path',
+          'deny',
+          'Path not in allowed list',
+          { path, allowedPaths: configAllowedPaths }
+        );
+        return { valid: false, error: 'Path is not in the allowed paths list' };
+      }
+    }
+
+    if (isPathWithin(resolve(this.workspaceRoot), resolvedPath)) {
+      return { valid: true };
+    }
+    for (const allowedPath of this.options.allowedPaths || []) {
+      if (isPathWithin(resolve(allowedPath), resolvedPath)) {
+        return { valid: true };
+      }
+    }
+    return {
+      valid: false,
+      error: 'Path is outside workspace and not in allowed paths',
+    };
   }
 
   /**
    * 验证命令是否安全
    */
   validateCommand(command: string): SecurityValidationResult {
+    const commandLower = command.toLowerCase();
+
     for (const blocked of this.sandboxConfig.blockedCommands || []) {
-      if (command.includes(blocked)) {
+      if (commandLower.includes(blocked.toLowerCase())) {
         this.logSecurityAction(
           'validate_command',
           'deny',
@@ -572,25 +590,35 @@ export class SecurityManager extends EventEmitter {
       }
     }
 
-    const commandName = command.split(/\s+/)[0];
-    if (this.blockedCommands.has(commandName.toLowerCase())) {
+    const rawCommandName = command.trim().split(/\s+/)[0] ?? '';
+    const commandBaseName = (
+      rawCommandName.split(/[\\/]/).pop() ?? rawCommandName
+    ).replace(/\.(exe|cmd|bat|com)$/i, '');
+    const normalizedCommandName = commandBaseName.toLowerCase();
+    if (this.blockedCommands.has(normalizedCommandName)) {
       this.logSecurityAction(
         'validate_command',
         'deny',
         'Blocked command name',
-        { command, commandName }
+        { command, commandName: rawCommandName }
       );
-      return { valid: false, error: `Command is not allowed: ${commandName}` };
+      return {
+        valid: false,
+        error: `Command is not allowed: ${rawCommandName}`,
+      };
     }
 
     if (
       this.options.allowedCommands &&
       this.options.allowedCommands.length > 0
     ) {
-      if (!this.options.allowedCommands.includes(commandName)) {
+      const allowed = this.options.allowedCommands.some(
+        (candidate) => candidate.toLowerCase() === normalizedCommandName
+      );
+      if (!allowed) {
         return {
           valid: false,
-          error: `Command is not in allowed list: ${commandName}`,
+          error: `Command is not in allowed list: ${rawCommandName}`,
         };
       }
     }

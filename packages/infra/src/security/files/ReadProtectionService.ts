@@ -4,7 +4,10 @@
  */
 import path from 'path';
 import os from 'os';
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import {
+  canonicalizeWorkspacePath,
+  resolveProjectRoot,
+} from '@openliri/infra/environment';
 
 /**
  * 内部缓存文件模式（禁止 Agent 读取）
@@ -59,7 +62,11 @@ export class ReadProtectionService {
    */
   constructor(enabled: boolean = true) {
     this.enabled = enabled;
-    this.blockedFiles = new Set(SENSITIVE_CONFIG_FILES);
+    this.blockedFiles = new Set(
+      SENSITIVE_CONFIG_FILES.map((filePath) =>
+        canonicalizeWorkspacePath(filePath)
+      )
+    );
     this.blockedPatterns = [...INTERNAL_CACHE_PATTERNS];
   }
 
@@ -76,7 +83,7 @@ export class ReadProtectionService {
    * @param filePath 文件路径
    */
   addBlockedFile(filePath: string): void {
-    this.blockedFiles.add(path.resolve(filePath));
+    this.blockedFiles.add(canonicalizeWorkspacePath(filePath));
   }
 
   /**
@@ -84,7 +91,7 @@ export class ReadProtectionService {
    * @param filePath 文件路径
    */
   removeBlockedFile(filePath: string): void {
-    this.blockedFiles.delete(path.resolve(filePath));
+    this.blockedFiles.delete(canonicalizeWorkspacePath(filePath));
   }
 
   /**
@@ -106,9 +113,13 @@ export class ReadProtectionService {
     }
 
     const resolved = path.resolve(filePath);
-    const normalized = resolved.replace(/\\/g, '/');
+    // 符号链接 / junction 可把普通路径指向敏感文件；按真实路径同时比对（PERM-6）。
+    const canonical = canonicalizeWorkspacePath(filePath);
+    const normalizedCandidates = [resolved, canonical].map((candidate) =>
+      candidate.replace(/\\/g, '/')
+    );
 
-    if (this.blockedFiles.has(resolved)) {
+    if (this.blockedFiles.has(resolved) || this.blockedFiles.has(canonical)) {
       return {
         allowed: false,
         reason: `读取被阻止: '${filePath}' 在敏感配置文件列表中`,
@@ -116,7 +127,7 @@ export class ReadProtectionService {
     }
 
     for (const pattern of this.blockedPatterns) {
-      if (pattern.test(normalized)) {
+      if (normalizedCandidates.some((candidate) => pattern.test(candidate))) {
         return {
           allowed: false,
           reason: `读取被阻止: '${filePath}' 匹配内部缓存文件模式 ${pattern.source}`,

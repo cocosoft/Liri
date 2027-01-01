@@ -27,7 +27,6 @@
  */
 
 import http from 'http';
-import path from 'path';
 
 import {
   getLogger,
@@ -40,18 +39,16 @@ import {
   handleError,
   isAbortReason,
 } from '@openliri/infra/error';
+// 2026-10-01 D-200（子批 C）：枚举类型从 core 叶子引入（保留 HandlerCtx 签名）。
+import type { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
+// PERM-2b（2027-01-02）：文件路径边界适配器已迁入统一权限内核包；此处仅薄转发。
 import {
-  resolveOutputDir,
-  resolveDownloadsDir,
-  resolveAttachmentsDir,
-  resolvePyappHome,
-} from '@openliri/infra/environment';
-import { resolveSandbox } from '@openliri/kernel/spi';
-// 2026-10-01 D-200（子批 C）：原**静态**导入 `@modules/sandbox`（app 层）两个符号
-// （值 `globalWorkspaceManager` + 枚举 `SandboxPermission`）⇒ `infrastructure -> app` 倒挂。
-// 枚举改**相对直连 core 叶子**（同 D-186 四例）；值改经 **core SPI 端口**（`ISandboxPort`，
-// 服务层 → core 为下行，合法）。
-import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
+  checkFilePathPermission,
+  type FilePathPermissionResult,
+} from '@openliri/infra/permission/httpFileAccessAdapter';
+
+export { checkFilePathPermission };
+export type { FilePathPermissionResult };
 
 const logger = getLogger('http:handlerUtils');
 
@@ -93,7 +90,7 @@ export interface HandlerCtx {
   checkFilePathPermission: (
     filePath: string,
     permission: SandboxPermission
-  ) => Promise<boolean>;
+  ) => Promise<FilePathPermissionResult>;
   broadcastEvent: (event: string, data?: Record<string, unknown>) => void;
 }
 
@@ -267,108 +264,6 @@ export function sendApiError(
       error: { code, message, ...(details ? { details } : {}) },
     })
   );
-}
-
-/**
- * 文件路径权限对应的统一权限内核工具名；非文件类权限不进本入口（fail-closed）。
- */
-function resolveFilePathToolName(
-  permission: SandboxPermission
-): 'file_read' | 'file_write' | null {
-  switch (permission) {
-    case SandboxPermission.READ_FILE:
-      return 'file_read';
-    case SandboxPermission.WRITE_FILE:
-      return 'file_write';
-    default:
-      return null;
-  }
-}
-
-/**
- * 检查文件路径是否允许 HTTP 入口访问。
- *
- * 保留既有白名单/沙箱边界作为输入，最终执行授权委托统一内核
- * `authorizeToolCall`；非交互 HTTP 入口的 `ask` fail-closed 为拒绝。
- *
- * @param filePath - 要检查的文件路径
- * @param permission - 需要的权限类型
- * @returns 是否允许操作
- */
-export async function checkFilePathPermission(
-  filePath: string,
-  permission: SandboxPermission
-): Promise<boolean> {
-  const toolName = resolveFilePathToolName(permission);
-  if (!toolName) {
-    logger.warn('文件路径权限检查收到非文件类权限，按 fail-closed 拒绝', {
-      module: 'LocalHTTPService',
-      context: { permission },
-    });
-    return false;
-  }
-
-  const allowedDirs = [
-    resolveOutputDir(),
-    resolveDownloadsDir(),
-    resolveAttachmentsDir(),
-    resolvePyappHome(),
-  ];
-
-  const normalizedPath = path.resolve(filePath);
-  const { isPathWithin } = require('@openliri/infra/environment');
-  const isAllowed = allowedDirs.some((dir) => {
-    return isPathWithin(path.resolve(dir), normalizedPath);
-  });
-
-  if (!isAllowed) {
-    logger.warn(`文件路径不在白名单范围内: ${filePath}`, {
-      module: 'LocalHTTPService',
-      context: { permission, allowedDirs },
-    });
-    return false;
-  }
-
-  // D-200：原直连 `globalWorkspaceManager.get('default')` ⇒ 改经 core SPI 端口。
-  // 语义与端口文档一致：默认工作区**存在但缺权** ⇒ 拒绝；**不存在** ⇒ 放行（保持既有行为）。
-  if (resolveSandbox().isWorkspacePermissionDenied(permission)) {
-    logger.warn(`工作空间缺少必要权限: ${permission}`, {
-      module: 'LocalHTTPService',
-      context: { workspaceId: 'default' },
-    });
-    return false;
-  }
-
-  // PERM-2b（2027-01-02）：最终授权委托统一内核；白名单/沙箱约束保留为输入。
-  const { authorizeToolCall, getEffectivePermissionRoles, PermissionManager } =
-    await import('@openliri/infra/permission');
-  const { getRequestPrincipal } =
-    await import('@openliri/kernel/identity/requestScope.js');
-  const outcome = await authorizeToolCall(PermissionManager.getInstance(), {
-    toolName,
-    args: { file_path: filePath },
-    context: {
-      userId: getRequestPrincipal().userId,
-      userRoles: getEffectivePermissionRoles(),
-      suppressInboxApproval: true,
-      metadata: { source: 'http:file-path' },
-    },
-  });
-
-  if (!outcome.allowed) {
-    logger.warn('文件路径未通过统一权限判定', {
-      module: 'LocalHTTPService',
-      context: {
-        permission,
-        toolName,
-        kind: outcome.kind,
-        reason: outcome.reason,
-      },
-    });
-    return false;
-  }
-
-  return true;
 }
 
 /**

@@ -65,7 +65,7 @@ function makeCtx(body: Record<string, unknown>): HandlerCtx {
   return {
     sendError: () => undefined,
     readRequestBody: async () => JSON.stringify(body),
-    checkFilePathPermission: async () => true,
+    checkFilePathPermission: async () => ({ allowed: true }),
     broadcastEvent: () => undefined,
   };
 }

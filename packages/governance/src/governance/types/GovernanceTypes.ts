@@ -20,6 +20,27 @@ export type ToolExecutionStatus =
   | 'failed'
   | 'cancelled';
 
+/** 治理工具执行状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const GOVERNANCE_TOOL_EXECUTION_TRANSITIONS: Record<
+  ToolExecutionStatus,
+  ToolExecutionStatus[]
+> = {
+  pending: ['validating', 'executing', 'failed', 'cancelled'],
+  validating: [
+    'checking_permissions',
+    'executing_hooks',
+    'executing',
+    'failed',
+    'cancelled',
+  ],
+  checking_permissions: ['executing_hooks', 'executing', 'failed', 'cancelled'],
+  executing_hooks: ['executing', 'failed', 'cancelled'],
+  executing: ['completed', 'failed', 'cancelled'],
+  completed: [],
+  failed: [],
+  cancelled: [],
+};
+
 /**
  * 工具执行事件类型
  */

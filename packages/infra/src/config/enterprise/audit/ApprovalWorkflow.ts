@@ -25,6 +25,19 @@ export type ApprovalStatus =
   | 'expired'
   | 'cancelled';
 
+/** 审批工作流状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const APPROVAL_WORKFLOW_TRANSITIONS: Record<
+  ApprovalStatus,
+  ApprovalStatus[]
+> = {
+  pending: ['approved', 'rejected', 'escalated', 'expired', 'cancelled'],
+  approved: [],
+  rejected: [],
+  escalated: ['pending', 'approved', 'rejected', 'expired', 'cancelled'],
+  expired: [],
+  cancelled: [],
+};
+
 /** 审批级别 */
 export type ApprovalLevel = 'level1' | 'level2' | 'level3';
 

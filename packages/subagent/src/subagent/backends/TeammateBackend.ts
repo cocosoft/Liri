@@ -44,6 +44,16 @@ export type TeammateStatus =
   | 'stopped'
   | 'error';
 
+/** 队友后端状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const TEAMMATE_TRANSITIONS: Record<TeammateStatus, TeammateStatus[]> = {
+  pending: ['starting', 'stopping', 'stopped', 'error'],
+  starting: ['running', 'stopping', 'stopped', 'error'],
+  running: ['stopping', 'stopped', 'error'],
+  stopping: ['stopped', 'error'],
+  stopped: ['starting', 'error'],
+  error: ['starting', 'stopping', 'stopped', 'error'],
+};
+
 export type TeammateBackendType = 'in_process' | 'tmux' | 'iterm' | 'pane';
 
 export interface TeammateBackend {

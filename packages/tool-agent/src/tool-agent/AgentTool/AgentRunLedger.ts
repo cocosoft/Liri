@@ -39,6 +39,14 @@ export type AgentRunStatus =
   | 'completed'
   | 'failed';
 
+/** Agent 运行台账状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const AGENT_RUN_TRANSITIONS: Record<AgentRunStatus, AgentRunStatus[]> = {
+  running: ['cancel_requested', 'completed', 'failed'],
+  cancel_requested: ['cancel_requested', 'completed', 'failed'],
+  completed: [],
+  failed: [],
+};
+
 /** 台账内部条目（含控制面专有字段，不外泄给查询方） */
 export interface AgentRunEntry {
   id: string;
@@ -160,10 +168,7 @@ export function canTransition(
   from: AgentRunStatus,
   to: AgentRunStatus
 ): boolean {
-  if (isTerminalStatus(from)) return false;
-  if (to === 'running') return false;
-  if (to === 'cancel_requested') return from === 'running';
-  return true; // → completed | failed
+  return (AGENT_RUN_TRANSITIONS[from] ?? []).includes(to);
 }
 
 /**

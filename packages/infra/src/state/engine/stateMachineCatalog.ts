@@ -738,6 +738,1170 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     },
     note: '计划产物存于会话 metadata.planArtifact；nextPlanArtifactSubmission 可重开 pending_review ⇒ 无绝对终态。转移函数：nextPlanArtifactSubmission / applyPlanArtifactApproval / requestPlanArtifactRevision / rejectPlanArtifact。',
   },
+  {
+    id: 'bridgeConnection',
+    title: '桥接连接状态（BridgeState）',
+    kind: 'persistent',
+    sourceFile: 'packages/service/src/bridge/state/BridgeStateStore.ts',
+    states: ['ready', 'connected', 'reconnecting', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/service/src/bridge/state/BridgeStateStore.ts',
+      exportName: 'BRIDGE_STATE_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'bridge',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/service/src/bridge/state/BridgeStateStore.ts',
+      exportName: 'BRIDGE_STATE_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/service/src/bridge/state/BridgeStateStore.ts#BridgeStateStore',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '进程内桥接连接态（单例无会话维度）；状态变更经 Store 订阅通知 + 状态机引擎日志记录，无持久化转移审计需求。',
+    },
+    note: '2027-01-02（SM-2 Connection 域迁移）：`bridgeState` 由统一 `StateMachine` 引擎驱动（id=`bridge:connection`，注册到 StateMachineRegistry），`/v1/state/all` 可见；四态均可复位/重连 ⇒ 无终态。原直接 `setState({bridgeState})` 写点（PollManager/HeartbeatManager）已收敛到 `setBridgeState`。',
+  },
+  {
+    id: 'connectionMonitor',
+    title: '前端连接监测状态（ConnectionState）',
+    kind: 'persistent',
+    sourceFile: 'client/src/services/connectionMonitor.ts',
+    states: ['connected', 'disconnected', 'reconnecting', 'offline'],
+    verification: 'source-read',
+    hasTransitionFn: true,
+    owner: 'client-connection',
+    persistence: 'memory',
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence: 'client/src/services/connectionMonitor.ts#connectionMonitor',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '前端本地连接态（跨进程无法注册后端 StateMachineRegistry，文件头注既有裁定）；转移历史由模块内 history（上限 20）与日志记录。',
+    },
+    note: '2027-01-02（SM-2 补登记）：前端本地轻量状态机（规则表 TRANSITIONS + isAllowedConnectionTransition）；此前 client/src 不在扫描面导致漏登。',
+  },
+  {
+    id: 'capabilityPack',
+    title: '可选能力包生命周期（CapabilityPackState）',
+    kind: 'persistent',
+    sourceFile: 'app/src/tools/packs/types.ts',
+    states: ['unloaded', 'installed', 'enabled', 'loaded'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/tools/packs/types.ts',
+      exportName: 'CAPABILITY_PACK_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tools',
+    persistence: 'json-file',
+    transitionRules: {
+      module: 'app/src/tools/packs/types.ts',
+      exportName: 'CAPABILITY_PACK_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'startup-rescan',
+      evidence:
+        'app/src/tools/packs/CapabilityPackRegistry.ts#restorePersistedStates',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '能力包状态为工具面本地生命周期（无会话维度）；变更经 registry 持久化到 state JSON 并由状态机引擎日志记录，非会话级审计对象。',
+    },
+    note: '2027-01-02（P1 迁移）：`CapabilityPackRegistry` 的 states Map 改为 `StateMachine<CapabilityPackState>`，每 pack 注册 id=`capabilityPack:<instance>:<packId>`；持久化恢复经 `restorePersistedStates` 重放；load 失败回退 enabled。',
+  },
+  {
+    id: 'channelSession',
+    title: '通道会话状态（ChannelSessionStatus）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/channels/src/channels/session/ChannelSessionManager.ts',
+    states: ['active', 'idle', 'waiting', 'closed', 'error'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/channels/src/channels/session/ChannelSessionManager.ts',
+      exportName: 'CHANNEL_SESSION_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'channels',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/channels/src/channels/session/ChannelSessionManager.ts',
+      exportName: 'CHANNEL_SESSION_TRANSITIONS',
+    },
+    terminalStates: ['closed'],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/channels/src/channels/session/ChannelSessionManager.ts#ChannelSessionManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '通道会话无 LIRI 会话事件维度；变更经 ChannelEventBus 的 SESSION_UPDATED/CLOSED/TIMEOUT 事件广播并由状态机引擎日志记录。',
+    },
+    note: '2027-01-02（P1 迁移）：每会话一台 `StateMachine<ChannelSessionStatus>`，注册 id=`channel:session:<sessionId>`，会话回收（cleanIdle）时注销；`closed` 为终态（再迁移 fail-fast）。',
+  },
+  {
+    id: 'voiceSession',
+    title: '语音会话生命周期（VoiceSessionState）',
+    kind: 'persistent',
+    sourceFile: 'packages/service/src/voice/types.ts',
+    states: [
+      'idle',
+      'connecting',
+      'connected',
+      'active',
+      'rotating',
+      'disconnected',
+      'error',
+    ],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/service/src/voice/types.ts',
+      exportName: 'VOICE_SESSION_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'voice',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/service/src/voice/types.ts',
+      exportName: 'VOICE_SESSION_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence: 'packages/service/src/voice/VoiceSession.ts#VoiceSession',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '语音会话状态经 WebSocket `session.state_change` 事件推送 + 状态机引擎日志；清理时注销 Registry，无 session/transition 事件维度。',
+    },
+    note: '2027-01-02（P1 迁移）：`VoiceSession` 内部 `_state` 改为 `StateMachine<VoiceSessionState>`（id=`voice:session:<connectionId>`），`VoiceEventBus` 保留为通知镜像（`setState/currentState`）；清理（关闭/错误）时注销机器。',
+  },
+  {
+    id: 'mcpTransport',
+    title: 'MCP 传输连接状态（MCPClientState）',
+    kind: 'persistent',
+    sourceFile: 'packages/mcp/src/mcp/types/index.ts',
+    states: [
+      'disconnected',
+      'connecting',
+      'connected',
+      'authenticating',
+      'ready',
+      'error',
+      'disconnecting',
+    ],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/mcp/src/mcp/transports/MCPTransport.ts',
+      exportName: 'MCP_TRANSPORT_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'mcp',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/mcp/src/mcp/transports/MCPTransport.ts',
+      exportName: 'MCP_TRANSPORT_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence: 'packages/mcp/src/mcp/transports/MCPTransport.ts#MCPTransport',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'MCP 传输连接态为进程内协议连接（无会话维度）；状态变更经状态机引擎日志记录，连接生命周期由传输实现管理。',
+    },
+    note: '2027-01-02（P1 迁移）：`_state` 与 `connected` 布尔字段改为 `StateMachine<MCPClientState>`（id=`mcp:transport:<n>`）；子类既有 `this.connected = true/false` 经受控 setter 走转移表；`isConnected()` 由状态派生。',
+  },
+  {
+    id: 'stage',
+    title: '阶段链阶段状态（StageStatus）',
+    kind: 'persistent',
+    sourceFile: 'app/src/tasks/stageStatus.ts',
+    states: ['pending', 'running', 'awaiting_approval', 'completed', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/tasks/stageStatus.ts',
+      exportName: 'STAGE_STATUS_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tasks',
+    persistence: 'json-file',
+    transitionRules: {
+      module: 'app/src/tasks/stageStatus.ts',
+      exportName: 'STAGE_STATUS_TRANSITIONS',
+    },
+    terminalStates: ['completed'],
+    reconcile: {
+      strategy: 'startup-rescan',
+      evidence: 'app/src/tasks/StageOrchestrator.ts#fromCheckpoint',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '阶段状态持久化于 pdca checkpoint（fromCheckpoint / 启动孤儿扫描恢复），并由 loop_runs 台账与阶段链事件记录；无 session/transition 事件维度。',
+    },
+    note: '2027-01-02（P1 迁移）：`StageOrchestrator` 为每阶段创建 `StateMachine<StageStatus>`（id=`stage:<instance>:<stageId>`）；所有 `.status =` 写入收敛到 `transitionStage`；状态词汇抽到 `stageStatus.ts`（轻量模块供目录/测试载入）。',
+  },
+  {
+    id: 'dshRuntime',
+    title: 'DSH 运行时监督状态（DshRuntimeStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/dsh-compat/src/dsh-compat/runtimeSupervisor.ts',
+    states: ['stopped', 'starting', 'running', 'stopping', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/dsh-compat/src/dsh-compat/runtimeSupervisor.ts',
+      exportName: 'DSH_RUNTIME_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'dsh-compat',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/dsh-compat/src/dsh-compat/runtimeSupervisor.ts',
+      exportName: 'DSH_RUNTIME_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/dsh-compat/src/dsh-compat/runtimeSupervisor.ts#DshRuntimeSupervisor',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'DSH 运行时子进程监督态为进程内生命周期（无会话维度）；已有日志缓冲/错误原因记录与状态机引擎日志，无会话审计维度。',
+    },
+    note: '2027-01-02（P2 迁移）：`DshRuntimeSupervisor.status` 改为 `StateMachine<DshRuntimeStatus>`（id=`dsh:runtime:<n>`，注册 Registry）；状态 getter/setter 经受控转移。',
+  },
+  {
+    id: 'bridgePoll',
+    title: '桥接轮询状态（PollState）',
+    kind: 'persistent',
+    sourceFile: 'packages/service/src/bridge/managers/PollManager.ts',
+    states: ['idle', 'running', 'paused', 'error'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/service/src/bridge/managers/PollManager.ts',
+      exportName: 'POLL_MANAGER_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'bridge',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/service/src/bridge/managers/PollManager.ts',
+      exportName: 'POLL_MANAGER_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/service/src/bridge/managers/PollManager.ts#PollManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '桥接轮询态为进程内调度器本地生命周期（无会话维度）；状态变更由引擎日志记录，错误经 onError/日志观测。',
+    },
+    note: '2027-01-02（P2 迁移）：`PollManager.state` 改为 `StateMachine<PollState>`（id=`bridge:poll:<n>`），start/stop/pause/resume 经转移表。',
+  },
+  {
+    id: 'bridgeHeartbeat',
+    title: '桥接心跳状态（HeartbeatState）',
+    kind: 'persistent',
+    sourceFile: 'packages/service/src/bridge/managers/HeartbeatManager.ts',
+    states: ['idle', 'running', 'paused'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/service/src/bridge/managers/HeartbeatManager.ts',
+      exportName: 'HEARTBEAT_MANAGER_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'bridge',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/service/src/bridge/managers/HeartbeatManager.ts',
+      exportName: 'HEARTBEAT_MANAGER_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/service/src/bridge/managers/HeartbeatManager.ts#HeartbeatManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '桥接心跳态为进程内调度器本地生命周期（无会话维度）；状态变更由引擎日志记录，心跳结果经统计/onError 观测。',
+    },
+    note: '2027-01-02（P2 迁移）：`HeartbeatManager.state` 改为 `StateMachine<HeartbeatState>`（id=`bridge:heartbeat:<n>`）。',
+  },
+  {
+    id: 'bridgeWebSocket',
+    title: '桥接 WebSocket 客户端状态（WebSocketState）',
+    kind: 'persistent',
+    sourceFile: 'packages/service/src/bridge/websocket/WebSocketClient.ts',
+    states: [
+      'connecting',
+      'connected',
+      'reconnecting',
+      'disconnected',
+      'failed',
+    ],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/service/src/bridge/websocket/WebSocketClient.ts',
+      exportName: 'WEBSOCKET_STATE_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'bridge',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/service/src/bridge/websocket/WebSocketClient.ts',
+      exportName: 'WEBSOCKET_STATE_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/service/src/bridge/websocket/WebSocketClient.ts#WebSocketClient',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'WebSocket 客户端连接态为进程内连接实例（无会话维度）；状态变更经 `stateChange` 事件与状态机引擎日志记录。',
+    },
+    note: '2027-01-02（P2 迁移）：`WebSocketClient.state` 改为 `StateMachine<WebSocketState>`（id=`bridge:websocket:<n>`）。',
+  },
+  {
+    id: 'wakeWordEngine',
+    title: '唤醒词引擎状态（WakeWordEngineStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/service/src/voice/WakeWordEngine.ts',
+    states: ['idle', 'listening', 'processing', 'destroyed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/service/src/voice/WakeWordEngine.ts',
+      exportName: 'WAKE_WORD_ENGINE_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'voice',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/service/src/voice/WakeWordEngine.ts',
+      exportName: 'WAKE_WORD_ENGINE_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence: 'packages/service/src/voice/WakeWordEngine.ts#WakeWordEngine',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '唤醒词引擎为语音管线内的进程内引擎实例（无会话事件维度）；状态变更由引擎日志与唤醒回调记录。',
+    },
+    note: '2027-01-02（P2 迁移）：`WakeWordEngine._status` 改为 `StateMachine<WakeWordEngineStatus>`（id=`voice:wakeWord:<n>`）；处理中可被 destroy（destroyed 转移合法）。',
+  },
+  {
+    id: 'audioPlayer',
+    title: 'PCM 音频播放器状态（AudioPlayerState）',
+    kind: 'persistent',
+    sourceFile: 'packages/service/src/services/voice/services/audioPlayer.ts',
+    states: ['idle', 'playing', 'paused', 'stopped'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/service/src/services/voice/services/audioPlayer.ts',
+      exportName: 'AUDIO_PLAYER_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'voice',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/service/src/services/voice/services/audioPlayer.ts',
+      exportName: 'AUDIO_PLAYER_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/service/src/services/voice/services/audioPlayer.ts#PCMAudioPlayer',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '音频播放器状态为进程内播放器实例生命周期（无会话维度）；状态变更经 onStateChange 回调与引擎日志记录。',
+    },
+    note: '2027-01-02（P2 迁移）：`PCMAudioPlayer._state` 改为 `StateMachine<AudioPlayerState>`（id=`voice:audioPlayer:<n>`）；`setState` 经转移表后回调。',
+  },
+  {
+    id: 'knowledgeScheduler',
+    title: '知识编译调度器状态（SchedulerState）',
+    kind: 'persistent',
+    sourceFile: 'packages/knowledge/src/knowledge/KnowledgeCompileScheduler.ts',
+    states: ['idle', 'running', 'waiting', 'stopped'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/knowledge/src/knowledge/KnowledgeCompileScheduler.ts',
+      exportName: 'KNOWLEDGE_SCHEDULER_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'knowledge',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/knowledge/src/knowledge/KnowledgeCompileScheduler.ts',
+      exportName: 'KNOWLEDGE_SCHEDULER_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/knowledge/src/knowledge/KnowledgeCompileScheduler.ts#KnowledgeCompileScheduler',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '知识编译调度器为后台定时任务本地状态（无会话维度）；已有 loop_runs 台账与 R08 后台任务事件（start/skip/fail/complete）记录。',
+    },
+    note: '2027-01-02（P2 迁移）：`KnowledgeCompileScheduler.state` 改为 `StateMachine<SchedulerState>`（id=`knowledge:scheduler:<n>`）。',
+  },
+  {
+    id: 'embeddingCircuit',
+    title: 'Embedding 熔断状态（EmbeddingCircuitState）',
+    kind: 'persistent',
+    sourceFile: 'app/src/ai/embedding/EmbeddingManager.ts',
+    states: ['closed', 'open', 'half-open'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/ai/embedding/EmbeddingManager.ts',
+      exportName: 'EMBEDDING_CIRCUIT_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'ai',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'app/src/ai/embedding/EmbeddingManager.ts',
+      exportName: 'EMBEDDING_CIRCUIT_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence: 'app/src/ai/embedding/EmbeddingManager.ts#EmbeddingManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'Embedding 熔断态为进程内 provider 级熔断器（8min 冷却/半开探测），无会话事件维度；状态由 Cooldown 时间实时派生并经日志记录。',
+    },
+    note: '2027-01-02（P2 迁移）：手写熔断机（按 provider 计数/冷却）导出规则表；`getCircuitStatus` 读时派生 half-open/closed，`recordCircuitFailure/Success` 驱动迁移。',
+  },
+  {
+    id: 'llamaServer',
+    title: 'Llama 服务端状态（LlamaServerStatus）',
+    kind: 'persistent',
+    sourceFile: 'app/src/ai/local/llama/llamaCppSupport.ts',
+    states: ['stopped', 'downloading', 'starting', 'running', 'error'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/ai/local/llama/llamaCppSupport.ts',
+      exportName: 'LLAMA_SERVER_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'ai',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'app/src/ai/local/llama/llamaCppSupport.ts',
+      exportName: 'LLAMA_SERVER_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence: 'app/src/ai/local/llama/llamaCppManagerCore.ts#getStatus',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '本地 Llama 服务端状态为进程内子进程生命周期（无会话维度）；已有 logger 记录与 restartCount/lastError 诊断快照。',
+    },
+    note: '2027-01-02（P2 迁移）：手写机（状态写入在 `llamaCppManagerCore.ts` 各阶段），导出规则表登记；后续可在 managerCore 改为实例 StateMachine。',
+  },
+  {
+    id: 'settlementOutbox',
+    title: '结算投递外箱状态（DeliveryState）',
+    kind: 'persistent',
+    sourceFile: 'app/src/chat/yield/SettlementOutbox.ts',
+    states: ['pending', 'attempting', 'delivered', 'failed', 'dropped'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/chat/yield/SettlementOutbox.ts',
+      exportName: 'SETTLEMENT_DELIVERY_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'chat',
+    persistence: 'sqlite',
+    transitionRules: {
+      module: 'app/src/chat/yield/SettlementOutbox.ts',
+      exportName: 'SETTLEMENT_DELIVERY_TRANSITIONS',
+    },
+    terminalStates: ['delivered', 'dropped'],
+    reconcile: {
+      strategy: 'cas-requeue',
+      evidence: 'app/src/chat/yield/SettlementOutbox.ts#claimImpl',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '结算投递队列行状态（无 LIRI 会话事件维度）；转移经 SQL CAS 与终态守卫落库并留 last_error 审计痕迹，claim 带陈旧窗口自愈重投。',
+    },
+    note: '2027-01-02（P2 迁移）：SQLite 行状态机（hand-written，SQL 条件更新为唯一写入口 `writeStateImpl`）；导出规则表登记；`delivered/dropped` 终态不可改写。',
+  },
+  {
+    id: 'workbenchExtension',
+    title: 'Workbench 扩展状态（WorkbenchExtensionState）',
+    kind: 'persistent',
+    sourceFile: 'app/src/extension/WorkbenchExtensionHost.ts',
+    states: ['installed', 'enabled', 'loaded', 'unloaded'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/extension/WorkbenchExtensionHost.ts',
+      exportName: 'WORKBENCH_EXTENSION_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'extension',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'app/src/extension/WorkbenchExtensionHost.ts',
+      exportName: 'WORKBENCH_EXTENSION_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'app/src/extension/WorkbenchExtensionHost.ts#WorkbenchExtensionHost',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '扩展生命周期为工具面本地状态（无会话维度）；变更已有 WorkbenchExtensionAuditEvent 审计数组与 MCP/导航清理日志。',
+    },
+    note: '2027-01-02（P2 迁移）：每扩展一台 `StateMachine<WorkbenchExtensionState>`（id=`workbenchExtension:<instance>:<id>`，unload 注销）；install/update/enable/disable/load/unload 经转移表。',
+  },
+  {
+    id: 'persistentTaskQueue',
+    title: '持久任务队列状态（QueueStatus）',
+    kind: 'persistent',
+    sourceFile: 'app/src/tasks/PersistentTaskQueue.ts',
+    states: ['queued', 'dequeued', 'running', 'completed', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/tasks/PersistentTaskQueue.ts',
+      exportName: 'PERSISTENT_QUEUE_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tasks',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'app/src/tasks/PersistentTaskQueue.ts',
+      exportName: 'PERSISTENT_QUEUE_TRANSITIONS',
+    },
+    terminalStates: ['completed', 'failed'],
+    reconcile: {
+      strategy: 'startup-rescan',
+      evidence: 'app/src/tasks/PersistentTaskQueue.ts#init',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '队列条目状态为进程内排队态（无会话维度）；已持久化 queue_* 审计日志到 SqliteTaskStore，启动 init 从任务态重建队列。',
+    },
+    note: '2027-01-02（P2 迁移）：队列条目状态机（手写，dequeue/markRunning/markCompleted 驱动）；导出规则表并登记 init 启动重扫。',
+  },
+  {
+    id: 'ticketAssignment',
+    title: '工作项派工状态（AssignmentState）',
+    kind: 'persistent',
+    sourceFile: 'app/src/tasks/ticketAssignmentStore.ts',
+    states: ['pending', 'running', 'ended'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/tasks/ticketAssignmentStore.ts',
+      exportName: 'TICKET_ASSIGNMENT_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tasks',
+    persistence: 'sqlite',
+    transitionRules: {
+      module: 'app/src/tasks/ticketAssignmentStore.ts',
+      exportName: 'TICKET_ASSIGNMENT_TRANSITIONS',
+    },
+    terminalStates: ['ended'],
+    reconcile: {
+      strategy: 'startup-reset',
+      evidence: 'app/src/tasks/ticketAssignmentStore.ts#closeOrphanRunning',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '派工行状态无会话事件维度（设备级 DB 表）；启动期 closeOrphanRunning 将上次崩溃残留 running 收尾为 ended+dropped 并幂等留痕。',
+    },
+    note: '2027-01-02（P2 迁移）：SQLite 派工行状态机（upsert/closeOrphanRunning 驱动）；导出规则表登记；`ended` 终态。',
+  },
+  {
+    id: 'ticketReport',
+    title: '工作项派工报告状态（ReportState）',
+    kind: 'persistent',
+    sourceFile: 'app/src/tasks/ticketAssignmentStore.ts',
+    states: ['progress', 'waiting', 'ready', 'blocked', 'failed', 'dropped'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/tasks/ticketAssignmentStore.ts',
+      exportName: 'TICKET_REPORT_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tasks',
+    persistence: 'sqlite',
+    transitionRules: {
+      module: 'app/src/tasks/ticketAssignmentStore.ts',
+      exportName: 'TICKET_REPORT_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'startup-reset',
+      evidence: 'app/src/tasks/ticketAssignmentStore.ts#closeOrphanRunning',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '派工报告状态为设备级 DB 行字段（无会话事件维度）；孤儿派工由 closeOrphanRunning 统一写 dropped 收尾并留痕。',
+    },
+    note: '2027-01-02（P2 迁移）：手写报告状态机（upsert/孤儿收尾驱动）；导出规则表登记。',
+  },
+  {
+    id: 'devicePairing',
+    title: '设备配对状态（PairingStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/channels/src/channels/DevicePairingService.ts',
+    states: ['unpaired', 'pairing', 'paired', 'expired', 'rejected'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/channels/src/channels/DevicePairingService.ts',
+      exportName: 'DEVICE_PAIRING_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'channels',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/channels/src/channels/DevicePairingService.ts',
+      exportName: 'DEVICE_PAIRING_TRANSITIONS',
+    },
+    terminalStates: ['paired', 'expired', 'rejected'],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/channels/src/channels/DevicePairingService.ts#DevicePairingService',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '设备配对为进程内安全配对流程（无会话事件维度）；状态经配对事件（codeGenerated/devicePaired/pairingRejected/codeExpired）观测。',
+    },
+    note: '2027-01-02（P2 迁移）：手写配对状态机（generatePairingCode/validatePairingCode/expireCode 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'wechatCli',
+    title: '微信 CLI 生命周期状态（CliState）',
+    kind: 'persistent',
+    sourceFile: 'packages/channels/src/channels/wechat/cli-manager.ts',
+    states: [
+      'idle',
+      'installing',
+      'installed',
+      'starting',
+      'running',
+      'waiting_scan',
+      'logged_in',
+      'error',
+    ],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/channels/src/channels/wechat/cli-manager.ts',
+      exportName: 'WECHAT_CLI_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'channels',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/channels/src/channels/wechat/cli-manager.ts',
+      exportName: 'WECHAT_CLI_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/channels/src/channels/wechat/cli-manager.ts#WeixinCliManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '微信 CLI 进程态为通道本地生命周期（无会话事件维度）；状态经 `state` 事件与状态机引擎日志记录。',
+    },
+    note: '2027-01-02（P2 迁移）：`WeixinCliManager._state` 改为 `StateMachine<CliState>`（id=`wechat:cli:<n>`），既有 `_state =` 写点经受控 getter/setter。',
+  },
+  {
+    id: 'governanceToolExecution',
+    title: '治理工具执行管线状态（ToolExecutionStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/governance/src/governance/types/GovernanceTypes.ts',
+    states: [
+      'pending',
+      'validating',
+      'checking_permissions',
+      'executing_hooks',
+      'executing',
+      'completed',
+      'failed',
+      'cancelled',
+    ],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/governance/src/governance/types/GovernanceTypes.ts',
+      exportName: 'GOVERNANCE_TOOL_EXECUTION_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'governance',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/governance/src/governance/types/GovernanceTypes.ts',
+      exportName: 'GOVERNANCE_TOOL_EXECUTION_TRANSITIONS',
+    },
+    terminalStates: ['completed', 'failed', 'cancelled'],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/governance/src/governance/managers/GovernanceManager.ts#GovernanceManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '治理执行管线为单次工具调用的进程内阶段态（无会话事件维度）；结果经 GovernanceAuditService/GovernanceEvent 记录。',
+    },
+    note: '2027-01-02（P2 迁移）：手写管线状态机（GovernanceManager activeExecutions 驱动）；导出规则表登记；终态 completed/failed/cancelled。',
+  },
+  {
+    id: 'approvalWorkflow',
+    title: '企业审批工作流状态（ApprovalStatus）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/infra/src/config/enterprise/audit/ApprovalWorkflow.ts',
+    states: [
+      'pending',
+      'approved',
+      'rejected',
+      'escalated',
+      'expired',
+      'cancelled',
+    ],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/infra/src/config/enterprise/audit/ApprovalWorkflow.ts',
+      exportName: 'APPROVAL_WORKFLOW_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'infra',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/infra/src/config/enterprise/audit/ApprovalWorkflow.ts',
+      exportName: 'APPROVAL_WORKFLOW_TRANSITIONS',
+    },
+    terminalStates: ['approved', 'rejected', 'expired', 'cancelled'],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/infra/src/config/enterprise/audit/ApprovalWorkflow.ts#ApprovalWorkflow',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '企业审批工作流为进程内审批请求状态（无会话维度）；已有审批 logger 与升级 listener 审计记录。',
+    },
+    note: '2027-01-02（P2 迁移）：手写审批状态机（approve/reject/escalate/cancel 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'execApproval',
+    title: '企业执行审批状态（ExecApprovalStatus）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/infra/src/config/enterprise/audit/ExecApprovalManager.ts',
+    states: ['pending', 'approved', 'rejected', 'cancelled', 'timed_out'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module:
+        'packages/infra/src/config/enterprise/audit/ExecApprovalManager.ts',
+      exportName: 'EXEC_APPROVAL_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'infra',
+    persistence: 'memory',
+    transitionRules: {
+      module:
+        'packages/infra/src/config/enterprise/audit/ExecApprovalManager.ts',
+      exportName: 'EXEC_APPROVAL_TRANSITIONS',
+    },
+    terminalStates: ['approved', 'rejected', 'cancelled', 'timed_out'],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/infra/src/config/enterprise/audit/ExecApprovalManager.ts#ExecApprovalManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '执行审批为进程内审批请求状态（无会话维度）；已有审批 logger 与待审批统计记录。',
+    },
+    note: '2027-01-02（P2 迁移）：手写审批状态机（approve/reject/cancel/timeout 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'enterpriseSandbox',
+    title: '企业沙箱实例状态（SandboxStatus）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/infra/src/config/enterprise/sandbox/EnterpriseSandboxManager.ts',
+    states: ['creating', 'running', 'paused', 'stopped', 'error'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module:
+        'packages/infra/src/config/enterprise/sandbox/EnterpriseSandboxManager.ts',
+      exportName: 'SANDBOX_STATUS_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'infra',
+    persistence: 'memory',
+    transitionRules: {
+      module:
+        'packages/infra/src/config/enterprise/sandbox/EnterpriseSandboxManager.ts',
+      exportName: 'SANDBOX_STATUS_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/infra/src/config/enterprise/sandbox/EnterpriseSandboxManager.ts#EnterpriseSandboxManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '企业沙箱实例为进程内沙箱管理对象（无会话维度）；变更经管理器日志/统计观测。',
+    },
+    note: '2027-01-02（P2 迁移）：手写沙箱状态机（create/start/stop 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'incident',
+    title: '告警事件状态（IncidentStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/infra/src/monitoring/incidents/IncidentManager.ts',
+    states: ['firing', 'acknowledged', 'investigating', 'resolved', 'closed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/infra/src/monitoring/incidents/IncidentManager.ts',
+      exportName: 'INCIDENT_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'monitoring',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/infra/src/monitoring/incidents/IncidentManager.ts',
+      exportName: 'INCIDENT_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/infra/src/monitoring/incidents/IncidentManager.ts#IncidentManager',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '告警事件为监控域进程内状态（无会话维度）；已有 IncidentManager 统计快照与事件日志。',
+    },
+    note: '2027-01-02（P2 迁移）：手写告警状态机（updateStatus/close 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'knowledgeTaskQueue',
+    title: '知识任务队列状态（TaskQueue TaskStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/knowledge/src/knowledge/TaskQueue.ts',
+    states: ['pending', 'running', 'done', 'failed', 'cancelled'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/knowledge/src/knowledge/TaskQueue.ts',
+      exportName: 'KNOWLEDGE_TASK_QUEUE_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'knowledge',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/knowledge/src/knowledge/TaskQueue.ts',
+      exportName: 'KNOWLEDGE_TASK_QUEUE_TRANSITIONS',
+    },
+    terminalStates: ['done', 'failed', 'cancelled'],
+    reconcile: {
+      strategy: 'none',
+      evidence: 'packages/knowledge/src/knowledge/TaskQueue.ts#TaskQueue',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '知识编译任务队列为进程内队列（无会话维度）；任务结果经 onProgress 回调与日志记录。',
+    },
+    note: '2027-01-02（P2 迁移）：手写队列状态机（cancel/run/done/fail 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'officeEditSession',
+    title: 'Office 编辑会话状态（OfficeEditSessionStatus）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/office-doc/src/office-doc/edit/OfficeEditSessionService.ts',
+    states: ['active', 'committed', 'discarded', 'conflict'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module:
+        'packages/office-doc/src/office-doc/edit/OfficeEditSessionService.ts',
+      exportName: 'OFFICE_EDIT_SESSION_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'office',
+    persistence: 'memory',
+    transitionRules: {
+      module:
+        'packages/office-doc/src/office-doc/edit/OfficeEditSessionService.ts',
+      exportName: 'OFFICE_EDIT_SESSION_TRANSITIONS',
+    },
+    terminalStates: ['committed', 'discarded'],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/office-doc/src/office-doc/edit/OfficeEditSessionService.ts#OfficeEditSessionService',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'Office 编辑会话为服务内会话记录（无 LIRI 会话事件维度）；冲突/提交结果随工具结果返回并记录。',
+    },
+    note: '2027-01-02（P2 迁移）：手写编辑会话状态机（commit/discard/conflict 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'teammate',
+    title: '队友后端状态（TeammateStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/subagent/src/subagent/backends/TeammateBackend.ts',
+    states: ['pending', 'starting', 'running', 'stopping', 'stopped', 'error'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/subagent/src/subagent/backends/TeammateBackend.ts',
+      exportName: 'TEAMMATE_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'subagent',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/subagent/src/subagent/backends/TeammateBackend.ts',
+      exportName: 'TEAMMATE_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/subagent/src/subagent/backends/TeammateBackend.ts#TeammateBackend',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '队友后端句柄为进程内执行器状态（无会话事件维度）；变更经 TeammateStatusHandler 回调通知。',
+    },
+    note: '2027-01-02（P2 迁移）：手写句柄状态机（start/stop/error 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'agentRun',
+    title: 'Agent 运行台账状态（AgentRunStatus）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts',
+    states: ['running', 'cancel_requested', 'completed', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts',
+      exportName: 'AGENT_RUN_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tool-agent',
+    persistence: 'memory',
+    transitionRules: {
+      module: 'packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts',
+      exportName: 'AGENT_RUN_TRANSITIONS',
+    },
+    terminalStates: ['completed', 'failed'],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts#AgentRunLedger',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'Agent 运行台账为进程内运行态（由 AgentRunStore SQLite 台账持久化）；`canTransition` 与规则表同源，终态不可迁移。',
+    },
+    note: '2027-01-02（P2 迁移）：将既有 `canTransition` 收敛到导出的 `AGENT_RUN_TRANSITIONS`（同一转移表供目录 R09-008 校验）。',
+  },
+  {
+    id: 'agentRunPersisted',
+    title: 'Agent 运行持久化状态（PersistedRunStatus）',
+    kind: 'persistent',
+    sourceFile: 'packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts',
+    states: ['running', 'cancel_requested', 'completed', 'failed', 'unknown'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts',
+      exportName: 'PERSISTED_RUN_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tool-agent',
+    persistence: 'sqlite',
+    transitionRules: {
+      module: 'packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts',
+      exportName: 'PERSISTED_RUN_TRANSITIONS',
+    },
+    terminalStates: ['completed', 'failed', 'unknown'],
+    reconcile: {
+      strategy: 'startup-reset',
+      evidence:
+        'packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts#markStaleRunsUnknown',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'Agent 运行持久化为 SQLite 行台账（无会话事件维度）；启动期 markStaleRunsUnknown 将陈旧 running/cancel_requested 收尾为 unknown，终态冻结。',
+    },
+    note: '2027-01-02（P2 迁移）：SQLite 行状态机（startRun/markCancelRequested/settle/markStaleRunsUnknown 驱动）；导出规则表登记。',
+  },
+  {
+    id: 'officeCliInstall',
+    title: 'OfficeCLI 安装状态（OfficeCliInstallState · office）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/office/src/office/doc/installation/OfficeCliInstallService.ts',
+    states: ['idle', 'running', 'completed', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module:
+        'packages/office/src/office/doc/installation/OfficeCliInstallService.ts',
+      exportName: 'OFFICE_CLI_INSTALL_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'office',
+    persistence: 'memory',
+    transitionRules: {
+      module:
+        'packages/office/src/office/doc/installation/OfficeCliInstallService.ts',
+      exportName: 'OFFICE_CLI_INSTALL_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/office/src/office/doc/installation/OfficeCliInstallService.ts#OfficeCliInstallServiceImpl',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'OfficeCLI 安装服务为进程内安装任务状态（无会话维度）；进度经 GET 状态快照与日志观测。',
+    },
+    note: '2027-01-02（P2 迁移）：手写安装状态机（install 驱动）；导出规则表登记。与 office-doc 子包副本同构。',
+  },
+  {
+    id: 'officeCliInstallDoc',
+    title: 'OfficeCLI 安装状态（OfficeCliInstallState · office-doc）',
+    kind: 'persistent',
+    sourceFile:
+      'packages/office-doc/src/office-doc/installation/OfficeCliInstallService.ts',
+    states: ['idle', 'running', 'completed', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module:
+        'packages/office-doc/src/office-doc/installation/OfficeCliInstallService.ts',
+      exportName: 'OFFICE_CLI_INSTALL_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'office',
+    persistence: 'memory',
+    transitionRules: {
+      module:
+        'packages/office-doc/src/office-doc/installation/OfficeCliInstallService.ts',
+      exportName: 'OFFICE_CLI_INSTALL_TRANSITIONS',
+    },
+    terminalStates: [],
+    reconcile: {
+      strategy: 'none',
+      evidence:
+        'packages/office-doc/src/office-doc/installation/OfficeCliInstallService.ts#OfficeCliInstallServiceImpl',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        'OfficeCLI 安装服务（office-doc 子包副本）为进程内安装任务状态（无会话维度）；进度经 GET 状态快照与日志观测。',
+    },
+    note: '2027-01-02（P2 迁移）：手写安装状态机（install 驱动）；导出规则表登记。',
+  },
 ];
 
 /**

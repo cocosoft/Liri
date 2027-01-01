@@ -28,6 +28,9 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 // Q-H2（2026-10-13）：默认语言统一走 `constants/common.ts` 唯一真源（原写死 'zh-CN'）
 import { DEFAULT_LOCALE } from '@openliri/infra/constants';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 import { VadDetector } from '@openliri/service/services/voice/services/vadDetector';
 import { STTRegistry } from '@openliri/service/services/voice/services/sttRegistry';
 
@@ -70,6 +73,17 @@ export type WakeWordEngineStatus =
   | 'processing'
   | 'destroyed';
 
+/** 唤醒词引擎状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const WAKE_WORD_ENGINE_TRANSITIONS: TransitionRules<WakeWordEngineStatus> =
+  {
+    idle: ['listening', 'destroyed'],
+    listening: ['processing', 'destroyed', 'idle'],
+    processing: ['listening', 'destroyed'],
+    destroyed: ['listening', 'idle'],
+  };
+
+let wakeWordEngineSeq = 0;
+
 /** 触发词规范化：trim 并过滤空白项，避免空字符串匹配任意语音 */
 function normalizeTriggers(triggers: string[]): string[] {
   return triggers
@@ -91,8 +105,9 @@ export class WakeWordEngine {
   private speechBuffer: Float64Array = new Float64Array(0);
   /** 语音段开始时间戳 */
   private speechStartMs: number = 0;
-  /** 当前引擎状态 */
-  private _status: WakeWordEngineStatus = 'idle';
+  /** 当前引擎状态机（唯一状态事实源；注册到 StateMachineRegistry） */
+  private readonly machine: StateMachine<WakeWordEngineStatus>;
+  private readonly registryId: string;
   /** 采样率 */
   private readonly sampleRate: number;
   /** STT 语言 */
@@ -149,6 +164,40 @@ export class WakeWordEngine {
     this.minSpeechSamples = Math.floor(
       (this.sampleRate * minSpeechDurationMs) / 1000
     );
+    this.registryId = `voice:wakeWord:${++wakeWordEngineSeq}`;
+    this.machine = new StateMachine<WakeWordEngineStatus>({
+      initialState: 'idle',
+      rules: WAKE_WORD_ENGINE_TRANSITIONS,
+      contextId: this.registryId,
+      criticalStates: ['destroyed'],
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<WakeWordEngineStatus> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
+  }
+
+  private get _status(): WakeWordEngineStatus {
+    return this.getStateMachine().getState();
+  }
+
+  private set _status(next: WakeWordEngineStatus) {
+    this.getStateMachine().transition(next, 'wake-word-status');
   }
 
   /** 当前引擎状态 */

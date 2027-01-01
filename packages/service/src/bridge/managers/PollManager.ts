@@ -10,6 +10,9 @@ import type {
   BackoffConfig,
 } from '../types/index.js';
 import { bridgeStateStore } from '../state/BridgeStateStore.js';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -19,6 +22,16 @@ const logger = getLogger('bridge:managers:PollManager');
  * 轮询状态
  */
 export type PollState = 'idle' | 'running' | 'paused' | 'error';
+
+/** 轮询管理器状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const POLL_MANAGER_TRANSITIONS: TransitionRules<PollState> = {
+  idle: ['running', 'paused', 'error'],
+  running: ['paused', 'idle', 'error'],
+  paused: ['running', 'idle', 'error'],
+  error: ['idle', 'running', 'paused'],
+};
+
+let pollManagerSeq = 0;
 
 /**
  * 轮询统计信息
@@ -91,7 +104,8 @@ export class PollManager {
   private readonly getActiveSessionCount?: () => number;
   private readonly maxSessions?: number;
 
-  private state: PollState = 'idle';
+  private readonly machine: StateMachine<PollState>;
+  private readonly registryId: string;
   private totalPolls = 0;
   private successfulPolls = 0;
   private failedPolls = 0;
@@ -116,6 +130,40 @@ export class PollManager {
     this.signal = options.signal;
     this.getActiveSessionCount = options.getActiveSessionCount;
     this.maxSessions = options.maxSessions;
+    this.registryId = `bridge:poll:${++pollManagerSeq}`;
+    this.machine = new StateMachine<PollState>({
+      initialState: 'idle',
+      rules: POLL_MANAGER_TRANSITIONS,
+      contextId: this.registryId,
+      criticalStates: ['error'],
+    });
+    StateMachineRegistry.getInstance().register(
+      this.registryId,
+      this.machine as unknown as StateMachine<string>
+    );
+  }
+
+  /** 获取状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(): StateMachine<PollState> {
+    const registry = StateMachineRegistry.getInstance();
+    if (
+      registry.find(this.registryId) !==
+      (this.machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(
+        this.registryId,
+        this.machine as unknown as StateMachine<string>
+      );
+    }
+    return this.machine;
+  }
+
+  private get state(): PollState {
+    return this.getStateMachine().getState();
+  }
+
+  private set state(next: PollState) {
+    this.getStateMachine().transition(next, 'poll-state');
   }
 
   /**
@@ -167,10 +215,7 @@ export class PollManager {
 
     this.shutdownRequested = false;
     this.state = 'running';
-    bridgeStateStore.setState((prev) => ({
-      ...prev,
-      bridgeState: 'ready',
-    }));
+    bridgeStateStore.setBridgeState('ready');
 
     await this.runPollLoop();
   }
@@ -187,11 +232,10 @@ export class PollManager {
       this.pollTimer = null;
     }
 
-    bridgeStateStore.setState((prev) => ({
-      ...prev,
-      bridgeState:
-        prev.bridgeState === 'connected' ? prev.bridgeState : 'ready',
-    }));
+    const currentBridgeState = bridgeStateStore.getState().bridgeState;
+    if (currentBridgeState !== 'connected' && currentBridgeState !== 'ready') {
+      bridgeStateStore.setBridgeState('ready');
+    }
   }
 
   /**
@@ -336,11 +380,7 @@ export class PollManager {
     this.failedPolls++;
     this.consecutiveErrors++;
 
-    bridgeStateStore.setState((prev) => ({
-      ...prev,
-      error: error.message,
-      bridgeState: 'reconnecting',
-    }));
+    bridgeStateStore.setBridgeState('reconnecting', error.message);
 
     this.onError(error);
   }

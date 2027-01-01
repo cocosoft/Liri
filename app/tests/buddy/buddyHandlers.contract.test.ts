@@ -39,7 +39,7 @@ const ctx = {
     );
   },
   readRequestBody: async () => '{}',
-  checkFilePathPermission: async () => true,
+  checkFilePathPermission: async () => ({ allowed: true }),
   broadcastEvent: () => {},
 } as unknown as HandlerCtx;
 

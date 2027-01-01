@@ -67,8 +67,8 @@ import {
 import {
   setChannelPermissionConfig,
   getChannelPermissionConfig,
-  checkResourcePermission,
-  checkToolPermission,
+  checkChannelResourcePermission,
+  checkChannelToolPermission,
   isResourceAccessAllowed,
   isToolAccessAllowed,
 } from '@openliri/infra/security';
@@ -443,8 +443,8 @@ export {
   channelPermissions,
   setChannelPermissionConfig,
   getChannelPermissionConfig,
-  checkResourcePermission,
-  checkToolPermission,
+  checkChannelResourcePermission,
+  checkChannelToolPermission,
   isResourceAccessAllowed,
   isToolAccessAllowed,
 } from '@openliri/infra/security';

@@ -13,12 +13,15 @@ afterEach(() => {
   }
 });
 
-function harness(filePath: string) {
+function harness(
+  filePath: string,
+  permission: { allowed: boolean; reason?: string } = { allowed: true }
+) {
   let status = 0;
   let payload = '';
   const ctx = {
     readRequestBody: async () => JSON.stringify({ filePath }),
-    checkFilePathPermission: async () => true,
+    checkFilePathPermission: async () => permission,
     sendError: () => {
       status = 500;
     },
@@ -71,5 +74,20 @@ describe('Phase 40：send-to-ai 接入层保护', () => {
     await h.run();
     expect(h.getStatus()).toBe(415);
     expect(h.getPayload()).toContain('二进制');
+  });
+
+  it('统一内核拒绝原因透传到 403 文案（不误报白名单越界）', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'send-to-ai-perm-'));
+    dirs.push(dir);
+    const file = join(dir, 'deny.txt');
+    writeFileSync(file, 'hello');
+    const h = harness(file, {
+      allowed: false,
+      reason: 'permission denied: rule-file-deny',
+    });
+    await h.run();
+    expect(h.getStatus()).toBe(403);
+    expect(h.getPayload()).toContain('rule-file-deny');
+    expect(h.getPayload()).not.toContain('not in whitelist');
   });
 });

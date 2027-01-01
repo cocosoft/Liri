@@ -30,12 +30,18 @@ import {
   type CapabilityPackStateStore,
   type PersistedCapabilityPackState,
 } from './CapabilityPackPersistence';
-import type {
-  CapabilityPackLoader,
-  CapabilityPackLoadContribution,
-  CapabilityPackManifest,
-  CapabilityPackState,
+import {
+  CAPABILITY_PACK_TRANSITIONS,
+  type CapabilityPackLoader,
+  type CapabilityPackLoadContribution,
+  type CapabilityPackManifest,
+  type CapabilityPackState,
 } from './types';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+
+/** 每个 registry 实例使用独立前缀，避免测试/多实例创建同名 pack 时 Registry id 冲突 */
+let capabilityPackRegistryInstanceSeq = 0;
 
 type FlagRule = { flags: readonly FeatureFlag[]; mode: 'all' | 'any' };
 
@@ -149,7 +155,11 @@ export class CapabilityPackRegistry {
   private readonly skillOwners = new Map<string, string>();
   private readonly loaders = new Map<string, CapabilityPackLoader>();
   private readonly flagRules = new Map<string, FlagRule>();
-  private readonly states = new Map<string, CapabilityPackState>();
+  private readonly machines = new Map<
+    string,
+    StateMachine<CapabilityPackState>
+  >();
+  private readonly registryInstancePrefix: string;
   private readonly desiredStates = new Map<
     string,
     PersistedCapabilityPackState
@@ -161,10 +171,20 @@ export class CapabilityPackRegistry {
   constructor(options: CapabilityPackRegistryOptions = {}) {
     this.unloadDrainTimeoutMs = options.unloadDrainTimeoutMs ?? 5000;
     this.stateStore = options.stateStore;
+    this.registryInstancePrefix = `capabilityPack:${++capabilityPackRegistryInstanceSeq}`;
     const manifests = options.manifests ?? DEFAULT_MANIFESTS;
     for (const manifest of manifests) {
       this.manifests.set(manifest.id, manifest);
-      this.states.set(manifest.id, 'unloaded');
+      const machine = new StateMachine<CapabilityPackState>({
+        initialState: 'unloaded',
+        rules: CAPABILITY_PACK_TRANSITIONS,
+        contextId: `${this.registryInstancePrefix}:${manifest.id}`,
+      });
+      this.machines.set(manifest.id, machine);
+      StateMachineRegistry.getInstance().register(
+        `${this.registryInstancePrefix}:${manifest.id}`,
+        machine as unknown as StateMachine<string>
+      );
       for (const toolName of manifest.tools) {
         if (!this.toolOwners.has(toolName)) {
           this.toolOwners.set(toolName, manifest.id);
@@ -195,13 +215,38 @@ export class CapabilityPackRegistry {
     for (const [id, persistedState] of Object.entries(persisted)) {
       if (!this.manifests.has(id)) continue;
       if (persistedState === 'enabled' && this.isFlagAllowed(id)) {
-        this.states.set(id, 'enabled');
+        this.transitionState(id, 'enabled', 'restorePersistedStates');
         this.desiredStates.set(id, 'enabled');
       } else if (persistedState === 'installed') {
-        this.states.set(id, 'installed');
+        this.transitionState(id, 'installed', 'restorePersistedStates');
         this.desiredStates.set(id, 'installed');
       }
     }
+  }
+
+  /** 获取指定 pack 的状态机实例（R09-002：已注册到 StateMachineRegistry） */
+  getStateMachine(id: string): StateMachine<CapabilityPackState> {
+    this.requireManifest(id);
+    const machine = this.machines.get(id);
+    if (!machine) {
+      throw new Error(`Capability pack state machine not found: ${id}`);
+    }
+    const registry = StateMachineRegistry.getInstance();
+    const registryId = `${this.registryInstancePrefix}:${id}`;
+    if (
+      registry.find(registryId) !== (machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(registryId, machine as unknown as StateMachine<string>);
+    }
+    return machine;
+  }
+
+  private transitionState(
+    id: string,
+    to: CapabilityPackState,
+    reason: string
+  ): void {
+    this.getStateMachine(id).transition(to, reason);
   }
 
   private persistDesiredState(
@@ -236,13 +281,12 @@ export class CapabilityPackRegistry {
 
   getState(id: string): CapabilityPackState {
     this.requireManifest(id);
-    return this.states.get(id) ?? 'unloaded';
+    return this.getStateMachine(id).getState();
   }
 
   listLoaded(): string[] {
-    return [...this.states.entries()]
-      .filter(([, state]) => state === 'loaded')
-      .map(([id]) => id)
+    return [...this.manifests.keys()]
+      .filter((id) => this.getState(id) === 'loaded')
       .sort();
   }
 
@@ -255,7 +299,7 @@ export class CapabilityPackRegistry {
   isToolLoaded(toolName: string): boolean {
     const owner = this.toolOwners.get(toolName);
     if (!owner) return true;
-    return this.states.get(owner) === 'loaded';
+    return this.getState(owner) === 'loaded';
   }
 
   /** #2705：该技能是否属于某个能力包（域内技能） */
@@ -272,7 +316,7 @@ export class CapabilityPackRegistry {
   isSkillLoaded(skillName: string): boolean {
     const owner = this.skillOwners.get(skillName);
     if (!owner) return true;
-    return this.states.get(owner) === 'loaded';
+    return this.getState(owner) === 'loaded';
   }
 
   /** flag 是否允许该 pack 启用（兼容旧 kill-switch；含编译期裁剪） */
@@ -300,12 +344,12 @@ export class CapabilityPackRegistry {
 
   install(id: string): void {
     this.requireManifest(id);
-    const state = this.states.get(id) ?? 'unloaded';
+    const state = this.getState(id);
     if (state === 'unloaded') {
       for (const dep of this.requireManifest(id).requires ?? []) {
         this.install(dep);
       }
-      this.states.set(id, 'installed');
+      this.transitionState(id, 'installed', 'install');
       this.persistDesiredState(id, 'installed');
     }
   }
@@ -313,24 +357,24 @@ export class CapabilityPackRegistry {
   enable(id: string): boolean {
     this.requireManifest(id);
     if (!this.isFlagAllowed(id)) return false;
-    const state = this.states.get(id) ?? 'unloaded';
+    const state = this.getState(id);
     if (state === 'loaded' || state === 'enabled') {
       this.persistDesiredState(id, 'enabled');
       return true;
     }
     if (state === 'unloaded') this.install(id);
-    this.states.set(id, 'enabled');
+    this.transitionState(id, 'enabled', 'enable');
     this.persistDesiredState(id, 'enabled');
     return true;
   }
 
   async load(id: string): Promise<boolean> {
     const manifest = this.requireManifest(id);
-    if (this.states.get(id) === 'loaded') return true;
+    if (this.getState(id) === 'loaded') return true;
     if (!this.isFlagAllowed(id)) return false;
-    const state = this.states.get(id) ?? 'unloaded';
+    const state = this.getState(id);
     if (state === 'unloaded') this.install(id);
-    if (this.states.get(id) !== 'enabled') {
+    if (this.getState(id) !== 'enabled') {
       if (!this.enable(id)) return false;
     }
 
@@ -345,7 +389,7 @@ export class CapabilityPackRegistry {
     try {
       if (loader) contribution = await loader(manifest);
     } catch (error) {
-      this.states.set(id, 'enabled');
+      this.transitionState(id, 'enabled', 'loadFailed');
       this.persistDesiredState(id, 'enabled');
       throw error;
     }
@@ -386,7 +430,7 @@ export class CapabilityPackRegistry {
     }
 
     this.loaded.set(id, entry);
-    this.states.set(id, 'loaded');
+    this.transitionState(id, 'loaded', 'load');
     return true;
   }
 
@@ -410,7 +454,9 @@ export class CapabilityPackRegistry {
     this.requireManifest(id);
     const entry = this.loaded.get(id);
     if (!entry) {
-      if (this.states.get(id) === 'loaded') this.states.set(id, 'unloaded');
+      if (this.getState(id) === 'loaded') {
+        this.transitionState(id, 'unloaded', 'unload');
+      }
       return;
     }
     if (entry.unloadPromise) return entry.unloadPromise;
@@ -435,7 +481,7 @@ export class CapabilityPackRegistry {
         try {
           await entry.cleanup?.();
         } finally {
-          this.states.set(id, 'unloaded');
+          this.transitionState(id, 'unloaded', 'unload');
         }
       }
     })();

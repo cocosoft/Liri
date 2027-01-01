@@ -88,6 +88,11 @@ export interface RequestPermissionResponse {
   reason?: string;
 }
 
+/**
+ * ACP 协议外围审批辅助（非工具执行授权内核）。
+ * 仅处理协议侧 permission request；不得直接作为执行授权放行面；
+ * 若接入工具执行路径，最终仍必须经统一权限内核 authorizeToolCall / checkPermissionForTool。
+ */
 export async function resolvePermissionRequest(
   params: ResolvePermissionRequestParams,
   _deps?: { prompt?: (msg: string) => Promise<string> }

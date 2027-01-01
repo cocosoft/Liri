@@ -1655,7 +1655,6 @@ class ArchitectureLinter {
       'session/types/ToolUseBlock.ts',
       // 权限模块内部类型
       'permission/types/PermissionContext.ts',
-      'security/permission/PermissionContext.ts',
       'permission/Permission.ts',
       'permission/PermissionChecker.ts',
       // AI 层工具接口
@@ -1702,7 +1701,6 @@ class ArchitectureLinter {
       'permission/utils/RuleMatcher.ts',
       'system/state/types.ts',
       'tools/types/PermissionContext.ts',
-      'security/SecurityPermissionView.ts',
       // 2026-08-29 R05-013 治理（二）：模块事实源 vs 类型中心死类型——冲突根源在类型中心
       //   - session/types/message.ts 是会话消息事实规范（@deprecated 迁 DataMessage 中），不应被报
       //   - utils/config.d.ts 是 AppConfig 配置事实源（同目录 config.ts 已于 2026-11-01 B4 删除：零引用）；utils/settings/types.ts 是 HooksSettings 事实源（类型中心版为空壳/同构副本）
@@ -4039,12 +4037,15 @@ class ArchitectureLinter {
    * **为什么是硬报错而非松散告警**（方案 1.4 裁断）：Liri 稳定性依赖**完全可预测性**，松散告警终将
    * 退化为今日 streaming 层那种裸字符串碎片（实证：`'running'`/`'completed'` 散落各层）。
    *
-   * **判据**：`app/src/**`（排除测试文件）中出现的**有运行时锚点**的状态机形状导出，必须**要么**
-   * 在**定义目录** `packages/infra/src/state/engine/stateMachineCatalog.ts` 登记，**要么**在**显式豁免清单**
-   * `scripts/state-machine-allowlist.json`（每条附 `reason`）登记；否则报 error。
+   * **判据**：`app/src/**`、`packages/*\/src/**` 与 `client/src/**`（排除测试文件）中出现的状态机
+   * 形状导出，必须**要么**在**定义目录** `packages/infra/src/state/engine/stateMachineCatalog.ts`
+   * 登记，**要么**在**显式豁免清单** `scripts/state-machine-allowlist.json`（每条附 `reason`）登记；
+   * 否则报 error。
    *
    *   ① `export enum <Name>`（`Name` 以 `Status` / `State` 结尾）
    *   ② `export const <NAME> = [ … ]` 或 `= new Set([ … ])`（`NAME` 以 `_STATUSES` / `_STATES` 结尾）
+   *   ③ `export type <Name> = 'a' | 'b' …`（`Name` 以 `Status` / `State` 结尾，且右值是 ≥2 个
+   *      字符串字面量的纯联合 —— 2027-01-02 SM-1 扩面，关闭类型联合盲区）
    *
    * **登记来源（三个，全部显式且可追溯）**：
    *   - `STATE_MACHINES[].verifyRef`（精确 `module#exportName` 锚点）；
@@ -4052,10 +4053,10 @@ class ArchitectureLinter {
    *     前者是已登记事实源文件，后者是"同名不同物"登记，理由见目录内 `note`/`reason`）；
    *   - `scripts/state-machine-allowlist.json`（精确 `file#exportName`；`exportName: "*"` 为文件级）。
    *
-   * ⚠️ **局限（如实）**：仅识别 **`enum` / `as const`(Set) 数组** 两类**有运行时锚点**的形态；
-   * `type X = 'a' | 'b'` 类型联合与内联字面量**不在**本门禁范围内（全仓逾 150 处，逐一豁免即"噪音
-   * 门禁"、必无人维护）⇒ 该类由 `stateMachineCatalog` 的 `source-read` 条目 +
-   * `tests/state/stateMachineCatalog.test.ts` **人工取证**覆盖。**只漏报、不误报。**
+   * ⚠️ **边界（如实）**：仍不解析内联字面量（`'idle' | 'running'` 直接写在字段/参数上的位置）与
+   * 非字符串字面量联合（`string` / 对象类型）；这些由 `state-literal-ratchet` 与目录
+   * `source-read` 条目覆盖。类型联合门禁为**只漏报、不误报**口径（仅命中纯字符串字面量联合，
+   * 且 `type` 声明须以 `;` 结束）。
    *
    * 豁免清单**缺失即 fail-closed**（报 error 并中止本检查）——白名单型门禁若在清单缺失时静默放行，
    * 等于门禁关闭（对照 R05-007 的历史教训）。
@@ -4179,8 +4180,21 @@ class ArchitectureLinter {
     const candidates: { file: string; exportName: string; line: number }[] = [];
     const lineOf = (text: string, index: number): number =>
       text.slice(0, index).split('\n').length;
+    /** 纯字符串字面量成员（单/双引号；不允许对象/交叉/泛型等混合形态） */
+    const STRING_LITERAL_RE = /^(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")$/;
 
-    for (const abs of this.allFiles) {
+    // 2027-01-02（SM-1）：client/src 一并纳入本门禁扫描面（前端词汇不再是无登记盲区）。
+    // 仅在 app 扫描根执行一次（避免按包重复扫描/重复报错）；夹具无 client 时自动跳过。
+    const scanFiles = [...this.allFiles];
+    if (
+      resolve(this.srcPath).toLowerCase() ===
+      resolve(repoRoot, 'app', 'src').toLowerCase()
+    ) {
+      const clientSrc = resolve(repoRoot, 'client', 'src');
+      if (existsSync(clientSrc)) scanFiles.push(...collectTsFiles(clientSrc));
+    }
+
+    for (const abs of scanFiles) {
       const rel = relOf(abs);
       const relLower = rel.toLowerCase();
       if (TEST_FILE_EXCLUSIONS.some((x) => relLower.includes(x))) continue;
@@ -4207,6 +4221,25 @@ class ArchitectureLinter {
         const name = m[1];
         if (!/(_STATUSES|_STATES)$/.test(name)) continue;
         if (!/=\s*(\[|new\s+Set\(\s*\[)/.test(m[2])) continue;
+        candidates.push({
+          file: rel,
+          exportName: name,
+          line: lineOf(content, m.index ?? 0),
+        });
+      }
+
+      // ③ export type <Name> = 'a' | 'b' …（Name 以 Status / State 结尾，≥2 个纯字符串字面量）
+      for (const m of content.matchAll(
+        /^export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]+);/gm
+      )) {
+        const name = m[1];
+        if (!/(Status|State)$/.test(name)) continue;
+        const members = m[2]
+          .split('|')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0);
+        if (members.length < 2) continue;
+        if (!members.every((s) => STRING_LITERAL_RE.test(s))) continue;
         candidates.push({
           file: rel,
           exportName: name,

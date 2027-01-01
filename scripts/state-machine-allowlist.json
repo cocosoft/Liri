@@ -1,7 +1,7 @@
 {
   "version": "1.0",
-  "description": "R09-006 状态机登记硬门禁的**显式豁免清单**（状态机规范管理方案 阶段 1.4，2026-10-12）。候选发现口径与判定见 scripts/lint-architecture.ts 的 checkStateMachineRegistration()。每条豁免必须含 reason（为什么该定义**不是**状态机方案治理对象）。⚠️ 本清单**缺失即 fail-closed**（门禁报 error），禁止删除。",
-  "lastUpdated": "2026-10-12",
+  "description": "R09-006 状态机登记硬门禁的**显式豁免清单**（状态机规范管理方案 阶段 1.4，2026-10-12）。候选发现口径与判定见 scripts/lint-architecture.ts 的 checkStateMachineRegistration()。每条豁免必须含 reason（为什么该定义**不是**状态机方案治理对象）。⚠️ 本清单**缺失即 fail-closed**（门禁报 error），禁止删除。 2027-01-02 SM-0/SM-1 起扩展覆盖 `export type *Status/*State = 字面量联合`，并要求分类字段（kind/category/owner；to-migrate 附 priority/expiresOn）。",
+  "lastUpdated": "2027-01-02",
   "exemptions": [
     {
       "file": "packages/agent/src/agent/models/types.ts",
@@ -139,11 +139,6 @@
       "reason": "查询内的工具追踪瞬态（局部计数器态），非工具调用持久态（后者 = ToolCallStatus，已登记）"
     },
     {
-      "file": "packages/mcp/src/mcp/types/index.ts",
-      "exportName": "MCPServerStatus",
-      "reason": "MCP 服务端连接态（外部进程管理），属集成域而非编排状态机"
-    },
-    {
       "file": "packages/service/src/session/types/message/enums.ts",
       "exportName": "MessageStatus",
       "reason": "消息投递/处理态（消息模型契约），属消息域；与工具调用态分属不同层"
@@ -229,9 +224,876 @@
       "reason": "append-only 运行台账的**行结论标签**（每行写入即终态：succeeded/failed/aborted），无状态迁移、无崩溃残留 ⇒ 不是需要启动对账的编排状态机（R09-009 的 reconcile 不适用）；登记进目录会迫使编造一个不存在的对账策略"
     },
     {
-      "file": "app/src/tools/packs/types.ts",
-      "exportName": "PERSISTED_CAPABILITY_PACK_STATES",
-      "reason": "可选能力包可跨重启持久化的状态子集（installed/enabled），是能力包安装元数据集合而非跨域编排状态机"
+      "file": "app/src/acp/policy.ts",
+      "exportName": "AcpDispatchPolicyState",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "acp",
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner acp）"
+    },
+    {
+      "file": "app/src/components/ui/Steps.tsx",
+      "exportName": "StepStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "ui",
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+    },
+    {
+      "file": "app/src/context/types/GitContext.ts",
+      "exportName": "GitRepoStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "context",
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner context）"
+    },
+    {
+      "file": "app/src/entrypoints/fence/types.ts",
+      "exportName": "FenceHeartbeatStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "entrypoints",
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner entrypoints）"
+    },
+    {
+      "file": "app/src/entrypoints/fence/types.ts",
+      "exportName": "FencePostureState",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "entrypoints",
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner entrypoints）"
+    },
+    {
+      "file": "app/src/hooks/usePrStatus.ts",
+      "exportName": "PRStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "ui",
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+    },
+    {
+      "file": "app/src/hooks/useReplBridge.ts",
+      "exportName": "ReplState",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "ui",
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+    },
+    {
+      "file": "app/src/infrastructure/http/handlers/streamAttachHub.ts",
+      "exportName": "AttachTerminalStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infrastructure",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner infrastructure）"
+    },
+    {
+      "file": "app/src/ink/ink/terminal-focus-state.ts",
+      "exportName": "TerminalFocusState",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "ink",
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ink）"
+    },
+    {
+      "file": "app/src/ink/repl/types.ts",
+      "exportName": "StreamState",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "ink",
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ink）"
+    },
+    {
+      "file": "app/src/runtime/dshCompatRuntime.ts",
+      "exportName": "DshCompatRuntimeState",
+      "kind": "type-union",
+      "category": "derived-vocabulary",
+      "owner": "runtime",
+      "reason": "派生投影词汇：DshCompatRuntimeState 由 getDshCompatPanelStatus 从模块句柄/环境开关实时派生（disabled/idle/starting/ready/error），无独立可变状态或转移函数（分类 derived-vocabulary，owner runtime）"
+    },
+    {
+      "file": "app/src/tasks/completionSummary.ts",
+      "exportName": "CompletionStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "tasks",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）"
+    },
+    {
+      "file": "app/src/tasks/lro/planLoopResult.ts",
+      "exportName": "StepState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "tasks",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）"
+    },
+    {
+      "file": "app/src/tasks/phases.ts",
+      "exportName": "WorkItemStatus",
+      "kind": "type-union",
+      "category": "derived-vocabulary",
+      "owner": "tasks",
+      "reason": "派生映射词汇：WorkItemStatus 仅由 PDCA_TO_WORKITEM 从 PdcaPhase 派生（phase→status 只读映射），无独立状态机/转移/写点（分类 derived-vocabulary，owner tasks）"
+    },
+    {
+      "file": "app/src/tasks/topoBatches.ts",
+      "exportName": "TopoTaskStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "tasks",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）"
+    },
+    {
+      "file": "app/src/ui/types/UITypes.ts",
+      "exportName": "ComponentState",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "ui",
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+    },
+    {
+      "file": "app/src/workspace/ProjectWorktreeCleanupLog.ts",
+      "exportName": "ProjectWorktreeCleanupStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "workspace",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner workspace）"
+    },
+    {
+      "file": "app/src/workspace/types.ts",
+      "exportName": "ProjectStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "workspace",
+      "reason": "工作区数据模型实体状态字段（ProjectStore 持久化行，经通用 update 写入；无集中转移函数/状态机引擎；分类 protocol-contract，owner workspace）"
+    },
+    {
+      "file": "app/src/workspace/types.ts",
+      "exportName": "TaskStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "workspace",
+      "reason": "工作区数据模型实体状态字段（持久化任务行状态，经通用 CRUD 写入；无集中转移函数/状态机引擎；分类 protocol-contract，owner workspace）"
+    },
+    {
+      "file": "app/src/workspace/types.ts",
+      "exportName": "WorkItemStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "workspace",
+      "reason": "工作区数据模型实体状态字段（WorkItemStore 持久化行，无独立转移表/状态机；与 tasks/phases 派生词汇同值不同物；分类 protocol-contract，owner workspace）"
+    },
+    {
+      "file": "client/src/api/types/agent.ts",
+      "exportName": "AgentTaskStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/api/types/task.ts",
+      "exportName": "TaskDeliveryStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/api/types/task.ts",
+      "exportName": "TaskStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/components/ChatArea/MarkdownRenderer.tsx",
+      "exportName": "MarkdownRenderStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "client",
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+    },
+    {
+      "file": "client/src/components/ChatArea/sessionOrganizationFormatters.ts",
+      "exportName": "SideChatActivityStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "client",
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+    },
+    {
+      "file": "client/src/components/views/media/useBatchAnalysis.ts",
+      "exportName": "BatchAnalysisStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "client",
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+    },
+    {
+      "file": "client/src/services/llamaService.ts",
+      "exportName": "LlamaServerStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/services/memoryService.ts",
+      "exportName": "TeamMemorySyncStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/services/planService.ts",
+      "exportName": "KanbanTaskStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/services/skillService.ts",
+      "exportName": "SkillStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/stores/knowledgeStore.ts",
+      "exportName": "ListCompileStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "client",
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+    },
+    {
+      "file": "client/src/stores/knowledgeStore.ts",
+      "exportName": "ListCreateStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "client",
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+    },
+    {
+      "file": "client/src/stores/knowledgeStore.ts",
+      "exportName": "ListSaveStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "client",
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+    },
+    {
+      "file": "client/src/stores/resourceGovernorStore.ts",
+      "exportName": "GovernanceState",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/stores/root-store/types.ts",
+      "exportName": "WorkItemStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/stores/workStore.ts",
+      "exportName": "WorkItemStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/channel.ts",
+      "exportName": "ChannelRuntimeStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/channel.ts",
+      "exportName": "DeliveryTraceStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/channel.ts",
+      "exportName": "MessageTraceStageStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/channel.ts",
+      "exportName": "MessageTraceStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/message.ts",
+      "exportName": "DocWorkflowStageStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/message.ts",
+      "exportName": "WorkflowRunStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/message.ts",
+      "exportName": "WorkflowRunStepStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/notification.ts",
+      "exportName": "NotificationStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/office.ts",
+      "exportName": "EventStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/office.ts",
+      "exportName": "OfficeCliInstallState",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/office.ts",
+      "exportName": "OfficeEditSessionStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/session.ts",
+      "exportName": "PlanArtifactStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/session.ts",
+      "exportName": "SessionStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/session.ts",
+      "exportName": "WorkspaceStatusState",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/types/work.ts",
+      "exportName": "TaskStatus",
+      "kind": "type-union",
+      "category": "frontend-mirror",
+      "owner": "client",
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+    },
+    {
+      "file": "client/src/utils/mcpServerStatus.ts",
+      "exportName": "McpServerStatus",
+      "kind": "type-union",
+      "category": "ui-display",
+      "owner": "client",
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+    },
+    {
+      "file": "packages/agent/src/agent/remote/types.ts",
+      "exportName": "SessionStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "agent",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner agent）"
+    },
+    {
+      "file": "packages/channels/src/channels/claude/runtime.ts",
+      "exportName": "ClaudeRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/dingtalk/runtime.ts",
+      "exportName": "DingTalkRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/discord/runtime.ts",
+      "exportName": "DiscordRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/discord/streaming-message.ts",
+      "exportName": "DiscordStreamState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/email/runtime.ts",
+      "exportName": "EmailRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/facebookmessenger/runtime.ts",
+      "exportName": "FacebookMessengerRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/feishu/runtime.ts",
+      "exportName": "FeishuRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/feishu/streaming-card.ts",
+      "exportName": "FeishuStreamState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/googlechat/runtime.ts",
+      "exportName": "GoogleChatRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/irc/runtime.ts",
+      "exportName": "IrcRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/line/runtime.ts",
+      "exportName": "LineRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/matrix/runtime.ts",
+      "exportName": "MatrixRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/matrix/streaming-message.ts",
+      "exportName": "MatrixStreamState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/monitoring/ChannelRealtimeMonitor.ts",
+      "exportName": "ChannelRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道实时监测本地观测态（域内自管；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/monitoring/messageTraceTypes.ts",
+      "exportName": "MessageTraceStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "channels",
+      "reason": "出站投递追踪记录状态（单次投递落盘记录，非运行态状态机；分类 protocol-contract，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/monitoring/messageTraceTypes.ts",
+      "exportName": "TraceStageStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "channels",
+      "reason": "出站投递追踪记录状态（单次投递落盘记录，非运行态状态机；分类 protocol-contract，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/msteams/runtime.ts",
+      "exportName": "MSTeamsRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/msteams/streaming-message.ts",
+      "exportName": "TeamsStreamState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/nostr/runtime.ts",
+      "exportName": "NostrRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/qq/runtime.ts",
+      "exportName": "QQRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/signal/runtime.ts",
+      "exportName": "SignalRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/slack/runtime.ts",
+      "exportName": "SlackRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/sms/runtime.ts",
+      "exportName": "SmsRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/telegram/runtime.ts",
+      "exportName": "TelegramRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/twitter/runtime.ts",
+      "exportName": "TwitterRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/webhook/runtime.ts",
+      "exportName": "WebhookRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/wechat/runtime.ts",
+      "exportName": "WechatRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/wecom/runtime.ts",
+      "exportName": "WeComRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/whatsapp/runtime.ts",
+      "exportName": "WhatsAppRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/yuanbao/runtime.ts",
+      "exportName": "YuanbaoRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/channels/src/channels/zalo/runtime.ts",
+      "exportName": "ZaloRuntimeStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "channels",
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+    },
+    {
+      "file": "packages/context-engine/src/context-engine/meter/turnMeter.ts",
+      "exportName": "TurnMeterCostStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "context-engine",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner context-engine）"
+    },
+    {
+      "file": "packages/evals/src/evals/online/types.ts",
+      "exportName": "TurnStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "evals",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner evals）"
+    },
+    {
+      "file": "packages/governance/src/governance/RuleSuggestionEngine.ts",
+      "exportName": "SuggestionStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "governance",
+      "reason": "规则建议记录处理态（域内自管，无跨域编排状态机；分类 domain-local，owner governance）"
+    },
+    {
+      "file": "packages/infra/src/chronos/types.ts",
+      "exportName": "TaskStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/infra/src/cost/CostBudgetManager.ts",
+      "exportName": "BudgetStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/infra/src/diagnostics/DependenciesChecker.ts",
+      "exportName": "DependencyStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/infra/src/memory/MemorySyncService.ts",
+      "exportName": "SyncStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/infra/src/memory/StreamingContextScrubber.ts",
+      "exportName": "ScrubState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/infra/src/security/decision.ts",
+      "exportName": "DeepScanStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/infra/src/security/rollback/types.ts",
+      "exportName": "ScanStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/infra/src/security/rollback/types.ts",
+      "exportName": "SnapshotStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "infra",
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+    },
+    {
+      "file": "packages/kernel/src/core/health/types.ts",
+      "exportName": "HealthStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "kernel",
+      "reason": "内核 SPI/健康契约状态字段（协议 DTO，非运行态状态机；分类 protocol-contract，owner kernel）"
+    },
+    {
+      "file": "packages/kernel/src/core/spi/TaskRegistryService.ts",
+      "exportName": "TaskRegistryStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "kernel",
+      "reason": "内核 SPI/健康契约状态字段（协议 DTO，非运行态状态机；分类 protocol-contract，owner kernel）"
+    },
+    {
+      "file": "packages/plugins/src/plugins/core/PythonPluginAdapter.ts",
+      "exportName": "PythonPluginState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "plugins",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner plugins）"
+    },
+    {
+      "file": "packages/proactive/src/proactive/ProactivePushQueue.ts",
+      "exportName": "ProactiveQueueStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "proactive",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner proactive）"
+    },
+    {
+      "file": "packages/resourceGovernor/src/resourceGovernor/types.ts",
+      "exportName": "GovernanceState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "resourceGovernor",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner resourceGovernor）"
+    },
+    {
+      "file": "packages/service/src/bridge/types/index.ts",
+      "exportName": "SessionDoneStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "service",
+      "reason": "桥接/通知契约记录状态（记录态 DTO，非运行态状态机；分类 protocol-contract，owner service）"
+    },
+    {
+      "file": "packages/service/src/runtime/acp/types.ts",
+      "exportName": "AcpSessionStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "service",
+      "reason": "ACP 会话记录状态（协议 DTO，非运行态状态机；分类 protocol-contract，owner service）"
+    },
+    {
+      "file": "packages/service/src/runtime/NotificationPersistence.ts",
+      "exportName": "NotificationStatus",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "service",
+      "reason": "桥接/通知契约记录状态（记录态 DTO，非运行态状态机；分类 protocol-contract，owner service）"
+    },
+    {
+      "file": "packages/service/src/session/kernel/SessionSelfCheckHarness.ts",
+      "exportName": "SelfCheckFindingStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "service",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner service）"
+    },
+    {
+      "file": "packages/service/src/streaming/backpressure.ts",
+      "exportName": "BackpressureState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "service",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner service）"
+    },
+    {
+      "file": "packages/tasks/src/tasks/swarm/AgentSwarm.ts",
+      "exportName": "SwarmVerifyState",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "tasks",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner tasks）"
+    },
+    {
+      "file": "packages/tasks/src/tasks/types.ts",
+      "exportName": "BackgroundTaskStatus",
+      "kind": "type-union",
+      "category": "derived-vocabulary",
+      "owner": "tasks",
+      "reason": "派生兼容展示词汇：任务系统真实运行态由 TaskStateMachine（TaskStatus/7 态）治理；BackgroundTaskStatus 是旧 BackgroundTaskManager 兼容视图（BackgroundAgentTask / mapTaskStatusToBg 单向映射），无独立转移表/持久化/注册（分类 derived-vocabulary，owner tasks）"
+    },
+    {
+      "file": "packages/infra/src/utils/toolContract/workspaceRoots.ts",
+      "exportName": "WorkspaceStatusState",
+      "kind": "type-union",
+      "category": "protocol-contract",
+      "owner": "infra",
+      "reason": "工作区契约状态字段（与前端镜像的协议 DTO；分类 protocol-contract，owner infra）"
+    },
+    {
+      "file": "packages/tool-code/src/tool-code/CodeRunner/types.ts",
+      "exportName": "CodeRunStatus",
+      "kind": "type-union",
+      "category": "domain-local",
+      "owner": "tool-code",
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner tool-code）"
     }
   ]
 }

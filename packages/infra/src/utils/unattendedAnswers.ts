@@ -11,7 +11,7 @@
  * - `open`：无法代答 ⇒ 返回显式占位，提示模型按最佳判断继续，**不伪造用户具体输入**；
  * - 调用方必须记录 `interaction_auto_answered` 审计日志（含题型与所选项）。
  *
- * 与 `agent/tool-policy` 的 owner-only 审批**无关**：本模块只处理「阶段提问」，不碰危险操作审批。
+ * 与已删除的旧 `agent/tool-policy`（owner-only 审批，PERM-3 2027-01-02 删除）**无关**：本模块只处理「阶段提问」，不碰危险操作审批。
  */
 import { feature } from '@openliri/kernel';
 

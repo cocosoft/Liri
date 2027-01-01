@@ -43,8 +43,16 @@ import {
   getLoopRunStore,
   type LoopStopReason,
 } from '@openliri/infra/system/loopRuns';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import { STAGE_STATUS_TRANSITIONS, type StageStatus } from './stageStatus.js';
+
+export type { StageStatus } from './stageStatus.js';
 
 const logger = getLogger('tasks:stageOrchestrator');
+
+/** 每个 StageOrchestrator 实例独立前缀，避免同任务恢复/重跑时 Registry id 冲突 */
+let stageOrchestratorInstanceSeq = 0;
 
 /**
  * P2（2026-11-10）：阶段模板规模 —— `trivial` 只要精简需求说明，`standard` 才要完整 PRD。
@@ -62,14 +70,6 @@ export function resolveStageScale(description: string): StageScale {
 
 /** 阶段 ID（MVP：requirement→design→delivery） */
 export type StageId = 'requirement' | 'design' | 'delivery';
-
-/** 阶段状态 */
-export type StageStatus =
-  | 'pending'
-  | 'running'
-  | 'awaiting_approval'
-  | 'completed'
-  | 'failed';
 
 /**
  * 阶段状态常量：审批挂起（状态棘轮要求消费方不得裸写状态字面量）。
@@ -395,10 +395,54 @@ export function collectStageArtifact(
 }
 
 export class StageOrchestrator {
+  private readonly stageMachines = new Map<string, StateMachine<StageStatus>>();
+  private readonly machineInstanceId: string;
+
   constructor(
     private record: StageChainRecord,
     private deps: StageOrchestratorDeps
-  ) {}
+  ) {
+    this.machineInstanceId = `stage:${++stageOrchestratorInstanceSeq}`;
+    for (const stage of this.record.stages) {
+      const machine = new StateMachine<StageStatus>({
+        initialState: stage.status,
+        rules: STAGE_STATUS_TRANSITIONS,
+        contextId: `${this.machineInstanceId}:${stage.id}`,
+        criticalStates: ['failed'],
+      });
+      this.stageMachines.set(stage.id, machine);
+      StateMachineRegistry.getInstance().register(
+        `${this.machineInstanceId}:${stage.id}`,
+        machine as unknown as StateMachine<string>
+      );
+    }
+  }
+
+  /** 获取阶段状态机实例（R09-002：注册到 StateMachineRegistry） */
+  getStateMachine(stageId: string): StateMachine<StageStatus> {
+    const machine = this.stageMachines.get(stageId);
+    if (!machine) {
+      throw new Error(`Stage state machine not found: ${stageId}`);
+    }
+    const registry = StateMachineRegistry.getInstance();
+    const registryId = `${this.machineInstanceId}:${stageId}`;
+    if (
+      registry.find(registryId) !== (machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(registryId, machine as unknown as StateMachine<string>);
+    }
+    return machine;
+  }
+
+  private transitionStage(
+    stage: StageRecord,
+    to: StageStatus,
+    reason: string
+  ): void {
+    const machine = this.getStateMachine(stage.id);
+    machine.transition(to, reason);
+    stage.status = machine.getState();
+  }
 
   /** 创建新阶段链 */
   static create(
@@ -526,17 +570,18 @@ export class StageOrchestrator {
 
       // D6（M8）：交付阶段为合成阶段——不执行子 PDCA，由 run() 完成后统一打包交付清单
       if (stage.id === 'delivery') {
-        stage.status = 'completed';
+        this.transitionStage(stage, 'completed', 'delivery-synthesized');
         this.record.currentStage = stage.id;
         await this.persist();
         continue;
       }
 
       // 执行本阶段
-      stage.status = 'running';
+      this.transitionStage(stage, 'running', 'stage-start');
       this.record.currentStage = stage.id;
       this.record.phase = 'running';
 
+      let nextStageStatus: StageStatus | undefined;
       try {
         // 2026-12-10：落盘也纳入 try —— 失败时阶段确实没跑起来，应走 failed 收口，
         // 而不是被外层记成 running（incomplete + resumable，误导为可续跑）。
@@ -547,7 +592,7 @@ export class StageOrchestrator {
         this.record.totalTokens += result.tokens;
         // B13：子 PDCA 失败/中止 ⇒ 阶段链同样失败收尾（不得当作阶段完成）
         if (result.failed) {
-          stage.status = 'failed';
+          this.transitionStage(stage, 'failed', 'stage-failed');
           if (result.error) stage.error = result.error;
           this.record.phase = 'failed';
           await this.persist();
@@ -555,16 +600,17 @@ export class StageOrchestrator {
         }
         // B13：子 PDCA 挂在工具审批 ⇒ 阶段链同样停在审批门（不得当作阶段完成）
         if (result.paused) {
-          stage.status = 'awaiting_approval';
+          this.transitionStage(stage, 'awaiting_approval', 'stage-paused');
           this.record.phase = 'stage_awaiting_approval';
           await this.ensureStageApprovalCard(stage);
           await this.persist();
           return this.record;
         }
-        stage.status =
+        nextStageStatus =
           stage.approval === 'stage_approval'
             ? 'awaiting_approval'
             : 'completed';
+        this.transitionStage(stage, nextStageStatus, 'stage-completed');
 
         // D4（M4）：成本护栏——超限降级（terminate 终止 / warn 警告继续）
         const limit = this.record.budgetLimitTokens;
@@ -589,14 +635,14 @@ export class StageOrchestrator {
           });
         }
       } catch (err) {
-        stage.status = 'failed';
+        this.transitionStage(stage, 'failed', 'stage-error');
         stage.error = err instanceof Error ? err.message : String(err);
         this.record.phase = 'failed';
         await this.persist();
         throw err;
       }
 
-      if (stage.status === 'awaiting_approval') {
+      if (nextStageStatus === 'awaiting_approval') {
         this.record.phase = 'stage_awaiting_approval';
         await this.ensureStageApprovalCard(stage);
         await this.persist();
@@ -703,7 +749,7 @@ export class StageOrchestrator {
       (s) => s.status === 'awaiting_approval'
     );
     if (pending) {
-      pending.status = 'completed';
+      this.transitionStage(pending, 'completed', 'stage-approved');
       // P0：批准后把卡置过期（不再可回复），避免收件箱残留"待审批"
       await this.cardIO.expire(pending.approvalInboxId);
     }
@@ -732,7 +778,9 @@ export class StageOrchestrator {
       );
     }
     for (const stage of this.record.stages) {
-      if (stage.status === 'running') stage.status = 'pending';
+      if (stage.status === 'running') {
+        this.transitionStage(stage, 'pending', 'resume-after-abort');
+      }
     }
     const awaiting = this.record.stages.find(
       (s) => s.status === 'awaiting_approval'

@@ -243,6 +243,52 @@ describe('R5 门禁自证 · 规则级（lint:arch）', () => {
     expect(r.code).toBe(0);
   });
 
+  it('【违规样例】未登记的状态类型联合（type XState = 字面量联合）⇒ 退出 1 且报 R09-006', () => {
+    const dir = makeFixture('r09006-type-union-bad', {
+      'app/src/chat/connState.ts':
+        "export type ConnectionState = 'idle' | 'connected' | 'failed';\n",
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('R09-006');
+  });
+
+  it('【违规样例】client/src 未登记的状态类型联合 ⇒ 退出 1 且报 R09-006', () => {
+    const dir = makeFixture('r09006-type-union-client-bad', {
+      'app/src/chat/dummy.ts': 'export const ok = 1;\n',
+      'client/src/types/conn.ts':
+        "export type ClientConnState = 'idle' | 'connected';\n",
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('R09-006');
+  });
+
+  it('【正向对照】状态类型联合已按 sourceFile 登记 ⇒ 退出 0', () => {
+    const dir = makeFixture('r09006-type-union-ok', {
+      'app/src/chat/connState.ts':
+        "export type ConnectionState = 'idle' | 'connected' | 'failed';\n",
+      'packages/infra/src/state/engine/stateMachineCatalog.ts': [
+        'export const STATE_MACHINES = [',
+        "  { sourceFile: 'app/src/chat/connState.ts' },",
+        '];',
+        'export const BOUNDARY_STATE_MACHINES = [];',
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(0);
+  });
+
+  it('【正向对照】非字符串字面量联合（如类型别名 string）不误报', () => {
+    const dir = makeFixture('r09006-type-union-nonliteral-ok', {
+      'app/src/chat/notAStateMachine.ts':
+        "export type OpaqueState = string;\nexport type RenderState = { phase: 'a' | 'b' };\n",
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(0);
+  });
+
   // ── R03-002 模块出口单一 ─────────────────────────────
   it('【违规样例】跨模块子目录 import（目标有 index.ts）⇒ 退出 1 且报 R03-002', () => {
     const dir = makeFixture('r03002-bad', {

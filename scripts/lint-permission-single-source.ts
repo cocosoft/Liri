@@ -186,36 +186,11 @@ const PERMISSION_DECISION_NAMES = [
   'checkResourcePermission',
 ] as const;
 
-/** 已登记的旧权限决策入口：必须带迁移 Issue，迁移完成后删除本条 */
+/** 已登记/已验证的过渡、适配或领域权限决策面：必须带理由，迁移/删除完成后同步缩减本条（当前为空） */
 const PERMISSION_DECISION_DEF_ALLOWLIST: Record<
   string,
   { names: string[]; reason: string }
-> = {
-  'app/src/tools/security/ToolPermissionManager.ts': {
-    names: ['validatePermission'],
-    reason:
-      '已退役 fail-closed 兼容门面（PERM-1 #2936），不再返回 allowed:true；待按 #2963 废弃清理删除',
-  },
-  'app/src/infrastructure/http/handlers/handler-utils.ts': {
-    names: ['checkFilePathPermission'],
-    reason:
-      'HTTP 文件边界适配器（PERM-2b 已委托 authorizeToolCall，保留白名单/沙箱输入）；旧函数名待评估移除',
-  },
-  'app/src/infrastructure/http/LocalHTTPService.ts': {
-    names: ['checkFilePathPermission'],
-    reason:
-      '本地 HTTP 服务文件入口薄委托（转 handler-utils 统一内核适配器）；待评估删除',
-  },
-  'packages/infra/src/security/SecurityPermissionView.ts': {
-    names: ['checkToolPermission', 'checkResourcePermission'],
-    reason:
-      'security 只读同步视图（#2947 已改名消歧；PERM-3 已移除唯一生产工具授权调用点，仅展示/兼容查询）',
-  },
-  'packages/infra/src/security/policy/ChannelPermission.ts': {
-    names: ['checkToolPermission', 'checkResourcePermission'],
-    reason: '领域权限（Channel/MCP）旧入口；待按 #2950 明确边界并迁移',
-  },
-};
+> = {};
 
 /** 查找权限决策函数/方法的定义（仅取签名后同一行以 `{` 开头的定义；忽略调用与类型签名） */
 function findPermissionDecisionDefinitions(

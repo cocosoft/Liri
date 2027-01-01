@@ -43,6 +43,18 @@ export type LlamaServerStatus =
   | 'running'
   | 'error';
 
+/** Llama 服务端状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const LLAMA_SERVER_TRANSITIONS: Record<
+  LlamaServerStatus,
+  LlamaServerStatus[]
+> = {
+  stopped: ['downloading', 'starting', 'error'],
+  downloading: ['starting', 'running', 'error', 'stopped'],
+  starting: ['running', 'error', 'stopped'],
+  running: ['stopped', 'error'],
+  error: ['stopped', 'downloading', 'starting', 'error'],
+};
+
 /** KV cache 量化档位（D1: low=q4_0 / medium=q8_0 / high=f16） */
 export type LlamaKvCacheTier = 'low' | 'medium' | 'high';
 

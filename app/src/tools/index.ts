@@ -33,6 +33,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 
 const logger = getLogger('tools:index');
+import { PermissionManager } from '@openliri/infra/permission';
 import { ToolManager, globalToolManager } from './core/ToolManager';
 import {
   ToolRegistry,
@@ -41,10 +42,6 @@ import {
   resolveToolParamNames,
 } from './ToolRegistry';
 import { ToolExecutor, globalToolExecutor } from './executor/ToolExecutor';
-import {
-  ToolPermissionManager,
-  getGlobalToolPermissionManager,
-} from './security/ToolPermissionManager';
 import { ToolMonitor, globalToolMonitor } from './monitoring/ToolMonitor';
 
 // A6-4-4 batch8：media 模块统一生命周期 helper（供 ModuleDefinitions.media 钩子调用）
@@ -62,9 +59,6 @@ export {
   resolveToolParamNames,
 };
 export { ToolExecutor, globalToolExecutor };
-
-// 导出安全组件
-export { ToolPermissionManager, getGlobalToolPermissionManager };
 
 // 导出监控组件
 export { ToolMonitor, globalToolMonitor };
@@ -140,7 +134,10 @@ export function getToolSystemStatus(): {
       concurrentExecutions: globalToolExecutor.getConcurrentExecutionCount(),
       activeExecutions: globalToolExecutor.getActiveExecutionIds(),
     },
-    permissionManager: getGlobalToolPermissionManager().getConfig(),
+    permissionManager: {
+      mode: PermissionManager.getInstance().getMode(),
+      delegate: 'PermissionManager',
+    },
     monitor: globalToolMonitor.getStatus(),
   };
 }
@@ -340,9 +337,6 @@ export default {
   },
   get ToolExecutor() {
     return globalToolExecutor;
-  },
-  get ToolPermissionManager() {
-    return getGlobalToolPermissionManager();
   },
   get ToolMonitor() {
     return globalToolMonitor;

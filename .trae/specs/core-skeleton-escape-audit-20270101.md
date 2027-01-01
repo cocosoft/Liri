@@ -2,7 +2,9 @@
 
 - 来源：本轮与用户关于「统一日志 / 可观测 / 目录管理 / 严禁双轨」及「状态机 / 配置与环境变量 / 权限」的讨论
 - 性质：只读审计证据与候选清单；**不是最终定性，不代表已修复**
-- 2027-01-02 进展：PERM-01 已 fail-closed（#2936）；PERM-02 security 同名类已改名 `SecurityPermissionView`（#2947），且 `SecurityIntegration` 已移除对其 `checkToolPermission` 的唯一生产调用（PERM-3）；MCP stdio 与 HTTP 文件入口均已改走统一授权链并补测试；`hasPermissionsToUseTool` 已删除（#2948）。
+- 2027-01-02 进展：PERM-01 已 fail-closed（#2936）并按 #2963 删除旧 `ToolPermissionManager`；PERM-02 `SecurityPermissionView` / `permissionRuleSource` 已按 PERM-3 删除（2027-01-02，零生产消费者），`Security` 命令规则数改读统一 `PermissionManager`；MCP stdio 与 HTTP 文件入口均已改走统一授权链并补测试；`hasPermissionsToUseTool` 已删除（#2948）；`LocalHTTPService` 死薄转发已删除并缩减 allowlist；ACP/tool-policy 已核对为无生产消费者的协议/领域策略；入口与领域边界已写入 `tool-governance.md` TG01.1 / `architecture-compliance.md` R06-012；`ChannelPermission`、`TeamStore` 领域边界测试已补（PERM-6 部分）；权限 hook `allow` 已加固为必须先过安全地板/硬 deny（TG01 R-1）；治理层 `GovernanceManager` 的 `ask` 已改为 fail-closed；`ChannelPermission` 布尔辅助仅 `always_allow` 放行、`sendChannelPermissionRequest` 未实现前返回 `denied`；HTTP 文件适配器已迁入 `packages/infra/src/permission/httpFileAccessAdapter.ts`，`handler-utils` 仅薄转发；`ChannelPermission` 已改领域专用名 `checkChannelResourcePermission`/`checkChannelToolPermission`，allowlist 当前为空；hooks `SecurityManager.validatePath` 前缀越界已修；零消费者 `PermissionWrapper`、旧版 `security/permission/**` 处理器、`GroupPolicy.ts` 与旧 `agent/tool-policy` 已删除；`ReadProtectionService.checkReadAccess` 已按规范化真实路径拦截符号链接/junction 绕过（`readProtectionSymlink.test.ts`）；`DirectoryScopeRestriction` 符号链接范围检查已修复（`directoryScopeBoundary.test.ts`）；`SecurityManager.validatePath` 的 `blockedPaths` 已按原始与规范化路径大小写不敏感比对（`securityManagerPathBoundary.test.ts`）；`SecurityManager.validateCommand` 已按命令基名/Windows 可执行后缀/大小写归一拦截（`securityManagerCommandBoundary.test.ts`）；旧权限集成 `permission/integrations/*`（FilePermission/BashPermission）及对应测试已删除（零生产消费者）；废弃旧并行策略 `permission/PermissionPolicies.ts` 及其观察期测试已删除（零生产调用）；零消费者旧门面 `PermissionService.ts` 与旧缓存层 `PermissionCache.ts` 已删除；PERM-6 已补 `TeamStore` 边界测试（`teamStorePermissionBoundary.test.ts`），租户隔离全量回归 29 文件 123 用例：117 pass / 6 既有失败（注册/口令/会话归属，未涉及本任务改动）。
+- 2027-01-02 进展（状态机，SM-0…SM-5）：**SM-01 已关闭**（R09-006 扩面识别 `export type *Status/*State = 字面量联合` 并纳入 `client/src/**`，负向自证红/绿）；**SM-04 部分关闭**（目录新增 `bridgeConnection` / `connectionMonitor` 两台，`bridgeConnection` 有动态规则表锚点）；**SM-02/SM-03 部分关闭**（存量 142 条类型联合按 owner 分类，豁免清单棘轮基线上限 188 只减不增；`to-migrate` 39 条 P1 6 / P2 33 待迁移；Task 域此前已迁，本轮补 Connection 域 `BridgeStateStore` 接入统一引擎 + Registry，`connectionMonitor` 补登记）；**SM-05 已建立**（新域清单 + PR 模板）。剩余：`to-migrate` 39 条按优先级/到期迁移；配置/环境变量（CFG）与日志/可观测/路径/双轨仍待实施，见对应 spec。
+- 2027-01-02 进展（状态机 P1 批次）：**P1 `to-migrate` 6 条全部收口** —— `CapabilityPackState` / `ChannelSessionStatus` / `VoiceSessionState` / `MCPClientState` / `StageStatus` 迁移到 `StateMachine` + 目录 + `StateMachineRegistry`（含转移规则表/非法迁移 fail-fast 测试）；`BackgroundTaskStatus` 证明为 `TaskStatus` 兼容派生词汇（`derived-vocabulary`）。目录 24→29 台；豁免清单 188→181（`to-migrate` 39→33，P1=0 / P2=33）；SM-2 的迁移面进一步收窄。
 - 证据范围：当前仓库 `app/src`、`packages`、`client`、`scripts`、`.trae/rules`、`.trae/architecture`；只读 grep/源码阅读 + `lint:arch`
 - 限制：
   - 关键词命中包含测试、只读诊断、合理边界适配器，**必须分类**，不能按命中数直接判违规；
@@ -88,22 +90,22 @@ Liri 的多个核心骨架**存在统一模块与规则，但没有成为“绕�
 
 **仍存在的并行/逃逸面**：
 
-- `packages/infra/src/security/SecurityPermissionView.ts`（原 `security/PermissionManager.ts`，#2947 改名消歧）：只读同步视图/兼容查询（只同步主模块 deny 规则、默认 `allow`，无 ask/审批）；`SecurityIntegration.checkSecurity` 已移除对其 `checkToolPermission` 的唯一生产调用（PERM-3 2027-01-02），仅 `Security` 命令展示/测试兼容；
-- HTTP 文件类入口（`file-upload-handlers`、`knowledge-handlers`、`memoryHandlersSupport`；`knowledgeDocHandlers` 已不存在）已改为 `await checkFilePathPermission`：`handler-utils.ts` 保留白名单/沙箱前置约束并委托 `authorizeToolCall`，不再自成 allow/deny 规则（PERM-2b 2027-01-02）；
-- `app/src/tools/security/ToolPermissionManager.ts`：已退役兼容门面，`validatePermission` 已 fail-closed（#2936），`validatePermission` 零调用（`getConfig` 仍用于工具系统状态上报），待 #2963 删除；
+- ~~`packages/infra/src/security/SecurityPermissionView.ts`~~ 与 `permissionRuleSource.ts`：已按 PERM-3 删除（2027-01-02，零生产消费者）；`SecurityIntegration.checkSecurity` 仅做安全分析 + 沙箱要求；`CompleteSecuritySystem`/`SecurityIntegration` 移除 `getPermissionManager`；
+- 既有 `checkFilePathPermission` 调用点（`file-upload-handlers`、`knowledge-handlers`、`memoryHandlersSupport`；`knowledgeDocHandlers` 已不存在）已改为 `await checkFilePathPermission` 并按结构化 `reason` 返回 403：`handler-utils.ts` 保留白名单/沙箱前置约束并委托 `authorizeToolCall`，无会话上下文 `ask` 不建卡且 fail-closed（PERM-2b 2027-01-02）；其他未调用该函数的文件端点不在本项范围；
+- ~~`app/src/tools/security/ToolPermissionManager.ts`~~：已按 #2963 删除（2027-01-02，零生产消费者；工具系统状态改由统一 `PermissionManager` 提供）；
 - `hasPermissionsToUseTool` 已删除（#2948），`packages/infra/src/permission/permissions.ts` 现仅保留空权限上下文辅助；
 - 调用面统计（保留 2027-01-01 只读基线，实施前需复核）：`PermissionManager.getInstance` 31 处/19 文件、`SandboxPermission` 122 处/34 文件、`checkFilePathPermission` 13 处/7 文件、`checkResourcePermission` 9 处/6 文件、`checkToolPermission` 10 处/7 文件；
-- `ChannelPermission`、`TeamStore.hasPermission`、`SecurityManager.validatePath` 等属于通道/团队/计划/钩子等领域权限，和工具授权职责不同，但目前没有统一文档/接口边界说明。
+- `ChannelPermission`、`TeamStore.hasPermission`、`SecurityManager.validatePath` 等属于通道/团队/计划/钩子等领域权限，和工具授权职责不同；边界已文档化到 `tool-governance.md` TG01.1 / `architecture-compliance.md` R06-012；`resolvePermissionRequest` / `ToolPolicyManager` 已核对无生产消费者，属协议/领域策略。
 
 ### 3.2 逃逸项（v0）
 
 | ID | 逃逸面 | 分类 | 风险 |
 |---|---|---|---|
-| PERM-01 | ✅ 已缓解：`ToolPermissionManager.validatePermission` 已 fail-closed（#2936），不再恒 `allowed:true` | 安全逃逸点（已修复） | 调用即拒绝；待 #2963 删除 |
-| PERM-02 | ✅ 工具授权双轨已移除：`SecurityPermissionView` 已改名（#2947）且 `SecurityIntegration` 不再调用 `checkToolPermission`（PERM-3 2027-01-02）；只读同步视图保留待评估删除 | 双轨/分层模糊（基本收口） | 只读视图与 ChannelPermission 领域边界仍需最终归位 |
+| PERM-01 | ✅ 已关闭：旧 `ToolPermissionManager` 已按 #2963 删除（2027-01-02，此前已 fail-closed #2936） | 安全逃逸点（已删除） | 无生产调用面；allowlist 同步移除 |
+| PERM-02 | ✅ 已关闭：`SecurityPermissionView` 与 `permissionRuleSource` 已按 PERM-3 删除（2027-01-02，零生产消费者）；`SecurityIntegration.checkSecurity` 仅安全分析 + 沙箱要求 | 双轨/分层模糊（已消除） | 无第二套权限视图；`ChannelPermission` 领域边界测试仍待补全 |
 | PERM-03 | ✅ 入口已收敛：工具、MCP stdio、HTTP 文件入口均统一到 `authorizeToolCall`（HTTP 文件适配器保留白名单/沙箱前置约束，ask fail-closed） | 多入口授权（已统一内核） | 真实端到端跨入口一致性仍以单测覆盖为主 |
-| PERM-04 | 🚧 已扩展：`lint-permission-single-source` 已覆盖 ①–⑨（含放行桩/决策定义白名单），仍不校验 md 引用与入口接线 | 门禁覆盖盲区（缩小） | 新建权限入口（非白名单定义）仍可能漏过；已补 MCP/HTTP/SecurityIntegration 回归测试 |
-| PERM-05 | 领域权限（Channel/Team/Identity）与工具授权未显式分层 | 命名/边界风险 | 误把成员权限当工具授权，或遗漏租户边界 |
+| PERM-04 | 🚧 已扩展：`lint-permission-single-source` 已覆盖 ①–⑨（含放行桩/决策定义白名单），已移除 `LocalHTTPService` 死薄转发与 `ToolPermissionManager` allowlist 条目；仍不校验 md 引用与入口接线 | 门禁覆盖盲区（缩小） | 新建权限入口（非白名单定义）仍可能漏过；已补 MCP/HTTP/SecurityIntegration 回归测试 |
+| PERM-05 | ✅ 已文档化：领域权限边界写入 `tool-governance.md` TG01.1 / `architecture-compliance.md` R06-012；ACP/tool-policy 核对无生产消费者；`ChannelPermission`、`TeamStore` 边界测试已补（PERM-6 部分） | 命名/边界风险（文档已分层，租户隔离测试待补） | 租户隔离/领域审计回归待补 |
 
 ---
 
@@ -186,3 +188,5 @@ Liri 的多个核心骨架**存在统一模块与规则，但没有成为“绕�
 - [配置与环境变量单一入口](core-skeleton-hardening-config-env-20270101.md)
 - [状态机默认化与门禁扩展](core-skeleton-hardening-state-machine-20270101.md)
 - 关联：既有 [权限/安全规则](../../.trae/rules/tool-governance.md)、[架构合规规则](../../.trae/rules/architecture-compliance.md)、[项目规则](../../.trae/rules/project_rules.md)、[XLA 正确性优化](../../.trae/specs/session-correctness-optimization-from-xla-paper-20270101.md)（验证线独立）
+- 2027-01-02 进展（状态机 P2 批次 1）：7 个进程内状态域迁入引擎+目录+Registry（`DshRuntimeStatus` / `PollState` / `HeartbeatState` / `WebSocketState` / `WakeWordEngineStatus` / `AudioPlayerState` / `SchedulerState`，目录 29→36 台）；`WorkItemStatus`@phases、`DshCompatRuntimeState` 证明为派生词汇，工作区 3 个实体状态归 `protocol-contract`；豁免清单 181→174（`to-migrate` 33→21，全部 P2）。
+- 2027-01-02 进展（状态机 P2 批次 2 · 收口）：剩余 21 条 `to-migrate` 全部登记目录（目录 36→57 台，均导出过渡表；`WorkbenchExtensionState` / `CliState` 接入 StateMachine 实例）；豁免清单 174→153，`to-migrate` **归零**（type-union 109）；状态机骨架硬化 SM-0…SM-5 全量完成。

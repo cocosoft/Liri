@@ -6,7 +6,6 @@
 import { BashSecurityAnalyzer } from './BashSecurityAnalyzer';
 import type { SecurityDecision } from './types';
 import { resolveSandbox } from '@openliri/kernel/spi';
-import { SecurityPermissionView } from './SecurityPermissionView';
 import { PermissionMode } from '@openliri/infra/common';
 import { configManager } from '@openliri/infra/config';
 import type { PermissionConfig } from '@openliri/infra/config/types';
@@ -32,11 +31,9 @@ export class SecurityIntegrationService {
    * 首次使用时再建，此时所有模块绑定均已初始化。
    */
   private _securityAnalyzer?: BashSecurityAnalyzer;
-  private permissionManager: SecurityPermissionView;
   private permissionMode: PermissionMode;
 
   constructor() {
-    this.permissionManager = SecurityPermissionView.getInstance();
     this.permissionMode = 'default';
   }
 
@@ -52,7 +49,7 @@ export class SecurityIntegrationService {
    *
    * 注意：工具执行授权只由统一权限内核
    * （`@openliri/infra/permission` 的 `authorizeToolCall` / `checkPermissionForTool`）负责；
-   * 本方法不再调用 `SecurityPermissionView` 做第二套工具权限判定。
+   * 本方法不做第二套工具权限判定（安全权限视图已按 PERM-3 删除）。
    *
    * @param command 命令字符串
    * @param _toolName 工具名称（保留 API 兼容，不参与本方法判定）
@@ -259,14 +256,6 @@ export class SecurityIntegrationService {
    */
   getSecurityAnalyzer(): BashSecurityAnalyzer {
     return this.securityAnalyzer;
-  }
-
-  /**
-   * 获取权限管理器
-   * @returns 权限管理器
-   */
-  getPermissionManager(): SecurityPermissionView {
-    return this.permissionManager;
   }
 
   /**

@@ -24,6 +24,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 /** ========== Client → Server (7 types) ========== */
 
@@ -212,6 +213,23 @@ export type VoiceSessionState =
   | 'rotating'
   | 'disconnected'
   | 'error';
+
+/**
+ * 语音会话生命周期转移规则表（唯一转移事实源，2027-01-02 迁移）。
+ *
+ * 实际路径：idle/disconnected → connecting → connected → active；
+ * 任意活动态可因客户端关闭/超时/错误转 disconnected/error；error 可重新配置（仅经 disconnected）。
+ * 无终态（同一连接实例被关闭后不再复用，但状态机语义不做绝对终态以兼容重连配置）。
+ */
+export const VOICE_SESSION_TRANSITIONS: TransitionRules<VoiceSessionState> = {
+  idle: ['connecting', 'disconnected', 'error'],
+  connecting: ['connected', 'active', 'error', 'disconnected'],
+  connected: ['active', 'rotating', 'disconnected', 'error'],
+  active: ['connected', 'rotating', 'disconnected', 'error'],
+  rotating: ['connected', 'active', 'disconnected', 'error'],
+  disconnected: ['connecting', 'error'],
+  error: ['disconnected', 'connecting'],
+};
 
 /** ========== 会话摘要 ========== */
 

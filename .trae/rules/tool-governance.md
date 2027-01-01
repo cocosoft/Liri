@@ -14,13 +14,27 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 
 | ID | 不变量 | 现状强制点 |
 |---|---|---|
-| R-1 | **deny 绝对优先**：任何 allow 面（规则 / 豁免 / 缓存 / 自主度）不得把 deny 变 allow | `modeHandlers` 的 deny 前置；`lint:permission-single-source` 判据⑦（bash 四道 deny 门早于白名单） |
-| R-2 | **豁免只能 ask→allow**，不能 deny→*，也不能 allow→deny | `sandboxExemption` 只改 ask；`PermissionChecker` 的风险默认档**当前不在运行链上**（如实） |
+| R-1 | **deny 绝对优先**：任何 allow 面（规则 / 豁免 / 缓存 / 自主度 / 权限 hook `allow`）不得把 deny 变 allow | `modeHandlers` 的 deny 前置；`evaluateDenyForHookAllow`（hook allow 过安全地板+硬 deny）；`lint:permission-single-source` 判据⑦（bash 四道 deny 门早于白名单） |
+| R-2 | **豁免只能 ask→allow**，不能 deny→*，也不能 allow→deny | `sandboxExemption` 只改 ask；`PermissionChecker` 风险默认档在 `undeclared` 分支参与（见 TG02 订正） |
 | R-3 | **ask 只能进同一个 inbox、同一张卡** | 权限层 `submitAskToInbox` 与工具内 `submitToolApproval` 共用 `buildToolApprovalCard` + `findPendingApprovalId` |
 | R-4 | **放行按范围从窄到宽叠加，且始终可撤**：once < session < task < always；always 可被 `/v1/permissions/approvals/pause` 暂停 | `approvalStages.ts`；`permission-handlers.ts` 的 pause 端点 |
 
 **已知例外（如实，待裁定）**：`bypass` 档直接 allow（仅 killswitch / `PERMISSION_BYPASS_DISABLED` 可关）⇒ 「bypass 是否允许越过硬 deny」尚无成文结论。
 **禁止**：新增任何"能越过 deny 的 allow 面"；确需放宽必须改本节 + 对应门禁断言。
+
+### TG01.1 执行授权单一决策链与入口边界（MUST，2027-01-02）
+
+| 入口 / 授权面 | 必须经过 | 边界与说明 |
+|---|---|---|
+| 工具执行（Chat / CLI / CoreAPI / 子代理 / 长程等） | `authorizeToolCall` → `checkPermissionForTool` → `decisionPipeline` | 唯一工具执行决策内核；`ask` 统一走 Inbox（有会话/审批通道时） |
+| 权限 hook（`PermissionHookService`） | hook 先执行；其中 `allow` 仍经 `evaluateDenyForHookAllow` 过安全地板 + 硬 deny；`deny`/`ask` 原样短路 | `allow` 不得越过 deny（TG01 R-1）；`passthrough` 交回模式处理器 |
+| 治理层（`GovernanceManager.canExecute` / `executeGovernanceCheck`） | 复用统一 `PermissionManager.checkPermission` 并补会话上下文 | `deny`/`ask` 均不放行（ask fail-closed，不当作 allow）；测试见 `app/tests/governance/governanceAskFailClosed.test.ts` |
+| MCP stdio（`app/src/entrypoints/mcp.ts`） | `handleMcpCallTool` → `executeMcpToolCall` → `ToolManager.executeTool` → `authorizeToolCall` | 不直调 `tool.call`；无会话上下文 `ask` 不建卡且 fail-closed，文案如实说明未提交审批卡 |
+| HTTP 文件入口（`packages/infra/src/permission/httpFileAccessAdapter.ts` `checkFilePathPermission`） | 白名单/沙箱前置约束 → `authorizeToolCall`（`READ_FILE→file_read`、`WRITE_FILE→file_write`） | 文件边界 adapter 已迁入统一权限包（`handler-utils` 仅薄转发）；非文件权限/`ask` fail-closed；原因为结构化 `{ allowed, reason }` 供 403 如实归因 |
+| 安全模块（`SecurityIntegration.checkSecurity`） | 仅命令安全分析 + 沙箱要求；原 `SecurityPermissionView` 及规则注入端口已按 PERM-3 删除（2027-01-02） | 不再保留第二套权限视图/判定；`_toolName/_input` 仅 API 兼容 |
+| 领域权限（`ChannelPermission` / `TeamStore` / `SecurityManager.validatePath` 等） | 各自 domain API | 不是工具执行授权的替代；`ChannelPermission` 使用领域专用名 `checkChannelResourcePermission`/`checkChannelToolPermission`，布尔辅助仅 `always_allow` 放行、未实现中继 fail-closed；若用于决定是否可执行工具/动作，必须把结果作为 `AuthorizeRequest` 输入交给统一内核 |
+
+`lint:permission-single-source` 的 `PERMISSION_DECISION_DEF_ALLOWLIST` 只登记已验证的领域/过渡面（当前为空：无任何非内核权限决策入口豁免）；HTTP 文件 adapter 已迁入统一权限包，`ChannelPermission` 已改领域专用名 `checkChannelResourcePermission` / `checkChannelToolPermission`（不再命中执行授权决策名清单）；旧 `ToolPermissionManager` 已按 #2963 删除（2027-01-02），状态由统一 `PermissionManager` 提供。
 
 ---
 

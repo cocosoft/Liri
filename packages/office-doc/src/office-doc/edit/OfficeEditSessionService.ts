@@ -72,6 +72,17 @@ export type OfficeEditSessionStatus =
   | 'discarded'
   | 'conflict';
 
+/** Office 编辑会话状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const OFFICE_EDIT_SESSION_TRANSITIONS: Record<
+  OfficeEditSessionStatus,
+  OfficeEditSessionStatus[]
+> = {
+  active: ['committed', 'discarded', 'conflict'],
+  committed: [],
+  discarded: [],
+  conflict: ['committed', 'discarded'],
+};
+
 export type OfficeEditSessionErrorCode =
   | 'SESSION_NOT_FOUND'
   | 'INVALID_ARGUMENT'

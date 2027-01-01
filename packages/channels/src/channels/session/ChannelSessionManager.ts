@@ -8,6 +8,9 @@ import { channelEventBus, ChannelEvents } from '../events/ChannelEventBus.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getChannelServicePorts } from '../servicePorts';
+import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
+import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import type { TransitionRules } from '@openliri/infra/state/engine/types';
 
 const logger = getLogger('channels:session');
 
@@ -20,6 +23,19 @@ export type ChannelSessionStatus =
   | 'waiting'
   | 'closed'
   | 'error';
+
+/**
+ * 通道会话状态转移规则表（唯一转移事实源，2027-01-02 迁移）。
+ * `closed` 为终态（回收时会话直接从 Map 删除）；其余态可经活动/等待/超时/错误互通。
+ */
+export const CHANNEL_SESSION_TRANSITIONS: TransitionRules<ChannelSessionStatus> =
+  {
+    active: ['idle', 'waiting', 'closed', 'error'],
+    idle: ['active', 'waiting', 'closed', 'error'],
+    waiting: ['active', 'idle', 'closed', 'error'],
+    closed: [],
+    error: ['active', 'idle', 'waiting', 'closed'],
+  };
 
 /**
  * 通道会话
@@ -59,12 +75,60 @@ export interface ChannelSessionEvent {
  */
 export class ChannelSessionManager extends EventEmitter {
   private sessions: Map<string, ChannelSession> = new Map();
+  private machines: Map<string, StateMachine<ChannelSessionStatus>> = new Map();
   private idleTimeout: number;
 
   constructor(idleTimeoutMs: number = 30 * 60 * 1000) {
     super();
 
     this.idleTimeout = idleTimeoutMs;
+  }
+
+  /** 获取会话状态机实例（R09-002：注册到 StateMachineRegistry；注册表被重置时自愈重登记） */
+  getStateMachine(sessionId: string): StateMachine<ChannelSessionStatus> {
+    const machine = this.machines.get(sessionId);
+    if (!machine) {
+      throw new Error(`Channel session state machine not found: ${sessionId}`);
+    }
+    const registry = StateMachineRegistry.getInstance();
+    const registryId = `channel:session:${sessionId}`;
+    if (
+      registry.find(registryId) !== (machine as unknown as StateMachine<string>)
+    ) {
+      registry.register(registryId, machine as unknown as StateMachine<string>);
+    }
+    return machine;
+  }
+
+  private registerSessionMachine(session: ChannelSession): void {
+    const machine = new StateMachine<ChannelSessionStatus>({
+      initialState: session.status,
+      rules: CHANNEL_SESSION_TRANSITIONS,
+      contextId: `channel:session:${session.id}`,
+      criticalStates: ['error'],
+    });
+    this.machines.set(session.id, machine);
+    StateMachineRegistry.getInstance().register(
+      `channel:session:${session.id}`,
+      machine as unknown as StateMachine<string>
+    );
+  }
+
+  private unregisterSessionMachine(sessionId: string): void {
+    this.machines.delete(sessionId);
+    StateMachineRegistry.getInstance().unregister(
+      `channel:session:${sessionId}`
+    );
+  }
+
+  private transitionSessionStatus(
+    session: ChannelSession,
+    status: ChannelSessionStatus,
+    reason: string
+  ): void {
+    const machine = this.getStateMachine(session.id);
+    machine.transition(status, reason);
+    session.status = machine.getState();
   }
 
   /**
@@ -92,6 +156,7 @@ export class ChannelSessionManager extends EventEmitter {
     };
 
     this.sessions.set(sessionId, session);
+    this.registerSessionMachine(session);
 
     const event: ChannelSessionEvent = {
       sessionId,
@@ -167,7 +232,7 @@ export class ChannelSessionManager extends EventEmitter {
     session.messageCount++;
 
     if (session.status === 'idle') {
-      session.status = 'active';
+      this.transitionSessionStatus(session, 'active', 'touch');
     }
 
     return true;
@@ -202,7 +267,7 @@ export class ChannelSessionManager extends EventEmitter {
       return false;
     }
 
-    session.status = status;
+    this.transitionSessionStatus(session, status, 'setStatus');
     session.lastActivityAt = Date.now();
 
     const event: ChannelSessionEvent = {
@@ -253,7 +318,7 @@ export class ChannelSessionManager extends EventEmitter {
       return false;
     }
 
-    session.status = 'closed';
+    this.transitionSessionStatus(session, 'closed', 'close');
     session.lastActivityAt = Date.now();
 
     const event: ChannelSessionEvent = {
@@ -311,6 +376,7 @@ export class ChannelSessionManager extends EventEmitter {
       if (session.status === 'closed') {
         // 已关闭会话直接回收
         this.sessions.delete(sessionId);
+        this.unregisterSessionMachine(sessionId);
         count++;
         continue;
       }
@@ -326,6 +392,7 @@ export class ChannelSessionManager extends EventEmitter {
         if (session.status === 'idle') {
           // 已标记 idle 且再次超时 → 回收
           this.sessions.delete(sessionId);
+          this.unregisterSessionMachine(sessionId);
           const event: ChannelSessionEvent = {
             sessionId,
             type: 'closed',
@@ -337,7 +404,7 @@ export class ChannelSessionManager extends EventEmitter {
           continue;
         }
 
-        session.status = 'idle';
+        this.transitionSessionStatus(session, 'idle', 'cleanIdle');
 
         const event: ChannelSessionEvent = {
           sessionId,

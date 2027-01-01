@@ -36,6 +36,18 @@ export type ExecApprovalStatus =
   | 'cancelled'
   | 'timed_out';
 
+/** 执行审批状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const EXEC_APPROVAL_TRANSITIONS: Record<
+  ExecApprovalStatus,
+  ExecApprovalStatus[]
+> = {
+  pending: ['approved', 'rejected', 'cancelled', 'timed_out'],
+  approved: [],
+  rejected: [],
+  cancelled: [],
+  timed_out: [],
+};
+
 /** 执行审批请求 */
 export interface ExecApprovalRequest {
   /** 请求唯一 ID */

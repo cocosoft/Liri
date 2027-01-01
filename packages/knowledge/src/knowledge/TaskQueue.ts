@@ -25,6 +25,18 @@ export type TaskStatus =
   | 'failed'
   | 'cancelled';
 
+/** 知识任务队列状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const KNOWLEDGE_TASK_QUEUE_TRANSITIONS: Record<
+  TaskStatus,
+  TaskStatus[]
+> = {
+  pending: ['running', 'cancelled', 'failed'],
+  running: ['done', 'failed', 'cancelled'],
+  done: [],
+  failed: [],
+  cancelled: [],
+};
+
 export interface QueueTask<T = unknown> {
   /** 任务唯一 ID */
   id: string;

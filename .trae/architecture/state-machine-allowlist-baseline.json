@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "note": "R09-006 状态机豁免清单棘轮上限（只减不增）：新增豁免须同步下调/说明，并在评审中给出为何不能登记目录或迁移。允许缩减；扩容必须显式修改本基线（可见 diff）。",
+  "updatedAt": "2027-01-02",
+  "maxExemptions": 153,
+  "maxTypeUnionExemptions": 109,
+  "maxToMigrate": 0
+}

@@ -39,6 +39,17 @@ export type OfficeCliInstallState =
   | 'completed' // 上次安装完成
   | 'failed'; // 上次安装失败（含用户取消：error='安装已取消'）
 
+/** OfficeCLI 安装状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const OFFICE_CLI_INSTALL_TRANSITIONS: Record<
+  OfficeCliInstallState,
+  OfficeCliInstallState[]
+> = {
+  idle: ['running', 'failed'],
+  running: ['idle', 'completed', 'failed'],
+  completed: ['idle', 'running'],
+  failed: ['idle', 'running', 'failed'],
+};
+
 /** 安装进度快照（GET /v1/officecli/status 数据源） */
 export interface OfficeCliInstallStatus {
   state: OfficeCliInstallState;

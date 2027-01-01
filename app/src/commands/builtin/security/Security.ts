@@ -4,6 +4,7 @@
 
 import type { CommandContext } from '@modules/commands';
 import { completeSecuritySystem } from '@openliri/infra/security';
+import { PermissionManager } from '@openliri/infra/permission';
 import type {
   SecurityAnalysisResult,
   SecurityPattern,
@@ -441,20 +442,12 @@ const securityCommand = {
       output += `  ${marker} ${label}\n`;
     }
 
-    // 检测当前会话是否有规则
+    // 检测当前会话是否有规则（单一事实源 = 统一权限内核）
     try {
-      const permissionManager = completeSecuritySystem.getPermissionManager();
-      if (
-        permissionManager &&
-        typeof permissionManager.getRules === 'function'
-      ) {
-        const rules = permissionManager.getRules();
-        const rulesCount = Array.isArray(rules) ? rules.length : 0;
-        output += `\n会话规则数: ${rulesCount}\n`;
-      }
+      const rules = PermissionManager.getInstance().getRules();
+      const rulesCount = Array.isArray(rules) ? rules.length : 0;
+      output += `\n会话规则数: ${rulesCount}\n`;
     } catch (err) {
-      // 权限管理器可能不支持 getRules
-
       handleError(err, {
         module: 'commands:builtin:security:Security',
         action: 'getRulesUnsupported',

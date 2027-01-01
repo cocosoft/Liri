@@ -94,4 +94,3 @@ export interface ProjectOpsPort {
     projectsDir: string
   ): Promise<ImplicitPersistResultDto>;
 }
-

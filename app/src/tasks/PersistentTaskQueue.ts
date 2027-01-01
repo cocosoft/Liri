@@ -33,6 +33,18 @@ export type QueueStatus =
   | 'completed'
   | 'failed';
 
+/** 持久任务队列状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const PERSISTENT_QUEUE_TRANSITIONS: Record<
+  QueueStatus,
+  QueueStatus[]
+> = {
+  queued: ['dequeued', 'running', 'failed'],
+  dequeued: ['running', 'failed', 'queued'],
+  running: ['completed', 'failed'],
+  completed: [],
+  failed: [],
+};
+
 export interface QueueStats {
   total: number;
   queued: number;

@@ -17,15 +17,10 @@ import {
   importRulesChecked,
   updateRuleChecked,
 } from '@openliri/infra/permission/manager/ruleCrud';
-import { SecurityPermissionView } from '@openliri/infra/security';
-import { setMainPermissionRuleSource } from '@openliri/infra/security/permissionRuleSource';
 
 const tmpDirs: string[] = [];
-let disposeSource: (() => void) | null = null;
 
 afterEach(() => {
-  disposeSource?.();
-  disposeSource = null;
   for (const dir of tmpDirs.splice(0)) {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
@@ -68,14 +63,6 @@ describe('非法 contentPattern 正则 fail-closed（issue #446）', () => {
         command: 'rm -rf /',
       })
     ).toBe(false);
-  });
-
-  it('SecurityPermissionView 非法正则 deny 规则拒绝工具调用', () => {
-    disposeSource = setMainPermissionRuleSource(() => [
-      makeRule(PermissionBehavior.DENY),
-    ]);
-    const view = new SecurityPermissionView(true, 0);
-    expect(view.checkToolPermission('bash', { command: 'ls' })).toBe(false);
   });
 
   it('add/update/import 拒绝非法正则且不写入', () => {

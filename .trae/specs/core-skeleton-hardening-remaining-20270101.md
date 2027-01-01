@@ -11,7 +11,7 @@
 
 > 以下为只读 grep/结构扫描原始信号，含合理诊断/安全概念/UI 展示态，**不是直接违规数**；每条实施前需按模块分类。
 
-- **日志**：中心 `Logger.ts` + `LogConfigManager` 默认 `console` + `data/logs/app.log`（JSON）；但同时存在多个审计 logger 类（`CommandAuditLogger`、`SecurityAuditLogger`、`PermissionAuditLogger`、`OfficeAuditLogger`×2、`RunLogger` 等）、直接 `appendFileSync`/`createWriteStream`（`LlamaServerLogs`、`HookDiagnosticService`、evals sandbox）以及前端 `client/src/utils/logger.ts` 等；`MonitoringService.rotateLogs()` 是另一处轮转事实源。
+- **日志**：中心 `Logger.ts` + `LogConfigManager` 默认 `console` + `data/logs/app.log`（JSON）；但同时存在多个审计 logger 类（`CommandAuditLogger`、`SecurityAuditLogger`、`OfficeAuditLogger`×2、`RunLogger` 等；原 `PermissionAuditLogger` 已按 PERM-3 删除）、直接 `appendFileSync`/`createWriteStream`（`LlamaServerLogs`、`HookDiagnosticService`、evals sandbox）以及前端 `client/src/utils/logger.ts` 等；`MonitoringService.rotateLogs()` 是另一处轮转事实源。
 - **可观测**：`class/def` 指标/健康相关 144 行/116 文件；`getMetrics(` 生产 47 行/26 文件；`getMetricsService` 使用 15 文件；健康相关源文件 49 个；阈值/内存相关原始命中 244 行；`registerMemoryAttributionProvider` 相关 15 处；文件型指标（`DreamMetrics`、`KnowledgeMonitor` metrics.jsonl）与 `MonitoringService`/`getMetricsService` 并存。
 - **路径/目录**：`paths.ts` 83 个 `resolve*/validate*` 导出 resolver；生产代码直接根路径 `join` 约 303 行/169 文件；`paths.ts` 内 legacy/env/fallback 相关命中 23 处（`PYAPP_PROJECT_DIR` 回退、`SESSION_LEGACY_ROOTS`、`~/.liri` 迁移说明等）。
 - **双轨**：生产源码（`app/src`+`packages`+`client`）`legacy/canary/shadow/fallback/deprecated` 原始命中约 2864 行/778 文件（`app/src`+`packages` 单独约 2292 行/540 文件）；top 包含 `ShadowedRuleDetector`、`SessionShadowScanner`、`LegacyMigrationBatch`、`FileSystemUnifiedStorage`、`sessionMessagesRead` 等，需区分诊断/安全/迁移/运行时旧轨。
@@ -50,7 +50,7 @@
 |---|---|---|
 | LOG-0 全量日志面盘点 | 列出所有 logger 类/实例、直接写文件、console、审计 logger、轮转/保留实现；分类为业务/审计/诊断/UI；标注 owner 与消费者 | 清单完整；无未分类 sink |
 | LOG-1 统一 Logger 核心与 schema | 固化 runtime Logger API + 字段 schema/redaction/level 映射；统一默认 targets 与 `app.log` 路径 | 业务日志全部走统一 API；schema/脱敏单测 |
-| LOG-2 审计 sink adapter | 将 `CommandAuditLogger`/`SecurityAuditLogger`/`PermissionAuditLogger`/`OfficeAuditLogger` 等接入注册 sink（或明确保留的独立安全日志但共用轮转/查询/脱敏）；合并同名重复 OfficeAuditLogger | 审计日志有注册/查询入口；轮转/脱敏一致；无同名重复实现 |
+| LOG-2 审计 sink adapter | 将 `CommandAuditLogger`/`SecurityAuditLogger`/`OfficeAuditLogger` 等接入注册 sink（或明确保留的独立安全日志但共用轮转/查询/脱敏；原 `PermissionAuditLogger` 已按 PERM-3 删除）；合并同名重复 OfficeAuditLogger | 审计日志有注册/查询入口；轮转/脱敏一致；无同名重复实现 |
 | LOG-3 消除直接写入 | 迁移 `LlamaServerLogs`、`HookDiagnosticService`、evals sandbox 等直接写入到受控目标或登记白名单；清理未登记 console | 业务源码无未登记直接日志写；负向门禁 |
 | LOG-4 轮转/保留/查询收口 | 确认 `MonitoringService.rotateLogs()` 与 LogConfigManager 的唯一轮转事实源；保留/最大文件/查询日志 API 统一 | 单一轮转/保留策略；保留测试/诊断读数一致 |
 | LOG-5 门禁与测试 | 增加 lint：业务源码直接写日志文件/未登记 console/第二 logger 实现必红；负向自证 | 负向样例红；`loggerNameRatchet`/日志测试通过 |

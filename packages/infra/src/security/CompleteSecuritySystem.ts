@@ -3,13 +3,12 @@ import { securityIntegrationService } from './SecurityIntegration';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import type { SecurityDecision } from './SecurityIntegration';
 import type { BashSecurityAnalyzer } from './BashSecurityAnalyzer';
-import type { SecurityPermissionView } from './SecurityPermissionView';
 import type { PermissionMode } from '@openliri/infra/common';
 import {
   filterMcpServersByPolicy as filterMcpPolicy,
   doesEnterpriseMcpConfigExist as checkEnterpriseMcpConfig,
-  checkResourcePermission as checkChannelResourcePerm,
-  checkToolPermission as checkChannelToolPerm,
+  checkChannelResourcePermission as checkChannelResourcePerm,
+  checkChannelToolPermission as checkChannelToolPerm,
   isResourceAccessAllowed as isResourceAccessOk,
   isToolAccessAllowed as isToolAccessOk,
 } from './policy';
@@ -134,7 +133,6 @@ export interface ICompleteSecuritySystem {
   getTrustLevelForPath(targetPath: string): string | undefined;
 
   getSecurityAnalyzer(): BashSecurityAnalyzer;
-  getPermissionManager(): SecurityPermissionView;
   getStatus(): {
     sandboxEnabled: boolean;
     permissionMode: PermissionMode;
@@ -470,10 +468,6 @@ export class CompleteSecuritySystem implements ICompleteSecuritySystem {
 
   getSecurityAnalyzer(): BashSecurityAnalyzer {
     return securityIntegrationService.getSecurityAnalyzer();
-  }
-
-  getPermissionManager(): SecurityPermissionView {
-    return securityIntegrationService.getPermissionManager();
   }
 
   getStatus(): {

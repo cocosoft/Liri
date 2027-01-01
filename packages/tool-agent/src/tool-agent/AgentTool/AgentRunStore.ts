@@ -66,6 +66,18 @@ export type PersistedRunStatus =
   | 'failed'
   | 'unknown';
 
+/** 持久化 Agent 运行状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const PERSISTED_RUN_TRANSITIONS: Record<
+  PersistedRunStatus,
+  PersistedRunStatus[]
+> = {
+  running: ['cancel_requested', 'completed', 'failed', 'unknown'],
+  cancel_requested: ['completed', 'failed', 'unknown'],
+  completed: [],
+  failed: [],
+  unknown: [],
+};
+
 export interface AgentRunRecord {
   toolCallId: string;
   agentId: string;

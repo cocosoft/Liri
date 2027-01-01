@@ -43,6 +43,18 @@ export type SandboxStatus =
   | 'stopped'
   | 'error';
 
+/** 企业沙箱状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
+export const SANDBOX_STATUS_TRANSITIONS: Record<
+  SandboxStatus,
+  SandboxStatus[]
+> = {
+  creating: ['running', 'paused', 'stopped', 'error'],
+  running: ['paused', 'stopped', 'error'],
+  paused: ['running', 'stopped', 'error'],
+  stopped: ['creating', 'running', 'error', 'paused'],
+  error: ['stopped', 'creating', 'running', 'paused'],
+};
+
 /** 沙箱实例 */
 export interface SandboxInstance {
   /** 实例 ID */

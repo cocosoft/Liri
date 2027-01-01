@@ -112,8 +112,7 @@ export class MessageMutation {
    *
    * 1. `messageOverrides[messageId].clearAwaitingApprovalTurnMarker=true` → 读时派生覆盖
    *    幂等清理（事件日志不可变，不能回写旧事件）；
-   * 2. 若旧链投影存在，清理对应消息行并折叠重复快照，确保 `messages.jsonl` 也不再残留；
-   * 3. 同步内存会话消息，避免后续上下文构建继续携带旧提示。
+   * 2. 同步内存会话消息，避免后续上下文构建继续携带旧提示。
    */
   async persistClearedApprovalMarkers(
     sessionId: string,
@@ -152,7 +151,6 @@ export class MessageMutation {
       overrides[id] = { clearAwaitingApprovalTurnMarker: true };
     }
     await this.persistMessageOverrides(sessionId, overrides);
-    await this.persistCleanedProjectionMessages(sessionId, ids);
   }
 
   /**
@@ -246,48 +244,6 @@ export class MessageMutation {
       }
     }
     await this.appendKernelProjectionSnapshot(sessionId);
-  }
-
-  /**
-   * 清理旧链 `messages.jsonl` 投影中残留的陈旧审批标记，并折叠重复快照。
-   * 仅更新投影行（不推进 lastEventSeq）；投影不可用/无变化时静默 no-op。
-   */
-  private async persistCleanedProjectionMessages(
-    sessionId: string,
-    ids: readonly string[]
-  ): Promise<void> {
-    const gateway = this.deps.getChatManager().getSessionGateway?.();
-    if (
-      !gateway ||
-      typeof gateway.getMessages !== 'function' ||
-      typeof gateway.updateMessage !== 'function'
-    ) {
-      return;
-    }
-    try {
-      const messages = await gateway.getMessages(sessionId);
-      const idSet = new Set(ids);
-      let updated = 0;
-      for (const message of messages ?? []) {
-        if (!idSet.has(message.id)) continue;
-        const cleared = clearAwaitingApprovalTurnMarkers(message as never) as {
-          changed: boolean;
-          message: UnifiedMessage;
-        };
-        if (!cleared.changed) continue;
-        await gateway.updateMessage(sessionId, message.id, cleared.message);
-        updated += 1;
-      }
-      if (updated > 0 && typeof gateway.foldMessageProjection === 'function') {
-        await gateway.foldMessageProjection(sessionId);
-      }
-    } catch (err) {
-      await handleError(err, {
-        module: 'runtime:api',
-        action: 'persistClearedApprovalMarkers:projection',
-        context: { sessionId, messageIds: ids },
-      });
-    }
   }
 
   /**

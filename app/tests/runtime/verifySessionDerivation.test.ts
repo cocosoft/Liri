@@ -12,8 +12,9 @@
  *   B 有日志但无 v1（messageId）事件 ⇒ `available:false`
  *   C 有 v1 事件 ⇒ `available:true` + 返回事实差异报告（本方法不判错）
  */
-import { describe, it, expect } from 'bun:test';
+import { afterEach, describe, it, expect } from 'bun:test';
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
+import { setSessionGatewayKernelReadProvider } from '@modules/session';
 import type { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatManager } from '@modules/chat';
@@ -28,10 +29,13 @@ function fakeEventLog(opts: {
 }): EventLogStorage {
   return {
     exists: () => opts.exists,
+    events: opts.events,
     getTailSeq: async () => opts.events.at(-1)?.seq ?? 0,
     read: async () => opts.events,
   } as unknown as EventLogStorage;
 }
+
+afterEach(() => setSessionGatewayKernelReadProvider(null));
 
 function ev(
   type: string,
@@ -46,6 +50,14 @@ function makeSubject(opts: {
   eventLog?: EventLogStorage;
   messages?: unknown[];
 }): SessionMessagesRead {
+  setSessionGatewayKernelReadProvider(() => ({
+    readSessionEvents: async (sessionId) => {
+      if (sessionId !== SID) return null;
+      if (!opts.eventLog || !opts.eventLog.exists()) return null;
+      const hidden = opts.eventLog as unknown as { events?: LiriEvent[] };
+      return hidden.events ?? [];
+    },
+  }));
   const chatManager = {
     _getOrCreateEventLog: () => opts.eventLog,
     getSessionGateway: () => ({

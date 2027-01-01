@@ -8,9 +8,10 @@
  *  ③ 本地身份（桌面 / CLI）⇒ 恒放行；
  *  ④ 会话不存在 ⇒ 保持既有"空结果"语义，不伪装成越权。
  */
-import { describe, it, expect } from 'bun:test';
+import { afterEach, describe, it, expect } from 'bun:test';
 
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
+import { setSessionGatewayKernelReadProvider } from '@modules/session';
 import type { EventLogStorage } from '@modules/session';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session.js';
@@ -20,6 +21,8 @@ import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
 const SID = 'session_owner_read_test';
 const ALICE: Principal = { tenantId: 'acme', userId: 'alice', roles: ['user'] };
 const BOB: Principal = { tenantId: 'acme', userId: 'bob', roles: ['user'] };
+
+afterEach(() => setSessionGatewayKernelReadProvider(null));
 
 function makeSubject(opts: {
   owner?: { tenantId: string; userId: string };
@@ -37,6 +40,10 @@ function makeSubject(opts: {
             : { title: 't' },
         } as unknown);
 
+  setSessionGatewayKernelReadProvider(() => ({
+    readSessionEvents: async (sessionId) =>
+      sessionId === SID && opts.eventLogExists ? [] : null,
+  }));
   const eventLog = {
     exists: () => opts.eventLogExists ?? false,
     getTailSeq: async () => 0,

@@ -32,15 +32,12 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { MessageToEventMigrator } from '@modules/session/storage/MessageToEventMigrator';
 import {
   deriveMessagesFromEvents,
   diffDerivationMessages,
   type DerivationDiff,
   type DerivedMessage,
 } from '@modules/session/storage/EventMessageDeriver';
-import type { EventLogStorage } from '@modules/session/storage/EventLogStorage';
-import { readEventsPaged } from '@modules/session';
 import { dedupeMessagesToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
 import { stripThinkOnlyProjectedText } from './thoughtPollution';
 import {
@@ -68,7 +65,6 @@ import type {
   FrontendMessageBlock,
 } from '@modules/session/types/UnifiedMessage';
 import type { RuntimeChatManagerRef } from './runtimeChatManagerRef';
-import { resolveWorktreeHash } from '@openliri/infra/environment';
 import {
   canAccessSession,
   type SessionOwner,
@@ -934,8 +930,7 @@ export class SessionMessagesRead {
   }
 
   private async _loadDerivationHead(sessionId: string): Promise<{
-    eventLog?: EventLogStorage;
-    kernelEvents?: LiriEvent[] | null;
+    kernelEvents: LiriEvent[];
     legacyOverlay?: SessionProjectionOverlay | null;
     tailSeq: number;
     projections: UnifiedMessage[];
@@ -946,31 +941,14 @@ export class SessionMessagesRead {
       summaryMessageId?: string;
     }>;
   } | null> {
-    // N-52 修复（2026-09-20）：与 `getSessionEvents` 用**同一访问器**取事件日志 ——
-    // worktreeHash 走 `resolveWorktreeHash()` 单一真源（P2-5）并复用 ChatManager 的实例缓存。
-    // 原实现 `new EventLogStorage(sessionId, 'default')` 把 `'default'` 当 worktreeHash
-    // （真实分区为 worktree hash，如 `57971aa3`）⇒ `exists()` 恒 false ⇒ 派生恒返回 null、
-    // 事件派生路径沦为死代码。详见 `.trae/specs/event-derivation-read-path-rootfix.md`。
     const kernelEvents = await this._readKernelEvents(sessionId);
-    const legacyOverlay =
-      kernelEvents !== null
-        ? await this._readKernelProjectionOverlay(sessionId)
-        : null;
-    const chatManager = this.deps.getChatManager() as unknown as {
-      _getOrCreateEventLog?(sessionId: string): EventLogStorage;
-    };
-    const eventLog = chatManager._getOrCreateEventLog?.(sessionId);
-    if (kernelEvents === null && (!eventLog || !eventLog.exists())) {
-      return null;
-    }
+    if (kernelEvents === null) return null;
+    const legacyOverlay = await this._readKernelProjectionOverlay(sessionId);
 
     const gateway = this.deps.getChatManager().getSessionGateway();
     const projections: UnifiedMessage[] = gateway
       ? await gateway.getMessages(sessionId)
       : [];
-    // A-3（2026-08-23）/ D4（2026-09-23）：派生时传入会话 metadata 压缩区间表
-    // （trajectoryCompactions）作为**可重建缓存** —— 命中优先，但与 `context/compaction`
-    // 事件冲突时**以事件为准**（并在派生器内记 warning）；缓存缺失 ⇒ 仅凭事件重建。
     const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
       ?.metadata as Record<string, unknown> | undefined;
     const compactionRanges = sessionMeta?.trajectoryCompactions as
@@ -982,11 +960,9 @@ export class SessionMessagesRead {
       | undefined;
 
     const tailSeq =
-      kernelEvents !== null
-        ? kernelEvents.length > 0
-          ? kernelEvents[kernelEvents.length - 1].seq
-          : 0
-        : await eventLog!.getTailSeq();
+      kernelEvents.length > 0
+        ? kernelEvents[kernelEvents.length - 1].seq
+        : 0;
     const mappedProjections: DerivedMessage[] = projections.map((m) => ({
       id: m.id,
       role: m.role.toLowerCase(),
@@ -1004,7 +980,6 @@ export class SessionMessagesRead {
     }));
 
     return {
-      eventLog,
       kernelEvents,
       legacyOverlay,
       tailSeq,
@@ -1020,32 +995,11 @@ export class SessionMessagesRead {
    * @returns `null` = 无 v1（`messageId`）事件 ⇒ 不可派生（与既有 `hasV1` 判据一致）
    */
   private async _loadDerivationEvents(head: {
-    eventLog?: EventLogStorage;
-    kernelEvents?: LiriEvent[] | null;
+    kernelEvents: LiriEvent[];
   }): Promise<LiriEvent[] | null> {
-    let events: LiriEvent[];
-    if (head.kernelEvents !== null && head.kernelEvents !== undefined) {
-      events = head.kernelEvents.filter((e) => e.type !== 'assistant/thinking');
-    } else {
-      const eventLog = head.eventLog;
-      if (!eventLog) return null;
-      // 循环拉取 events（G5：read limit≤10000 无分页，防静默截断）
-      // KB-LONG-SESSION（2026-08-29）：排除 assistant/thinking 高频细节事件——
-      // 长会话 events.jsonl 中 thinking 占 90%+，载入跳过可降事件处理量一个量级，
-      // 派生消息不依赖 thinking（thinking 块仅回放展示用，流式时已实时推送）。
-      events = [];
-      let fromSeq = 1;
-      for (;;) {
-        const batch = await eventLog.read({
-          fromSeq,
-          limit: 10000,
-          excludeTypes: ['assistant/thinking'],
-        });
-        events.push(...batch);
-        if (batch.length < 10000) break;
-        fromSeq = batch[batch.length - 1].seq + 1;
-      }
-    }
+    const events = head.kernelEvents.filter(
+      (e) => e.type !== 'assistant/thinking'
+    );
     const hasV1 = events.some((e) => {
       const d = e.data as { messageId?: string };
       return typeof d.messageId === 'string';
@@ -1250,19 +1204,9 @@ export class SessionMessagesRead {
     let cleanedMapped: typeof mapped = mapped;
     if (pollutedCandidates.length > 0) {
       const thinkingEvents: LiriEvent[] = [];
-      if (head.kernelEvents && head.kernelEvents.length > 0) {
+      if (head.kernelEvents.length > 0) {
         for (const ev of head.kernelEvents) {
           if (ev.type === 'assistant/thinking') thinkingEvents.push(ev);
-        }
-      } else if (head.eventLog) {
-        let fromSeq = 1;
-        for (;;) {
-          const batch = await head.eventLog.read({ fromSeq, limit: 10000 });
-          for (const ev of batch) {
-            if (ev.type === 'assistant/thinking') thinkingEvents.push(ev);
-          }
-          if (batch.length < 10000) break;
-          fromSeq = batch[batch.length - 1].seq + 1;
         }
       }
       if (thinkingEvents.length > 0) {
@@ -1618,10 +1562,7 @@ export class SessionMessagesRead {
   }
 
   /**
-   * M1 事件溯源：获取会话事件流
-   *
-   * 通过 ChatManager 持有的 EventLogStorage 读取事件。
-   * 首次访问时若 events.jsonl 不存在但 messages.jsonl 存在，ChatManager 自动触发迁移。
+   * M1 事件溯源：获取会话事件流（v0.5.0 起仅内核事件日志）。
    *
    * recent=true（P8 补充，2026-08-26）：未传 fromSeq 时从会话尾部向前取 limit 条
    * （日志/轨迹面板显示最近事件，避免长会话只看到开头 1000 条）。
@@ -1650,8 +1591,8 @@ export class SessionMessagesRead {
     liveTurnSnapshot?: LiveTurnSnapshot | null;
     /** 事件日志切面 revision（与 SessionObservation.eventRevision 同口径） */
     eventRevision?: string;
-    /** 事实源标识：明确 kernel / legacy，避免客户端把字段缺失误判为异常 */
-    source?: 'kernel' | 'legacy';
+    /** 事实源标识：v0.5.0 起仅 kernel */
+    source?: 'kernel';
   }> {
     if (!(await this._canReadSession(sessionId))) {
       logger.warn('拒绝读取他人会话事件', { sessionId });
@@ -1720,75 +1661,8 @@ export class SessionMessagesRead {
         source: SESSION_FACT_SOURCE.kernel,
       };
     }
-    // 复用 ChatManager 的事件日志能力（ChatManager 持有 EventLogStorage 实例缓存）
-    const chatManager = this.deps.getChatManager() as unknown as {
-      _getOrCreateEventLog?(sessionId: string): EventLogStorage;
-    };
-
-    const log = chatManager._getOrCreateEventLog?.(sessionId);
-    if (!log) {
-      return { events: [], tailSeq: 0, hasEarlier: false, hasMore: false };
-    }
-
-    // 首次访问时触发迁移（与 ChatManager._appendEventsForMessage 一致）
-    if (!log.exists()) {
-      // N-52 同族修复（2026-09-22）：迁移器同样需要正确的 worktreeHash 才能找到该会话
-      // 投影（`messages.jsonl`）所在分区 —— 传字面量 `'default'` 会查错目录、迁移恒不生效。
-      const migrator = new MessageToEventMigrator(
-        log,
-        sessionId,
-        resolveWorktreeHash()
-      );
-      if (migrator.needsMigration()) {
-        await migrator.migrate();
-      }
-    }
-
-    const limit = query?.limit ?? 1000;
-
-    // recent=true 且未传 fromSeq：尾部优先窗口（最后 limit 条），
-    // 覆盖长会话"只看到开头 1000 条"的展示缺口
-    let effectiveFrom = query?.fromSeq;
-    let effectiveTo = query?.toSeq;
-    if (query?.recent && effectiveFrom === undefined) {
-      const realTail = await log.getTailSeq();
-      effectiveFrom = Math.max(1, realTail - limit + 1);
-    }
-    // 向前补页（P1-1，2026-09-22）：取 `[beforeSeq - limit, beforeSeq)` 这一页。
-    // 说明：`EventLogStorage.read` 的语义是"从 `fromSeq` 向后至多 `limit` 条"，故把
-    // `fromSeq` 预置到 `beforeSeq - limit`、`toSeq` 收到 `beforeSeq - 1` 即恰好命中该窗口
-    //（**无需在存储层新增反向读能力**）。到顶时 `fromSeq` 被钳到 1 ⇒ 自然返回不足一页。
-    if (query?.beforeSeq !== undefined) {
-      effectiveTo = query.beforeSeq - 1;
-      effectiveFrom = Math.max(1, query.beforeSeq - limit);
-    }
-
-    // types: string[] → LiriEventType[]（HTTP 入参为字符串，运行时已校验）
-    const logQuery = query
-      ? {
-          fromSeq: effectiveFrom,
-          toSeq: effectiveTo,
-          types: query.types as Array<LiriEvent['type']> | undefined,
-          limit: query.limit,
-        }
-      : undefined;
-    // 2026-12-27 Issue #668：legacy 读取 limit 被夹到 10000；limit 更大的全量读取
-    // （read-state/turn-revert/relations/occurrences/telemetry 等）按 fromSeq 分页取全。
-    const events = await readEventsPaged((q) => log.read(q), logQuery);
-    const tailSeq = await log.getTailSeq();
-    const hasMore =
-      events.length > 0 && events[events.length - 1].seq < tailSeq;
-    // 更早方向是否还有：首条 seq > 1 即说明该侧存在更早事件（seq 自 1 起单调）
-    const hasEarlier = events.length > 0 && events[0].seq > 1;
-
-    // legacy 事实源明确标记 source=legacy，且不伪造 eventRevision/liveTurnSnapshot
-    return {
-      events,
-      tailSeq,
-      hasEarlier,
-      hasMore,
-      source: SESSION_FACT_SOURCE.legacy,
-    };
+    // v0.5.0：无内核事件即视为空/不可读，不再回退旧 EventLogStorage。
+    return { events: [], tailSeq: 0, hasEarlier: false, hasMore: false };
   }
 
 }

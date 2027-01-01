@@ -5,9 +5,10 @@
  * 当时只复制了 `lastEventSeq` ⇒ 前端游标退回末事件 seq（比排序键大），下一页边界前移、
  * 「加载更早」原地打转。本用例从**返回体**与**分页过滤**两侧钉死这条契约。
  */
-import { describe, it, expect } from 'bun:test';
+import { afterEach, describe, it, expect } from 'bun:test';
 
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
+import { setSessionGatewayKernelReadProvider } from '@modules/session';
 import type { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatManager } from '@modules/chat';
@@ -23,7 +24,13 @@ function ev(
   return { type, seq, time: seq, sessionId: SID, data } as unknown as LiriEvent;
 }
 
+afterEach(() => setSessionGatewayKernelReadProvider(null));
+
 function makeSubject(events: LiriEvent[]): SessionMessagesRead {
+  setSessionGatewayKernelReadProvider(() => ({
+    readSessionEvents: async (sessionId) =>
+      sessionId === SID ? events : null,
+  }));
   const eventLog = {
     exists: () => true,
     getTailSeq: async () => events.at(-1)?.seq ?? 0,

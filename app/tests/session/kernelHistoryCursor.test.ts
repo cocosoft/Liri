@@ -1,8 +1,9 @@
 /**
  * T7：稳定分页 cursor / projectionRevision 与跨会话/scope 校验。
  */
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
+import { setSessionGatewayKernelReadProvider } from '@modules/session';
 import type { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatManager } from '@modules/chat';
@@ -24,7 +25,13 @@ const EVENTS: LiriEvent[] = [1, 2, 3, 4, 5].map((seq) =>
   ev(seq, `message-${seq}`)
 );
 
+afterEach(() => setSessionGatewayKernelReadProvider(null));
+
 function makeSubject(events: LiriEvent[] = EVENTS): SessionMessagesRead {
+  setSessionGatewayKernelReadProvider(() => ({
+    readSessionEvents: async (sessionId) =>
+      sessionId === SID ? events : null,
+  }));
   const eventLog = {
     exists: () => true,
     getTailSeq: async () => events.at(-1)?.seq ?? 0,

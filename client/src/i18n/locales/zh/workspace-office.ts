@@ -253,6 +253,8 @@ export const zhWorkspaceOffice = {
   pdfFormRequiredMissing: "还有 {{count}} 个必填字段未填写",
   pdfFormFieldsLoadFailed: "读取表单字段失败",
   pdfFormFieldsRetry: "表单字段读取失败，点击重试",
+  pdfOverlayUpdateFailed: "更新叠加对象失败",
+  pdfOverlayDeleteFailed: "删除叠加对象失败",
   pdfFormFieldFailed: "填写表单字段失败",
   editFieldPdfFlatten: "压平表单",
   editFieldPdfPages: "页码范围（如 all / 1-3 / 1,3）",

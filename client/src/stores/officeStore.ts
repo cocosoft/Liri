@@ -169,6 +169,15 @@ export interface OfficeState {
   }) => Promise<OfficeEditSession | null>;
   /** 从服务端重新读取现有草稿会话（AI 工具/人工工具栏编辑后刷新预览） */
   refreshEditSession: (fileId: string) => Promise<OfficeEditSession | null>;
+  applyDraftOperation: (
+    fileId: string,
+    operation: Record<string, unknown>,
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    code?: string;
+    reference?: string;
+  }>;
   undoEditSession: (fileId: string) => Promise<{ ok: boolean; error?: string }>;
   redoEditSession: (fileId: string) => Promise<{ ok: boolean; error?: string }>;
   commitEditSession: (
@@ -531,6 +540,41 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       // @ignore-catch — 网络/服务不可用时不伪造会话状态
       return null;
     }
+  },
+
+  applyDraftOperation: async (fileId, operation) => {
+    const current = get().editSessions[fileId];
+    if (!current) {
+      return { ok: false, error: "没有活动草稿会话" };
+    }
+    const res = await officeEditSessionApi.applyOperation(current.id, {
+      origin: "user",
+      operation,
+      expectedRevision: current.revision,
+    });
+    if (!res.ok) {
+      if (
+        res.code === "REVISION_CONFLICT" ||
+        res.code === "FILE_CHANGED" ||
+        res.code === "SESSION_NOT_FOUND"
+      ) {
+        await get().refreshEditSession(fileId);
+      }
+      return {
+        ok: false,
+        error: res.error ?? "草稿操作失败",
+        ...(res.code ? { code: res.code } : {}),
+      };
+    }
+    const refreshed = await get().refreshEditSession(fileId);
+    if (refreshed) {
+      get().invalidatePreviewCache(fileId);
+      get().setPreviewState("loading");
+    }
+    return {
+      ok: true,
+      ...(res.result.reference ? { reference: res.result.reference } : {}),
+    };
   },
 
   undoEditSession: async (fileId) => {

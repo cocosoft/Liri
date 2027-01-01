@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { PdfOverlayLayer } from "../PdfOverlayLayer";
+import type { OfficePdfOverlayInfo } from "../../../types/office";
+
+const overlay: OfficePdfOverlayInfo = {
+  revision: 1,
+  action: "text_overlay",
+  summary: "PDF text overlay",
+  page: 1,
+  x: 100,
+  y: 200,
+  width: 50,
+  height: 20,
+  text: "Hello",
+};
+
+function renderLayer(overrides: {
+  selectedRevision?: number | null;
+  onSelect?: (revision: number) => void;
+  onMoveCommit?: (revision: number, x: number, y: number) => void;
+  onDelete?: (revision: number) => void;
+} = {}) {
+  return render(
+    <div>
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay]}
+        selectedRevision={overrides.selectedRevision ?? null}
+        onSelect={overrides.onSelect}
+        onMoveCommit={overrides.onMoveCommit}
+        onDelete={overrides.onDelete}
+      />
+    </div>,
+  );
+}
+
+describe("PdfOverlayLayer", () => {
+  it("按页渲染叠加对象，选中时显示删除按钮并可删除", () => {
+    const onDelete = vi.fn();
+    const { rerender } = render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay, { ...overlay, revision: 2, page: 2 }]}
+        selectedRevision={null}
+        onDelete={onDelete}
+      />,
+    );
+    expect(screen.getByTestId("pdf-overlay-1")).toBeTruthy();
+    expect(screen.queryByTestId("pdf-overlay-2")).toBeNull();
+    rerender(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay]}
+        selectedRevision={1}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("pdf-overlay-delete-1"));
+    expect(onDelete).toHaveBeenCalledWith(1);
+  });
+
+  it("拖动叠加对象时按页面坐标换算并提交新 x/y", () => {
+    const onSelect = vi.fn();
+    const onMoveCommit = vi.fn();
+    renderLayer({ onSelect, onMoveCommit });
+    const node = screen.getByTestId("pdf-overlay-1");
+    fireEvent.pointerDown(node, {
+      button: 0,
+      pointerId: 1,
+      clientX: 0,
+      clientY: 0,
+    });
+    expect(onSelect).toHaveBeenCalledWith(1);
+    fireEvent.pointerMove(node, {
+      pointerId: 1,
+      clientX: 24,
+      clientY: 16,
+    });
+    fireEvent.pointerUp(node, {
+      pointerId: 1,
+      clientX: 24,
+      clientY: 16,
+    });
+    expect(onMoveCommit).toHaveBeenCalledWith(1, 124, 184);
+  });
+});

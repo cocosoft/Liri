@@ -45,6 +45,87 @@ export interface PdfEditOperationOptions {
   primaryFilePath?: string;
 }
 
+const PDF_OVERLAY_ACTIONS = new Set([
+  'text_overlay',
+  'text',
+  'image_overlay',
+  'image',
+  'stamp',
+  'annotation',
+  'annotate',
+]);
+
+const PDF_OVERLAY_UPDATE_KEYS = [
+  'x',
+  'y',
+  'width',
+  'height',
+  'text',
+  'font_size',
+  'fontSize',
+  'color',
+  'opacity',
+  'rotation',
+  'image_path',
+  'imagePath',
+  'font_path',
+  'fontPath',
+  'annotation_type',
+  'type',
+  'kind',
+] as const;
+
+function pdfOperationAction(operation: Record<string, unknown>): string {
+  const value =
+    typeof operation['action'] === 'string'
+      ? operation['action']
+      : typeof operation['op'] === 'string'
+        ? operation['op']
+        : '';
+  return value.trim().toLowerCase();
+}
+
+export function isPdfOverlayOperation(
+  operation: Record<string, unknown>
+): boolean {
+  return PDF_OVERLAY_ACTIONS.has(pdfOperationAction(operation));
+}
+
+/** 合并叠加对象更新参数（只允许修改坐标/样式/文本等，不允许改变动作与目标文件）。 */
+export function mergePdfOverlayOperation(
+  original: Record<string, unknown>,
+  patch: Record<string, unknown>
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...original };
+  for (const key of PDF_OVERLAY_UPDATE_KEYS) {
+    if (patch[key] !== undefined) merged[key] = patch[key];
+  }
+  return merged;
+}
+
+export function pdfOverlayPageNumber(
+  operation: Record<string, unknown>
+): number {
+  const page = operation['page'];
+  if (typeof page === 'number' && Number.isFinite(page) && page >= 1) {
+    return Math.floor(page);
+  }
+  if (typeof page === 'string' && /^\d+$/.test(page.trim())) {
+    const value = Number(page.trim());
+    if (value >= 1) return value;
+  }
+  const pages = operation['pages'];
+  if (typeof pages === 'string') {
+    const match = /(\d+)/.exec(pages);
+    if (match) return Number(match[1]);
+  }
+  if (Array.isArray(pages) && pages.length > 0) {
+    const first = Number(pages[0]);
+    if (Number.isInteger(first) && first >= 1) return first;
+  }
+  return 1;
+}
+
 export interface PdfEditOperationResult {
   buffer: Buffer;
   summary: string;

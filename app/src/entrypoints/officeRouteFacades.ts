@@ -96,6 +96,14 @@ async function dispatchOfficeDocRoutes(
       return true;
     }
     if (
+      method === 'GET' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/overlays$/.test(pathname)
+    ) {
+      const { handleDocEditSessionOverlays } = await import('@modules/doc');
+      await handleDocEditSessionOverlays(req, res);
+      return true;
+    }
+    if (
       method === 'POST' &&
       /^\/v1\/doc\/edit-sessions\/[^/]+\/operations$/.test(pathname)
     ) {

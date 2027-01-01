@@ -10,6 +10,7 @@ import type {
   OfficeEditOperationResult,
   OfficeEditSession,
   OfficePdfFormField,
+  OfficePdfOverlayInfo,
 } from "../types/office";
 
 export type EditSessionApiResult<T> =
@@ -22,6 +23,7 @@ interface Envelope {
   result?: OfficeEditOperationResult;
   commit?: OfficeEditCommitResult;
   fields?: OfficePdfFormField[];
+  overlays?: OfficePdfOverlayInfo[];
   error?: { code?: string; message?: string } | string;
   message?: string;
 }
@@ -168,6 +170,19 @@ export const officeEditSessionApi = {
       return { ok: false, error: "重做草稿响应缺少 result" };
     }
     return { ok: true, result: parsed.result };
+  },
+
+  overlays: async (
+    id: string,
+  ): Promise<EditSessionApiResult<{ overlays: OfficePdfOverlayInfo[] }>> => {
+    const res = (await http.get<Envelope>(
+      ENDPOINTS.doc.editSessionOverlays(id),
+    )) as unknown as HttpResponseLike;
+    const parsed = unwrap(res, "overlays") as
+      | { ok: true; overlays?: OfficePdfOverlayInfo[] }
+      | { ok: false; error: string; code?: string };
+    if (!parsed.ok) return parsed;
+    return { ok: true, overlays: parsed.overlays ?? [] };
   },
 
   formFields: async (

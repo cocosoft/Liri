@@ -62,6 +62,7 @@ export {
   handleDocEditSessionCreate,
   handleDocEditSessionGet,
   handleDocEditSessionFormFields,
+  handleDocEditSessionOverlays,
   handleDocPdfFormFieldsByPath,
   handleDocEditSessionApplyOperation,
   handleDocEditSessionUndo,

@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const getMock = vi.fn();
+const postMock = vi.fn();
 vi.mock("../../../services/httpClient", () => ({
-  http: { get: (...args: unknown[]) => getMock(...args) },
+  http: {
+    get: (...args: unknown[]) => getMock(...args),
+    post: (...args: unknown[]) => postMock(...args),
+  },
 }));
 const applyInlineEditMock = vi.hoisted(() => vi.fn());
 vi.mock("../../views/office/officeInlineEdit", () => ({
@@ -64,6 +68,7 @@ describe("PdfPreview 办公草稿协同", () => {
   afterEach(() => {
     cleanup();
     getMock.mockReset();
+    postMock.mockReset();
     getDocumentMock.mockReset();
     applyInlineEditMock.mockReset();
     vi.restoreAllMocks();
@@ -639,6 +644,126 @@ describe("PdfPreview 办公草稿协同", () => {
       selectedFile: { ...selectedFile, mtime: 2 },
     });
     await waitFor(() => expect(formCalls).toBe(2));
+  });
+
+  it("PDF 叠加对象：加载叠加列表，选中后删除写入 delete_overlay 草稿操作", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    const selectedFile = {
+      id: "demo.pdf",
+      name: "demo.pdf",
+      path: "/docs/demo.pdf",
+      size: 100,
+      mtime: 1,
+    };
+    const baseSession = {
+      id: "sess-overlay",
+      filePath: "/docs/demo.pdf",
+      fileName: "demo.pdf",
+      format: "pdf",
+      draftPath: "/output/.office-drafts/sess-overlay/demo.pdf",
+      draftRelativePath: ".office-drafts/sess-overlay/demo.pdf",
+      revision: 1,
+      status: "active",
+      createdAt: 1,
+      updatedAt: 1,
+      operations: [],
+    };
+    getMock.mockImplementation((url: unknown) => {
+      if (typeof url === "string" && url.endsWith("/overlays")) {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            success: true,
+            overlays: [
+              {
+                revision: 1,
+                action: "text_overlay",
+                summary: "PDF text overlay",
+                page: 1,
+                x: 100,
+                y: 200,
+                width: 50,
+                height: 20,
+                text: "Hello",
+              },
+            ],
+          },
+        });
+      }
+      if (typeof url === "string" && url.includes("/form-fields")) {
+        return Promise.resolve({
+          ok: true,
+          data: { success: true, fields: [] },
+        });
+      }
+      if (
+        typeof url === "string" &&
+        url.endsWith("/edit-sessions/sess-overlay")
+      ) {
+        return Promise.resolve({
+          ok: true,
+          data: {
+            success: true,
+            session: { ...baseSession, revision: 2, updatedAt: 2 },
+          },
+        });
+      }
+      return Promise.resolve({ ok: true, data: fakePdfBlob() });
+    });
+    postMock.mockResolvedValue({
+      ok: true,
+      data: {
+        success: true,
+        result: { sessionId: "sess-overlay", revision: 2, applied: true },
+      },
+    });
+    useOfficeStore.setState({
+      selectedFile,
+      editSessions: { "demo.pdf": baseSession },
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    render(
+      <PdfPreview
+        file={FILE}
+        draftRelativePath=".office-drafts/sess-overlay/demo.pdf"
+        draftRevision={1}
+      />,
+    );
+    const overlayNode = await screen.findByTestId("pdf-overlay-1");
+    fireEvent.pointerDown(overlayNode, {
+      button: 0,
+      pointerId: 1,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(overlayNode, {
+      pointerId: 1,
+      clientX: 0,
+      clientY: 0,
+    });
+    const deleteButton = await screen.findByTestId("pdf-overlay-delete-1");
+    fireEvent.click(deleteButton);
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith(
+        "/v1/doc/edit-sessions/sess-overlay/operations",
+        expect.objectContaining({
+          operation: { action: "delete_overlay", target_revision: 1 },
+          expectedRevision: 1,
+        }),
+      ),
+    );
   });
 
   it("PDF 表单字段：写回失败时恢复服务端值并提示错误", async () => {

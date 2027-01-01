@@ -1,0 +1,245 @@
+import { useRef, useState } from "react";
+import type { OfficePdfOverlayInfo } from "../../types/office";
+import {
+  mapPdfRectToPercent,
+  type PdfPageViewport,
+} from "./PdfFormOverlayLayer";
+
+function overlayBox(overlay: OfficePdfOverlayInfo): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const action = overlay.action.toLowerCase();
+  const text = overlay.text ?? "";
+  const fontSize =
+    overlay.fontSize ?? (action === "stamp" ? 18 : 14);
+  let width = overlay.width;
+  let height = overlay.height;
+  if (width === undefined || height === undefined) {
+    if (action === "text_overlay" || action === "text") {
+      width ??= Math.max(60, Array.from(text).length * fontSize * 0.8 + 8);
+      height ??= fontSize * 1.5;
+    } else if (action === "stamp") {
+      width ??= 140;
+      height ??= 60;
+    } else if (action === "image_overlay" || action === "image") {
+      width ??= 160;
+      height ??= 120;
+    } else if (action === "annotation" || action === "annotate") {
+      width ??= 200;
+      height ??= 30;
+    } else {
+      width ??= 120;
+      height ??= 40;
+    }
+  }
+  return {
+    x: overlay.x ?? 72,
+    y: overlay.y ?? 72,
+    width,
+    height,
+  };
+}
+
+function viewportDeltaToPdfDelta(
+  deltaCssX: number,
+  deltaCssY: number,
+  viewport: PdfPageViewport,
+  pageCssWidth: number,
+): { dx: number; dy: number } {
+  if (
+    pageCssWidth <= 0 ||
+    viewport.width <= 0 ||
+    viewport.height <= 0
+  ) {
+    return { dx: 0, dy: 0 };
+  }
+  const scale = viewport.width / pageCssWidth;
+  const dvx = deltaCssX * scale;
+  const dvy = deltaCssY * scale;
+  const t =
+    viewport.transform.length >= 6
+      ? viewport.transform
+      : [1, 0, 0, -1, 0, viewport.height];
+  const a = t[0]!;
+  const b = t[1]!;
+  const c = t[2]!;
+  const d = t[3]!;
+  const det = a * d - b * c;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-6) {
+    return { dx: 0, dy: 0 };
+  }
+  return {
+    dx: (d * dvx - c * dvy) / det,
+    dy: (-b * dvx + a * dvy) / det,
+  };
+}
+
+interface OverlayDragState {
+  revision: number;
+  startClientX: number;
+  startClientY: number;
+  startX: number;
+  startY: number;
+  dx: number;
+  dy: number;
+  moved: boolean;
+}
+
+/** 在 PDF 页面叠加层上渲染可选中/拖动/删除的叠加对象热区。 */
+export function PdfOverlayLayer({
+  pageNumber,
+  pageViewport,
+  pageCssWidth,
+  overlays,
+  selectedRevision,
+  onSelect,
+  onMoveCommit,
+  onDelete,
+}: {
+  pageNumber: number;
+  pageViewport: PdfPageViewport | null;
+  pageCssWidth: number;
+  overlays: OfficePdfOverlayInfo[];
+  selectedRevision: number | null;
+  onSelect?: (revision: number) => void;
+  onMoveCommit?: (revision: number, x: number, y: number) => void;
+  onDelete?: (revision: number) => void;
+}) {
+  const [drag, setDrag] = useState<OverlayDragState | null>(null);
+  const dragRef = useRef<OverlayDragState | null>(null);
+  dragRef.current = drag;
+  if (!pageViewport) return null;
+  const pageOverlays = overlays.filter(
+    (overlay) => overlay.page === pageNumber,
+  );
+  if (pageOverlays.length === 0) return null;
+
+  const handlePointerDown = (
+    overlay: OfficePdfOverlayInfo,
+    box: ReturnType<typeof overlayBox>,
+    event: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    event.stopPropagation();
+    onSelect?.(overlay.revision);
+    if (event.button !== undefined && event.button !== 0) return;
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const next: OverlayDragState = {
+      revision: overlay.revision,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startX: box.x,
+      startY: box.y,
+      dx: 0,
+      dy: 0,
+      moved: false,
+    };
+    dragRef.current = next;
+    setDrag(next);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const current = dragRef.current;
+    if (!current) return;
+    event.stopPropagation();
+    const { dx, dy } = viewportDeltaToPdfDelta(
+      event.clientX - current.startClientX,
+      event.clientY - current.startClientY,
+      pageViewport,
+      pageCssWidth,
+    );
+    const next = {
+      ...current,
+      dx,
+      dy,
+      moved: Math.hypot(dx, dy) > 1,
+    };
+    dragRef.current = next;
+    setDrag(next);
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const current = dragRef.current;
+    if (!current) return;
+    event.stopPropagation();
+    if (typeof event.currentTarget.releasePointerCapture === "function") {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    dragRef.current = null;
+    setDrag(null);
+    if (current.moved) {
+      onMoveCommit?.(
+        current.revision,
+        Math.round(current.startX + current.dx),
+        Math.round(current.startY + current.dy),
+      );
+    }
+  };
+
+  return (
+    <>
+      {pageOverlays.map((overlay) => {
+        const box = overlayBox(overlay);
+        const isDragging = drag?.revision === overlay.revision;
+        const selected = selectedRevision === overlay.revision;
+        const x = box.x + (isDragging ? drag.dx : 0);
+        const y = box.y + (isDragging ? drag.dy : 0);
+        const mapped = mapPdfRectToPercent(
+          { x, y, width: box.width, height: box.height },
+          pageViewport,
+        );
+        const style: React.CSSProperties = {
+          left: `${mapped.left}%`,
+          top: `${mapped.top}%`,
+          width: `${mapped.width}%`,
+          height: `${mapped.height}%`,
+        };
+        return (
+          <div
+            key={`overlay-${overlay.revision}`}
+            data-testid={`pdf-overlay-${overlay.revision}`}
+            data-selected={selected ? true : undefined}
+            title={`#${overlay.revision} ${overlay.action}（拖动移动）`}
+            className={`absolute z-[6] cursor-move rounded-sm border border-dashed select-none ${
+              selected
+                ? "z-[7] border-2 border-blue-600 bg-blue-500/10"
+                : "border-blue-400/60 bg-blue-400/5 hover:border-blue-500"
+            }`}
+            style={style}
+            onPointerDown={(event) =>
+              handlePointerDown(overlay, box, event)
+            }
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={() => {
+              dragRef.current = null;
+              setDrag(null);
+            }}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            {selected && (
+              <button
+                type="button"
+                data-testid={`pdf-overlay-delete-${overlay.revision}`}
+                aria-label={`删除叠加对象 #${overlay.revision}`}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onDelete?.(overlay.revision);
+                }}
+                className="absolute -right-2 -top-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white shadow"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}

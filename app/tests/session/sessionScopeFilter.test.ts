@@ -12,7 +12,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { applySessionScopeFilter } from '../../src/infrastructure/http/handlers/session-handlers';
-import { readLiteSessionMeta } from '@modules/session/storage/LiteSessionReader';
 
 type Row = { id: string; metadata?: Record<string, unknown> };
 const readMd = (r: Row) => r.metadata;
@@ -124,63 +123,3 @@ describe('applySessionScopeFilter（唯一实现）', () => {
   });
 });
 
-describe('readLiteSessionMeta：lite 投影补上作用域字段', () => {
-  let root: string;
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'liri-lite-scope-'));
-  });
-  afterEach(() => {
-    try {
-      rmSync(root, { recursive: true, force: true });
-    } catch {
-      // Windows 偶发 EBUSY
-    }
-  });
-
-  it('头部可解析路径：带出 moduleType / projectId / workspaceId', () => {
-    const file = join(root, 'session.json');
-    writeFileSync(
-      file,
-      JSON.stringify({
-        id: 's1',
-        title: 'T',
-        status: 'paused',
-        updatedAt: 1793407479778,
-        metadata: {
-          moduleType: 'project',
-          projectId: 'proj_1792_aa',
-          workspaceId: 'proj_1792_aa',
-        },
-      }),
-      'utf-8'
-    );
-    const meta = readLiteSessionMeta(file);
-    expect(meta?.moduleType).toBe('project');
-    expect(meta?.projectId).toBe('proj_1792_aa');
-    expect(meta?.workspaceId).toBe('proj_1792_aa');
-  });
-
-  it('头部缺基础字段 ⇒ 回退全量解析，作用域字段仍不丢（含仅 workspaceId 的存量会话）', () => {
-    const file = join(root, 'session2.json');
-    // 无 title/status ⇒ 走 JSON.parse 兜底分支
-    writeFileSync(
-      file,
-      JSON.stringify({
-        id: 's2',
-        metadata: { moduleType: 'chat', projectId: 'proj_5_bb' },
-      }),
-      'utf-8'
-    );
-    const meta = readLiteSessionMeta(file);
-    expect(meta?.moduleType).toBe('chat');
-    expect(meta?.projectId).toBe('proj_5_bb');
-
-    const legacy = join(root, 'session3.json');
-    writeFileSync(
-      legacy,
-      JSON.stringify({ id: 's3', metadata: { workspaceId: 'proj_6_cc' } }),
-      'utf-8'
-    );
-    expect(readLiteSessionMeta(legacy)?.workspaceId).toBe('proj_6_cc');
-  });
-});

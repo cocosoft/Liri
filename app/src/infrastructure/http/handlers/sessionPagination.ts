@@ -11,6 +11,30 @@ export interface SessionPage<T> {
   offset: number;
 }
 
+import { createHash } from 'node:crypto';
+
+/** lite 会话列表内容 ETag（SHA-256 前 16 hex，弱校验资源表示） */
+export function buildSessionListEtag(body: string): string {
+  return `"${createHash('sha256').update(body, 'utf-8').digest('hex').slice(0, 16)}"`;
+}
+
+/** 判断 If-None-Match 是否命中当前 ETag（支持逗号列表与弱 ETag 比较） */
+export function isSessionListNotModified(
+  ifNoneMatch: string | string[] | undefined,
+  etag: string
+): boolean {
+  if (!ifNoneMatch) return false;
+  const raw = Array.isArray(ifNoneMatch)
+    ? ifNoneMatch.join(',')
+    : ifNoneMatch;
+  const stripWeak = (v: string) => v.trim().replace(/^W\//, '');
+  const target = stripWeak(etag);
+  return raw.split(',').some((candidate) => {
+    const value = stripWeak(candidate);
+    return value === '*' || value === target;
+  });
+}
+
 export function paginateSessions<T>(
   items: T[],
   limit: number,

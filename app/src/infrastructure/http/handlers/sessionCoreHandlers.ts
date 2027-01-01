@@ -23,7 +23,11 @@ import {
   sendInternalError,
   sendNotFound,
 } from './session-handlers-utils';
-import { paginateSessions } from './sessionPagination';
+import {
+  buildSessionListEtag,
+  isSessionListNotModified,
+  paginateSessions,
+} from './sessionPagination';
 import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransport';
 import { sendJsonPayload } from './jsonResponse';
 import { updateWorkspaceSessionLedger } from './session-handlers-utils';
@@ -297,6 +301,29 @@ export async function handleListSessions(
       return;
     }
 
+    if (lite) {
+      const body = JSON.stringify(sessions);
+      const etag = buildSessionListEtag(body);
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ETag: etag,
+        'X-Session-Revision': etag,
+        'Cache-Control': 'private, no-cache',
+      };
+      if (
+        isSessionListNotModified(
+          req.headers['if-none-match'],
+          etag
+        )
+      ) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+      res.writeHead(200, headers);
+      res.end(body);
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(sessions));
   } catch (err) {

@@ -24,6 +24,11 @@ import {
   readSessionProjectionOverlayFromMetadataFile,
   type SessionProjectionOverlay,
 } from './SessionMessageProjectionOverlay';
+import {
+  computeCanonicalSessionDigest,
+  diffCanonicalSessionDigests,
+  type SessionCanonicalDiffReport,
+} from './SessionCanonicalDigest';
 import { listLegacySessionSources } from './LegacySessionLayout';
 
 const logger = getLogger('session:kernel:shadowScanner');
@@ -71,6 +76,8 @@ export interface ShadowScanResult {
   badLines: number;
   /** status === 'compared' 时存在 */
   report?: ShadowComparisonReport;
+  /** #Phase A：canonical digest 差分报告（首个分歧消息/字段，只读） */
+  canonicalDiff?: SessionCanonicalDiffReport;
   /** status === 'compared' 且 report.ok=false 时为 false */
   ok: boolean;
 }
@@ -201,6 +208,24 @@ export async function scanSessionShadow(
     events,
     overlay
   );
+  // Phase A：canonical digest 差分预言机（忽略身份/运行时字段，只比较消息与计数）
+  const derivedMessages = deriveSessionSurface(events, overlay).messages;
+  const identity = {
+    sessionId,
+    generation: 1,
+    lastSeq: events.length > 0 ? events[events.length - 1]!.seq : 0,
+    eventCount: events.length,
+  };
+  const canonicalDiff = diffCanonicalSessionDigests(
+    computeCanonicalSessionDigest({
+      ...identity,
+      messages: legacyMessages as Array<{ role: string }>,
+    }),
+    computeCanonicalSessionDigest({
+      ...identity,
+      messages: derivedMessages as unknown as Array<{ role: string }>,
+    })
+  );
   return {
     sessionId,
     status: 'compared',
@@ -209,6 +234,7 @@ export async function scanSessionShadow(
     kernelEvents: events.length,
     badLines,
     report,
+    canonicalDiff,
     ok: report.ok,
   };
 }

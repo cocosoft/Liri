@@ -27,8 +27,14 @@ import {
 } from './LegacyMigrationBatch';
 import {
   scanLegacySessionsDirectoryShadow,
+  scanSessionShadow,
   type ShadowScanBatchResult,
+  type ShadowScanResult,
 } from './SessionShadowScanner';
+import {
+  renderSessionDiffReportHtml,
+  type SessionCanonicalDiffReport,
+} from './SessionCanonicalDigest';
 import {
   buildSessionKernelHealthReport,
   type SessionKernelHealthReport,
@@ -75,6 +81,7 @@ export const SESSION_KERNEL_COMMAND = {
   promote: 'promote',
   cleanupLegacy: 'cleanup-legacy',
   upgradeFormat: 'upgrade-format',
+  diff: 'diff',
 } as const;
 
 export type SessionKernelCommand =
@@ -99,6 +106,8 @@ export interface SessionKernelMaintenanceOptions {
   allowTargetAheadOfDefault?: boolean;
   /** upgrade-format 专用：单批最多处理待升级会话数 */
   limit?: number;
+  /** diff 专用：附加 HTML 可读报告 */
+  htmlReport?: boolean;
 }
 
 export type SessionKernelMaintenanceResult =
@@ -164,6 +173,12 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.upgradeFormat;
       upgradeFormat: UpgradeSessionFormatsReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.diff;
+      diff: ShadowScanResult;
+      canonicalDiff?: SessionCanonicalDiffReport;
+      htmlReport?: string;
     };
 
 export async function runSessionKernelMaintenance(
@@ -244,6 +259,46 @@ export async function runSessionKernelMaintenance(
     return {
       command: SESSION_KERNEL_COMMAND.verify,
       verify: await port.verifyFormat(options.sessionId),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.diff) {
+    if (!options.sessionId) {
+      throw new Error('diff requires sessionId');
+    }
+    const legacyDir = path.join(options.legacySessionsDir, options.sessionId);
+    const candidates = [
+      path.join(legacyDir, 'messages.jsonl'),
+      path.join(legacyDir, 'events.jsonl'),
+    ];
+    let legacyFilePath: string | null = null;
+    for (const candidate of candidates) {
+      try {
+        await fs.access(candidate);
+        legacyFilePath = candidate;
+        break;
+      } catch {
+        // 尝试下一个候选（v0 messages / v1 events）
+      }
+    }
+    if (!legacyFilePath) {
+      throw new Error(`diff: legacy session file not found: ${legacyDir}`);
+    }
+    const diff = await scanSessionShadow({
+      sessionId: options.sessionId,
+      legacyFilePath,
+      port,
+    });
+    return {
+      command: SESSION_KERNEL_COMMAND.diff,
+      diff,
+      ...(diff.canonicalDiff
+        ? {
+            canonicalDiff: diff.canonicalDiff,
+            ...(options.htmlReport
+              ? { htmlReport: renderSessionDiffReportHtml(diff.canonicalDiff) }
+              : {}),
+          }
+        : {}),
     };
   }
   if (options.command === SESSION_KERNEL_COMMAND.rollbackGeneration) {

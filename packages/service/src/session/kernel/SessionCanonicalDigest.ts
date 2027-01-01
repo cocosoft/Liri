@@ -165,9 +165,19 @@ function normalizeBlocks(
     const block = raw as Record<string, unknown>;
     const type = typeof block.type === 'string' ? block.type : 'unknown';
     const normalized: Record<string, unknown> = { type };
+    // 统一正文键（content/text/value）为 textHash，避免 legacy blocks 缺省 vs 派生 text block 误报
+    const textValue =
+      typeof block.content === 'string'
+        ? block.content
+        : typeof block.text === 'string'
+          ? block.text
+          : typeof block.value === 'string'
+            ? block.value
+            : undefined;
+    if (textValue !== undefined) {
+      normalized.textHash = sha256(normalizeContent(textValue, options));
+    }
     for (const key of [
-      'content',
-      'text',
       'status',
       'statusType',
       'toolCallId',
@@ -176,7 +186,6 @@ function normalizeBlocks(
       'args',
       'result',
       'isError',
-      'value',
     ]) {
       if (block[key] !== undefined) {
         let v = block[key];
@@ -185,10 +194,7 @@ function normalizeBlocks(
         } else if (v && typeof v === 'object') {
           v = JSON.parse(redactSensitiveText(stableStringify(v)));
         }
-        normalized[key] =
-          key === 'content' || key === 'text' || key === 'value'
-            ? sha256(String(v))
-            : v;
+        normalized[key] = v;
       }
     }
     result.push(normalized);
@@ -211,7 +217,11 @@ export function summarizeCanonicalMessage(
   options: CanonicalizeOptions = {}
 ): CanonicalMessageSummary {
   const content = normalizeContent(message.content, options);
-  const blocks = normalizeBlocks(message.blocks, options);
+  let blocks = normalizeBlocks(message.blocks, options);
+  if (blocks.length === 0 && content.length > 0) {
+    // legacy 投影可能只存 content 无 blocks；与派生 text block 使用同一规范化形态
+    blocks = [{ type: 'text', textHash: sha256(content) }];
+  }
   const meta = message.metadata ?? {};
   const declared =
     Array.isArray(meta.tool_calls) && meta.tool_calls.length > 0

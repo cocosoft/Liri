@@ -18,6 +18,7 @@
  *   compress   冷日志压缩（默认 dry-run；--session-id 可选；--execute 才落盘）
  *   soak       只读 soak 门禁（失败/告警结构化输出，不修改磁盘）
  *   upgrade-format 批量升级会话日志格式（默认 dry-run；--execute 才落盘）
+ *   diff       单会话只读 canonical 差分（定位首个分歧消息/字段；--html 附加报告）
  *
  * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
  */
@@ -29,7 +30,8 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format> \\
+  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format|diff> \\
+    [--html] \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
     [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--limit=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
 `;
@@ -39,6 +41,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
   let command = '';
   let execute = false;
   let allowTargetAheadOfDefault = false;
+  let htmlReport = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
@@ -51,6 +54,10 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     }
     if (arg === '--allow-target-ahead') {
       allowTargetAheadOfDefault = true;
+      continue;
+    }
+    if (arg === '--html') {
+      htmlReport = true;
       continue;
     }
     if (arg.startsWith('--')) {
@@ -88,7 +95,8 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.recover &&
     command !== SESSION_KERNEL_COMMAND.promote &&
     command !== SESSION_KERNEL_COMMAND.cleanupLegacy &&
-    command !== SESSION_KERNEL_COMMAND.upgradeFormat
+    command !== SESSION_KERNEL_COMMAND.upgradeFormat &&
+    command !== SESSION_KERNEL_COMMAND.diff
   ) {
     throw new Error(
       `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format`
@@ -121,6 +129,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     ...(values['backup-dir'] ? { backupDir: values['backup-dir'] } : {}),
     execute,
     ...(allowTargetAheadOfDefault ? { allowTargetAheadOfDefault: true } : {}),
+    ...(htmlReport ? { htmlReport: true } : {}),
   };
 }
 

@@ -2,6 +2,10 @@ import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "../../stores/chat";
 import {
+  selectSessionRuntime,
+  useSessionRuntimeStore,
+} from "../../stores/chat/sessionRuntimeStore";
+import {
   selectIsSessionSending,
   selectIsSessionStreaming,
 } from "../../stores/chat/sessionScopedState";
@@ -229,8 +233,15 @@ export default function StatusFloatBar({
     selectIsSessionStreaming(s, sessionId),
   );
   const isUploading = useChatStore((s) => s.isUploading);
-  const streamingStatus = useChatStore((s) => s.streamingStatus);
-  const executionPhase = useChatStore((s) => s.executionPhase);
+  const legacyStreamingStatus = useChatStore((s) => s.streamingStatus);
+  const legacyExecutionPhase = useChatStore((s) => s.executionPhase);
+  const sessionRuntime = useSessionRuntimeStore((s) =>
+    selectSessionRuntime(s.runtimes, sessionId),
+  );
+  const streamingStatus =
+    sessionRuntime?.streamingStatus || legacyStreamingStatus;
+  const executionPhase =
+    sessionRuntime?.executionPhase ?? legacyExecutionPhase;
   const messages = useChatStore((s) => s.messages);
   const stopMessage = useChatStore((s) => s.stopMessage);
   // 2026-11-21（P2-1）：一键「让助手收尾」复用既有发送链路（不伪造 todo 状态）

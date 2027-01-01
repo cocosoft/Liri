@@ -14,6 +14,8 @@ import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
 import { readExternalImportLedgerFile } from './session-external-import-handler';
+import { resolveExternalImportPath } from './session-import-scope';
+import { sendApiError } from './handler-utils';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:session-external-import-discovery');
@@ -49,13 +51,22 @@ export async function handleDiscoverExternalSessions(
     const roots: string[] = [];
     for (const raw of rawRoots) {
       const expanded = expandRoot(raw);
+      const scopedRoot = resolveExternalImportPath(expanded);
+      if (!scopedRoot.ok) {
+        sendApiError(res, {
+          status: scopedRoot.status,
+          code: scopedRoot.code,
+          message: `扫描目录不在允许范围: ${expanded}`,
+        });
+        return;
+      }
       try {
-        const stat = await fs.stat(expanded);
+        const stat = await fs.stat(scopedRoot.path);
         if (!stat.isDirectory()) {
           sendBadRequest(res, `扫描路径不是目录: ${expanded}`);
           return;
         }
-        roots.push(expanded);
+        roots.push(scopedRoot.path);
       } catch (err) {
         // @ignore-catch — 已通过 400 响应返回明确错误
         sendBadRequest(

@@ -4,7 +4,7 @@ import {
   ServiceContext,
   defineService,
   type ServicePlugin,
-} from './serviceContext';
+} from '../../src/core/serviceContext';
 
 describe('ServiceContext (K0)', () => {
   const tools = defineService<{ count: number }>('tools');

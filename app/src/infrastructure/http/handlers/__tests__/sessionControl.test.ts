@@ -10,10 +10,7 @@ import {
   type SessionControlSource,
 } from '../sessionControl';
 import { onSseBroadcast } from '../../LocalHTTPServiceSSE';
-import {
-  __resetAttachHubForTest,
-  beginRun,
-} from '../streamAttachHub';
+import { __resetAttachHubForTest, beginRun } from '../streamAttachHub';
 
 const SID_A = 'session_control_a';
 const SID_B = 'session_control_b';

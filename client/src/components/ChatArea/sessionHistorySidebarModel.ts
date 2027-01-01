@@ -92,6 +92,8 @@ export interface SessionHistorySidebarProps {
   scopeModuleType?: import("@/stores/root-store/moduleContextSlice").ModuleType;
   /** 项目 ID 覆盖（仅 scopeModuleType === "project" 时有效） */
   scopeProjectId?: string;
+  /** 当前项目的有序会话账本（Phase 0.D：优先按账本展示/排序） */
+  scopeSessionIds?: readonly string[];
   /** 点击会话/新建会话后的导航基础路径 */
   basePath?: string;
 }

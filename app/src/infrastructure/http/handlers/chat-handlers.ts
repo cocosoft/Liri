@@ -40,15 +40,10 @@ import {
   ATTACH_SLOW_CLIENT_MAX_BUFFER,
   beginRun,
   hasAttachableRun,
-  hasSubscribers,
   openAttach,
   getAttachRunStatus,
 } from './streamAttachHub';
-import {
-  clearGraceDeadlineOnAttach,
-  createGracefulDetach,
-  getGraceRemainingMs,
-} from './streamDisconnectGrace';
+import { createGracefulDetach } from './streamDisconnectGrace';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import {
   getLogger,
@@ -102,11 +97,7 @@ export async function handleSessionStreamingStatus(
      * 前端只在该字段为 true 时才显示「接入」，避免给出注定失败的动作。
      */
     const attachable = hasAttachableRun(sessionId);
-    /**
-     * #2748 建议 2：断开后所处 attach 宽限期的剩余毫秒数（未处于宽限期 ⇒ 不下发）。
-     * 前端据此在浮动栏显示「连接已断开，xx 秒后中止本轮」倒计时，而不是静默等 30s 被中止。
-     */
-    const graceRemainingMs = getGraceRemainingMs(sessionId);
+    // Phase 0：断线后不再有「到期自动中止」倒计时，不返回 graceRemainingMs
     const attachStatus = getAttachRunStatus(sessionId);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -133,7 +124,6 @@ export async function handleSessionStreamingStatus(
                 : {}),
             }
           : {}),
-        ...(graceRemainingMs !== undefined ? { graceRemainingMs } : {}),
         ...(yieldState ? { yieldState } : {}),
         ...(pendingWake ? { pendingWake } : {}),
         ...(sessionStatus ? { sessionStatus } : {}),
@@ -299,8 +289,6 @@ export async function handleAttachStream(
     unsubscribe = undefined;
     return;
   }
-  // #2748：已有人接管 ⇒ 清除宽限倒计时登记（与订阅状态同源，避免 UI 继续显示中止倒计时）
-  clearGraceDeadlineOnAttach(sessionId);
   recordSessionAttachRecovered();
 
   heartbeat = setInterval(
@@ -443,13 +431,11 @@ export async function handleResumeChat(
   // runId 用独立前缀，避免与 `/v1/chat/completions` 的 `chatcmpl-*` 混淆。
   const attachRun = beginRun(sessionId, `resume-${randomUUID().slice(0, 8)}`);
 
-  // 2026-11-18（Spec `.trae/specs/stream-attach-grace.md` §11.2 的 P2）：续跑流同样支持
-  // "断开后在宽限期内后台继续"——与主链路共用同一个控制器（判定口径不得分叉）。
+  // 2026-11-18：续跑流与主链路共用同一个断开判定控制器。
+  // Phase 0（#2826）：断开只解除输出订阅，后台继续到完成；不再由宽限到期中止本轮。
   const detachCtl = createGracefulDetach({
     graceMs: CLIENT_DISCONNECT_GRACE_MS,
     sessionId,
-    onAbort: () => abortSessionOnClose(sessionId),
-    hasSubscribers,
   });
 
   const writeFrame = (frame: string): void => {

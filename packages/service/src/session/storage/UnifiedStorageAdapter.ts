@@ -66,11 +66,10 @@ function toUnifiedSession(old: Session): UnifiedSession {
  * 将 UnifiedSession 转换为旧 Session（含 Date 类型）
  */
 function toOldSession(unified: UnifiedSession): Session {
-  const metadata = new SessionMetadata(
-    unified.metadata?.title ?? '',
-    unified.metadata?.tags ?? [],
-    unified.metadata?.mode ?? 'default'
-  );
+  // 2027-01-01 issue #2864：loadSession 的 metadata 需要保留 owner/projectId 等字段
+  // （SessionPruner 按 owner 过滤并传给剪枝清理端口），使用统一 fromJSON 透传，
+  // 不再只保留 title/tags/mode。
+  const metadata = SessionMetadata.fromJSON(unified.metadata);
 
   // H1 修复（2026-08-13）：补全 IDLE/RUNNING/ERROR 映射——原实现仅映射
   // ACTIVE/PAUSED/ENDED/ARCHIVED，其余状态全部落入 'active' 分支，导致

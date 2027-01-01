@@ -6,11 +6,22 @@
  *
  * 数据源与详情页同源（`useUserProjects`），本组件只做展示与本地搜索。
  */
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { DashboardIcon, SearchIcon } from "@/assets/icons";
 import { useRootStore } from "@/stores/root-store";
-import { sessionBelongsToProject } from "@/stores/selectors";
+import {
+  selectProjectSessionsByLedger,
+  type ProjectSessionLedger,
+} from "@/utils/projectSessionLedger";
+import { useSessionControlStore } from "@/stores/sessionControlStore";
+import { isRequiresAction } from "@/utils/sessionStatus";
 import type { Workspace } from "@/stores/root-store/types";
 import {
   WORKSPACE_STATUS_ACTIVE,
@@ -50,6 +61,10 @@ interface Props {
   onRestore?: (projectId: string) => void;
   /** Phase 4.1：手动排序（按新的显示顺序提交项目 id 列表） */
   onReorder?: (orderedIds: string[]) => void;
+  /** 工作区有序会话账本（后端口径，优先于 metadata 过滤） */
+  sessionLedger?: ProjectSessionLedger;
+  /** 多工作区会话视图中点击某条会话（缺省回退打开项目） */
+  onOpenSession?: (projectId: string, sessionId: string) => void;
 }
 
 export function ProjectsHome({
@@ -60,9 +75,15 @@ export function ProjectsHome({
   onArchive,
   onRestore,
   onReorder,
+  sessionLedger,
+  onOpenSession,
 }: Props) {
   const { t } = useTranslation();
   const chatSessions = useRootStore((s) => s.chatSessions);
+  const sessionControl = useSessionControlStore((s) => s.sessions);
+  const [viewMode, setViewMode] = useState<"projects" | "workspaces">(
+    "projects",
+  );
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [sortMode, setSortMode] = useState<"recent" | "name" | "manual">(
@@ -141,15 +162,19 @@ export function ProjectsHome({
     });
   }, [filtered, sortMode, t]);
 
+  const sessionsForProject = useCallback(
+    (projectId: string) =>
+      selectProjectSessionsByLedger(projectId, sessionLedger, chatSessions),
+    [sessionLedger, chatSessions],
+  );
   const sessionCount = (projectId: string) =>
-    chatSessions.filter((s) => sessionBelongsToProject(s, projectId)).length;
+    sessionsForProject(projectId).length;
 
   // P2-5：休眠/归档仅作提示，不参与启动门禁（沿用与旧列表同一分组纯函数）。
   const dormantIds = useMemo(() => {
     const groups = groupProjects(projects, {
       now: Date.now(),
-      sessionsOfProject: (projectId) =>
-        chatSessions.filter((s) => sessionBelongsToProject(s, projectId)),
+      sessionsOfProject: (projectId) => sessionsForProject(projectId),
       sessionTs: (session) =>
         session.updatedAt ? Date.parse(session.updatedAt) || 0 : 0,
     });
@@ -157,7 +182,7 @@ export function ProjectsHome({
       dormant: new Set(groups.dormantProjects.map((p) => p.id)),
       archived: new Set(groups.archivedProjects.map((p) => p.id)),
     };
-  }, [projects, chatSessions]);
+  }, [projects, sessionsForProject]);
 
   const moveProject = (index: number, delta: number) => {
     const ids = displayed.map((p) => p.id);
@@ -191,6 +216,33 @@ export function ProjectsHome({
             + {t("projects.newProject")}
           </button>
         </div>
+
+        {!loading && projects.length > 0 && (
+          <div className="mb-3 flex items-center gap-1 text-xs" role="tablist" aria-label={t("projects.viewModeAria")}>
+            {(
+              [
+                ["projects", "projects.viewProjects"],
+                ["workspaces", "projects.viewWorkspaces"],
+              ] as const
+            ).map(([mode, labelKey]) => (
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                aria-selected={viewMode === mode}
+                aria-pressed={viewMode === mode}
+                onClick={() => setViewMode(mode)}
+                className={`rounded px-2 py-1 transition-colors ${
+                  viewMode === mode
+                    ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </div>
+        )}
 
         {!loading && projects.length > 0 && (
           <div className="mb-3 flex items-center gap-1 text-xs">
@@ -348,6 +400,113 @@ export function ProjectsHome({
                 {t("projects.noMatchHint")}
               </p>
             )}
+          </div>
+        ) : viewMode === "workspaces" ? (
+          <div className="space-y-4" data-testid="projects-workspaces-view">
+            {displayed.map((project) => {
+              const name =
+                sanitizeProjectDisplayName(project.name) ||
+                t("projects.untitled");
+              const sessions = sessionsForProject(project.id);
+              return (
+                <section
+                  key={project.id}
+                  className="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+                >
+                  <header className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-700">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(project.id)}
+                      className="truncate text-sm font-medium text-gray-800 hover:text-blue-600 dark:text-gray-100 dark:hover:text-blue-400"
+                    >
+                      {renderHighlight(name, query)}
+                    </button>
+                    <span className="shrink-0 text-[11px] text-gray-400 dark:text-gray-500">
+                      {t("projects.sessionCount", { count: sessions.length })}
+                    </span>
+                  </header>
+                  {sessions.length === 0 ? (
+                    <p className="px-3 py-3 text-xs text-gray-400 dark:text-gray-500">
+                      {t("projects.noSessionsInWorkspace")}
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+                      {sessions.map((session) => {
+                        const sid = session.id;
+                        const title =
+                          (session as { title?: string }).title ||
+                          sid.slice(0, 8);
+                        const control = sessionControl[sid];
+                        const running = control?.streaming === true;
+                        const pendingApproval =
+                          control?.pendingApproval === true ||
+                          isRequiresAction(
+                            (session as { status?: string }).status,
+                          );
+                        const unread =
+                          (session as { hasUnread?: boolean }).hasUnread ===
+                          true;
+                        const rawUpdated = (
+                          session as { updatedAt?: string | number }
+                        ).updatedAt;
+                        const updatedIso =
+                          typeof rawUpdated === "number"
+                            ? new Date(rawUpdated).toISOString()
+                            : typeof rawUpdated === "string"
+                              ? rawUpdated
+                              : "";
+                        return (
+                          <li key={sid}>
+                            <button
+                              type="button"
+                              data-session-id={sid}
+                              onClick={() =>
+                                onOpenSession
+                                  ? onOpenSession(project.id, sid)
+                                  : onOpen(project.id)
+                              }
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-blue-50/50 dark:text-gray-200 dark:hover:bg-gray-700"
+                            >
+                              {running && (
+                                <span
+                                  role="status"
+                                  title={t("chat.streamingLabel")}
+                                  aria-label={t("chat.streamingLabel")}
+                                  className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-green-500"
+                                />
+                              )}
+                              {pendingApproval && (
+                                <span
+                                  title={t("chat.sessionStatusRequiresActionShort")}
+                                  className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600 dark:bg-amber-900/30 dark:text-amber-300"
+                                >
+                                  {t("chat.sessionStatusRequiresActionShort")}
+                                </span>
+                              )}
+                              {unread && (
+                                <span
+                                  title={t("chat.unreadSession")}
+                                  aria-label={t("chat.unreadSession")}
+                                  className="inline-block h-2 w-2 shrink-0 rounded-full bg-blue-500"
+                                />
+                              )}
+                              <span className="min-w-0 flex-1 truncate">
+                                {title}
+                              </span>
+                              {updatedIso && (
+                                <span className="shrink-0 text-[11px] text-gray-400 dark:text-gray-500">
+                                  {formatRelativeTime(updatedIso)}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">

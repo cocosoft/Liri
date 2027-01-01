@@ -455,6 +455,42 @@ describe('ProjectStore.update 完成状态（P2-5）', () => {
  * 列表契约（2026-12-05）：项目首页需要看到会话内创建的项目。
  * 项目在会话内创建时 `workspaceId` 可能是 `session_*`，旧实现按 `default` 过滤会漏列。
  */
+describe('ProjectStore.reconcileSessionIds（工作区会话账本对账）', () => {
+  it('保留既有顺序、追加缺失项、移除已不属于项目的项', () => {
+    const { store, liriDir } = createIsolatedStore();
+    const p1 = store.create({
+      workspaceId: 'default',
+      name: '项目一',
+      sandboxPath: join(liriDir, 'p1'),
+    });
+    const p2 = store.create({
+      workspaceId: 'default',
+      name: '项目二',
+      sandboxPath: join(liriDir, 'p2'),
+    });
+    store.attachSession(p1.id, 's-old');
+
+    const first = store.reconcileSessionIds(
+      new Map([
+        [p1.id, ['s-new', 's-old']],
+        [p2.id, ['s-p2']],
+      ])
+    );
+    expect(store.listSessionIds(p1.id)).toEqual(['s-old', 's-new']);
+    expect(store.listSessionIds(p2.id)).toEqual(['s-p2']);
+    expect(first).toEqual({ updatedProjects: 2, attached: 2, detached: 0 });
+
+    const second = store.reconcileSessionIds(new Map([[p1.id, ['s-old']]]));
+    expect(store.listSessionIds(p1.id)).toEqual(['s-old']);
+    expect(store.listSessionIds(p2.id)).toEqual([]);
+    expect(second).toEqual({ updatedProjects: 2, attached: 0, detached: 2 });
+
+    // 幂等：无变化不重复计数
+    const third = store.reconcileSessionIds(new Map([[p1.id, ['s-old']]]));
+    expect(third).toEqual({ updatedProjects: 0, attached: 0, detached: 0 });
+  });
+});
+
 describe('ProjectStore.list 列表契约（2026-12-05）', () => {
   it('缺省 workspaceId ⇒ 返回全部项目（含 session_* 会话内项目）', () => {
     const { store } = createIsolatedStore();

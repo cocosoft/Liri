@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { ScopedRegistry } from './capabilitySeam';
+import { ScopedRegistry } from '../../src/core/capabilitySeam';
 import {
   AGENT_SEAM,
   LLM_SEAM,
@@ -11,7 +11,7 @@ import {
   type LlmSeam,
   type SessionSeam,
   type ToolSeam,
-} from './seamContracts';
+} from '../../src/core/seamContracts';
 
 describe('K2-0 seam contracts', () => {
   it('exposes stable capability keys', () => {

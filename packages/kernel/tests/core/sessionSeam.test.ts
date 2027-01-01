@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { InMemorySessionSeam } from './sessionSeam';
+import { InMemorySessionSeam } from '../../src/core/sessionSeam';
 
 describe('InMemorySessionSeam (K2-0)', () => {
   it('appends, lists, projects and notifies per session', () => {

@@ -196,6 +196,33 @@ describe("ProjectsHome", () => {
     expect(screen.getByText("projects.lastActive")).toBeTruthy();
   });
 
+  it("读取工作区账本在多工作区视图按账本顺序展示会话并可打开", () => {
+    store.chatSessions = [
+      { id: "s1", projectId: "p1", title: "旧会话", updatedAt: 100 },
+      { id: "s2", projectId: "p1", title: "新会话", updatedAt: 200 },
+    ];
+    const onOpenSession = vi.fn();
+    const { container } = render(
+      <ProjectsHome
+        projects={[project("p1", "Alpha"), project("p2", "Beta")]}
+        sessionLedger={{ p1: ["s2", "s1"], p2: [] }}
+        onOpenSession={onOpenSession}
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("projects.viewWorkspaces"));
+    const rows = [...container.querySelectorAll("[data-session-id]")];
+    expect(rows.map((el) => el.getAttribute("data-session-id"))).toEqual([
+      "s2",
+      "s1",
+    ]);
+    fireEvent.click(rows[0]!);
+    expect(onOpenSession).toHaveBeenCalledWith("p1", "s2");
+    expect(screen.getByText("projects.noSessionsInWorkspace")).toBeTruthy();
+  });
+
   it("显示每个项目的会话数", () => {
     store.chatSessions = [
       { id: "s1", projectId: "p1" },

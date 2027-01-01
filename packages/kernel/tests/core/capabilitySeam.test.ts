@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { EventLog, ScopedRegistry, defineCapability } from './capabilitySeam';
+import { EventLog, ScopedRegistry, defineCapability } from '../../src/core/capabilitySeam';
 
 describe('Capability seam + EventLog (K1)', () => {
   it('defines capability keys and validates ids', () => {

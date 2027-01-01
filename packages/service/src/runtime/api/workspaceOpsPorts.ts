@@ -76,6 +76,12 @@ export interface ProjectStorePort {
     beforeSessionId?: string
   ): unknown;
   listSessionIds(projectId: string): string[];
+  /** 2027-01-01：用会话归属对账 project.sessionIds 账本（保留顺序/追加/移除） */
+  reconcileSessionIds(desiredByProject: ReadonlyMap<string, readonly string[]>): {
+    updatedProjects: number;
+    attached: number;
+    detached: number;
+  };
   /**
    * §九（2026-11-03）：项目「重新定位」—— 只改指向，不搬文件。
    * 目标必须已存在且是目录（由 `ProjectStore.relocate` 校验）；`null` = 项目不存在。

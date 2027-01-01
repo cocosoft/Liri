@@ -4,7 +4,6 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { createSessionLifecycleEvent } from '../lifecycle/index.js';
 import type { SessionLifecycleEventBus } from '../lifecycle/index.js';
-import type { SessionStore } from '../SessionStore.js';
 import type { RemoteSessionManager } from '../remote/RemoteSessionManager.js';
 import type { SessionsWebSocket } from '../websocket/SessionsWebSocket.js';
 import type {
@@ -27,7 +26,6 @@ export interface SessionRemovalHost {
       listTrashSessions?: () => Promise<TrashSessionEntry[]>;
     };
   };
-  sessionStore: SessionStore | null;
   eventBus: SessionLifecycleEventBus | null;
   remoteSessions: Map<string, RemoteSessionManager>;
   webSockets: Map<string, SessionsWebSocket>;
@@ -69,7 +67,6 @@ export async function restoreTrashSessionFromGateway(
   if (!restored) {
     return { ok: false, sessionId, reason: 'not_found' };
   }
-  host.sessionStore?.invalidate(sessionId);
   host.eventBus?.emit(
     createSessionLifecycleEvent('session:created', sessionId, {
       sessionKey: sessionId,
@@ -94,7 +91,6 @@ export async function deleteSessionFromGateway(
       host.config.kernelRead?.deleteSession ?? kernelRead?.deleteSession;
     if (kernelDelete) await kernelDelete(sessionId);
   }
-  host.sessionStore?.invalidate(sessionId);
 
   host.eventBus?.emit(
     createSessionLifecycleEvent('messages:deleted', sessionId, {

@@ -156,8 +156,6 @@ export type {
   RemoteSessionConfig,
   RemoteSessionCallbacks,
 } from './remote/index.js';
-export { SessionStore } from './SessionStore.js';
-export type { SessionStoreOptions } from './SessionStore.js';
 export { SessionPruner } from './SessionPruner.js';
 export type { PrunerOptions, PruneResult } from './SessionPruner.js';
 export { SessionLock } from './SessionLock.js';

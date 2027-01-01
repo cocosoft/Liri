@@ -137,8 +137,6 @@ import {
   SessionLifecycleEventBus,
   createSessionLifecycleEvent,
 } from './lifecycle/index.js';
-import { SessionStore } from './SessionStore.js';
-import type { SessionStoreOptions } from './SessionStore.js';
 import { SessionPruner } from './SessionPruner.js';
 // D3（2026-09-22）：制品级保留（traces / checkpoints / rollback snapshots）
 import { ensureArtifactRetentionScheduler } from './ArtifactRetention.js';
@@ -252,7 +250,6 @@ export class SessionGateway {
   private crashRecoveryInFlight: Promise<CrashRecoveryResult> | null = null;
   private initialized = false;
   // Phase A: 从 SessionManager 收敛的组件
-  private sessionStore: SessionStore | null = null;
   private pruner: SessionPruner | null = null;
   /** 权威活跃态探针（app 组合根注入 ChatManager.isSessionStreaming） */
   private sessionActiveProbe: ((id: string) => boolean | Promise<boolean>) | null = null;
@@ -411,20 +408,6 @@ export class SessionGateway {
   }
 
   /**
-   * 设置会话缓存层
-   */
-  setSessionStore(store: SessionStore): void {
-    this.sessionStore = store;
-  }
-
-  /**
-   * 获取会话缓存层
-   */
-  getSessionStore(): SessionStore | null {
-    return this.sessionStore;
-  }
-
-  /**
    * 设置会话修剪器
    */
   setSessionPruner(pruner: SessionPruner): void {
@@ -547,20 +530,11 @@ export class SessionGateway {
   }
 
   wireWithFullServices(options?: {
-    storeOptions?: SessionStoreOptions;
     prunerOptions?: PrunerOptions;
   }): this {
     this.wireWithRealServices();
     if (this.fullServicesWired) return this;
     this.fullServicesWired = true;
-
-    const adapter = new UnifiedStorageAdapter(this.storage);
-    this.setSessionStore(
-      new SessionStore({
-        storage: adapter,
-        ...options?.storeOptions,
-      })
-    );
 
     this.wireDefaultPruner(options?.prunerOptions);
     this.setSessionLock(new SessionLock());
@@ -835,7 +809,6 @@ export class SessionGateway {
     // metadata 更新仅写内核 sidecar（不再写 legacy session.json）
     writeSessionMetadataSidecar(this.metadataKernelRoot(), session);
     // M2：直写 storage 后失效 SessionStore 缓存对应 key（底层共用同一存储实例）
-    this.sessionStore?.invalidate(session.id);
   }
 
   /**
@@ -880,7 +853,6 @@ export class SessionGateway {
   private sessionRemovalHost(): SessionRemovalHost {
     return {
       config: this.config,
-      sessionStore: this.sessionStore,
       eventBus: this.eventBus,
       remoteSessions: this.remoteSessions,
       webSockets: this.webSockets,
@@ -1066,8 +1038,6 @@ export class SessionGateway {
     const isTemporary =
       (await this.getSession(sessionId))?.metadata?.temporary === true;
 
-    this.sessionStore?.invalidate(sessionId);
-
     this.eventBus?.emit(
       createSessionLifecycleEvent('message:created', sessionId, {
         sessionKey: sessionId,
@@ -1086,7 +1056,6 @@ export class SessionGateway {
       session.lastActivityAt = Date.now();
       await this.updateSession(session);
     }
-    this.sessionStore?.invalidate(sessionId);
   }
 
   /**
@@ -1231,7 +1200,6 @@ export class SessionGateway {
    * 软删除单条消息 + 发布事件
    */
   async deleteMessage(sessionId: string, messageId: string): Promise<void> {
-    this.sessionStore?.invalidate(sessionId);
     this.eventBus?.emit(
       createSessionLifecycleEvent('messages:deleted', sessionId, {
         metadata: { messageIds: [messageId] },
@@ -1243,7 +1211,6 @@ export class SessionGateway {
    * 批量软删除消息 + 发布事件
    */
   async deleteMessages(sessionId: string, messageIds: string[]): Promise<void> {
-    this.sessionStore?.invalidate(sessionId);
     if (messageIds.length > 0) {
       this.eventBus?.emit(
         createSessionLifecycleEvent('messages:deleted', sessionId, {
@@ -1612,19 +1579,6 @@ export class SessionGateway {
    */
   getCompactionHistory(sessionId: string) {
     return this.compactionBridge?.getCompactionHistory(sessionId) ?? [];
-  }
-
-  // ========== 缓存层 ==========
-
-  /**
-   * 获取缓存统计
-   */
-  getCacheStats(): {
-    sessions: number;
-    metadata: number;
-    messages: number;
-  } | null {
-    return this.sessionStore?.getCacheStats() ?? null;
   }
 
   // ========== 修剪逻辑 ==========

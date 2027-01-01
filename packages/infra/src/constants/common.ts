@@ -245,6 +245,10 @@ export const EFFECT_CLAIM_STALE_MS = MS_PER_MINUTE;
  * 15s 足够快（用户可见回传），且不抢占后台调度节奏。 @kind A
  */
 export const EFFECT_REPLY_POLL_MS = 15_000;
+/** O1-3：effects 终态保留 TTL（防无界增长；pending/attempting 不清理） @kind A */
+export const EFFECT_SETTLED_RETENTION_MS = 7 * MS_PER_DAY;
+/** O1-3：失败终态保留 TTL（保留供健康问题复查，较 settled 更长） @kind A */
+export const EFFECT_FAILED_RETENTION_MS = 30 * MS_PER_DAY;
 
 /**
  * 定时任务中断恢复：`running` 作业的心跳陈旧阈值。

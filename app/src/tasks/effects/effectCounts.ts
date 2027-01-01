@@ -36,6 +36,53 @@ export async function getEffectCounts(): Promise<Record<
   }
 }
 
+/** O1-3：失败终态摘要（健康问题面；达失败上限后进入） */
+export interface EffectProblemSummary {
+  kind: string;
+  key: string;
+  attempts: number;
+  lastError?: string;
+  updatedAt: number;
+}
+
+/**
+ * O1-3：列出失败终态 effects（健康问题面）。
+ * 读取失败 ⇒ `null`（与 counts 同口径：不把读不到当 0）。
+ */
+export async function getEffectProblems(
+  limit = 20
+): Promise<EffectProblemSummary[] | null> {
+  queue ??= new EffectQueue();
+  try {
+    const entries = await queue.listProblems(limit);
+    return entries.map((entry) => ({
+      kind: entry.kind,
+      key: entry.key,
+      attempts: entry.attempts,
+      ...(entry.lastError ? { lastError: entry.lastError } : {}),
+      updatedAt: entry.updatedAt,
+    }));
+  } catch (err) {
+    // @ignore-catch: 观测面失败不得让面板整页失败；如实留痕
+    logger.warn('effects:problems-failed', { error: String(err) });
+    return null;
+  }
+}
+
+/** O1-3：执行终态 retention 清理（启动/派发扫描时机调用；失败只 warn） */
+export async function pruneEffectQueue(
+  now: number = Date.now()
+): Promise<{ settled: number; failed: number } | null> {
+  queue ??= new EffectQueue();
+  try {
+    return await queue.prune(now);
+  } catch (err) {
+    // @ignore-catch: 清理失败不影响主流程，后续时机重试
+    logger.warn('effects:prune-failed', { error: String(err) });
+    return null;
+  }
+}
+
 /** 供 DTO 映射的稳定字段（避免上层直接依赖 effect 状态字面量） */
 export interface EffectCountsSummary {
   pending: number;

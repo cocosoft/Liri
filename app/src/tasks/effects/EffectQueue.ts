@@ -19,9 +19,11 @@ import { getLogger } from '@openliri/infra/monitoring';
 
 import {
   EFFECT_CLAIM_STALE_MS,
+  EFFECT_FAILED_RETENTION_MS,
   EFFECT_FAILURES_BEFORE_ERROR,
   EFFECT_DEFAULT_LATER_MS,
   EFFECT_KIND_MAX_ATTEMPTS,
+  EFFECT_SETTLED_RETENTION_MS,
   EFFECT_STATUS_ATTEMPTING,
   EFFECT_STATUS_FAILED,
   EFFECT_STATUS_PENDING,
@@ -436,6 +438,80 @@ export class EffectQueue {
         )) > 0
       );
     });
+  }
+
+  /**
+   * O1-3：幂等入队 —— 同 `(kind,key)` 已存在（任意状态）⇒ **不重排、不重置载荷**，
+   * 返回既有 generation/status（重复 key 不重复发送/启动）。
+   * 与 `enqueue()` 的区别：`enqueue()` 是同键「更新载荷」语义（generation+1）。
+   */
+  async enqueueIdempotent(
+    kind: EffectKind,
+    key: string,
+    payload: Record<string, unknown>,
+    options: { dueAt?: number; now?: number } = {}
+  ): Promise<{ generation: number; created: boolean; status: EffectStatus }> {
+    const now = options.now ?? Date.now();
+    const dueAt = options.dueAt ?? now;
+    return this.enqueueWrite(async () => {
+      const rows = await this.allRows(
+        `SELECT * FROM ${EFFECT_QUEUE_TABLE} WHERE kind = ? AND key = ?`,
+        [kind, key]
+      );
+      const existing = rows[0];
+      if (existing) {
+        return {
+          generation: Number(existing.generation ?? 1),
+          created: false,
+          status: existing.status as EffectStatus,
+        };
+      }
+      await this.run(
+        `INSERT INTO ${EFFECT_QUEUE_TABLE}
+           (kind, key, payload_json, generation, status, attempts, due_at,
+            last_error, created_at, updated_at)
+         VALUES (?, ?, ?, 1, '${EFFECT_STATUS_PENDING}', 0, ?, NULL, ?, ?)`,
+        [kind, key, JSON.stringify(payload ?? {}), dueAt, now, now]
+      );
+      return {
+        generation: 1,
+        created: true,
+        status: EFFECT_STATUS_PENDING,
+      };
+    });
+  }
+
+  /**
+   * O1-3：终态 retention 清理（TTL）：只删过期的 `effect_settled` / `effect_failed`，
+   * 不触碰 pending/attempting（在途/待重试工作不得丢）。
+   */
+  async prune(
+    now: number = Date.now()
+  ): Promise<{ settled: number; failed: number }> {
+    return this.enqueueWrite(async () => {
+      const settled = await this.run(
+        `DELETE FROM ${EFFECT_QUEUE_TABLE}
+          WHERE status = '${EFFECT_STATUS_SETTLED}' AND updated_at < ?`,
+        [now - EFFECT_SETTLED_RETENTION_MS]
+      );
+      const failed = await this.run(
+        `DELETE FROM ${EFFECT_QUEUE_TABLE}
+          WHERE status = '${EFFECT_STATUS_FAILED}' AND updated_at < ?`,
+        [now - EFFECT_FAILED_RETENTION_MS]
+      );
+      return { settled, failed };
+    });
+  }
+
+  /** O1-3：失败终态条目（健康问题面：达失败上限后由 settle 置 failed） */
+  async listProblems(limit = 20): Promise<EffectEntry[]> {
+    const rows = await this.allRows(
+      `SELECT * FROM ${EFFECT_QUEUE_TABLE}
+        WHERE status = '${EFFECT_STATUS_FAILED}'
+        ORDER BY updated_at ASC LIMIT ?`,
+      [limit]
+    );
+    return rows.map(toEntry);
   }
 
   /** 读一条（测试/审计用；不存在 ⇒ `undefined`） */

@@ -33,9 +33,13 @@ export async function wireReplyEffectRuntime(): Promise<void> {
       createDefaultReplyDispatchDeps,
       enqueueReplyEffect,
       kickReplyEffectDispatcher,
+      pruneEffectQueue,
       shadowReplyRelay,
       startReplyEffectDispatcher,
     } = await import('@modules/tasks');
+
+    // O1-3：启动时机执行一次终态 retention 清理（防 effect_queue 无界增长）
+    await pruneEffectQueue();
 
     setReplyEffectPort({
       enqueue: async (input) => {

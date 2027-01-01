@@ -30,18 +30,25 @@ export type { ReplyDispatchDeps } from './replyEffectRuntime';
 // P39-b-2：effects 计数（面板观测面；单例连接）
 export {
   getEffectCounts,
+  getEffectProblems,
+  pruneEffectQueue,
   setEffectCountsQueueForTest,
   toEffectCountsSummary,
 } from './effectCounts';
-export type { EffectCountsSummary } from './effectCounts';
+export type {
+  EffectCountsSummary,
+  EffectProblemSummary,
+} from './effectCounts';
 export {
   EFFECT_CLAIM_STALE_MS,
   EFFECT_DEFAULT_LATER_MS,
+  EFFECT_FAILED_RETENTION_MS,
   EFFECT_FAILURES_BEFORE_ERROR,
   EFFECT_KIND_MAX_ATTEMPTS,
   EFFECT_KINDS,
   EFFECT_MAX_RETRY_MS,
   EFFECT_RETRY_BASE_MS,
+  EFFECT_SETTLED_RETENTION_MS,
   EFFECT_STATUSES,
   EFFECT_STATUS_ATTEMPTING,
   EFFECT_STATUS_FAILED,

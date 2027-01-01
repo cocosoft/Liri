@@ -297,6 +297,8 @@ export type { ReplyDispatchDeps } from './effects';
 // P39-b-2：effects 计数（面板观测面；单例连接）
 export {
   getEffectCounts,
+  getEffectProblems,
+  pruneEffectQueue,
   setEffectCountsQueueForTest,
   toEffectCountsSummary,
 } from './effects';

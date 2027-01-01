@@ -139,9 +139,11 @@ import {
 export {
   EFFECT_CLAIM_STALE_MS,
   EFFECT_DEFAULT_LATER_MS,
+  EFFECT_FAILED_RETENTION_MS,
   EFFECT_FAILURES_BEFORE_ERROR,
   EFFECT_MAX_RETRY_MS,
   EFFECT_RETRY_BASE_MS,
+  EFFECT_SETTLED_RETENTION_MS,
 } from '@openliri/infra/constants';
 
 /** 计算失败退避（`attempts` 为**本次失败后**的累计次数，从 1 起） */

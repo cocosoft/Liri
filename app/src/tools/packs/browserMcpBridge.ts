@@ -8,6 +8,7 @@
 import { readFileSync, unlinkSync } from 'node:fs';
 
 import { analyzeImageBuffer } from '@openliri/tool-runtime';
+import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 import type { SerializedTool } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
 import {

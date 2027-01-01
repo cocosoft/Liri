@@ -65,6 +65,7 @@ import {
   type PdfPageViewport,
 } from "./PdfFormOverlayLayer";
 import { usePdfFormFields } from "./usePdfFormFields";
+import { usePdfFormFieldFocus } from "./usePdfFormFieldFocus";
 import type { OfficePdfFormField } from "../../types/office";
 
 interface PdfPreviewProps {
@@ -531,43 +532,15 @@ export default function PdfPreview({
     [totalPages],
   );
 
-  /** 表单填写失败时跳转并高亮字段所在页，同时滚动字段到可视区域 */
-  useEffect(() => {
-    if (pdfFormFailedPage === null) return;
-    const failedName = failedPdfFormFieldName;
-    goToPage(pdfFormFailedPage);
-    setPdfFocusHighlightPage(pdfFormFailedPage);
-    clearFailedFieldPage();
-    if (!failedName) return;
-    const timer = window.setTimeout(() => {
-      const field = containerRef.current?.querySelector<HTMLElement>(
-        `[data-testid="pdf-form-field-${failedName}"]`,
-      );
-      if (typeof field?.scrollIntoView === "function") {
-        field.scrollIntoView({ block: "center", behavior: "smooth" });
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [
-    pdfFormFailedPage,
-    failedPdfFormFieldName,
+  usePdfFormFieldFocus({
+    failedPage: pdfFormFailedPage,
+    failedFieldName: failedPdfFormFieldName,
+    highlightedField: highlightedPdfFormField,
+    containerRef,
     goToPage,
-    clearFailedFieldPage,
-  ]);
-
-  /** 表单填写成功后滚动高亮字段到可视区域 */
-  useEffect(() => {
-    if (!highlightedPdfFormField) return;
-    const timer = window.setTimeout(() => {
-      const field = containerRef.current?.querySelector<HTMLElement>(
-        `[data-testid="pdf-form-field-${highlightedPdfFormField}"]`,
-      );
-      if (typeof field?.scrollIntoView === "function") {
-        field.scrollIntoView({ block: "center", behavior: "smooth" });
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [highlightedPdfFormField]);
+    onHighlightPage: setPdfFocusHighlightPage,
+    onClearFailed: clearFailedFieldPage,
+  });
 
   /** 办公模块：上报 PDF 当前页/选区/区域锚点供 AI 文件上下文使用 */
   useEffect(() => {

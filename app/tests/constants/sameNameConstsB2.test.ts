@@ -1212,13 +1212,10 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
   });
 
   test('B5-2㉒：`CURRENT_SCHEMA_VERSION` ×3 已按域消歧（真源保留 + 两处私有副本改名）', () => {
-    // memory：导出真源，被 `MemorySchemaRegistry` 消费 ⇒ **有意保留原名**
+    // memory：导出真源（旧 MemorySchemaRegistry 迁移注册表已清理） ⇒ **有意保留原名**
     expect(
       read('../packages/infra/src/memory/types/MemoryMetadata.ts')
     ).toContain('export const CURRENT_SCHEMA_VERSION = 2;');
-    expect(
-      read('../packages/infra/src/memory/types/MemorySchemaRegistry.ts')
-    ).toContain("import { CURRENT_SCHEMA_VERSION } from './MemoryMetadata';");
     // knowledge：文件私有（值 1）⇒ 按域消歧
     const kh = read(
       '../packages/knowledge/src/knowledge/KnowledgeSchemaMigration.ts'

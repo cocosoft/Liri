@@ -103,8 +103,8 @@ describe('AgentToolPool.buildToolDefinitions 参数约束（issue #567）', () =
     });
     expect(props['queries']).toMatchObject({
       type: 'array',
-      minLength: 1,
-      maxLength: 5,
+      minItems: 1,
+      maxItems: 5,
       items: { type: 'string', description: '单条查询' },
     });
     expect(props['items']).toMatchObject({

@@ -279,6 +279,16 @@ sideChat?: boolean;
     /** 会话类型（本地桌面会话 = local） */
     sessionType?: string;
     roundCount?: number;
+    /** #2821：历史会话用量事实源（消息无逐条 usage 时概览回退读取） */
+    tokenUsage?: {
+      inputTokens?: number;
+      outputTokens?: number;
+      cacheReadTokens?: number;
+      cacheCreationTokens?: number;
+      estimatedCostUsd?: number;
+      totalTokens?: number;
+      lastPromptTokens?: number;
+    };
     rollbackCount?: number;
     isStreaming?: boolean;
     roundIndex?: Record<string, number>;

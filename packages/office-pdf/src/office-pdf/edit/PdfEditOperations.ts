@@ -207,6 +207,15 @@ function assertAllowedPath(
   return filePath;
 }
 
+function resolveFontPath(
+  operation: Record<string, unknown>,
+  options: PdfEditOperationOptions
+): string | undefined {
+  const raw = str(operation, ['font_path', 'fontPath']);
+  if (!raw) return undefined;
+  return assertAllowedPath(raw, options, 'font_path');
+}
+
 async function resolvePages(
   raw: unknown,
   totalPages: number,
@@ -433,7 +442,7 @@ export async function applyPdfEditOperation(
         opacity: num(operation, ['opacity']),
         rotation: num(operation, ['rotation']),
         color: str(operation, ['color']) || undefined,
-        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+        fontPath: resolveFontPath(operation, options),
       });
       referencePage = firstPageOf(pages);
       detail = 'watermark';
@@ -455,7 +464,7 @@ export async function applyPdfEditOperation(
         ...(position ? { position } : {}),
         opacity: num(operation, ['opacity']),
         color: str(operation, ['color']) || undefined,
-        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+        fontPath: resolveFontPath(operation, options),
       });
       referencePage = firstPageOf(pages);
       detail = 'page numbers';
@@ -496,7 +505,7 @@ export async function applyPdfEditOperation(
         color: str(operation, ['color']) || undefined,
         opacity: num(operation, ['opacity'], 1),
         rotation: num(operation, ['rotation'], 0),
-        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+        fontPath: resolveFontPath(operation, options),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'text overlay';
@@ -618,7 +627,7 @@ export async function applyPdfEditOperation(
         color: str(operation, ['color']) || undefined,
         opacity: num(operation, ['opacity'], 1),
         rotation: num(operation, ['rotation'], 0),
-        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+        fontPath: resolveFontPath(operation, options),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'stamp';
@@ -656,7 +665,7 @@ export async function applyPdfEditOperation(
         opacity: num(operation, ['opacity']),
         text: str(operation, ['text']),
         fontSize: num(operation, ['font_size', 'fontSize']),
-        fontPath: str(operation, ['font_path', 'fontPath']) || undefined,
+        fontPath: resolveFontPath(operation, options),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'annotation';

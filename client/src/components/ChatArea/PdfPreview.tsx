@@ -112,6 +112,13 @@ export default function PdfPreview({
         .filter((item) => /\.(?:png|jpe?g)$/i.test(item.toLowerCase())),
     [fileList],
   );
+  const fontSuggestions = useMemo(
+    () =>
+      fileList
+        .map((item) => item.path ?? item.name)
+        .filter((item) => /\.(?:ttf|otf)$/i.test(item.toLowerCase())),
+    [fileList],
+  );
   const composerRefs = useOfficeStore((state) => state.composerRefs);
   const setPreviewAnchor = useOfficeStore((state) => state.setPreviewAnchor);
   const pendingFocusAnchor = useOfficeStore((state) => state.pendingFocusAnchor);
@@ -1399,6 +1406,7 @@ export default function PdfPreview({
                     <PdfOverlayInspector
                       overlay={selectedOverlays[0]!}
                       imageSuggestions={imageSuggestions}
+                      fontSuggestions={fontSuggestions}
                       onUpdate={(patch) =>
                         void updateOverlay(
                           selectedOverlays[0]!.revision,

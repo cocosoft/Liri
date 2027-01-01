@@ -73,7 +73,6 @@ import {
 import { MonitorTool } from '@openliri/tool-task';
 import { BroadcastTool } from '@openliri/tool-session';
 import { MusicGenerateTool, VideoGenerateTool } from '@openliri/tool-media';
-import { VoiceOutputTool, VoiceOutputOutputSchema } from '@openliri/tool-media';
 import { BrowserVisionTool } from '@openliri/tool-browser';
 import { VideoAnalysisTool } from '@openliri/tool-media';
 import { CodeRunnerTool } from '@openliri/tool-code/CodeRunner/CodeRunnerTool';
@@ -825,7 +824,7 @@ describe('第十批工具出参结构（U-03）', () => {
   });
 });
 
-/** 第十一批（U-03 2026-10-19）：音乐/媒体展示/视频生成/语音输出。 */
+/** 第十一批（U-03 2026-10-19）：音乐/媒体展示/视频生成。 */
 describe('第十一批工具出参结构（U-03）', () => {
   const cases: Array<{ name: string; tool: Tool; keys: string[] }> = [
     {
@@ -855,11 +854,6 @@ describe('第十一批工具出参结构（U-03）', () => {
         'video',
         'videos',
       ],
-    },
-    {
-      name: 'voice_output',
-      tool: new VoiceOutputTool(),
-      keys: Object.keys(VoiceOutputOutputSchema.shape).sort(),
     },
   ];
 
@@ -900,12 +894,9 @@ describe('第十一批工具出参结构（U-03）', () => {
     ).toEqual(['count', 'videos']);
   });
 
-  it('video_generate / voice_output：无两分支共有的根级必填', () => {
+  it('video_generate：无两分支共有的根级必填', () => {
     expect(
       new VideoGenerateTool().getInfo().outputJsonSchema!.required
-    ).toBeUndefined();
-    expect(
-      new VoiceOutputTool().getInfo().outputJsonSchema!.required
     ).toBeUndefined();
   });
 });

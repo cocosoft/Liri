@@ -909,8 +909,7 @@
       "status": "verified",
       "reopenWhen": "修改启动迁移/备份策略、内核事实源路由、列表错误隔离或引入任何旧双轨回退分支时。",
       "specs": [
-        ".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md",
-        "dev_docs/20270101/google建议.md"
+        ".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md"
       ]
     },
     {

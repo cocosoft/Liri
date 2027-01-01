@@ -49,7 +49,7 @@
 
 | 落点 | 为什么不改 |
 |---|---|
-| [`Uninstall.ts:233`](../../app/src/commands/builtin/uninstall/Uninstall.ts#L233) `agent: 'Agent'` | 是**类型显示标签**（`getTypeLabel`），不是工具名 |
+| `Uninstall.ts:233`（旧文件已删除） `agent: 'Agent'` | 是**类型显示标签**（`getTypeLabel`），不是工具名 |
 | [`agent/display/index.ts:85`](../../packages/agent/src/agent/display/index.ts#L85) `AgentTool: { name: 'Agent' }` | 是**按类名索引的显示映射**，`name` 是 UI 文案 |
 | [`AgentTool/UI.tsx`](../../app/src/components/ui/toolUIs/AgentTool/UI.tsx) 3 处 · [`agentDisplay.ts:40`](../../packages/tool-agent/src/tool-agent/AgentTool/agentDisplay.ts#L40) | `?? 'Agent'` 是**默认显示兜底文案** |
 | [`tools/index.ts`](../../app/src/tools/index.ts) `getTools()`（`'MonitorTool'` 等） | 推入的是**类名**（同列的 `'CronListTool'`/`'VoiceTool'` 全都不是注册名）|
@@ -104,7 +104,7 @@
 
 **范围外补充处置（本 spec 之外、但属 D-36-② 引用点）**：
 - [`docs/USAGE.md`](../../app/docs/USAGE.md#L394-L395) 的"AI 工具"两条（`Agent`/`Skill` 是真工具名）⇒ 改为 `agent`/`skill`；同列 `SleepTool`/`MonitorTool` 是**类名**，**未动**（该列表混用两套命名，属既有文档不精确 ⇒ 登记台账）。
-- [`src/docs/APIDocumentation.ts:304`](../../packages/docs/src/docs/APIDocumentation.ts#L304) 的工具调用 JSON 示例 `"name": "Skill"` ⇒ 改为 `"skill"`（示例必须是合法工具名）。
+- `src/docs/APIDocumentation.ts:304`（旧文件已删除）的工具调用 JSON 示例 `"name": "Skill"` ⇒ 改为 `"skill"`（示例必须是合法工具名）。
 
 **过程如实记录（1 处返工）**：首轮对 `docs/USAGE.md` 跑了 `prettier --write`，prettier 顺带重排该 markdown（84/72 行，表格对齐与空行）⇒ 与"只动必须动的"相悖，已把该文件**还原到 HEAD 后仅重放 2 行改名**，此后**不对 markdown 跑 prettier**（`prettier --check` 对 `.md` 的既有不通过属**预存**状态）。
 

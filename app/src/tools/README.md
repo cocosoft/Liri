@@ -260,11 +260,8 @@ createSendMessageTool(): Tool | null {
 # 验证模块依赖关系
 bun run modules:validate
 
-# 完整检查
-bun run modules:check
-
-# 分析模块状态
-bun run modules:analyze
+# 扫描模块依赖图
+bun run modules:scan
 ```
 
 ---

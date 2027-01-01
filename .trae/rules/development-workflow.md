@@ -385,10 +385,9 @@ bun run modules:snapshot # 6. 更新依赖快照
 
 ```bash
 bun run modules:test      # 测试模块系统
-bun run modules:analyze   # 分析模块状态
+bun run modules:scan      # 扫描模块依赖图
 bun run modules:validate  # 验证依赖关系
 bun run modules:snapshot  # 导出依赖图快照
-bun run modules:check     # 完整检查
 bun run modules:setup     # 安装 pre-commit 钩子
 ```
 
@@ -398,6 +397,6 @@ bun run modules:setup     # 安装 pre-commit 钩子
 
 | 问题     | 原因                         | 解决方案                         |
 | ------ | -------------------------- | ---------------------------- |
-| 模块找不到  | 未在 ModuleDefinitions.ts 注册 | 注册模块；运行 `modules:analyze`    |
+| 模块找不到  | 未在 ModuleDefinitions.ts 注册 | 注册模块；运行 `modules:scan`    |
 | 循环依赖   | 模块间相互引用                    | 运行 `modules:validate`；提取公共功能 |
 | 导入路径错误 | 使用相对路径                     | 使用 `@modules/模块名` 格式         |

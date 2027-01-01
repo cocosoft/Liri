@@ -21,8 +21,8 @@ git pull origin main
 # 更新依赖
 bun install
 
-# 运行模块结构迁移（如有需要）
-bun run modules:migrate
+# 校验模块结构（旧 modules:migrate 已移除）
+bun run modules:validate
 ```
 
 ### 手动升级

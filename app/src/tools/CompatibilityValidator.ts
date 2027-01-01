@@ -470,7 +470,7 @@ export class CompatibilityValidator {
 
     // 通用建议
     result.recommendations.push(
-      '使用模块迁移工具进行自动化迁移: bun run modules:migrate'
+      '使用模块依赖验证/扫描工具检查当前结构: bun run modules:validate / bun run modules:scan'
     );
     result.recommendations.push('参考模块开发规范进行代码重构');
   }
@@ -528,9 +528,9 @@ export class CompatibilityValidator {
 
     // 行动计划
     report += `## 行动计划\n`;
-    report += `1. 运行模块迁移工具: \`bun run modules:migrate\`\n`;
+    report += `1. 运行模块依赖验证: \`bun run modules:validate\`\n`;
     report += `2. 按照问题优先级进行修复\n`;
-    report += `3. 验证修复结果: \`bun run modules:check\`\n`;
+    report += `3. 验证修复结果: \`bun run modules:validate\`\n`;
     report += `4. 更新相关文档和测试\n`;
 
     return report;

@@ -49,7 +49,7 @@ fail-closed on declared）。
 
 ## 6. 已知迁移注意
 
-- **存量行**：**2026-11-18 已回填**（工具 `bun run backfill:kg-edge-types`，默认 dry-run）；
+- **存量行**：**2026-11-18 已回填**（一次性回填脚本已移除）；
   真机执行结果：**1454 行改名成功、13 行跳过** —— 跳过者是「目标规范边已存在」的重复事实
   （唯一索引 `idx_kg_edge_unique(from_id,to_id,edge_type,COALESCE(domain,''))` 会拒改，
   整笔事务回滚）；工具已改为**冲突感知**（跳过并计数，不删除、不改 id）。

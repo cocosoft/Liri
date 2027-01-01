@@ -102,16 +102,20 @@ describe('AgentTool 超时预算（#2935 / O0-2）', () => {
   });
 
   test('默认预算 = 600s 并透传给引擎', async () => {
-    configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, undefined);
+    configManager.deleteConfigValue(AGENT_TIMEOUT_SETTINGS_KEY);
     const { timeoutMs } = await captureEngineRequest({});
     expect(timeoutMs).toBe(DEFAULT_AGENT_TOOL_TIMEOUT_MS);
   });
 
   test('settings.agentTimeoutMs 生效；入参 timeoutMs 覆盖设置；超上限被夹紧', async () => {
     const prev = configManager.getConfigValue(AGENT_TIMEOUT_SETTINGS_KEY);
-    restores.push(() =>
-      configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, prev)
-    );
+    restores.push(() => {
+      if (prev === undefined) {
+        configManager.deleteConfigValue(AGENT_TIMEOUT_SETTINGS_KEY);
+      } else {
+        configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, prev);
+      }
+    });
     configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, 90_000);
     expect((await captureEngineRequest({})).timeoutMs).toBe(90_000);
     expect(

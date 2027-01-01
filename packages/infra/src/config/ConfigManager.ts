@@ -1488,6 +1488,19 @@ export class ConfigManager {
   }
 
   /**
+   * 删除配置键（恢复"未设置"语义；`setConfigValue(key, undefined)` 会留下
+   * `key in config === true` 的键，序列化/读取语义不同）。
+   */
+  deleteConfigValue(key: string): void {
+    this.saveGlobalConfig((config) => {
+      if (!(key in config)) return config;
+      const next = { ...config };
+      delete next[key];
+      return next;
+    });
+  }
+
+  /**
    * #2659：应用启动时原子自增 internal.numStartups 并持久化。
    * 失败不抛错（调用方记录 warn），返回自增后的值或 null。
    */

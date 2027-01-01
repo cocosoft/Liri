@@ -173,10 +173,7 @@ describe('onLongTaskSignal：同一用户请求只接管一次', () => {
 
 describe('onLongTaskSignal：自动接管 opt-out（会话级 / 设置级）', () => {
   afterEach(() => {
-    configManager.setConfigValue(
-      LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
-      undefined
-    );
+    configManager.deleteConfigValue(LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY);
   });
 
   it('设置级关闭 ⇒ 不启动接管', async () => {

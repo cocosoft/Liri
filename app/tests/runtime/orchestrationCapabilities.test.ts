@@ -47,7 +47,8 @@ afterEach(() => {
     delete savedEnv[key];
   }
   for (const [key, value] of Object.entries(savedConfig)) {
-    configManager.setConfigValue(key, value);
+    if (value === undefined) configManager.deleteConfigValue(key);
+    else configManager.setConfigValue(key, value);
     delete savedConfig[key];
   }
 });

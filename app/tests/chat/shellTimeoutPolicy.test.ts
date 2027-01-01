@@ -79,11 +79,15 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     prevSetting = configManager.getConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
   });
   afterEach(() => {
-    configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, prevSetting);
+    if (prevSetting === undefined) {
+      configManager.deleteConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
+    } else {
+      configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, prevSetting);
+    }
   });
 
   test('settings.shellTimeout 覆盖策略；未配置回落默认', () => {
-    configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, undefined);
+    configManager.deleteConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
     expect(resolveShellTimeoutPolicy()).toEqual({
       defaultTimeoutMs: 60_000,
       maxTimeoutMs: 300_000,
@@ -99,7 +103,7 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
   });
 
   test('有效超时 = min(自报 + 余量, 宿主上限)；shell/code_run 与 agent 各有预算', () => {
-    configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, undefined);
+    configManager.deleteConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
     // 默认上限 300s：600s 自报被宿主上限封顶
     expect(resolveEffectiveToolTimeoutMs('bash', { timeout: 600_000 })).toBe(
       300_000
@@ -156,7 +160,7 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     );
     const prevEnv = process.env[AGENT_TOOL_TIMEOUT_ENV];
     try {
-      configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, undefined);
+      configManager.deleteConfigValue(AGENT_TIMEOUT_SETTINGS_KEY);
       delete process.env[AGENT_TOOL_TIMEOUT_ENV];
       expect(resolveAgentToolTimeoutMs()).toBe(DEFAULT_AGENT_TOOL_TIMEOUT_MS);
 
@@ -171,14 +175,18 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
       );
       expect(resolveAgentToolTimeoutMs('abc')).toBe(90_000);
     } finally {
-      configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, prevSetting);
+      if (prevSetting === undefined) {
+        configManager.deleteConfigValue(AGENT_TIMEOUT_SETTINGS_KEY);
+      } else {
+        configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, prevSetting);
+      }
       if (prevEnv === undefined) delete process.env[AGENT_TOOL_TIMEOUT_ENV];
       else process.env[AGENT_TOOL_TIMEOUT_ENV] = prevEnv;
     }
   });
 
   test('validateShellTimeoutRequest：超限给可行动错误；调大上限后通过', () => {
-    configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, undefined);
+    configManager.deleteConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
     const err = validateShellTimeoutRequest(600_000);
     expect(err).toContain('超过宿主上限 300000ms');
     expect(err).toContain('settings.shellTimeout.maxTimeoutMs');
@@ -206,10 +214,14 @@ describe('工具入口：默认宿主上限下超上限快速拒绝', () => {
   let prevSetting: unknown;
   beforeEach(() => {
     prevSetting = configManager.getConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
-    configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, undefined);
+    configManager.deleteConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
   });
   afterEach(() => {
-    configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, prevSetting);
+    if (prevSetting === undefined) {
+      configManager.deleteConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
+    } else {
+      configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, prevSetting);
+    }
   });
 
   test('BashTool：timeout=600000 > 默认宿主上限 300000 ⇒ 执行前拒绝', async () => {
@@ -247,7 +259,11 @@ describe('withToolTimeout：宿主硬上限强制生效 + shell 超时附替代�
     delete process.env.TOOL_EXEC_TIMEOUT_MS;
   });
   afterEach(() => {
-    configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, prevSetting);
+    if (prevSetting === undefined) {
+      configManager.deleteConfigValue(SHELL_TIMEOUT_SETTINGS_KEY);
+    } else {
+      configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, prevSetting);
+    }
     if (prevEnv === undefined) delete process.env.TOOL_EXEC_TIMEOUT_MS;
     else process.env.TOOL_EXEC_TIMEOUT_MS = prevEnv;
   });

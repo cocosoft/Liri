@@ -58,6 +58,7 @@ import { usePdfFormFields } from "./usePdfFormFields";
 import { usePdfFormFieldFocus } from "./usePdfFormFieldFocus";
 import { usePdfOverlayEditing } from "./usePdfOverlayEditing";
 import { PdfPage } from "./PdfPage";
+import { PdfOverlayInspector } from "./PdfOverlayInspector";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -201,6 +202,7 @@ export default function PdfPreview({
     moveOverlay,
     resizeOverlay,
     rotateOverlay,
+    updateOverlay,
     deleteOverlay,
   } = usePdfOverlayEditing({
     selectedFile,
@@ -1382,6 +1384,22 @@ export default function PdfPreview({
           data-pdf-preview-root=""
           className="min-h-0 min-w-0 flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
         >
+          {selectedOverlayRevisions.length === 1 &&
+            (() => {
+              const selectedOverlay = pdfOverlays.find(
+                (item) => item.revision === selectedOverlayRevisions[0],
+              );
+              return selectedOverlay ? (
+                <div className="pointer-events-none sticky top-0 z-30 mb-2 flex justify-center">
+                  <PdfOverlayInspector
+                    overlay={selectedOverlay}
+                    onUpdate={(patch) =>
+                      void updateOverlay(selectedOverlay.revision, patch)
+                    }
+                  />
+                </div>
+              ) : null;
+            })()}
           <div className="flex flex-col items-center gap-3">
             {pageNumbers.map((pageNumber) => (
               <PdfPage

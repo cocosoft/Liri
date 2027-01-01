@@ -428,7 +428,10 @@ export class MonitoringService {
       const status = this.getSystemStatus();
       logger.info('健康检查: 系统状态正常', {
         uptime: status.uptime,
-        memory: `${(status.memory.heapUsed / 1024 / 1024).toFixed(2)} MB`,
+        // #2806：memory 与 checkThresholds / RuntimeHealthProbe 同用 RSS，
+        // heapUsed 单独列出，避免同进程出现 656MB（heap）vs 1.6GB（rss）两套口径。
+        memory: `${(status.memory.rss / 1024 / 1024).toFixed(2)} MB`,
+        heapUsed: `${(status.memory.heapUsed / 1024 / 1024).toFixed(2)} MB`,
         cpu: `${((status.cpu.user + status.cpu.system) / 1000).toFixed(2)} ms`,
         // v1.1（复查 §3.5）：内存水位计数随健康检查周期上报
         pressure: getMemoryPressureMonitor().getCounters(),
@@ -718,7 +721,7 @@ export class MonitoringService {
       `  Uptime: ${performanceUtils.formatTime(status.uptime * 1000)}`
     );
     lines.push(
-      `  Memory: ${(status.memory.heapUsed / 1024 / 1024).toFixed(2)} MB / ${(status.memory.heapTotal / 1024 / 1024).toFixed(2)} MB`
+      `  Memory RSS: ${(status.memory.rss / 1024 / 1024).toFixed(2)} MB / Heap: ${(status.memory.heapUsed / 1024 / 1024).toFixed(2)} MB / ${(status.memory.heapTotal / 1024 / 1024).toFixed(2)} MB`
     );
     lines.push(
       `  CPU: ${((status.cpu.user + status.cpu.system) / 1000).toFixed(2)}%`

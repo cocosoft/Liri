@@ -58,6 +58,8 @@ Desktop.ini
 # Python
 
 # Temporary / Scratch files
+/.tmp-*.cjs
+/.screenshots/
 messages.json
 messages2.json
 liri-website/

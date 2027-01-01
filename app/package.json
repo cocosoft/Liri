@@ -170,6 +170,7 @@
     "lint:deprecated": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-deprecated.ts",
     "lint:feature-flags": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-feature-flags.ts",
     "lint:local-docs": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-local-docs.ts",
+    "report:data-retention": "PYAPP_PROJECT_DIR=.. bun run ../scripts/report-data-retention.ts",
     "lint:exit": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-script-exit.ts",
     "lint:case": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-case-collision.ts",
     "lint:refs": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-script-refs.ts",

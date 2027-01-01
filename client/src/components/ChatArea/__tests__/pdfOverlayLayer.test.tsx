@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PdfOverlayLayer } from "../PdfOverlayLayer";
+import { pdfOverlayNudgeDelta } from "../usePdfOverlayEditing";
 import type { OfficePdfOverlayInfo } from "../../../types/office";
 
 const overlay: OfficePdfOverlayInfo = {
@@ -167,5 +168,13 @@ describe("PdfOverlayLayer", () => {
       clientY: 20,
     });
     expect(onResizeCommit).toHaveBeenCalledWith(1, 90, 40);
+  });
+
+  it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
+    expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
+    expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });
+    expect(pdfOverlayNudgeDelta("ArrowUp", false)).toEqual({ dx: 0, dy: 1 });
+    expect(pdfOverlayNudgeDelta("ArrowDown", true)).toEqual({ dx: 0, dy: -10 });
+    expect(pdfOverlayNudgeDelta("Enter", false)).toBeNull();
   });
 });

@@ -486,7 +486,10 @@ describe("PdfPreview 办公草稿协同", () => {
       "pdf-form-field-control-name",
     )) as HTMLInputElement;
     expect(control.value).toBe("");
-    expect(screen.getByTestId("pdf-form-required-missing")).toBeTruthy();
+    const missingHint = screen.getByTestId("pdf-form-required-missing");
+    expect(missingHint).toBeTruthy();
+    fireEvent.click(missingHint);
+    expect(control).toHaveFocus();
     fireEvent.change(control, { target: { value: "Bob" } });
     expect(screen.queryByTestId("pdf-form-required-missing")).toBeNull();
     fireEvent.blur(control);

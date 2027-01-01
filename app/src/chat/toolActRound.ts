@@ -86,6 +86,10 @@ import {
 } from './services/NegotiationState';
 import type { ReadReuseCache } from './readReuseCache';
 import type { StreamingLlm } from './streamingLlm.js';
+import {
+  buildPatchDecompositionPrompt,
+  getMultiFilePatchWarden,
+} from './multiFilePatchWarden';
 
 const logger = getLogger('chat:reactToolLoop');
 
@@ -121,6 +125,8 @@ export interface ToolActHost {
   recordPendingTodo(todoData: TodoBlockData): void;
   emitProjection(message: Message): void;
   injectRepeatCallCorrection(calls: ToolCallEntry[]): void;
+  /** #2911：注入软引导 steering（缺省跳过，不影响既有工具协议） */
+  queueSteering?: (text: string, source: 'loop-guard') => void;
 }
 
 export async function* runToolActRound(
@@ -713,6 +719,34 @@ export async function* runToolActRound(
         result: ToolResult;
       }>
     );
+    // #2911：单轮多文件改动 warden —— 达到阈值时软引导模型先给出原子 patch 分解自述
+    try {
+      const warden = getMultiFilePatchWarden(loopState);
+      warden.beginTurn(loopState.toolTurnCount);
+      let wardenFiles: string[] | null = null;
+      for (const tc of calls) {
+        const resultEntry = results.find((r) => r.toolCallId === tc.id);
+        if (resultEntry?.status === 'error') continue;
+        const status = warden.record(
+          tc.name,
+          tc.input ?? {},
+          loopState.toolTurnCount
+        );
+        if (status.triggered) wardenFiles = status.files;
+      }
+      if (wardenFiles) {
+        const prompt = buildPatchDecompositionPrompt(wardenFiles);
+        host.queueSteering?.(prompt, 'loop-guard');
+        logger.warn('reactToolLoop:multi_file_patch_warden', {
+          sessionId: ctx.session.id,
+          round: loopState.toolTurnCount,
+          files: wardenFiles,
+          threshold: wardenFiles.length,
+        });
+      }
+    } catch {
+      // warden 属软引导，失败不得中断工具轮
+    }
     // P2-3（2026-09-02）：同工具同参数重复调用纠偏——注入必须放在
     // buildToolRoundMessages 之后（保证消息顺序：tool_calls → tool 结果 → 纠偏指令）
     host.injectRepeatCallCorrection(calls);

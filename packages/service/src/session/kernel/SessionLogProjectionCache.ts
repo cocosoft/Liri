@@ -36,7 +36,7 @@ export class SessionLogProjectionCache<T> {
 
   constructor(
     private readonly maxEntries = 128,
-    private readonly maxBytes = 64 * 1024 * 1024,
+    private readonly maxBytes = 48 * 1024 * 1024,
     label?: string
   ) {
     this.label = label ?? `projection-cache-${SessionLogProjectionCache.nextLabel++}`;

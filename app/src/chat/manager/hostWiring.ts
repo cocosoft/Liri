@@ -198,26 +198,38 @@ export function installHostWiring(ports: HostWiringPorts): void {
     if (level >= 2) {
       // #2687：L1+ 额外落盘未写 checkpoint，缩小可重建内存占用
       void ports.flushAllCheckpoints().catch(() => {});
-      // #2919：L1+ 确定性收缩派生缓存（事件投影缓存 + 派生消息缓存），只清可重建缓存
-      void import('@openliri/service/runtime/api/sessionMessagesRead')
-        .then((m) => m.clearDerivedMessagesCachesForPressure())
-        .catch(() => {});
-      void import('@modules/session')
-        .then((m) => {
-          const cacheClass = (
-            m as {
-              SessionLogProjectionCache?: {
-                clearAll?: () => number;
-              };
-            }
-          ).SessionLogProjectionCache;
-          cacheClass?.clearAll?.();
-        })
-        .catch(() => {});
-      // #2919：释放可重建的事件快照缓存（下次读取按需重建）
-      void import('@openliri/service/session/storage/EventLogStorage')
-        .then((m) => m.releaseEventLogSnapshotsForPressure())
-        .catch(() => {});
+      // #2919：L1+ 确定性收缩派生缓存（事件投影缓存 + 派生消息缓存），只清可重建缓存；
+      // 记录各组件收缩条目数，便于 memory:pressure 动作日志观测前后差异。
+      void Promise.all([
+        import('@openliri/service/runtime/api/sessionMessagesRead')
+          .then((m) => m.clearDerivedMessagesCachesForPressure())
+          .catch(() => 0),
+        import('@modules/session')
+          .then((m) => {
+            const cacheClass = (
+              m as {
+                SessionLogProjectionCache?: {
+                  clearAll?: () => number;
+                };
+              }
+            ).SessionLogProjectionCache;
+            return cacheClass?.clearAll?.() ?? 0;
+          })
+          .catch(() => 0),
+        import('@openliri/service/session/storage/EventLogStorage')
+          .then((m) => m.releaseEventLogSnapshotsForPressure())
+          .catch(() => 0),
+      ]).then(([derivedCleared, projectionCleared, snapshotEventsReleased]) => {
+        logger.info(
+          'memory:pressure 缓存收缩完成',
+          {
+            level,
+            derivedCleared,
+            projectionCleared,
+            snapshotEventsReleased,
+          }
+        );
+      });
     }
   });
 }

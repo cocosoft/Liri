@@ -171,7 +171,7 @@ describe('model_registry：行级隔离', () => {
 });
 
 describe('门禁：model_registry 的读写 SQL 不许漏 owner_key', () => {
-  it('除遗留表迁移的计数外，每条读写 SQL 都必须带 owner_key', () => {
+  it('每条读写 SQL 都必须带 owner_key', () => {
     const src = [
       readFileSync(
         new URL('../../src/ai/models/ModelPricingService.ts', import.meta.url),
@@ -192,13 +192,11 @@ describe('门禁：model_registry 的读写 SQL 不许漏 owner_key', () => {
       /\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(sql)
     );
 
-    // 现状 21 条；少于它说明扫描本身失效
-    expect(rowSql.length).toBeGreaterThanOrEqual(20);
+    // 现状 17 条；少于它说明扫描本身失效
+    expect(rowSql.length).toBeGreaterThanOrEqual(17);
 
     const withoutOwner = rowSql.filter((sql) => !sql.includes('owner_key'));
-    // 仅「旧表迁移前是否已有数据」的计数（维护动作，覆盖全部归属）
-    expect(withoutOwner).toHaveLength(1);
-    expect(withoutOwner[0]).toContain('COUNT(*) as cnt');
+    expect(withoutOwner).toHaveLength(0);
 
     expect(src).toContain('PRIMARY KEY (model_id, owner_key)');
     expect(src).toContain('ON CONFLICT(model_id, owner_key)');

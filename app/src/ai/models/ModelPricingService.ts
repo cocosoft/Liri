@@ -64,8 +64,6 @@ export type {
 } from './modelPricingSchema';
 import {
   createRegistryTable,
-  migrateBackfillUUIDs,
-  migrateOldPricingTable,
   reSeedFromYamlImpl,
   seedFromYamlIfEmpty,
 } from './modelPricingPersistence';
@@ -189,13 +187,6 @@ export class ModelPricingService {
       });
 
       await createRegistryTable(this.db);
-      await migrateOldPricingTable(this.db, (sql, params) =>
-        this.runAsync(sql, params)
-      );
-      await migrateBackfillUUIDs(this.db, (sql, params) =>
-        this.runAsync(sql, params)
-      );
-
       this.initialized = true;
       logger.info(
         'ModelPricingService 初始化完成（model_registry 单一数据源）'

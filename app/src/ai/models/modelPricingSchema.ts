@@ -10,7 +10,6 @@ export interface SqliteRunContext {
 }
 
 export const REGISTRY_TABLE = 'model_registry';
-export const OLD_PRICING_TABLE = 'model_pricing';
 
 /** 数据库行原始列名 → 接口字段名映射 */
 export const COLUMN_MAP: Record<string, string> = {

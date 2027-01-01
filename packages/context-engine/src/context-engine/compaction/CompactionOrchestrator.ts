@@ -63,6 +63,7 @@ import { runTier3WithTimeout } from './tier3Timeout';
 import {
   COMPACTION_REQUEST_OUTCOME,
   isCompactionReduction,
+  isEffectiveCompactionReduction,
   type CompactionFailure,
   type CompactionOutcome,
   type CompactionRequestOutcome,
@@ -582,9 +583,7 @@ export class CompactionOrchestrator {
         // 同一对象出现 before < after 且 applied:true 的矛盾日志（EC-B2/B4）。
         const measuredBeforeTokens = estimateMessagesTokens(messages);
         const measuredAfterTokens = estimateMessagesTokens(result.messages);
-        const effectiveApplied =
-          result.applied &&
-          isCompactionReduction(measuredBeforeTokens, measuredAfterTokens);
+        const effectiveApplied = result.applied && (options?.skipTier3Sync === true ? isCompactionReduction(measuredBeforeTokens, measuredAfterTokens) : isEffectiveCompactionReduction(measuredBeforeTokens, measuredAfterTokens));
         let finalResult: CompactionOutcome = result;
         if (result.applied && !effectiveApplied) {
           logger.warn('compaction:rejected_no_reduction', {
@@ -1141,13 +1140,14 @@ export class CompactionOrchestrator {
     // S4/B2（2026-11-30，INV-EC-B2）：**applied 必须真的变小**。
     // Tier3 已在上面按同一估值器拒绝"不降反升"；这里对 Tier1/2 及任何回退路径统一兜底：
     // 不变量是「采纳 ⇒ after < before」。宁可保留原上下文并如实归因，也不写回膨胀/等量结果。
-    if (!isCompactionReduction(measuredBeforeTokens, afterTokens)) {
+    if (!(options?.skipTier3Sync === true ? isCompactionReduction(measuredBeforeTokens, afterTokens) : isEffectiveCompactionReduction(measuredBeforeTokens, afterTokens))) {
       logger.warn('compaction:rejected_no_reduction', {
         sessionId: ctx.sessionId,
         tier,
         trigger: triggerLabel,
         beforeTokens: measuredBeforeTokens,
         afterTokens,
+        reason: 'ineffective_yield',
       });
       return { messages, applied: false };
     }

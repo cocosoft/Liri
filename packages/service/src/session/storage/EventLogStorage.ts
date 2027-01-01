@@ -63,6 +63,85 @@ import { appendEventLineWithRetry } from './eventAppendRetry';
 import { countEventLogEvents } from './eventLogEventCount';
 import { resetEventLogTailAndIdx, type EventLogRepairState } from './eventLogRepairState';
 import { repairEventLogIdxForHost, type EventLogIdxRepairHost } from './eventLogIdxRepair';
+import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
+
+/** #2919：活动 EventLogStorage 实例集合（供快照缓存内存归因与压力释放） */
+const eventLogStorageInstances = new Set<EventLogStorage>();
+
+export function getEventLogSnapshotMemoryStats(): {
+  instances: number;
+  snapshotEvents: number;
+  snapshotBytes: number;
+  eligibleInstances: number;
+  topSessions: Array<{
+    sessionId: string;
+    events: number;
+    bytes: number;
+    maxEvents: number;
+    maxBytes: number;
+  }>;
+} {
+  let snapshotEvents = 0;
+  let snapshotBytes = 0;
+  let eligibleInstances = 0;
+  const topSessions: Array<{
+    sessionId: string;
+    events: number;
+    bytes: number;
+    maxEvents: number;
+    maxBytes: number;
+  }> = [];
+  for (const storage of eventLogStorageInstances) {
+    const stats = storage.getMemoryStats();
+    snapshotEvents += stats.snapshotEvents;
+    snapshotBytes += stats.snapshotBytes;
+    if (stats.eligible) eligibleInstances += 1;
+    if (stats.snapshotBytes > 0 || stats.snapshotEvents > 0) {
+      topSessions.push({
+        sessionId: stats.sessionId,
+        events: stats.snapshotEvents,
+        bytes: stats.snapshotBytes,
+        maxEvents: stats.maxEvents,
+        maxBytes: stats.maxBytes,
+      });
+    }
+  }
+  topSessions.sort((a, b) => b.bytes - a.bytes);
+  return {
+    instances: eventLogStorageInstances.size,
+    snapshotEvents,
+    snapshotBytes,
+    eligibleInstances,
+    topSessions: topSessions.slice(0, 10),
+  };
+}
+
+registerMemoryAttributionProvider({
+  name: 'sessionEventLogSnapshots',
+  collect: () => {
+    const stats = getEventLogSnapshotMemoryStats();
+    return {
+      entries: stats.snapshotEvents,
+      bytes: stats.snapshotBytes,
+      details: {
+        instances: stats.instances,
+        eligibleInstances: stats.eligibleInstances,
+        topSessions: stats.topSessions,
+      },
+    };
+  },
+});
+
+/** #2919：memory:pressure L1+ 释放所有实例的可重建事件快照（返回释放条数） */
+export function releaseEventLogSnapshotsForPressure(): number {
+  let released = 0;
+  for (const storage of eventLogStorageInstances) {
+    const before = storage.getMemoryStats().snapshotEvents;
+    storage.releaseMemory();
+    released += before;
+  }
+  return released;
+}
 export { appendEventLineWithRetry } from './eventAppendRetry';
 import type {
   EventIdxEntry,
@@ -322,6 +401,26 @@ export class EventLogStorage {
       clearSnapshotCache: () => this.clearSnapshotCache(),
       append: (event) => this.append(event),
     });
+    eventLogStorageInstances.add(this);
+  }
+
+  /** #2919：单个实例的快照缓存统计（供内存归因/压力释放） */
+  getMemoryStats(): {
+    sessionId: string;
+    snapshotEvents: number;
+    snapshotBytes: number;
+    maxEvents: number;
+    maxBytes: number;
+    eligible: boolean;
+  } {
+    return {
+      sessionId: this.sessionId,
+      snapshotEvents: this.eventsSnapshot?.length ?? 0,
+      snapshotBytes: this.snapshotBytes,
+      maxEvents: this.snapshotEventBudget(),
+      maxBytes: this.maxSnapshotBytes,
+      eligible: !this.snapshotIneligible,
+    };
   }
 
   /**

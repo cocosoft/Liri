@@ -176,6 +176,34 @@ function parseShardFile(parsed: unknown): FTSShardFile | null {
   return { sessionId, documents, invertedIndex };
 }
 
+import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
+
+const ftsIndexStoreInstances = new Set<FTSIndexStore>();
+
+registerMemoryAttributionProvider({
+  name: 'sessionFtsShardCache',
+  collect: () => {
+    let entries = 0;
+    let bytes = 0;
+    const topSessions: Array<{ sessionId: string; bytes: number }> = [];
+    for (const store of ftsIndexStoreInstances) {
+      const stats = store.getMemoryStats();
+      entries += stats.entries;
+      bytes += stats.bytes;
+      topSessions.push(...stats.topSessions);
+    }
+    topSessions.sort((a, b) => b.bytes - a.bytes);
+    return {
+      entries,
+      bytes,
+      details: {
+        instances: ftsIndexStoreInstances.size,
+        topSessions: topSessions.slice(0, 10),
+      },
+    };
+  },
+});
+
 export class FTSIndexStore {
   private readonly writer = new AtomicWriter();
   /** 清单内存副本（`readManifest()` 懒加载；`flushManifest()` 落盘） */
@@ -199,6 +227,31 @@ export class FTSIndexStore {
   ) {
     this.maxCachedShards = options.maxCachedShards ?? DEFAULT_MAX_CACHED_SHARDS;
     this.maxCachedBytes = options.maxCachedBytes ?? DEFAULT_MAX_CACHED_BYTES;
+    ftsIndexStoreInstances.add(this);
+  }
+
+  /** #2919：片缓存归因统计（entries/bytes/max/topSessions） */
+  getMemoryStats(): {
+    entries: number;
+    bytes: number;
+    maxEntries: number;
+    maxBytes: number;
+    topSessions: Array<{ sessionId: string; bytes: number }>;
+  } {
+    const topSessions: Array<{ sessionId: string; bytes: number }> = [];
+    let bytes = 0;
+    for (const [sessionId, entry] of this.shardCache) {
+      bytes += entry.bytes;
+      topSessions.push({ sessionId, bytes: entry.bytes });
+    }
+    topSessions.sort((a, b) => b.bytes - a.bytes);
+    return {
+      entries: this.shardCache.size,
+      bytes,
+      maxEntries: this.maxCachedShards,
+      maxBytes: this.maxCachedBytes,
+      topSessions: topSessions.slice(0, 5),
+    };
   }
 
   // ───────────────────────── 路径 ─────────────────────────

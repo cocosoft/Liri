@@ -214,6 +214,10 @@ export function installHostWiring(ports: HostWiringPorts): void {
           cacheClass?.clearAll?.();
         })
         .catch(() => {});
+      // #2919：释放可重建的事件快照缓存（下次读取按需重建）
+      void import('@openliri/service/session/storage/EventLogStorage')
+        .then((m) => m.releaseEventLogSnapshotsForPressure())
+        .catch(() => {});
     }
   });
 }

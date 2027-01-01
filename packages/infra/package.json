@@ -22,8 +22,8 @@
       "import": "./src/constants/index.ts"
     },
     "./contracts": {
-      "types": "./src/contracts/index.ts",
-      "import": "./src/contracts/index.ts"
+      "types": "./src/contracts/crossModuleContracts.ts",
+      "import": "./src/contracts/crossModuleContracts.ts"
     },
     "./constants/*": {
       "types": "./src/constants/*.ts",

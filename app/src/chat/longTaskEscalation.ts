@@ -16,8 +16,8 @@
 export interface LongTaskEscalationInput {
   /** 运行中长任务信号（`ReActToolLoop.getLongTaskSignal().isLongTask`） */
   longTask: boolean;
-  /** 是否已有项目/工作区归属（有 ⇒ 该会话走既有 goal 通道，本闸门不接管） */
-  hasProjectContext: boolean;
+  /** 是否已有项目/工作区归属（#2934：不再排除项目会话，升级时复用既有项目） */
+  hasProjectContext?: boolean;
   /** 命中 Code Mode（互斥：Code Mode 任务由沙箱链路负责，见既有 CM-6 口径） */
   codeMode: boolean;
   /** 会话内用户消息数（轮次闸） */
@@ -30,15 +30,16 @@ export const LONG_TASK_ESCALATION_MIN_USER_TURNS = 2;
 /**
  * 是否应按运行中长任务信号升级到 PDCA 编排。
  *
- * 四个条件**同时**成立才为真（任一不满足即不动 —— 保守取向：误升级的代价高于漏升级）：
- * ① 长任务信号；② 裸会话（无项目/工作区）；③ 非 Code Mode；④ 用户消息数 ≥ 轮次闸。
+ * #2934：项目/工作区归属不再作为排除条件（原有「既有 goal 通道负责」假设实际不会
+ * 自动接管）。三个条件同时成立：
+ * ① 长任务信号；② 非 Code Mode；③ 用户消息数 ≥ 轮次闸。
+ * 已有 projectId 的会话升级时通过 autoCreateProject 的既有归属守卫复用原项目，不重复建项目。
  */
 export function shouldEscalateLongTask(
   input: LongTaskEscalationInput
 ): boolean {
   return (
     input.longTask &&
-    !input.hasProjectContext &&
     !input.codeMode &&
     input.userMessageCount >= LONG_TASK_ESCALATION_MIN_USER_TURNS
   );

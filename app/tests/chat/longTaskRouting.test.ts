@@ -223,9 +223,9 @@ describe('D3 长任务信号 ⇒ 自动升级闸门', () => {
     expect(shouldEscalateLongTask(base)).toBe(true);
   });
 
-  it('已有项目/工作区归属 ⇒ 不接管（既有 goal 通道负责）', () => {
+  it('项目/工作区归属会话 + 长任务 ⇒ 允许升级（复用既有项目）', () => {
     expect(shouldEscalateLongTask({ ...base, hasProjectContext: true })).toBe(
-      false
+      true
     );
   });
 

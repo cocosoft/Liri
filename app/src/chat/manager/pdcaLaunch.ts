@@ -117,8 +117,9 @@ export class PdcaLaunchCoordinator {
    * D3（2026-09-25，`.trae/specs/long-task-routing.md` §3.6）：**运行中长任务信号**触发的升级入口
    * （由 `streamMessageFlow` 在回合收尾时经 `host.onLongTaskSignal` 调用）。
    *
-   * 闸门（纯判定 `shouldEscalateLongTask`，与既有裸会话分支同口径）：长任务信号 + 裸会话
-   * （无 projectId/workspaceId）+ **轮次闸 ≥2 轮** + 非 Code Mode（互斥，CM-6）。
+   * 闸门（纯判定 `shouldEscalateLongTask`）：长任务信号 + **轮次闸 ≥2 轮** + 非 Code Mode。
+   * #2934：项目/工作区归属会话同样允许升级，`escalateViaBareSession → autoCreateProject`
+   * 会复用既有 projectId（不重复创建项目）。
    */
   async onLongTaskSignal(
     session: ChatSession,

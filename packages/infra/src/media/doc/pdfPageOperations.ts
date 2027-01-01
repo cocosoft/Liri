@@ -950,6 +950,7 @@ export interface PdfStampOptions {
   bold?: boolean;
   textAlign?: 'left' | 'center' | 'right';
   borderRadius?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
 }
 
 function roundedRectSvgPath(
@@ -1058,6 +1059,23 @@ export async function addPdfStampBuffer(
       '印章 borderRadius 必须是非负数值（pt）'
     );
   }
+  const borderStyle = options.borderStyle ?? 'solid';
+  if (
+    borderStyle !== 'solid' &&
+    borderStyle !== 'dashed' &&
+    borderStyle !== 'dotted'
+  ) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `印章 borderStyle 非法：${String(borderStyle)}`
+    );
+  }
+  const borderDashArray =
+    borderStyle === 'dashed'
+      ? [Math.max(4, fontSize * 0.4), Math.max(3, fontSize * 0.25)]
+      : borderStyle === 'dotted'
+        ? [Math.max(1, borderWidth), Math.max(2, borderWidth * 1.5)]
+        : undefined;
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
     if (borderRadius > 0) {
@@ -1066,6 +1084,7 @@ export async function addPdfStampBuffer(
         y,
         borderColor,
         borderWidth,
+        ...(borderDashArray ? { borderDashArray } : {}),
         ...(fillColor ? { color: fillColor } : {}),
         opacity,
         rotate: degrees(rotation),
@@ -1078,6 +1097,7 @@ export async function addPdfStampBuffer(
         height,
         borderColor,
         borderWidth,
+        ...(borderDashArray ? { borderDashArray } : {}),
         ...(fillColor ? { color: fillColor } : {}),
         opacity,
         rotate: degrees(rotation),

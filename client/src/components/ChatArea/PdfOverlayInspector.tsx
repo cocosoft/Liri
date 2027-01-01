@@ -429,6 +429,27 @@ export function PdfOverlayInspector({
             />
           </label>
           <label className="flex items-center gap-1">
+            {t("office.pdfOverlayBorderStyle", "边框样式")}
+            <select
+              data-testid="pdf-overlay-inspector-border-style"
+              value={overlay.borderStyle ?? "solid"}
+              onChange={(event) =>
+                onUpdate({ border_style: event.target.value })
+              }
+              className="rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+            >
+              <option value="solid">
+                {t("office.pdfOverlayBorderSolid", "实线")}
+              </option>
+              <option value="dashed">
+                {t("office.pdfOverlayBorderDashed", "虚线")}
+              </option>
+              <option value="dotted">
+                {t("office.pdfOverlayBorderDotted", "点线")}
+              </option>
+            </select>
+          </label>
+          <label className="flex items-center gap-1">
             {t("office.pdfOverlayBorderColor", "边框颜色")}
             <input
               type="color"

@@ -6,7 +6,11 @@ import type {
   OfficeEditSession,
   OfficePdfOverlayInfo,
 } from "../../types/office";
-import { computeGroupScalePatches } from "./pdfOverlayBox";
+import {
+  computeAlignPatches,
+  computeGroupScalePatches,
+  type OverlayAlignMode,
+} from "./pdfOverlayBox";
 
 /** 叠加对象方向键微调步长（普通 1pt，Shift 10pt；PDF y 轴向上）。 */
 export function pdfOverlayNudgeDelta(
@@ -411,6 +415,34 @@ export function usePdfOverlayEditing({
     [selectedFile, overlays, onError, t],
   );
 
+  const alignOverlays = useCallback(
+    async (revisions: number[], mode: OverlayAlignMode) => {
+      if (!selectedFile || revisions.length === 0) return;
+      const selected = overlays.filter((overlay) =>
+        revisions.includes(overlay.revision),
+      );
+      const patches = computeAlignPatches(selected, mode);
+      for (const { revision, patch } of patches) {
+        if (Object.keys(patch).length === 0) continue;
+        const result = await useOfficeStore
+          .getState()
+          .applyDraftOperation(selectedFile.id, {
+            action: "update_overlay",
+            target_revision: revision,
+            ...patch,
+          });
+        if (!result.ok) {
+          onError(
+            result.error ?? t("office.pdfOverlayUpdateFailed", "更新叠加对象失败"),
+          );
+          return;
+        }
+      }
+      onError(null);
+    },
+    [selectedFile, overlays, onError, t],
+  );
+
   const updateOverlays = useCallback(
     async (revisions: number[], patch: Record<string, unknown>) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -654,6 +686,7 @@ export function usePdfOverlayEditing({
     rotateOverlaysBy,
     scaleOverlaysBy,
     scaleOverlaysAroundCenter,
+    alignOverlays,
     updateOverlay,
     updateOverlays,
     duplicateOverlay,

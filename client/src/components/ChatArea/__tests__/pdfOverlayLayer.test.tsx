@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PdfOverlayLayer } from "../PdfOverlayLayer";
 import {
+  computeAlignPatches,
   computeGroupScalePatches,
   isBoxOutOfPage,
   pdfPageSizeFromViewport,
@@ -553,6 +554,37 @@ describe("PdfOverlayLayer", () => {
     expect(screen.getByTestId("pdf-overlay-2").getAttribute("data-out-of-bounds")).toBe(
       "true",
     );
+  });
+
+  it("多选对齐按页计算左/中/右与顶/中/底位置 patch", () => {
+    const overlays = [
+      { ...overlay, revision: 1, x: 100, y: 200, width: 50, height: 20 },
+      { ...overlay, revision: 2, x: 200, y: 300, width: 50, height: 20 },
+    ];
+    expect(computeAlignPatches(overlays, "left")).toEqual([
+      { revision: 1, patch: { x: 100 } },
+      { revision: 2, patch: { x: 100 } },
+    ]);
+    expect(computeAlignPatches(overlays, "center-x")).toEqual([
+      { revision: 1, patch: { x: 150 } },
+      { revision: 2, patch: { x: 150 } },
+    ]);
+    expect(computeAlignPatches(overlays, "right")).toEqual([
+      { revision: 1, patch: { x: 200 } },
+      { revision: 2, patch: { x: 200 } },
+    ]);
+    expect(computeAlignPatches(overlays, "bottom")).toEqual([
+      { revision: 1, patch: { y: 200 } },
+      { revision: 2, patch: { y: 200 } },
+    ]);
+    expect(computeAlignPatches(overlays, "center-y")).toEqual([
+      { revision: 1, patch: { y: 250 } },
+      { revision: 2, patch: { y: 250 } },
+    ]);
+    expect(computeAlignPatches(overlays, "top")).toEqual([
+      { revision: 1, patch: { y: 300 } },
+      { revision: 2, patch: { y: 300 } },
+    ]);
   });
 
   it("页面尺寸推断兼容 90 度旋转并计算边界越界", () => {

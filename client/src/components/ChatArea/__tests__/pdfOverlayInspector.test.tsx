@@ -521,6 +521,7 @@ describe("PdfOverlayInspector", () => {
     const onDelete = vi.fn();
     const onRotate = vi.fn();
     const onScale = vi.fn();
+    const onAlign = vi.fn();
     render(
       <PdfOverlayMultiInspector
         overlays={[
@@ -530,6 +531,7 @@ describe("PdfOverlayInspector", () => {
         onUpdate={() => {}}
         onRotate={onRotate}
         onScale={onScale}
+        onAlign={onAlign}
         onDuplicate={onDuplicate}
         onDelete={onDelete}
       />,
@@ -546,6 +548,10 @@ describe("PdfOverlayInspector", () => {
     expect(onScale).toHaveBeenCalledWith(0.9);
     fireEvent.click(screen.getByTestId("pdf-overlay-multi-scale-up"));
     expect(onScale).toHaveBeenCalledWith(1.1);
+    fireEvent.click(screen.getByTestId("pdf-overlay-multi-align-left"));
+    expect(onAlign).toHaveBeenCalledWith("left");
+    fireEvent.click(screen.getByTestId("pdf-overlay-multi-align-top"));
+    expect(onAlign).toHaveBeenCalledWith("top");
   });
 
   it("多选包含文本叠加时隐藏批量宽高输入", () => {

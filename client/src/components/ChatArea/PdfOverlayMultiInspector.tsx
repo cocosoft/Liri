@@ -60,6 +60,7 @@ export function PdfOverlayMultiInspector({
   onUpdate,
   onRotate,
   onScale,
+  onAlign,
   onDuplicate,
   onDelete,
 }: {
@@ -67,6 +68,9 @@ export function PdfOverlayMultiInspector({
   onUpdate: (patch: Record<string, unknown>) => void;
   onRotate?: (delta: number) => void;
   onScale?: (factor: number) => void;
+  onAlign?: (
+    mode: "left" | "center-x" | "right" | "top" | "center-y" | "bottom",
+  ) => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
 }) {
@@ -244,6 +248,32 @@ export function PdfOverlayMultiInspector({
       >
         {t("office.pdfOverlayApplyColor", "应用颜色")}
       </button>
+      {onAlign && (
+        <>
+          {(
+            [
+              ["left", "⇤", "pdfOverlayAlignLeft", "左对齐"],
+              ["center-x", "↔", "pdfOverlayAlignCenterX", "水平居中"],
+              ["right", "⇥", "pdfOverlayAlignRight", "右对齐"],
+              ["top", "⤒", "pdfOverlayAlignTop", "顶对齐"],
+              ["center-y", "↕", "pdfOverlayAlignCenterY", "垂直居中"],
+              ["bottom", "⤓", "pdfOverlayAlignBottom", "底对齐"],
+            ] as const
+          ).map(([mode, glyph, key, fallback]) => (
+            <button
+              key={mode}
+              type="button"
+              data-testid={`pdf-overlay-multi-align-${mode}`}
+              title={t(`office.${key}`, fallback)}
+              aria-label={t(`office.${key}`, fallback)}
+              onClick={() => onAlign(mode)}
+              className="rounded border border-gray-300 px-1 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+            >
+              {glyph}
+            </button>
+          ))}
+        </>
+      )}
       {onScale && (
         <>
           <button

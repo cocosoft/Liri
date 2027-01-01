@@ -307,7 +307,7 @@ export default function TaskCard({
                     <span className="text-xs text-blue-500 dark:text-blue-400 flex-shrink-0">
                       {t(cfg.labelKey)}
                     </span>
-                  ) : task.status === "completed" && task.verified === false ? (
+                  ) : task.status === "completed" && unverified ? (
                     <span
                       className="text-xs text-amber-600 dark:text-amber-400 flex-shrink-0"
                       title={t(

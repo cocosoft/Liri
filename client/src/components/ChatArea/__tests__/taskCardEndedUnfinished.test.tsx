@@ -150,10 +150,10 @@ describe("TaskCard —— 完成可信度（D3）", () => {
     expect(screen.queryByText("待验证")).toBeNull();
   });
 
-  it("逐项证据：completed + verified=false ⇒ 展开后该项标「待验证」", () => {
+  it("#2818：卡片有工具证据时，逐项 verified=false 不再单独标「待验证」", () => {
     const card: TaskCardData = {
       title: "计划",
-      status: "executing",
+      status: "done",
       tasks: [
         {
           id: "1",
@@ -162,13 +162,40 @@ describe("TaskCard —— 完成可信度（D3）", () => {
           dependsOn: [],
           verified: false,
         },
-        { id: "2", name: "b", status: "in_progress", dependsOn: [] },
+        {
+          id: "2",
+          name: "b",
+          status: "completed",
+          dependsOn: [],
+          verified: false,
+        },
       ],
     };
     render(<TaskCard data={card} hasToolEvidence />);
     fireEvent.click(screen.getByRole("button", { name: /任务分解/ }));
+    expect(screen.getByText("全部完成")).toBeTruthy();
+    expect(screen.queryByText("待验证")).toBeNull();
+  });
 
-    expect(screen.getByText("待验证")).toBeTruthy();
+  it("#2818：卡片无工具证据时，标题与逐项统一标「待验证」", () => {
+    const card: TaskCardData = {
+      title: "计划",
+      status: "done",
+      tasks: [
+        {
+          id: "1",
+          name: "a",
+          status: "completed",
+          dependsOn: [],
+          verified: false,
+        },
+        { id: "2", name: "b", status: "completed", dependsOn: [] },
+      ],
+    };
+    render(<TaskCard data={card} hasToolEvidence={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /任务分解/ }));
+    expect(screen.getByText("全部完成（待验证）")).toBeTruthy();
+    expect(screen.getAllByText("待验证").length).toBeGreaterThanOrEqual(1);
   });
 
   it("逐项证据：verified=true ⇒ 不标「待验证」", () => {

@@ -17,7 +17,6 @@ import {
   resolveDataDir,
   setUserDataDirOverride,
 } from '@openliri/infra/environment';
-import { ProjectContextService } from '@modules/project/ProjectContextService';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
 
 let summaryItems: Array<{ type: string; content: string; domain?: string }> =
@@ -35,13 +34,19 @@ function useTempHome(): void {
 
 const itemStore = {
   initialize: async () => {},
-  needsMigration: () => false,
   list: async (kind?: string) => {
     itemStoreCalls++;
     return kind === 'context' ? summaryItems : [];
   },
   upsert: async (item: Record<string, unknown>) => {
     upsertedItems.push(item);
+    if (item.kind === 'context') {
+      summaryItems.push({
+        type: String(item.type),
+        content: String(item.content),
+        domain: item.domain as string | undefined,
+      });
+    }
   },
   delete: async () => {},
   close: async () => {},
@@ -149,11 +154,9 @@ function makeRes(): {
 }
 
 describe('handleSaveProjectContext — 换行归一化', () => {
-  test('content/domain 换行归一化为单行，rules.md 可正确解析', async () => {
+  test('content/domain 换行归一化为单行并写入 items.db', async () => {
     useTempHome();
-    const { projectId, dir } = makeProjectDir('p-ctx-edge');
-    const rulesPath = join(dir, 'rules.md');
-    writeFileSync(rulesPath, '', 'utf8');
+    const { projectId } = makeProjectDir('p-ctx-edge');
 
     const { res, read } = makeRes();
     await handleSaveProjectContext(
@@ -171,20 +174,18 @@ describe('handleSaveProjectContext — 换行归一化', () => {
     );
 
     expect(read().status).toBe(200);
-    const entries = ProjectContextService.parseRulesFile(rulesPath);
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({
+    expect(upsertedItems).toHaveLength(1);
+    expect(upsertedItems[0]).toMatchObject({
+      kind: 'context',
       type: 'goal',
       content: '第一行 第二行 第三行',
       domain: 'A B',
     });
   });
 
-  test('legacy rules.md 重复 POST 同一上下文不重复写入', async () => {
+  test('重复 POST 同一上下文不重复写入 items.db', async () => {
     useTempHome();
-    const { projectId, dir } = makeProjectDir('p-ctx-dedupe');
-    const rulesPath = join(dir, 'rules.md');
-    writeFileSync(rulesPath, '', 'utf8');
+    const { projectId } = makeProjectDir('p-ctx-dedupe');
     const body = JSON.stringify({
       type: 'goal',
       content: '去重目标',
@@ -201,9 +202,8 @@ describe('handleSaveProjectContext — 换行归一化', () => {
       expect(read().status).toBe(200);
     }
 
-    const entries = ProjectContextService.parseRulesFile(rulesPath);
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({
+    expect(upsertedItems).toHaveLength(1);
+    expect(upsertedItems[0]).toMatchObject({
       type: 'goal',
       content: '去重目标',
       domain: 'A',
@@ -212,9 +212,7 @@ describe('handleSaveProjectContext — 换行归一化', () => {
 
   test('归一化后 content 为空返回 400 且不写入', async () => {
     useTempHome();
-    const { projectId, dir } = makeProjectDir('p-ctx-empty');
-    const rulesPath = join(dir, 'rules.md');
-    writeFileSync(rulesPath, '', 'utf8');
+    const { projectId } = makeProjectDir('p-ctx-empty');
 
     const { res, read } = makeRes();
     await handleSaveProjectContext(
@@ -228,7 +226,7 @@ describe('handleSaveProjectContext — 换行归一化', () => {
     );
 
     expect(read().status).toBe(400);
-    expect(readFileSync(rulesPath, 'utf8')).toBe('');
+    expect(upsertedItems).toHaveLength(0);
   });
 });
 
@@ -296,12 +294,10 @@ describe('handleGetProjectContext — 摘要条目过滤', () => {
   });
 });
 
-describe('handleGetSummaries — 摘要文件损坏回退', () => {
-  test('summaries.json 非法 JSON 先备份再回退 items.db', async () => {
+describe('handleGetSummaries — items.db 摘要读取', () => {
+  test('从 ProjectItemStore summary 条目返回摘要列表', async () => {
     useTempHome();
-    const { projectId, dir } = makeProjectDir('p-sum-edge');
-    const summariesPath = join(dir, 'summaries.json');
-    writeFileSync(summariesPath, '{broken', 'utf8');
+    const { projectId } = makeProjectDir('p-sum-edge');
     summaryItems = [
       {
         type: 'summary',
@@ -318,12 +314,6 @@ describe('handleGetSummaries — 摘要文件损坏回退', () => {
 
     expect(read().status).toBe(200);
     expect(read().body).toEqual([{ id: 's1', title: '摘要', content: 'ok' }]);
-    expect(existsSync(summariesPath)).toBe(false);
-    const backups = readdirSync(dir).filter(
-      (f) => f.startsWith('summaries.json.corrupt-') && f.endsWith('.bak')
-    );
-    expect(backups).toHaveLength(1);
-    expect(readFileSync(join(dir, backups[0]), 'utf8')).toBe('{broken');
     expect(itemStoreCalls).toBeGreaterThan(0);
   });
 });

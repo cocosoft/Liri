@@ -182,8 +182,6 @@ export function createWorkspaceOpsFacade(): () => Promise<WorkspaceOpsPort> {
         return {
           initialize: () => store.initialize(),
           close: () => store.close(),
-          needsMigration: () => store.needsMigration(),
-          migrateFromLegacy: () => store.migrateFromLegacy(),
           list: (kind) => store.list(kind),
           upsert: (item) => store.upsert(item),
           delete: (id: string) => store.delete(id),

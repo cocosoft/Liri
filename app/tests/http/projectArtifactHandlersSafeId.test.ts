@@ -15,7 +15,6 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
     }),
     getProjectItemStore: async () => ({
       initialize: async () => {},
-      needsMigration: () => false,
       list: async () => [],
       upsert: async () => {},
       delete: async () => {},

@@ -146,8 +146,6 @@ export interface ProjectItemDto {
 export interface ProjectItemStorePort {
   initialize(): Promise<void>;
   close(): Promise<void>;
-  needsMigration(): boolean;
-  migrateFromLegacy(): Promise<unknown>;
   list(kind?: ItemKindDto | undefined): Promise<ProjectItemDto[]>;
   upsert(item: ProjectItemDto): Promise<void>;
   delete(id: string): Promise<void>;

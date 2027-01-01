@@ -417,31 +417,11 @@ export async function handleGetProjectContext(
       rejectUnknownProject(res);
       return;
     }
-    const rulesPath = join(getProjectsDir(), projectId, 'rules.md');
-    if (existsSync(rulesPath)) {
-      const entries = await (
-        await getCoreAPI().getProjectOpsPort()
-      ).parseProjectRulesFile(rulesPath);
-      // E-9 修复：空 rules.md（迁移 rename 失败残留）不再遮蔽 items.db——
-      // 原实现只要文件存在就走 rules.md，空文件也会让 items.db context 永远不可见。
-      // 解析为空时继续落入 items.db 分支读取。
-      if (entries.length > 0) {
-        span?.setStatus({ code: SpanStatusCode.OK });
-        json(res, 200, entries);
-        return;
-      }
-    }
-
     // P2-4: rules.md 已迁移到 items.db，从 SQLite 读取
     // D-1 修复：SQLite 连接必须关闭（否则句柄泄漏 + WAL 不 checkpoint + Windows 删项目 EBUSY）
     const itemStore = await getItemStore(projectId);
     try {
-      if (itemStore.needsMigration()) {
-        await itemStore.initialize();
-        await itemStore.migrateFromLegacy();
-      } else {
-        await itemStore.initialize();
-      }
+      await itemStore.initialize();
       const items = await itemStore.list('context');
       const entries: ProjectContextDto[] = items
         .filter((item) => item.type !== 'summary')
@@ -575,82 +555,28 @@ export async function handleSaveProjectContext(
         ? undefined
         : normalizeSingleLine(domain) || undefined;
 
-    const projectDir = join(getProjectsDir(), projectId);
-    if (!existsSync(projectDir)) {
-      mkdirSync(projectDir, { recursive: true });
-    }
-
-    const rulesPath = join(projectDir, 'rules.md');
-    // 构建设计新条目（content/domain 已归一化为单行）
     const marker = `### [${type}] ${contentValue}`;
-
-    if (existsSync(rulesPath)) {
-      const existingLines = readFileSync(rulesPath, 'utf-8').split('\n');
-      // 与 migrated 分支/ImplicitEngineHook 同口径去重：已存在相同 marker 不重复写入
-      if (!existingLines.some((line) => line.trim() === marker)) {
-        const lines = [...existingLines];
-        // 找到或创建对应 domain 的 ## 节
-        if (domainValue) {
-          let domainIdx = -1;
-          for (let i = 0; i < lines.length; i++) {
-            if (lines[i].trim() === `## ${domainValue}`) {
-              domainIdx = i;
-              break;
-            }
-          }
-          if (domainIdx >= 0) {
-            // 在 domain 节的末尾插入（下一个 ## 或文件末尾之前）
-            let insertIdx = domainIdx + 1;
-            while (
-              insertIdx < lines.length &&
-              !lines[insertIdx].trim().startsWith('## ')
-            ) {
-              insertIdx++;
-            }
-            lines.splice(insertIdx, 0, marker);
-          } else {
-            // 新建 domain 节
-            if (lines.length > 0 && lines[lines.length - 1] !== '') {
-              lines.push('');
-            }
-            lines.push(`## ${domainValue}`);
-            lines.push(marker);
-          }
-        } else {
-          // 无 domain，追加到文件末尾
-          if (lines.length > 0 && lines[lines.length - 1] !== '') {
-            lines.push('');
-          }
-          lines.push(marker);
-        }
-        writeFileSync(rulesPath, lines.join('\n') + '\n', 'utf-8');
+    const itemStore = await getItemStore(projectId);
+    try {
+      await itemStore.initialize();
+      const existing = await itemStore.list('context');
+      if (
+        !existing.some((i) => i.type === type && i.content === contentValue)
+      ) {
+        await itemStore.upsert({
+          id: randomUUID(),
+          projectId,
+          kind: 'context',
+          type,
+          domain: domainValue,
+          title: contentValue,
+          content: contentValue,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
       }
-    } else {
-      // BUG-5 修复：S2 迁移后直写 rules.md 会重建文件 → needsMigration 复发 → 重复迁移。
-      // 已迁移（rules.md 不存在）时写入 items.db（kind=context），保持与 ImplicitEngineHook 一致。
-      // D-1 修复：SQLite 连接用毕必须关闭。
-      const itemStore = await getItemStore(projectId);
-      try {
-        await itemStore.initialize();
-        const existing = await itemStore.list('context');
-        if (
-          !existing.some((i) => i.type === type && i.content === contentValue)
-        ) {
-          await itemStore.upsert({
-            id: randomUUID(),
-            projectId,
-            kind: 'context',
-            type,
-            domain: domainValue,
-            title: contentValue,
-            content: contentValue,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          });
-        }
-      } finally {
-        await itemStore.close().catch(() => {});
-      }
+    } finally {
+      await itemStore.close().catch(() => {});
     }
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, { ok: true, marker });
@@ -805,48 +731,8 @@ export async function handleGetSummaries(
       rejectUnknownProject(res);
       return;
     }
-    const summariesPath = join(
-      resolveDataDir(),
-      'projects',
-      projectId,
-      'summaries.json'
-    );
-    if (existsSync(summariesPath)) {
-      try {
-        const raw = readFileSync(summariesPath, 'utf-8');
-        const summaries = JSON.parse(raw);
-        if (!Array.isArray(summaries)) {
-          throw new Error('summaries.json 内容不是数组');
-        }
-        span?.setStatus({ code: SpanStatusCode.OK });
-        json(res, 200, summaries);
-        return;
-      } catch (e) {
-        const backupPath = `${summariesPath}.corrupt-${Date.now()}.bak`;
-        try {
-          renameSync(summariesPath, backupPath);
-          logger.warn('摘要文件损坏，已备份原文件', {
-            path: summariesPath,
-            backupPath,
-            error: String(e),
-          });
-        } catch (backupErr) {
-          logger.warn('摘要文件损坏且备份失败', {
-            path: summariesPath,
-            error: String(e),
-            backupError: String(backupErr),
-          });
-        }
-        void handleError(e, {
-          module: 'project:artifactHandlers',
-          action: 'readSummariesJson',
-        });
-      }
-    }
-
-    // E-2 修复：已迁移（summaries.json 缺失）回退 items.db
-    // （kind='context', type='summary'，content 存 SummaryEntry 的 JSON）。
-    // 原实现缺失直接返回 []——迁移后 AI 摘要永久不可见，跨会话记忆断裂。
+    // 摘要唯一来源为 ProjectItemStore（kind='context', type='summary'）
+    // content 存 SummaryEntry 的 JSON。
     const itemStore = await getItemStore(projectId);
     try {
       await itemStore.initialize();

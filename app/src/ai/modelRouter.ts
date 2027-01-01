@@ -701,64 +701,6 @@ export class ModelRouter extends ModelRouterBase {
     }
   }
 
-  /** 触发旧配置迁移（仅首次调用） */
-  protected triggerLegacyMigration(): void {
-    if (this._legacyMigrationPromise) return;
-    this._legacyMigrationPromise = this.migrateLegacyTaskConfig();
-  }
-
-  /**
-   * 迁移旧任务配置：模型名 → UUID（批量查询，避免 N+1）
-   * 写回失败不阻塞启动，仅记录日志供排查
-   */
-  private async migrateLegacyTaskConfig(): Promise<void> {
-    try {
-      const tasks = this.readTasks();
-      if (Object.keys(tasks).length === 0) return;
-
-      // 一次性加载所有模型映射
-      const { modelPricingService } =
-        await import('./models/ModelPricingService');
-      await modelPricingService.initialize();
-      const allModels = await modelPricingService.getAllPricing();
-      const nameToUuid = new Map(
-        allModels
-          .filter((m) => m.id)
-          .map((m) => [m.modelId, m.id] as [string, string])
-      );
-
-      let migrated = false;
-      const newTasks: Record<string, string> = {};
-
-      for (const [taskType, value] of Object.entries(tasks)) {
-        if (this.isUUID(value)) {
-          newTasks[taskType] = value;
-        } else {
-          const uuid = nameToUuid.get(value);
-          if (uuid) {
-            newTasks[taskType] = uuid;
-            migrated = true;
-          } else {
-            newTasks[taskType] = value; // 保留原值
-          }
-        }
-      }
-
-      if (migrated) {
-        await this.setTasks(newTasks as TaskModelConfig);
-        logger.info('ModelRouter: 已完成旧任务配置的 UUID 迁移');
-      }
-    } catch (err) {
-      await handleError(err, {
-        module: 'ai:modelRouter',
-        action: 'migrateLegacyTaskConfig',
-      });
-      logger.warning('ModelRouter: 旧任务配置 UUID 迁移失败，下次启动重试', {
-        error: (err as Error).message,
-      });
-    }
-  }
-
   /**
    * 检查任务模型的可用性
    * @returns 每个任务对应的模型是否可用

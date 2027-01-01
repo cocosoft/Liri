@@ -63,9 +63,6 @@ export abstract class ModelRouterBase {
   /** 缓存自引导 Promise，避免重复触发 */
   protected _autoDiscoverPromise: Promise<void> | null = null;
 
-  /** 缓存旧配置迁移 Promise，避免重复触发 */
-  protected _legacyMigrationPromise: Promise<void> | null = null;
-
   /** S3: 用户自定义阶段→模型直配映射（值为模型 UUID 或模型名；空则回退 DEFAULT_PHASE_TASK_MAP） */
   protected _phaseMapping: Partial<Record<PdcaPhase, string>> = {};
 
@@ -74,7 +71,6 @@ export abstract class ModelRouterBase {
 
   protected abstract notifyAllTaskChanges(): void;
   protected abstract triggerAutoDiscover(): void;
-  protected abstract triggerLegacyMigration(): void;
   protected abstract readTasks(): TaskModelConfig;
   protected abstract readCurrentModel(): string;
   protected abstract resolveAsyncCore(taskType: TaskType): Promise<string>;
@@ -172,8 +168,6 @@ export abstract class ModelRouterBase {
       await refreshTaskCapabilityMapping();
 
       this.triggerAutoDiscover();
-      // 一次性迁移旧任务配置（模型名 → UUID），不阻塞启动
-      this.triggerLegacyMigration();
 
       this._dbReady = true;
       logger.info('ModelRouter: DB 初始化完成', {

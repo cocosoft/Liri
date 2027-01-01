@@ -35,9 +35,7 @@ import {
   getRequestPrincipal,
   getRequestPrincipalKey,
   isLocalPrincipal,
-  principalFromKey,
   principalKeyOf,
-  runWithPrincipal,
 } from '@openliri/kernel/identity/requestScope.js';
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -176,8 +174,6 @@ export class ProviderManager {
       });
 
       await this.createTables();
-      // P0 凭据迁移：DB 中遗留明文 key 迁入独立 CredentialStore
-      await this.migrateLegacyApiKeys();
       this.initialized = true;
       logger.info('ProviderManager 初始化完成');
     } catch (error) {
@@ -701,60 +697,6 @@ export class ProviderManager {
       return getCredentialStore().has(id);
     }
     return !!record.apiKey;
-  }
-
-  /**
-   * 迁移遗留明文 API Key：DB 中 api_key 非空且非占位的记录
-   * → 写入 CredentialStore → DB 改写占位标记。幂等。
-   *
-   * ⚠️ 租户库（§6.1）：这是 init 期的**跨用户维护动作**（不按 owner 过滤）—— 但每行必须
-   * 在**该行归属者**的身份下写入 CredentialStore，否则会把别人的明文密钥写进当前用户的
-   * 凭据文件。新写入一律只存占位标记 ⇒ 命中本迁移的只可能是历史遗留行。
-   */
-  private async migrateLegacyApiKeys(): Promise<void> {
-    try {
-      const rows = await this.allAsync<{
-        id: string;
-        api_key: string;
-        owner_key: string;
-      }>(
-        `SELECT id, api_key, owner_key FROM ${PROVIDERS_TABLE}
-         WHERE api_key IS NOT NULL AND api_key != '' AND api_key != ?`,
-        [CRED_STORED_MARKER]
-      );
-      if (rows.length === 0) return;
-
-      let migrated = 0;
-      for (const row of rows) {
-        const key = row.api_key;
-        if (!key) continue;
-        const migrateOne = async (): Promise<void> => {
-          getCredentialStore().set(row.id, key);
-          await this.runAsync(
-            `UPDATE ${PROVIDERS_TABLE} SET api_key = ?, updated_at = ?
-              WHERE id = ? AND owner_key = ?`,
-            [
-              CRED_STORED_MARKER,
-              Math.floor(Date.now() / 1000),
-              row.id,
-              row.owner_key,
-            ]
-          );
-        };
-        const principal = row.owner_key
-          ? principalFromKey(row.owner_key)
-          : null;
-        if (principal) await runWithPrincipal(principal, migrateOne);
-        else await migrateOne();
-        migrated++;
-      }
-      logger.info(`已迁移 ${migrated} 条遗留明文 API Key 到 CredentialStore`);
-    } catch (err) {
-      void handleError(err, {
-        module: 'ai:provider',
-        action: 'migrateLegacyApiKeys',
-      });
-    }
   }
 }
 

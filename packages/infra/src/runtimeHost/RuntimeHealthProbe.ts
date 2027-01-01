@@ -43,6 +43,7 @@ import { resolveDataDir } from '@openliri/infra/environment';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { outboundFetch } from '@openliri/infra/utils/outboundFetch';
 import { getLogger } from '@openliri/kernel/loggerFacade';
+import { RUNTIME_MEMORY_WARN_THRESHOLDS_MB } from './defaults';
 
 import {
   RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS,
@@ -126,7 +127,7 @@ export interface RuntimeHealthReport {
 }
 
 /** 内存告警阈值（MB）：跨过新阈值才告警，避免每轮刷屏 */
-const RSS_WARN_THRESHOLDS_MB = [1500, 2000, 3000] as const;
+const RSS_WARN_THRESHOLDS_MB = RUNTIME_MEMORY_WARN_THRESHOLDS_MB;
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let latest: RuntimeHealthSnapshot | null = null;

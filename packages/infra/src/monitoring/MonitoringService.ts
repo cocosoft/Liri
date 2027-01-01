@@ -16,6 +16,7 @@ import { getLogger, Logger } from './index';
 import { flushFile } from './logs/Logger.js';
 import { LOG_RETENTION_POLICY } from './logs/config/LogRetentionPolicy.js';
 import { handleError } from '@openliri/infra/error';
+import { RUNTIME_MEMORY_WARN_THRESHOLDS_MB } from '@openliri/infra/runtimeHost/defaults';
 import {
   AlertPresetLoader,
   createAlertPresetLoader,
@@ -176,7 +177,7 @@ export class MonitoringService {
       maxRotatedLogs: LOG_RETENTION_POLICY.maxRotatedFiles, // 保留最近 10 个轮转文件（LRO-14）
       healthCheckInterval: 30000, // 30秒
       alertThresholds: {
-        memoryUsage: 1024 * 1024 * 1024, // 1GB
+        memoryUsage: RUNTIME_MEMORY_WARN_THRESHOLDS_MB[0] * 1024 * 1024,
         cpuUsage: 80, // 80%
         responseTime: 1000, // 1秒
         errorRate: 5, // 5%

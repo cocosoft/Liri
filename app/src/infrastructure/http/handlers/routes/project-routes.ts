@@ -58,6 +58,8 @@ import {
   handleMigrateProjects,
   handleRelocateProject,
   handleReorderProjects,
+  handleProjectHealth,
+  handleCleanupProjectHealth,
   handleSetProjectAutonomy,
   handleUpdateProject,
 } from '../project-handlers';
@@ -202,6 +204,15 @@ async function dispatchProjectCollectionRoutes(
   // #2832：批量项目排序（必须在 /v1/projects/:id 之前）
   if (method === 'POST' && url === '/v1/projects/reorder') {
     await handleReorderProjects(req, res, broadcastEvent);
+    return true;
+  }
+  // #2835：项目目录健康诊断/清理（必须在 /v1/projects/:id 之前）
+  if (method === 'GET' && url === '/v1/projects/health') {
+    await handleProjectHealth(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/projects/health/cleanup') {
+    await handleCleanupProjectHealth(req, res, broadcastEvent);
     return true;
   }
 

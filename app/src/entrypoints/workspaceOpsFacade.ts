@@ -52,6 +52,9 @@ export function createWorkspaceOpsFacade(): () => Promise<WorkspaceOpsPort> {
         return {
           get: (projectId: string) => store.get(projectId),
           list: (workspaceId: string) => store.list(workspaceId),
+          diagnoseProjectDirectories: () => store.diagnoseProjectDirectories(),
+          cleanupProjectDirectories: (options?: { removeMissing?: boolean }) =>
+            store.cleanupProjectDirectories(options),
           // #2832：批量项目排序（一次调用/一次广播）
           reorderProjects: (
             entries: Array<{

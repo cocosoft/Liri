@@ -262,6 +262,84 @@ export function filterFindingsAfterCommit(
   return { kept, droppedBeforeFix };
 }
 
+export interface BoundedLogScanOptions {
+  filePath: string;
+  since?: string;
+  until?: string;
+  maxLines?: number;
+  maxBytes?: number;
+}
+
+export interface BoundedLogScanResult {
+  filePath: string;
+  scannedLines: number;
+  errorCount: number;
+  warnCount: number;
+  truncated: boolean;
+  samples: Array<{ line: number; level: string; snippet: string }>;
+}
+
+/**
+ * 日志兜底扫描（有界）：只读单个指定文件，按 maxBytes 取尾部、按 maxLines 截断，
+ * 不递归目录；输出脱敏摘要，避免自检再次触发 99–121s 深扫/大内存。
+ */
+export async function scanLogBounded(
+  options: BoundedLogScanOptions
+): Promise<BoundedLogScanResult> {
+  const maxLines = Math.max(1, options.maxLines ?? 500);
+  const maxBytes = Math.max(1024, options.maxBytes ?? 512 * 1024);
+  const raw = await fs.readFile(options.filePath, 'utf-8');
+  const truncated = Buffer.byteLength(raw, 'utf-8') > maxBytes;
+  const text = truncated ? raw.slice(-maxBytes) : raw;
+  const lines = text.split(/\r?\n/);
+  const start = Math.max(0, lines.length - maxLines);
+  const selected = lines.slice(start);
+  const sinceMs = options.since ? Date.parse(options.since) : NaN;
+  const untilMs = options.until ? Date.parse(options.until) : NaN;
+  let errorCount = 0;
+  let warnCount = 0;
+  const samples: Array<{ line: number; level: string; snippet: string }> = [];
+  for (let i = 0; i < selected.length; i++) {
+    const line = selected[i]!;
+    if (!line.trim()) continue;
+    let level = '';
+    let timestamp = '';
+    try {
+      const parsed = JSON.parse(line) as { level?: string; timestamp?: string };
+      level = String(parsed.level ?? '').toLowerCase();
+      timestamp = String(parsed.timestamp ?? '');
+    } catch {
+      if (/error/i.test(line)) level = 'error';
+      else if (/warn/i.test(line)) level = 'warn';
+    }
+    if (level === 'error' || level === 'warning' || level === 'warn') {
+      if (Number.isFinite(sinceMs) || Number.isFinite(untilMs)) {
+        const ts = Date.parse(timestamp);
+        if (!Number.isFinite(ts)) continue;
+        if (Number.isFinite(sinceMs) && ts < sinceMs) continue;
+        if (Number.isFinite(untilMs) && ts > untilMs) continue;
+      }
+      if (level === 'error') errorCount += 1;
+      else warnCount += 1;
+      if (samples.length < 5) {
+        samples.push({
+          line: start + i + 1,
+          level,
+          snippet: redactSensitiveText(line).slice(0, 300),
+        });
+      }
+    }
+  }
+  return {
+    filePath: options.filePath,
+    scannedLines: selected.length,
+    errorCount,
+    warnCount,
+    truncated,
+    samples,
+  };
+}
+
 export interface RuntimeHealthLike {
   at?: string;
   buildCommit?: string;
@@ -348,23 +426,68 @@ export async function runRuntimeHealthSelfCheck(input: {
   repoCommit: string;
   daemonBuildCommit?: string;
   window?: { start: string; end: string; afterCommit?: string };
+  logScan?: BoundedLogScanOptions;
   now?: string;
 }): Promise<{
   run: SelfCheckRun;
   diff: BaselineDiffResult;
   baselinePath?: string;
+  logScan?: BoundedLogScanResult;
 }> {
   const raw = await fs.readFile(input.healthFilePath, 'utf-8');
   const health = JSON.parse(raw) as RuntimeHealthLike;
   const at = input.now ?? health.at ?? new Date().toISOString();
   const { probes, findings } = evaluateRuntimeHealthProbes(health);
   const window = input.window ?? { start: at, end: at };
+  const allFindings = [...findings];
+  let logScanResult: BoundedLogScanResult | undefined;
+  if (input.logScan) {
+    logScanResult = await scanLogBounded(input.logScan);
+    probes.push({
+      name: 'log-scan.bounded',
+      ok: logScanResult.errorCount === 0,
+      summary: `scannedLines=${logScanResult.scannedLines} errors=${logScanResult.errorCount} warns=${logScanResult.warnCount} truncated=${logScanResult.truncated}`,
+      metrics: {
+        scannedLines: logScanResult.scannedLines,
+        errorCount: logScanResult.errorCount,
+        warnCount: logScanResult.warnCount,
+        truncated: logScanResult.truncated,
+      },
+    });
+    if (logScanResult.errorCount > 0) {
+      allFindings.push({
+        fingerprint: buildFindingFingerprint({
+          scope: 'log-scan',
+          key: `errors>=1:${input.logScan.filePath}`,
+        }),
+        category: 'code',
+        severity: 'warn',
+        title: '自检窗口日志出现 error',
+        evidence: `errors=${logScanResult.errorCount} warns=${logScanResult.warnCount} samples=${logScanResult.samples
+          .filter((s) => s.level === 'error')
+          .map((s) => s.snippet)
+          .join(' | ')}`,
+        falsifyCondition: '历史窗口/旋转日志噪声；修复提交之后仍持续出现才判定未修复',
+        firstSeenAt: at,
+      });
+    }
+  }
+  // 修复窗口切分：window.afterCommit 早于 firstSeenAt 的 finding 视为修复前证据，丢弃
+  const afterCommitMs = window.afterCommit
+    ? Date.parse(window.afterCommit)
+    : NaN;
+  const keptFindings = Number.isFinite(afterCommitMs)
+    ? allFindings.filter((f) => {
+        const ts = Date.parse(f.firstSeenAt);
+        return !Number.isFinite(ts) || ts >= afterCommitMs;
+      })
+    : allFindings;
   const current = createSelfCheckRun({
     repoCommit: input.repoCommit,
     daemonBuildCommit: input.daemonBuildCommit ?? health.buildCommit ?? 'unknown',
     window,
     probes,
-    findings,
+    findings: keptFindings,
   });
   let previous: SelfCheckRun | null = null;
   if (input.baselinePath) {
@@ -400,6 +523,7 @@ export async function runRuntimeHealthSelfCheck(input: {
     run: current,
     diff,
     ...(input.baselinePath ? { baselinePath: input.baselinePath } : {}),
+    ...(logScanResult ? { logScan: logScanResult } : {}),
   };
 }
 

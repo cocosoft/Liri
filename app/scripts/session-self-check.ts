@@ -21,11 +21,33 @@ if (!healthFilePath) {
 }
 const repoCommit = arg('repo-commit') ?? 'unknown';
 const baselinePath = arg('baseline');
+const logPath = arg('log');
+const afterCommit = arg('after-commit');
+const maxLinesRaw = arg('max-lines');
+const maxBytesRaw = arg('max-bytes');
 
 runRuntimeHealthSelfCheck({
   healthFilePath,
   repoCommit,
   ...(baselinePath ? { baselinePath } : {}),
+  ...(afterCommit
+    ? {
+        window: {
+          start: new Date().toISOString(),
+          end: new Date().toISOString(),
+          afterCommit,
+        },
+      }
+    : {}),
+  ...(logPath
+    ? {
+        logScan: {
+          filePath: logPath,
+          ...(maxLinesRaw ? { maxLines: Number(maxLinesRaw) } : {}),
+          ...(maxBytesRaw ? { maxBytes: Number(maxBytesRaw) } : {}),
+        },
+      }
+    : {}),
 })
   .then((result) => {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

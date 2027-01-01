@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8517,
+    "catchTotal": 8499,
     "reported": 4869,
     "rethrow": 498,
     "structured": 455,
     "ignoreCatch": 951,
-    "silent": 1744
+    "silent": 1726
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -488,7 +488,6 @@
     "packages/infra/src/daemon/IPCService.ts": 2,
     "packages/infra/src/daemon/metricsSink.ts": 1,
     "packages/infra/src/daemon/service/DaemonService.ts": 4,
-    "packages/infra/src/diagnostics/DiagnosticService.ts": 18,
     "packages/infra/src/diagnostics/DiagnosticsService.ts": 12,
     "packages/infra/src/diagnostics/loopProbe/loopProbe.ts": 1,
     "packages/infra/src/diagnostics/SystemHealthChecker.ts": 3,

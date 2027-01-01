@@ -2771,7 +2771,6 @@
       "packages/infra/src/analytics/FirstPartyEventLogger.ts",
       "packages/infra/src/chronos/heartbeat/HeartbeatMonitor.ts",
       "packages/infra/src/constants/system.ts",
-      "packages/infra/src/diagnostics/DiagnosticService.ts",
       "packages/infra/src/diagnostics/DiagnosticsService.ts",
       "packages/infra/src/media/video/VideoProcessor.ts",
       "packages/infra/src/memory/consolidation/MemoryDreamService.ts",

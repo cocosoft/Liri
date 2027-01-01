@@ -460,7 +460,51 @@ export function evaluateRuntimeHealthProbes(health: RuntimeHealthLike): {
       firstSeenAt: at,
     });
   }
+  if ((health.pressureSignals?.length ?? 0) > 0) {
+    findings.push({
+      fingerprint: buildFindingFingerprint({
+        scope: 'runtime-health',
+        key: `pressureSignals:${[...(health.pressureSignals ?? [])].sort().join(',')}`,
+      }),
+      category: 'performance',
+      severity: 'warn',
+      title: '运行时存在内存压力信号',
+      evidence: `at=${at} memoryPressure=${health.memoryPressure ?? ''} signals=${(health.pressureSignals ?? []).join(',')}`,
+      falsifyCondition: '瞬时压力或外部内存统计口径；压力恢复并连续采样无信号即视为已恢复',
+      firstSeenAt: at,
+    });
+  }
   return { probes, findings };
+}
+
+/** 结构化 health/report 探针（components/memory/sessionKernel/eventLog 概览）。 */
+export function evaluateHealthReportProbe(
+  report: Record<string, unknown>
+): SelfCheckProbeResult {
+  const components = Array.isArray(report.components)
+    ? report.components.length
+    : report.components && typeof report.components === 'object'
+      ? Object.keys(report.components as Record<string, unknown>).length
+      : 0;
+  const status = report.status;
+  const statusText =
+    typeof status === 'string'
+      ? status
+      : status && typeof status === 'object'
+        ? JSON.stringify(status).slice(0, 100)
+        : 'unknown';
+  return {
+    name: 'health.report',
+    ok: !String(statusText).toLowerCase().includes('error') &&
+      !String(statusText).toLowerCase().includes('unhealthy'),
+    summary: `status=${statusText} components=${components} memory=${Boolean(report.memory)} sessionKernel=${Boolean(report.sessionKernel)} eventLog=${Boolean(report.eventLog)}`,
+    metrics: {
+      components,
+      hasMemory: Boolean(report.memory),
+      hasSessionKernel: Boolean(report.sessionKernel),
+      hasEventLog: Boolean(report.eventLog),
+    },
+  };
 }
 
 /**
@@ -477,6 +521,8 @@ export async function runRuntimeHealthSelfCheck(input: {
   logScan?: BoundedLogScanOptions;
   /** 可选：GET /v1/sessions?lite=true 的结构化结果（CLI 通过 --api 注入） */
   sessionsLite?: readonly Record<string, unknown>[];
+  /** 可选：GET /v1/health/report 的结构化结果 */
+  healthReport?: Record<string, unknown>;
   now?: string;
 }): Promise<{
   run: SelfCheckRun;
@@ -492,6 +538,9 @@ export async function runRuntimeHealthSelfCheck(input: {
   const allFindings = [...findings];
   if (input.sessionsLite) {
     probes.push(evaluateSessionsLiteProbe(input.sessionsLite));
+  }
+  if (input.healthReport) {
+    probes.push(evaluateHealthReportProbe(input.healthReport));
   }
   let logScanResult: BoundedLogScanResult | undefined;
   if (input.logScan) {

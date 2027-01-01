@@ -40,12 +40,27 @@ async function fetchSessionsLite(): Promise<
     : undefined;
 }
 
-fetchSessionsLite()
-  .then((sessionsLite) =>
+async function fetchHealthReport(): Promise<
+  Record<string, unknown> | undefined
+> {
+  if (!apiBase) return undefined;
+  const res = await fetch(`${apiBase.replace(/\/$/, '')}/v1/health/report`, {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`health report probe HTTP ${res.status}`);
+  const json = (await res.json()) as unknown;
+  return json && typeof json === 'object' && !Array.isArray(json)
+    ? (json as Record<string, unknown>)
+    : undefined;
+}
+
+Promise.all([fetchSessionsLite(), fetchHealthReport()])
+  .then(([sessionsLite, healthReport]) =>
     runRuntimeHealthSelfCheck({
       healthFilePath,
       repoCommit,
       ...(sessionsLite ? { sessionsLite } : {}),
+      ...(healthReport ? { healthReport } : {}),
       ...(baselinePath ? { baselinePath } : {}),
   ...(afterCommit
     ? {

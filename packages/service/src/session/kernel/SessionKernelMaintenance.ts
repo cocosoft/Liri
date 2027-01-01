@@ -190,6 +190,12 @@ export type SessionKernelMaintenanceResult =
       segments?: SessionEventSegmentSummary[];
       eventWindow?: Array<{ seq: number; type: string; preview: string }>;
       sources?: { legacyPath: string; kernel: string; readOnly: boolean };
+      preflight?: {
+        ok: boolean;
+        status: ShadowScanResult['status'];
+        badLines: number;
+        reason?: string;
+      };
     };
 
 export async function runSessionKernelMaintenance(
@@ -351,6 +357,16 @@ export async function runSessionKernelMaintenance(
         legacyPath: legacyFilePath,
         kernel: 'session-kernel events (read-only)',
         readOnly: true,
+      },
+      preflight: {
+        ok: diff.status === 'compared' && diff.badLines === 0,
+        status: diff.status,
+        badLines: diff.badLines,
+        ...(diff.status === 'compared'
+          ? diff.badLines > 0
+            ? { reason: 'bad-lines' }
+            : {}
+          : { reason: diff.status }),
       },
     };
   }

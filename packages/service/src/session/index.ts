@@ -566,6 +566,7 @@ export {
   dedupeFindingsByFingerprint,
   evaluateRuntimeHealthProbes,
   evaluateSessionsLiteProbe,
+  evaluateHealthReportProbe,
   runRuntimeHealthSelfCheck,
   scanLogBounded,
   type RuntimeHealthLike,

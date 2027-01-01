@@ -43,15 +43,25 @@ describe('#Phase D 结构化 sessions/pressure 探针', () => {
         sessionsLite: [{ id: 's1', hasUnread: true }],
         now: '2027-01-01T10:00:00Z',
       });
-      expect(result.run.probes.map((p) => p.name)).toEqual(
+      const reported = await import('@modules/session/kernel/SessionSelfCheckHarness');
+      const result2 = await runRuntimeHealthSelfCheck({
+        healthFilePath: healthPath,
+        repoCommit: 'abc123',
+        sessionsLite: [{ id: 's1', hasUnread: true }],
+        healthReport: { status: 'ok', components: { a: true }, memory: {}, sessionKernel: {}, eventLog: {} },
+        now: '2027-01-01T10:00:00Z',
+      });
+      void reported;
+      expect(result2.run.probes.map((p) => p.name)).toEqual(
         expect.arrayContaining([
           'runtime-health.pressure',
           'runtime-health.rss',
           'runtime-health.heap',
           'sessions.lite',
+          'health.report',
         ])
       );
-      expect(result.run.findings).toEqual([]);
+      expect(result2.run.findings).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -53,6 +53,17 @@ describe('Phase C 事件分段与回合前缀二分', () => {
       { type: 'context/compaction', seq: 3, data: { phase: 'done' } },
     ]);
     expect(standalone.map((s) => s.kind)).toEqual(['turn', 'compaction']);
+    const forked = segmentSessionEvents(
+      [
+        { type: 'turn/start', seq: 1, data: { turn: 1 } },
+        { type: 'turn/end', seq: 2, data: { finishReason: 'stop' } },
+        { type: 'user/message', seq: 3, data: { content: 'forked' } },
+        { type: 'assistant/text', seq: 4, data: { content: 'child' } },
+      ],
+      { forkBoundarySeqs: [3] }
+    );
+    expect(forked.map((s) => s.kind)).toEqual(['turn', 'fork']);
+    expect(forked[1]).toMatchObject({ fromSeq: 3, toSeq: 4, eventCount: 2 });
 
     // 修改第 4 轮 assistant/text 内容，制造确定分歧
     const right = JSON.parse(JSON.stringify(left)) as SegmentableEvent[];

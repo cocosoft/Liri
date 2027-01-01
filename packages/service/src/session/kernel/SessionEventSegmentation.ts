@@ -18,7 +18,7 @@ export interface SegmentableEvent {
 
 export interface SessionEventSegment {
   index: number;
-  kind: 'turn' | 'compaction' | 'prefix';
+  kind: 'turn' | 'compaction' | 'fork' | 'prefix';
   turn?: number;
   fromSeq: number;
   toSeq: number;
@@ -28,12 +28,35 @@ export interface SessionEventSegment {
 }
 
 export function segmentSessionEvents(
-  events: readonly SegmentableEvent[]
+  events: readonly SegmentableEvent[],
+  options: { forkBoundarySeqs?: readonly number[] } = {}
 ): SessionEventSegment[] {
   const segments: SessionEventSegment[] = [];
+  const forkBoundaries = new Set(options.forkBoundarySeqs ?? []);
   let i = 0;
   while (i < events.length) {
     const ev = events[i]!;
+    if (forkBoundaries.has(ev.seq)) {
+      // fork 边界：到下一个 turn/compaction 前为 fork 段
+      const start = i;
+      while (
+        i < events.length &&
+        events[i]!.type !== 'turn/start' &&
+        events[i]!.type !== 'context/compaction'
+      ) {
+        i += 1;
+      }
+      segments.push({
+        index: segments.length,
+        kind: 'fork',
+        fromSeq: events[start]!.seq,
+        toSeq: events[i - 1]!.seq,
+        startIndex: start,
+        endIndex: i - 1,
+        eventCount: i - start,
+      });
+      continue;
+    }
     if (ev.type === 'turn/start') {
       const start = i;
       const turn =

@@ -63,6 +63,72 @@ export interface LiteSessionListSource {
  * 轻量列出会话元数据 — 只扫描文件头 64KB，不加载完整 JSON
  * 比 listSessions 快 5-10x，适合侧边栏列表渲染
  */
+const lastScanSignature = new Map<string, string>();
+
+/**
+ * #2891：清理无 session.json 的孤儿目录/文件（会话历史目录中的测试残留/半写产物），
+ * 移动到 `<sessionsDir>/.trash/orphans/` 隔离而不物理删除用户消息文件。
+ */
+export async function cleanupOrphanSessionDirs(
+  storage: LiteSessionListSource
+): Promise<{
+  scanned: number;
+  moved: number;
+  errors: string[];
+}> {
+  const { readdirSync, statSync, existsSync, mkdirSync, renameSync } =
+    require('fs');
+  const { join } = require('path');
+  const { readLiteSessionMeta } =
+    await import('../storage/LiteSessionReader.js');
+  const storageInfo = storage.getStorageInfo();
+  const sessionsDir =
+    storageInfo?.basePath && storageInfo.basePath.trim()
+      ? storageInfo.basePath
+      : resolveSessionsDir();
+  const result = { scanned: 0, moved: 0, errors: [] as string[] };
+  if (!existsSync(sessionsDir)) return result;
+  const orphanTrashDir = join(sessionsDir, '.trash', 'orphans');
+  let entries: string[];
+  try {
+    entries = readdirSync(sessionsDir);
+  } catch (err) {
+    result.errors.push(err instanceof Error ? err.message : String(err));
+    return result;
+  }
+  for (const entry of entries) {
+    if (entry.startsWith('.')) continue;
+    result.scanned += 1;
+    const fullPath = join(sessionsDir, entry);
+    try {
+      const st = statSync(fullPath);
+      const isDir = st.isDirectory();
+      const metaPath = isDir ? join(fullPath, 'session.json') : fullPath;
+      if (readLiteSessionMeta(metaPath)) continue;
+      mkdirSync(orphanTrashDir, { recursive: true });
+      const target = join(
+        orphanTrashDir,
+        `${entry.replace(/[\\/]/g, '_')}_${Date.now()}`
+      );
+      renameSync(fullPath, target);
+      result.moved += 1;
+    } catch (err) {
+      result.errors.push(
+        `${entry}: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+  if (result.moved > 0) {
+    logger.info('cleanupOrphanSessionDirs:已隔离孤儿目录', {
+      sessionsDir,
+      moved: result.moved,
+      scanned: result.scanned,
+      orphanTrashDir,
+    });
+  }
+  return result;
+}
+
 export async function listLiteSessions(
   storage: LiteSessionListSource
 ): Promise<LiteSessionSummary[]> {
@@ -87,7 +153,7 @@ export async function listLiteSessions(
     });
     return [];
   }
-  logger.info('listLiteSessions:开始扫描会话目录', { sessionsDir });
+  logger.debug('listLiteSessions:开始扫描会话目录', { sessionsDir });
 
   let entries: string[];
   try {
@@ -99,7 +165,7 @@ export async function listLiteSessions(
     });
     return [];
   }
-  logger.info('listLiteSessions:目录条目总数', {
+  logger.debug('listLiteSessions:目录条目总数', {
     sessionsDir,
     entryCount: entries.length,
     status: entries.length === 0 ? 'empty' : 'ok',
@@ -199,7 +265,12 @@ export async function listLiteSessions(
       ...meta,
     }));
 
-  logger.info('listLiteSessions:扫描完成', {
+  // #2891：相同扫描结果降级为 debug，避免每次轮询重复输出大量 metaNull 摘要
+  const signature = `${entries.length}:${dirCount}:${fileCount}:${resultCount}:${metaNull}:${statFailed}`;
+  const changed = lastScanSignature.get(sessionsDir) !== signature;
+  lastScanSignature.set(sessionsDir, signature);
+  const logScan = changed ? logger.info.bind(logger) : logger.debug.bind(logger);
+  logScan('listLiteSessions:扫描完成', {
     sessionsDir,
     entryCount: entries.length,
     resultCount: results.length,

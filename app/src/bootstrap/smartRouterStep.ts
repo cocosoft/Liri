@@ -8,7 +8,6 @@
 import { configManager } from '@openliri/infra/config';
 import { setUserDataDirOverride } from '@openliri/infra/environment';
 
-import { migrateSoulAndUserToConfigManager } from './preflight.js';
 import type { BootStepDeps } from './bootStepTypes';
 
 /** SmartRouter 档位默认值（DB 派生；空对象形态由调用方给出） */
@@ -108,9 +107,6 @@ export async function initializeSmartRouter(
         setUserDataDirOverride(dataDirectory.trim());
         logger.info(`用户数据目录已从设置恢复: ${dataDirectory}`);
       }
-
-      // Phase 2.2: SOUL.md / USER.md → ConfigManager 自动迁移
-      await migrateSoulAndUserToConfigManager(configManager);
 
       // 预热：确保会话从磁盘加载，HTTP handler 首次请求即可返回
       await getCoreAPI().ensureSessionsLoaded();

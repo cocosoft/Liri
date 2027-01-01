@@ -440,7 +440,7 @@ describe('P0-1.1: QueryEngine 压缩触发', () => {
     engine.analyticsService.logEvent = originalLog;
   });
 
-  test.skip('Token使用率低于 60% 不应触发压缩', async () => {
+  test('Token使用率低于 60% 不应触发压缩', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
 
     const sessions = [
@@ -607,7 +607,7 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
     expect(warningPercent).toBeGreaterThan(0);
   });
 
-  test.skip('Budget NORMAL 时不调用 compactIfNeeded', async () => {
+  test('Budget NORMAL 时不调用 compactIfNeeded', async () => {
     const { TAORLoop } = await import('@modules/query/TAORLoop');
 
     let compactCalled = false;
@@ -632,7 +632,7 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
     expect(compactCalled).toBe(false);
   });
 
-  test.skip('Budget WARNING 但 maxTurns=0 时不进入循环', async () => {
+  test('Budget WARNING 但 maxTurns=0 时不进入循环', async () => {
     const { TAORLoop } = await import('@modules/query/TAORLoop');
 
     let compactCalled = false;

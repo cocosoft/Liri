@@ -216,7 +216,6 @@ export {
 /**
  * 上下文修剪系统
  */
-export * from './pruning/index.js';
 
 /**
  * 自动压缩桥接

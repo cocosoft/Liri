@@ -1366,10 +1366,6 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       expect(src).not.toMatch(/(^|[^_A-Za-z])const MAX_MESSAGES\s*=/);
       expect(src).toContain(`const ${name} = ${value};`);
     }
-    // 同族**非本键**名仍在（不得误伤）：session 裁剪的 `DEFAULT_MAX_MESSAGES`
-    expect(read('src/session/pruning/CountBasedPruner.ts')).toContain(
-      'const DEFAULT_MAX_MESSAGES = 500;'
-    );
   });
 
   test('B5-2㉘：`MAGIC_GUID` 已合一到 core 层真源（RFC 6455；取值一字未改）', () => {

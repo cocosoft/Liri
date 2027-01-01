@@ -37,7 +37,6 @@ import { asyncContextStorage } from '@openliri/infra/utils/AsyncContextStorage';
 // 2026-10-01 B14b 步 3：原经 `@modules/context`(app) 取用 ⇒ 改指 infra（该实现已迁
 // `utils/ContextWindowResolver`，其 app 耦合已由该文件自持的 infra 级窗口缓存解除）。
 // ⇒ 本文件的**两条 `@modules/context` 取用**清零（第三条相对路径类型导入见下方 L29）。
-import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 // 2026-10-01（子批 F `runtime -> query` 收口）：B13 当年判定 `FileCheckpointStorage`
 // "app 耦合、不可下沉"（其引 `chat/types/checkpoint`）—— 该前提**随 B11 失效**
 // （`checkpoint.ts` 已迁 `session/types/`(service)）⇒ 该文件已**下沉本模块** `session/storage/`，
@@ -118,8 +117,6 @@ import type { Transcript } from './types/Transcript.js';
 import type { FTSSearchResult, FTSSearchMeta } from './persistence/ftsTypes.js';
 
 import { SessionTokenTracker } from './TokenTracker.js';
-import type { PruningDecider } from './pruning/PruningDecider.js';
-import type { PruningResult } from './pruning/PruningStrategy.js';
 import type { SessionCompactionBridge } from './compaction/SessionCompactionBridge.js';
 import { createWiredCompactionBridge } from './compaction/ServiceAdapters.js';
 import { SessionKeyFactory } from './key/SessionKeyFactory.js';
@@ -215,7 +212,6 @@ export class SessionGateway {
   private config: SessionGatewayConfig;
 
   private tokenTracker: SessionTokenTracker | null = null;
-  private pruningDecider: PruningDecider | null = null;
   private compactionBridge: SessionCompactionBridge | null = null;
   private keyFactory: SessionKeyFactory | null = null;
   private sessionRouter: SessionRouter | null = null;
@@ -304,9 +300,7 @@ export class SessionGateway {
   /**
    * 设置修剪决策器
    */
-  setPruningDecider(decider: PruningDecider): void {
-    this.pruningDecider = decider;
-  }
+
 
   /**
    * 设置压缩桥接
@@ -1454,59 +1448,7 @@ export class SessionGateway {
     return this.tokenTracker?.getUsage(sessionId) ?? null;
   }
 
-  /**
-   * 检查是否需要修剪上下文
-   * @returns 修剪结果，若无修剪决策器则返回 null
-   */
-  async checkPruning(sessionId: string): Promise<PruningResult | null> {
-    if (!this.pruningDecider) return null;
 
-    const session = await this.getSession(sessionId);
-    if (!session) return null;
-
-    const messages = await this.getMessages(sessionId);
-    const tokenUsage = this.tokenTracker?.getUsage(sessionId);
-    // P1-fix（H2）：totalTokens 已是累计值（TokenTracker.accumulateTokenUsage
-    // 累加 input/output/cache 等），再叠加 inputTokens + outputTokens 导致
-    // 约 3 倍重复计数，触发过早修剪。
-    const totalTokens = tokenUsage?.totalTokens ?? 0;
-
-    const decision = this.pruningDecider.decide({
-      session: {
-        id: sessionId,
-        messages:
-          messages as never as import('../session/models/SessionMessage').SessionMessage[],
-        metadata:
-          session.metadata as never as import('../session/models/SessionMetadata').SessionMetadata,
-        createdAt: new Date(session.createdAt),
-        updatedAt: new Date(session.updatedAt),
-      } as import('../session/models/Session').Session,
-      tokenUsage: totalTokens,
-      // L3-fix: 从模型注册表解析上下文窗口（model_registry 事实来源），
-      // 原 200000 硬编码违反 model-usage 规则（模型属性必须读 DB）。
-      modelContextWindow: resolveContextWindow(
-        (session.metadata as { model?: string } | undefined)?.model ?? ''
-      ).tokens,
-    });
-
-    if (decision.action === 'skip') return null;
-
-    return {
-      prunedMessageCount: decision.results.reduce(
-        (s, r) => s + r.prunedMessageCount,
-        0
-      ),
-      prunedTokenEstimate: decision.results.reduce(
-        (s, r) => s + r.prunedTokenEstimate,
-        0
-      ),
-      messagesRemaining: decision.results.reduce(
-        (s, r) => s + r.messagesRemaining,
-        0
-      ),
-      reason: decision.reason,
-    };
-  }
 
   /**
    * 执行会话压缩

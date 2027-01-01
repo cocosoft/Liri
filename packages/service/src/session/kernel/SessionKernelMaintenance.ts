@@ -15,10 +15,6 @@ import {
   SessionCanaryPolicyStore,
 } from './SessionCanaryPolicy';
 import {
-  rollbackKernelSessionToLegacy,
-  type RollbackKernelSessionResult,
-} from './SessionCanaryRollback';
-import {
   migrateLegacySessionsBatch,
   type LegacyMigrationBatchReport,
 } from './LegacyMigrationBatch';
@@ -69,7 +65,6 @@ import {
 export const SESSION_KERNEL_COMMAND = {
   migrate: 'migrate',
   shadow: 'shadow',
-  rollback: 'rollback',
   status: 'status',
   verify: 'verify',
   rollbackGeneration: 'rollback-generation',
@@ -119,10 +114,6 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.shadow;
       shadow: ShadowScanBatchResult;
-    }
-  | {
-      command: typeof SESSION_KERNEL_COMMAND.rollback;
-      rollback: RollbackKernelSessionResult;
     }
   | {
       command: typeof SESSION_KERNEL_COMMAND.status;
@@ -417,28 +408,6 @@ export async function runSessionKernelMaintenance(
         { apply: options.execute === true }
       ),
     };
-  }
-  if (options.command === SESSION_KERNEL_COMMAND.rollback) {
-    if (!options.sessionId) {
-      throw new Error('rollback requires sessionId');
-    }
-    if (!options.policyFilePath) {
-      throw new Error('rollback requires policyFilePath');
-    }
-    const legacyFilePath = path.join(
-      options.legacySessionsDir,
-      options.sessionId,
-      'messages.jsonl'
-    );
-    await fs.mkdir(path.dirname(legacyFilePath), { recursive: true });
-    const store = new SessionCanaryPolicyStore(options.policyFilePath);
-    const rollback = await rollbackKernelSessionToLegacy({
-      sessionId: options.sessionId,
-      port,
-      store,
-      legacyFilePath,
-    });
-    return { command: SESSION_KERNEL_COMMAND.rollback, rollback };
   }
   if (options.command === SESSION_KERNEL_COMMAND.recover) {
     return {

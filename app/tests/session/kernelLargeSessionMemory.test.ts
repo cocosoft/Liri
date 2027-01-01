@@ -20,7 +20,6 @@ import {
   SessionCanaryPolicyStore,
 } from '@modules/session/kernel/SessionCanaryPolicy';
 import { buildSessionKernelHealthReport } from '@modules/session/kernel/SessionKernelHealth';
-import { rollbackKernelSessionToLegacy } from '@modules/session/kernel/SessionCanaryRollback';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -95,28 +94,4 @@ describe('Task 18 长日志读路径', () => {
     expect(session?.messageCountFromSnapshot).toBe(true);
   });
 
-  test('rollback 流式导出大事件日志并保持输出行数/文件完整', async () => {
-    const root = newRoot();
-    const { sid, port, store } = await seedLargeSession(root);
-    const legacyFilePath = join(root, 'legacy', sid, 'messages.jsonl');
-    mkdirSync(join(root, 'legacy', sid), { recursive: true });
-    const result = await rollbackKernelSessionToLegacy({
-      sessionId: sid,
-      port,
-      store,
-      legacyFilePath,
-    });
-    expect(result.exportedMessages).toBe(COUNT);
-    expect(result.exportedEvents).toBe(COUNT);
-    expect(existsSync(legacyFilePath)).toBe(true);
-    const eventsPath = join(root, 'legacy', sid, 'events.jsonl');
-    expect(existsSync(eventsPath)).toBe(true);
-    expect(readFileSync(eventsPath, 'utf-8').trim().split('\n').length).toBe(
-      COUNT
-    );
-    expect(
-      readFileSync(legacyFilePath, 'utf-8').trim().split('\n').length
-    ).toBe(COUNT);
-    expect((await store.load()).disableList).toContain(sid);
-  });
 });

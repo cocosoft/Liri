@@ -5,7 +5,7 @@ import type { OfficePdfOverlayInfo } from "../../../types/office";
 
 const overlay: OfficePdfOverlayInfo = {
   revision: 1,
-  action: "text_overlay",
+  action: "stamp",
   summary: "PDF text overlay",
   page: 1,
   x: 100,
@@ -101,5 +101,41 @@ describe("PdfOverlayLayer", () => {
       clientY: 16,
     });
     expect(onMoveCommit).toHaveBeenCalledWith(1, 124, 184);
+  });
+
+  it("选中叠加对象后拖动缩放手柄提交新宽高", () => {
+    const onResizeCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay]}
+        selectedRevision={1}
+        onResizeCommit={onResizeCommit}
+      />,
+    );
+    const handle = screen.getByTestId("pdf-overlay-resize-1");
+    fireEvent.pointerDown(handle, {
+      button: 0,
+      pointerId: 2,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(handle, {
+      pointerId: 2,
+      clientX: 40,
+      clientY: 20,
+    });
+    fireEvent.pointerUp(handle, {
+      pointerId: 2,
+      clientX: 40,
+      clientY: 20,
+    });
+    expect(onResizeCommit).toHaveBeenCalledWith(1, 90, 40);
   });
 });

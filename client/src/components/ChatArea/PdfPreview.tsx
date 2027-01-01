@@ -211,6 +211,7 @@ export default function PdfPreview({
     selectedRevision: selectedOverlayRevision,
     selectOverlay,
     moveOverlay,
+    resizeOverlay,
     deleteOverlay,
   } = usePdfOverlayEditing({
     selectedFile,
@@ -1442,6 +1443,9 @@ export default function PdfPreview({
                 onMoveOverlay={(revision, x, y) =>
                   void moveOverlay(revision, x, y)
                 }
+                onResizeOverlay={(revision, width, height) =>
+                  void resizeOverlay(revision, width, height)
+                }
                 onDeleteOverlay={(revision) =>
                   void deleteOverlay(revision)
                 }
@@ -1496,6 +1500,7 @@ interface PdfPageProps {
   selectedOverlayRevision?: number | null;
   onSelectOverlay?: (revision: number) => void;
   onMoveOverlay?: (revision: number, x: number, y: number) => void;
+  onResizeOverlay?: (revision: number, width: number, height: number) => void;
   onDeleteOverlay?: (revision: number) => void;
 }
 
@@ -1524,6 +1529,7 @@ function PdfPage({
   selectedOverlayRevision = null,
   onSelectOverlay,
   onMoveOverlay,
+  onResizeOverlay,
   onDeleteOverlay,
 }: PdfPageProps) {
   const { t } = useTranslation();
@@ -1933,6 +1939,7 @@ function PdfPage({
             selectedRevision={selectedOverlayRevision}
             onSelect={onSelectOverlay}
             onMoveCommit={onMoveOverlay}
+            onResizeCommit={onResizeOverlay}
             onDelete={onDeleteOverlay}
           />
           <PdfFormOverlayLayer

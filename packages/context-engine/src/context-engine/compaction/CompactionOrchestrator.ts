@@ -592,8 +592,14 @@ export class CompactionOrchestrator {
             beforeTokens: measuredBeforeTokens,
             afterTokens: measuredAfterTokens,
             windowBasis,
+            // #2888：保留 Tier3 真实失败原因，避免被 no_reduction 掩盖
+            ...(result.failure ? { failure: result.failure.message } : {}),
           });
-          finalResult = { messages, applied: false };
+          finalResult = {
+            messages,
+            applied: false,
+            ...(result.failure ? { failure: result.failure } : {}),
+          };
         }
         const savingPercent =
           effectiveApplied && measuredBeforeTokens > 0
@@ -1148,8 +1154,14 @@ export class CompactionOrchestrator {
         beforeTokens: measuredBeforeTokens,
         afterTokens,
         reason: 'ineffective_yield',
+        // #2888：Tier3 摘要调用失败时保留真实归因，不被低收益/无效果覆盖
+        ...(tier3Failure ? { tier3Failure: tier3Failure.message } : {}),
       });
-      return { messages, applied: false };
+      return {
+        messages,
+        applied: false,
+        ...(tier3Failure ? { failure: tier3Failure } : {}),
+      };
     }
     const savingPercent =
       measuredBeforeTokens > 0

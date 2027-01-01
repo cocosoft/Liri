@@ -148,11 +148,17 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         pages: '1',
         x: 100,
         y: 300,
+        border_width: 3,
+        border_color: '#00AA00',
       },
       expectedRevision: 0,
     });
     expect(stamp.revision).toBe(1);
     expect(stamp.reference).toContain('#pdf:page=1');
+    const stampOverlays = await service.listPdfOverlays('pdf-sess-1');
+    const stampOverlay = stampOverlays.find((item) => item.revision === 1);
+    expect(stampOverlay?.borderWidth).toBe(3);
+    expect(stampOverlay?.borderColor).toBe('#00AA00');
     const annotation = await service.applyOperation('pdf-sess-1', {
       origin: 'user',
       operation: {

@@ -442,6 +442,8 @@ export interface OfficePdfOverlayInfo {
   rotation?: number;
   imagePath?: string;
   fontPath?: string;
+  borderWidth?: number;
+  borderColor?: string;
   reference?: string;
 }
 

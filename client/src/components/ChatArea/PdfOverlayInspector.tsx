@@ -43,6 +43,7 @@ export function PdfOverlayInspector({
     action === "stamp" ||
     action === "annotation" ||
     action === "annotate";
+  const supportsBorder = action === "stamp";
   const defaultWidth = isImage ? 160 : 120;
   const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));
@@ -57,6 +58,12 @@ export function PdfOverlayInspector({
     String(overlay.height ?? defaultHeight),
   );
   const [fontPath, setFontPath] = useState(overlay.fontPath ?? "");
+  const [borderWidth, setBorderWidth] = useState(
+    String(overlay.borderWidth ?? ""),
+  );
+  const [borderColor, setBorderColor] = useState(
+    normalizeColor(overlay.borderColor ?? overlay.color ?? "#cc0000"),
+  );
 
   useEffect(() => {
     setColor(normalizeColor(overlay.color));
@@ -67,6 +74,10 @@ export function PdfOverlayInspector({
     setWidth(String(overlay.width ?? defaultWidth));
     setHeight(String(overlay.height ?? defaultHeight));
     setFontPath(overlay.fontPath ?? "");
+    setBorderWidth(String(overlay.borderWidth ?? ""));
+    setBorderColor(
+      normalizeColor(overlay.borderColor ?? overlay.color ?? "#cc0000"),
+    );
   }, [
     overlay.revision,
     overlay.color,
@@ -77,6 +88,8 @@ export function PdfOverlayInspector({
     overlay.width,
     overlay.height,
     overlay.fontPath,
+    overlay.borderWidth,
+    overlay.borderColor,
     defaultWidth,
     defaultHeight,
   ]);
@@ -95,6 +108,9 @@ export function PdfOverlayInspector({
       else if (patchKey === "rotation") setRotation(String(current));
       else if (patchKey === "width") setWidth(String(current));
       else if (patchKey === "height") setHeight(String(current));
+      else if (patchKey === "border_width") {
+        setBorderWidth(String(current));
+      }
       return;
     }
     const next = Math.min(max, Math.max(min, parsed));
@@ -234,6 +250,54 @@ export function PdfOverlayInspector({
                 if (event.key === "Enter") event.currentTarget.blur();
               }}
               className={inputClass}
+            />
+          </label>
+        </>
+      )}
+      {supportsBorder && (
+        <>
+          <label className="flex items-center gap-1">
+            {t("office.pdfOverlayBorderWidth", "边框宽度")}
+            <input
+              type="number"
+              data-testid="pdf-overlay-inspector-border-width"
+              min={0}
+              max={50}
+              step={1}
+              value={borderWidth}
+              placeholder="auto"
+              onChange={(event) => setBorderWidth(event.target.value)}
+              onBlur={() => {
+                if (!borderWidth.trim()) return;
+                commitNumber(
+                  borderWidth,
+                  0,
+                  50,
+                  "border_width",
+                  overlay.borderWidth ?? Math.max(1, (overlay.fontSize ?? 18) * 0.08),
+                );
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className={inputClass}
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            {t("office.pdfOverlayBorderColor", "边框颜色")}
+            <input
+              type="color"
+              data-testid="pdf-overlay-inspector-border-color"
+              value={borderColor}
+              onChange={(event) => setBorderColor(event.target.value)}
+              onBlur={() => {
+                const next = normalizeColor(borderColor);
+                const current = normalizeColor(
+                  overlay.borderColor ?? overlay.color ?? "#cc0000",
+                );
+                if (next !== current) onUpdate({ border_color: next });
+              }}
+              className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
             />
           </label>
         </>

@@ -57,9 +57,16 @@ export class QueryLogStore {
     if (this.initialized) {
       return;
     }
+    // #2914：初始化分段计时，定位 daemon 启动期 DB 空档（resolve/open/建表/索引）
+    const initStartedAt = Date.now();
+    const timings: Record<string, number> = {};
+    const resolveStartedAt = Date.now();
+    const dbPath = this.dbPath || resolveDbPath();
+    timings.resolvePath = Date.now() - resolveStartedAt;
 
+    const openStartedAt = Date.now();
     this.db = await new Promise<Database>((resolve, reject) => {
-      const db = new Database(this.dbPath, (err: Error | null) => {
+      const db = new Database(dbPath, (err: Error | null) => {
         if (err) {
           reject(err);
         } else {
@@ -67,16 +74,40 @@ export class QueryLogStore {
         }
       });
     });
+    timings.openDb = Date.now() - openStartedAt;
 
-    await this.createTables();
+    const tablesStartedAt = Date.now();
+    await this.createTables(timings);
+    timings.createTables = Date.now() - tablesStartedAt;
     this.initialized = true;
-    logger.info('查询日志存储初始化完成', { dbPath: this.dbPath });
+    timings.total = Date.now() - initStartedAt;
+    const slowestEntry = Object.entries(timings)
+      .filter(([phase]) => phase !== 'total')
+      .sort((a, b) => b[1] - a[1])[0];
+    logger.info('查询日志存储初始化完成', {
+      dbPath: this.dbPath,
+      durationMs: timings.total,
+      timings,
+      slowestPhase: slowestEntry?.[0] ?? null,
+      slowestPhaseMs: slowestEntry?.[1] ?? 0,
+    });
+    for (const [phase, ms] of Object.entries(timings)) {
+      if (phase !== 'total' && ms >= 1000) {
+        logger.warn('查询日志存储初始化慢阶段', {
+          dbPath: this.dbPath,
+          phase,
+          durationMs: ms,
+        });
+      }
+    }
   }
 
   /**
    * 创建表结构和索引
    */
-  private async createTables(): Promise<void> {
+  private async createTables(
+    timings: Record<string, number> = {}
+  ): Promise<void> {
     if (!this.db) {
       throw new AppError(
         '数据库未初始化',
@@ -85,7 +116,7 @@ export class QueryLogStore {
         'QLS_001'
       );
     }
-
+    const tableStartedAt = Date.now();
     await new Promise<void>((resolve, reject) => {
       this.db?.run(
         `CREATE TABLE IF NOT EXISTS ${QUERY_LOG_TABLE} (
@@ -117,9 +148,13 @@ export class QueryLogStore {
       );
     });
 
+    timings.createTable = Date.now() - tableStartedAt;
     // 存量库补列（`CREATE TABLE IF NOT EXISTS` 不改既有表）
+    const ownerColStartedAt = Date.now();
     await this.ensureOwnerColumn();
+    timings.ensureOwnerColumn = Date.now() - ownerColStartedAt;
 
+    const indexesStartedAt = Date.now();
     await new Promise<void>((resolve, reject) => {
       this.db?.run(
         `CREATE INDEX IF NOT EXISTS idx_query_logs_owner_key
@@ -191,6 +226,7 @@ export class QueryLogStore {
         }
       );
     });
+    timings.createIndexes = Date.now() - indexesStartedAt;
   }
 
   /**

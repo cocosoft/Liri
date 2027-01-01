@@ -84,6 +84,53 @@ describe("mapPdfRectToPercent", () => {
     expect(onCommit).toHaveBeenCalledWith("theme", "Dark");
   });
 
+  it("文本输入框 Enter 失焦提交并将焦点移到下一个控件", () => {
+    const onCommit = vi.fn();
+    render(
+      <div data-pdf-preview-root="">
+        <PdfFormOverlayLayer
+          pageNumber={1}
+          pageViewport={{
+            width: 600,
+            height: 800,
+            transform: [1, 0, 0, -1, 0, 800],
+          }}
+          fields={[
+            {
+              name: "first",
+              type: "text",
+              value: "",
+              widgets: [
+                { pageIndex: 0, x: 50, y: 300, width: 100, height: 20 },
+              ],
+            },
+            {
+              name: "second",
+              type: "text",
+              value: "",
+              widgets: [
+                { pageIndex: 0, x: 50, y: 200, width: 100, height: 20 },
+              ],
+            },
+          ]}
+          values={{ first: "next value" }}
+          onChange={() => {}}
+          onCommit={onCommit}
+        />
+      </div>,
+    );
+    const first = screen.getByTestId(
+      "pdf-form-field-control-first",
+    ) as HTMLInputElement;
+    const second = screen.getByTestId(
+      "pdf-form-field-control-second",
+    ) as HTMLInputElement;
+    first.focus();
+    fireEvent.keyDown(first, { key: "Enter" });
+    expect(second).toHaveFocus();
+    expect(onCommit).toHaveBeenCalledWith("first", "next value");
+  });
+
   it("按页面视觉顺序（上→下、左→右）排序表单控件", () => {
     render(
       <PdfFormOverlayLayer

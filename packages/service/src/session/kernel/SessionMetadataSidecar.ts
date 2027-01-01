@@ -49,9 +49,7 @@ export function writeSessionMetadataSidecar(
       sessionId: session.id,
       ...(typeof session.title === 'string' ? { title: session.title } : {}),
       ...(typeof session.type === 'string' ? { type: session.type } : {}),
-      ...(typeof session.status === 'string'
-        ? { status: session.status }
-        : {}),
+      ...(typeof session.status === 'string' ? { status: session.status } : {}),
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,
       ...(typeof session.lastActivityAt === 'number'

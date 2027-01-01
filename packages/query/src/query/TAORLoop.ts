@@ -1032,9 +1032,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       const events = await read(readSid);
       // #2870：与流式 ReAct 路径共用 deriveSessionInputQueue（唯一队列状态机），
       // 正确处理 update 文本覆盖、reorder 顺序与非法迁移；不再自建首见顺序 Map。
-      const { deriveSessionInputQueue } = await import(
-        '@modules/session/kernel/SessionInputQueue'
-      );
+      const { deriveSessionInputQueue } =
+        await import('@modules/session/kernel/SessionInputQueue');
       const queued = deriveSessionInputQueue(
         events as unknown as Parameters<typeof deriveSessionInputQueue>[0]
       ).filter((item) => item.status === 'queued');

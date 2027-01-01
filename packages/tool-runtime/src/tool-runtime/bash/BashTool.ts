@@ -1987,5 +1987,4 @@ export class BashTool extends BaseTool {
       maxResultSizeChars: this.maxResultSizeChars,
     };
   }
-
 }

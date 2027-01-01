@@ -109,10 +109,7 @@ export { isConvergePhase } from './terminationReason.js';
 // 系统侧中止 reason 构造/判据外移到 `./systemAbort`（守 R04-001 行数上限）。
 // 此处原样再导出，既有公开面（`@modules/query` / `@modules/query/ReActLoop`）不变。
 import { isSystemAbortReason } from './systemAbort.js';
-export {
-  createSystemAbortReason,
-  isSystemAbortReason,
-} from './systemAbort.js';
+export { createSystemAbortReason, isSystemAbortReason } from './systemAbort.js';
 
 /**
  * 系统侧中止标记（二期 O2-1）。

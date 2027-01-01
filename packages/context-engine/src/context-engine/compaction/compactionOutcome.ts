@@ -92,7 +92,10 @@ export function isEffectiveCompactionReduction(
   options: { minSavingRatio?: number; maxTokens?: number } = {}
 ): boolean {
   if (!(beforeTokens > 0) || !(afterTokens < beforeTokens)) return false;
-  if (typeof options.maxTokens === 'number' && afterTokens > options.maxTokens) {
+  if (
+    typeof options.maxTokens === 'number' &&
+    afterTokens > options.maxTokens
+  ) {
     return false;
   }
   const minRatio =

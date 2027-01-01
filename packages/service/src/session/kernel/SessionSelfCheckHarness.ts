@@ -123,11 +123,7 @@ export function validateSelfCheckRun(value: unknown): string[] {
   if (run.schemaVersion !== SELF_CHECK_SCHEMA_VERSION) {
     errors.push('schemaVersion 必须为 1');
   }
-  for (const field of [
-    'runId',
-    'repoCommit',
-    'daemonBuildCommit',
-  ] as const) {
+  for (const field of ['runId', 'repoCommit', 'daemonBuildCommit'] as const) {
     if (typeof run[field] !== 'string' || !String(run[field]).trim()) {
       errors.push(`${field} 必须是非空字符串`);
     }
@@ -161,9 +157,7 @@ export function validateSelfCheckRun(value: unknown): string[] {
         }
       }
       if (
-        !['config', 'code', 'performance', 'test'].includes(
-          String(f.category)
-        )
+        !['config', 'code', 'performance', 'test'].includes(String(f.category))
       ) {
         errors.push(`findings[${i}].category 非法`);
       }
@@ -368,8 +362,8 @@ export function evaluateSessionsLiteProbe(
     const archivedAt =
       typeof s.archivedAt === 'string'
         ? s.archivedAt
-        : typeof (metadata as Record<string, unknown> | undefined)?.archivedAt ===
-            'string'
+        : typeof (metadata as Record<string, unknown> | undefined)
+              ?.archivedAt === 'string'
           ? String((metadata as Record<string, unknown>).archivedAt)
           : '';
     if (archivedAt) archived += 1;
@@ -443,7 +437,8 @@ export function evaluateRuntimeHealthProbes(health: RuntimeHealthLike): {
       severity: 'warn',
       title: '运行时 RSS 达到/超过 2000MB',
       evidence: `at=${at} rssMb=${health.rssMb}`,
-      falsifyCondition: '采样瞬时波动或压测环境；修复后连续采样 < 2000MB 即视为已恢复',
+      falsifyCondition:
+        '采样瞬时波动或压测环境；修复后连续采样 < 2000MB 即视为已恢复',
       firstSeenAt: at,
     });
   }
@@ -457,7 +452,8 @@ export function evaluateRuntimeHealthProbes(health: RuntimeHealthLike): {
       severity: 'info',
       title: 'heapUsed 高于 heapTotal（external/arrayBuffers 占比需关注）',
       evidence: `at=${at} heapUsedMb=${health.heapUsedMb} heapTotalMb=${health.heapTotalMb} externalMb=${health.externalMb}`,
-      falsifyCondition: 'Bun 运行时外部内存/untyped slots 统计口径差异；压测验证持续增长才判定泄漏',
+      falsifyCondition:
+        'Bun 运行时外部内存/untyped slots 统计口径差异；压测验证持续增长才判定泄漏',
       firstSeenAt: at,
     });
   }
@@ -471,7 +467,8 @@ export function evaluateRuntimeHealthProbes(health: RuntimeHealthLike): {
       severity: 'warn',
       title: '运行时存在内存压力信号',
       evidence: `at=${at} memoryPressure=${health.memoryPressure ?? ''} signals=${(health.pressureSignals ?? []).join(',')}`,
-      falsifyCondition: '瞬时压力或外部内存统计口径；压力恢复并连续采样无信号即视为已恢复',
+      falsifyCondition:
+        '瞬时压力或外部内存统计口径；压力恢复并连续采样无信号即视为已恢复',
       firstSeenAt: at,
     });
   }
@@ -496,7 +493,8 @@ export function evaluateHealthReportProbe(
         : 'unknown';
   return {
     name: 'health.report',
-    ok: !String(statusText).toLowerCase().includes('error') &&
+    ok:
+      !String(statusText).toLowerCase().includes('error') &&
       !String(statusText).toLowerCase().includes('unhealthy'),
     summary: `status=${statusText} components=${components} memory=${Boolean(report.memory)} sessionKernel=${Boolean(report.sessionKernel)} eventLog=${Boolean(report.eventLog)}`,
     metrics: {
@@ -551,7 +549,8 @@ export async function runRuntimeHealthSelfCheck(input: {
         severity: 'warn',
         title: 'sessions.lite 返回缺失 id 的会话条目',
         evidence: `at=${at} sessions=${sessionsProbe.metrics?.sessions} missingId=${missingId}`,
-        falsifyCondition: '上游 lite 投影字段改名或旧版本数据；修复投影后应归零',
+        falsifyCondition:
+          '上游 lite 投影字段改名或旧版本数据；修复投影后应归零',
         firstSeenAt: at,
       });
     }
@@ -569,7 +568,8 @@ export async function runRuntimeHealthSelfCheck(input: {
         severity: 'warn',
         title: 'GET /v1/health/report 状态非健康',
         evidence: `at=${at} ${healthProbe.summary}`,
-        falsifyCondition: '组件处于预期降级配置（如外部服务未启动）；配置修复后应恢复',
+        falsifyCondition:
+          '组件处于预期降级配置（如外部服务未启动）；配置修复后应恢复',
         firstSeenAt: at,
       });
     }
@@ -601,7 +601,8 @@ export async function runRuntimeHealthSelfCheck(input: {
           .filter((s) => s.level === 'error')
           .map((s) => s.snippet)
           .join(' | ')}`,
-        falsifyCondition: '历史窗口/旋转日志噪声；修复提交之后仍持续出现才判定未修复',
+        falsifyCondition:
+          '历史窗口/旋转日志噪声；修复提交之后仍持续出现才判定未修复',
         firstSeenAt: at,
       });
     }
@@ -618,7 +619,8 @@ export async function runRuntimeHealthSelfCheck(input: {
     : allFindings;
   const current = createSelfCheckRun({
     repoCommit: input.repoCommit,
-    daemonBuildCommit: input.daemonBuildCommit ?? health.buildCommit ?? 'unknown',
+    daemonBuildCommit:
+      input.daemonBuildCommit ?? health.buildCommit ?? 'unknown',
     window,
     probes,
     findings: keptFindings,
@@ -644,10 +646,11 @@ export async function runRuntimeHealthSelfCheck(input: {
       ...current,
       findings: [...current.findings, ...fixedCarry],
     };
-    await fs.mkdir(
-      input.baselinePath.replace(/[\\/][^\\/]+$/, ''),
-      { recursive: true }
-    ).catch(() => {});
+    await fs
+      .mkdir(input.baselinePath.replace(/[\\/][^\\/]+$/, ''), {
+        recursive: true,
+      })
+      .catch(() => {});
     await fs.writeFile(
       input.baselinePath,
       `${JSON.stringify(ledger, null, 2)}\n`,

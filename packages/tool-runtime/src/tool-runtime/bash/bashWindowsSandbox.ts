@@ -1185,7 +1185,11 @@ async function healWorkspaceDescendantLowTargets(
     const source = resolved.source ?? failure.dir;
     const sourceKey = normalizePathForCompare(source);
     // 显式标签在 cwd 自身（sourceKey===cwdKey）或后代才恢复；祖先 Low 仍拒绝
-    if (!isWithinOrSelf(source) || (!isStrictDescendant(source) && sourceKey !== cwdKey)) continue;
+    if (
+      !isWithinOrSelf(source) ||
+      (!isStrictDescendant(source) && sourceKey !== cwdKey)
+    )
+      continue;
     const key = sourceKey;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1214,7 +1218,8 @@ async function healWorkspaceDescendantLowTargets(
       healed.push(dir);
       logger.info('bash: workspace-low-auto-heal', {
         path: dir,
-        scope: normalizePathForCompare(dir) === cwdKey ? 'cwd-root' : 'descendant',
+        scope:
+          normalizePathForCompare(dir) === cwdKey ? 'cwd-root' : 'descendant',
       });
     } else {
       logger.warn('bash: workspace-low-auto-heal-failed', {
@@ -1400,14 +1405,15 @@ export async function inspectWindowsIntegrityPosture(
     }
     // 生产默认使用单进程 Win32 批量读标签；注入式 runIcacls/非 Windows 回退逐路径。
     const fastScan =
-      process.platform === 'win32' &&
-      !deps.runIcacls &&
-      descendants.length > 0
+      process.platform === 'win32' && !deps.runIcacls && descendants.length > 0
         ? await readWindowsIntegrityLabelsBatch(descendants)
         : null;
     const resolveOneChild = async (
       childPath: string
-    ): Promise<{ childPath: string; resolved: ResolvedIntegrityLevel } | null> => {
+    ): Promise<{
+      childPath: string;
+      resolved: ResolvedIntegrityLevel;
+    } | null> => {
       if (!pathExists(childPath)) return null;
       const resolved = await resolveEffectiveLevelDetailed(
         childPath,
@@ -1549,9 +1555,8 @@ export async function healWindowsIntegrityPosture(
           normalizePathForCompare(root) !== normalizePathForCompare(projectRoot)
       )
     : [];
-  const projectScopeRoots = deps.includeProjectRoot === true
-    ? [resolve(projectRoot)]
-    : [];
+  const projectScopeRoots =
+    deps.includeProjectRoot === true ? [resolve(projectRoot)] : [];
   const repairScopeRoots = [...projectScopeRoots, ...sessionRoots];
 
   for (const low of posture.low) {

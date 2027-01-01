@@ -151,9 +151,7 @@ export function findDangerousCommandMatch(command: string): string | null {
     DANGEROUS_COMMANDS.find((dangerousCommand) => {
       const d = dangerousCommand.toLowerCase().trim();
       if (!d) return false;
-      return d.includes(' ')
-        ? lowerCommand.includes(d)
-        : tokens.includes(d);
+      return d.includes(' ') ? lowerCommand.includes(d) : tokens.includes(d);
     }) ?? null
   );
 }

@@ -92,7 +92,10 @@ export function generateLegalSessionOperations(options: {
 
 export function verifyGeneratedSessionOperations(
   operations: readonly SessionOperationTemplate[]
-): { ok: boolean; violations: Array<{ index: number; rule: string; detail: string }> } {
+): {
+  ok: boolean;
+  violations: Array<{ index: number; rule: string; detail: string }>;
+} {
   const violations: Array<{ index: number; rule: string; detail: string }> = [];
   const deleted = new Set<string>();
   const createdFork = new Set<string>();
@@ -110,7 +113,10 @@ export function verifyGeneratedSessionOperations(
         detail: op.kind,
       });
     }
-    if (op.kind === 'project_scope' && typeof op.metadata?.projectId !== 'string') {
+    if (
+      op.kind === 'project_scope' &&
+      typeof op.metadata?.projectId !== 'string'
+    ) {
       violations.push({ index, rule: 'project-scope-missing', detail: '' });
     }
     if (op.kind === 'approval' || op.kind === 'compaction') {
@@ -126,12 +132,20 @@ export function verifyGeneratedSessionOperations(
     if (op.kind === 'delete') deleted.add(op.sessionId);
     if (op.kind === 'restore') {
       if (!deleted.has(op.sessionId)) {
-        violations.push({ index, rule: 'restore-before-delete', detail: op.sessionId });
+        violations.push({
+          index,
+          rule: 'restore-before-delete',
+          detail: op.sessionId,
+        });
       }
       deleted.delete(op.sessionId);
     }
     if (op.kind === 'fork' && deleted.has(op.sessionId)) {
-      violations.push({ index, rule: 'fork-deleted-source', detail: op.sessionId });
+      violations.push({
+        index,
+        rule: 'fork-deleted-source',
+        detail: op.sessionId,
+      });
     }
   });
   void createdFork;
@@ -317,9 +331,10 @@ export interface GeneratedSessionViolation {
 }
 
 /** 校验合成事件序列满足最小会话契约（供生成器自检/差分测试复用）。 */
-export function verifyGeneratedSessionEvents(
-  events: readonly LiriEvent[]
-): { ok: boolean; violations: GeneratedSessionViolation[] } {
+export function verifyGeneratedSessionEvents(events: readonly LiriEvent[]): {
+  ok: boolean;
+  violations: GeneratedSessionViolation[];
+} {
   const violations: GeneratedSessionViolation[] = [];
   let lastSeq = 0;
   let sessionId: string | undefined;
@@ -369,30 +384,53 @@ export function verifyGeneratedSessionEvents(
     const data = (ev.data ?? {}) as Record<string, unknown>;
     if (ev.type === 'turn/start') {
       if (openTurn !== null) {
-        violations.push({ seq: ev.seq, rule: 'turn-already-open', detail: `turn ${openTurn}` });
+        violations.push({
+          seq: ev.seq,
+          rule: 'turn-already-open',
+          detail: `turn ${openTurn}`,
+        });
       }
       if (typeof data.turn !== 'number') {
-        violations.push({ seq: ev.seq, rule: 'payload-field-missing', detail: 'turn' });
+        violations.push({
+          seq: ev.seq,
+          rule: 'payload-field-missing',
+          detail: 'turn',
+        });
       }
       openTurn = Number(data.turn ?? 0);
     } else if (ev.type === 'turn/end') {
       if (openTurn === null) {
-        violations.push({ seq: ev.seq, rule: 'turn-end-without-start', detail: 'no open turn' });
+        violations.push({
+          seq: ev.seq,
+          rule: 'turn-end-without-start',
+          detail: 'no open turn',
+        });
       }
       requireString(data, ['finishReason']);
       openTurn = null;
     } else if (ev.type === 'user/message') {
       requireString(data, ['messageId']);
-    } else if (ev.type === 'assistant/text' || ev.type === 'assistant/thinking') {
+    } else if (
+      ev.type === 'assistant/text' ||
+      ev.type === 'assistant/thinking'
+    ) {
       requireString(data, ['content', 'messageId']);
     } else if (ev.type === 'assistant/tool_call') {
       const id = data.toolCallId;
       requireString(data, ['name', 'toolCallId']);
       if (typeof id !== 'string' || !id) {
-        violations.push({ seq: ev.seq, rule: 'tool-call-id-missing', detail: '' });
+        violations.push({
+          seq: ev.seq,
+          rule: 'tool-call-id-missing',
+          detail: '',
+        });
       } else {
         if (declared.has(id)) {
-          violations.push({ seq: ev.seq, rule: 'duplicate-tool-call', detail: id });
+          violations.push({
+            seq: ev.seq,
+            rule: 'duplicate-tool-call',
+            detail: id,
+          });
         }
         declared.add(id);
       }
@@ -400,10 +438,18 @@ export function verifyGeneratedSessionEvents(
       const id = data.toolCallId;
       requireString(data, ['toolCallId', 'toolName']);
       if (typeof data.isError !== 'boolean') {
-        violations.push({ seq: ev.seq, rule: 'payload-field-missing', detail: 'isError' });
+        violations.push({
+          seq: ev.seq,
+          rule: 'payload-field-missing',
+          detail: 'isError',
+        });
       }
       if (typeof id !== 'string' || !declared.has(id)) {
-        violations.push({ seq: ev.seq, rule: 'tool-result-without-declaration', detail: String(id ?? '') });
+        violations.push({
+          seq: ev.seq,
+          rule: 'tool-result-without-declaration',
+          detail: String(id ?? ''),
+        });
       } else {
         answered.add(id);
       }
@@ -420,7 +466,11 @@ export function verifyGeneratedSessionEvents(
     }
   }
   if (openTurn !== null) {
-    violations.push({ seq: lastSeq, rule: 'turn-not-closed', detail: `turn ${openTurn}` });
+    violations.push({
+      seq: lastSeq,
+      rule: 'turn-not-closed',
+      detail: `turn ${openTurn}`,
+    });
   }
   return { ok: violations.length === 0, violations };
 }

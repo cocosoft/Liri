@@ -162,4 +162,3 @@ export async function scanPendingKernelMaintenanceJournals(
   }
   return { pending, corrupt };
 }
-

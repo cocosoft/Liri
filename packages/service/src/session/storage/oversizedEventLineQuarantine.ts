@@ -115,8 +115,7 @@ async function cleanupCandidates(
     for (let i = 0; i < remainingArtifacts.length; i++) {
       const item = remainingArtifacts[i];
       // 至少保留最新一份：即便单份就超过预算，也留给取证窗口由 TTL 兜底。
-      const withinBudget =
-        keptBytes + item.size <= maxTotalBytes || i === 0;
+      const withinBudget = keptBytes + item.size <= maxTotalBytes || i === 0;
       if (withinBudget) {
         keptBytes += item.size;
         continue;

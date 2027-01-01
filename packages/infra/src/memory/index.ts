@@ -110,10 +110,7 @@ export { MemorySummarizer } from './services/MemorySummarizer';
 
 // 导出会话上下文类型（记忆检索专用）
 export type { MemorySessionContext } from './types/SessionContext';
-export type {
-  MemorySearchMode,
-  MemorySearchDiagnostics,
-} from './types/Memory';
+export type { MemorySearchMode, MemorySearchDiagnostics } from './types/Memory';
 
 // P2-5: 记忆类型扩展（FEEDBACK/REFERENCE + XML 模板）
 export {

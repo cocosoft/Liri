@@ -196,7 +196,9 @@ export async function replayKernelSessionTrace(options: {
       ...(catalog?.metadata.roundCount !== undefined
         ? { roundCount: catalog.metadata.roundCount }
         : {}),
-      ...(catalog?.status !== undefined ? { status: String(catalog.status) } : {}),
+      ...(catalog?.status !== undefined
+        ? { status: String(catalog.status) }
+        : {}),
       ...(catalog?.title !== undefined ? { title: catalog.title } : {}),
     },
     messageSnapshot,

@@ -10,7 +10,6 @@ export interface QueryableSession {
   metadata?: unknown;
 }
 
-
 export interface SessionListQuery {
   moduleType?: string;
   projectId?: string;

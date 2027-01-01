@@ -21,7 +21,6 @@
  * 返回结果对象（不抛错，对齐网关既有模式）；HTTP 层据此映射 4xx/201。
  */
 
-
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
@@ -217,7 +216,6 @@ export async function forkSessionFrom(
     );
     otel.endSpanSafe(span);
     return kernelResult;
-
   } catch (e) {
     logger.warn('forkSession:失败', {
       sourceId,
@@ -493,4 +491,3 @@ async function rollbackForkedChild(
     });
   });
 }
-

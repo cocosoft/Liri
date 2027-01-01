@@ -96,10 +96,7 @@ function extractVisibleParts(message: TranscriptMessageInput): string[] {
               ? fn.name
               : 'tool';
         const args = stringifyToolInput(
-          block.input ??
-            block.args ??
-            block.arguments ??
-            fn?.arguments
+          block.input ?? block.args ?? block.arguments ?? fn?.arguments
         );
         parts.push(`[tool] ${name}${args ? ` ${args}` : ''}`);
       } else if (type === 'tool_result') {
@@ -127,9 +124,7 @@ function extractVisibleParts(message: TranscriptMessageInput): string[] {
           : typeof fn?.name === 'string'
             ? fn.name
             : 'tool';
-      const args = stringifyToolInput(
-        c.arguments ?? c.args ?? fn?.arguments
-      );
+      const args = stringifyToolInput(c.arguments ?? c.args ?? fn?.arguments);
       parts.push(`[tool_call] ${name}${args ? ` ${args}` : ''}`);
     }
   }

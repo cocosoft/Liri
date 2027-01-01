@@ -303,9 +303,7 @@ export { SessionActivityTracker } from './activity/SessionActivityTracker.js';
 export { SessionStateHydrator } from './hydration/SessionStateHydrator.js';
 // 阶段 P2/P3：新内核会话运行时门面（供生产读写路径按会话接入）
 export { SessionNotFoundError } from './contracts/sessionPersistenceContract.js';
-export {
-  KernelSessionRuntime,
-} from './kernel/KernelSessionRuntime.js';
+export { KernelSessionRuntime } from './kernel/KernelSessionRuntime.js';
 export type {
   KernelSessionRuntimeOptions,
   KernelRuntimeAppendResult,
@@ -577,5 +575,3 @@ export {
   type RunFailureEvidence,
   type RunFailureDiagnosis,
 } from './kernel/SessionRunFailureDiagnosis.js';
-
-

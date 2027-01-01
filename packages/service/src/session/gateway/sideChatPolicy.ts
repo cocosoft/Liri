@@ -93,7 +93,9 @@ export async function hasSideChatUsageAfterSeed(
       limit: pageSize,
     });
     if (!events || events.length === 0) return false;
-    if (events.some((event) => event.seq > seed && isSideChatUsageEvent(event))) {
+    if (
+      events.some((event) => event.seq > seed && isSideChatUsageEvent(event))
+    ) {
       return true;
     }
     const lastSeq = events[events.length - 1]?.seq;

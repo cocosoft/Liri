@@ -1315,7 +1315,6 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         const root = this.rootFor(sessionId);
         const movedRoot = await this.moveSessionDirToTrash(root, sessionId);
         if (movedRoot) moved.push({ root, trashDir: movedRoot });
-
       } catch (err) {
         // I3：多分区部分已移走时必须还原，否则内存态仍声称会话在原分区但磁盘实体已进 .trash
         for (const item of moved.reverse()) {

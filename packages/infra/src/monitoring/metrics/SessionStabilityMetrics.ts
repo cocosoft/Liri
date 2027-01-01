@@ -43,7 +43,11 @@ const RUNTIME_STARTED_AT = new Date().toISOString();
 
 export interface SessionStabilitySnapshot {
   abortByReason: Record<string, number>;
-  mutexWaitMs: { count: number; sum: number; buckets: Record<string, number> } | null;
+  mutexWaitMs: {
+    count: number;
+    sum: number;
+    buckets: Record<string, number>;
+  } | null;
   finalizeDurationMs: {
     count: number;
     sum: number;
@@ -173,10 +177,7 @@ export function recordSessionViteWatchCrash(): void {
   ).inc();
 }
 
-export function recordToolFailure(
-  tool: string,
-  failureKind: string
-): void {
+export function recordToolFailure(tool: string, failureKind: string): void {
   getOrCreateCounter(
     SESSION_STABILITY_METRIC_NAMES.toolFailureTotal,
     '工具失败总数（按工具与结构化失败分类）',

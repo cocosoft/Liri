@@ -253,8 +253,7 @@ export class RunLogger {
   ): Promise<RunFailureDiagnosis | null> {
     if (!runId) return null;
     const failedStop =
-      options.stopReason !== undefined &&
-      options.stopReason !== 'completed';
+      options.stopReason !== undefined && options.stopReason !== 'completed';
     try {
       await this.writeQueue;
       const logFile = options.logFile ?? getDailyLogPath(this.dir);
@@ -294,8 +293,7 @@ export class RunLogger {
         sessionId: entry.sessionId,
         ...(options.stopReason ? { stopReason: options.stopReason } : {}),
         firstDivergentSeq: index,
-        firstDivergentTurn:
-          typeof entry.turn === 'number' ? entry.turn : null,
+        firstDivergentTurn: typeof entry.turn === 'number' ? entry.turn : null,
         firstDivergentEntry: entry,
         probes: found?.probes ?? 0,
         bounded: {
@@ -310,11 +308,7 @@ export class RunLogger {
           diagnosticsDir,
           `${runId.replace(/[^A-Za-z0-9_.-]/g, '_')}.json`
         );
-        await writeFile(
-          savedPath,
-          JSON.stringify(diagnosis, null, 2),
-          'utf-8'
-        );
+        await writeFile(savedPath, JSON.stringify(diagnosis, null, 2), 'utf-8');
         diagnosis.savedPath = savedPath;
       } catch {
         // @ignore-catch — 诊断落盘失败不覆盖已定位结果

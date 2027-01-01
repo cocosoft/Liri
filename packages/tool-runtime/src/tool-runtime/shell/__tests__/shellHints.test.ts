@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  buildShellHint,
-  buildWrongShellHint,
-} from '../shellHints';
+import { buildShellHint, buildWrongShellHint } from '../shellHints';
 
 describe('unified shell hints (Task 2)', () => {
   test('windows cmd + PowerShell cmdlet => wrong_shell with powershell tool guidance', () => {

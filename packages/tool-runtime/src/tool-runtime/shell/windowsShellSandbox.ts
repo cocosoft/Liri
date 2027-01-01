@@ -3,12 +3,7 @@
  * - 统一 TEMP/TMP/TMPDIR 指向受管临时目录
  * - 将 Low 完整性/icacls 失败转成结构化 safety_blocked/env_unavailable
  */
-import {
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-} from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { ShellFailureKind } from './shellContract';

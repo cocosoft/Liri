@@ -5,7 +5,6 @@
 import { PROJECT_ENTITY_ID_RE } from '@openliri/infra/constants';
 import type { LiteSessionSummary } from './LiteSessionLister';
 
-
 export interface LiteSessionQuery {
   moduleType?: string;
   projectId?: string;
@@ -26,7 +25,8 @@ function resolveModuleType(s: LiteSessionSummary): string {
   if (s.moduleType) return s.moduleType;
   if (
     typeof s.workspaceId === 'string' &&
-    (/^project-/.test(s.workspaceId) || PROJECT_ENTITY_ID_RE.test(s.workspaceId))
+    (/^project-/.test(s.workspaceId) ||
+      PROJECT_ENTITY_ID_RE.test(s.workspaceId))
   ) {
     return 'project';
   }

@@ -25,9 +25,9 @@ describe('shell executor shared helpers (Task 5)', () => {
     expect(
       normalizeShellFailureKind({ exitCode: 1, expectedNonzeroExit: true })
     ).toBe('expected_nonzero_exit');
-    expect(
-      normalizeShellFailureKind({ errorCode: 'ENOENT' })
-    ).toBe('env_unavailable');
+    expect(normalizeShellFailureKind({ errorCode: 'ENOENT' })).toBe(
+      'env_unavailable'
+    );
   });
 
   test('unified output truncation notice mentions head/tail', () => {

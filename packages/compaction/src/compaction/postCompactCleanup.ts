@@ -19,4 +19,3 @@ import { handleError } from '@openliri/infra/error';
 export function runPostCompactCleanup(_querySource?: string): void {
   // v0.5.0：旧 SessionStorage 消息缓存已随旧链移除，无需额外清理。
 }
-

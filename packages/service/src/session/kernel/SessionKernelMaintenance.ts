@@ -178,7 +178,7 @@ export async function runSessionKernelMaintenance(
     return {
       command: SESSION_KERNEL_COMMAND.recover,
       recovery: await runMaintenanceRecovery({
-          kernelSessionsDir: options.kernelSessionsDir,
+        kernelSessionsDir: options.kernelSessionsDir,
         execute: options.execute === true,
       }),
     };
@@ -188,7 +188,7 @@ export async function runSessionKernelMaintenance(
       command: SESSION_KERNEL_COMMAND.status,
       status: await buildSessionKernelHealthReport({
         kernelSessionsDir: options.kernelSessionsDir,
-          port,
+        port,
       }),
     };
   }
@@ -197,7 +197,7 @@ export async function runSessionKernelMaintenance(
       command: SESSION_KERNEL_COMMAND.doctor,
       health: await buildSessionKernelHealthReport({
         kernelSessionsDir: options.kernelSessionsDir,
-          port,
+        port,
       }),
     };
   }
@@ -316,4 +316,3 @@ export async function runSessionKernelMaintenance(
   }
   throw new Error(`unsupported maintenance command: ${options.command}`);
 }
-

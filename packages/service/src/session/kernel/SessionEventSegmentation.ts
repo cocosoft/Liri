@@ -60,8 +60,7 @@ export function segmentSessionEvents(
     }
     if (ev.type === 'turn/start') {
       const start = i;
-      const turn =
-        typeof ev.data?.turn === 'number' ? ev.data.turn : undefined;
+      const turn = typeof ev.data?.turn === 'number' ? ev.data.turn : undefined;
       let j = i;
       while (j < events.length) {
         if (events[j]!.type === 'turn/end') {
@@ -133,7 +132,9 @@ export interface SessionEventSegmentSummary {
 export function summarizeSessionEventSegments(
   events: readonly SegmentableEvent[],
   options?: {
-    deriveDigest?: (prefixEvents: readonly SegmentableEvent[]) => CanonicalSessionDigest;
+    deriveDigest?: (
+      prefixEvents: readonly SegmentableEvent[]
+    ) => CanonicalSessionDigest;
     reference?: CanonicalSessionDigest;
   }
 ): SessionEventSegmentSummary[] {
@@ -174,9 +175,7 @@ export interface EventPrefixBisectionResult {
 export function bisectFirstDivergentEventSegment(input: {
   leftEvents: readonly SegmentableEvent[];
   rightEvents: readonly SegmentableEvent[];
-  deriveDigest: (
-    events: readonly SegmentableEvent[]
-  ) => CanonicalSessionDigest;
+  deriveDigest: (events: readonly SegmentableEvent[]) => CanonicalSessionDigest;
 }): EventPrefixBisectionResult {
   const leftSegments = segmentSessionEvents(input.leftEvents);
   const rightSegments = segmentSessionEvents(input.rightEvents);

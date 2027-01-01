@@ -726,9 +726,7 @@ export class SessionMessagesRead {
     const rawLimit = query?.limit;
     const rawMaxVisible = query?.maxVisible;
     const limit =
-      typeof rawLimit === 'number' &&
-      Number.isFinite(rawLimit) &&
-      rawLimit > 0
+      typeof rawLimit === 'number' && Number.isFinite(rawLimit) && rawLimit > 0
         ? Math.floor(rawLimit)
         : rawLimit !== undefined && !Number.isFinite(rawLimit)
           ? 1000
@@ -741,7 +739,7 @@ export class SessionMessagesRead {
         : rawMaxVisible !== undefined && !Number.isFinite(rawMaxVisible)
           ? 100
           : undefined;
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+
     if (limit == null && maxVisible == null) {
       return { messages: visible, hasMore: false };
     }
@@ -879,8 +877,9 @@ export class SessionMessagesRead {
       const sizeBytes = await hook.readSessionSizeBytes(sessionId);
       if (generation === undefined || sizeBytes === undefined) return null;
       const overlay = await this._readKernelProjectionOverlay(sessionId);
-      const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
-        ?.metadata;
+      const sessionMeta = this.deps
+        .getSessionManager()
+        .getSession(sessionId)?.metadata;
       const metaHash = createHash('sha256')
         .update(
           JSON.stringify({
@@ -960,9 +959,7 @@ export class SessionMessagesRead {
       | undefined;
 
     const tailSeq =
-      kernelEvents.length > 0
-        ? kernelEvents[kernelEvents.length - 1].seq
-        : 0;
+      kernelEvents.length > 0 ? kernelEvents[kernelEvents.length - 1].seq : 0;
     const mappedProjections: DerivedMessage[] = projections.map((m) => ({
       id: m.id,
       role: m.role.toLowerCase(),
@@ -1236,9 +1233,8 @@ export class SessionMessagesRead {
           if (cleanedMapped !== mapped) {
             logger.info('getSessionMessages:清理历史 thinking 误转正文投影', {
               sessionId,
-              cleanedCount: cleanedMapped.filter(
-                (m, idx) => m !== mapped[idx]
-              ).length,
+              cleanedCount: cleanedMapped.filter((m, idx) => m !== mapped[idx])
+                .length,
             });
           }
         }
@@ -1664,5 +1660,4 @@ export class SessionMessagesRead {
     // v0.5.0：无内核事件即视为空/不可读，不再回退旧 EventLogStorage。
     return { events: [], tailSeq: 0, hasEarlier: false, hasMore: false };
   }
-
 }

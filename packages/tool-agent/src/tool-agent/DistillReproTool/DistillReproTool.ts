@@ -318,7 +318,11 @@ export const DistillReproTool = {
           mkdirSync(root, { recursive: true });
           const fixturePath = join(root, 'fixture.json');
           const scriptPath = join(root, 'repro_assert.ts');
-          writeFileSync(fixturePath, JSON.stringify(result.fixture, null, 2), 'utf-8');
+          writeFileSync(
+            fixturePath,
+            JSON.stringify(result.fixture, null, 2),
+            'utf-8'
+          );
           writeFileSync(scriptPath, result.assertScript, 'utf-8');
           const summary = {
             ok: true,

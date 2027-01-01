@@ -106,4 +106,3 @@ export async function exportKernelSessionToLegacyFile(
   );
   return { sessionId, messages: messages.length, outputPath };
 }
-

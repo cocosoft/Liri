@@ -7,10 +7,7 @@
 import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
 import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
 import type { LiriEvent } from '../types/events';
-import type {
-  FTSSearchMeta,
-  FTSSearchResult,
-} from '../persistence/ftsTypes';
+import type { FTSSearchMeta, FTSSearchResult } from '../persistence/ftsTypes';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
 import { SessionEventSearchIndex } from './SessionEventSearchIndex';
 import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';

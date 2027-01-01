@@ -729,7 +729,13 @@ export function buildMissingSegmentCandidateHint(
     scored.push({ rel: `./${dir}`, score: nameScore(dir), depth: 1 });
   }
   // 有界递归搜索：只在最近存在祖先以下找同名/高相似目录，跳过噪声目录
-  const ANCESTOR_SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next']);
+  const ANCESTOR_SKIP_DIRS = new Set([
+    'node_modules',
+    '.git',
+    'dist',
+    'build',
+    '.next',
+  ]);
   let scanned = 0;
   const MAX_SCANNED = 2000;
   const ANCESTOR_MAX_DEPTH = 4;
@@ -760,7 +766,10 @@ export function buildMissingSegmentCandidateHint(
     }
   };
   walk(ancestor, [], 1);
-  const unique = new Map<string, { rel: string; score: number; depth: number }>();
+  const unique = new Map<
+    string,
+    { rel: string; score: number; depth: number }
+  >();
   for (const c of scored) {
     const prev = unique.get(c.rel);
     if (!prev || c.score < prev.score) unique.set(c.rel, c);
@@ -781,7 +790,9 @@ export function buildMissingSegmentCandidateHint(
     : '同级现有目录';
   return `目录 "${missing}" 在 "${ancestor}" 下不存在；${candidateLabel}: ${ranked
     .map((c) => c.rel)
-    .join(', ')}${more}；可用 glob(pattern="**/${missing}*") 或先查看候选父目录`;
+    .join(
+      ', '
+    )}${more}；可用 glob(pattern="**/${missing}*") 或先查看候选父目录`;
 }
 
 /**

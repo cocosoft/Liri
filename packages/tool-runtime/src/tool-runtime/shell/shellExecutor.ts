@@ -234,8 +234,7 @@ export async function runShellProcess(
     };
   }
   const startedAt = Date.now();
-  const spec =
-    options.spawnSpec ?? shellSpawnSpec(request.shell, command);
+  const spec = options.spawnSpec ?? shellSpawnSpec(request.shell, command);
 
   let child: ChildProcess | undefined;
   try {

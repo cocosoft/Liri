@@ -227,9 +227,7 @@ export class RecallMemoryTool {
                       : scope === 'global'
                         ? '未找到全局相关记忆。'
                         : '未找到相关记忆。';
-            const text = degradedNotice
-              ? `${degradedNotice}\n${hint}`
-              : hint;
+            const text = degradedNotice ? `${degradedNotice}\n${hint}` : hint;
             return createToolResult(text, {
               metadata: resultMetadata,
               newMessages: [{ role: 'system', content: text }],

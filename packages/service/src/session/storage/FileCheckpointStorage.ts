@@ -303,7 +303,9 @@ export class FileCheckpointStorage implements CheckpointStorage {
       const matched = files.find((f) => pattern.test(f));
       if (!matched) return;
 
-      await unlinkCheckpointFileWithRetry(path.join(this.resolveStorageDir(), matched));
+      await unlinkCheckpointFileWithRetry(
+        path.join(this.resolveStorageDir(), matched)
+      );
     } catch (err) {
       logger.warn('Failed to delete checkpoint', {
         checkpointId,
@@ -326,7 +328,9 @@ export class FileCheckpointStorage implements CheckpointStorage {
 
       for (const file of matched) {
         try {
-          await unlinkCheckpointFileWithRetry(path.join(this.resolveStorageDir(), file));
+          await unlinkCheckpointFileWithRetry(
+            path.join(this.resolveStorageDir(), file)
+          );
         } catch (delErr) {
           // KB-CKPT-DEL-ENTRY（2026-08-29）：单文件删除失败静默 continue → 残留检查点
           logger.warn('删除检查点文件失败，跳过', {

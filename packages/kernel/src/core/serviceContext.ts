@@ -30,8 +30,15 @@ export interface ServicePluginContext {
   get<T>(key: ServiceKey<T>): T;
   has<T>(key: ServiceKey<T>): boolean;
   provide<T>(key: ServiceKey<T>, value: T): () => void;
-  effect(fn: () => void | Disposer | Promise<void | Disposer>, label?: string): Disposer;
-  on(event: string, listener: (...args: unknown[]) => unknown, options?: { prepend?: boolean }): Disposer;
+  effect(
+    fn: () => void | Disposer | Promise<void | Disposer>,
+    label?: string
+  ): Disposer;
+  on(
+    event: string,
+    listener: (...args: unknown[]) => unknown,
+    options?: { prepend?: boolean }
+  ): Disposer;
   emit(event: string, ...args: unknown[]): void;
   parallel(event: string, ...args: unknown[]): Promise<void>;
   serial(event: string, ...args: unknown[]): Promise<unknown[]>;
@@ -42,7 +49,10 @@ export interface ServicePluginContext {
 export interface ServicePlugin<TConfig = unknown> {
   readonly name: string;
   readonly inject?: readonly ServiceKey<unknown>[];
-  apply(ctx: ServicePluginContext, config: TConfig): void | Disposer | Promise<void | Disposer>;
+  apply(
+    ctx: ServicePluginContext,
+    config: TConfig
+  ): void | Disposer | Promise<void | Disposer>;
 }
 
 interface Listener {
@@ -253,6 +263,7 @@ export class ServiceContext implements ServicePluginContext {
   }
 
   private assertActive(): void {
-    if (this.disposed) throw new Error(`ServiceContext disposed: ${this.scope}`);
+    if (this.disposed)
+      throw new Error(`ServiceContext disposed: ${this.scope}`);
   }
 }

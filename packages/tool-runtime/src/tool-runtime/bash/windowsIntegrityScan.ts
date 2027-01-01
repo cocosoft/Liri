@@ -3,12 +3,7 @@
  *
  * 跳过依赖/构建/VCS 大目录，并限制 5000 条，避免 `diagnose integrity` 拖垮启动/终端。
  */
-import {
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  statSync,
-} from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import {
   basename,
   dirname,
@@ -96,10 +91,7 @@ export function resolveLinkedWorktreeGitDir(cwd: string): string | null {
   }
 }
 
-function collectWorktreeRoots(
-  cwd: string,
-  projectRoot: string
-): string[] {
+function collectWorktreeRoots(cwd: string, projectRoot: string): string[] {
   const gitDir = resolveLinkedWorktreeGitDir(cwd);
   if (!gitDir) return [];
   const commonGitDir = resolveCommonGitDir(gitDir);
@@ -149,7 +141,10 @@ export function collectSessionIntegrityRoots(input: {
       push(root);
     }
   }
-  for (const root of collectWorktreeRoots(input.projectRoot, input.projectRoot)) {
+  for (const root of collectWorktreeRoots(
+    input.projectRoot,
+    input.projectRoot
+  )) {
     push(root);
   }
   return out;

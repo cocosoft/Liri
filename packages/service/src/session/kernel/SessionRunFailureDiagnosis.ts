@@ -68,9 +68,7 @@ function classifyAnomaly(
       kind: 'tool-error',
       seq: event.seq,
       turn,
-      ...(asString(data.toolName)
-        ? { toolName: asString(data.toolName) }
-        : {}),
+      ...(asString(data.toolName) ? { toolName: asString(data.toolName) } : {}),
       ...(asString(data.toolCallId)
         ? { toolCallId: asString(data.toolCallId) }
         : {}),
@@ -105,7 +103,9 @@ function classifyAnomaly(
       kind: 'status-error',
       seq: event.seq,
       turn,
-      ...(message ? { message: redactSensitiveText(message).slice(0, 300) } : {}),
+      ...(message
+        ? { message: redactSensitiveText(message).slice(0, 300) }
+        : {}),
     };
   }
   if (event.type === 'error') {
@@ -114,13 +114,17 @@ function classifyAnomaly(
       kind: 'error-event',
       seq: event.seq,
       turn,
-      ...(message ? { message: redactSensitiveText(message).slice(0, 300) } : {}),
+      ...(message
+        ? { message: redactSensitiveText(message).slice(0, 300) }
+        : {}),
     };
   }
   return null;
 }
 
-function collectTurnBuckets(events: readonly RunTraceEventLike[]): TurnBucket[] {
+function collectTurnBuckets(
+  events: readonly RunTraceEventLike[]
+): TurnBucket[] {
   const buckets: TurnBucket[] = [];
   let current: TurnBucket | null = null;
   let syntheticTurn = 0;
@@ -195,9 +199,13 @@ export function diagnoseFirstDivergentTurn(
     return (
       d.finishReason === 'error' ||
       d.finishReason === 'canceled' ||
-      ['error', 'failed', 'aborted', 'system_aborted', 'reasoning_error'].includes(
-        String(d.terminationReason ?? '')
-      )
+      [
+        'error',
+        'failed',
+        'aborted',
+        'system_aborted',
+        'reasoning_error',
+      ].includes(String(d.terminationReason ?? ''))
     );
   });
   const failed = !!lastTurnAnomaly || turnEndedError || seen;
@@ -248,7 +256,11 @@ export async function writeRunFailureDiagnosis(
         ? {
             ...diagnosis.evidence,
             ...(diagnosis.evidence.message
-              ? { message: redactSensitiveText(diagnosis.evidence.message).slice(0, 300) }
+              ? {
+                  message: redactSensitiveText(
+                    diagnosis.evidence.message
+                  ).slice(0, 300),
+                }
               : {}),
           }
         : undefined,

@@ -25,15 +25,15 @@
  * 行为与导出保持不变：`bashWindowsSandbox.ts` 仍 re-export 公开符号供既有调用方使用。
  */
 
-import { execFile } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { decodeWindowsConsoleOutput } from "@openliri/sandbox";
+import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { decodeWindowsConsoleOutput } from '@openliri/sandbox';
 import {
   grantKey,
   type IntegrityGrantEntry,
   type IntegrityLevel,
-} from "./windowsIntegrityJournal";
+} from './windowsIntegrityJournal';
 
 export interface IcaclsResult {
   ok: boolean;
@@ -59,22 +59,22 @@ export function describeIcaclsFailure(error: {
   killed?: boolean;
   signal?: string;
 }): string {
-  const stderr = String(error.stderr ?? "").trim();
+  const stderr = String(error.stderr ?? '').trim();
   if (error.killed) {
-    return "icacls 超时（120s；大仓库改 DACL 会触发整树继承传播，属已知耗时）";
+    return 'icacls 超时（120s；大仓库改 DACL 会触发整树继承传播，属已知耗时）';
   }
   if (error.signal) {
     return `icacls 被信号终止（${error.signal}）`;
   }
   if (stderr) return stderr;
-  return error.message ?? "icacls 调用失败（无 stderr）";
+  return error.message ?? 'icacls 调用失败（无 stderr）';
 }
 
 /** 无控制台子进程输出解码：按 UTF-8 严格解码，失败行按系统 OEM 码页（中文 GBK）兜底 */
 function decodeIcaclsOutput(data: string | Buffer | undefined): string {
-  if (data === undefined || data === null) return "";
-  if (typeof data === "string") return data;
-  if (data.length === 0) return "";
+  if (data === undefined || data === null) return '';
+  if (typeof data === 'string') return data;
+  if (data.length === 0) return '';
   return decodeWindowsConsoleOutput(data);
 }
 
@@ -82,7 +82,7 @@ function decodeIcaclsOutput(data: string | Buffer | undefined): string {
 export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
   return await new Promise<IcaclsResult>((resolve) => {
     execFile(
-      "icacls.exe",
+      'icacls.exe',
       args,
       {
         windowsHide: true,
@@ -90,7 +90,7 @@ export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
         timeout: 120_000,
         // 2026-12-21：icacls 在无控制台子进程里按系统 OEM 码页输出（中文 Windows 为 GBK），
         // 直接按 UTF-8 解码会把「拒绝访问」变成乱码 —— 取原始字节后按 UTF-8/GBK 逐行解码。
-        encoding: "buffer",
+        encoding: 'buffer',
         maxBuffer: 8 * 1024 * 1024,
       },
       (error, stdoutRaw, stderrRaw) => {
@@ -116,7 +116,7 @@ export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
             signal: enriched.signal,
           }),
         });
-      },
+      }
     );
   });
 };
@@ -124,7 +124,7 @@ export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
 /** 构造「把目录（含子对象）完整性标签设为 level」的 argv（纯函数） */
 export function buildIntegrityLevelArgs(
   dir: string,
-  level: IntegrityLevel,
+  level: IntegrityLevel
 ): string[] {
   // 2026-12-15（P0-5）：目标可能是**既有文件**（工作区文件删除/移动链路）。
   // 文件不接受 `(OI)(CI)`（实测 icacls 返回 0 但标签未变）⇒ 必须用纯级别；
@@ -135,7 +135,7 @@ export function buildIntegrityLevelArgs(
   } catch {
     // @ignore-catch 探测失败 ⇒ 按目录形态（既有行为）
   }
-  return [dir, "/setintegritylevel", isFile ? level : `(OI)(CI)${level}`];
+  return [dir, '/setintegritylevel', isFile ? level : `(OI)(CI)${level}`];
 }
 
 /**
@@ -161,10 +161,10 @@ export function parseIntegrityLevel(text: string): IntegrityLevel | null {
     // 继承专用（(IO)）⇒ 不作用于该对象本身
     if (/\(IO\)/i.test(line)) continue;
     let level: IntegrityLevel | null = null;
-    if (/\blow\b|低/i.test(line)) level = "Low";
-    else if (/\bmedium\b|中/i.test(line)) level = "Medium";
-    else if (/\bhigh\b|高/i.test(line)) level = "High";
-    else if (/\bsystem\b|系统/i.test(line)) level = "System";
+    if (/\blow\b|低/i.test(line)) level = 'Low';
+    else if (/\bmedium\b|中/i.test(line)) level = 'Medium';
+    else if (/\bhigh\b|高/i.test(line)) level = 'High';
+    else if (/\bsystem\b|系统/i.test(line)) level = 'System';
     if (!level) continue;
     // 2026-12-07（真机 `mkdir app/...`）：`(I)` = 从父目录**继承**的标签。
     // 父目录被临时降 Low 时，子目录的 icacls 输出会同时出现「显式 Medium + 继承 Low」；
@@ -173,32 +173,32 @@ export function parseIntegrityLevel(text: string): IntegrityLevel | null {
     // 继承标签只在无显式标签时兜底。
     const inherited = /\(I\)/i.test(line);
     if (inherited) {
-      if (level === "Low") inheritedLow = true;
+      if (level === 'Low') inheritedLow = true;
       else if (!inheritedFirst) inheritedFirst = level;
     } else {
       // 同一对象可能残留多条**显式**标签 ACE（旧版 `/grant` + 新 `/setintegritylevel`）：
       // 只要还存在显式 Low，就按 Low 判定（安全侧），不依赖输出顺序。
-      if (level === "Low") explicitLow = true;
+      if (level === 'Low') explicitLow = true;
       else if (!explicitFirst) explicitFirst = level;
     }
   }
-  if (explicitLow) return "Low";
-  return explicitFirst ?? (inheritedLow ? "Low" : inheritedFirst);
+  if (explicitLow) return 'Low';
+  return explicitFirst ?? (inheritedLow ? 'Low' : inheritedFirst);
 }
 
 /** 沿父目录向上找**生效**的完整性级别（都没有显式标签 ⇒ NTFS 默认 Medium） */
 export async function resolveEffectiveLevel(
   startDir: string,
-  run: IcaclsRunner,
+  run: IcaclsRunner
 ): Promise<IntegrityLevel> {
   let current = resolve(startDir);
   for (;;) {
     const out = await run([current]);
-    if (!out.ok) return "Medium";
+    if (!out.ok) return 'Medium';
     const level = parseIntegrityLevel(out.stdout);
     if (level) return level;
     const parent = dirname(current);
-    if (parent === current) return "Medium";
+    if (parent === current) return 'Medium';
     current = parent;
   }
 }
@@ -222,7 +222,7 @@ export interface ResolvedIntegrityLevel {
 export async function resolveEffectiveLevelDetailed(
   startDir: string,
   run: IcaclsRunner,
-  memo: Map<string, ResolvedIntegrityLevel>,
+  memo: Map<string, ResolvedIntegrityLevel>
 ): Promise<ResolvedIntegrityLevel> {
   let current = resolve(startDir);
   const visited: string[] = [];
@@ -237,7 +237,7 @@ export async function resolveEffectiveLevelDetailed(
     const out = await run([current]);
     if (!out.ok) {
       const result: ResolvedIntegrityLevel = {
-        level: "Medium",
+        level: 'Medium',
         unreadable: current,
       };
       for (const entry of visited) memo.set(entry, result);
@@ -251,7 +251,7 @@ export async function resolveEffectiveLevelDetailed(
     }
     const parent = dirname(current);
     if (parent === current) {
-      const result: ResolvedIntegrityLevel = { level: "Medium" };
+      const result: ResolvedIntegrityLevel = { level: 'Medium' };
       for (const entry of visited) memo.set(entry, result);
       return result;
     }
@@ -261,9 +261,9 @@ export async function resolveEffectiveLevelDetailed(
 
 /** 路径比较用规范化（Windows 大小写不敏感；统一分隔符，跨平台测试也能比对） */
 export function normalizePathForCompare(path: string): string {
-  const normalized = resolve(path).replace(/[\\/]+/g, "\\");
+  const normalized = resolve(path).replace(/[\\/]+/g, '\\');
   const trimmed =
-    normalized.length > 1 ? normalized.replace(/\\+$/, "") : normalized;
+    normalized.length > 1 ? normalized.replace(/\\+$/, '') : normalized;
   return trimmed.toLowerCase();
 }
 
@@ -282,7 +282,7 @@ export function isSameOrInside(path: string, root: string): boolean {
  */
 export function findCoveringGrantAncestor(
   dir: string,
-  roots: Iterable<string>,
+  roots: Iterable<string>
 ): string | null {
   const target = normalizePathForCompare(dir);
   let best: string | null = null;
@@ -306,25 +306,25 @@ export function findCoveringGrantAncestor(
  * - `data`（含 sessions/permissions 等）、`sessions`、`memory` 排除自身及全部子孙。
  */
 export function controlPlaneTargets(
-  dataDir: string,
+  dataDir: string
 ): Array<{ path: string; label: string; includeChildren: boolean }> {
   const root = dirname(resolve(dataDir));
   return [
-    { path: root, label: "控制面根（~/.pyapp）", includeChildren: false },
-    { path: dataDir, label: "数据目录（data）", includeChildren: true },
+    { path: root, label: '控制面根（~/.pyapp）', includeChildren: false },
+    { path: dataDir, label: '数据目录（data）', includeChildren: true },
     {
-      path: join(root, "sessions"),
-      label: "会话目录（sessions）",
+      path: join(root, 'sessions'),
+      label: '会话目录（sessions）',
       includeChildren: true,
     },
     {
-      path: join(root, "memory"),
-      label: "长期记忆目录（memory）",
+      path: join(root, 'memory'),
+      label: '长期记忆目录（memory）',
       includeChildren: true,
     },
     {
-      path: join(root, "permissions"),
-      label: "审批规则目录（permissions）",
+      path: join(root, 'permissions'),
+      label: '审批规则目录（permissions）',
       includeChildren: true,
     },
   ];
@@ -340,8 +340,8 @@ export function controlPlaneTargets(
  */
 export function managedLandingPoints(dataDir: string): string[] {
   const root = dirname(resolve(dataDir));
-  return ["output", "downloads", "temp", "attachments"].map((name) =>
-    join(root, name),
+  return ['output', 'downloads', 'temp', 'attachments'].map((name) =>
+    join(root, name)
   );
 }
 
@@ -352,28 +352,28 @@ export function managedLandingPoints(dataDir: string): string[] {
  */
 export function describeLowAttribution(params: {
   dir: string;
-  kind: "control-plane" | "target";
+  kind: 'control-plane' | 'target';
   journalPath: string;
   journalEntries: IntegrityGrantEntry[];
 }): string {
   const entry = params.journalEntries.find(
     (item) =>
       grantKey(item.dir) === grantKey(params.dir) ||
-      isSameOrInside(params.dir, item.dir),
+      isSameOrInside(params.dir, item.dir)
   );
   const origin = entry
     ? `本进程授权台账有记录（${entry.dir}，原级别 ${entry.restoreLevel}）⇒ 疑似上次释放失败，重启或重试可自愈`
-    : "本进程授权台账无记录 ⇒ 可能是历史沙箱异常退出遗留，或由外部工具/安装器降级";
+    : '本进程授权台账无记录 ⇒ 可能是历史沙箱异常退出遗留，或由外部工具/安装器降级';
   const scope =
-    params.kind === "control-plane"
-      ? "这是控制面目录，本进程不会为其授权"
-      : "目标目录已为 Low";
+    params.kind === 'control-plane'
+      ? '这是控制面目录，本进程不会为其授权'
+      : '目标目录已为 Low';
   return `［归因：${scope}；${origin}；台账：${params.journalPath}；只读命令不受写隔离限制］`;
 }
 
 export function matchControlPlaneTarget(
   dir: string,
-  dataDir: string,
+  dataDir: string
 ): { path: string; label: string } | null {
   for (const target of controlPlaneTargets(dataDir)) {
     const hit = target.includeChildren

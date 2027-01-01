@@ -34,8 +34,7 @@ export async function isOversizedWindowsGrantTree(
   options: { maxEntries?: number } = {}
 ): Promise<boolean> {
   const abs = resolve(dir);
-  const maxEntries =
-    options.maxEntries ?? DEFAULT_WINDOWS_GRANT_MAX_ENTRIES;
+  const maxEntries = options.maxEntries ?? DEFAULT_WINDOWS_GRANT_MAX_ENTRIES;
   const key = `${abs.toLowerCase()}|${maxEntries}`;
   if (oversizedCache.get(key) === true) return true;
   let count = 0;

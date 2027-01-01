@@ -82,9 +82,7 @@ export class FileDeleteTool extends BaseTool {
   ): Promise<(pattern: string) => boolean> {
     const filePath = (input?.file_path as string) || '';
     return Promise.resolve((pattern: string) => {
-      const regex = new RegExp(
-        `^${pattern.replace(/\*/g, '.*')}$`
-      );
+      const regex = new RegExp(`^${pattern.replace(/\*/g, '.*')}$`);
       return regex.test(filePath);
     });
   }
@@ -183,17 +181,14 @@ export class FileDeleteTool extends BaseTool {
           isComplete: true,
         },
       });
-      return createToolResult(
-        `File deleted successfully: ${resolvedPath}`,
-        {
-          newMessages: [
-            {
-              role: 'system',
-              content: `Successfully deleted file: ${resolvedPath}`,
-            },
-          ],
-        }
-      );
+      return createToolResult(`File deleted successfully: ${resolvedPath}`, {
+        newMessages: [
+          {
+            role: 'system',
+            content: `Successfully deleted file: ${resolvedPath}`,
+          },
+        ],
+      });
     } catch (error) {
       handleError(error, {
         module: 'tools:FileDeleteTool',

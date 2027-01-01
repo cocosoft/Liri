@@ -40,7 +40,8 @@ export function stripThinkOnlyProjectedText<T extends ThoughtPollutionMessage>(
       textEventIds.add(mid);
     } else if (ev.type === 'assistant/thinking') {
       const content = typeof data.content === 'string' ? data.content : '';
-      if (content) thinkingTexts.set(mid, (thinkingTexts.get(mid) ?? '') + content);
+      if (content)
+        thinkingTexts.set(mid, (thinkingTexts.get(mid) ?? '') + content);
     }
   }
   let changed = false;

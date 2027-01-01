@@ -176,7 +176,6 @@ export function checkPathSafety(
  * 命令名匹配）。修复 #1844：`findstr /b "UU ... DD ..."` 的搜索词不能再命中 `dd`。
  */
 
-
 /**
  * 硬拦截②：**危险命令列表 + 危险模式**检查（对标 CC 安全策略）。
  *
@@ -573,10 +572,7 @@ export function checkWhitelistAndSandbox(
     shell: process.platform === 'win32' ? 'windows-cmd' : 'posix-bash',
     command: std.effectiveCommand || command,
   });
-  if (
-    !sharedDecision.allowed &&
-    sharedDecision.code === 'shell_tool_denied'
-  ) {
+  if (!sharedDecision.allowed && sharedDecision.code === 'shell_tool_denied') {
     return blockedResult(sharedDecision.message, {
       reason: 'shell_tool_denied',
       code: 'shell_tool_denied',

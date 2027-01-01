@@ -95,8 +95,14 @@ export interface SessionCanonicalDiffReport {
 
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\bsk-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]'],
-  [/\b(?:authorization\s*[:=]\s*)?bearer\s+[A-Za-z0-9._-]{8,}\b/gi, '[REDACTED]'],
-  [/\b(?:api[_-]?key|token|secret|password)\s*[:=]\s*[^\s'"`,;]+/gi, '$&'.replace(/\$&/, '[REDACTED]')],
+  [
+    /\b(?:authorization\s*[:=]\s*)?bearer\s+[A-Za-z0-9._-]{8,}\b/gi,
+    '[REDACTED]',
+  ],
+  [
+    /\b(?:api[_-]?key|token|secret|password)\s*[:=]\s*[^\s'"`,;]+/gi,
+    '$&'.replace(/\$&/, '[REDACTED]'),
+  ],
 ];
 
 /** 报告/日志脱敏：不把密钥原文写入 digest 报告。 */
@@ -162,7 +168,10 @@ function normalizeContent(
   }
   text = redactSensitiveText(text);
   if (options.normalizeWhitespace !== false) {
-    text = text.replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
+    text = text
+      .replace(/\r\n/g, '\n')
+      .replace(/[ \t]+\n/g, '\n')
+      .trim();
   }
   return text;
 }
@@ -244,13 +253,13 @@ export function summarizeCanonicalMessage(
         : [];
   const declaredIds = declared
     .map((tc) =>
-      tc && typeof tc === 'object'
-        ? (tc as { id?: unknown }).id
-        : undefined
+      tc && typeof tc === 'object' ? (tc as { id?: unknown }).id : undefined
     )
     .filter((id): id is string => typeof id === 'string' && id.length > 0)
     .sort();
-  const toolCallIds = [...new Set([...declaredIds, ...extractToolCallIds(blocks)])].sort();
+  const toolCallIds = [
+    ...new Set([...declaredIds, ...extractToolCallIds(blocks)]),
+  ].sort();
   const toolCallId =
     typeof meta.toolCallId === 'string'
       ? meta.toolCallId
@@ -315,9 +324,7 @@ export function computeCanonicalSessionDigest(
     stableStringify({
       ...base,
       messages: base.messages.map(semanticMessageSummary),
-      ...(metadata && input.options?.ignoreRuntimeMetadata !== false
-        ? {}
-        : {}),
+      ...(metadata && input.options?.ignoreRuntimeMetadata !== false ? {} : {}),
     })
   );
   return { ...base, digest };
@@ -369,7 +376,9 @@ function compareSummaries(
       ...seq,
     };
   }
-  if (stableStringify(left.toolCallIds) !== stableStringify(right.toolCallIds)) {
+  if (
+    stableStringify(left.toolCallIds) !== stableStringify(right.toolCallIds)
+  ) {
     return {
       kind: 'tool-mismatch',
       index: 0,

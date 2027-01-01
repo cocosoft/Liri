@@ -23,7 +23,9 @@ export interface SessionLogProjectionCacheStats {
 }
 
 export class SessionLogProjectionCache<T> {
-  private static readonly registry = new Set<SessionLogProjectionCache<unknown>>();
+  private static readonly registry = new Set<
+    SessionLogProjectionCache<unknown>
+  >();
   private static nextLabel = 1;
   private readonly label: string;
   private readonly entries = new Map<
@@ -39,15 +41,19 @@ export class SessionLogProjectionCache<T> {
     private readonly maxBytes = 48 * 1024 * 1024,
     label?: string
   ) {
-    this.label = label ?? `projection-cache-${SessionLogProjectionCache.nextLabel++}`;
+    this.label =
+      label ?? `projection-cache-${SessionLogProjectionCache.nextLabel++}`;
     SessionLogProjectionCache.registry.add(
       this as unknown as SessionLogProjectionCache<unknown>
     );
   }
 
   /** #2919：聚合所有已实例化投影缓存的预算/占用/淘汰统计（内存归因与自检用） */
-  static getAllStats(): Array<{ label: string } & SessionLogProjectionCacheStats> {
-    const result: Array<{ label: string } & SessionLogProjectionCacheStats> = [];
+  static getAllStats(): Array<
+    { label: string } & SessionLogProjectionCacheStats
+  > {
+    const result: Array<{ label: string } & SessionLogProjectionCacheStats> =
+      [];
     for (const cache of SessionLogProjectionCache.registry) {
       result.push({ label: cache.label, ...cache.getStats() });
     }

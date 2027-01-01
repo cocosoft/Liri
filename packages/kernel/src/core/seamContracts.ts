@@ -60,9 +60,18 @@ export interface LlmRequest {
 
 export type LlmStreamEvent =
   | { readonly type: 'text'; readonly text: string }
-  | { readonly type: 'tool_call'; readonly id: string; readonly name: string; readonly arguments: unknown }
+  | {
+      readonly type: 'tool_call';
+      readonly id: string;
+      readonly name: string;
+      readonly arguments: unknown;
+    }
   | { readonly type: 'done'; readonly finishReason?: string }
-  | { readonly type: 'error'; readonly message: string; readonly retryable?: boolean };
+  | {
+      readonly type: 'error';
+      readonly message: string;
+      readonly retryable?: boolean;
+    };
 
 export interface LlmSeam {
   stream(request: LlmRequest): AsyncIterable<LlmStreamEvent>;

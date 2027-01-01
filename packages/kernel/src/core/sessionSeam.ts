@@ -44,7 +44,12 @@ export class InMemorySessionSeam implements SessionSeam {
   append(sessionId: string, event: SessionEventInput): SessionEventRecord {
     const channel = this.channel(sessionId);
     const entry = channel.log.append(event.type, event.payload);
-    return { seq: entry.seq, type: entry.type, payload: entry.payload, at: entry.at };
+    return {
+      seq: entry.seq,
+      type: entry.type,
+      payload: entry.payload,
+      at: entry.at,
+    };
   }
 
   events(sessionId: string): readonly SessionEventRecord[] {

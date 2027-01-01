@@ -410,8 +410,3 @@ export class SessionPruner {
       this.excludeActive = options.excludeActive;
   }
 }
-
-
-
-
-

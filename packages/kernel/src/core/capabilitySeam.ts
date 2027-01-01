@@ -64,7 +64,9 @@ export class ScopedRegistry<T> {
   get(key: string): T {
     const value = this.tryGet(key);
     if (value === undefined) {
-      throw new Error(`Capability not registered: ${key} (scope ${this.scope})`);
+      throw new Error(
+        `Capability not registered: ${key} (scope ${this.scope})`
+      );
     }
     return value;
   }
@@ -118,7 +120,9 @@ export type EventProjector<E, S> = (state: S, event: E) => S;
 
 export class EventLog<TType extends string = string, TPayload = unknown> {
   private readonly entries: LoggedEvent<TType, TPayload>[] = [];
-  private readonly listeners = new Set<(entry: LoggedEvent<TType, TPayload>) => void>();
+  private readonly listeners = new Set<
+    (entry: LoggedEvent<TType, TPayload>) => void
+  >();
   private nextSeq = 1;
 
   append(type: TType, payload: TPayload): LoggedEvent<TType, TPayload> {
@@ -139,13 +143,18 @@ export class EventLog<TType extends string = string, TPayload = unknown> {
     return this.entries;
   }
 
-  subscribe(listener: (entry: LoggedEvent<TType, TPayload>) => void): () => void {
+  subscribe(
+    listener: (entry: LoggedEvent<TType, TPayload>) => void
+  ): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
   /** 从事件流折叠出投影状态；不修改日志。 */
-  fold<S>(initial: S, project: EventProjector<LoggedEvent<TType, TPayload>, S>): S {
+  fold<S>(
+    initial: S,
+    project: EventProjector<LoggedEvent<TType, TPayload>, S>
+  ): S {
     let state = initial;
     for (const entry of this.entries) {
       state = project(state, entry);

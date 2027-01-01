@@ -107,13 +107,15 @@ export const PDF_OVERLAY_SCHEMA_PARAMS: ToolParam[] = [
   {
     name: 'gradient_start_color',
     type: 'string',
-    description: 'For overlay actions: text horizontal gradient start color #RRGGBB',
+    description:
+      'For overlay actions: text horizontal gradient start color #RRGGBB',
     required: false,
   },
   {
     name: 'gradient_end_color',
     type: 'string',
-    description: 'For overlay actions: text horizontal gradient end color #RRGGBB',
+    description:
+      'For overlay actions: text horizontal gradient end color #RRGGBB',
     required: false,
   },
 ];

@@ -57,7 +57,6 @@
  * 离线用例覆盖门控判据、策略形状、argv 形状与成败分支。
  */
 
-
 import {
   existsSync,
   mkdirSync,
@@ -634,9 +633,7 @@ function isSameOrInsideGitPath(root: string, target: string): boolean {
 
 export function resolveGitWriteContext(root: string): GitWriteContext | null {
   const start = resolve(root);
-  const probe = (
-    base: string
-  ): { gitDir: string; linked: boolean } | null => {
+  const probe = (base: string): { gitDir: string; linked: boolean } | null => {
     const dotGit = join(base, '.git');
     try {
       if (existsSync(dotGit) && statSync(dotGit).isDirectory()) {
@@ -695,7 +692,9 @@ export function resolveGitWriteContext(root: string): GitWriteContext | null {
   // 拒绝 symlink/junction 或恶意 .git 指针把写授权带到仓库之外。
   if (!isSameOrInsideGitPath(repoReal, startReal)) return null;
   if (!isSameOrInsideGitPath(repoReal, gitDir)) return null;
-  if (!isSameOrInsideGitPath(repoReal, realPathOrResolvedForGit(commonGitDir))) {
+  if (
+    !isSameOrInsideGitPath(repoReal, realPathOrResolvedForGit(commonGitDir))
+  ) {
     return null;
   }
   if (hit.linked && !isSameOrInsideGitPath(commonGitDir, gitDir)) return null;
@@ -1171,9 +1170,8 @@ const defaultPlainRunner: PlainRunner = async (command, options) => {
   error.killed = killed;
   error.stdout = result.stdout;
   error.stderr = result.stderr;
-  const errorCode = (
-    result.metadata as { errorCode?: string } | undefined
-  )?.errorCode;
+  const errorCode = (result.metadata as { errorCode?: string } | undefined)
+    ?.errorCode;
   if (result.exitCode !== null) error.code = result.exitCode;
   else if (errorCode) error.code = errorCode;
   throw error;

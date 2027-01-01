@@ -48,7 +48,12 @@ export function findBasenameCandidates(
   options: MissingPathCandidateOptions = {}
 ): string[] {
   const basename = path.basename(missingPath);
-  if (!basename || basename === '.' || basename === '..' || hasGlobMeta(basename)) {
+  if (
+    !basename ||
+    basename === '.' ||
+    basename === '..' ||
+    hasGlobMeta(basename)
+  ) {
     return [];
   }
   const root = baseDir && fs.existsSync(baseDir) ? path.resolve(baseDir) : '';
@@ -95,9 +100,7 @@ export function findBasenameCandidates(
     }
   }
 
-  return matches.sort(
-    (a, b) => a.length - b.length || a.localeCompare(b)
-  );
+  return matches.sort((a, b) => a.length - b.length || a.localeCompare(b));
 }
 
 export function formatMissingPathCandidateHint(

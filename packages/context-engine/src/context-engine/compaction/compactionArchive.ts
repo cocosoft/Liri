@@ -4,7 +4,14 @@
  * 将折叠前的消息轨迹（含工具调用参数与返回摘要）落盘到会话 temp archive 目录，
  * 摘要只附带路径与区间索引，不把全文注入上下文；带大小上限/TTL 清理与凭据脱敏。
  */
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'fs';
 import { join } from 'path';
 import { resolveTempDir } from '@openliri/infra/environment';
 import type { ChatMessage } from '@openliri/infra/utils/aiContract';
@@ -52,7 +59,12 @@ function safeSessionId(sessionId: string): string {
 }
 
 function pruneArchiveDir(dir: string, now: number): void {
-  let entries: Array<{ name: string; path: string; mtimeMs: number; size: number }> = [];
+  let entries: Array<{
+    name: string;
+    path: string;
+    mtimeMs: number;
+    size: number;
+  }> = [];
   try {
     for (const name of readdirSync(dir)) {
       if (!name.endsWith('.json')) continue;
@@ -90,7 +102,12 @@ export function archiveCompactionTrajectory(
 ): CompactionArchiveResult | null {
   try {
     if (!options.sessionId || options.messages.length === 0) return null;
-    const dir = join(resolveTempDir(), 'sessions', safeSessionId(options.sessionId), 'archive');
+    const dir = join(
+      resolveTempDir(),
+      'sessions',
+      safeSessionId(options.sessionId),
+      'archive'
+    );
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     pruneArchiveDir(dir, Date.now());
     const seqFrom = options.seqFrom;

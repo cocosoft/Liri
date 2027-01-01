@@ -273,7 +273,9 @@ export async function searchMemory(
   const fallbackReasons: string[] = [];
   const degradedReasons: string[] = [];
   let degradedMode: MemorySearchMode = 'standard';
-  const absorbDiagnostics = (diag: MemorySearchDiagnostics | undefined): void => {
+  const absorbDiagnostics = (
+    diag: MemorySearchDiagnostics | undefined
+  ): void => {
     if (!diag?.degraded) return;
     for (const reason of diag.reasons ?? []) {
       if (!degradedReasons.includes(reason)) degradedReasons.push(reason);

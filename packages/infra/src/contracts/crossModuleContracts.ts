@@ -25,12 +25,8 @@ export const READ_REUSE_PAGINATION_KEYS = [
   'pageRange',
 ] as const;
 
-export function isPaginatedReadInput(
-  input: Record<string, unknown>
-): boolean {
-  return READ_REUSE_PAGINATION_KEYS.some(
-    (key) => input[key] !== undefined
-  );
+export function isPaginatedReadInput(input: Record<string, unknown>): boolean {
+  return READ_REUSE_PAGINATION_KEYS.some((key) => input[key] !== undefined);
 }
 
 /** 断言：带分页参数的读取不得被视为可复用整文件读取 */
@@ -125,8 +121,6 @@ export function runCrossModuleContracts(): void {
     }
   }
   if (failures.length > 0) {
-    throw new Error(
-      failures.map((failure) => failure.message).join('\n')
-    );
+    throw new Error(failures.map((failure) => failure.message).join('\n'));
   }
 }

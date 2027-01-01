@@ -98,7 +98,11 @@ export function releaseKernelRuntimeCachesForPressure(): {
   projectionCacheEntries: number;
   searchIndexEntries: number;
 } {
-  const totals = { eventCacheEntries: 0, projectionCacheEntries: 0, searchIndexEntries: 0 };
+  const totals = {
+    eventCacheEntries: 0,
+    projectionCacheEntries: 0,
+    searchIndexEntries: 0,
+  };
   for (const runtime of kernelRuntimeInstances) {
     const released = runtime.releaseMemoryCachesForPressure();
     totals.eventCacheEntries += released.eventCacheEntries;
@@ -274,9 +278,7 @@ export class KernelSessionRuntime {
       this.eventsCache.size > MAX_SESSION_PROJECTION_CACHES ||
       this.eventsCacheBytes > this.maxEventCacheBytes
     ) {
-      const oldest = this.eventsCache.keys().next().value as
-        | string
-        | undefined;
+      const oldest = this.eventsCache.keys().next().value as string | undefined;
       if (oldest === undefined) break;
       this.deleteEventsCache(oldest);
     }
@@ -651,4 +653,3 @@ export class KernelSessionRuntime {
     this.searchIndexes.clear();
   }
 }
-

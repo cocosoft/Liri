@@ -61,9 +61,7 @@ export interface ProjectStorePort {
   /** #2835：项目目录健康诊断 */
   diagnoseProjectDirectories(): unknown;
   /** #2835：清理重复/失效项目注册（不删除用户目录） */
-  cleanupProjectDirectories(options?: {
-    removeMissing?: boolean;
-  }): {
+  cleanupProjectDirectories(options?: { removeMissing?: boolean }): {
     merged: Array<{
       winnerId: string;
       loserId: string;
@@ -103,7 +101,9 @@ export interface ProjectStorePort {
   ): unknown;
   listSessionIds(projectId: string): string[];
   /** 2027-01-01：用会话归属对账 project.sessionIds 账本（保留顺序/追加/移除） */
-  reconcileSessionIds(desiredByProject: ReadonlyMap<string, readonly string[]>): {
+  reconcileSessionIds(
+    desiredByProject: ReadonlyMap<string, readonly string[]>
+  ): {
     updatedProjects: number;
     attached: number;
     detached: number;

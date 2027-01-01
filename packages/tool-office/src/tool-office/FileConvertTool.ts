@@ -23,7 +23,10 @@ import {
 import { DocumentReadError } from '@openliri/infra/media/doc/documentReadService';
 import { DocumentRenderError } from '@openliri/infra/media/doc/renderErrors';
 import { resolveLanguage } from '@openliri/infra/system/i18n/languageProfiles';
-import { truncateToolResult, MAX_TOOL_RESULT_CHARS } from '@openliri/infra/utils/toolResultTruncator';
+import {
+  truncateToolResult,
+  MAX_TOOL_RESULT_CHARS,
+} from '@openliri/infra/utils/toolResultTruncator';
 import { z } from 'zod';
 
 import { getLogger } from '@openliri/infra/monitoring';

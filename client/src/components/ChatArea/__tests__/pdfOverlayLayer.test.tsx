@@ -255,6 +255,42 @@ describe("PdfOverlayLayer", () => {
     expect(screen.getByTestId("pdf-overlay-rotate-1")).toBeTruthy();
   });
 
+  it("拖动移动时实时限制在页面边界内", () => {
+    const onMoveCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[{ ...overlay, x: 540, y: 200, width: 50, height: 20 }]}
+        selectedRevision={null}
+        onMoveCommit={onMoveCommit}
+      />,
+    );
+    const node = screen.getByTestId("pdf-overlay-1");
+    fireEvent.pointerDown(node, {
+      button: 0,
+      pointerId: 10,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(node, {
+      pointerId: 10,
+      clientX: 100,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(node, {
+      pointerId: 10,
+      clientX: 100,
+      clientY: 0,
+    });
+    expect(onMoveCommit).toHaveBeenCalledWith(1, 550, 200);
+  });
+
   it("多选状态下拖动任一选中对象会整体移动并提交批量位移", () => {
     const onSelect = vi.fn();
     const onMoveCommit = vi.fn();

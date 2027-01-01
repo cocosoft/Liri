@@ -38,7 +38,6 @@ import {
   LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
 } from '../longTaskEscalation';
 import { decideOrchestrationRoute } from '@openliri/infra/config/orchestrationDecision';
-import { lastAssistantTextInCurrentTurn } from './sessionAccessors';
 import { isDemandSession } from '../autonomy';
 import {
   isLoopShadowObserve,
@@ -257,12 +256,10 @@ export class PdcaLaunchCoordinator {
       consumedTurns: fact.consumedTurns,
       userMessageCount,
     });
-    // P2-1（2026-11-28，真机 `session_mwz477wj251057474e`）：升级描述只能取**本轮**助手正文
-    //（旧实现跨轮取"最近一条非空正文"，把上一轮图片解读当成"已确认的计划"并入本轮目标）。
-    const assistantText = this.deps.isLastAssistantOutputFallback?.(session)
-      ? ''
-      : lastAssistantTextInCurrentTurn(session);
-    const description = assistantText.trim() ? assistantText : lastUserOnly;
+    // P3 路由器/Worker 硬分离：主会话只负责评估/路由/人工交接，不替 Worker 写技术计划；
+    // Worker（PDCA/PDL）的目标源只取用户本轮原话（助手技术方案不进入任务描述）。
+    // 用户原话为空 ⇒ 不升级（避免从助手产物臆造任务目标）。
+    const description = lastUserOnly;
     if (!description.trim()) {
       logger.info('pdca:long_task_signal_skipped', {
         sessionId: session.id,
@@ -344,9 +341,11 @@ export class PdcaLaunchCoordinator {
     }
     // P0（2026-11-24）：空描述**不得**建项目 / 建任务（真机空目标 3 阶段链事故）。
     // 放在自动建项目之前，避免留下一个无人认领的空项目。
-    const description = assistantContent.trim()
-      ? assistantContent
-      : lastUserContent.trim();
+    // P3 路由器/Worker 硬分离：Worker 目标源优先取用户本轮原话（主会话助手方案不充当技术计划）；
+    // 用户原话缺失才回退既有 assistantContent 兼容旧调用方。
+    const description = lastUserContent.trim()
+      ? lastUserContent.trim()
+      : assistantContent.trim();
     if (!description) {
       logger.info('pdca:bare_session_escalation_skipped', {
         sessionId: session.id,
@@ -523,9 +522,11 @@ export class PdcaLaunchCoordinator {
     // P0（2026-11-24）：描述为空不得进入编排（真机空目标 3 阶段链事故）。
     // 工具型收尾的 `assistantContent` 常为 `''`（S6 既有注释），此处回退最近用户文本；
     // 两者都空 ⇒ 放弃本次 launch（不建任务、不留空项目）。
-    const description = assistantContent.trim()
-      ? assistantContent
-      : (lastUserContent ?? '').trim();
+    // P3 路由器/Worker 硬分离：主会话助手正文不作为 Worker 技术计划；优先用户本轮原话，
+    // 仅当用户原话缺失时兼容回退 assistantContent。
+    const description = (lastUserContent ?? '').trim()
+      ? (lastUserContent ?? '').trim()
+      : assistantContent.trim();
     if (!description) {
       logger.warn('pdca:launch_skip_empty_description', {
         sessionId: session.id,

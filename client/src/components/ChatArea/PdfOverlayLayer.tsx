@@ -110,7 +110,8 @@ export function PdfOverlayLayer({
   pageViewport,
   pageCssWidth,
   overlays,
-  selectedRevision,
+  selectedRevision = null,
+  selectedRevisions,
   onSelect,
   onMoveCommit,
   onResizeCommit,
@@ -120,12 +121,16 @@ export function PdfOverlayLayer({
   pageViewport: PdfPageViewport | null;
   pageCssWidth: number;
   overlays: OfficePdfOverlayInfo[];
-  selectedRevision: number | null;
-  onSelect?: (revision: number) => void;
+  selectedRevision?: number | null;
+  selectedRevisions?: number[];
+  onSelect?: (revision: number, additive?: boolean) => void;
   onMoveCommit?: (revision: number, x: number, y: number) => void;
   onResizeCommit?: (revision: number, width: number, height: number) => void;
   onDelete?: (revision: number) => void;
 }) {
+  const selectedSet = new Set(
+    selectedRevisions ?? (selectedRevision !== null ? [selectedRevision] : []),
+  );
   const [drag, setDrag] = useState<OverlayDragState | null>(null);
   const dragRef = useRef<OverlayDragState | null>(null);
   dragRef.current = drag;
@@ -144,7 +149,10 @@ export function PdfOverlayLayer({
     event: React.PointerEvent<HTMLDivElement>,
   ) => {
     event.stopPropagation();
-    onSelect?.(overlay.revision);
+    const additive =
+      event.ctrlKey || event.metaKey || event.shiftKey;
+    if (additive) onSelect?.(overlay.revision, true);
+    else onSelect?.(overlay.revision);
     if (event.button !== undefined && event.button !== 0) return;
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -207,7 +215,7 @@ export function PdfOverlayLayer({
     event: React.PointerEvent<HTMLSpanElement>,
   ) => {
     event.stopPropagation();
-    onSelect?.(overlay.revision);
+    if (!selectedSet.has(overlay.revision)) onSelect?.(overlay.revision);
     if (event.button !== undefined && event.button !== 0) return;
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -277,7 +285,7 @@ export function PdfOverlayLayer({
         const box = overlayBox(overlay);
         const isDragging = drag?.revision === overlay.revision;
         const isResizing = resize?.revision === overlay.revision;
-        const selected = selectedRevision === overlay.revision;
+        const selected = selectedSet.has(overlay.revision);
         const x = box.x + (isDragging ? drag.dx : 0);
         const y = box.y + (isDragging ? drag.dy : 0);
         const width = isResizing ? resize.width : box.width;

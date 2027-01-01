@@ -78,6 +78,36 @@ describe("PdfOverlayLayer", () => {
     expect(onDelete).toHaveBeenCalledWith(1);
   });
 
+  it("支持多选：additive 点击追加选择，多选显示各自删除按钮", () => {
+    const onSelect = vi.fn();
+    const onDelete = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay, { ...overlay, revision: 2 }]}
+        selectedRevisions={[1, 2]}
+        onSelect={onSelect}
+        onDelete={onDelete}
+      />,
+    );
+    expect(screen.getByTestId("pdf-overlay-delete-1")).toBeTruthy();
+    expect(screen.getByTestId("pdf-overlay-delete-2")).toBeTruthy();
+    fireEvent.pointerDown(screen.getByTestId("pdf-overlay-1"), {
+      button: 0,
+      pointerId: 3,
+      ctrlKey: true,
+      clientX: 0,
+      clientY: 0,
+    });
+    expect(onSelect).toHaveBeenCalledWith(1, true);
+  });
+
   it("拖动叠加对象时按页面坐标换算并提交新 x/y", () => {
     const onSelect = vi.fn();
     const onMoveCommit = vi.fn();

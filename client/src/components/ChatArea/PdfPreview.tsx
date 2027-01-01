@@ -208,7 +208,7 @@ export default function PdfPreview({
   });
   const {
     overlays: pdfOverlays,
-    selectedRevision: selectedOverlayRevision,
+    selectedRevisions: selectedOverlayRevisions,
     selectOverlay,
     moveOverlay,
     resizeOverlay,
@@ -1438,7 +1438,7 @@ export default function PdfPreview({
                   void commitPdfFormField(name, value)
                 }
                 overlays={pdfOverlays}
-                selectedOverlayRevision={selectedOverlayRevision}
+                selectedOverlayRevisions={selectedOverlayRevisions}
                 onSelectOverlay={selectOverlay}
                 onMoveOverlay={(revision, x, y) =>
                   void moveOverlay(revision, x, y)
@@ -1497,8 +1497,8 @@ interface PdfPageProps {
   onFormFieldChange?: (name: string, value: PdfFormFieldValue) => void;
   onFormFieldCommit?: (name: string, value: PdfFormFieldValue) => void;
   overlays?: OfficePdfOverlayInfo[];
-  selectedOverlayRevision?: number | null;
-  onSelectOverlay?: (revision: number) => void;
+  selectedOverlayRevisions?: number[];
+  onSelectOverlay?: (revision: number, additive?: boolean) => void;
   onMoveOverlay?: (revision: number, x: number, y: number) => void;
   onResizeOverlay?: (revision: number, width: number, height: number) => void;
   onDeleteOverlay?: (revision: number) => void;
@@ -1526,7 +1526,7 @@ function PdfPage({
   onFormFieldChange,
   onFormFieldCommit,
   overlays = [],
-  selectedOverlayRevision = null,
+  selectedOverlayRevisions = [],
   onSelectOverlay,
   onMoveOverlay,
   onResizeOverlay,
@@ -1936,7 +1936,7 @@ function PdfPage({
             pageViewport={pageBaseViewport}
             pageCssWidth={width}
             overlays={overlays}
-            selectedRevision={selectedOverlayRevision}
+            selectedRevisions={selectedOverlayRevisions}
             onSelect={onSelectOverlay}
             onMoveCommit={onMoveOverlay}
             onResizeCommit={onResizeOverlay}

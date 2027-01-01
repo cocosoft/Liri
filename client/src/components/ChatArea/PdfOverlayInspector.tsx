@@ -554,6 +554,18 @@ export function PdfOverlayInspector({
             />
             {t("office.pdfOverlayTextShadow", "文字阴影")}
           </label>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              data-testid="pdf-overlay-inspector-text-stroke"
+              checked={Boolean(overlay.textStroke)}
+              onChange={(event) =>
+                onUpdate({ text_stroke: event.target.checked })
+              }
+              className="h-3 w-3"
+            />
+            {t("office.pdfOverlayTextStroke", "文字描边")}
+          </label>
         </>
       )}
       {supportsFontSize && (

@@ -303,6 +303,7 @@ export const enWorkspaceOffice = {
   pdfOverlayBorderDashed: "Dashed",
   pdfOverlayBorderDotted: "Dotted",
   pdfOverlayTextShadow: "Text shadow",
+  pdfOverlayTextStroke: "Text stroke",
   pdfOverlayRotateLeft: "Rotate -15°",
   pdfOverlayRotateRight: "Rotate +15°",
   pdfFormFieldFailed: "Failed to fill form field",

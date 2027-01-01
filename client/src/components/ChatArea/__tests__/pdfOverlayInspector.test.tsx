@@ -109,6 +109,12 @@ describe("PdfOverlayInspector", () => {
     fireEvent.click(textShadow);
     expect(onUpdate).toHaveBeenCalledWith({ text_shadow: true });
 
+    const textStroke = screen.getByTestId(
+      "pdf-overlay-inspector-text-stroke",
+    ) as HTMLInputElement;
+    fireEvent.click(textStroke);
+    expect(onUpdate).toHaveBeenCalledWith({ text_stroke: true });
+
     const align = screen.getByTestId(
       "pdf-overlay-inspector-text-align",
     ) as HTMLSelectElement;
@@ -173,6 +179,7 @@ describe("PdfOverlayInspector", () => {
         bold: true,
         textAlign: "left",
         textShadow: true,
+        textStroke: true,
       }),
     ).toMatchObject({
       action: "stamp",
@@ -188,6 +195,7 @@ describe("PdfOverlayInspector", () => {
       bold: true,
       text_align: "left",
       text_shadow: true,
+      text_stroke: true,
     });
     expect(
       overlayCreateOperation({

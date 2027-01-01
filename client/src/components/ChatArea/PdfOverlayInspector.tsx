@@ -13,11 +13,13 @@ export function PdfOverlayInspector({
   imageSuggestions = [],
   fontSuggestions = [],
   onUpdate,
+  onDuplicate,
 }: {
   overlay: OfficePdfOverlayInfo;
   imageSuggestions?: string[];
   fontSuggestions?: string[];
   onUpdate: (patch: Record<string, unknown>) => void;
+  onDuplicate?: () => void;
 }) {
   const { t } = useTranslation();
   const action = overlay.action.toLowerCase();
@@ -50,6 +52,12 @@ export function PdfOverlayInspector({
     action === "stamp" ||
     ((action === "annotation" || action === "annotate") &&
       overlay.text !== undefined);
+  const supportsDuplicate =
+    action === "text_overlay" ||
+    action === "text" ||
+    action === "stamp" ||
+    action === "image_overlay" ||
+    action === "image";
   const defaultWidth = isImage ? 160 : 120;
   const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));
@@ -144,6 +152,16 @@ export function PdfOverlayInspector({
       <span className="font-mono font-medium text-blue-700 dark:text-blue-300">
         #{overlay.revision} {overlay.action}
       </span>
+      {supportsDuplicate && onDuplicate && (
+        <button
+          type="button"
+          data-testid="pdf-overlay-inspector-duplicate"
+          onClick={onDuplicate}
+          className="rounded border border-gray-300 px-1 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+        >
+          {t("office.pdfOverlayDuplicate", "复制")}
+        </button>
+      )}
       {supportsText && (
         <label className="flex items-center gap-1">
           {t("office.pdfOverlayText", "内容")}

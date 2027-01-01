@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PdfOverlayInspector } from "../PdfOverlayInspector";
 import { PdfOverlayMultiInspector } from "../PdfOverlayMultiInspector";
+import { overlayCreateOperation } from "../usePdfOverlayEditing";
 import type { OfficePdfOverlayInfo } from "../../../types/office";
 
 const stamp: OfficePdfOverlayInfo = {
@@ -122,6 +123,83 @@ describe("PdfOverlayInspector", () => {
     ).toBeTruthy();
     expect(screen.getByTestId("pdf-overlay-inspector-width")).toBeTruthy();
     expect(screen.getByTestId("pdf-overlay-inspector-height")).toBeTruthy();
+  });
+
+  it("副本按钮触发 onDuplicate，文本/图片叠加显示复制按钮", () => {
+    const onDuplicate = vi.fn();
+    render(
+      <PdfOverlayInspector
+        overlay={{ ...stamp, text: "APPROVED" }}
+        onDuplicate={onDuplicate}
+        onUpdate={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("pdf-overlay-inspector-duplicate"));
+    expect(onDuplicate).toHaveBeenCalledTimes(1);
+  });
+
+  it("overlayCreateOperation 还原文本/印章/图片创建操作并偏移 12pt", () => {
+    expect(
+      overlayCreateOperation({
+        ...stamp,
+        revision: 1,
+        text: "APPROVED",
+        x: 100,
+        y: 200,
+        borderWidth: 3,
+        borderColor: "#00AA00",
+        fillColor: "#FFFF00",
+        bold: true,
+        textAlign: "left",
+      }),
+    ).toMatchObject({
+      action: "stamp",
+      page: 1,
+      x: 112,
+      y: 188,
+      text: "APPROVED",
+      border_width: 3,
+      border_color: "#00AA00",
+      fill_color: "#FFFF00",
+      bold: true,
+      text_align: "left",
+    });
+    expect(
+      overlayCreateOperation({
+        revision: 2,
+        action: "text_overlay",
+        summary: "text",
+        page: 2,
+        x: 50,
+        y: 60,
+        text: "Hi",
+        fontSize: 16,
+        color: "#111111",
+      }),
+    ).toMatchObject({
+      action: "text_overlay",
+      page: 2,
+      x: 62,
+      y: 48,
+      text: "Hi",
+      font_size: 16,
+    });
+    expect(
+      overlayCreateOperation({
+        revision: 3,
+        action: "image_overlay",
+        summary: "image",
+        page: 1,
+        imagePath: "/docs/logo.png",
+        width: 100,
+        height: 50,
+      }),
+    ).toMatchObject({
+      action: "image_overlay",
+      image_path: "/docs/logo.png",
+      width: 100,
+      height: 50,
+    });
   });
 
   it("印章内容可编辑并提交 text，空内容不提交", () => {

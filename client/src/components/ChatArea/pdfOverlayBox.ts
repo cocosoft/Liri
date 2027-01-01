@@ -57,7 +57,7 @@ export interface OverlayScalePatch {
   patch: Record<string, unknown>;
 }
 
-/** 围绕选中叠加对象包围盒中心计算缩放后的位置/尺寸/字号 patch。 */
+/** 围绕选中叠加对象包围盒中心计算缩放后的位置/尺寸/字号 patch（跨页时按页分别计算中心）。 */
 export function computeGroupScalePatches(
   overlays: OfficePdfOverlayInfo[],
   factor: number,
@@ -65,10 +65,21 @@ export function computeGroupScalePatches(
   if (!Number.isFinite(factor) || factor <= 0 || overlays.length === 0) {
     return [];
   }
-  const center = computeGroupBoxCenter(overlays);
-  if (!center) return [];
+  const centersByPage = new Map<string, { cx: number; cy: number } | null>();
+  const keys = Array.from(
+    new Set(overlays.map((overlay) => String(overlay.page))),
+  );
+  for (const pageKey of keys) {
+    centersByPage.set(
+      pageKey,
+      computeGroupBoxCenter(
+        overlays.filter((overlay) => String(overlay.page) === pageKey),
+      ),
+    );
+  }
   return overlays.map((overlay) => {
     const box = overlayBox(overlay);
+    const center = centersByPage.get(String(overlay.page));
     const patch: Record<string, unknown> = {};
     if (overlay.width !== undefined) {
       patch.width = Math.max(8, Math.round(overlay.width * factor * 100) / 100);
@@ -82,8 +93,10 @@ export function computeGroupScalePatches(
         Math.max(4, Math.round(overlay.fontSize * factor * 100) / 100),
       );
     }
-    patch.x = Math.round((center.cx + (box.x - center.cx) * factor) * 100) / 100;
-    patch.y = Math.round((center.cy + (box.y - center.cy) * factor) * 100) / 100;
+    const cx = center?.cx ?? box.x;
+    const cy = center?.cy ?? box.y;
+    patch.x = Math.round((cx + (box.x - cx) * factor) * 100) / 100;
+    patch.y = Math.round((cy + (box.y - cy) * factor) * 100) / 100;
     return { revision: overlay.revision, patch };
   });
 }

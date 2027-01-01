@@ -408,13 +408,30 @@ export function PdfOverlayLayer({
     }
   };
 
-  const groupResizeCenter = resize?.groupRevisions?.length
-    ? computeGroupBoxCenter(
-        overlays.filter((overlay) =>
-          resize.groupRevisions!.includes(overlay.revision),
+  const groupResizeCenters = new Map<
+    number,
+    { cx: number; cy: number } | null
+  >();
+  if (resize?.groupRevisions?.length) {
+    for (const overlay of overlays) {
+      if (
+        !resize.groupRevisions.includes(overlay.revision) ||
+        groupResizeCenters.has(overlay.page)
+      ) {
+        continue;
+      }
+      groupResizeCenters.set(
+        overlay.page,
+        computeGroupBoxCenter(
+          overlays.filter(
+            (item) =>
+              item.page === overlay.page &&
+              resize.groupRevisions!.includes(item.revision),
+          ),
         ),
-      )
-    : null;
+      );
+    }
+  }
 
   return (
     <>
@@ -441,13 +458,14 @@ export function PdfOverlayLayer({
         let height = box.height;
         if (isResizing && resize) {
           if (resize.groupRevisions) {
-            if (groupResizeCenter) {
+            const groupCenter = groupResizeCenters.get(overlay.page) ?? null;
+            if (groupCenter) {
               x =
-                groupResizeCenter.cx +
-                (box.x - groupResizeCenter.cx) * resizeFactor;
+                groupCenter.cx +
+                (box.x - groupCenter.cx) * resizeFactor;
               y =
-                groupResizeCenter.cy +
-                (box.y - groupResizeCenter.cy) * resizeFactor;
+                groupCenter.cy +
+                (box.y - groupCenter.cy) * resizeFactor;
             }
             width = box.width * resizeFactor;
             height = box.height * resizeFactor;

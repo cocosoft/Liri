@@ -124,6 +124,25 @@ export function usePdfOverlayEditing({
     [selectedFile, onError, t],
   );
 
+  const rotateOverlay = useCallback(
+    async (revision: number, rotation: number) => {
+      if (!selectedFile) return;
+      const result = await useOfficeStore
+        .getState()
+        .applyDraftOperation(selectedFile.id, {
+          action: "update_overlay",
+          target_revision: revision,
+          rotation,
+        });
+      if (!result.ok) {
+        onError(result.error ?? t("office.pdfOverlayUpdateFailed", "更新叠加对象失败"));
+        return;
+      }
+      onError(null);
+    },
+    [selectedFile, onError, t],
+  );
+
   const nudgeOverlays = useCallback(
     async (revisions: number[], dx: number, dy: number) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -230,6 +249,7 @@ export function usePdfOverlayEditing({
     selectOverlay,
     moveOverlay,
     resizeOverlay,
+    rotateOverlay,
     deleteOverlay,
   };
 }

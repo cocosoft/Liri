@@ -82,6 +82,15 @@ function canResizeOverlay(overlay: OfficePdfOverlayInfo): boolean {
   return action !== "text_overlay" && action !== "text";
 }
 
+function canRotateOverlay(overlay: OfficePdfOverlayInfo): boolean {
+  const action = overlay.action.toLowerCase();
+  return (
+    action === "text_overlay" ||
+    action === "text" ||
+    action === "stamp"
+  );
+}
+
 interface OverlayDragState {
   revision: number;
   startClientX: number;
@@ -115,6 +124,7 @@ export function PdfOverlayLayer({
   onSelect,
   onMoveCommit,
   onResizeCommit,
+  onRotateCommit,
   onDelete,
 }: {
   pageNumber: number;
@@ -126,6 +136,7 @@ export function PdfOverlayLayer({
   onSelect?: (revision: number, additive?: boolean) => void;
   onMoveCommit?: (revision: number, x: number, y: number) => void;
   onResizeCommit?: (revision: number, width: number, height: number) => void;
+  onRotateCommit?: (revision: number, rotation: number) => void;
   onDelete?: (revision: number) => void;
 }) {
   const selectedSet = new Set(
@@ -352,6 +363,25 @@ export function PdfOverlayLayer({
                 >
                   ×
                 </button>
+                {canRotateOverlay(overlay) && (
+                  <button
+                    type="button"
+                    data-testid={`pdf-overlay-rotate-${overlay.revision}`}
+                    aria-label={`旋转叠加对象 #${overlay.revision}`}
+                    title="旋转 15°（Shift 点击反向）"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const delta = event.shiftKey ? -15 : 15;
+                      const next =
+                        (((overlay.rotation ?? 0) + delta) % 360 + 360) % 360;
+                      onRotateCommit?.(overlay.revision, next);
+                    }}
+                    className="absolute -left-2 -top-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] leading-none text-white shadow"
+                  >
+                    ↻
+                  </button>
+                )}
                 {canResizeOverlay(overlay) && (
                 <span
                   role="presentation"

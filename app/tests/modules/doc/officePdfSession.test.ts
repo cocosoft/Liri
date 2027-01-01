@@ -331,6 +331,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         text: 'NEW-TEXT',
         x: 120,
         y: 300,
+        rotation: 15,
       },
       expectedRevision: 2,
     });
@@ -340,6 +341,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(firstOverlay?.text).toBe('NEW-TEXT');
     expect(firstOverlay?.x).toBe(120);
     expect(firstOverlay?.y).toBe(300);
+    expect(firstOverlay?.rotation).toBe(15);
     const updatedText = await extractDocument(session.draftPath);
     expect(updatedText.pagesText?.[0] ?? '').toContain('NEW-TEXT');
     expect(updatedText.pagesText?.[0] ?? '').not.toContain('OLD-TEXT');

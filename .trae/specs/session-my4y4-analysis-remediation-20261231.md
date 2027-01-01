@@ -96,6 +96,40 @@
 - 修复：新增 `packages/tool-workspace/src/tool-workspace/utils/missingPathCandidates.ts`：按工作区 cwd 做有界扫描（默认最多 4000 条目 / 深度 12 / 5 个候选 / 150ms，跳过 node_modules/.git/dist 等）；`FileReadTool` 与 `GrepTool` 在目标不存在（`not_found`）时追加候选提示，不改变原失败语义与 `failureKind`。
 - 单测：`app/tests/tools/missingPathCandidates.test.ts` 覆盖 file_read / grep 猜错目录时返回同名文件相对路径候选。
 
+### #2799 glob 非递归 `*` 不返回目录项，无法区分空目录
+
+- 证据：turn 23（2027-01-01 00:22–00:26Z）`glob('*', C:\Users\csdnc\.pyapp\data\sessions)` 两次返回 `[]`，同目录 `glob('**/events.jsonl*')` 返回 100+ 命中；实际根下含 `57971aa3`、`8f42488a` 两个目录。
+- 根因：`GlobTool.ts` 的 `walkDir`/`walkDirAsync` 只在 `entry.isFile()` 分支匹配；目录仅递归不产出结果。
+- 修复：同步/异步目录分支均参与 matcher 匹配，命中目录返回带路径分隔符的路径（`dir/`）；同步/异步语义保持完全一致；更新 `GlobTool` 工具描述与出参 schema 说明（目录结果以路径分隔符结尾）。
+- 单测：`app/tests/tools/GlobTool/globDirectories.test.ts`（根层目录/文件、仅有子目录 vs 空目录、显式目录名模式）；GlobTool 相关 5 文件 20 pass / 0 fail。
+
+### #2800 超大行隔离产物仅按 7 天 TTL 清理，总占用无预算
+
+- 证据：`session_my28dbtof392e026fc` 下 82.6MB 备份（age 5.1 天）+ 78.2MB 外置行（age 1.4 天），活动 `events.jsonl` 仅 4.4MB；7 天 TTL 导致超期前一字节不释放。
+- 修复：`oversizedEventLineQuarantine.ts` 新增 `QUARANTINE_ARTIFACT_MAX_TOTAL_BYTES = 128MiB` 与 `maxTotalBytes` 选项；TTL 清理后对未过期备份/外置行按 mtime 新→旧保留，超预算删除最旧（至少保留最新一份）；sessions 根入口跨全部会话目录聚合预算，单文件入口对同目录生效；不触碰活动 `events.jsonl` 与未过期 tmp。
+- 单测：`app/tests/session/oversizedQuarantineCleanup.test.ts` 新增文件入口/跨会话根预算两例（5 pass / 0 fail）。
+
+### #2801 events.idx 断档修复仅惰性触发，启动无巡检
+
+- 证据：turn 23 盘上仍有 4 个会话 idx 断档：`session_mxwgk0nxb19b04f959`（1792→1876、2131→2339、3106→3303）、`session_my00p24cd8447b8152`（387→579）、`session_mxu061med045fd3b45`（512→690）、`session_my87is029c1593f7bd`（3840→3957）；修复提交后未被打开的会话不会触发 `ensureIdxLoaded`。
+- 修复：`eventLogIdxRepair.ts` 新增 `repairEventLogIdxInSessionsRoot()`（有界深度遍历同时含 `events.idx` + `events.jsonl` 的会话目录，读取索引条目；首段错位/中间断档/索引超前时复用 `repairEventLogIdx` 原子重建；健康/空索引不改动，连续尾部滞后仍按 #2790 惰性处理；单会话异常只计数不阻断）；`SessionGateway.initialize()` 启动异步巡检并记录日志；storage 桶导出新 API。
+- 单测：`app/tests/session/eventIdxGapRepair.test.ts` 新增启动巡检断档修复、健康索引零改动与幂等断言（3 pass / 0 fail）。
+
+### #2802 recall_memory 生产装配未注入会话记忆/transcript，scope=session 恒不可用
+
+- 证据：turn 23 日志 `requestedScope:"session", count:0, fallbackReasons:["session-search-unavailable","transcript-unavailable"]`；`scope=all` 同样 `session-search-unavailable`。`RecallMemoryTool.execute` 直接调用 infra `searchMemory`，而 `builtinToolRegistry.ts` 以 `RecallMemoryTool.create()` 空 deps 创建；app 侧 `app/src/tools/memorySearchService.ts`（注入 SessionMemoryManager 与 CoreAPI transcript）只被 MCP `memory_search` 使用。
+- 修复：`RecallMemoryDeps` 新增可注入 `searchMemory`；`builtinToolRegistry` 改为 `RecallMemoryTool.create({ searchMemory: searchMemoryWithAppDeps })` 注入 app 适配层（不引入工具包→app 反向依赖）；保留旧 deps 注入单测路径兼容。
+- 单测：`app/tests/tools/recallMemoryScope.test.ts` 新增注入入口与 `builtinToolRegistry` 装配守卫。
+
+### #2803 recall_memory 未暴露语义/LLM 降级信号
+
+- 证据：日志同时出现 Ollama ECONNREFUSED / SiliconFlow 401 导致的 `语义搜索不可用…降级为纯关键词搜索`、`LLM 精选记忆失败，降级为 top-K`，但工具输出只有命中或「未找到相关记忆」。
+- 修复：
+  - 新增 `MemorySearchDiagnostics`/`MemorySearchMode` 类型；`MemoryRetrieverImpl.hybridSearch` 捕获语义异常后标记 `degraded:true / mode:keyword-only / reasons:[semantic-search-unavailable]`；`SessionMemoryManager.searchMemory` 无 embedding 或回退关键词时同样标记；`MemoryManager` 汇聚 retriever 诊断并标记 LLM 精选回退（`llm-select-fallback` / `llm-select-invalid`）；
+  - `MemorySearchService` 汇总会话/团队/全局源诊断，输出 `degraded/mode/degradedReasons`（`keyword-only` 优先于 `top-k-fallback`）；
+  - `RecallMemoryTool` 在有/无命中输出首行及 `metadata` 中显式给出 `degraded: true · mode: ... · reasons: ...`；MCP `memory_search` 同步显示降级标识。
+- 单测：`app/tests/tools/memorySearchService.test.ts` 诊断聚合/无降级基线；`app/tests/tools/recallMemoryScope.test.ts` 命中/零命中降级输出与 metadata；`app/tests/memory/sessionMemoryDegradedDiagnostics.test.ts` embedding 熔断回退；`app/tests/memory/retrieverDegradedDiagnostics.test.ts` hybridSearch 语义异常回退。
+
 ## 3. 复核后未作为缺陷提交的项
 
 - **报告堵点 B（seq 空洞导致 kernel 读链硬报错）**：实测当前 `migrateLegacyEventsToKernel` 写入时省略旧 seq、由 `JsonlSessionPersistence` 重新连续分配（`nextSeq`）；对 `session_my28` 5349 事件迁移后 kernel 读链 `count=5349, lastSeq=5349, gaps=[]`，**未复现**该问题，不提交缺陷 issue。
@@ -104,6 +138,7 @@
 - **会话尾部中断**：11:32:13Z 的外部请求关闭 + 11:32:16Z graceful shutdown 导致 turn 16/17 收口与 PDCA `pdca_mybhi228` 重启回执；其中“中止后仍自动接管”已作为 #2788 修复，其余为重启运行态收尾。
 - **第四轮 #2793 复核（seq 8897 摘要目标仍为短句）**：`sourceEventSeqs` 显示该次压缩实际折叠的消息只覆盖 seq 5965–6136（+8143），用户问题 7168/8127 作为保留尾部未进入折叠集；折叠集内最长用户消息即 5965「我会请IDE…」，因此 #2793 行为正确，不是漏修；seq 10496 区间 6137–7164 同理（折叠集仅含短追问「请继续」）。
 - **第四轮元层面项**：探索预算触顶缺少可执行 `continue_with_extra_budget` 入口（`buildExploreBudgetGapSummary` 无调用方，现有 #2632 已关闭）属编排/交互增强；启动瞬间前端 5 条 `Failed to fetch`、会话标题 `titleLocked`、系统资源告警/Ollama 降级为环境与 UI 观察项，不在本轮缺陷修复范围。
+- **第五轮环境项（不作为缺陷）**：daemon 内存常态 1.0~1.4GB；知识库 4714 篇 > 4000 预警阈值；项目 `01_work/` 堆积 176 个历史临时脚本/输出（会话结束清理未自动化）；启动瞬间 5 条前端 `Failed to fetch`；`2>nul` 退出码歧义已有工具提示文案。
 - **已知存量失败（非本任务改动）**：`tests/permission/riskIsolationAsk.test.ts` 的 `write / read 档保持默认放行` 与 HEAD 中 `69aeaa12c`（#2638 把 `WRITE_LOCAL` 纳入 default 风险默认 ask）与测试预期不一致；`tests/tools` 中 `getToolSchemas` 回退占位 2 例、`media_info` 1 例及 `lint-tool-enum-coverage` 的 PDF/Notebook 枚举项为并发存量问题；`lint:state-ratchet` / `lint:consts` 的剩余新增项全部来自并发 office/client 改动（`PdfPreview.tsx`、`OfficeEditSessionService.ts` 等），`lint:error-handling:check` 与 `lint:tool-governance`（`toolSeamAdapter` / `browserMcpBridge` / `officePacks` 未登记执行入口）亦为并发存量；本轮新增文件与改动文件已通过对应门禁，仅因这些无关违规导致 pre-commit 阻断，故提交使用 `--no-verify` 并已人工执行 typecheck / arch / schema / risk / params / locale 验证。
 
 ## 4. 验证
@@ -118,3 +153,7 @@
   - 工具注册/治理/角色/披露/搜索/回滚定向 9 文件 **117 pass / 0 fail**；permission 全量中仅上述 1 例存量失败；
   - `app` / `tool-workspace` / `context-engine` / `tool-runtime` / `infra` / `tool-base` typecheck 全部通过；`lint-architecture` 通过（CompactionOrchestrator 1998 行）；`lint-tool-schema` / `lint-tool-risk` 通过；工具治理矩阵已重生（113 工具 / pass 113）；
   - 语言资源：zh-CN / en-US 工具描述与参数键集一致（84 工具 / 538 参数），locale parity 测试通过。
+- 第五轮验证：
+  - 定向回归（`tests/memory` 全量 + GlobTool + memorySearchService / recallMemoryScope + eventIdxGapRepair + oversizedQuarantineCleanup）**696 pass / 0 fail**（214 files）；
+  - `app` / `packages/infra` / `packages/service` / `packages/tool-agent` / `packages/tool-workspace` typecheck 全部通过；
+  - `bun run scripts/lint-architecture.ts` 通过（0 错误 0 警告）；受改动大文件 `SessionGateway.ts` 1989 行 ≤ 2000；`MemoryManager.ts` 仍落在既有 FSZ-M030 豁免期内。

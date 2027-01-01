@@ -33,6 +33,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'path';
 // ② `extractPerTurn` 的轮次消息改**本服务自持的最小结构契约**（该方法全仓**零外部调用方**，
 // 实测仅定义处，故改本地契约零破坏面）。
 import type { EmbeddingRefPort } from '@openliri/service/runtime/api/embeddingPorts';
+import type { MemorySearchDiagnostics } from '@openliri/infra/memory';
 import { getLogger } from '@openliri/infra/monitoring';
 // T-①07（A5 记忆分层收敛）T1-4 · 方案①：声明实现会话域端口（`session/memory/SessionMemoryPort.ts`）。
 // 端口只覆盖本类**真实具备**的会话记忆对外能力；`shouldExtract`/`extractPerTurn`/`getMemoryPath`
@@ -161,6 +162,28 @@ export class SessionMemoryManager implements SessionMemoryPort {
   private static readonly MAX_VECTOR_INDEX_SESSIONS = 64;
   /** 2026-12-26（Phase 35）：embedding 熔断期间只告警一次，避免每轮重复 warn */
   private embeddingUnavailableWarned = false;
+
+  /** #2803：最近一次 searchMemory 的降级诊断 */
+  private lastSearchDiagnostics: MemorySearchDiagnostics = {
+    degraded: false,
+    mode: 'standard',
+    reasons: [],
+  };
+
+  getLastSearchDiagnostics(): MemorySearchDiagnostics {
+    return {
+      ...this.lastSearchDiagnostics,
+      reasons: [...this.lastSearchDiagnostics.reasons],
+    };
+  }
+
+  private markKeywordFallback(): void {
+    this.lastSearchDiagnostics = {
+      degraded: true,
+      mode: 'keyword-only',
+      reasons: ['semantic-search-unavailable'],
+    };
+  }
 
   /** 诊断/测试：向量索引会话数与条目数 */
   getVectorIndexStats(): { sessions: number; entries: number } {
@@ -423,11 +446,17 @@ export class SessionMemoryManager implements SessionMemoryPort {
     query: string,
     topK: number = 5
   ): Promise<MemoryItem[]> {
+    this.lastSearchDiagnostics = {
+      degraded: false,
+      mode: 'standard',
+      reasons: [],
+    };
     const memory = this.loadMemory(sessionId);
     if (memory.items.length === 0) return [];
 
     // 若无 EmbeddingManager，回退到关键词匹配
     if (!this.embeddingManager) {
+      this.markKeywordFallback();
       return this.keywordSearch(memory.items, query, topK);
     }
 
@@ -453,6 +482,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
 
       return scored.slice(0, topK).map((s) => s.item);
     } catch (err) {
+      this.markKeywordFallback();
       const circuitOpen = this.isCircuitOpenError(err);
       if (circuitOpen && this.embeddingUnavailableWarned) {
         logger.debug('向量搜索跳过（embedding 熔断中），使用关键词搜索', {

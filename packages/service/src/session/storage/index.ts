@@ -12,6 +12,7 @@ export * from './MessageToEventMigrator.js';
 export * from './SessionStoragePortable.js';
 export * from './UnifiedStorageAdapter.js';
 export * from './eventSanitize.js';
+export * from './eventLogIdxRepair.js';
 // StorageFactory（class）与 UnifiedStorage（interface 同名）→ 显式分离避免歧义
 export {
   registerStorage,

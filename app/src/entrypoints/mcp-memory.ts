@@ -818,6 +818,9 @@ export async function startMemoryMCPServer(): Promise<void> {
               hits,
               scope: effectiveScope,
               fallbackReasons,
+              degraded,
+              mode,
+              degradedReasons,
             } = await searchMemory({
               scope: parsed.scope,
               query: parsed.query,
@@ -836,10 +839,19 @@ export async function startMemoryMCPServer(): Promise<void> {
               },
             }));
             const text = formatMemorySearchResults(results);
+            const metaParts = [`scope: ${effectiveScope}`];
+            if (fallbackReasons.length > 0) {
+              metaParts.push(`fallback: ${fallbackReasons.join(',')}`);
+            }
+            if (degraded) {
+              metaParts.push('degraded: true');
+              if (mode) metaParts.push(`mode: ${mode}`);
+              if (degradedReasons?.length) {
+                metaParts.push(`reasons: ${degradedReasons.join(',')}`);
+              }
+            }
             const metaPrefix =
-              fallbackReasons.length > 0
-                ? `[scope: ${effectiveScope} | fallback: ${fallbackReasons.join(',')}]\n`
-                : '';
+              metaParts.length > 1 ? `[${metaParts.join(' | ')}]\n` : '';
             return {
               content: [
                 {

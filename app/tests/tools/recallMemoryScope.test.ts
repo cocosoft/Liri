@@ -6,6 +6,8 @@
  * 无会话上下文时如实提示 · 无 query 返回会话上下文。
  */
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { RecallMemoryTool } from '@openliri/tool-agent';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 
@@ -144,5 +146,64 @@ describe('recall_memory scope/type（P1-2）', () => {
       result as unknown as { newMessages?: Array<{ content?: string }> }
     ).newMessages;
     expect(messages?.[0]?.content ?? '').toContain('回退到原始会话记录');
+  });
+
+  it('支持注入 app 侧 searchMemory（#2802），输出来源与降级标识（#2803）', async () => {
+    let calls = 0;
+    const tool = RecallMemoryTool.create({
+      searchMemory: async () => {
+        calls += 1;
+        return {
+          scope: 'session',
+          hits: [{ content: '降级命中条目', timestamp: '', source: 'session' }],
+          fallbackReasons: [],
+          degraded: true,
+          mode: 'keyword-only',
+          degradedReasons: ['semantic-search-unavailable'],
+        };
+      },
+    });
+    const result = await tool.execute({ query: '部署' }, CTX);
+    const text = String(result.data ?? '');
+    expect(calls).toBe(1);
+    expect(text).toContain('降级命中条目');
+    expect(text).toContain('degraded: true');
+    expect(text).toContain('mode: keyword-only');
+    expect(text).toContain('semantic-search-unavailable');
+    const meta = (result as unknown as { metadata?: Record<string, unknown> })
+      .metadata;
+    expect(meta?.degraded).toBe(true);
+    expect(meta?.mode).toBe('keyword-only');
+  });
+
+  it('零命中降级同样输出 degraded/mode 标识（#2803）', async () => {
+    const tool = RecallMemoryTool.create({
+      searchMemory: async () => ({
+        scope: 'session',
+        hits: [],
+        fallbackReasons: [],
+        degraded: true,
+        mode: 'keyword-only',
+        degradedReasons: ['semantic-search-unavailable', 'llm-select-fallback'],
+      }),
+    });
+    const result = await tool.execute({ query: '部署' }, CTX);
+    const text = String(result.data ?? '');
+    expect(text).toContain('degraded: true');
+    expect(text).toContain('mode: keyword-only');
+    expect(text).toContain('llm-select-fallback');
+  });
+
+  it('builtinToolRegistry 为 recall_memory 注入 app searchMemory（#2802）', () => {
+    const src = readFileSync(
+      resolve(
+        import.meta.dir,
+        '../../src/tools/factories/builtinToolRegistry.ts'
+      ),
+      'utf8'
+    );
+    expect(src).toMatch(
+      /createRecallMemoryTool:\s*\(\)\s*=>\s*RecallMemoryTool\.create\(\{[\s\S]*?searchMemory/
+    );
   });
 });

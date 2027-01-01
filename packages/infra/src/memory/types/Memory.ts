@@ -4,6 +4,19 @@ import { MemoryType } from './MemoryType';
 import { MemoryMetadata } from './MemoryMetadata';
 
 /**
+ * 记忆检索运行模式 / 降级诊断（#2803）。
+ * `standard` = 正常路径；`keyword-only` = 语义向量不可用降级关键词；
+ * `top-k-fallback` = LLM 精选失败降级 top-K。
+ */
+export type MemorySearchMode = 'standard' | 'keyword-only' | 'top-k-fallback';
+
+export interface MemorySearchDiagnostics {
+  degraded: boolean;
+  mode: MemorySearchMode;
+  reasons: string[];
+}
+
+/**
  * 记忆接口
  */
 export interface Memory {

@@ -95,6 +95,49 @@ describe('隔离产物清理', () => {
     expect(existsSync(`${base}.quarantine-1.tmp`)).toBe(false);
   });
 
+  test('总量预算：未过期产物超预算时删除最旧、保留最新（文件入口）', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'quarantine-budget-file-'));
+    dirs.push(root);
+    const now = 1_800_000_000_000;
+    const base = join(root, 'events.jsonl');
+    writeFileSync(base, '{}\n');
+    touch(`${base}.bak-oversized-1`, 60, now - 2 * 60 * 60 * 1000);
+    touch(`${base}.oversized-2.jsonl`, 60, now - 60 * 60 * 1000);
+    const result = await cleanupQuarantinedEventArtifactsForFile(base, {
+      now,
+      maxTotalBytes: 80,
+    });
+    expect(result.removedFiles).toBe(1);
+    expect(result.freedBytes).toBe(60);
+    expect(existsSync(`${base}.bak-oversized-1`)).toBe(false);
+    expect(existsSync(`${base}.oversized-2.jsonl`)).toBe(true);
+    expect(existsSync(base)).toBe(true);
+  });
+
+  test('总量预算跨 sessions 根聚合，保留最新并释放超限空间', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'quarantine-budget-root-'));
+    dirs.push(root);
+    const now = 1_800_000_000_000;
+    const a = join(root, 'hash', 'session_old');
+    const b = join(root, 'hash', 'session_new');
+    mkdirSync(a, { recursive: true });
+    mkdirSync(b, { recursive: true });
+    const baseA = join(a, 'events.jsonl');
+    const baseB = join(b, 'events.jsonl');
+    writeFileSync(baseA, '{}\n');
+    writeFileSync(baseB, '{}\n');
+    touch(`${baseA}.bak-oversized-1`, 60, now - 2 * 60 * 60 * 1000);
+    touch(`${baseB}.oversized-2.jsonl`, 60, now - 60 * 60 * 1000);
+    const result = await cleanupQuarantinedEventArtifactsInSessionsRoot(root, {
+      now,
+      maxTotalBytes: 80,
+    });
+    expect(result.removedFiles).toBe(1);
+    expect(result.freedBytes).toBe(60);
+    expect(existsSync(`${baseA}.bak-oversized-1`)).toBe(false);
+    expect(existsSync(`${baseB}.oversized-2.jsonl`)).toBe(true);
+  });
+
   test('单会话文件入口只清理同目录对应 events.jsonl 产物', async () => {
     const root = mkdtempSync(join(tmpdir(), 'quarantine-cleanup-file-'));
     dirs.push(root);

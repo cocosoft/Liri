@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
 
 const REPO_ROOT = resolve(import.meta.dir, '../../..');
 
@@ -34,9 +35,10 @@ describe('第一批过时/已废弃代码清理守卫', () => {
       'utf8'
     );
     expect(help).not.toContain('### VoiceOutputTool');
+    expect(TOOL_NAMES).not.toContain('voice_output');
   });
 
-  it('未挂载聊天胶囊与旧客户端 Project 类型已移除', () => {
+  it('未挂载聊天胶囊与旧客户端 Project 类型已移除；ApprovalModeToggle 按 CD07 保留', () => {
     expect(
       existsSync(
         join(
@@ -44,7 +46,7 @@ describe('第一批过时/已废弃代码清理守卫', () => {
           'client/src/components/ChatArea/ApprovalModeToggle.tsx'
         )
       )
-    ).toBe(false);
+    ).toBe(true);
     expect(
       existsSync(
         join(REPO_ROOT, 'client/src/components/ChatArea/CollaborationPill.tsx')

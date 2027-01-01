@@ -127,7 +127,6 @@ export const COMMAND_GROUPS: Readonly<Record<string, CommandGroupSpec>> = {
       // 2026-10-31 接线（此前"定义了但从未注册"）
       provider: 'provider',
       backup: 'backup',
-      migrate: 'migrate',
     },
   },
   diagnose: {

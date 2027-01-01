@@ -68,7 +68,6 @@ describe('2026-10-31：8 个"定义了但从未注册"的命令已接线', () =>
     'backup',
     'logs',
     'stats',
-    'migrate',
     'channel',
   ];
 
@@ -92,10 +91,6 @@ describe('2026-10-31：8 个"定义了但从未注册"的命令已接线', () =>
     });
     expect(resolveGroupDelegation('setup', 'backup')).toEqual({
       name: 'backup',
-      args: '',
-    });
-    expect(resolveGroupDelegation('setup', 'migrate')).toEqual({
-      name: 'migrate',
       args: '',
     });
     expect(resolveGroupDelegation('diagnose', 'logs')).toEqual({

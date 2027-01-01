@@ -71,12 +71,12 @@ export class BuiltinCommandLoader implements CommandLoader {
       { path: '../builtin/gateway/index.js', name: 'gateway', aliases: ['gw'] },
       // 2026-10-31（用户裁定「处理那 8 个未接线的命令」）：把**其余 8 个定义了但从未注册**的
       // 命令全部接线 —— 一律 `isHidden`（不进 `/help` 与补全），但**可经分组到达**：
-      // `/usage balance`、`/usage stats`、`/setup provider`、`/setup backup`、`/setup migrate`、
+      // `/usage balance`、`/usage stats`、`/setup provider`、`/setup backup`、
       // `/diagnose logs`、`/diagnose stats`。`channel` 与 `/gateway` 同源重复（同一
       // `channelRegistry`：list/status/connect/disconnect ≡ list/status/start/stop）⇒ 只注册、
       // 不进分组（登记在 `commandGroups.ts` 的 `HIDDEN_ONLY`）。
       // 路径按 `LazyCommand` 的解析顺序选：优先指向**有 default 导出**的文件
-      //（`backup/` `logs/` `migrate/` `channel/` 的 index 只做具名再导出，无 default）。
+      //（`backup/` `logs/` `channel/` 的 index 只做具名再导出，无 default）。
       {
         path: '../balance/index.js',
         name: 'balance',
@@ -95,8 +95,6 @@ export class BuiltinCommandLoader implements CommandLoader {
       },
       { path: '../logs/LogsCommand.js', name: 'logs' },
       { path: '../stats/index.js', name: 'stats', aliases: ['statistics'] },
-      // ⚠️ `migrate` 命令自带 `upgrade` 别名，此处**刻意不登记**（`upgrade` 是另一条已注册命令）
-      { path: '../migrate/MigrateCommand.js', name: 'migrate' },
       { path: '../channel/ChannelCommand.js', name: 'channel' },
       { path: '../builtin/clear/index.js', name: 'clear' },
       { path: '../builtin/skill/index.js', name: 'skill' },
@@ -601,3 +599,4 @@ export const commandLoaderRegistry = new CommandLoaderRegistry();
 commandLoaderRegistry.registerLoader(new BuiltinCommandLoader());
 commandLoaderRegistry.registerLoader(new SkillCommandLoader());
 commandLoaderRegistry.registerLoader(new PluginCommandLoader());
+

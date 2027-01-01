@@ -522,9 +522,11 @@ export function OfficeEditToolbar({
         current[field.name] =
           field.type === "checkbox"
             ? Boolean(field.value)
-            : typeof field.value === "string"
-              ? field.value
-              : "";
+            : field.type === "optionList" && Array.isArray(field.value)
+              ? [...field.value]
+              : typeof field.value === "string"
+                ? field.value
+                : "";
       }
       return { ...prev, fields: JSON.stringify(current, null, 2) };
     });
@@ -839,6 +841,37 @@ export function OfficeEditToolbar({
                             }
                             className="h-3 w-3"
                           />
+                        ) : field.type === "optionList" &&
+                          field.options &&
+                          field.options.length > 0 ? (
+                          <select
+                            multiple
+                            data-testid={`office-edit-pdf-field-control-${field.name}`}
+                            disabled={Boolean(field.readOnly)}
+                            value={
+                              Array.isArray(currentValue)
+                                ? currentValue
+                                : typeof currentValue === "string" &&
+                                    currentValue
+                                  ? [currentValue]
+                                  : []
+                            }
+                            onChange={(event) =>
+                              updatePdfFormField(
+                                field.name,
+                                Array.from(event.target.selectedOptions).map(
+                                  (option) => option.value,
+                                ),
+                              )
+                            }
+                            className={inputClass}
+                          >
+                            {field.options.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
                         ) : field.options && field.options.length > 0 ? (
                           <select
                             data-testid={`office-edit-pdf-field-control-${field.name}`}

@@ -178,6 +178,57 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     expect(JSON.parse(fieldsInput.value)).toEqual({ name: "张三" });
   });
 
+  it("PDF 填写表单：多选列表字段渲染多选控件并写入数组值", async () => {
+    formFieldsMock.mockResolvedValue({
+      ok: true,
+      fields: [
+        {
+          name: "tags",
+          type: "optionList",
+          value: ["A"],
+          options: ["A", "B", "C"],
+        },
+      ],
+    });
+    useOfficeStore.setState({
+      editSessions: {
+        "report.pdf": {
+          id: "pdf-sess-tags",
+          filePath: "/docs/report.pdf",
+          fileName: "report.pdf",
+          format: "pdf",
+          draftPath: "/output/.office-drafts/pdf-sess-tags/report.pdf",
+          draftRelativePath: ".office-drafts/pdf-sess-tags/report.pdf",
+          revision: 0,
+          status: "active",
+          createdAt: 1,
+          updatedAt: 1,
+          operations: [],
+        },
+      },
+    });
+    render(
+      <OfficeEditToolbar fileName="report.pdf" filePath="/docs/report.pdf" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-pdfFillForm"));
+    fireEvent.click(screen.getByTestId("office-edit-pdf-fetch-fields"));
+    const fieldsInput = (await screen.findByTestId(
+      "office-edit-field-fields",
+    )) as HTMLTextAreaElement;
+    await waitFor(() =>
+      expect(JSON.parse(fieldsInput.value)).toEqual({ tags: ["A"] }),
+    );
+    const select = screen.getByTestId(
+      "office-edit-pdf-field-control-tags",
+    ) as HTMLSelectElement;
+    expect(select.multiple).toBe(true);
+    select.options[1]!.selected = true;
+    fireEvent.change(select);
+    expect(JSON.parse(fieldsInput.value)).toEqual({
+      tags: ["A", "B"],
+    });
+  });
+
   it("PDF：旋转与添加水印提交 action 风格草稿操作", async () => {
     editDocMock.mockResolvedValue({
       ok: true,

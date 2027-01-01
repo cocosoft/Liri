@@ -272,6 +272,7 @@ export default function PdfPreview({
     failedFieldPage: pdfFormFailedPage,
     clearFailedFieldPage,
     highlightedField: highlightedPdfFormField,
+    missingRequiredFields,
   } = usePdfFormFields({
     selectedFile,
     activeSession: activePdfSession,
@@ -1185,6 +1186,19 @@ export default function PdfPreview({
                   </option>
                 </select>
               </label>
+              {missingRequiredFields.length > 0 && (
+                <span
+                  data-testid="pdf-form-required-missing"
+                  title={missingRequiredFields.join(", ")}
+                  className="max-w-[180px] truncate text-[10px] text-amber-600 dark:text-amber-400"
+                >
+                  {t(
+                    "office.pdfFormRequiredMissing",
+                    "还有 {{count}} 个必填字段未填写",
+                    { count: missingRequiredFields.length },
+                  )}
+                </span>
+              )}
               {pdfInlineError && (
                 <span
                   role="alert"

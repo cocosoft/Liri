@@ -108,6 +108,16 @@ export function usePdfFormFields({
     [],
   );
 
+  const missingRequiredFields = fields
+    .filter((field) => {
+      if (!field.required || field.type === "other") return false;
+      const value = values[field.name] ?? initialPdfFormFieldValue(field);
+      if (Array.isArray(value)) return value.length === 0;
+      if (typeof value === "boolean") return !value;
+      return String(value).trim() === "";
+    })
+    .map((field) => field.name);
+
   return {
     fields,
     values,
@@ -116,5 +126,6 @@ export function usePdfFormFields({
     failedFieldPage,
     clearFailedFieldPage,
     highlightedField,
+    missingRequiredFields,
   };
 }

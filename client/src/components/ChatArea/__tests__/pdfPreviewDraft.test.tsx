@@ -441,7 +441,8 @@ describe("PdfPreview 办公草稿协同", () => {
               {
                 name: "name",
                 type: "text",
-                value: "Alice",
+                value: "",
+                required: true,
                 widgets: [
                   { pageIndex: 0, x: 100, y: 100, width: 100, height: 20 },
                 ],
@@ -490,8 +491,10 @@ describe("PdfPreview 办公草稿协同", () => {
     const control = (await screen.findByTestId(
       "pdf-form-field-control-name",
     )) as HTMLInputElement;
-    expect(control.value).toBe("Alice");
+    expect(control.value).toBe("");
+    expect(screen.getByTestId("pdf-form-required-missing")).toBeTruthy();
     fireEvent.change(control, { target: { value: "Bob" } });
+    expect(screen.queryByTestId("pdf-form-required-missing")).toBeNull();
     fireEvent.blur(control);
     await waitFor(() =>
       expect(applyInlineEditMock).toHaveBeenCalledWith(selectedFile, {

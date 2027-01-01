@@ -94,23 +94,6 @@ const CRON_JOB_MIGRATIONS: readonly string[] = [
   `ALTER TABLE cron_jobs ADD COLUMN execution_mode TEXT DEFAULT NULL`,
 ];
 
-/** 数据迁移（在列迁移完成后执行，幂等） */
-const CRON_JOB_DATA_MIGRATIONS: readonly string[] = [
-  `UPDATE cron_jobs
-      SET execution_mode = 'lightweight'
-    WHERE execution_mode IS NULL
-      AND target IS NULL
-      AND (agent_id IS NULL OR agent_id = '')`,
-  `UPDATE cron_jobs
-      SET enabled = 0, next_run_at = NULL
-    WHERE state = 'completed'
-      AND (enabled != 0 OR next_run_at IS NOT NULL)`,
-  `UPDATE cron_jobs
-      SET enabled = 0, next_run_at = NULL
-    WHERE state = 'failed'
-      AND (enabled != 0 OR next_run_at IS NOT NULL)`,
-];
-
 function rowToCronJob(row: any): CronJob {
   const schedule: CronSchedule = JSON.parse(row.schedule);
 
@@ -261,9 +244,6 @@ export class CronJobStore {
             try {
               for (const ddl of CRON_JOB_MIGRATIONS) {
                 await this.runDDL(ddl);
-              }
-              for (const dml of CRON_JOB_DATA_MIGRATIONS) {
-                await this.runDDL(dml);
               }
               logger.info('[CronJobStore] 数据库初始化完成');
               resolve();

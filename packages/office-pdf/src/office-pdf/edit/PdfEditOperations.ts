@@ -92,6 +92,10 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'textShadowColor',
   'text_shadow_offset',
   'textShadowOffset',
+  'text_stroke_color',
+  'textStrokeColor',
+  'text_stroke_width',
+  'textStrokeWidth',
   'annotation_type',
   'type',
   'kind',
@@ -536,6 +540,12 @@ export async function applyPdfEditOperation(
           'text_shadow_offset',
           'textShadowOffset',
         ]),
+        textStrokeColor:
+          str(operation, ['text_stroke_color', 'textStrokeColor']) || undefined,
+        textStrokeWidth: num(operation, [
+          'text_stroke_width',
+          'textStrokeWidth',
+        ]),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'text overlay';
@@ -671,6 +681,12 @@ export async function applyPdfEditOperation(
           'text_shadow_offset',
           'textShadowOffset',
         ]),
+        textStrokeColor:
+          str(operation, ['text_stroke_color', 'textStrokeColor']) || undefined,
+        textStrokeWidth: num(operation, [
+          'text_stroke_width',
+          'textStrokeWidth',
+        ]),
         borderRadius: num(operation, ['border_radius', 'borderRadius']),
         borderStyle: (() => {
           const raw = str(operation, ['border_style', 'borderStyle']);
@@ -740,6 +756,12 @@ export async function applyPdfEditOperation(
         textShadowOffset: num(operation, [
           'text_shadow_offset',
           'textShadowOffset',
+        ]),
+        textStrokeColor:
+          str(operation, ['text_stroke_color', 'textStrokeColor']) || undefined,
+        textStrokeWidth: num(operation, [
+          'text_stroke_width',
+          'textStrokeWidth',
         ]),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;

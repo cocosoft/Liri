@@ -95,6 +95,12 @@ export function PdfOverlayInspector({
   const [textShadowOffset, setTextShadowOffset] = useState(
     String(overlay.textShadowOffset ?? ""),
   );
+  const [textStrokeColor, setTextStrokeColor] = useState(
+    normalizeColor(overlay.textStrokeColor ?? "#000000"),
+  );
+  const [textStrokeWidth, setTextStrokeWidth] = useState(
+    String(overlay.textStrokeWidth ?? ""),
+  );
   const [text, setText] = useState(overlay.text ?? "");
 
   useEffect(() => {
@@ -117,6 +123,10 @@ export function PdfOverlayInspector({
       normalizeColor(overlay.textShadowColor ?? "#000000"),
     );
     setTextShadowOffset(String(overlay.textShadowOffset ?? ""));
+    setTextStrokeColor(
+      normalizeColor(overlay.textStrokeColor ?? "#000000"),
+    );
+    setTextStrokeWidth(String(overlay.textStrokeWidth ?? ""));
     setText(overlay.text ?? "");
   }, [
     overlay.revision,
@@ -134,6 +144,8 @@ export function PdfOverlayInspector({
     overlay.borderRadius,
     overlay.textShadowColor,
     overlay.textShadowOffset,
+    overlay.textStrokeColor,
+    overlay.textStrokeWidth,
     overlay.text,
     defaultWidth,
     defaultHeight,
@@ -159,6 +171,8 @@ export function PdfOverlayInspector({
         setBorderRadius(String(current));
       } else if (patchKey === "text_shadow_offset") {
         setTextShadowOffset(String(current));
+      } else if (patchKey === "text_stroke_width") {
+        setTextStrokeWidth(String(current));
       }
       return;
     }
@@ -634,6 +648,62 @@ export function PdfOverlayInspector({
             />
             {t("office.pdfOverlayTextStroke", "文字描边")}
           </label>
+          {overlay.textStroke && (
+            <>
+              <label className="flex items-center gap-1">
+                {t("office.pdfOverlayTextStrokeColor", "描边颜色")}
+                <input
+                  type="color"
+                  data-testid="pdf-overlay-inspector-text-stroke-color"
+                  value={textStrokeColor}
+                  onChange={(event) =>
+                    setTextStrokeColor(event.target.value)
+                  }
+                  onBlur={() => {
+                    const next = normalizeColor(textStrokeColor);
+                    if (
+                      next !==
+                      normalizeColor(overlay.textStrokeColor ?? "#000000")
+                    ) {
+                      onUpdate({ text_stroke_color: next });
+                    }
+                  }}
+                  className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                {t("office.pdfOverlayTextStrokeWidth", "描边宽度")}
+                <input
+                  type="number"
+                  data-testid="pdf-overlay-inspector-text-stroke-width"
+                  min={0.1}
+                  max={10}
+                  step={0.1}
+                  value={textStrokeWidth}
+                  placeholder="auto"
+                  onChange={(event) =>
+                    setTextStrokeWidth(event.target.value)
+                  }
+                  onBlur={() => {
+                    const parsed = Number(textStrokeWidth);
+                    if (!textStrokeWidth.trim() || !Number.isFinite(parsed)) {
+                      return;
+                    }
+                    const next = Math.min(10, Math.max(0.1, parsed));
+                    if (
+                      Math.abs(next - (overlay.textStrokeWidth ?? 0)) > 1e-6
+                    ) {
+                      onUpdate({ text_stroke_width: next });
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                  className={inputClass}
+                />
+              </label>
+            </>
+          )}
         </>
       )}
       {supportsFontSize && (

@@ -142,6 +142,8 @@ export interface OfficePdfOverlayInfo {
   textStroke?: boolean;
   textShadowColor?: string;
   textShadowOffset?: number;
+  textStrokeColor?: string;
+  textStrokeWidth?: number;
   reference?: string;
 }
 
@@ -570,6 +572,13 @@ export class OfficeEditSessionService {
           ? raw['textShadowColor']
           : undefined;
     const textShadowOffset = numOf(['text_shadow_offset', 'textShadowOffset']);
+    const textStrokeColor =
+      typeof raw['text_stroke_color'] === 'string'
+        ? raw['text_stroke_color']
+        : typeof raw['textStrokeColor'] === 'string'
+          ? raw['textStrokeColor']
+          : undefined;
+    const textStrokeWidth = numOf(['text_stroke_width', 'textStrokeWidth']);
     return {
       revision,
       action,
@@ -597,6 +606,8 @@ export class OfficeEditSessionService {
       ...(textStroke !== undefined ? { textStroke } : {}),
       ...(textShadowColor !== undefined ? { textShadowColor } : {}),
       ...(textShadowOffset !== undefined ? { textShadowOffset } : {}),
+      ...(textStrokeColor !== undefined ? { textStrokeColor } : {}),
+      ...(textStrokeWidth !== undefined ? { textStrokeWidth } : {}),
       ...(record.reference ? { reference: record.reference } : {}),
     };
   }

@@ -306,6 +306,8 @@ export const enWorkspaceOffice = {
   pdfOverlayTextStroke: "Text stroke",
   pdfOverlayTextShadowColor: "Shadow color",
   pdfOverlayTextShadowOffset: "Shadow offset",
+  pdfOverlayTextStrokeColor: "Stroke color",
+  pdfOverlayTextStrokeWidth: "Stroke width",
   pdfOverlayRotateLeft: "Rotate -15°",
   pdfOverlayRotateRight: "Rotate +15°",
   pdfFormFieldFailed: "Failed to fill form field",

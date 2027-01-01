@@ -216,26 +216,13 @@ export abstract class EventLogReadStoreBase {
         limit: args.limit,
       });
       const kernelEvents = await this.readKernelSessionEvents(sessionId);
-      let events: LiriEvent[];
-      if (kernelEvents !== null) {
-        if (kernelEvents.length === 0) {
-          return { ok: true, content: '（会话暂无事件记录）' };
-        }
-        const upper = toSeq ?? Number.MAX_SAFE_INTEGER;
-        events = kernelEvents
-          .filter((e) => e.seq >= window.from && e.seq <= upper)
-          .slice(0, window.readLimit);
-      } else {
-        const eventLog = await this.ensureEventLogReady(sessionId);
-        if (!eventLog.exists()) {
-          return { ok: true, content: '（会话暂无事件记录）' };
-        }
-        events = await eventLog.read({
-          fromSeq: window.from,
-          toSeq: toSeq ?? Number.MAX_SAFE_INTEGER,
-          limit: window.readLimit,
-        });
+      if (kernelEvents === null || kernelEvents.length === 0) {
+        return { ok: true, content: '（会话暂无事件记录）' };
       }
+      const upper = toSeq ?? Number.MAX_SAFE_INTEGER;
+      const events = kernelEvents
+        .filter((e) => e.seq >= window.from && e.seq <= upper)
+        .slice(0, window.readLimit);
       const startIdx = window.startIdx;
       if (startIdx >= events.length) {
         return { ok: true, content: '（无更多记录）' };

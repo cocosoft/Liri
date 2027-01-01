@@ -162,7 +162,6 @@ import { SessionArchiver } from './archive/SessionArchiver.js';
 import {
   matchesSessionFilter,
 } from './gateway/kernelSearchMerge.js';
-import { mergeKernelSessionStats } from './gateway/kernelStatsMerge.js';
 import {
   getSessionTranscriptCompat,
   getSessionTranscriptSearchCompat,

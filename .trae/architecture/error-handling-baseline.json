@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8422,
-    "reported": 4840,
+    "catchTotal": 8400,
+    "reported": 4820,
     "rethrow": 495,
     "structured": 434,
     "ignoreCatch": 947,
-    "silent": 1706
+    "silent": 1704
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -236,7 +236,6 @@
     "app/src/ink/repl/slashRoutes.ts": 3,
     "app/src/keybindings/hotReload.ts": 2,
     "app/src/keybindings/keybindings.ts": 1,
-    "app/src/keybindings/loadUserBindings.ts": 2,
     "app/src/keybindings/templateManager.ts": 1,
     "app/src/mainRepl.ts": 2,
     "app/src/mainRuntimeGuard.ts": 8,

@@ -2,7 +2,7 @@
   "version": 1,
   "scope": "app/src/ink",
   "generatedAt": "2027-01-01",
-  "baselineCommit": "c87cca5cd7",
+  "baselineCommit": "50305ea834",
   "upstream": {
     "lineage": "ink 5–6 代际源码派生（具体 major 与 tag 未确证）",
     "installedReference": "ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）",
@@ -12,9 +12,9 @@
     "mergeGuidance": "升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游**同代际**（5–6）同名文件人工判定；不要按 7.x/8.x 的目录结构合并（输入层与行更新模块已改名重构）"
   },
   "summary": {
-    "files": 128,
-    "lines": 24271,
-    "bytes": 971510,
+    "files": 127,
+    "lines": 24216,
+    "bytes": 970387,
     "largest": "app/src/ink/ink/components/App.tsx"
   },
   "files": {
@@ -297,11 +297,6 @@
       "sha256": "7dc1c385d6caac716ae77d7c6b4c28632041f7cb771c88e6519215662a113b10",
       "lines": 83,
       "bytes": 1881
-    },
-    "app/src/ink/ink/hooks/useFocus.ts": {
-      "sha256": "b2e78a5e7a6863e9a0330d804f01b51946fd9fa357421ec41caffb2a2f0b8680",
-      "lines": 55,
-      "bytes": 1123
     },
     "app/src/ink/ink/hooks/useKeyboard.ts": {
       "sha256": "9271994c218c22a007da4de71f23fa822f2daaf052bf6da39eba39f7cd6fe767",

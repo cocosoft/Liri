@@ -17,11 +17,16 @@
 import { describe, expect, it } from 'bun:test';
 import type http from 'http';
 
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
 import { ChatManagerImpl } from '../../src/chat/ChatManager.js';
 import { handleListCheckpoints } from '../../src/infrastructure/http/handlers/checkpoint-handlers';
 import type { TAORLoop } from '@modules/query/TAORLoop.js';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 import { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';
+
+// 组合根最小依赖：checkpoint handler 经 CoreAPIImpl 读取检查点
+setCoreApiAppDeps(minimalCoreApiAppDeps());
 
 /** 私有成员访问（同 `taorLoopResumeWiring.test.ts` 的 Testable 写法） */
 type ChatManagerInternals = {

@@ -317,6 +317,30 @@ describe("WorkItemCockpit（P39-b-2）", () => {
     });
   });
 
+  it("O2-3 系统问题注意力：展示失败次数且无动作按钮", async () => {
+    mocks.getSnapshot.mockResolvedValue({
+      ...snapshot(),
+      attention: [
+        {
+          id: "system:reply:feishu:inbox-1",
+          source: "system",
+          title: "reply · feishu:inbox-1",
+          stage: "system_problem",
+          reason: "boom",
+          attempts: 3,
+          updatedAt: 1,
+        },
+      ],
+    });
+    render(<WorkItemCockpit />);
+
+    expect(await screen.findByText("reply · feishu:inbox-1")).toBeTruthy();
+    expect(screen.getByText("boom")).toBeTruthy();
+    expect(
+      screen.getByText("backgroundStatus.workItems.attentionAttempts"),
+    ).toBeTruthy();
+  });
+
   it("409 ⇒ 显示「无可接管会话」，不跳转", async () => {
     mocks.takeover.mockRejectedValue(new HTTPClientError("conflict", 409));
     render(<WorkItemCockpit />);

@@ -20,10 +20,14 @@ export type {
 } from './cockpitSnapshot';
 export { loadCockpitItems, markActionableAttention } from './cockpitSource';
 export type { CockpitSourceDeps } from './cockpitSource';
-export { buildCockpitAttention } from './cockpitAttention';
+export {
+  SYSTEM_ATTENTION_MIN_ATTEMPTS,
+  buildCockpitAttention,
+} from './cockpitAttention';
 export type {
   CockpitAttentionInboxInput,
   CockpitAttentionItem,
+  CockpitAttentionSystemProblem,
 } from './cockpitAttention';
 export {
   buildCockpitHistory,

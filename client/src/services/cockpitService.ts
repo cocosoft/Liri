@@ -66,7 +66,7 @@ export interface CockpitSnapshotDto {
   /** O2-3：跨会话「现在需要我做什么」聚合 */
   attention?: Array<{
     id: string;
-    source: "work_item" | "inbox";
+    source: "work_item" | "inbox" | "system";
     title: string;
     stage: string;
     reason?: string;
@@ -75,6 +75,8 @@ export interface CockpitSnapshotDto {
     inboxId?: string;
     createdAt?: number;
     taskId?: string;
+    attempts?: number;
+    updatedAt?: number;
   }>;
 }
 

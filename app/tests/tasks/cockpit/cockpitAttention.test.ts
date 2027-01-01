@@ -108,4 +108,37 @@ describe('O2-3 buildCockpitAttention', () => {
     );
     expect(buildCockpitAttention({ groups: snapshot.groups })).toEqual([]);
   });
+
+  it('系统问题阈值：失败尝试 <3 不进入注意力；≥3 进入并带 attempts/原因', () => {
+    const snapshot = buildCockpitSnapshot([], 1000);
+    const attention = buildCockpitAttention({
+      groups: snapshot.groups,
+      systemProblems: [
+        {
+          kind: 'reply',
+          key: 'feishu:inbox-1',
+          attempts: 3,
+          lastError: 'boom',
+          updatedAt: 100,
+        },
+        {
+          kind: 'notice',
+          key: 'dropped',
+          attempts: 2,
+          updatedAt: 90,
+        },
+      ],
+    });
+    expect(attention).toEqual([
+      {
+        id: 'system:reply:feishu:inbox-1',
+        source: 'system',
+        title: 'reply · feishu:inbox-1',
+        stage: 'system_problem',
+        reason: 'boom',
+        attempts: 3,
+        updatedAt: 100,
+      },
+    ]);
+  });
 });

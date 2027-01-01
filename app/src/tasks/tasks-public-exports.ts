@@ -297,10 +297,14 @@ export type {
 } from './cockpit';
 export { loadCockpitItems, markActionableAttention } from './cockpit';
 export type { CockpitSourceDeps } from './cockpit';
-export { buildCockpitAttention } from './cockpit';
+export {
+  SYSTEM_ATTENTION_MIN_ATTEMPTS,
+  buildCockpitAttention,
+} from './cockpit';
 export type {
   CockpitAttentionInboxInput,
   CockpitAttentionItem,
+  CockpitAttentionSystemProblem,
 } from './cockpit';
 // P39-b-2：完整历史 / 一键接管判定（纯函数）
 export {

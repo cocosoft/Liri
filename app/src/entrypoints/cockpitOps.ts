@@ -154,6 +154,17 @@ export function createCockpitOps(deps: CockpitOpsDeps = {}): CockpitOpsPort {
       const attention = tasks.buildCockpitAttention({
         groups: snapshot.groups,
         inboxItems: inboxPending,
+        ...(effectProblemSummary
+          ? {
+              systemProblems: effectProblemSummary.map((p) => ({
+                kind: p.kind,
+                key: p.key,
+                attempts: p.attempts,
+                ...(p.lastError ? { lastError: p.lastError } : {}),
+                updatedAt: p.updatedAt,
+              })),
+            }
+          : {}),
         workItemTaskIds,
       });
       return {

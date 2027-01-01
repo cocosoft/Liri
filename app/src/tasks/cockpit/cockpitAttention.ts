@@ -10,11 +10,11 @@
 import type { CockpitGroup } from './cockpitSnapshot';
 
 export interface CockpitAttentionItem {
-  /** 聚合列表内的稳定键（`work_item:<id>` / `inbox:<id>`） */
+  /** 聚合列表内的稳定键（`work_item:<id>` / `inbox:<id>` / `system:<kind>:<key>`） */
   id: string;
-  source: 'work_item' | 'inbox';
+  source: 'work_item' | 'inbox' | 'system';
   title: string;
-  /** work_item 为 stage 键；inbox 为 InboxItemType（approval/question/authorization） */
+  /** work_item 为 stage 键；inbox 为 InboxItemType；system 为 system_problem */
   stage: string;
   reason?: string;
   sessionId?: string;
@@ -24,7 +24,21 @@ export interface CockpitAttentionItem {
   createdAt?: number;
   /** 关联 PDCA taskId（存在时前端可调用既有 `/v1/pdca/:taskId/{abort,resume}` 动作） */
   taskId?: string;
+  /** 系统问题：失败尝试次数 / 最近更新时间（系统问题阈值 ≥3 次才进入列表） */
+  attempts?: number;
+  updatedAt?: number;
 }
+
+export interface CockpitAttentionSystemProblem {
+  kind: string;
+  key: string;
+  attempts: number;
+  lastError?: string;
+  updatedAt: number;
+}
+
+/** 系统问题进入注意力列表的最小失败次数阈值（连续失败 3 次进入健康问题） */
+export const SYSTEM_ATTENTION_MIN_ATTEMPTS = 3;
 
 /** 宿主注入的待处理 Inbox 最小事实（避免 tasks 层依赖 service 的 InboxItem 实现） */
 export interface CockpitAttentionInboxInput {
@@ -40,6 +54,7 @@ export interface CockpitAttentionInboxInput {
 export function buildCockpitAttention(input: {
   groups: readonly CockpitGroup[];
   inboxItems?: readonly CockpitAttentionInboxInput[];
+  systemProblems?: readonly CockpitAttentionSystemProblem[];
   /** workItemId → PDCA taskId（由宿主从 checkpoint 索引提供；缺失不猜） */
   workItemTaskIds?: ReadonlyMap<string, string>;
 }): CockpitAttentionItem[] {
@@ -85,6 +100,18 @@ export function buildCockpitAttention(input: {
       createdAt: item.createdAt,
       ...(ticketId ? { workItemId: ticketId } : {}),
       ...(taskId ? { taskId } : {}),
+    });
+  }
+  for (const problem of input.systemProblems ?? []) {
+    if (problem.attempts < SYSTEM_ATTENTION_MIN_ATTEMPTS) continue;
+    out.push({
+      id: `system:${problem.kind}:${problem.key}`,
+      source: 'system',
+      title: `${problem.kind} · ${problem.key}`,
+      stage: 'system_problem',
+      ...(problem.lastError ? { reason: problem.lastError } : {}),
+      attempts: problem.attempts,
+      updatedAt: problem.updatedAt,
     });
   }
   return out;

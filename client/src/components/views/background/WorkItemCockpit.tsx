@@ -299,6 +299,9 @@ export default function WorkItemCockpit({
       const key = STAGE_LABEL_KEYS[item.stage];
       return key ? t(`backgroundStatus.workItems.${key}`) : item.stage;
     }
+    if (item.source === "system") {
+      return t("backgroundStatus.workItems.attentionTypeSystem");
+    }
     const key = INBOX_TYPE_LABEL_KEYS[item.stage];
     return key ? t(`backgroundStatus.workItems.${key}`) : item.stage;
   };
@@ -390,7 +393,9 @@ export default function WorkItemCockpit({
                       <span className="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 whitespace-nowrap">
                         {item.source === "work_item"
                           ? t("backgroundStatus.workItems.attentionSourceWorkItem")
-                          : t("backgroundStatus.workItems.attentionSourceInbox")}
+                          : item.source === "inbox"
+                            ? t("backgroundStatus.workItems.attentionSourceInbox")
+                            : t("backgroundStatus.workItems.attentionSourceSystem")}
                       </span>
                       <span className="text-xs px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 whitespace-nowrap">
                         {attentionLabel(item)}
@@ -404,6 +409,15 @@ export default function WorkItemCockpit({
                             {item.reason}
                           </div>
                         )}
+                        {item.source === "system" &&
+                          typeof item.attempts === "number" && (
+                            <div className="text-xs text-gray-500 dark:text-gray-400">
+                              {t(
+                                "backgroundStatus.workItems.attentionAttempts",
+                                { n: item.attempts },
+                              )}
+                            </div>
+                          )}
                         {takeoverErrors[item.id] && (
                           <div className="text-xs text-red-600 dark:text-red-400">
                             {takeoverErrors[item.id]}
@@ -448,20 +462,22 @@ export default function WorkItemCockpit({
                           </button>
                         </>
                       )}
-                      <button
-                        onClick={() => void handleAttentionFocus(item)}
-                        disabled={
-                          busyId === item.id ||
-                          (item.source === "inbox"
-                            ? !item.sessionId
-                            : !item.workItemId)
-                        }
-                        className="px-2 py-1 text-xs rounded-lg bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-                      >
-                        {item.source === "inbox"
-                          ? t("backgroundStatus.workItems.attentionOpen")
-                          : t("backgroundStatus.workItems.takeover")}
-                      </button>
+                      {item.source !== "system" && (
+                        <button
+                          onClick={() => void handleAttentionFocus(item)}
+                          disabled={
+                            busyId === item.id ||
+                            (item.source === "inbox"
+                              ? !item.sessionId
+                              : !item.workItemId)
+                          }
+                          className="px-2 py-1 text-xs rounded-lg bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                        >
+                          {item.source === "inbox"
+                            ? t("backgroundStatus.workItems.attentionOpen")
+                            : t("backgroundStatus.workItems.takeover")}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

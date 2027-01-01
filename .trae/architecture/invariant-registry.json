@@ -1,7 +1,7 @@
 {
   "$comment": "Liri 架构不变量注册表（机器可读单一事实源）。人读版见同目录 invariants.md。校验门禁见 P1-2（scripts/lint-invariants.ts）。字段：id/title/statement/sources(源码落点)/tests(验证落点)/level(验证级别)/status(verified|partial|gap)/reopenWhen(重开条件)/specs(关联 spec)。",
   "version": 1,
-  "updatedAt": "2026-12-12",
+  "updatedAt": "2027-01-01",
   "levels": ["static", "unit", "integration", "fault-injection", "e2e-security"],
   "statusMeaning": {
     "verified": "有对应验证手段且当前成立",
@@ -701,6 +701,81 @@
         ".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md",
         "dev_docs/20270101/google建议.md"
       ]
+    },
+    {
+      "id": "INV-EC-A6",
+      "title": "编排能力门控无死配置",
+      "statement": "每个编排 capability/feature flag 必须有真实读取方且状态可查询；关闭态不得执行该能力、不得在面板/文档虚假宣传。",
+      "sources": [
+        "packages/infra/src/featureflags/index.ts",
+        "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts",
+        "app/src/entrypoints/spiWiringCore.ts"
+      ],
+      "tests": [],
+      "level": "unit",
+      "status": "gap",
+      "reopenWhen": "新增/修改编排能力开关、门控注册表或能力声明时；P0 #2927/#2930 落地后补测试并升级状态。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
+    },
+    {
+      "id": "INV-EC-A7",
+      "title": "外部来源工作按版本化 Policy 与 Mandate 准入",
+      "statement": "外部/主动来源工作仅按版本化 Policy + Mandate 准入；显式/推断强度、允许名单/准入表、恢复前 revalidate；外部文本/提示词不得提升权限。",
+      "sources": [
+        "app/src/entrypoints/spiWiringCore.ts",
+        "packages/kernel/src/core/spi/CollaborationService.ts",
+        "app/src/chat/manager/pdcaLaunch.ts"
+      ],
+      "tests": [],
+      "level": "e2e-security",
+      "status": "gap",
+      "reopenWhen": "启用外部/主动来源或被 P2 Source/Policy/Mandate 立项时；实现前保持 gap，不作为既有能力宣称。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
+    },
+    {
+      "id": "INV-EC-C5",
+      "title": "编排工作项唯一所有权与幂等派工",
+      "statement": "同一编排工作项同时只能有一个活动 Assignment/owner；同一幂等 key 只启动一次；编排副作用先落盘后执行、可重试，重启恢复不得重复副作用。",
+      "sources": [
+        "app/src/chat/longTaskEscalation.ts",
+        "app/src/chat/manager/pdcaLaunch.ts",
+        "app/src/tasks/LongRunningTaskOrchestrator.ts"
+      ],
+      "tests": [],
+      "level": "fault-injection",
+      "status": "gap",
+      "reopenWhen": "实现/修改工作项、Assignment、幂等门或 durable effects/outbox 时；P0 #2934 与 P1 O1-2/O1-3 落地后补测试并升级状态。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
+    },
+    {
+      "id": "INV-EC-B5",
+      "title": "编排预算与超时单一事实源",
+      "statement": "工具包装层、执行引擎、模型可见预算同源；超时必须中止底层并如实归因、回传部分进度；禁止不可达的引擎超时。",
+      "sources": [
+        "packages/infra/src/config/shellTimeoutPolicy.ts",
+        "app/src/chat/services/ToolTimeoutWrapper.ts",
+        "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts"
+      ],
+      "tests": [],
+      "level": "unit",
+      "status": "gap",
+      "reopenWhen": "修改工具超时策略、ToolTimeoutWrapper、AgentTool/SubAgentEngine 默认预算或超时归因时；P0 #2935 落地后补测试并升级状态。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
+    },
+    {
+      "id": "INV-EC-O7",
+      "title": "编排决策、worker 状态与注意力事件同源可回放",
+      "statement": "编排决策、派工、worker 状态、交接、超时、用量与人工注意力状态均有事件/持久事实；用户可见状态由事件派生，不靠自由文本推断。",
+      "sources": [
+        "packages/tasks/src/tasks/swarm/AgentSwarm.ts",
+        "app/src/infrastructure/http/handlers/OrchestrationHistoryAdapter.ts",
+        "app/src/infrastructure/http/handlers/orchestration-handlers.ts"
+      ],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "新增/修改编排事件、worker 状态发布、历史/SSE 白名单或人工注意力投影时；P0 #2930 与 P2/O2-3 落地后补测试并升级状态。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     }
   ]
 }

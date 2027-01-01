@@ -5,7 +5,7 @@
 - 对标原型：`E:\PY\Documents\CODES\REF\BA_REF\dsh-superagent-prototype-main`（research prototype，非生产软件）
 - 相关 Issue：`#2934`（项目会话永不自动升级 PDCA）、`#2935`（agent 工具 300s 早于 SubAgentEngine 600s）、`#2930`（Collaboration SPI / SWARM_AGENT_STATUS）、已修复 `#2927`（PRO_SWARM 门控）/ `#2928`（Council 流式触发）/ `#2929`（lossy 迁移报告）
 - 关联规范：`session-correctness-optimization-from-xla-paper-20270101.md`（XLA 正确性/验证线，独立 track）、`long-task-routing.md`、`pattern-wiring-closure.md`、`collaboration-orchestration-unified-layer-assessment.md`、`collaboration-orchestration-port.md`、`orchestration-family-convergence.md`、`pdca-orchestration-contract-convergence.md`
-- 状态：📐 方案已落盘，待评审/拆分实施；本文件不包含代码修改
+- 状态：✅ 方案与待决策项已确定，规则补充已登记（`EC-5` 目标不变量，status=gap）；待按 P0→P3 拆分实施；本文件不包含代码修改
 
 ---
 
@@ -303,16 +303,38 @@ PDCA/PDL        Pattern (research/verify)      AgentSwarm / Council / Subagent
 
 ---
 
-## 6. 关键取舍与待裁定
+## 6. 已确定决策与规则补充
 
-| 决策 | 建议默认 | 备选/影响 |
+### 6.1 决策结果（按建议确定）
+
+| 决策 | 结论 | 落地约束 |
 |---|---|---|
-| D1 项目归属会话长任务自动 PDCA | **默认自动**，复用项目、按 turn 幂等，提供会话级关闭开关 | 若产品坚持显式 `/goal`，需移除自动升级预期并让提示可执行，但会继续存在“反复请继续”体验 |
-| D2 `agent` 默认超时 | **统一为 600s（与引擎一致，可配置）** | 若统一为 300s，则引擎默认同步降为 300s，避免不可达定时器 |
-| D3 Collaboration SPI | **保留契约/适配器测试，移除生产空注册与能力暗示**；真实消费入口出现后再接线 | 若要接线，必须指定第一消费方（PDCA/WorkItem/远程）并补真实 `listChannels/dispatch` |
-| D4 Source/Policy/Mandate | 当前本地聊天不做大而全；**P2 条件启用** | 若近期要做多来源主动工作，需提前立项并补授权/租户/保留策略 |
-| D5 WorkItem 存储 | **优先扩展现有 Task/PDCA/事件/Goal 数据**；确需跨会话独立 Ticket 时再新增小表/存储 | 避免双事实源；新增存储必须同时设计 retention |
-| D6 Prompt 版本化 | 复用现有 prompt/skills 管理，借鉴版本/差分提示，不整套替换 | 降低维护成本，保护既有用户体验 |
+| D1 项目归属会话长任务自动 PDCA | **默认自动接管 PDCA** | 复用已有 `projectId`；按 session + turn/userMessageId 幂等；同 turn 只启动一次；提供会话级/全局关闭开关；Code Mode 不接管；裸会话仍自动建项目；不重复建项目/计划 |
+| D2 `agent` 默认超时 | **统一为 600s（与 `SubAgentEngine` 一致，可配置）** | 工具包装器、引擎、模型可见参数单一事实源；外层有效超时不得早于引擎；超时中止底层、保留部分进度、如实归因；受宿主上限约束 |
+| D3 Collaboration SPI | **保留契约与适配器测试，移除生产空注册与能力暗示** | 不新建宽口径统一编排层；真实消费入口（本地+远程/拓扑）成立后再按 `collaboration-orchestration-port.md` 接线；P0 补 `SWARM_AGENT_STATUS` 发布与历史/SSE/OTel |
+| D4 Source/Policy/Mandate | **P2 条件启用** | 当前本地单用户聊天不做大而全；出现主动/多来源/多用户需求时立项；必须叠加 Liri 沙箱/租户边界，不采用无审批 OS 用户 worker |
+| D5 WorkItem 存储 | **优先复用现有 Task/PDCA/事件/Goal/Checkpoint 数据结构** | 避免双事实源；确需独立 Ticket/WorkItem 存储时单独评审并同步设计 retention/TTL |
+| D6 Prompt 版本化 | **复用现有 prompt/skills 管理，借鉴版本/默认变更提示/冲突拒绝/角色边界** | 不整体替换既有体系；prompt 不得改写工具/权限/门控 |
+
+### 6.2 规则补充（需要，且采用最小增量）
+
+现有规则已有覆盖：`INV-EXEC-001`（会话执行所有权）、`INV-RECOVERY-002`（写前记账）、`INV-EC-C1/O4`（输入归属/状态同源）、`R08`（后台任务持久化/事件/健康）、`R09`（状态机）、`R12`（Agent 能力回归门禁）、`TG*`（工具治理）。  
+但**没有专门的编排控制面不变量**；本次不新开规则文件/规则大类，直接在 L0 `execution-contract.md` 增补 `EC-5 编排控制面` 5 条目标不变量（在注册表中先登记 `status=gap`，随 P0–P2 落地逐条补测试/读数转 `partial`/`verified`）：
+
+| 新不变量 | 规范语句（摘要） | 落地阶段 |
+|---|---|---|
+| **INV-EC-A6** | 编排能力/门控无死配置：每个编排 feature/gate 必须有真实读取方、可查询状态；关闭态不可执行，不得虚假宣传能力 | P0（#2927/#2930） |
+| **INV-EC-A7** | 外部/主动来源工作仅按版本化 Policy + Mandate 准入；显式/推断强度、恢复前 revalidate、外部文本不可提权（仅 P2 外部触发启用） | P2（条件） |
+| **INV-EC-C5** | 编排工作项同一时刻只有一个活动 Assignment/owner；同一幂等 key 只启动一次；副作用先落盘后执行、可重试且重启恢复不重复 | P0–P1（#2934 + O1-2/O1-3） |
+| **INV-EC-B5** | 编排预算/超时单一事实源：工具包装层、引擎、模型可见预算同源；超时必须中止底层并如实归因/回传部分进度 | P0（#2935） |
+| **INV-EC-O7** | 编排决策/worker 状态/人工注意力事件同源可回放：`SWARM_*`、决策/派工/交接/超时/用量完整；用户可见状态由事件派生 | P0–P3（#2930 + O2-3/O3） |
+
+**规则落点**：
+- `.trae/rules/execution-contract.md` §2 EC-5 + §6 规则索引 + 变更记录；
+- `.trae/architecture/invariant-registry.json`：新增 5 条 `INV-EC-*`，`status: "gap"`、`specs: [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]`；
+- `.trae/architecture/invariants.md` §2.1 / §3 / §4：同步人读摘要、缺口登记与 ADR 索引；
+- 不新增规则文件、不修改 `AGENTS.md` 规则总数；不将 XLA spec 合并为编排规则文件（XLA 仍为独立正确性验证线）。
+- 规则准入按 `execution-contract.md §4.1` 四问确认：是跨实现不变量、现有规则无覆盖、失效信号明确（见上表）、落地后用测试/读数而非仅文档判定。
 
 ---
 

@@ -58,9 +58,9 @@
 
 > 路径相对**仓库根**；源码路径省略 `app/src/` 前缀（除 `shared/` 外）。完整路径见 `invariant-registry.json`。
 
-### §2.1 执行契约链（EC-1 ~ EC-4，2026-11-30 增补）
+### §2.1 执行契约链（EC-1 ~ EC-5，2026-11-30 增补；2027-01-01 增补 EC-5 编排控制面）
 
-> 来源：`dev_docs/20261130/长链路执行治理体系-方案.md`。18 条按四类分组：控制权 `C*` / 准入 `A*` / 容量 `B*` / 观测 `O*`。
+> 来源：`dev_docs/20261130/长链路执行治理体系-方案.md`。19 条按四类分组：控制权 `C*` / 准入 `A*` / 容量 `B*` / 观测 `O*`；2027-01-01 增补 EC-5 编排控制面 5 条（`INV-EC-A6/A7/C5/B5/O7`，目标不变量，初始 `status=gap`，来源 `.trae/specs/agent-orchestration-gap-remediation-20270101.md`）。
 > 本节只列**人读摘要**；`sources` / `tests` / `reopenWhen` / `specs` 以 `invariant-registry.json` 为准。
 
 | ID | 不变量（摘要） | 状态 |
@@ -84,6 +84,11 @@
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
 | INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
 | INV-EC-O6 | 每次尝试必须可重建（每条 `request/start` 必配 `request/end`，结局归因不得静默） | verified |
+| INV-EC-A6 | 编排能力/门控无死配置，关闭态不可执行且状态可查询 | gap |
+| INV-EC-A7 | 外部来源工作仅按版本化 Policy + Mandate 准入，外部文本不可提权 | gap |
+| INV-EC-C5 | 编排工作项唯一 active Assignment/owner，幂等派工与副作用先落盘 | gap |
+| INV-EC-B5 | 编排预算/超时单一事实源，超时中止底层并如实归因 | gap |
+| INV-EC-O7 | 编排决策/worker 状态/注意力事件同源可回放 | gap |
 
 ---
 
@@ -94,6 +99,7 @@
 > `partial` 12 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O4；
 > `verified` 7 条 —— C3 / B4 / O1 / **O2** / O3 / O5 / **O6**。
 > 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 12 + verified 7）。
+> 编排控制面补充（EC-5，2027-01-01）：`INV-EC-A6/A7/C5/B5/O7` 初始 `status=gap`（5 条），暂无自动化验证；随 `.trae/specs/agent-orchestration-gap-remediation-20270101.md` 的 P0–P2 落地补测试/读数后逐条升级。
 > O2（2026-12-13 升 verified）：五类语义（`not_found` / `aborted` / `permission_denied` /
 > `env_unavailable` / `sandbox_write_denied`，后者承接不变量里的 `sandbox_denied`）在
 > `packages/**` + `app/src` **各至少一处**真实注入点，且 `resolveToolFailureText()` 在
@@ -144,6 +150,7 @@
 | `.trae/specs/kernel-style-architecture-governance.md` | INV-ARCH-001 |
 | `.trae/specs/unified-rrf-retrieval.md` | INV-KB-001 |
 | `.trae/specs/plugin-process-isolation.md` | INV-PLUGIN-001/002/003/004/005 |
+| `.trae/specs/agent-orchestration-gap-remediation-20270101.md` | INV-EC-A6/A7/C5/B5/O7 |
 
 ---
 
@@ -154,7 +161,8 @@
 - 修改**安全门禁 / 审批 / 沙箱 / 深扫** ⇒ 复查 `INV-SEC-*`（并同步 `project_rules §1.4` 安全开关表）；
 - 修改**检索融合 / 归一化 / 命中类型** ⇒ 复查 `INV-KB-001`（并同步 `.trae/specs/unified-rrf-retrieval.md`）；
 - **新增执行入口** ⇒ 复查 `INV-EXEC-006`（并登记 `.trae/architecture/execution-entrypoints.md`，P1-3）；
-- 修改**插件信任 / 加载入口 / 子进程 env / 能力面 / 配置通道** ⇒ 复查 `INV-PLUGIN-*`（并同步 `.trae/specs/plugin-process-isolation.md`）。
+- 修改**插件信任 / 加载入口 / 子进程 env / 能力面 / 配置通道** ⇒ 复查 `INV-PLUGIN-*`（并同步 `.trae/specs/plugin-process-isolation.md`）；
+- 修改**编排决策 / 能力门控 / 工作项与派工 / 超时预算 / Swarm 与注意力事件** ⇒ 复查 `INV-EC-A6/A7/C5/B5/O7`（并同步 `.trae/specs/agent-orchestration-gap-remediation-20270101.md`）。
 
 > 门禁（P1-2）：`scripts/lint-invariants.ts` 校验本注册表**每条** `sources`/`tests` 路径**存在**；
 > `status=gap` 的项**必须**在 §3 缺口表出现（防"缺口被遗忘"）。

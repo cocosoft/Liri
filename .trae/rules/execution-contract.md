@@ -10,7 +10,7 @@
 
 ## §0 本文件是什么 / 不是什么
 
-**是**：一次会话执行链**必须永远成立**的 19 条不变量。症状可以无穷，契约是有限的。
+**是**：一次会话执行链**必须永远成立**的 24 条不变量（19 条会话执行链 + 5 条编排控制面补充）。症状可以无穷，契约是有限的。
 
 **不是**：
 
@@ -39,7 +39,7 @@
 
 ---
 
-## §2 四类不变量（19 条，全部 MUST）
+## §2 四类不变量（19 条）+ 编排控制面补充（5 条，合计 24 条，全部 MUST）
 
 > 「单一判定点」= 该不变量唯一允许做决定的位置；其他地方只能消费结论，不能二次判定。
 
@@ -81,6 +81,18 @@
 | **INV-EC-O4** | **用户可见状态与后端同源**：运行/等待审批/可能已断/暂停全部由事件驱动，前端不得凭超时猜测 | 前端状态派生 | 前端存在「仅凭超时判死」分支 |
 | **INV-EC-O5** | 每条不变量必须有**可复查读数**（lint / test / golden 之一），否则视为未治理 | 不变量注册表 `check` 字段 | 某条 `sources/tests` 全空 |
 | **INV-EC-O6** | **每次尝试可重建**：每条 `request/start` 必配 `request/end`，`outcome` 为结构化枚举且与判定分支同源；禁止「两次 `start` 之间无归因」的静默重试，禁止把被中止记成失败 | 尝试收口点（`settleAttempt` / 收尾补写） | 有 `start` 无 `end`；或归因不在枚举内；或中止被标成 `error` |
+
+### EC-5 编排控制面（Orchestration Control Plane，5 条，目标不变量，初始 `status=gap`）
+
+> 来源：`.trae/specs/agent-orchestration-gap-remediation-20270101.md`（2027-01-01）。与 EC-1–EC-4 同属 L0；注册表先以 `status=gap` 登记，随 P0–P2 落地补测试/读数后逐条转 `partial`/`verified`。本组不另立第二套规则 ID，继续使用 `INV-EC-*`。
+
+| ID | 规范语句 | 单一判定点 | 失效信号 |
+|---|---|---|---|
+| **INV-EC-A6** | **编排能力门控无死配置**：每个编排 capability/feature flag 必须有真实读取方且状态可查询；关闭态不得执行该能力、不得在面板/文档虚假宣传 | 能力/门控注册表 + 决策入口 | 开关无读取方；关闭态仍进入对应引擎；声明能力与实际装配不符 |
+| **INV-EC-A7** | **外部来源工作仅按版本化 Policy + Mandate 准入**：显式/推断强度、允许名单/准入表、恢复前 revalidate；外部文本/提示词不得提升权限（仅 P2 外部/主动触发启用） | Policy gate/revalidate + Mandate | 未授权 Trigger 启动工作；外部文本改变权限；恢复未经重新校验 |
+| **INV-EC-C5** | **编排工作项唯一所有权与幂等派工**：同一工作项同时只能有一个活动 Assignment/owner；同一幂等 key 只启动一次；编排副作用先落盘后执行、可重试，重启恢复不得重复副作用 | 工作项/派工状态机 + 幂等门 + effect 队列 | 重复启动/重复 plan/重复派工；重启后重复外部副作用；同 key 双 owner |
+| **INV-EC-B5** | **编排预算/超时单一事实源**：工具包装层、执行引擎、模型可见预算同源；超时必须中止底层并如实归因、回传部分进度；禁止不可达的引擎超时 | 超时/预算策略唯一解析点 + 包装器/引擎 | 外层超时早于引擎预算；超时后子代理继续运行；错误归因与预算不符 |
+| **INV-EC-O7** | **编排决策/worker 状态/人工注意力事件同源可回放**：决策、派工、worker 状态、交接、超时、用量、注意力状态均有事件/持久事实；用户可见状态由事件派生 | 决策/派工/状态事件落盘点 + 注意力投影 | 有 worker 执行无状态事件；有决策无原因/门控；前端状态无对应后端事件；注意力状态靠自由文本推断 |
 
 ---
 
@@ -153,6 +165,11 @@
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
 | INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
 | INV-EC-O6 | 每次尝试必须可重建（`request/start` ↔ `request/end`，归因不得静默） | verified |
+| INV-EC-A6 | 编排能力/门控无死配置，关闭态不可执行且状态可查询 | gap |
+| INV-EC-A7 | 外部来源工作仅按版本化 Policy + Mandate 准入，外部文本不可提权 | gap |
+| INV-EC-C5 | 编排工作项唯一 active Assignment/owner，幂等派工与副作用先落盘 | gap |
+| INV-EC-B5 | 编排预算/超时单一事实源，超时中止底层并如实归因 | gap |
+| INV-EC-O7 | 编排决策/worker 状态/注意力事件同源可回放 | gap |
 
 > 状态口径与更新方式以 `invariant-registry.json` 为准；本表只是人读摘要，不作为判据。
 
@@ -166,6 +183,7 @@
 | `.trae/specs/state-machine-governance.md` 等 | EC-1 / EC-4 的实现设计（L2），不得越级定义不变量 |
 | `.trae/specs/context-contract.md` | EC-3 容量契约的**上下文形态**约束（L2）；本文件管「窗口/压缩/丢弃」不变量 |
 | `.trae/architecture/invariants.md` | 人读摘要与缺口登记；本文件是其 §2.1 的 L0 规范面 |
+| `.trae/specs/agent-orchestration-gap-remediation-20270101.md` | EC-5 编排控制面的实现设计与分期验收（L2）；对标 DSH superagent 的取舍与非目标 |
 | `scripts/lib/goldenReadings.ts` + `contract:golden` | EC-4 / O5 的 L3 读数实现（含 `scripts/lib/goldenSpecimens.ts` 的四标本清单） |
 
 ---
@@ -177,3 +195,4 @@
 | 2026-12-01 | 初版：L0 执行契约 18 条（C1–C4 / A1–A5 / B1–B4 / O1–O5），与注册表 `INV-EC-*` 一一对应 |
 | 2026-12-12 | 新增 `INV-EC-O6`（每次尝试必须可重建）—— turn/step 合一的前置契约：`request/end` 结局归因 + 单点收口 + 中止补写；EC 由 18 条增至 19 条 |
 | 2026-12-12 | `INV-EC-O6` 收口为 `verified`：工具轮 / TAOR / 非流式三处补 `request/end`（compaction 摘要仍为登记边界），真机三场景 3/3 配对 |
+| 2027-01-01 | 新增 **EC-5 编排控制面** 5 条目标不变量（`INV-EC-A6/A7/C5/B5/O7`，初始 `status=gap`），来源 `.trae/specs/agent-orchestration-gap-remediation-20270101.md`；EC 由 19 条增至 24 条 |

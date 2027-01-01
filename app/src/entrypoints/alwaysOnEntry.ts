@@ -73,6 +73,8 @@ import {
   projectMeta,
   resolveAlwaysOnAssignmentAdmission,
   resolveAlwaysOnEnabled,
+  ensureAlwaysOnPendingResumerRegistered,
+  resumePendingAlwaysOnAssignments,
   setAlwaysOnActive,
   setAlwaysOnManager,
   setAlwaysOnProjectRegistrar,
@@ -102,8 +104,10 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
   ensureStatusPort();
   // 每次启动重建注册器绑定（旧绑定指向已 teardown 的 manager ⇒ 必须先清）
   setAlwaysOnProjectRegistrar(null);
+  ensureAlwaysOnPendingResumerRegistered();
   if (!resolveAlwaysOnEnabled()) {
     logger.info('AlwaysOn 未启用（用户设置关闭 或 FEATURE_ALWAYSON=false）');
+    await resumePendingAlwaysOnAssignments(null);
     return { registered: [], started: false, teardown: () => {} };
   }
 
@@ -875,6 +879,8 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
   // 记下句柄：设置页关闭开关时据此 teardown（未启动 ⇒ 不留陈句柄）
   setAlwaysOnActive(result.started ? result : null);
   setAlwaysOnManager(result.started ? manager : null);
+  // O1-2：启动后接管上一进程遗留的 AlwaysOn pending 派工（不可用则安全取消）
+  await resumePendingAlwaysOnAssignments(result.started ? manager : null);
   // 2026-11-03（缺口 #2）：启动成功才挂运行期注册器（新建项目立即纳入自主执行）
   setAlwaysOnProjectRegistrar(
     result.started ? (project) => !!result.registerProject(project) : null

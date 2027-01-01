@@ -15,7 +15,14 @@ import {
 import { feature, globalEventBus } from '@openliri/kernel';
 import { dependencyRegistry } from '@openliri/kernel/DependencyRegistry.js';
 import { createProjectStore } from '@modules/workspace';
-import { AlwaysOnManager, type AlwaysOnProject } from '@modules/tasks';
+import {
+  AlwaysOnManager,
+  cancelPendingAssignmentById,
+  listPendingAssignments,
+  registerPendingAssignmentResumer,
+  type AlwaysOnProject,
+  type TicketAssignmentRecord,
+} from '@modules/tasks';
 import { listAll } from '@modules/workspaces/WorkspaceRegistry';
 
 /**
@@ -231,6 +238,93 @@ export function setAlwaysOnActive(value: AlwaysOnStartResult | null): void {
 export function setAlwaysOnManager(value: AlwaysOnManager | null): void {
   activeManager = value;
 }
+
+/**
+ * O1-2：AlwaysOn pending 派工恢复器。
+ *
+ * 启动 sweep 若发现 `executor='alwayson'` 的遗留 pending：
+ * - AlwaysOn 已可用 ⇒ 直接接管：结束旧 pending（避免唯一 active 冲突）并触发该项目恢复运行；
+ * - AlwaysOn 尚未启动/管理尚未就绪 ⇒ 返回 true 暂留 pending，由 `startAlwaysOn()` 结束时
+ *   `resumePendingAlwaysOnAssignments()` 统一接管或取消（不会留下永久 active 行）。
+ */
+export function ensureAlwaysOnPendingResumerRegistered(): void {
+  // 覆盖同 executor 注册（测试 reset 注册表后也能重新接上；幂等）
+  registerPendingAssignmentResumer('alwayson', async (row) => {
+    if (!resolveAlwaysOnEnabled()) return false;
+    if (!row.projectId) return false;
+    if (activeManager) {
+      return resumePendingAlwaysOnAssignment(row, activeManager);
+    }
+    return true;
+  });
+}
+
+async function resumePendingAlwaysOnAssignment(
+  row: TicketAssignmentRecord,
+  manager: AlwaysOnManager
+): Promise<boolean> {
+  if (!row.projectId) return false;
+  const runtime = manager.getRuntime(row.projectId);
+  if (!runtime) return false;
+  const gate = runtime.gates.evaluateHumanTrigger();
+  if (!gate.passed) return false;
+  const closed = await cancelPendingAssignmentById(
+    row.assignmentId,
+    Date.now(),
+    '进程重启：pending 派工由 AlwaysOn 恢复器重新派发'
+  );
+  if (!closed) return false;
+  const triggered = manager.triggerHumanRun(row.projectId);
+  if (triggered.status !== 'accepted') return false;
+  logger.info('AlwaysOn pending 派工已由恢复器重新派发', {
+    assignmentId: row.assignmentId,
+    projectId: row.projectId,
+  });
+  return true;
+}
+
+/**
+ * O1-2：启动完成后处理遗留 AlwaysOn pending 派工（由 startAlwaysOn 调用）。
+ * 有可用 manager 时恢复为项目运行；无 manager（AlwaysOn 未启动）时安全取消 blocked。
+ */
+export async function resumePendingAlwaysOnAssignments(
+  manager: AlwaysOnManager | null
+): Promise<void> {
+  let pending: TicketAssignmentRecord[];
+  try {
+    pending = (await listPendingAssignments()).filter(
+      (row) => row.executor === 'alwayson'
+    );
+  } catch (error) {
+    logger.warn('读取 AlwaysOn pending 派工失败（跳过恢复）', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return;
+  }
+  let resumed = 0;
+  let cancelled = 0;
+  for (const row of pending) {
+    let accepted = false;
+    if (manager) {
+      accepted = await resumePendingAlwaysOnAssignment(row, manager);
+    }
+    if (!accepted) {
+      const closed = await cancelPendingAssignmentById(
+        row.assignmentId,
+        Date.now(),
+        '进程重启：AlwaysOn 未启动或项目不可用，pending 派工已取消（工作项可重试）'
+      );
+      if (closed) cancelled += 1;
+      continue;
+    }
+    resumed += 1;
+  }
+  if (resumed > 0 || cancelled > 0) {
+    logger.info('AlwaysOn pending 派工恢复完成', { resumed, cancelled });
+  }
+}
+
+ensureAlwaysOnPendingResumerRegistered();
 
 export function setAlwaysOnProjectRegistrar(
   value: ((project: AlwaysOnProject) => boolean) | null

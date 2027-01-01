@@ -26,7 +26,6 @@
  * + _finalizeStreamMessage（~226 行）提取。
  * 编排顺序由 runStreamMessage 控制，各阶段为纯函数。
  */
-
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   resolveMaxContextTokens,

@@ -1144,7 +1144,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 ### R50-001 [MUST] 工具层只依赖语音公开门面
 
-- **判据**：`packages/tool-media/src/tool-media/{TTSTool,VoiceInputTool,audioSegmenter,VoiceOutputTool,CameraTool}` 不得深度 import
+- **判据**：`packages/tool-media/src/tool-media/{TTSTool,VoiceInputTool,audioSegmenter,CameraTool}` 不得深度 import
   `@openliri/service/services/voice/services/*` 或 `@openliri/service/voice/*`；仅允许公开门面
   `@openliri/service/voice` / `@openliri/service/services/voice`。
 - **事实源**：`app/tests/voice/voiceBoundary.test.ts`。

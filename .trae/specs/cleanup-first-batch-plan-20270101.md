@@ -335,4 +335,4 @@ git commit -m "docs(cleanup): record first-batch cleanup verification"
 
 - 审查发现 `client/src/components/ChatArea/ApprovalModeToggle.tsx` 有 2026-12-02 CD07 保留裁定（`2c32e9d01`），本轮不得删除；已以 `305e90b6d` 恢复该文件，并把守卫断言改为“按 CD07 保留”。第一批客户端清理实际只含 `CollaborationPill.tsx` 与旧 `Project*` 类型。
 - `305e90b6d` 同时在守卫测试补回 `TOOL_NAMES` 不含 `voice_output` 的直接负向断言，并清理 `client/src/types/work.ts` 中残留的 `ProjectNodeType`/`ProjectNode` 注释。
-- 审查 Minor（本轮未处理，转入后续清理候选）：`.trae/rules/architecture-compliance.md` R50 仍列 `VoiceOutputTool`；`docs/implementation-checklist.md` 与 `docs/feature-completion-plan.md` 仍描述旧 `VoiceOutputTool`/`VOICE_OUTPUT_TOOL_NAME`；`app/src/components/ui/toolUIs/VoiceOutputTool/UI.tsx` 仍为未注册的孤立 UI 组件。
+- 审查 Minor（已处理）：`.trae/rules/architecture-compliance.md` R50 已移除 `VoiceOutputTool`；`docs/implementation-checklist.md` 与 `docs/feature-completion-plan.md` 的历史描述已随文档清理移除；`app/src/components/ui/toolUIs/VoiceOutputTool/UI.tsx` 已删除。

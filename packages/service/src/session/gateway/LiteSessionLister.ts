@@ -64,6 +64,10 @@ export interface LiteSessionListSource {
  * 比 listSessions 快 5-10x，适合侧边栏列表渲染
  */
 const lastScanSignature = new Map<string, string>();
+const liteListCache = new Map<
+  string,
+  { signature: string; results: LiteSessionSummary[] }
+>();
 
 /**
  * #2891：清理无 session.json 的孤儿目录/文件（会话历史目录中的测试残留/半写产物），
@@ -170,6 +174,35 @@ export async function listLiteSessions(
     entryCount: entries.length,
     status: entries.length === 0 ? 'empty' : 'ok',
   });
+
+  // Phase P2：legacy 轻量扫描缓存按目录/元数据 mtime+size 签名失效；
+  // 避免每次侧栏轮询都读取 44 份 session.json 头部。缓存结果返回副本防止调用方排序修改污染。
+  const signatureParts: string[] = [];
+  for (const entry of entries) {
+    if (entry.startsWith('.')) continue;
+    const fullPath = join(sessionsDir, entry);
+    try {
+      const st = statSync(fullPath);
+      let extra = '';
+      if (st.isDirectory()) {
+        const metaPath = join(fullPath, 'session.json');
+        if (existsSync(metaPath)) {
+          const mst = statSync(metaPath);
+          extra = `:${mst.mtimeMs}:${mst.size}`;
+        }
+      }
+      signatureParts.push(
+        `${entry}:${st.isDirectory() ? 'd' : 'f'}:${st.mtimeMs}:${st.size}${extra}`
+      );
+    } catch {
+      signatureParts.push(`${entry}:missing`);
+    }
+  }
+  const scanCacheSignature = signatureParts.join('|');
+  const cachedScan = liteListCache.get(sessionsDir);
+  if (cachedScan && cachedScan.signature === scanCacheSignature) {
+    return cachedScan.results.map((row) => ({ ...row }));
+  }
 
   let skippedHidden = 0;
   let statFailed = 0;
@@ -279,6 +312,10 @@ export async function listLiteSessions(
     dirCount,
     fileCount,
     metaNull,
+  });
+  liteListCache.set(sessionsDir, {
+    signature: scanCacheSignature,
+    results: results.map((row) => ({ ...row })),
   });
   return results;
 }

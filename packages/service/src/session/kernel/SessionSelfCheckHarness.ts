@@ -537,10 +537,41 @@ export async function runRuntimeHealthSelfCheck(input: {
   const window = input.window ?? { start: at, end: at };
   const allFindings = [...findings];
   if (input.sessionsLite) {
-    probes.push(evaluateSessionsLiteProbe(input.sessionsLite));
+    const sessionsProbe = evaluateSessionsLiteProbe(input.sessionsLite);
+    probes.push(sessionsProbe);
+    const missingId = sessionsProbe.metrics?.missingId;
+    if (typeof missingId === 'number' && missingId > 0) {
+      allFindings.push({
+        fingerprint: buildFindingFingerprint({
+          scope: 'sessions-lite',
+          key: 'missing-id',
+        }),
+        category: 'code',
+        severity: 'warn',
+        title: 'sessions.lite 返回缺失 id 的会话条目',
+        evidence: `at=${at} sessions=${sessionsProbe.metrics?.sessions} missingId=${missingId}`,
+        falsifyCondition: '上游 lite 投影字段改名或旧版本数据；修复投影后应归零',
+        firstSeenAt: at,
+      });
+    }
   }
   if (input.healthReport) {
-    probes.push(evaluateHealthReportProbe(input.healthReport));
+    const healthProbe = evaluateHealthReportProbe(input.healthReport);
+    probes.push(healthProbe);
+    if (!healthProbe.ok) {
+      allFindings.push({
+        fingerprint: buildFindingFingerprint({
+          scope: 'health-report',
+          key: `status-not-ok`,
+        }),
+        category: 'code',
+        severity: 'warn',
+        title: 'GET /v1/health/report 状态非健康',
+        evidence: `at=${at} ${healthProbe.summary}`,
+        falsifyCondition: '组件处于预期降级配置（如外部服务未启动）；配置修复后应恢复',
+        firstSeenAt: at,
+      });
+    }
   }
   let logScanResult: BoundedLogScanResult | undefined;
   if (input.logScan) {

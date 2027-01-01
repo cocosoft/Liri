@@ -9,6 +9,8 @@ import {
   SessionCanaryPolicyStore,
 } from '@modules/session/kernel/SessionCanaryPolicy';
 import { SessionGateway } from '@modules/session';
+import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
+import { computeCanonicalSessionDigest } from '@modules/session/kernel/SessionCanonicalDigest';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   KERNEL_POLICY_FILE_NAME,
@@ -58,6 +60,20 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
       storageConfig: { type: StorageType.FILESYSTEM, basePath },
       kernelRead: createGatewayKernelRead(provider) ?? undefined,
     });
+    const digestOf = (events: readonly unknown[]) => {
+      const messages = deriveSessionSurface(events as never).messages;
+      return computeCanonicalSessionDigest({
+        sessionId: 's-kernel-only',
+        generation: 1,
+        lastSeq: events.length,
+        eventCount: events.length,
+        messages: messages as unknown as Array<{ role: string }>,
+      }).digest;
+    };
+    const beforeDeleteEvents = await provider.readSessionEventsForKernel(
+      's-kernel-only'
+    );
+    const beforeDigest = digestOf(beforeDeleteEvents ?? []);
     // 不创建 legacy 目录：验证 kernel-only 路径
     await gateway.deleteSession('s-kernel-only');
     expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(false);
@@ -74,6 +90,10 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     expect(restored.ok).toBe(true);
     expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(true);
     expect((await store.load()).switched).toContain('s-kernel-only');
+    const afterRestoreEvents = await provider.readSessionEventsForKernel(
+      's-kernel-only'
+    );
+    expect(digestOf(afterRestoreEvents ?? [])).toBe(beforeDigest);
     const messages = await gateway.getMessages('s-kernel-only');
     expect(messages.find((m) => m.id === 'u1')?.content).toBe(
       'kernel only content'

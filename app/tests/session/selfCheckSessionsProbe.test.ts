@@ -62,6 +62,19 @@ describe('#Phase D 结构化 sessions/pressure 探针', () => {
         ])
       );
       expect(result2.run.findings).toEqual([]);
+      const badRun = await runRuntimeHealthSelfCheck({
+        healthFilePath: healthPath,
+        repoCommit: 'abc123',
+        sessionsLite: [{ hasUnread: true }],
+        healthReport: { status: 'unhealthy', components: {} },
+        now: '2027-01-01T10:00:00Z',
+      });
+      expect(badRun.run.findings.map((f) => f.title)).toEqual(
+        expect.arrayContaining([
+          'sessions.lite 返回缺失 id 的会话条目',
+          'GET /v1/health/report 状态非健康',
+        ])
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

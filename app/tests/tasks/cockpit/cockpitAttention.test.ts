@@ -51,6 +51,12 @@ describe('O2-3 buildCockpitAttention', () => {
           metadata: {
             attentionQuestion: '是否允许执行 npm test？',
             ticketId: 'w-blocked',
+            attentionSourceMessageId: 'msg-7',
+            attentionWaitingOn: 'human',
+            attentionActions: [
+              { id: 'approve', label: '批准' },
+              { id: 'deny', label: '拒绝' },
+            ],
           },
         },
         {
@@ -94,6 +100,12 @@ describe('O2-3 buildCockpitAttention', () => {
       workItemId: 'w-blocked',
       taskId: 'pdca_blocked',
       createdAt: 900,
+      sourceMessageId: 'msg-7',
+      waitingOn: 'human',
+      actions: [
+        { id: 'approve', label: '批准' },
+        { id: 'deny', label: '拒绝' },
+      ],
     });
     expect(attention[3]).toMatchObject({
       source: 'inbox',

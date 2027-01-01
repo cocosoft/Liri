@@ -77,6 +77,9 @@ export interface CockpitSnapshotDto {
     taskId?: string;
     attempts?: number;
     updatedAt?: number;
+    sourceMessageId?: string;
+    waitingOn?: string;
+    actions?: Array<{ id: string; label?: string }>;
   }>;
 }
 

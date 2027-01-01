@@ -24,6 +24,10 @@ export interface CockpitAttentionItem {
   createdAt?: number;
   /** 关联 PDCA taskId（存在时前端可调用既有 `/v1/pdca/:taskId/{abort,resume}` 动作） */
   taskId?: string;
+  /** P3：结构化人工交接（来源消息 / 等待对象 / 可执行动作；来自 Inbox metadata） */
+  sourceMessageId?: string;
+  waitingOn?: string;
+  actions?: Array<{ id: string; label?: string }>;
   /** 系统问题：失败尝试次数 / 最近更新时间（系统问题阈值 ≥3 次才进入列表） */
   attempts?: number;
   updatedAt?: number;
@@ -87,6 +91,25 @@ export function buildCockpitAttention(input: {
     const taskId = ticketId
       ? input.workItemTaskIds?.get(ticketId)
       : undefined;
+    const sourceMessageId =
+      typeof item.metadata?.attentionSourceMessageId === 'string'
+        ? item.metadata.attentionSourceMessageId
+        : undefined;
+    const waitingOn =
+      typeof item.metadata?.attentionWaitingOn === 'string'
+        ? item.metadata.attentionWaitingOn
+        : undefined;
+    const actions = Array.isArray(item.metadata?.attentionActions)
+      ? item.metadata.attentionActions
+          .filter(
+            (a): a is Record<string, unknown> =>
+              typeof a === 'object' && a !== null && typeof a.id === 'string'
+          )
+          .map((a) => ({
+            id: a.id as string,
+            ...(typeof a.label === 'string' ? { label: a.label } : {}),
+          }))
+      : undefined;
     out.push({
       id: `inbox:${item.id}`,
       source: 'inbox',
@@ -100,6 +123,9 @@ export function buildCockpitAttention(input: {
       createdAt: item.createdAt,
       ...(ticketId ? { workItemId: ticketId } : {}),
       ...(taskId ? { taskId } : {}),
+      ...(sourceMessageId ? { sourceMessageId } : {}),
+      ...(waitingOn ? { waitingOn } : {}),
+      ...(actions && actions.length > 0 ? { actions } : {}),
     });
   }
   for (const problem of input.systemProblems ?? []) {

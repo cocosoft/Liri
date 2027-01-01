@@ -284,6 +284,35 @@ describe("WorkItemCockpit（P39-b-2）", () => {
     await waitFor(() => expect(mocks.getSnapshot).toHaveBeenCalledTimes(2));
   });
 
+  it("P3 结构化 human_action：按注意力项 actions 渲染动作并回传其 id", async () => {
+    mocks.getSnapshot.mockResolvedValue({
+      ...snapshot(),
+      attention: [
+        {
+          id: "inbox:i2",
+          source: "inbox",
+          inboxId: "i2",
+          title: "确认分支策略",
+          stage: "approval",
+          sessionId: "s-inbox",
+          sourceMessageId: "msg-2",
+          waitingOn: "human",
+          actions: [{ id: "approve", label: "批准合并" }],
+        },
+      ],
+    });
+    mocks.inboxReply.mockResolvedValue({ applied: true, status: "replied" });
+    render(<WorkItemCockpit />);
+
+    const action = await screen.findByText("批准合并");
+    fireEvent.click(action);
+    await waitFor(() => {
+      expect(mocks.inboxReply).toHaveBeenCalledWith("/v1/inbox/i2/reply", {
+        reply: "approve",
+      });
+    });
+  });
+
   it("O2-3 工作项 taskId：重试/停止复用既有 PDCA resume/abort 端点", async () => {
     mocks.getSnapshot.mockResolvedValue({
       ...snapshot(),

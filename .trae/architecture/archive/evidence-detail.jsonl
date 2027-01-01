@@ -2843,9 +2843,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#0","i":0,"c":"packages/infra/src/constants/figures.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#1","i":0,"c":"app/src/cli/print.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#2","i":0,"c":"app/src/commands/tasks/tasks.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#3","i":0,"c":"app/src/chat/ChannelMessageParser.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#4","i":0,"c":"packages/service/src/services/toolResultStorage/types.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#5","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#3","i":0,"c":"packages/service/src/services/toolResultStorage/types.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B2-PROTOCOL-CONSTS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B2B-A2A-TASKS-PATH","k":"title","i":0,"c":"硬编码治理 · **「同名常量」B2b**：`TASKS_PATH` → 唯一真源 **`types/a2a.ts` 的 `A2A_TASKS_PATH`**（与既有 `A2A_RPC_PATH` 同处）⇒ `lint:consts` **274 → 273 键（−1）**"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B2B-A2A-TASKS-PATH","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（①同名常量）+ CS01（归一化：先查既有真源/先例）+ `.trae/rules/architecture-compliance.md`（R00-001 分层 / R03-002 模块出口单一）"}
@@ -3754,9 +3753,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"notes","i":0,"c":"**自证**：app typecheck 0 · 守卫第 58 例（figures 真源标注 + 取值 `←` 钉住 + parser 无裸 `CHANNEL_ARROW` 定义 + `MSG_SOURCE_ARROW='→'` + 使用点模板串）58 pass · `lint:consts` 重新播种基线：`同名常量:CHANNEL_ARROW` **2→"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"notes","i":1,"c":"0**（213→212 键），且可下调键仅此一个（无意外新增）· 门禁族 6 把 exit 0（含 drift）· 改名后取值与行为零变化；全仓 Grep 确认 `CHANNEL_ARROW` 仅 2 定义 + 2 内部使用（无外部 import 消费者）。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"code#0","i":0,"c":"packages/infra/src/constants/figures.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"code#1","i":0,"c":"app/src/chat/ChannelMessageParser.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"code#2","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"code#1","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"code#2","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-42-CHANNEL-ARROW","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-43-THINKING-BATCH-SIZE","k":"title","i":0,"c":"硬编码治理 · 「同名常量」B5-2 第四十三项：`THINKING_BATCH_SIZE` **2 处同名合一**（同值同事实，chat 域 thinking 事件防抖批阈值真源化；取值一字未改）"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-43-THINKING-BATCH-SIZE","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（同名常量）+ CS01/CS05（归一化 / 根因优先）+ 同值同事实 ⇒ 合一 / 异值异域 ⇒ 按域消歧的定性标准"}

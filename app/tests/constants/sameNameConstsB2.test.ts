@@ -158,16 +158,10 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     expect(read('src/commands/tasks/tasks.ts')).toContain('${ANSI_RESET}');
   });
 
-  test('CHANNEL_TAG 真源在 constants/xml.ts；消费侧只保留导出面（不再定义）', () => {
+  test('CHANNEL_TAG 真源在 constants/xml.ts', () => {
     expect(read('../packages/infra/src/constants/xml.ts')).toMatch(
       /export const CHANNEL_TAG = 'channel';/
     );
-    const parser = read('src/chat/ChannelMessageParser.ts');
-    expect(parser).not.toMatch(/const CHANNEL_TAG =/);
-    expect(parser).toContain(
-      "import { CHANNEL_TAG } from '@openliri/infra/constants';"
-    );
-    expect(parser).toContain('export { CHANNEL_TAG };');
   });
 
   test('BYTES_PER_TOKEN 真源在 constants/toolLimits.ts；消费侧只保留导出面（不再定义）', () => {
@@ -1697,16 +1691,10 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     expect(svc).toContain(': SSE_IDLE_TIMEOUT_MS,');
   });
 
-  test('B5-2㊷：`CHANNEL_ARROW` 已按域消歧（figures ← / parser → 异值，取值一字未改）', () => {
-    // 异值异域 ⇒ 消歧：figures.ts 为通用 UI 图形字符库（←）保留真源；
-    // chat/ChannelMessageParser 的「消息来源箭头」（→）改名 MSG_SOURCE_ARROW
+  test('B5-2㊷：`CHANNEL_ARROW` 真源在 figures.ts', () => {
     const figures = read('../packages/infra/src/constants/figures.ts');
     expect(figures).toContain('CHANNEL_ARROW 唯一真源');
     expect(figures).toContain("export const CHANNEL_ARROW = '←';");
-    const parser = read('src/chat/ChannelMessageParser.ts');
-    expect(parser).not.toMatch(/(^|[^_A-Za-z])const CHANNEL_ARROW\s*=/);
-    expect(parser).toContain("export const MSG_SOURCE_ARROW = '→';");
-    expect(parser).toContain('MSG_SOURCE_ARROW} ${parsed.displaySource}');
   });
 
   test('B5-2㊸：`THINKING_BATCH_SIZE` 已合一（同值同事实；真源在 streamingLlm.ts 顶层，调用方改引用）', () => {

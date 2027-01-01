@@ -5231,7 +5231,6 @@
         "packages/infra/src/constants/figures.ts",
         "app/src/cli/print.ts",
         "app/src/commands/tasks/tasks.ts",
-        "app/src/chat/ChannelMessageParser.ts",
         "packages/service/src/services/toolResultStorage/types.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -6889,7 +6888,6 @@
       },
       "code": [
         "packages/infra/src/constants/figures.ts",
-        "app/src/chat/ChannelMessageParser.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],

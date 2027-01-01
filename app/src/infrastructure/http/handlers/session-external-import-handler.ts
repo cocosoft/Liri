@@ -276,3 +276,20 @@ async function handleImportExternalSessionUnlocked(
     }
   }
 }
+
+/**
+ * #2863：外部导入 ledger 读改写串行化，避免并发导入重复建会话/互相覆盖账本。
+ */
+export async function handleImportExternalSession(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  const run = externalImportChain.then(() =>
+    handleImportExternalSessionUnlocked(ctx, req, res)
+  );
+  externalImportChain = run.catch(() => {
+    /* 前一导入失败不阻断后续排队导入 */
+  });
+  return run;
+}

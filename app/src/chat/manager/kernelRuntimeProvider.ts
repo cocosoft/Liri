@@ -9,7 +9,15 @@
  * - 旧链：`<dataDir>/sessions/<worktreeHash>/<sessionId>`（仅启动迁移输入）
  */
 import { existsSync, readdirSync } from 'fs';
-import { mkdir, readdir, rename, rm, stat as fsStat } from 'fs/promises';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat as fsStat,
+  writeFile,
+} from 'fs/promises';
 import { join } from 'path';
 import {
   resolveScopedDataDir,
@@ -23,6 +31,7 @@ import {
   SessionMessageSnapshotStore,
   SessionNotFoundError,
   SessionStatus,
+  type LiteSessionSummary,
   type LiveTurnSnapshot,
   type SessionGatewayKernelRead,
   type SessionObservation,
@@ -66,6 +75,40 @@ import {
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 const KERNEL_TRASH_DIR_NAME = '.trash';
 const KERNEL_TRASH_PREFIX = 'trash_';
+const KERNEL_LITE_INDEX_FILE = 'lite-sessions.v1.json';
+
+interface KernelLiteIndexEntry {
+  signature: string;
+  summary: LiteSessionSummary;
+}
+
+function toLiteSessionSummary(session: UnifiedSession): LiteSessionSummary {
+  // #2860：lite 列表补齐作用域/归档/分区/已读字段，避免内核会话过滤失效
+  const meta = (session.metadata ?? {}) as Record<string, unknown>;
+  const str = (key: string): string | undefined =>
+    typeof meta[key] === 'string' ? (meta[key] as string) : undefined;
+  const moduleType = str('moduleType');
+  const projectId = str('projectId');
+  const workspaceId = str('workspaceId');
+  const archivedAt = str('archivedAt');
+  const section = str('section');
+  const lastReadAt =
+    typeof meta.lastReadAt === 'number' && Number.isFinite(meta.lastReadAt)
+      ? meta.lastReadAt
+      : undefined;
+  return {
+    id: session.id,
+    ...(session.title !== undefined ? { title: session.title } : {}),
+    status: String(session.status),
+    updatedAt: new Date(session.updatedAt).toISOString(),
+    ...(moduleType ? { moduleType } : {}),
+    ...(projectId ? { projectId } : {}),
+    ...(workspaceId ? { workspaceId } : {}),
+    ...(archivedAt ? { archivedAt } : {}),
+    ...(section ? { section } : {}),
+    ...(lastReadAt !== undefined ? { lastReadAt } : {}),
+  };
+}
 /** #2903：内核回收站条目 TTL（与旧链回收站 7 天口径一致） */
 export const KERNEL_TRASH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -666,6 +709,130 @@ export class KernelRuntimeProvider {
     return sessions;
   }
 
+  private async loadKernelLiteIndex(
+    kernelRoot: string
+  ): Promise<Map<string, KernelLiteIndexEntry>> {
+    const entries = new Map<string, KernelLiteIndexEntry>();
+    try {
+      const raw = await readFile(
+        join(kernelRoot, KERNEL_LITE_INDEX_FILE),
+        'utf-8'
+      );
+      const parsed = JSON.parse(raw) as {
+        version?: unknown;
+        entries?: Record<string, unknown>;
+      };
+      if (parsed.version !== 1 || !parsed.entries) return entries;
+      for (const [id, value] of Object.entries(parsed.entries)) {
+        const entry = value as Partial<KernelLiteIndexEntry>;
+        if (
+          entry &&
+          typeof entry.signature === 'string' &&
+          entry.summary &&
+          typeof entry.summary === 'object' &&
+          (entry.summary as { id?: unknown }).id === id
+        ) {
+          entries.set(id, entry as KernelLiteIndexEntry);
+        }
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn('kernel lite index 读取失败，回退逐会话投影', {
+          kernelRoot,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return entries;
+  }
+
+  private async saveKernelLiteIndex(
+    kernelRoot: string,
+    entries: Map<string, KernelLiteIndexEntry>
+  ): Promise<void> {
+    try {
+      await mkdir(kernelRoot, { recursive: true });
+      const target = join(kernelRoot, KERNEL_LITE_INDEX_FILE);
+      const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
+      await writeFile(
+        temp,
+        JSON.stringify({
+          version: 1,
+          entries: Object.fromEntries(entries),
+        }),
+        'utf-8'
+      );
+      await rename(temp, target);
+    } catch (err) {
+      logger.warn('kernel lite index 写入失败（派生索引，不影响列表）', {
+        kernelRoot,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  /**
+   * Phase P2：lite 列表持久化轻量 metadata 索引。
+   * 命中（generation+lastSeq 未变）直接返回摘要，不再逐会话回放事件；
+   * 索引只是派生缓存，缺失/损坏自动回退完整投影重建。
+   */
+  async getKernelSessionLiteList(): Promise<LiteSessionSummary[] | null> {
+    if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    const { dataDir } = this.resolveContext();
+    const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
+    let listed;
+    try {
+      listed = await this.kernelPort.list();
+    } catch (err) {
+      logger.warn('kernel lite index 列举会话失败', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+    const entries = await this.loadKernelLiteIndex(kernelRoot);
+    const seen = new Set<string>();
+    const summaries: LiteSessionSummary[] = [];
+    let dirty = false;
+    for (const item of listed) {
+      const sessionId = item.sessionId;
+      seen.add(sessionId);
+      const signature = `${item.generation}:${item.lastSeq}`;
+      const cached = entries.get(sessionId);
+      if (cached && cached.signature === signature) {
+        summaries.push(cached.summary);
+        continue;
+      }
+      try {
+        const session = await this.getKernelSessionById(sessionId);
+        if (!session) {
+          entries.delete(sessionId);
+          dirty = true;
+          continue;
+        }
+        const summary = toLiteSessionSummary(session);
+        entries.set(sessionId, { signature, summary });
+        summaries.push(summary);
+        dirty = true;
+      } catch (err) {
+        // 单会话损坏不阻塞 lite 列表（#2921）
+        logger.warn('kernel lite index 跳过不可读会话', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        entries.delete(sessionId);
+        dirty = true;
+      }
+    }
+    for (const id of [...entries.keys()]) {
+      if (!seen.has(id)) {
+        entries.delete(id);
+        dirty = true;
+      }
+    }
+    if (dirty) await this.saveKernelLiteIndex(kernelRoot, entries);
+    return summaries;
+  }
+
   async searchKernelSessions(query: string): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
     return searchKernelSessionList(this.kernelPort, query, {
@@ -865,38 +1032,7 @@ export function createGatewayKernelRead(
         return true;
       });
     },
-    listLiteSessions: async () => {
-      const sessions = await provider.getKernelSessionList();
-      if (sessions === null) return null;
-      return sessions.map((session) => {
-        // #2860：lite 列表补齐作用域/归档/分区/已读字段，避免内核会话过滤失效
-        const meta = (session.metadata ?? {}) as Record<string, unknown>;
-        const str = (key: string): string | undefined =>
-          typeof meta[key] === 'string' ? (meta[key] as string) : undefined;
-        const moduleType = str('moduleType');
-        const projectId = str('projectId');
-        const workspaceId = str('workspaceId');
-        const archivedAt = str('archivedAt');
-        const section = str('section');
-        const lastReadAt =
-          typeof meta.lastReadAt === 'number' &&
-          Number.isFinite(meta.lastReadAt)
-            ? meta.lastReadAt
-            : undefined;
-        return {
-          id: session.id,
-          ...(session.title !== undefined ? { title: session.title } : {}),
-          status: String(session.status),
-          updatedAt: new Date(session.updatedAt).toISOString(),
-          ...(moduleType ? { moduleType } : {}),
-          ...(projectId ? { projectId } : {}),
-          ...(workspaceId ? { workspaceId } : {}),
-          ...(archivedAt ? { archivedAt } : {}),
-          ...(section ? { section } : {}),
-          ...(lastReadAt !== undefined ? { lastReadAt } : {}),
-        };
-      });
-    },
+    listLiteSessions: async () => provider.getKernelSessionLiteList(),
     searchSessions: async (query) => provider.searchKernelSessions(query),
     searchMessagesFTS: async (query, options) =>
       provider.searchKernelMessages(query, options),

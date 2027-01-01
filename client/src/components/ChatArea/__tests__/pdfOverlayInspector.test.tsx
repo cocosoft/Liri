@@ -322,6 +322,34 @@ describe("PdfOverlayInspector", () => {
     expect(noteOption.disabled).toBe(true);
   });
 
+  it("便签批注使用多行文本域并保留换行提交", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PdfOverlayInspector
+        overlay={{
+          revision: 7,
+          action: "annotation",
+          summary: "note",
+          page: 1,
+          annotationType: "note",
+          text: "第一行\n第二行",
+        }}
+        onUpdate={onUpdate}
+      />,
+    );
+    const input = screen.getByTestId(
+      "pdf-overlay-inspector-text",
+    ) as HTMLTextAreaElement;
+    expect(input.tagName).toBe("TEXTAREA");
+    fireEvent.change(input, {
+      target: { value: "第一行\n第二行\n第三行" },
+    });
+    fireEvent.blur(input);
+    expect(onUpdate).toHaveBeenCalledWith({
+      text: "第一行\n第二行\n第三行",
+    });
+  });
+
   it("批注叠加同样显示复制按钮", () => {
     render(
       <PdfOverlayInspector

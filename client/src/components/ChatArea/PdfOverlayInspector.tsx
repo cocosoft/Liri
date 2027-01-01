@@ -62,6 +62,9 @@ export function PdfOverlayInspector({
     action === "annotate";
   const supportsAnnotationType =
     action === "annotation" || action === "annotate";
+  const isNoteAnnotation =
+    supportsAnnotationType &&
+    (overlay.annotationType ?? "highlight") === "note";
   const defaultWidth = isImage ? 160 : 120;
   const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));
@@ -256,22 +259,46 @@ export function PdfOverlayInspector({
       {supportsText && (
         <label className="flex items-center gap-1">
           {t("office.pdfOverlayText", "内容")}
-          <input
-            type="text"
-            data-testid="pdf-overlay-inspector-text"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onBlur={() => {
-              const next = text.trim();
-              if (next && next !== (overlay.text ?? "").trim()) {
-                onUpdate({ text: next });
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur();
-            }}
-            className="w-40 rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
-          />
+          {isNoteAnnotation ? (
+            <textarea
+              data-testid="pdf-overlay-inspector-text"
+              rows={2}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onBlur={() => {
+                const next = text.trim();
+                if (next && next !== (overlay.text ?? "").trim()) {
+                  onUpdate({ text: next });
+                }
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  (event.ctrlKey || event.metaKey)
+                ) {
+                  event.currentTarget.blur();
+                }
+              }}
+              className="w-40 resize-y rounded border border-gray-300 bg-white px-1 py-0.5 font-sans text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+            />
+          ) : (
+            <input
+              type="text"
+              data-testid="pdf-overlay-inspector-text"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onBlur={() => {
+                const next = text.trim();
+                if (next && next !== (overlay.text ?? "").trim()) {
+                  onUpdate({ text: next });
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className="w-40 rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+            />
+          )}
         </label>
       )}
       {isImage && (

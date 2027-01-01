@@ -10,14 +10,17 @@ function normalizeColor(value: string | undefined): string {
 /** 选中的单个 PDF 叠加对象属性面板（颜色/透明度/字号/旋转角）。 */
 export function PdfOverlayInspector({
   overlay,
+  imageSuggestions = [],
   onUpdate,
 }: {
   overlay: OfficePdfOverlayInfo;
+  imageSuggestions?: string[];
   onUpdate: (patch: Record<string, unknown>) => void;
 }) {
   const { t } = useTranslation();
   const action = overlay.action.toLowerCase();
-  const supportsColor = action !== "image_overlay" && action !== "image";
+  const isImage = action === "image_overlay" || action === "image";
+  const supportsColor = !isImage;
   const supportsFontSize =
     action === "text_overlay" ||
     action === "text" ||
@@ -34,18 +37,21 @@ export function PdfOverlayInspector({
   const [opacity, setOpacity] = useState(String(overlay.opacity ?? 1));
   const [fontSize, setFontSize] = useState(String(overlay.fontSize ?? ""));
   const [rotation, setRotation] = useState(String(overlay.rotation ?? 0));
+  const [imagePath, setImagePath] = useState(overlay.imagePath ?? "");
 
   useEffect(() => {
     setColor(normalizeColor(overlay.color));
     setOpacity(String(overlay.opacity ?? 1));
     setFontSize(String(overlay.fontSize ?? ""));
     setRotation(String(overlay.rotation ?? 0));
+    setImagePath(overlay.imagePath ?? "");
   }, [
     overlay.revision,
     overlay.color,
     overlay.opacity,
     overlay.fontSize,
     overlay.rotation,
+    overlay.imagePath,
   ]);
 
   const commitNumber = (
@@ -77,6 +83,37 @@ export function PdfOverlayInspector({
       <span className="font-mono font-medium text-blue-700 dark:text-blue-300">
         #{overlay.revision} {overlay.action}
       </span>
+      {isImage && (
+        <label className="flex items-center gap-1">
+          {t("office.pdfOverlayImagePath", "图片路径")}
+          <input
+            type="text"
+            data-testid="pdf-overlay-inspector-image-path"
+            list="pdf-overlay-inspector-image-paths"
+            value={imagePath}
+            placeholder={t(
+              "office.pdfInlineImagePlaceholder",
+              "选择或输入图片路径（PNG/JPEG）",
+            )}
+            onChange={(event) => setImagePath(event.target.value)}
+            onBlur={() => {
+              const next = imagePath.trim();
+              if (next && next !== (overlay.imagePath ?? "").trim()) {
+                onUpdate({ image_path: next });
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className="w-40 rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+          />
+          <datalist id="pdf-overlay-inspector-image-paths">
+            {imageSuggestions.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+        </label>
+      )}
       {supportsColor && (
         <label className="flex items-center gap-1">
           {t("office.editFieldColor", "颜色")}

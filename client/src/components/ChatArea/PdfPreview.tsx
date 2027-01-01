@@ -1393,6 +1393,7 @@ export default function PdfPreview({
                 <div className="pointer-events-none sticky top-0 z-30 mb-2 flex justify-center">
                   <PdfOverlayInspector
                     overlay={selectedOverlay}
+                    imageSuggestions={imageSuggestions}
                     onUpdate={(patch) =>
                       void updateOverlay(selectedOverlay.revision, patch)
                     }

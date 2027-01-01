@@ -30,12 +30,7 @@ export type {
 
 export * from './types/index.js';
 export { StorageType } from './storage/UnifiedStorage.js';
-export type {
-  StorageConfig,
-  Transaction,
-  UnifiedMessageQueryOptions,
-  UnifiedSessionStorage,
-} from './storage/UnifiedStorage.js';
+export type { StorageConfig } from './storage/UnifiedStorage.js';
 // 2026-10-01（子批 F · `runtime -> query` 收口）：由 `query/FileCheckpointStorage.ts` 下沉而来
 // （其唯一 app 耦合 `chat/types/checkpoint` 随 B11 成为 `session/types/checkpoint`(service) ⇒ 可下沉）。
 export { FileCheckpointStorage } from './storage/FileCheckpointStorage.js';

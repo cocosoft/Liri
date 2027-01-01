@@ -11,7 +11,7 @@ import { describe, it, expect } from 'bun:test';
 
 import { clearStaleRecoveryMarkers } from '@modules/session/recovery/CrashRecoveryManager';
 import { SessionStatus } from '@modules/session/types/UnifiedSession';
-import type { UnifiedSessionStorage } from '@modules/session/storage/UnifiedStorage';
+import type { CrashRecoveryStoragePort as UnifiedSessionStorage } from '@modules/session/recovery/CrashRecoveryManager';
 import type { UnifiedSession } from '@modules/session/types/UnifiedSession';
 
 function createFakeStorage(

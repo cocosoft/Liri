@@ -18,11 +18,14 @@ import { join } from 'node:path';
 import {
   closeOrphanRunningAssignments,
   closeTicketAssignmentStore,
+  getTicketAssignment,
   listTicketAssignmentsBySession,
   upsertTicketAssignment,
 } from '../../src/tasks/ticketAssignmentStore';
 import {
+  registerPendingAssignmentResumer,
   resetOrphanAssignmentSweepForTest,
+  resetPendingAssignmentResumersForTest,
   sweepOrphanAssignments,
 } from '../../src/tasks/ticketAssignmentRecovery';
 import { resolveSessionOwner } from '../../src/chat/ownership/resolveSessionOwner';
@@ -163,5 +166,72 @@ describe('O1-2: sweepOrphanAssignments 一次性启动恢复', () => {
     expect(await sweepOrphanAssignments()).toBe(0);
     const currentRows = await listTicketAssignmentsBySession('s-sweep-current');
     expect(currentRows[0]!.state).toBe('running');
+  });
+
+  it('O1-2 通用恢复协议：注册恢复器接管 ⇒ pending 保留；无恢复器/抛错 ⇒ ended/blocked', async () => {
+    resetOrphanAssignmentSweepForTest();
+    resetPendingAssignmentResumersForTest();
+    await upsertTicketAssignment({
+      assignmentId: 'a-resume-ok',
+      workItemId: 'w-resume-ok',
+      executor: 'pdl',
+      state: 'pending',
+      sessionId: 's-resume-ok',
+      startedAt: 100,
+      updatedAt: 100,
+    });
+    await upsertTicketAssignment({
+      assignmentId: 'a-resume-none',
+      workItemId: 'w-resume-none',
+      executor: 'unknown',
+      state: 'pending',
+      sessionId: 's-resume-none',
+      startedAt: 100,
+      updatedAt: 100,
+    });
+    await upsertTicketAssignment({
+      assignmentId: 'a-resume-throw',
+      workItemId: 'w-resume-throw',
+      executor: 'boom',
+      state: 'pending',
+      sessionId: 's-resume-throw',
+      startedAt: 100,
+      updatedAt: 100,
+    });
+    const seen: string[] = [];
+    registerPendingAssignmentResumer('pdl', (row) => {
+      seen.push(row.assignmentId);
+      return true;
+    });
+    registerPendingAssignmentResumer('boom', () => {
+      throw new Error('resumer-failed');
+    });
+
+    await sweepOrphanAssignments();
+
+    expect(seen).toEqual(['a-resume-ok']);
+    const resumed = await getTicketAssignment('a-resume-ok');
+    expect(resumed?.state).toBe('pending');
+    expect(resumed?.reportState).toBeUndefined();
+
+    const noResumer = await getTicketAssignment('a-resume-none');
+    expect(noResumer).toMatchObject({
+      state: 'ended',
+      reportState: 'blocked',
+    });
+    expect(noResumer?.recoveryNote).toBeTruthy();
+
+    const thrown = await getTicketAssignment('a-resume-throw');
+    expect(thrown).toMatchObject({ state: 'ended', reportState: 'blocked' });
+    expect(thrown?.recoveryNote).toBeTruthy();
+
+    // 注销恢复器后，下一次 sweep 该 pending 行回落为取消
+    resetOrphanAssignmentSweepForTest();
+    resetPendingAssignmentResumersForTest();
+    await sweepOrphanAssignments();
+    expect(await getTicketAssignment('a-resume-ok')).toMatchObject({
+      state: 'ended',
+      reportState: 'blocked',
+    });
   });
 });

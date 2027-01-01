@@ -12,7 +12,8 @@
  *   无槽位时派工保持 pending 并排队，release 后按 human→FIFO 唤醒；
  * - **workspace + 重启恢复**：派工记录持久化 `workspacePath`；重启恢复把遗留 running 收尾为
  *   ended/dropped 并附 recovery note（提示先检查 workspace/git/外部状态再继续）；遗留 pending
- *   （排队未执行）收尾为 ended/blocked 并保留记录，避免陈旧 active 永久阻塞工作项重试。
+ *   先交给按 executor 注册的恢复器（或调用方注入的 `resumePending`），被接管则保持 pending
+ *   由恢复器执行/结算；未接管才收尾为 ended/blocked 并保留记录，避免陈旧 active 永久阻塞重试。
  */
 
 import { randomIdSuffix } from '@openliri/infra/utils/common';
@@ -21,13 +22,16 @@ import {
   ASSIGNMENT_STATE_ENDED,
   ASSIGNMENT_STATE_PENDING,
   ASSIGNMENT_STATE_RUNNING,
-  cancelOrphanPendingAssignments,
   claimActiveTicketAssignment,
   getTicketAssignment,
   updateTicketAssignment,
   recoverOrphanRunningAssignments,
   type TicketAssignmentRecord,
 } from '../ticketAssignmentStore';
+import {
+  recoverOrphanPendingAssignments,
+  type PendingAssignmentResumer,
+} from '../ticketAssignmentRecovery';
 import {
   WorkerSlotManager,
   type WorkerSlotConfig,
@@ -264,19 +268,36 @@ export class WorkAssignmentCoordinator {
    * 内存槽位复位（新进程无在飞任务）。
    */
   async recoverAfterRestart(
-    now: number = Date.now()
+    now: number = Date.now(),
+    options: {
+      /**
+       * O1-2：可注入 pending 恢复器；返回 true ⇒ 该行保持 pending 交由恢复器接管执行/结算；
+       * 缺省按 executor 查 `registerPendingAssignmentResumer` 注册表；未命中仍取消 blocked。
+       */
+      resumePending?: PendingAssignmentResumer;
+    } = {}
   ): Promise<{
     recovered: TicketAssignmentRecord[];
+    resumedPending: TicketAssignmentRecord[];
     cancelledPending: TicketAssignmentRecord[];
     note: string;
   }> {
     this.slots.reset();
     this.pendingByLease.clear();
     const note =
-      '进程重启恢复：上一进程的 running 派工已收尾为 dropped、pending 排队项已取消；' +
-      '请先检查 workspace/git/外部状态（避免重复外部动作）后再继续同一工作项。';
+      '进程重启恢复：上一进程的 running 派工已收尾为 dropped；pending 排队项由已注册恢复器接管，' +
+      '未接管的取消为 blocked；请先检查 workspace/git/外部状态（避免重复外部动作）后再继续同一工作项。';
     const recovered = await recoverOrphanRunningAssignments(now, note);
-    const cancelledPending = await cancelOrphanPendingAssignments(now, note);
-    return { recovered, cancelledPending, note };
+    const { resumed, cancelled } = await recoverOrphanPendingAssignments({
+      now,
+      recoveryNote: note,
+      ...(options.resumePending ? { resumer: options.resumePending } : {}),
+    });
+    return {
+      recovered,
+      resumedPending: resumed,
+      cancelledPending: cancelled,
+      note,
+    };
   }
 }

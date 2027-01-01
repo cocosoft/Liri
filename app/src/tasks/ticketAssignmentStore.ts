@@ -476,6 +476,62 @@ class TicketAssignmentStore {
     });
   }
 
+  /** O1-2：列出全部待恢复的 pending 派工（按 started_at 升序） */
+  async listPending(): Promise<TicketAssignmentRecord[]> {
+    const rows = await this.allRows(
+      `SELECT * FROM ${TICKET_ASSIGNMENTS_TABLE} WHERE state = 'pending' ORDER BY started_at ASC`
+    );
+    return rows.map(toRecord);
+  }
+
+  /**
+   * O1-2：按 id 取消单条 pending 派工（供通用恢复协议逐个交给 resumer；
+   * 未被恢复器接管的条目才取消为 ended/blocked + recovery note）。
+   */
+  async cancelPendingById(
+    assignmentId: string,
+    now: number,
+    recoveryNote?: string
+  ): Promise<TicketAssignmentRecord | undefined> {
+    return this.withWriteLock(async () => {
+      const rows = await this.allRows(
+        `SELECT * FROM ${TICKET_ASSIGNMENTS_TABLE} WHERE assignment_id = ? AND state = 'pending'`,
+        [assignmentId]
+      );
+      const current = rows[0] ? toRecord(rows[0]) : undefined;
+      if (!current) return undefined;
+      const db = await this.init();
+      const reportText = '进程重启：排队未执行，已取消（工作项可重试）';
+      await new Promise<void>((resolve, reject) => {
+        db.run(
+          `UPDATE ${TICKET_ASSIGNMENTS_TABLE}
+              SET state = 'ended',
+                  report_state = 'blocked',
+                  report_text = COALESCE(report_text, ?),
+                  ended_at = COALESCE(ended_at, ?),
+                  recovery_note = COALESCE(recovery_note, ?),
+                  updated_at = ?
+            WHERE assignment_id = ? AND state = 'pending'`,
+          [reportText, now, recoveryNote ?? null, now, assignmentId],
+          (err: Error | null) => (err ? reject(err) : resolve())
+        );
+      });
+      return {
+        ...current,
+        state: ASSIGNMENT_STATE_ENDED,
+        reportState: 'blocked',
+        reportText: current.reportText ?? reportText,
+        endedAt: current.endedAt ?? now,
+        ...(current.recoveryNote
+          ? {}
+          : recoveryNote
+            ? { recoveryNote }
+            : {}),
+        updatedAt: now,
+      };
+    });
+  }
+
   /**
    * O1-2：恢复并返回上一进程遗留的 running 派工（带 recovery note）。
    * 语义与 P36-b 一致：running ⇒ ended + reportState='dropped'；不覆盖既有 ended_at。
@@ -655,6 +711,20 @@ export function cancelOrphanPendingAssignments(
   recoveryNote?: string
 ): Promise<TicketAssignmentRecord[]> {
   return getStore().cancelOrphanPending(now, recoveryNote);
+}
+
+/** O1-2：列出全部 pending 派工（供启动恢复逐个交给注入的恢复器） */
+export function listPendingAssignments(): Promise<TicketAssignmentRecord[]> {
+  return getStore().listPending();
+}
+
+/** O1-2：按 id 取消单条 pending 派工（未被恢复器接管的条目） */
+export function cancelPendingAssignmentById(
+  assignmentId: string,
+  now: number = Date.now(),
+  recoveryNote?: string
+): Promise<TicketAssignmentRecord | undefined> {
+  return getStore().cancelPendingById(assignmentId, now, recoveryNote);
 }
 
 /**

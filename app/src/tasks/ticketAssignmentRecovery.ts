@@ -20,11 +20,92 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   ASSIGNMENT_REPORT_BLOCKED,
   ASSIGNMENT_REPORT_DROPPED,
-  cancelOrphanPendingAssignments,
+  cancelPendingAssignmentById,
+  listPendingAssignments,
   recoverOrphanRunningAssignments,
+  type TicketAssignmentRecord,
 } from './ticketAssignmentStore';
 
 const logger = getLogger('tasks:ticket-assignment-recovery');
+
+/**
+ * O1-2：pending 派工恢复器（按 `executor` 注册）。
+ *
+ * 契约：启动恢复把遗留 pending 行交给匹配的恢复器；返回 `true` 表示恢复器已接管
+ * （负责真正执行并最终结算该行；行保持 pending 直到恢复器更新/结束它）；返回
+ * `false`/抛错/未注册 ⇒ 维持现状，取消为 ended/blocked + recovery note。
+ */
+export type PendingAssignmentResumer = (
+  assignment: TicketAssignmentRecord
+) => boolean | Promise<boolean>;
+
+const pendingResumers = new Map<string, PendingAssignmentResumer>();
+
+/** 注册某 executor 的 pending 恢复器；返回注销函数（重复注册后者覆盖） */
+export function registerPendingAssignmentResumer(
+  executor: string,
+  resumer: PendingAssignmentResumer
+): () => void {
+  pendingResumers.set(executor, resumer);
+  return () => {
+    if (pendingResumers.get(executor) === resumer) {
+      pendingResumers.delete(executor);
+    }
+  };
+}
+
+/** 测试用：清空恢复器注册表 */
+export function resetPendingAssignmentResumersForTest(): void {
+  pendingResumers.clear();
+}
+
+/**
+ * O1-2：逐个处理上一进程遗留 pending 派工（通用恢复协议）。
+ *
+ * - 有匹配恢复器且返回 true ⇒ `resumed`（行保持 pending，由恢复器接管执行/结算）；
+ * - 无恢复器 / 返回 false / 抛错 ⇒ `cancelled`（ended/blocked + recovery note）。
+ */
+export async function recoverOrphanPendingAssignments(params: {
+  now: number;
+  recoveryNote: string;
+  /** 覆盖按 executor 查注册表（协调器测试/调用方可直接注入） */
+  resumer?: PendingAssignmentResumer;
+}): Promise<{
+  resumed: TicketAssignmentRecord[];
+  cancelled: TicketAssignmentRecord[];
+}> {
+  const pending = await listPendingAssignments();
+  const resumed: TicketAssignmentRecord[] = [];
+  const cancelled: TicketAssignmentRecord[] = [];
+  for (const row of pending) {
+    const resumer = params.resumer ?? pendingResumers.get(row.executor);
+    let accepted = false;
+    if (resumer) {
+      try {
+        accepted = (await resumer(row)) === true;
+      } catch (error) {
+        // @ignore-catch — 恢复器失败回落到取消，不阻断启动；原因留痕
+        logger.warn('pending 派工恢复器失败（回落为取消）', {
+          assignmentId: row.assignmentId,
+          workItemId: row.workItemId,
+          executor: row.executor,
+          error: String(error),
+        });
+      }
+    }
+    if (accepted) {
+      resumed.push(row);
+      continue;
+    }
+    const closed = await cancelPendingAssignmentById(
+      row.assignmentId,
+      params.now,
+      params.recoveryNote
+    );
+    if (closed) cancelled.push(closed);
+  }
+  return { resumed, cancelled };
+}
 
 /**
  * 一次进程生命周期只允许收尾一次（hostWiring 在每次构造 ChatManager 时都会被调用；
@@ -61,22 +142,26 @@ async function runSweepOrphanAssignments(): Promise<number> {
       '请先检查 workspace/git/外部状态（避免重复外部动作）后再继续同一工作项。';
     const now = Date.now();
     const recovered = await recoverOrphanRunningAssignments(now, note);
-    const cancelledPending = await cancelOrphanPendingAssignments(now, note);
+    const { resumed, cancelled: cancelledPending } =
+      await recoverOrphanPendingAssignments({ now, recoveryNote: note });
     const closed = recovered.length + cancelledPending.length;
-    if (closed > 0) {
+    if (closed > 0 || resumed.length > 0) {
       logger.warn('启动期收尾遗留派工（上次进程未交还）', {
         closed,
         runningClosed: recovered.length,
         pendingCancelled: cancelledPending.length,
+        pendingResumed: resumed.length,
         runningReportState: ASSIGNMENT_REPORT_DROPPED,
         pendingReportState: ASSIGNMENT_REPORT_BLOCKED,
         recoveryNote: note,
-        workItems: [...recovered, ...cancelledPending].map((row) => ({
-          assignmentId: row.assignmentId,
-          workItemId: row.workItemId,
-          ...(row.workspacePath ? { workspacePath: row.workspacePath } : {}),
-          ...(row.sessionId ? { sessionId: row.sessionId } : {}),
-        })),
+        workItems: [...recovered, ...cancelledPending, ...resumed].map(
+          (row) => ({
+            assignmentId: row.assignmentId,
+            workItemId: row.workItemId,
+            ...(row.workspacePath ? { workspacePath: row.workspacePath } : {}),
+            ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+          })
+        ),
       });
     }
     return closed;

@@ -205,6 +205,41 @@ describe('O1-2 WorkAssignmentCoordinator', () => {
     expect(nextPending.status).toBe('queued');
   });
 
+  it('O1-2 可注入 pending 恢复器：接管 ⇒ 行保持 pending 且不取消；未接管仍 blocked', async () => {
+    const before = new WorkAssignmentCoordinator({ maxWorkers: 1 });
+    await before.beginAssignment({ workItemId: 'w-hold', executor: 'pdl' });
+    await before.beginAssignment({ workItemId: 'w-resume-me', executor: 'pdl' });
+    await before.beginAssignment({
+      workItemId: 'w-cancel-me',
+      executor: 'pdl',
+    });
+    expect(before.slots.snapshot().queuedNormal).toBe(2);
+
+    closeTicketAssignmentStore();
+    const after = new WorkAssignmentCoordinator({ maxWorkers: 1 });
+    const seen: string[] = [];
+    const recovered = await after.recoverAfterRestart(20_000, {
+      resumePending: (row) => {
+        seen.push(row.workItemId);
+        return row.workItemId === 'w-resume-me';
+      },
+    });
+    expect(seen).toEqual(['w-resume-me', 'w-cancel-me']);
+    expect(recovered.resumedPending.map((r) => r.workItemId)).toEqual([
+      'w-resume-me',
+    ]);
+    expect(recovered.cancelledPending.map((r) => r.workItemId)).toEqual([
+      'w-cancel-me',
+    ]);
+    expect((await listTicketAssignments('w-resume-me'))[0]!.state).toBe(
+      'pending'
+    );
+    expect((await listTicketAssignments('w-cancel-me'))[0]).toMatchObject({
+      state: 'ended',
+      reportState: 'blocked',
+    });
+  });
+
   it('queueIfBusy=false：无槽 ⇒ denied 且行收尾 ended/blocked，不留下队列项/幽灵 running', async () => {
     const coordinator = new WorkAssignmentCoordinator({ maxWorkers: 1 });
     const a = await coordinator.beginAssignment({

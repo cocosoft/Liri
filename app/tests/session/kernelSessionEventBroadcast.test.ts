@@ -8,10 +8,6 @@ import { join } from 'path';
 import { setBroadcastHandler } from '@openliri/infra/utils/eventBroadcast';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 
 const roots: string[] = [];
@@ -42,11 +38,8 @@ describe('Task 21 会话事件广播', () => {
     const kernelRoot = join(root, 'kernel');
     const port = new JsonlSessionPersistence(kernelRoot);
     const policyPath = join(root, 'canary.json');
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'off' });
-    const runtime = new KernelSessionRuntime({
+        const runtime = new KernelSessionRuntime({
       port,
-      store,
       legacyFilePathForSession: (id) =>
         join(root, 'legacy', id, 'messages.jsonl'),
     });
@@ -59,8 +52,7 @@ describe('Task 21 会话事件广播', () => {
     expect(denied.ok).toBe(false);
     expect(calls).toHaveLength(0);
 
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const allowed = await runtime.append(
+        const allowed = await runtime.append(
       's-broadcast',
       {
         type: 'turn/start',
@@ -94,11 +86,8 @@ describe('Task 21 会话事件广播', () => {
       schemaVersion: 1,
     });
     await writer.close();
-    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const runtime = new KernelSessionRuntime({
+        const runtime = new KernelSessionRuntime({
       port,
-      store,
       legacyFilePathForSession: (id) =>
         join(root, 'legacy', id, 'messages.jsonl'),
     });
@@ -138,5 +127,6 @@ describe('Task 21 会话事件广播', () => {
     );
   });
 });
+
 
 

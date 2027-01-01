@@ -4,10 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { kernelSessionDirPath } from '@modules/session/kernel/JsonlSessionPersistence';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import { SessionGateway } from '@modules/session';
 import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
 import { computeCanonicalSessionDigest } from '@modules/session/kernel/SessionCanonicalDigest';
@@ -37,9 +33,7 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     const hash = 'hash-only';
     const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const provider = createKernelRuntimeProvider({ dataDir, worktreeHash: hash });
+        const provider = createKernelRuntimeProvider({ dataDir, worktreeHash: hash });
     await expect(
       (async () => {
         const port = new JsonlSessionPersistence(kernelRoot);
@@ -53,7 +47,6 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
         await writer.close();
       })()
     ).resolves.toBeUndefined();
-    await store.markSwitched('s-kernel-only');
     const basePath = join(dataDir, 'sessions', hash);
     const gateway = new SessionGateway({
       storageConfig: { type: StorageType.FILESYSTEM, basePath },
@@ -88,7 +81,6 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     );
     expect(restored.ok).toBe(true);
     expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(true);
-    expect((await store.load()).switched).toContain('s-kernel-only');
     const afterRestoreEvents = await provider.readSessionEventsForKernel(
       's-kernel-only'
     );
@@ -101,5 +93,6 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     await provider.close();
   });
 });
+
 
 

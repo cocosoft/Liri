@@ -4,7 +4,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import { SessionCanaryPolicyStore } from '../helpers/canaryPolicyFixture';
 import type { SessionPersistencePort } from '@modules/session/contracts/sessionPersistenceContract';
 
 const roots: string[] = [];
@@ -51,7 +50,6 @@ describe('KernelSessionRuntime.readAllEvents 内存缓存', () => {
     } as SessionPersistencePort;
     const runtime = new KernelSessionRuntime({
       port: countedPort,
-      store: new SessionCanaryPolicyStore(join(root, 'policy.json')),
       legacyFilePathForSession: () => join(root, 'missing.jsonl'),
     });
 
@@ -75,4 +73,5 @@ describe('KernelSessionRuntime.readAllEvents 内存缓存', () => {
     expect(openCalls).toBe(2);
   });
 });
+
 

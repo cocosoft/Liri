@@ -7,10 +7,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -32,11 +28,8 @@ afterEach(() => {
 async function seed(root: string) {
   const kernelRoot = join(root, 'kernel');
   const port = new JsonlSessionPersistence(kernelRoot);
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-  await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-  const runtime = new KernelSessionRuntime({
+    const runtime = new KernelSessionRuntime({
     port,
-    store,
     legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
     projectionSnapshotRoot: kernelRoot,
   });
@@ -68,10 +61,8 @@ function freshRuntime(
     openCalls += 1;
     return originalOpenReadOnly(sessionId);
   };
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
   const runtime = new KernelSessionRuntime({
     port: countingPort,
-    store,
     legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
     projectionSnapshotRoot: kernelRoot,
   });
@@ -117,11 +108,8 @@ describe('KernelSessionRuntime.observeMeta 轻量元数据', () => {
     const root = newRoot();
     const kernelRoot = join(root, 'kernel');
     const port = new JsonlSessionPersistence(kernelRoot);
-    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const withSnapshot = new KernelSessionRuntime({
+        const withSnapshot = new KernelSessionRuntime({
       port,
-      store,
       legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
       projectionSnapshotRoot: kernelRoot,
     });
@@ -159,4 +147,5 @@ describe('KernelSessionRuntime.observeMeta 轻量元数据', () => {
     await withSnapshot.close();
   });
 });
+
 

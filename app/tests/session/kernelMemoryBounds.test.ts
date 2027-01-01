@@ -7,10 +7,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -27,9 +23,7 @@ afterEach(() => {
 async function seed(root: string) {
   const kernelRoot = join(root, 'kernel');
   const port = new JsonlSessionPersistence(kernelRoot);
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-  await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-  return { kernelRoot, port, store };
+    return { kernelRoot, port };
 }
 
 async function appendSession(
@@ -53,7 +47,7 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
   test('事件缓存按字节上限逐出最久未用会话', async () => {
     const root = mkdtempSync(join(tmpdir(), 'kernel-bounds-events-'));
     roots.push(root);
-    const { kernelRoot, port, store } = await seed(root);
+    const { kernelRoot, port } = await seed(root);
     let openCalls = 0;
     const countingPort = Object.create(port) as JsonlSessionPersistence;
     const originalOpen = port.openReadOnly.bind(port);
@@ -63,7 +57,6 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
     };
     const runtime = new KernelSessionRuntime({
       port: countingPort,
-      store,
       legacyFilePathForSession: (id) => join(root, 'legacy', id),
       projectionSnapshotRoot: kernelRoot,
       maxEventCacheBytes: 900,
@@ -89,10 +82,9 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
   test('投影缓存按字节上限逐出最久未用会话', async () => {
     const root = mkdtempSync(join(tmpdir(), 'kernel-bounds-proj-'));
     roots.push(root);
-    const { kernelRoot, port, store } = await seed(root);
+    const { kernelRoot, port } = await seed(root);
     const runtime = new KernelSessionRuntime({
       port,
-      store,
       legacyFilePathForSession: (id) => join(root, 'legacy', id),
       projectionSnapshotRoot: kernelRoot,
       maxProjectionCacheBytes: 900,
@@ -108,4 +100,5 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
     await runtime.close();
   });
 });
+
 

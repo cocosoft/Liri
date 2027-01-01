@@ -6,11 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SESSION_FACT_SOURCE,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
+import { SESSION_FACT_SOURCE } from '@modules/session/kernel/SessionFactSource';
 import {
   SESSION_KERNEL_COMMAND,
   runSessionKernelMaintenance,
@@ -126,4 +122,5 @@ describe('会话内核维护命令入口（P3）', () => {
   });
 
 });
+
 

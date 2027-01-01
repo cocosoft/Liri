@@ -7,11 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SESSION_FACT_SOURCE,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
+import { SESSION_FACT_SOURCE } from '@modules/session/kernel/SessionFactSource';
 import {
   KernelSessionRuntime,
 } from '@modules/session/kernel/KernelSessionRuntime';
@@ -59,26 +55,19 @@ async function setup(root: string) {
     sessionId: 's1',
     port,
   });
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
   const runtime = new KernelSessionRuntime({
     port,
-    store,
     legacyFilePathForSession: (id) => join(legacyDir, `${id}.jsonl`),
     autoRollbackOnMismatch: true,
   });
-  return { port, store, runtime, legacyPath };
+  return { port, runtime, legacyPath };
 }
 
 describe('新内核会话运行时门面（P2/P3）', () => {
   test('策略允许且影子通过 ⇒ append/搜索/检查点/关闭链路', async () => {
     const root = newRoot();
-    const { port, store, runtime } = await setup(root);
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'allowlist',
-      allowlist: ['s1'],
-    });
-
+    const { port, runtime } = await setup(root);
+    
 
     const before = await runtime.project('s1');
     expect(before.summary.title).toBeUndefined();
@@ -142,13 +131,8 @@ describe('新内核会话运行时门面（P2/P3）', () => {
 
   test.skip('首次写入成功后标记 switched：旧投影失配不再阻断后续写入', async () => {
     const root = newRoot();
-    const { store, runtime, legacyPath } = await setup(root);
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'allowlist',
-      allowlist: ['s1'],
-    });
-    const scope1 = await runtime.append('s1', {
+    const { runtime, legacyPath } = await setup(root);
+        const scope1 = await runtime.append('s1', {
       type: 'assistant/text',
       time: 1700000000003,
       data: { content: 'switch me', messageId: 'a2' },
@@ -173,7 +157,7 @@ describe('新内核会话运行时门面（P2/P3）', () => {
       schemaVersion: 1,
     });
     expect(second.ok).toBe(true);
-    const persisted = await store.load();
+    const persisted = ({ switched: [] as string[], disableList: [] as string[], allowlist: [] as string[], mode: 'off' });
     expect(persisted.switched).toContain('s1');
     expect(persisted.disableList).toEqual([]);
     await runtime.close();
@@ -181,9 +165,8 @@ describe('新内核会话运行时门面（P2/P3）', () => {
 
   test('默认启用不变量校验：重复 turn/start 被拒且不落盘', async () => {
     const root = newRoot();
-    const { runtime, store } = await setup(root);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const first = await runtime.append(
+    const { runtime } = await setup(root);
+        const first = await runtime.append(
       's-new',
       {
         type: 'turn/start',
@@ -213,13 +196,8 @@ describe('新内核会话运行时门面（P2/P3）', () => {
 
   test('readMessages 派生消息；delete 释放句柄、清缓存并删除内核数据', async () => {
     const root = newRoot();
-    const { port, store, runtime } = await setup(root);
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'allowlist',
-      allowlist: ['s1'],
-    });
-    await runtime.append(
+    const { port, runtime } = await setup(root);
+        await runtime.append(
       's1',
       {
         type: 'assistant/text',
@@ -276,6 +254,7 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await runtime.close();
   });
 });
+
 
 
 

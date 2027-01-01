@@ -7,10 +7,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -34,11 +30,8 @@ describe('投影缓存有界 LRU', () => {
     const root = newRoot();
     const kernelRoot = join(root, 'kernel');
     const port = new JsonlSessionPersistence(kernelRoot);
-    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const runtime = new KernelSessionRuntime({
+        const runtime = new KernelSessionRuntime({
       port,
-      store,
       legacyFilePathForSession: (id) =>
         join(root, 'legacy', id, 'messages.jsonl'),
       projectionSnapshotRoot: kernelRoot,
@@ -70,4 +63,5 @@ describe('投影缓存有界 LRU', () => {
     await runtime.close();
   }, 30000);
 });
+
 

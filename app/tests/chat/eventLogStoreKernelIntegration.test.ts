@@ -11,10 +11,6 @@ import {
 } from '@openliri/infra/environment';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
 import type { ChatEventLogStoreDeps } from '../../src/chat/manager/eventLogStore';
 import { createKernelStreamAppend } from '../../src/chat/manager/kernelStreamAppend';
@@ -77,17 +73,14 @@ function ev(
 async function setup() {
   const root = newRoot();
   const port = new JsonlSessionPersistence(join(root, 'kernel'));
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-  await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-  const runtime = new KernelSessionRuntime({
+    const runtime = new KernelSessionRuntime({
     port,
-    store,
     legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
   });
   const append = createKernelStreamAppend(runtime, {
     routeOptions: { isNewSession: true },
   });
-  return { root, port, store, runtime, append };
+  return { root, port, runtime, append };
 }
 
 describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
@@ -137,9 +130,8 @@ describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
   });
 
   test.skip('策略 legacy：适配器返回 FACT_SOURCE_LEGACY 后回退旧事件日志链', async () => {
-    const { root, runtime, append, store } = await setup();
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'off' });
-    const logStore = new ChatEventLogStore(deps(() => append));
+    const { root, runtime, append } = await setup();
+        const logStore = new ChatEventLogStore(deps(() => append));
     const sessionId = `s-legacy-${Date.now()}`;
     const sessionDir = join(
       resolveScopedDataDir(),
@@ -162,5 +154,6 @@ describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
     void root;
   });
 });
+
 
 

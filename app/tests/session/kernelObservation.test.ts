@@ -13,10 +13,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import { snapshotPathForSession } from '@modules/session/kernel/SessionProjectionSnapshot';
 import {
   KERNEL_METRIC,
@@ -44,11 +40,8 @@ afterEach(() => {
 async function setup(root: string) {
   const kernelRoot = join(root, 'kernel');
   const port = new JsonlSessionPersistence(kernelRoot);
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-  await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-  const runtime = new KernelSessionRuntime({
+    const runtime = new KernelSessionRuntime({
     port,
-    store,
     legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
     projectionSnapshotRoot: kernelRoot,
   });
@@ -144,4 +137,5 @@ describe('Task 13 SessionObservation', () => {
     await runtime.close();
   });
 });
+
 

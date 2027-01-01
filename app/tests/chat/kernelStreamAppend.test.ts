@@ -7,10 +7,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import { createKernelStreamAppend } from '../../src/chat/manager/kernelStreamAppend';
 import {
   __resetSessionExecutionScopeForTests,
@@ -57,14 +53,11 @@ function ev(
 async function setup() {
   const root = newRoot();
   const port = new JsonlSessionPersistence(join(root, 'kernel'));
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-  await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-  const runtime = new KernelSessionRuntime({
+    const runtime = new KernelSessionRuntime({
     port,
-    store,
     legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
   });
-  return { root, port, store, runtime };
+  return { root, port, runtime };
 }
 
 describe('旧执行链写入新内核适配（P2/P3）', () => {
@@ -111,12 +104,8 @@ describe('旧执行链写入新内核适配（P2/P3）', () => {
   });
 
   test.skip('显式 isNewSession 透传到路由：new-sessions 模式新会话可走内核，未标记会话回退旧源', async () => {
-    const { runtime, store } = await setup();
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'new-sessions',
-    });
-    const append = createKernelStreamAppend(runtime, {
+    const { runtime } = await setup();
+        const append = createKernelStreamAppend(runtime, {
       routeOptions: { isNewSession: false },
     });
     const scope = createExecutionScope('s-fresh', 1);
@@ -206,9 +195,8 @@ describe('旧执行链写入新内核适配（P2/P3）', () => {
   });
 
   test.skip('策略 off ⇒ 适配器返回 FACT_SOURCE_LEGACY，不写入', async () => {
-    const { runtime, store } = await setup();
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'off' });
-    const append = createKernelStreamAppend(runtime, {
+    const { runtime } = await setup();
+        const append = createKernelStreamAppend(runtime, {
       routeOptions: { isNewSession: true },
     });
     const r = await append('s-off', ev(0, 'turn/start', { turn: 1 }));
@@ -221,6 +209,7 @@ describe('旧执行链写入新内核适配（P2/P3）', () => {
     await runtime.close();
   });
 });
+
 
 
 

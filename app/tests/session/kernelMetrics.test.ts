@@ -14,10 +14,6 @@ import {
 } from '@modules/session/kernel/SessionKernelMetrics';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -45,7 +41,6 @@ describe('会话内核运行期指标（W5）', () => {
     // 写入一条 turn/start 后尝试非法 turn/end（无开放轮次）→ 不变量拒绝
     const runtime = new KernelSessionRuntime({
       port,
-      store: new SessionCanaryPolicyStore(join(root, 'policy.json')),
       legacyFilePathForSession: (id) =>
         join(root, 'legacy', id, 'messages.jsonl'),
       enforceInvariants: true,
@@ -148,11 +143,8 @@ describe('会话内核运行期指标（W5）', () => {
       schemaVersion: 1,
     });
     await writer.close();
-    const store = new SessionCanaryPolicyStore(join(root, 'policy.json'));
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const runtime = new KernelSessionRuntime({
+        const runtime = new KernelSessionRuntime({
       port,
-      store,
       legacyFilePathForSession: (id) =>
         join(root, 'legacy', id, 'messages.jsonl'),
     });
@@ -164,4 +156,5 @@ describe('会话内核运行期指标（W5）', () => {
     await runtime.close();
   });
 });
+
 

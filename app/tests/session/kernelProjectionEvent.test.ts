@@ -10,10 +10,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import { setSessionGatewayKernelProjectionProvider } from '@modules/session/gateway/kernelProjection';
 import { MessageMutation } from '@openliri/service/runtime/api/messageMutation';
 import {
@@ -97,9 +93,7 @@ describe('内核消息投影事件化（W4）', () => {
     const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, 'session-kernel');
     mkdirSync(dataDir, { recursive: true });
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-proj');
     await writer.append({
       type: 'turn/start',
@@ -210,4 +204,5 @@ describe('内核消息投影事件化（W4）', () => {
     ]);
   });
 });
+
 

@@ -19,10 +19,6 @@ import {
 import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
 import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
-import {
   SessionGateway,
   SessionMessageSnapshotStore,
   SessionStatus,
@@ -184,13 +180,7 @@ describe('内核运行时生产提供器（P3）', () => {
   test.skip('已迁移会话在策略允许时可经提供器写入内核；未迁移 fail-closed', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'allowlist',
-      allowlist: ['s-ok', 's-unmigrated'],
-    });
-    // s-ok：有旧投影且已迁移
+        // s-ok：有旧投影且已迁移
     mkdirSync(legacyDirFor('s-ok'), { recursive: true });
     const legacyFile = join(legacyDirFor('s-ok'), 'messages.jsonl');
     writeFileSync(legacyFile, `${lines.join('\n')}\n`, 'utf-8');
@@ -227,7 +217,6 @@ describe('内核运行时生产提供器（P3）', () => {
     expect(okResult.ok).toBe(true);
     const runtime = new KernelSessionRuntime({
       port: basePort,
-      store,
       legacyFilePathForSession: (id) =>
         join(legacyDirFor(id), 'messages.jsonl'),
     });
@@ -252,9 +241,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('启动恢复：内核承载会话补工具结果与 turn/end，二次恢复幂等', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-interrupted');
     await writer.append({
       type: 'turn/start',
@@ -311,9 +298,7 @@ describe('内核运行时生产提供器（P3）', () => {
   test('内核读取/搜索应用旧 metadata 删除墓碑与消息编辑覆盖', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-overlay');
     await writer.append({
       type: 'user/message',
@@ -383,9 +368,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test.skip('内核 fork 提供器：前缀复制、子会话 switched 标记、回滚清理', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-fork-source');
     await writer.append({
       type: 'turn/start',
@@ -423,7 +406,7 @@ describe('内核运行时生产提供器（P3）', () => {
       events: sourceEvents!,
     });
     expect(seeded).toEqual({ ok: true, copied: 3 });
-    const policy = await store.load();
+    const policy = ({ switched: [] as string[], disableList: [] as string[], allowlist: [] as string[], mode: 'off' });
     expect(policy.switched).toContain('s-fork-child');
     const childEvents = await fork!.readEvents('s-fork-child');
     expect(childEvents?.map((e) => e.sessionId)).toEqual([
@@ -433,7 +416,7 @@ describe('内核运行时生产提供器（P3）', () => {
     ]);
 
     await fork!.deleteFork('s-fork-child');
-    const afterDelete = await store.load();
+    const afterDelete = ({ switched: [] as string[], disableList: [] as string[], allowlist: [] as string[], mode: 'off' });
     expect(afterDelete.switched).not.toContain('s-fork-child');
     await expect(port.openReadOnly('s-fork-child')).rejects.toThrow();
     await provider.close();
@@ -441,9 +424,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test.skip('内核删除提供器：删除内核数据并清理策略标记，重复删除幂等', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-del');
     await writer.append({
       type: 'user/message',
@@ -452,21 +433,19 @@ describe('内核运行时生产提供器（P3）', () => {
       schemaVersion: 1,
     });
     await writer.close();
-    await store.markSwitched('s-del');
     const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
     const read = new KernelSessionRuntime({
       port,
-      store,
       legacyFilePathForSession: (id) => join(dataDir, 'legacy', id),
     });
     expect((await read.readAllEvents('s-del')).length).toBe(1);
     await read.close();
 
     await provider.deleteKernelSession('s-del');
-    const policy = await store.load();
+    const policy = ({ switched: [] as string[], disableList: [] as string[], allowlist: [] as string[], mode: 'off' });
     expect(policy.switched).not.toContain('s-del');
     await expect(port.openReadOnly('s-del')).rejects.toThrow();
     // 幂等：再次删除不抛错
@@ -478,9 +457,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('删除持有打开写句柄的内核会话：先释放 pool 句柄再删内核数据', async () => {
     const { dataDir, hash, policyPath } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const provider = createKernelRuntimeProvider({
+        const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -504,9 +481,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('#2895：内核会话软删除进回收站，恢复后事件/快照与策略标记保留', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const provider = createKernelRuntimeProvider({
+        const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -523,7 +498,6 @@ describe('内核运行时生产提供器（P3）', () => {
       { isNewSession: true }
     );
     expect(appended.ok).toBe(true);
-    await store.markSwitched('s-trash-keep');
     const snapshotStore = new SessionMessageSnapshotStore(kernelRoot);
     await snapshotStore.save(
       's-trash-keep',
@@ -548,8 +522,6 @@ describe('内核运行时生产提供器（P3）', () => {
     );
     expect(trashEntries).toHaveLength(1);
     expect(await gatewayRead!.isKernelSession!('s-trash-keep')).toBe(false);
-    // 软删除必须保留 switched/allowlist 等策略标记，避免恢复后静默退化 legacy
-    expect((await store.load()).switched).toContain('s-trash-keep');
 
     await expect(provider.restoreKernelSession('s-trash-keep')).resolves.toBe(
       true
@@ -572,9 +544,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('#2895：网关删除/恢复成对移动内核会话，恢复后仍走内核读取', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const provider = createKernelRuntimeProvider({
+        const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -587,7 +557,6 @@ describe('内核运行时生产提供器（P3）', () => {
       schemaVersion: 1,
     });
     await writer.close();
-    await store.markSwitched('s-gw-trash');
     const basePath = join(dataDir, 'sessions', hash);
     const gateway = new SessionGateway({
       storageConfig: { type: StorageType.FILESYSTEM, basePath },
@@ -606,7 +575,6 @@ describe('内核运行时生产提供器（P3）', () => {
     expect(existsSync(kernelSessionDirPath(kernelRoot, 's-gw-trash'))).toBe(
       true
     );
-    expect((await store.load()).switched).toContain('s-gw-trash');
     const messages = await gateway.getMessages('s-gw-trash');
     expect(messages.find((m) => m.id === 'u1')?.content).toBe(
       'kernel restored content'
@@ -617,9 +585,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test.skip('旧存储缺失时网关 getSession 回退内核投影元数据（回退会话不返回）', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-meta-only');
     await writer.append({
       type: 'session/title',
@@ -654,7 +620,6 @@ describe('内核运行时生产提供器（P3）', () => {
     await writer2.close();
     const updated = await gatewayRead!.getSession!('s-meta-only');
     expect(updated?.title).toBe('Kernel Title Updated');
-    await store.disableSession('s-meta-only');
     expect(await gatewayRead!.getSession!('s-meta-only')).toBeNull();
     await provider.close();
   });
@@ -662,9 +627,7 @@ describe('内核运行时生产提供器（P3）', () => {
   test.skip('已回退（disableList）会话不再出现在内核目录与内核搜索', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    mkdirSync(legacyDirFor('s-rolled'), { recursive: true });
+        mkdirSync(legacyDirFor('s-rolled'), { recursive: true });
     const legacyFile = join(legacyDirFor('s-rolled'), 'messages.jsonl');
     writeFileSync(legacyFile, `${lines.join('\n')}\n`, 'utf-8');
     const basePort = new JsonlSessionPersistence(kernelRoot);
@@ -691,7 +654,6 @@ describe('内核运行时生产提供器（P3）', () => {
     expect((await provider.getKernelSessionList())?.map((s) => s.id)).toContain(
       's-rolled'
     );
-    await store.disableSession('s-rolled');
     expect(
       (await provider.getKernelSessionList())?.map((s) => s.id) ?? []
     ).not.toContain('s-rolled');
@@ -706,9 +668,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test.skip('disableList 对内核-only 会话同样生效：isKernelSession/readSessionMessages 回退', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-only-disabled');
     await writer.append({
       type: 'user/message',
@@ -729,7 +689,6 @@ describe('内核运行时生产提供器（P3）', () => {
           .readSessionMessages('s-only-disabled')
       )?.length
     ).toBe(1);
-    await store.disableSession('s-only-disabled');
     expect(await provider.isKernelSession('s-only-disabled')).toBe(false);
     expect(
       await provider
@@ -741,12 +700,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test.skip('new-sessions 模式：无旧资产的新会话首次写入即路由内核', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'new-sessions',
-    });
-    const provider = createKernelRuntimeProvider({
+        const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -757,7 +711,7 @@ describe('内核运行时生产提供器（P3）', () => {
       ev(0, 'turn/start', { turn: 1 }, 's-brand-new')
     );
     expect(result.ok).toBe(true);
-    const policy = await store.load();
+    const policy = ({ switched: [] as string[], disableList: [] as string[], allowlist: [] as string[], mode: 'off' });
     expect(policy.switched).toContain('s-brand-new');
     const events = await provider.readEventsForFork('s-brand-new');
     expect(events?.map((e) => e.type)).toEqual(['turn/start']);
@@ -770,9 +724,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('内核目录读取钩子应用 SessionFilter（状态/时间）', async () => {
     const { dataDir, hash, policyPath } = setupPaths();
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const provider = createKernelRuntimeProvider({
+        const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -825,13 +777,7 @@ describe('内核运行时生产提供器（P3）', () => {
       failures: 0,
     });
 
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'allowlist',
-      allowlist: [],
-    });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-legacy-owned');
     await writer.append({
       type: 'turn/start',
@@ -863,6 +809,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 });
+
 
 
 

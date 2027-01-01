@@ -7,10 +7,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import { snapshotPathForSession } from '@modules/session/kernel/SessionProjectionSnapshot';
 import { createKernelRuntimeProvider } from '../../src/chat/manager/kernelRuntimeProvider';
 
@@ -32,9 +28,7 @@ describe('KernelRuntimeProvider.observeSessionLite', () => {
     roots.push(root);
     const kernelRoot = join(root, 'session-kernel');
     const policyPath = join(root, 'session-kernel-canary.json');
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const port = new JsonlSessionPersistence(kernelRoot);
+        const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-lite');
     await writer.append({
       type: 'turn/start',
@@ -76,4 +70,5 @@ describe('KernelRuntimeProvider.observeSessionLite', () => {
     await provider.close();
   });
 });
+
 

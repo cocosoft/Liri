@@ -7,10 +7,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -41,11 +37,8 @@ describe('增量投影缓存', () => {
       openReadOnlyCalls += 1;
       return originalOpenReadOnly(sessionId);
     };
-    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const runtime = new KernelSessionRuntime({
+        const runtime = new KernelSessionRuntime({
       port: countingPort,
-      store,
       legacyFilePathForSession: (id) =>
         join(root, 'legacy', id, 'messages.jsonl'),
       projectionSnapshotRoot: kernelRoot,
@@ -92,4 +85,5 @@ describe('增量投影缓存', () => {
     await runtime.close();
   });
 });
+
 

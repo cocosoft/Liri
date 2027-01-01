@@ -13,10 +13,6 @@ import {
   createKernelRuntimeProvider,
   type KernelRuntimeProvider,
 } from '../../src/chat/manager/kernelRuntimeProvider';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from '../helpers/canaryPolicyFixture';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { ChatEventLogStoreDeps } from '../../src/chat/manager/eventLogStore';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
@@ -79,9 +75,7 @@ describe('内核流式正文缓冲（W5）', () => {
     const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
     void mkdirSync(dataDir, { recursive: true });
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const provider = createKernelRuntimeProvider({
+        const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -184,5 +178,6 @@ describe('内核流式正文缓冲（W5）', () => {
     expect(legacyExistsChecked).toBe(false);
   });
 });
+
 
 

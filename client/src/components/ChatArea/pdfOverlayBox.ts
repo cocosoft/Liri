@@ -40,6 +40,38 @@ export function overlayBox(overlay: OfficePdfOverlayInfo): PdfOverlayBox {
   };
 }
 
+/** 从 scale=1 的 pdf.js viewport 推断 PDF 页面宽高（兼容 90/270 度旋转）。 */
+export function pdfPageSizeFromViewport(viewport: {
+  width: number;
+  height: number;
+  transform: number[];
+}): { width: number; height: number } {
+  const t = viewport.transform;
+  const rotated =
+    t.length >= 6 &&
+    Math.abs(t[0] ?? 0) < 0.5 &&
+    Math.abs(t[3] ?? 0) < 0.5 &&
+    Math.abs(t[1] ?? 0) > 0.5 &&
+    Math.abs(t[2] ?? 0) > 0.5;
+  return rotated
+    ? { width: viewport.height, height: viewport.width }
+    : { width: viewport.width, height: viewport.height };
+}
+
+/** 判断矩形是否超出页面范围（容许 0.5pt 误差）。 */
+export function isBoxOutOfPage(
+  box: PdfOverlayBox,
+  pageSize: { width: number; height: number },
+): boolean {
+  const tolerance = 0.5;
+  return (
+    box.x < -tolerance ||
+    box.y < -tolerance ||
+    box.x + box.width > pageSize.width + tolerance ||
+    box.y + box.height > pageSize.height + tolerance
+  );
+}
+
 export function computeGroupBoxCenter(
   overlays: OfficePdfOverlayInfo[],
 ): { cx: number; cy: number } | null {

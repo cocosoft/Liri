@@ -42,7 +42,8 @@ export function segmentSessionEvents(
       while (
         i < events.length &&
         events[i]!.type !== 'turn/start' &&
-        events[i]!.type !== 'context/compaction'
+        events[i]!.type !== 'context/compaction' &&
+        !(i > start && forkBoundaries.has(events[i]!.seq))
       ) {
         i += 1;
       }

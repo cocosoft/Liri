@@ -67,6 +67,30 @@ function getInjectedSteeringKeys(loop: object): Set<string> {
   return set;
 }
 
+// #2875：同一会话的 durable steer 临界区串行化（幂等判重 + 容量检查 + 写事件原子化）
+const steerSessionChains = new Map<string, Promise<void>>();
+async function withSteerSessionLock<T>(
+  sessionId: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  const prev = steerSessionChains.get(sessionId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.then(() => current);
+  steerSessionChains.set(sessionId, tail);
+  await prev.catch(() => {});
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (steerSessionChains.get(sessionId) === tail) {
+      steerSessionChains.delete(sessionId);
+    }
+  }
+}
+
 export async function handleSteerSession(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -200,6 +224,8 @@ export async function handleSteerSession(
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ queued: true, sessionId }));
       } else {
+        // #2875：幂等判重→容量检查→写 queued 事件放入同一会话串行临界区
+        await withSteerSessionLock(sessionId, async () => {
         // 2026-12-25：无活跃 loop 时不再 503；落持久化 queued 事件（重启可恢复）
         const append = (
           chatManager as unknown as {
@@ -337,6 +363,7 @@ export async function handleSteerSession(
             inputId,
           })
         );
+        });
       }
     } catch (loopErr) {
       logger.warn('Failed to inject steering message', {

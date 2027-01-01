@@ -366,7 +366,15 @@ export function PdfOverlayLayer({
     const current = rotateDragRef.current;
     if (!current) return;
     event.stopPropagation();
-    const delta = (event.clientX - current.startClientX) * 0.5;
+    let delta = (event.clientX - current.startClientX) * 0.5;
+    if (event.shiftKey) {
+      if (current.groupRevisions) {
+        delta = Math.round(delta / 15) * 15;
+      } else {
+        const target = Math.round((current.startRotation + delta) / 15) * 15;
+        delta = target - current.startRotation;
+      }
+    }
     const next = {
       ...current,
       delta,
@@ -546,7 +554,7 @@ export function PdfOverlayLayer({
                   <span
                     role="presentation"
                     data-testid={`pdf-overlay-rotate-handle-${overlay.revision}`}
-                    title="拖动旋转"
+                    title="拖动旋转（Shift 吸附 15°）"
                     style={counterRotateStyle}
                     onPointerDown={(event) =>
                       handleRotatePointerDown(overlay, event)

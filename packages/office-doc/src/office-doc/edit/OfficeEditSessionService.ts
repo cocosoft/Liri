@@ -135,6 +135,7 @@ export interface OfficePdfOverlayInfo {
   fillColor?: string;
   bold?: boolean;
   textAlign?: string;
+  annotationType?: string;
   reference?: string;
 }
 
@@ -529,6 +530,14 @@ export class OfficeEditSessionService {
         : typeof raw['textAlign'] === 'string'
           ? raw['textAlign']
           : undefined;
+    const annotationType =
+      typeof raw['annotation_type'] === 'string'
+        ? raw['annotation_type']
+        : typeof raw['type'] === 'string'
+          ? raw['type']
+          : typeof raw['kind'] === 'string'
+            ? raw['kind']
+            : undefined;
     return {
       revision,
       action,
@@ -549,6 +558,7 @@ export class OfficeEditSessionService {
       ...(fillColor !== undefined ? { fillColor } : {}),
       ...(bold !== undefined ? { bold } : {}),
       ...(textAlign !== undefined ? { textAlign } : {}),
+      ...(annotationType !== undefined ? { annotationType } : {}),
       ...(record.reference ? { reference: record.reference } : {}),
     };
   }

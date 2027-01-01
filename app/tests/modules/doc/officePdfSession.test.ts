@@ -179,6 +179,11 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     });
     expect(annotation.revision).toBe(2);
     expect(annotation.reference).toContain('#pdf:page=2');
+    const afterAnnotation = await service.listPdfOverlays('pdf-sess-1');
+    const annotationOverlay = afterAnnotation.find(
+      (item) => item.revision === 2
+    );
+    expect(annotationOverlay?.annotationType).toBe('note');
     const duplicated = await service.applyOperation('pdf-sess-1', {
       origin: 'user',
       operation: {

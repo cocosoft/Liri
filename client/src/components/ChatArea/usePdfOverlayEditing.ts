@@ -95,6 +95,23 @@ export function overlayCreateOperation(
         : {}),
     };
   }
+  if (action === "annotation" || action === "annotate") {
+    return {
+      action: "annotation",
+      annotation_type: overlay.annotationType ?? "highlight",
+      ...base,
+      ...(overlay.width !== undefined ? { width: overlay.width } : {}),
+      ...(overlay.height !== undefined ? { height: overlay.height } : {}),
+      ...(overlay.text !== undefined ? { text: overlay.text } : {}),
+      ...(overlay.color ? { color: overlay.color } : {}),
+      ...(overlay.opacity !== undefined ? { opacity: overlay.opacity } : {}),
+      ...(overlay.fontSize !== undefined
+        ? { font_size: overlay.fontSize }
+        : {}),
+      ...(overlay.fontPath ? { font_path: overlay.fontPath } : {}),
+      ...(overlay.bold !== undefined ? { bold: overlay.bold } : {}),
+    };
+  }
   return null;
 }
 

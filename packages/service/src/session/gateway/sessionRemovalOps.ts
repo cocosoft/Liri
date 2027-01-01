@@ -5,7 +5,6 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { createSessionLifecycleEvent } from '../lifecycle/index.js';
 import type { SessionLifecycleEventBus } from '../lifecycle/index.js';
 import type { SessionStore } from '../SessionStore.js';
-import type { TranscriptManager } from '../TranscriptManager.js';
 import type { RemoteSessionManager } from '../remote/RemoteSessionManager.js';
 import type { SessionsWebSocket } from '../websocket/SessionsWebSocket.js';
 import type {
@@ -32,7 +31,6 @@ export interface SessionRemovalHost {
   };
   sessionStore: SessionStore | null;
   eventBus: SessionLifecycleEventBus | null;
-  transcriptManager: TranscriptManager;
   remoteSessions: Map<string, RemoteSessionManager>;
   webSockets: Map<string, SessionsWebSocket>;
 }
@@ -177,11 +175,6 @@ export async function deleteSessionFromGateway(
   }
   // M2：直写 storage 删除后失效 SessionStore 缓存对应 key
   host.sessionStore?.invalidate(sessionId);
-
-  await host.transcriptManager.deleteTranscript(sessionId);
-  logger.debug('deleteSession:transcript 已删除', {
-    sessionId,
-  });
 
   // BUG-3 修复：事件名统一为复数 messages:deleted（原单数 message:deleted 孤发无人消费），
   // 携带 messageIds 供 :456 监听器清理 FTS5 索引。

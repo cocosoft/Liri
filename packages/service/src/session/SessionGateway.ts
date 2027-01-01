@@ -74,11 +74,6 @@ import {
 // ⇒ 改走模块别名（`types` 为 core 层类型中心，service→core 合法）。
 import type { SessionContext } from '@shared/types/context';
 import {
-  createTranscriptManager,
-  TranscriptManager,
-} from './TranscriptManager.js';
-import type { TranscriptManagerConfig } from './TranscriptManager.js';
-import {
   createRemoteSessionManager,
   RemoteSessionManager,
 } from './remote/RemoteSessionManager.js';
@@ -207,7 +202,6 @@ import {
  */
 export interface SessionGatewayConfig {
   storageConfig?: StorageConfig;
-  transcriptConfig?: TranscriptManagerConfig;
   remoteConfig?: {
     wsUrl?: string;
     orgUuid?: string;
@@ -236,7 +230,6 @@ export class SessionGateway {
    * 实现见 `gateway/ScopedStorageRegistry.ts`（本文件已触达 2000 行上限）。
    */
   private scopedStores: ScopedStorageRegistry;
-  private transcriptManager: TranscriptManager;
   private remoteSessions: Map<string, RemoteSessionManager> = new Map();
   private webSockets: Map<string, SessionsWebSocket> = new Map();
   private config: SessionGatewayConfig;
@@ -303,11 +296,6 @@ export class SessionGateway {
       worktreeHash: resolveWorktreeHash(),
       sessionsDir: resolveSessionsDir(),
     });
-
-    this.transcriptManager = createTranscriptManager(
-      this.storage,
-      this.config.transcriptConfig
-    );
 
     this.crashRecoveryManager = new CrashRecoveryManager({
       storage: this.storage,
@@ -611,7 +599,6 @@ export class SessionGateway {
     if (this.initialized) return;
 
     await this.storage.initialize();
-    await this.transcriptManager.initialize();
     // P2-7（2026-09-25）：崩溃恢复抽为**幂等内部入口** —— `initialize()`（懒调用路径）
     // 与 public `recoverAfterCrash()`（启动期编排路径）共用，保证"只真正执行一次"。
     await this.runCrashRecoveryOnce();
@@ -977,7 +964,6 @@ export class SessionGateway {
       config: this.config,
       sessionStore: this.sessionStore,
       eventBus: this.eventBus,
-      transcriptManager: this.transcriptManager,
       remoteSessions: this.remoteSessions,
       webSockets: this.webSockets,
     };
@@ -1159,7 +1145,6 @@ export class SessionGateway {
    */
   async sendMessage(sessionId: string, message: UnifiedMessage): Promise<void> {
     await (await this.store()).addMessage(sessionId, message);
-    await this.transcriptManager.recordMessage(sessionId, message);
 
     // A1 临时对话：temporary 会话不进入 FTS 全文索引（完整隐身）
     const isTemporary =
@@ -1985,13 +1970,6 @@ export class SessionGateway {
   }
 
   /**
-   * 清理旧会话
-   */
-  async cleanupOldSessions(maxAge: number): Promise<void> {
-    await this.transcriptManager.cleanupOldTranscripts(maxAge);
-  }
-
-  /**
    * 关闭网关
    */
   async close(): Promise<void> {
@@ -2016,10 +1994,7 @@ export class SessionGateway {
     }
     this.webSockets.clear();
 
-    // H2 修复：关闭前先落盘 storage 的 pending 写队列（storage.close 内部 flush），
-    // 再关闭 transcriptManager，避免写队列中最后的消息在进程退出时丢失。
     await this.storage.close();
-    await this.transcriptManager.close();
   }
 
   /**
@@ -2027,13 +2002,6 @@ export class SessionGateway {
    */
   getStorage(): UnifiedSessionStorage {
     return this.storage;
-  }
-
-  /**
-   * 获取Transcript管理器
-   */
-  getTranscriptManager(): TranscriptManager {
-    return this.transcriptManager;
   }
 
   /**

@@ -57,6 +57,7 @@ describe("PdfOverlayInspector", () => {
           page: 1,
           opacity: 0.8,
           rotation: 15,
+          imagePath: "/docs/old.png",
         }}
         onUpdate={() => {}}
       />,
@@ -67,5 +68,35 @@ describe("PdfOverlayInspector", () => {
     ).toBeNull();
     expect(screen.getByTestId("pdf-overlay-inspector-opacity")).toBeTruthy();
     expect(screen.getByTestId("pdf-overlay-inspector-rotation")).toBeTruthy();
+    expect(
+      screen.getByTestId("pdf-overlay-inspector-image-path"),
+    ).toBeTruthy();
+  });
+
+  it("图片叠加可替换图片路径并提交 image_path", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PdfOverlayInspector
+        overlay={{
+          revision: 4,
+          action: "image_overlay",
+          summary: "PDF image overlay",
+          page: 1,
+          imagePath: "/docs/old.png",
+        }}
+        imageSuggestions={["/docs/new.png"]}
+        onUpdate={onUpdate}
+      />,
+    );
+    const input = screen.getByTestId(
+      "pdf-overlay-inspector-image-path",
+    ) as HTMLInputElement;
+    expect(input.value).toBe("/docs/old.png");
+    expect(
+      document.querySelectorAll("#pdf-overlay-inspector-image-paths option"),
+    ).toHaveLength(1);
+    fireEvent.change(input, { target: { value: "/docs/new.png" } });
+    fireEvent.blur(input);
+    expect(onUpdate).toHaveBeenCalledWith({ image_path: "/docs/new.png" });
   });
 });

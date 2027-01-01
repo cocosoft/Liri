@@ -272,6 +272,7 @@ export const enWorkspaceOffice = {
   pdfFormFieldsRetry: "Failed to read form fields, click to retry",
   pdfOverlayUpdateFailed: "Failed to update overlay object",
   pdfOverlayDeleteFailed: "Failed to delete overlay object",
+  pdfOverlayImagePath: "Image path",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

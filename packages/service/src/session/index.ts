@@ -554,3 +554,12 @@ export {
   type BaselineDiffEntry,
   type BaselineDiffResult,
 } from './kernel/SessionSelfCheckHarness.js';
+
+export {
+  RUN_FAILURE_DIAGNOSIS_SCHEMA_VERSION,
+  diagnoseFirstDivergentTurn,
+  writeRunFailureDiagnosis,
+  type RunTraceEventLike,
+  type RunFailureEvidence,
+  type RunFailureDiagnosis,
+} from './kernel/SessionRunFailureDiagnosis.js';

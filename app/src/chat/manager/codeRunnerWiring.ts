@@ -16,7 +16,7 @@
 import { feature as coreFeature } from '@openliri/kernel';
 import { configureCodeRunner } from '@modules/tools';
 import { getLogger } from '@openliri/infra/monitoring';
-import type { EventLogQuery, EventLogStorage } from '@modules/session';
+import type { EventLogQuery } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 
 const logger = getLogger('chat:manager');
@@ -24,9 +24,7 @@ const logger = getLogger('chat:manager');
 export interface CodeRunnerWiringDeps {
   /** 当前会话 id（按请求身份分桶；无会话 ⇒ null） */
   getCurrentSessionId: () => string | null;
-  /** per-session 事件日志实例（复用宿主 LRU 缓存） */
-  getOrCreateEventLog: (sessionId: string) => EventLogStorage;
-  /** 统一事件读取（v0.5.0 起内核为唯一事实源；未注入钩子时仅测试回退 getOrCreateEventLog(sid).read） */
+  /** 统一事件读取（v0.5.0 起内核为唯一事实源；缺失时返回空事件） */
   readSessionEvents?: (
     sessionId: string,
     query?: EventLogQuery
@@ -72,7 +70,7 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
       const query = { limit: opts?.limit ?? 100 };
       return deps.readSessionEvents
         ? deps.readSessionEvents(sid, query)
-        : deps.getOrCreateEventLog(sid).read(query);
+        : [];
     },
     writeEvent: async (type, data) => {
       const sid = deps.getCurrentSessionId();
@@ -98,7 +96,7 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
       };
       const events = deps.readSessionEvents
         ? await deps.readSessionEvents(sid, query)
-        : await deps.getOrCreateEventLog(sid).read(query);
+        : [];
       return events.length;
     },
     ...(deps.executeSubTool

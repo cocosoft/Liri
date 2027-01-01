@@ -386,7 +386,6 @@ export function wireCodeRunnerFacade(host: FacadeWiringHost): void {
   // issue #19 · Cut G：实现已外移到 `manager/codeRunnerWiring.ts`（端口直连，不经宿主同名转发）
   wireCodeRunnerDeps({
     getCurrentSessionId: () => host._currentSessionId,
-    getOrCreateEventLog: (sid) => host._eventLogStore.getOrCreateEventLog(sid),
     readSessionEvents: (sid, query) =>
       host._eventLogStore.readSessionEvents(sid, query),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),

@@ -572,6 +572,7 @@ export class AgentSwarm {
     let workerTokens = 0;
     // #2930：SWARM_AGENT_STATUS 生产发布方 —— 每个 worker 的 running/completed/error 阶段
     // 同时写入指标与 globalEventBus（历史适配器 / OTel / SSE 消费）。
+    const statusMetrics = getOrchestrationMetrics();
     const publishAgentStatus = (
       task: SwarmWorkerTask,
       status: 'idle' | 'running' | 'completed' | 'error',
@@ -588,7 +589,7 @@ export class AgentSwarm {
         ...(detail ? { detail: detail.slice(0, 300) } : {}),
       };
       try {
-        metrics.recordEvent(
+        statusMetrics.recordEvent(
           OrchestrationEventType.SWARM_AGENT_STATUS,
           undefined,
           payload

@@ -209,6 +209,29 @@ describe("PdfOverlayLayer", () => {
     expect(onResizeCommit).toHaveBeenCalledWith(1, 100, 40);
   });
 
+  it("旋转按钮每次 +15°，Shift 点击旋转 -15° 并取模", () => {
+    const onRotateCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay]}
+        selectedRevision={1}
+        onRotateCommit={onRotateCommit}
+      />,
+    );
+    const rotate = screen.getByTestId("pdf-overlay-rotate-1");
+    fireEvent.click(rotate);
+    expect(onRotateCommit).toHaveBeenCalledWith(1, 15);
+    fireEvent.click(rotate, { shiftKey: true });
+    expect(onRotateCommit).toHaveBeenCalledWith(1, 345);
+  });
+
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
     expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
     expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });

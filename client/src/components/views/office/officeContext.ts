@@ -343,7 +343,11 @@ function formatContextBlock(ref: OfficeContextRef): string {
             : field.value === undefined
               ? ""
               : String(field.value);
-          return `${field.name}:${field.type}${flags}${value ? `=${JSON.stringify(value)}` : ""}`;
+          const options =
+            field.options && field.options.length > 0
+              ? ` options=[${field.options.slice(0, 20).join("/")}]`
+              : "";
+          return `${field.name}:${field.type}${flags}${value ? `=${JSON.stringify(value)}` : ""}${options}`;
         });
       const more =
         ref.anchor.formFields.length > 12

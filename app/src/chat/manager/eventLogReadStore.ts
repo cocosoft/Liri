@@ -185,7 +185,6 @@ export abstract class EventLogReadStoreBase {
     this.deps = deps;
   }
 
-  protected abstract getOrCreateEventLog(sessionId: string): EventLogStorage;
   protected abstract appendStreamEvent(
     sessionId: string,
     event: LiriEvent,

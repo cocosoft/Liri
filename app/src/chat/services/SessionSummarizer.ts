@@ -4,8 +4,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel';
-import { isSafePathSegment, resolveDataDir } from '@openliri/infra/environment';
-import { join } from 'path';
+import { isSafePathSegment } from '@openliri/infra/environment';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { Message } from '@modules/session/types/message.js';
 import type { ToolAwareClient } from '@modules/ai';
@@ -48,7 +47,7 @@ export class SessionSummarizer {
 
   /**
    * 生成会话摘要 + 决策记录 + 阶段性小结
-   * 持久化到 projects/<id>/summaries.json
+   * 持久化到 ProjectItemStore（kind=context, type=summary）
    */
   async summarize(
     session: ChatSession,
@@ -80,9 +79,6 @@ export class SessionSummarizer {
         return;
       }
 
-      // S2: 惰性迁移
-      await this._migrateLegacyIfNeeded(projectId);
-
       const messages = session.messages ?? [];
       let lastUserContent = '';
       for (let i = messages.length - 1; i >= 0; i--) {
@@ -100,23 +96,7 @@ export class SessionSummarizer {
           : '';
 
       // ─── 0. 5 分钟合并检查（避免重复 LLM 调用）───
-      const {
-        readFileSync: _readFs,
-        writeFileSync: _writeFs,
-        existsSync: _existsFs,
-        mkdirSync: _mkdirFs,
-      } = await import('fs');
-      const projDir = join(resolveDataDir(), 'projects', projectId);
-      if (!_existsFs(projDir)) {
-        _mkdirFs(projDir, { recursive: true });
-      }
-      const summariesPath = join(projDir, 'summaries.json');
-      // E-2 修复：加载摘要——已迁移（summaries.json 被改名 .bak）时从 items.db 读，
-      // 否则迁移后重建 json 与 items.db 永久分裂，旧摘要永远不可见（AI 记忆丢失）。
-      let summaries: SummaryEntry[] = await this._loadSummaries(
-        projectId,
-        summariesPath
-      );
+      let summaries: SummaryEntry[] = await this._loadSummaries(projectId);
 
       if (summaries.some((s) => s.sessionId === session.id)) return;
 
@@ -129,7 +109,7 @@ export class SessionSummarizer {
           // 合并到上一条摘要：跳过 LLM 调用，仅更新消息计数
           lastSessionSummary.messageCount += messageCount;
           lastSessionSummary.createdAt = new Date().toISOString();
-          await this._saveSummaries(projectId, summariesPath, summaries);
+          await this._saveSummaries(projectId, summaries);
           logger.debug('S6 5分钟内连续会话，合并摘要（跳过 LLM）', {
             sessionId: session.id,
             mergedInto: lastSessionSummary.sessionId,
@@ -228,7 +208,7 @@ ${llmPhaseSummary}`;
       }
 
       // E-2 修复：按迁移状态分流写入（json 存在写 json；已迁移写 items.db）
-      await this._saveSummaries(projectId, summariesPath, summaries);
+      await this._saveSummaries(projectId, summaries);
 
       const hasDecision = decision ? ' + 决策' : '';
       logger.info(`S6 会话摘要已生成${hasDecision}`, {
@@ -252,27 +232,6 @@ ${llmPhaseSummary}`;
       } catch {
         /* span 可能已结束 */
       }
-    }
-  }
-
-  /**
-   * S2：惰性迁移（从 `summarize` 原样外移）。迁移失败不影响摘要主流程。
-   */
-  private async _migrateLegacyIfNeeded(projectId: string): Promise<void> {
-    try {
-      const { ProjectItemStore } =
-        await import('../../workspace/ProjectItemStore.js');
-      const itemStore = new ProjectItemStore(projectId);
-      if (itemStore.needsMigration()) {
-        await itemStore.initialize();
-        const { migrated } = await itemStore.migrateFromLegacy();
-        if (migrated > 0) {
-          logger.info('S2 惰性迁移完成', { projectId, migrated });
-        }
-        await itemStore.close();
-      }
-    } catch {
-      /* 迁移失败不影响 */
     }
   }
 
@@ -342,49 +301,8 @@ ${llmPhaseSummary}`;
     return decisionMatch ? `用户决定：${decisionMatch[0].slice(0, 100)}` : null;
   }
 
-  /**
-   * E-2 修复：加载摘要。
-   * summaries.json 存在（未迁移）读 json；不存在（已迁移，文件已改名 .bak）回退 items.db
-   * （kind='context', type='summary'，content 存 SummaryEntry 的 JSON）。
-   */
-  private async _loadSummaries(
-    projectId: string,
-    summariesPath: string
-  ): Promise<SummaryEntry[]> {
-    const { existsSync, readFileSync, renameSync } = await import('fs');
-    if (existsSync(summariesPath)) {
-      try {
-        const parsed = JSON.parse(readFileSync(summariesPath, 'utf-8'));
-        if (!Array.isArray(parsed)) {
-          throw new Error('summaries.json 内容不是数组');
-        }
-        return parsed;
-      } catch (readErr) {
-        // 损坏文件先备份原始字节，避免后续写入直接覆盖丢失
-        const backupPath = `${summariesPath}.corrupt-${Date.now()}.bak`;
-        try {
-          renameSync(summariesPath, backupPath);
-          logger.warn('摘要文件损坏，已备份原文件', {
-            summariesPath,
-            backupPath,
-            error: readErr instanceof Error ? readErr.message : String(readErr),
-          });
-        } catch (backupErr) {
-          logger.error('摘要文件损坏且备份失败', {
-            summariesPath,
-            error: readErr instanceof Error ? readErr.message : String(readErr),
-            backupError: String(backupErr),
-          });
-          throw readErr;
-        }
-        // KB-SUMM-LOAD（2026-08-29）：summaries.json 损坏 → 摘要数据降级为空
-        logger.warn('摘要文件读取/解析失败，返回空', {
-          summariesPath,
-          error: readErr instanceof Error ? readErr.message : String(readErr),
-        });
-        return [];
-      }
-    }
+  /** 加载摘要：唯一事实源为 ProjectItemStore（summary 条目 content 存 SummaryEntry JSON）。 */
+  private async _loadSummaries(projectId: string): Promise<SummaryEntry[]> {
     try {
       const { ProjectItemStore } =
         await import('../../workspace/ProjectItemStore.js');
@@ -406,8 +324,7 @@ ${llmPhaseSummary}`;
         await itemStore.close().catch(() => {});
       }
     } catch (loadErr) {
-      // KB-SUMM-DB（2026-08-29）：items.db 回退路径失败 → 摘要静默丢失
-      logger.warn('摘要加载（items.db 回退路径）失败，返回空', {
+      logger.warn('摘要加载失败，返回空', {
         projectId,
         error: loadErr instanceof Error ? loadErr.message : String(loadErr),
       });
@@ -415,28 +332,17 @@ ${llmPhaseSummary}`;
     }
   }
 
-  /**
-   * E-2 修复：保存摘要。
-   * summaries.json 存在（未迁移）写 json；不存在（已迁移）写 items.db 全量覆盖，
-   * 与 _loadSummaries 的映射对称。
-   */
+  /** 保存摘要：全量覆盖 ProjectItemStore 中该项目的 summary 条目。 */
   private async _saveSummaries(
     projectId: string,
-    summariesPath: string,
     summaries: SummaryEntry[]
   ): Promise<void> {
-    const { existsSync, writeFileSync } = await import('fs');
-    if (existsSync(summariesPath)) {
-      writeFileSync(summariesPath, JSON.stringify(summaries, null, 2), 'utf-8');
-      return;
-    }
     try {
       const { ProjectItemStore } =
         await import('../../workspace/ProjectItemStore.js');
       const itemStore = new ProjectItemStore(projectId);
       try {
         await itemStore.initialize();
-        // 全量覆盖语义：先删除本次列表之外的旧 summary 行（保留裁剪上限）
         const nextSummaryIds = new Set(summaries.map((s) => s.sessionId));
         const existingItems = await itemStore.list('context');
         for (const item of existingItems) {
@@ -460,7 +366,6 @@ ${llmPhaseSummary}`;
         await itemStore.close().catch(() => {});
       }
     } catch (e) {
-      // @ignore-catch 已迁移分支写入失败仅记录，不阻断摘要主流程
       handleError(e, {
         module: 'chat:summarizer',
         action: 'saveSummaries',

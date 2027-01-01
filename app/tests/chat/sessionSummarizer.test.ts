@@ -62,10 +62,28 @@ function summariesPath(): string {
   return join(projDir(), 'summaries.json');
 }
 
-/** 预置 legacy summaries.json；summarize 会先迁移到 items.db（S2 惰性迁移） */
-function seedSummaries(entries: unknown[]): void {
-  mkdirSync(projDir(), { recursive: true });
-  writeFileSync(summariesPath(), JSON.stringify(entries, null, 2), 'utf-8');
+/** 预置当前 ProjectItemStore 摘要条目。 */
+async function seedSummaries(entries: unknown[]): Promise<void> {
+  const { ProjectItemStore } =
+    await import('../../src/workspace/ProjectItemStore.js');
+  const store = new ProjectItemStore(PROJ);
+  try {
+    await store.initialize();
+    await store.upsertBatch(
+      (entries as Array<Record<string, unknown>>).map((entry) => ({
+        id: String(entry.sessionId),
+        projectId: PROJ,
+        kind: 'context' as const,
+        type: 'summary',
+        title: entry.phaseSummary ? 'phase_summary' : 'summary',
+        content: JSON.stringify(entry),
+        createdAt: String(entry.createdAt ?? new Date().toISOString()),
+        updatedAt: new Date().toISOString(),
+      }))
+    );
+  } finally {
+    await store.close().catch(() => {});
+  }
 }
 
 async function readSummaries(): Promise<Array<Record<string, unknown>>> {
@@ -134,7 +152,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
   });
 
   it('无 LLM 客户端 ⇒ 落提取式摘要，并识别用户决策', async () => {
-    seedSummaries([]);
+    await seedSummaries([]);
     const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(
       makeSession('s1', '我们决定采用方案 A'),
@@ -151,7 +169,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
   });
 
   it('同一会话已有摘要 ⇒ 不重复追加', async () => {
-    seedSummaries([
+    await seedSummaries([
       {
         sessionId: 's1',
         summary: '旧摘要',
@@ -168,7 +186,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
   });
 
   it('5 分钟内相邻会话 ⇒ 合并到上一条（不调模型、不新增条目）', async () => {
-    seedSummaries([
+    await seedSummaries([
       {
         sessionId: 's-old',
         summary: '旧摘要',
@@ -196,7 +214,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
   });
 
   it('第 3 次会话摘要 ⇒ 追加阶段性小结条目', async () => {
-    seedSummaries([
+    await seedSummaries([
       {
         sessionId: 's-a',
         summary: '摘要 A',
@@ -223,7 +241,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
   });
 
   it('LLM 摘要成功 ⇒ 覆盖提取式摘要', async () => {
-    seedSummaries([]);
+    await seedSummaries([]);
     const client = {
       providerId: 'prov-x',
       chat: async () => ({ content: '这是模型生成的摘要文本' }),
@@ -236,7 +254,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
   });
 
   it('LLM 摘要抛错 ⇒ 回退提取式摘要，主流程不中断', async () => {
-    seedSummaries([]);
+    await seedSummaries([]);
     const client = {
       providerId: 'prov-x',
       chat: async () => {
@@ -257,7 +275,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
    * `setLLMClient()` 之后才注入客户端 ⇒ 构造期捕获会让 LLM 摘要永久静默降级。
    */
   it('构造后才注入客户端 ⇒ 仍使用 LLM 摘要（惰性读取）', async () => {
-    seedSummaries([]);
+    await seedSummaries([]);
     const client = {
       providerId: 'prov-lazy',
       chat: async () => ({ content: '惰性注入后生成的摘要' }),

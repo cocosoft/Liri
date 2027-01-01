@@ -49,6 +49,9 @@ export const DEFAULT_TEMP_MAX_AGE_MS = 24 * 3600_000;
  */
 export const RUNTIME_HEALTH_PROBE_INTERVAL_MS = 15_000;
 
+/** 运行时内存告警阈值档位（MB）：与 MonitoringService 内存告警单一事实源 */
+export const RUNTIME_MEMORY_WARN_THRESHOLDS_MB = [1500, 2000, 3000] as const;
+
 /** 事件循环延迟告警阈值：2 秒 */
 export const RUNTIME_HEALTH_LAG_WARN_MS = 2_000;
 

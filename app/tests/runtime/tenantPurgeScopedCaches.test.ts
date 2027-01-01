@@ -2,7 +2,7 @@
  * 多租户 P5：删除租户时丢弃**非 DB** 的按身份内存缓存
  *
  * 与 `tenantPurgeScopedDb.test.ts`（关数据库连接）互补：这里覆盖三类**不带连接**的
- * 按身份状态 —— 凭据实例（`CredentialStore`）、会话存储实例（`ScopedStorageRegistry`）、
+ * 按身份状态 —— 凭据实例（`CredentialStore`）、成本累计桶（`CostTracker`）、
  * 成本累计桶（`CostTracker`）。
  *
  * 为什么必须丢：
@@ -102,4 +102,5 @@ describe('purgeTenant：非 DB 缓存失效接线', () => {
     expect(report.removed.scopedCaches).toBe(2);
   });
 });
+
 

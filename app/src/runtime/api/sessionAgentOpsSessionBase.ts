@@ -128,7 +128,7 @@ export class SessionAgentOpsSessionBase extends SessionAgentOpsToolsBase {
     // TB-14（2026-09-24）：同 getCurrentSession——`sessionManager` 的 `chatSessions` 是
     // **进程内存 Map**，对跨进程/跨实例的软删除一无所知，会把幽灵会话当有效返回
     //（实测复验第 6 步：删除后 `GET /v1/sessions/:id` 仍 200）。故返回前校验持久层
-    // 是否仍存在（存储层已按磁盘目录回查，见 FileSystemUnifiedStorage.getSession）。
+    // 是否仍存在（由 gateway.getSession 走内核/ sidecar 回查）。
     const persisted = await this.deps
       .getChatManager()
       .getSessionGateway()
@@ -437,3 +437,4 @@ export class SessionAgentOpsSessionBase extends SessionAgentOpsToolsBase {
     return 'web';
   }
 }
+

@@ -261,7 +261,7 @@ Liri 已有「修复后补回归 + Issue 证据 + 独立审查」的习惯，可
 |---|---|---|
 | 阶段 A（P0） | Canonical digest 工具（只读）+ 首个差分报告格式 + 挂接 2-3 条现有 `INV-EC-*` 测试 | 对 #2895/#2917 等用例可复现失败；只读无副作用；报告含首个分歧 seq/字段 |
 | 阶段 B（P1） | 合法会话事件/操作生成器 + 最小 fixture 生成 + `SessionKernelMaintenance` shadow/verify 扩展 | 随机种子可重放；生成用例 100% 通过前置语义校验；至少覆盖 turn/tool/approval/compaction/trash/fork 模板 |
-| 阶段 C（P1） | 回合级二分 + 字段级微 diff 命令/报告 | 能在不写盘前提下定位到首个分歧事件/字段；不 dump 全量大会话；HTML/JSON 报告可复查 |
+| 阶段 C（P1） | ✅ 已落地 | `SessionEventSegmentation`（turn/compaction/fork 分段 + 前缀二分）；`SessionKernelHealth`/`replay` 只读诊断；`INV-SESSION-DIAG-001`/`INV-SESSION-CANON-001`（旧 legacy diff/bisect 命令已随旧链清理移除） |
 | 阶段 D（P1） | 自检 Harness（结构化探针 + 基线 + Issue 去重/复验）+ 长工具会话 golden specimen | 重复运行不重复造 Issue；修复窗口切分正确；自检自身不触发超时/大内存 |
 | 阶段 E（P1/P2） | 会话内存 attribution/budget（#2919）、审批旧标记幂等清理（#2918）、前端分页统一(#2916)、内核-only 回收站(#2917)、prune 接线(#2915) | 对应 Issue 关闭；优化前后 canonical digest 一致；长期会话内存回落基线；相关单测/类型检查通过 |
 
@@ -296,7 +296,7 @@ Liri 已有「修复后补回归 + Issue 证据 + 独立审查」的习惯，可
 |---|---|---|
 | 阶段 A（P0） | ✅ 已落地 | `SessionCanonicalDigest`（canonical digest/diff/HTML 报告/脱敏）；`SessionCanonicalBaseline`；`session-kernel-maintenance diff --html --window`；`INV-SESSION-CANON-001` |
 | 阶段 B（P1） | ✅ 已落地 | `SessionEventGenerator`（合法事件/操作生成器，覆盖 turn/tool/approval/compaction/fork/section/project_scope/temporary/archive，含 schemaVersion/seq/sessionId/payload 校验）；hermetic fixture；`kernelLegacyEventsBatch`/granular 测试 |
-| 阶段 C（P1） | ✅ 已落地 | `SessionEventSegmentation`（turn/compaction/fork 分段 + 前缀二分）；`bisect` CLI（legacy events vs kernel events）；`diff --window` 最小分歧窗口；`SessionKernelHealth`/`replay` 只读诊断；`INV-SESSION-DIAG-001`/`INV-SESSION-CANON-001` |
+| 阶段 C（P1） | ✅ 已落地 | `SessionEventSegmentation`（turn/compaction/fork 分段 + 前缀二分）；`SessionKernelHealth`/`replay` 只读诊断；`INV-SESSION-DIAG-001`/`INV-SESSION-CANON-001`（旧 legacy diff/bisect 命令已随旧链清理移除） |
 | 阶段 D（P1） | ✅ 已落地 | `SessionSelfCheckHarness`（结构化探针：runtime-health/pressure/sessions.lite/health.report/log 扫描；finding 去重 + 修复时间窗口 + baseline 台账）；`session-self-check` CLI；扩展 golden specimens（120 轮长会话/工具密集/多压缩/多 fork）；真实 `session_my4y...` 只读 replay 验收（26419 events，issues=0，snapshot identity匹配） |
 | 阶段 E（P1/P2） | ✅ 已落地 | #2915 prune 统一清理 + list/search 不可见断言；#2916 前端搜索索引/`useDeferredValue`/分页 canonical 一致性验收；#2917 回收站 list/restore/canonical digest 往返断言；#2918 审批旧标记幂等；#2919 缓存预算/内存归因/压力收缩 + 前端 store 内存上报 `/v1/client-memory/report` → health.report；`INV-SESSION-MEM-001` |
 | Phase P1 误报治理 | ✅ 已落地 | 时间戳/UI-only/eventSeq 规范化、overlay 投影回归、preflight `ok/status/badLines/reason`、`sessionFalsePositiveGovernance`/`sessionGoldenSpecimensExtended`/`sessionNaturalFuzzerLedger`（含 fork） |
@@ -304,4 +304,4 @@ Liri 已有「修复后补回归 + Issue 证据 + 独立审查」的习惯，可
 | Phase P2 会话列表性能 | ✅ 已落地 | `lite`/完整列表 ETag/`X-Session-Revision`/304；`paginated=1` 仅对页内条目计算 `hasUnread`；`lite=true&paginated=1` 与完整 `paginated=1` 的作用域/归档/分区/排序/分页已收口到 `SessionGateway.listLiteSessionsPage` / `listSessionsPage`（`queryLiteSessions` / `querySessions`）；内核 lite 列表新增持久化轻量 metadata 索引 `lite-sessions.v1.json`（按 `generation:lastSeq` 失效、单会话损坏跳过、删除清理），重启后命中索引避免逐会话事件回放；仍保留完整投影重建回退 |
 | v0.5.0 双轨退休 | ✅ 已落地 | kernel-only 运行时 + 启动期单向迁移（备份/孤儿跳过/迁移后移除旧目录）；删除 canary policy/router/promotion/rollback/gate/preflight/cleanup/reverse-export/死 legacy fallback 模块与 CLI；测试夹具清理；`INV-SESSION-KERNEL-ONLY-001`；#2920/#2921/#2922/#2923 均关闭；CHANGELOG v0.5.0 条目 |
 
-> 后续清理进展：#2932 已移除 `SessionMessagesRead` legacy 事件/消息读取、`SessionGateway.getMessages/getSessionStats/searchMessagesFTS/searchSessions/transcript` 旧链回退、`eventLogReadStore` 钩子失败回退、append 懒迁移与 dead merge/report 模块；剩余 `SessionGateway.getSession/listSessions/listLiteSessions` 与新会话 metadata 写入 legacy `session.json` 属于当前 metadata 存储，已登记 #2933（kernel sidecar/事件化）作为移除前置项。本机 44 个历史 legacy 会话目录已归档到 `backups/legacy-v0.4-*` 并移出活动目录；`SessionShadowScanner/Compare` 仅只读诊断。
+> 后续清理进展：#2932 的旧链清理已完成——移除 `SessionMessagesRead` legacy 读取、`SessionGateway` 旧存储/回收站/fork/FTS/transcript/metadata 旧链、`EventLogStorage` 与旧存储修复链、旧 `SessionStore`/`SessionManager`/`SessionStorage` 适配器、`FileSystemUnifiedStorage`/`MemoryUnifiedStorage`/`StorageFactory`/`ScopedStorageRegistry`、旧迁移/影子诊断模块与旧脚本，以及本地旧会话数据与备份；生产路径以 kernel 事件 + sidecar 为唯一事实源，相关旧测试已退休/迁移。

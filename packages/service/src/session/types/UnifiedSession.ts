@@ -39,7 +39,7 @@ export interface SessionMetadata {
   /**
    * P1-5（2026-11-05）：**用户面消息数**（user + assistant；不含 tool/system 与任务分区消息）。
    *
-   * 由存储层在写消息/删消息时维护并落盘（`FileSystemUnifiedStorage.syncConversationCounts`），
+   * 由消息派生/统计口径维护（v0.5.0 起内核事件为唯一事实源），
    * 列表接口直接读取 ⇒ 不必为每个会话解析 messages.jsonl，也不受内存切片影响。
    */
   messageCount?: number;
@@ -349,3 +349,4 @@ export interface RequiresActionDetails {
   actionType: string;
   options?: Record<string, unknown>;
 }
+

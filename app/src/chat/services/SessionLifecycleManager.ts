@@ -205,7 +205,7 @@ export class SessionLifecycleManager {
     const prevCurrentId = this.currentId.get();
     this.currentId.set(session.id);
 
-    // 持久化会话到 FileSystemUnifiedStorage
+    // 持久化会话 metadata 到内核 sidecar（SessionGateway.createSession）
     // P0-D: 完整持久化 metadata（含 projectId/workspaceId/moduleType），此前硬编码 {} 导致重启后全部丢失
     // #13 修复：持久化失败 rethrow（原 .catch 只记录不重抛 → 内存有会话、磁盘没有，
     // 重启即消失，"创建成功"假象）。
@@ -795,3 +795,4 @@ export class SessionLifecycleManager {
     return (session.metadata as { owner?: SessionOwner } | undefined)?.owner;
   }
 }
+

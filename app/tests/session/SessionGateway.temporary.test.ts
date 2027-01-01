@@ -29,8 +29,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
-// 复刻生产入口（main.ts）顺序：先求值 @modules/core barrel（完成 session 存储注册），
-// 避免 StorageFactory → error → monitoring → core → session 循环 TDZ
+// 复刻生产入口（main.ts）顺序：先求值 @modules/core barrel，
+// 避免 error → monitoring → core → session 循环 TDZ
 import '@openliri/kernel';
 import { SessionGateway } from '@modules/session/SessionGateway';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
@@ -92,3 +92,5 @@ describe('A1 临时对话隐身（SessionGateway）', () => {
   });
 
 });
+
+

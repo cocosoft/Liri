@@ -5,7 +5,6 @@
 
 export interface ConsolidationPromptOptions {
   memoryRoot: string;
-  transcriptDir: string;
   extra?: string;
 }
 
@@ -33,7 +32,7 @@ const DREAM_MAX_ENTRYPOINT_LINES = 50;
 export function buildConsolidationPrompt(
   options: ConsolidationPromptOptions
 ): string {
-  const { memoryRoot, transcriptDir, extra } = options;
+  const { memoryRoot, extra } = options;
 
   return `# Dream: Memory Consolidation
 
@@ -41,8 +40,6 @@ You are performing a dream — a reflective pass over your memory files. Synthes
 
 Memory directory: \`${memoryRoot}\`
 ${DREAM_DIR_CONTENT_GUIDANCE}
-
-Session transcripts: \`${transcriptDir}\` (large JSONL files — grep narrowly, don't read whole files)
 
 ---
 
@@ -59,10 +56,7 @@ Look for new information worth persisting. Sources in rough priority order:
 
 1. **Daily logs** (\`logs/YYYY/MM/YYYY-MM-DD.md\`) if present — these are the append-only stream
 2. **Existing memories that drifted** — facts that contradict something you see in the codebase now
-3. **Transcript search** — if you need specific context (e.g., "what was the error message from yesterday's build failure?"), grep the JSONL transcripts for narrow terms:
-  \`grep -rn "<narrow term>" ${transcriptDir}/ --include="*.jsonl" | tail -50\`
-
-Don't exhaustively read transcripts. Look only for things you already suspect matter.
+3. **Recent session summaries** — use the kernel session context included in this prompt (the provided session lines and excerpts); do not look for legacy transcript files.
 
 ## Phase 3 — Consolidate
 

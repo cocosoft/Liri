@@ -10,7 +10,6 @@ const logger = getLogger('chronos:autoDream:consolidationWorker');
 
 const prompt = configManager.env('LIRI_DREAM_PROMPT') || '';
 const memoryRoot = configManager.env('LIRI_DREAM_MEMORY_ROOT') || '';
-const transcriptDir = configManager.env('LIRI_DREAM_TRANSCRIPT_DIR') || '';
 const maxDuration = parseInt(
   configManager.env('LIRI_DREAM_MAX_DURATION') || '120000',
   10
@@ -185,11 +184,6 @@ async function phase2GatherSignal(): Promise<void> {
     `扫描了 ${logDirs.length} 个日志目录, ${recentLogEntries} 条近期记录`
   );
 
-  if (existsSync(transcriptDir)) {
-    const transcriptFiles = await readdir(transcriptDir);
-    const jsonlFiles = transcriptFiles.filter((f) => f.endsWith('.jsonl'));
-    sendProgress(30, `发现 ${jsonlFiles.length} 个会话转录文件`);
-  }
 }
 
 async function phase3Consolidate(): Promise<number> {

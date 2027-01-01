@@ -9,7 +9,6 @@ const logger = getLogger('chronos:autoDream:dreamAgentExecutor');
 export interface DreamExecutionConfig {
   prompt: string;
   memoryRoot: string;
-  transcriptDir: string;
   signal?: AbortSignal;
   onProgress?: (pct: number, msg: string) => void;
 }
@@ -101,7 +100,6 @@ export class DreamAgentExecutor extends EventEmitter implements ManagedProcess {
           ...process.env,
           LIRI_DREAM_PROMPT: this.config.prompt,
           LIRI_DREAM_MEMORY_ROOT: this.config.memoryRoot,
-          LIRI_DREAM_TRANSCRIPT_DIR: this.config.transcriptDir,
           LIRI_DREAM_MAX_DURATION: String(maxDuration),
         },
       });

@@ -481,6 +481,17 @@ export default function PdfPreview({
             },
           }
         : {}),
+      ...(pdfFormFields.length > 0
+        ? {
+            formFields: pdfFormFields.map((field) => ({
+              name: field.name,
+              type: field.type,
+              ...(field.value !== undefined ? { value: field.value } : {}),
+              ...(field.required ? { required: true } : {}),
+              ...(field.readOnly ? { readOnly: true } : {}),
+            })),
+          }
+        : {}),
     });
   }, [
     currentPage,
@@ -489,6 +500,7 @@ export default function PdfPreview({
     setPreviewAnchor,
     pdfSelectedText,
     pdfRegionAnchor,
+    pdfFormFields,
   ]);
 
   /** 切换页码时清理旧页选区/区域锚点 */

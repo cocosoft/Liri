@@ -233,6 +233,14 @@ export interface MergedCalendarResponse {
 export type OfficeFileExt = "docx" | "xlsx" | "pptx" | "pdf" | "other";
 
 /** 预览位置锚点（由三件套渲染器只读上报，供右侧 AI 助手附带文件上下文） */
+export interface OfficePdfFormFieldSummary {
+  name: string;
+  type: "text" | "checkbox" | "dropdown" | "radio" | "optionList" | "other";
+  value?: string | boolean | string[];
+  required?: boolean;
+  readOnly?: boolean;
+}
+
 export type OfficeViewAnchor =
   | { kind: "docx"; page?: number; paragraphIndex?: number }
   | {
@@ -259,6 +267,8 @@ export type OfficeViewAnchor =
       selectedText?: string;
       /** 页内区域（PDF 坐标 pt，左下角原点），由拖拽高亮/区域选择产生 */
       region?: { x: number; y: number; width: number; height: number };
+      /** 当前 PDF 可填写表单字段摘要（供 AI 识别字段并填写） */
+      formFields?: OfficePdfFormFieldSummary[];
     };
 
 export type OfficeContextRefSource =

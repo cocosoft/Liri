@@ -624,7 +624,6 @@ export interface CoreAPI {
        * 取值校验见 `chat/autonomy.ts`（HTTP 边界非法值 400）。
        */
       autonomy?: 'interactive' | 'demand';
-      workspaceId?: string;
       providerId?: string;
       tasksOverride?: Record<string, string>;
       pinned?: boolean;

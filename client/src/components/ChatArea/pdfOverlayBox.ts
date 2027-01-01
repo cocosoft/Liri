@@ -111,6 +111,21 @@ export function isBoxOutOfPage(
   );
 }
 
+/** 计算叠加对象超出页面的总溢出量（0 表示完全在页面内）。 */
+export function overlayPageOverflow(
+  box: PdfOverlayBox,
+  pageSize: { width: number; height: number },
+  rotation = 0,
+): number {
+  const bounds = computeOverlayBounds(box, rotation);
+  return (
+    Math.max(0, -bounds.minX) +
+    Math.max(0, -bounds.minY) +
+    Math.max(0, bounds.maxX - pageSize.width) +
+    Math.max(0, bounds.maxY - pageSize.height)
+  );
+}
+
 /** 将叠加对象（含旋转包围盒）夹取回页面范围内。 */
 export function clampOverlayToPage(
   box: PdfOverlayBox,

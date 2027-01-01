@@ -186,6 +186,47 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
     expect(r.status).toBe(0);
   });
 
+  // ─── ⑧⑨ 恒允许权限桩 / 统一权限内核外决策入口（PERM-4 #2949）────────────────
+
+  it('负向对照：恒允许 validatePermission 放行桩 ⇒ exit 1 并点名', () => {
+    const dir = fixture(
+      `export class FakePermissionManager {\n  async validatePermission() {\n    return { allowed: true, requiredPermissions: [], grantedPermissions: [], deniedPermissions: [] };\n  }\n}\n`
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('恒允许权限桩');
+    expect(r.out).toContain('app/src/dup.ts');
+  });
+
+  it('负向对照：统一内核外新增 authorizeToolCall 决策入口定义 ⇒ exit 1 并点名', () => {
+    const dir = fixture(
+      `export async function authorizeToolCall() {\n  return { allowed: false };\n}\n`
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('权限决策入口定义');
+    expect(r.out).toContain('authorizeToolCall');
+    expect(r.out).toContain('app/src/dup.ts');
+  });
+
+  it('合法形态：统一权限内核内定义决策入口 ⇒ exit 0', () => {
+    const dir = fixture(
+      `export async function authorizeToolCall() {\n  return { allowed: true };\n}\n`,
+      'packages/infra/src/permission/authorizeToolCall.ts'
+    );
+    const r = run(dir);
+    expect(r.status).toBe(0);
+  });
+
+  it('已登记旧入口（fail-closed 门面）不误报 ⇒ exit 0', () => {
+    const dir = fixture(
+      `export class ToolPermissionManager {\n  async validatePermission() {\n    return { allowed: false, reason: 'fail-closed' };\n  }\n}\n`,
+      'app/src/tools/security/ToolPermissionManager.ts'
+    );
+    const r = run(dir);
+    expect(r.status).toBe(0);
+  });
+
   // ─── ⑤ 审批可执行性契约（2026-11-24）────────────────────────────────────────
   it('负向对照：bash 工具新增未登记的 requireApproval 出口 ⇒ exit 1 并点名', () => {
     const dir = fixture(

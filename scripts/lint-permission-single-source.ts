@@ -170,6 +170,98 @@ const ALLOWLIST: Record<
   },
 };
 
+// ─── ⑧ 禁止恒允许权限桩 / ⑨ 统一权限内核外的决策入口定义（2027-01-01，PERM-4 #2949）──
+//
+// PERM-4（核心骨架权限 P0）：① 防止 `validatePermission` 重新变成恒 `allowed: true`
+// 的放行桩；② HTTP/MCP/旧 security 层等已有入口先登记在
+// `PERMISSION_DECISION_DEF_ALLOWLIST`（待各自迁移 Issue 清理），新增决策入口必须委托统一内核。
+// 注意：只检测**定义**（签名后紧跟 `{`），不把调用/注释/字符串当定义。
+const PERMISSION_KERNEL_DIR = 'packages/infra/src/permission/';
+const PERMISSION_DECISION_NAMES = [
+  'authorizeToolCall',
+  'checkPermissionForTool',
+  'validatePermission',
+  'checkFilePathPermission',
+  'checkToolPermission',
+  'checkResourcePermission',
+] as const;
+
+/** 已登记的旧权限决策入口：必须带迁移 Issue，迁移完成后删除本条 */
+const PERMISSION_DECISION_DEF_ALLOWLIST: Record<
+  string,
+  { names: string[]; reason: string }
+> = {
+  'app/src/tools/security/ToolPermissionManager.ts': {
+    names: ['validatePermission'],
+    reason:
+      '已退役 fail-closed 兼容门面（PERM-1 #2936），不再返回 allowed:true；待按 #2963 废弃清理删除',
+  },
+  'app/src/infrastructure/http/handlers/handler-utils.ts': {
+    names: ['checkFilePathPermission'],
+    reason: 'HTTP 文件入口旧授权检查；待按 #2948 收敛到统一权限内核',
+  },
+  'app/src/infrastructure/http/LocalHTTPService.ts': {
+    names: ['checkFilePathPermission'],
+    reason: '本地 HTTP 服务文件入口旧授权检查；待按 #2948 收敛到统一权限内核',
+  },
+  'packages/infra/src/security/PermissionManager.ts': {
+    names: ['checkToolPermission', 'checkResourcePermission'],
+    reason: 'security 旧权限体系入口；待按 #2947 统一/改名后移除',
+  },
+  'packages/infra/src/security/policy/ChannelPermission.ts': {
+    names: ['checkToolPermission', 'checkResourcePermission'],
+    reason: '领域权限（Channel/MCP）旧入口；待按 #2950 明确边界并迁移',
+  },
+};
+
+/** 查找权限决策函数/方法的定义（仅取签名后同一行以 `{` 开头的定义；忽略调用与类型签名） */
+function findPermissionDecisionDefinitions(
+  code: string
+): Array<{ name: string; body: string }> {
+  const defs: Array<{ name: string; body: string }> = [];
+  for (const name of PERMISSION_DECISION_NAMES) {
+    const re = new RegExp(`\\b${name}\\s*\\(`, 'g');
+    for (const m of code.matchAll(re)) {
+      const at = m.index ?? -1;
+      if (at < 0) continue;
+      let i = at - 1;
+      while (i >= 0 && /\s/.test(code[i]!)) i -= 1;
+      if (code[i] === '.') continue; // 方法调用，不是定义
+      const parenStart = code.indexOf('(', at);
+      if (parenStart < 0) continue;
+      let depth = 0;
+      let parenEnd = -1;
+      for (let j = parenStart; j < code.length; j += 1) {
+        if (code[j] === '(') depth += 1;
+        else if (code[j] === ')') {
+          depth -= 1;
+          if (depth === 0) {
+            parenEnd = j;
+            break;
+          }
+        }
+      }
+      if (parenEnd < 0) continue;
+      const rest = code.slice(parenEnd + 1);
+      const nl = rest.indexOf('\n');
+      const line = nl < 0 ? rest : rest.slice(0, nl);
+      // 定义：`) {` 或 `): ReturnType {`；调用（`);` / `)) {` / `).then`）不算
+      const braceMatch = /^\s*(?::[^{;]+)?\{/.exec(line);
+      if (!braceMatch) continue;
+      const braceStart = parenEnd + 1 + line.indexOf('{');
+      const body = matchBraces(code, braceStart) ?? '';
+      defs.push({ name, body });
+    }
+    // 箭头函数定义：const NAME = (...) => ...
+    const arrowRe = new RegExp(
+      `\\b(?:const|let|var)\\s+${name}\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$][\\w$]*)\\s*=>`,
+      'g'
+    );
+    if (arrowRe.test(code)) defs.push({ name, body: '' });
+  }
+  return defs;
+}
+
 function fail(msg: string): never {
   console.error(`❌ [permission-single-source] ${msg}`);
   process.exit(1);
@@ -661,6 +753,42 @@ for (const file of files) {
       violations.push(
         `${rel}: 疑似第二份只读命令目录（集合块命中 ${hit} 条只读字面量）；清单请加到 ${CANONICAL_FILES.readOnly}`
       );
+    }
+  }
+
+  // ⑧ 恒允许权限桩 / ⑨ 非统一内核权限决策入口定义（PERM-4 #2949）
+  const permissionCode = stripStrings(stripComments(text));
+  const decisionDefs = findPermissionDecisionDefinitions(permissionCode);
+  const allowedDecisionNames = new Set(
+    PERMISSION_DECISION_DEF_ALLOWLIST[rel]?.names ?? []
+  );
+  const seenDecisionViolations = new Set<string>();
+  for (const def of decisionDefs) {
+    if (
+      def.name === 'validatePermission' &&
+      !rel.startsWith(PERMISSION_KERNEL_DIR) &&
+      /\ballowed\s*:\s*true\b/.test(def.body) &&
+      !/\ballowed\s*:\s*false\b/.test(def.body)
+    ) {
+      const key = `stub:${def.name}`;
+      if (!seenDecisionViolations.has(key)) {
+        seenDecisionViolations.add(key);
+        violations.push(
+          `${rel}: validatePermission 恒返回 allowed:true ⇒ 禁止恒允许权限桩（PERM-4 #2949）；请改为 fail-closed 或委托 @openliri/infra/permission`
+        );
+      }
+    }
+    if (
+      !rel.startsWith(PERMISSION_KERNEL_DIR) &&
+      !allowedDecisionNames.has(def.name)
+    ) {
+      const key = `entry:${def.name}`;
+      if (!seenDecisionViolations.has(key)) {
+        seenDecisionViolations.add(key);
+        violations.push(
+          `${rel}: 非统一权限内核新增权限决策入口定义「${def.name}」⇒ 必须委托 packages/infra/src/permission/authorizeToolCall/PermissionManager，或登记到 PERMISSION_DECISION_DEF_ALLOWLIST 并说明迁移 Issue`
+        );
+      }
     }
   }
 }

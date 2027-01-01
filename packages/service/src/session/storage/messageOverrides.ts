@@ -15,10 +15,17 @@
  * 涨到 199KB（其中一条消息 170 个 block）。现改为「正文 + 需要隐藏的块 id」——
  * 工具卡片等块仍来自事件派生，覆盖只负责"去掉哪一块"。
  */
+import { clearAwaitingApprovalTurnMarkers } from '@shared/types';
+
 export interface MessageOverride {
   content?: string;
   /** 需要在读时从 `blocks` 中剔除的块 id（如被清理的重复提示 text 块） */
   hiddenBlockIds?: string[];
+  /**
+   * #2918：审批已无 pending 时，读时覆盖同时清理 `awaiting_approval` 收尾标记与提示文案。
+   * 持久化后派生读/投影读都幂等干净，避免每次读取重复清理并刷日志。
+   */
+  clearAwaitingApprovalTurnMarker?: boolean;
 }
 
 export type MessageOverrideMap = Record<string, MessageOverride>;
@@ -71,10 +78,14 @@ export function applyMessageOverrides<
         .map((block) => ({ ...block }));
     }
 
-    return {
+    const next = {
       ...message,
       ...(content !== undefined ? { content } : {}),
       ...(nextBlocks !== message.blocks ? { blocks: nextBlocks } : {}),
     };
+    if (raw.clearAwaitingApprovalTurnMarker === true) {
+      return clearAwaitingApprovalTurnMarkers(next).message;
+    }
+    return next;
   });
 }

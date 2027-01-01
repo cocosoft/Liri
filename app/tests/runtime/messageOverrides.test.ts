@@ -69,4 +69,45 @@ describe('applyMessageOverrides', () => {
     expect(out[0].content).toBe('');
     expect(out[0].blocks).toEqual([{ id: 'blk_tool', type: 'tool_call' }]);
   });
+
+  it('clearAwaitingApprovalTurnMarker 清理正文/文本块/metadata 审批标记', () => {
+    const messages = [
+      {
+        id: 'a',
+        role: 'assistant',
+        content: `保留正文\n\n⏸ 有工具调用正在等待你的审批：请在下方审批卡片（或收件箱）中处理后继续；批准后会自动接着执行，无需重发消息。`,
+        finishReason: 'awaiting_approval',
+        metadata: {
+          finishReason: 'awaiting_approval',
+          terminationReason: 'awaiting_approval',
+          model: 'x',
+        },
+        blocks: [
+          {
+            id: 'blk_text',
+            type: 'text',
+            content:
+              '⏸ 有工具调用正在等待你的审批：请在下方审批卡片（或收件箱）中处理后继续；批准后会自动接着执行，无需重发消息。',
+          },
+          { id: 'blk_tool', type: 'tool_call' },
+        ],
+      },
+    ];
+    const out = applyMessageOverrides(messages, {
+      a: { clearAwaitingApprovalTurnMarker: true },
+    });
+    expect(out[0].content).toBe('保留正文');
+    expect((out[0] as { finishReason?: string }).finishReason).toBeUndefined();
+    expect(
+      (out[0].metadata as Record<string, unknown>).finishReason
+    ).toBeUndefined();
+    expect(
+      (out[0].metadata as Record<string, unknown>).terminationReason
+    ).toBeUndefined();
+    expect((out[0].metadata as Record<string, unknown>).model).toBe('x');
+    expect((out[0].blocks as Array<{ content?: string }>)[0].content).toBe('');
+    expect((out[0].blocks as Array<{ id?: string }>)[1].id).toBe('blk_tool');
+    // 入参不被修改
+    expect(messages[0].content).toContain('等待你的审批');
+  });
 });

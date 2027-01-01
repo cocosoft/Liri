@@ -47,7 +47,10 @@ import {
   type SessionProjectionOverlay,
 } from '@modules/session';
 import type { SessionManager } from '@modules/session/types/session';
+import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage.js';
 import type { RuntimeChatManagerRef } from './runtimeChatManagerRef';
+import type { MessageOverride } from './messageOverrides';
+import { clearAwaitingApprovalTurnMarkers } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 
@@ -94,7 +97,7 @@ export class MessageMutation {
     messageId: string,
     blocks: Array<Record<string, unknown>>,
     text?: string,
-    override?: { content?: string; hiddenBlockIds?: string[] }
+    override?: MessageOverride
   ): Promise<void> {
     await this.deps
       .getChatManager()
@@ -102,6 +105,54 @@ export class MessageMutation {
     if (override) {
       await this.persistMessageOverride(sessionId, messageId, override);
     }
+  }
+
+  /**
+   * #2918：审批已无 pending 时，把读路径识别出的陈旧 `awaiting_approval` 标记一次性落盘。
+   *
+   * 1. `messageOverrides[messageId].clearAwaitingApprovalTurnMarker=true` → 读时派生覆盖
+   *    幂等清理（事件日志不可变，不能回写旧事件）；
+   * 2. 若旧链投影存在，清理对应消息行并折叠重复快照，确保 `messages.jsonl` 也不再残留；
+   * 3. 同步内存会话消息，避免后续上下文构建继续携带旧提示。
+   */
+  async persistClearedApprovalMarkers(
+    sessionId: string,
+    messageIds: readonly string[]
+  ): Promise<void> {
+    const ids = [
+      ...new Set(
+        messageIds.filter(
+          (id): id is string => typeof id === 'string' && id.length > 0
+        )
+      ),
+    ];
+    if (ids.length === 0) return;
+
+    const session = this.deps.getSessionManager().getSession(sessionId);
+    if (session && Array.isArray(session.messages)) {
+      let memoryChanged = false;
+      for (let i = 0; i < session.messages.length; i += 1) {
+        const message = session.messages[i];
+        if (!ids.includes(message.id)) continue;
+        const { changed, message: clearedMessage } =
+          clearAwaitingApprovalTurnMarkers(message as never);
+        if (!changed) continue;
+        session.messages[i] =
+          clearedMessage as (typeof session.messages)[number];
+        memoryChanged = true;
+      }
+      if (memoryChanged) {
+        session.updatedAt = new Date();
+        this.deps.getSessionManager().updateSession?.(session);
+      }
+    }
+
+    const overrides: Record<string, MessageOverride> = {};
+    for (const id of ids) {
+      overrides[id] = { clearAwaitingApprovalTurnMarker: true };
+    }
+    await this.persistMessageOverrides(sessionId, overrides);
+    await this.persistCleanedProjectionMessages(sessionId, ids);
   }
 
   /**
@@ -114,52 +165,129 @@ export class MessageMutation {
   private async persistMessageOverride(
     sessionId: string,
     messageId: string,
-    override: { content?: string; hiddenBlockIds?: string[] }
+    override: MessageOverride
+  ): Promise<void> {
+    await this.persistMessageOverrides(sessionId, { [messageId]: override });
+  }
+
+  private async persistMessageOverrides(
+    sessionId: string,
+    overrides: Record<string, MessageOverride>
   ): Promise<void> {
     const session = this.deps.getSessionManager().getSession(sessionId);
-    if (!session?.metadata) {
+    const gateway = this.deps.getChatManager().getSessionGateway?.();
+    let stored: { metadata?: Record<string, unknown> } | null = null;
+    try {
+      stored = (await gateway?.getSession(sessionId)) as {
+        metadata?: Record<string, unknown>;
+      } | null;
+    } catch (err) {
+      await handleError(err, {
+        module: 'runtime:api',
+        action: 'persistMessageOverrides:getSession',
+        context: { sessionId },
+      });
+    }
+
+    const sessionMetadata = session?.metadata as
+      | Record<string, unknown>
+      | undefined;
+    const storedMetadata = stored?.metadata;
+    const baseMetadata = sessionMetadata ?? storedMetadata;
+    if (!baseMetadata) {
       logger.warn('updateMessageBlocks: 会话未加载，读时覆盖未写入', {
         sessionId,
-        messageId,
+        messageIds: Object.keys(overrides),
       });
       return;
     }
-    const metadata = session.metadata as Record<string, unknown>;
     const previous =
-      metadata.messageOverrides && typeof metadata.messageOverrides === 'object'
-        ? (metadata.messageOverrides as Record<string, unknown>)
+      baseMetadata.messageOverrides &&
+      typeof baseMetadata.messageOverrides === 'object'
+        ? (baseMetadata.messageOverrides as Record<string, unknown>)
         : {};
-    // 只存小字段（正文 + 隐藏块 id）；存整份 blocks 会让 session.json 膨胀到百 KB
-    const next = {
-      ...previous,
-      [messageId]: {
+    // 只存小字段（正文 + 隐藏块 id + 审批标记清理标记）；存整份 blocks 会让 session.json 膨胀到百 KB
+    const next: Record<string, unknown> = { ...previous };
+    for (const [messageId, override] of Object.entries(overrides)) {
+      const existing =
+        previous[messageId] && typeof previous[messageId] === 'object'
+          ? (previous[messageId] as Record<string, unknown>)
+          : {};
+      next[messageId] = {
+        ...existing,
         ...(override.content !== undefined
           ? { content: override.content }
           : {}),
         ...(override.hiddenBlockIds?.length
           ? { hiddenBlockIds: override.hiddenBlockIds }
           : {}),
-      },
-    };
-    metadata.messageOverrides = next;
-    this.deps.getSessionManager().updateSession?.(session);
-    try {
-      const gateway = this.deps.getChatManager().getSessionGateway?.();
-      const stored = (await gateway?.getSession(sessionId)) as {
-        metadata: Record<string, unknown>;
-      } | null;
-      if (stored) {
-        stored.metadata.messageOverrides = next;
+        ...(override.clearAwaitingApprovalTurnMarker === true
+          ? { clearAwaitingApprovalTurnMarker: true }
+          : {}),
+      };
+    }
+    if (session?.metadata) {
+      session.metadata.messageOverrides = next;
+      this.deps.getSessionManager().updateSession?.(session);
+    }
+    if (stored) {
+      try {
+        stored.metadata = {
+          ...(stored.metadata ?? {}),
+          messageOverrides: next,
+        };
         await gateway?.updateSession(stored);
+      } catch (err) {
+        await handleError(err, {
+          module: 'runtime:api',
+          action: 'updateMessageBlocks:persistOverride',
+          context: { sessionId, messageIds: Object.keys(overrides) },
+        });
+      }
+    }
+    await this.appendKernelProjectionSnapshot(sessionId);
+  }
+
+  /**
+   * 清理旧链 `messages.jsonl` 投影中残留的陈旧审批标记，并折叠重复快照。
+   * 仅更新投影行（不推进 lastEventSeq）；投影不可用/无变化时静默 no-op。
+   */
+  private async persistCleanedProjectionMessages(
+    sessionId: string,
+    ids: readonly string[]
+  ): Promise<void> {
+    const gateway = this.deps.getChatManager().getSessionGateway?.();
+    if (
+      !gateway ||
+      typeof gateway.getMessages !== 'function' ||
+      typeof gateway.updateMessage !== 'function'
+    ) {
+      return;
+    }
+    try {
+      const messages = await gateway.getMessages(sessionId);
+      const idSet = new Set(ids);
+      let updated = 0;
+      for (const message of messages ?? []) {
+        if (!idSet.has(message.id)) continue;
+        const cleared = clearAwaitingApprovalTurnMarkers(message as never) as {
+          changed: boolean;
+          message: UnifiedMessage;
+        };
+        if (!cleared.changed) continue;
+        await gateway.updateMessage(sessionId, message.id, cleared.message);
+        updated += 1;
+      }
+      if (updated > 0 && typeof gateway.foldMessageProjection === 'function') {
+        await gateway.foldMessageProjection(sessionId);
       }
     } catch (err) {
       await handleError(err, {
         module: 'runtime:api',
-        action: 'updateMessageBlocks:persistOverride',
-        context: { sessionId, messageId },
+        action: 'persistClearedApprovalMarkers:projection',
+        context: { sessionId, messageIds: ids },
       });
     }
-    await this.appendKernelProjectionSnapshot(sessionId);
   }
 
   /**

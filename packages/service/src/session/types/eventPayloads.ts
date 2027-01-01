@@ -1130,10 +1130,14 @@ export interface LiriEventMap {
   'session/message_projection': {
     /** 已删除消息的闭区间墓碑（endSeq=null 表示到末尾） */
     deletedMessageRanges: Array<{ startSeq: number; endSeq: number | null }>;
-    /** 消息级读时覆盖（正文 + 需隐藏的块 id） */
+    /** 消息级读时覆盖（正文 + 需隐藏的块 id + 陈旧审批标记清理） */
     messageOverrides: Record<
       string,
-      { content?: string; hiddenBlockIds?: string[] }
+      {
+        content?: string;
+        hiddenBlockIds?: string[];
+        clearAwaitingApprovalTurnMarker?: boolean;
+      }
     >;
   };
 

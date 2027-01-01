@@ -24,7 +24,14 @@ function ev(
   return { type, seq, time: seq, sessionId: SID, data } as unknown as LiriEvent;
 }
 
-function makeSubject(events: LiriEvent[]): SessionMessagesRead {
+function makeSubject(
+  events: LiriEvent[],
+  persistClearedApprovalMarkers?: (
+    sessionId: string,
+    messageIds: readonly string[]
+  ) => Promise<void>,
+  sessionMetadata?: Record<string, unknown>
+): SessionMessagesRead {
   const eventLog = {
     exists: () => true,
     getTailSeq: async () => events.at(-1)?.seq ?? 0,
@@ -37,8 +44,12 @@ function makeSubject(events: LiriEvent[]): SessionMessagesRead {
   return new SessionMessagesRead({
     getChatManager: () => chatManager as unknown as ChatManager,
     getSessionManager: () =>
-      ({ getSession: () => undefined }) as unknown as SessionManager,
+      ({
+        getSession: () =>
+          sessionMetadata ? { id: SID, metadata: sessionMetadata } : undefined,
+      }) as unknown as SessionManager,
     getFilterDeletedRanges: () => (_sid, msgs) => msgs,
+    ...(persistClearedApprovalMarkers ? { persistClearedApprovalMarkers } : {}),
   });
 }
 
@@ -63,7 +74,13 @@ describe('SessionMessagesRead 历史等待审批占位清理', () => {
         }),
         ev(4, 'assistant/text', { content: '最终回答', messageId: 'a2' }),
       ];
-      const result = await makeSubject(events).getSessionMessages(SID);
+      const persisted: Array<{
+        sessionId: string;
+        messageIds: readonly string[];
+      }> = [];
+      const result = await makeSubject(events, async (sessionId, ids) => {
+        persisted.push({ sessionId, messageIds: [...ids] });
+      }).getSessionMessages(SID);
       const a1 = result.messages.find((m) => m.id === 'a1');
       const a2 = result.messages.find((m) => m.id === 'a2');
 
@@ -71,6 +88,47 @@ describe('SessionMessagesRead 历史等待审批占位清理', () => {
       expect(a2).toBeDefined();
       expect(String(a1?.content ?? '')).not.toContain('等待你的审批');
       expect(a2?.content).toBe('最终回答');
+      expect(persisted).toEqual([{ sessionId: SID, messageIds: ['a1'] }]);
+    } finally {
+      listSpy.mockRestore();
+    }
+  });
+
+  it('metadata 已落盘清理覆盖 ⇒ 派生结果直接干净，不再重复清理/持久化', async () => {
+    const listSpy = spyOn(inboxManager, 'list').mockResolvedValue({
+      items: [],
+      total: 0,
+    } as never);
+    try {
+      const events: LiriEvent[] = [
+        ev(1, 'user/message', { content: 'hi', messageId: 'u1' }),
+        ev(2, 'assistant/tool_call', {
+          toolCallId: 'call-1',
+          name: 'bash',
+          args: {},
+          messageId: 'a1',
+        }),
+        ev(3, 'assistant/text', {
+          content: AWAITING_APPROVAL_NOTICE,
+          messageId: 'a1',
+        }),
+      ];
+      let persistCalls = 0;
+      const result = await makeSubject(
+        events,
+        async () => {
+          persistCalls += 1;
+        },
+        {
+          messageOverrides: {
+            a1: { clearAwaitingApprovalTurnMarker: true },
+          },
+        }
+      ).getSessionMessages(SID);
+      const a1 = result.messages.find((m) => m.id === 'a1');
+
+      expect(String(a1?.content ?? '')).not.toContain('等待你的审批');
+      expect(persistCalls).toBe(0);
     } finally {
       listSpy.mockRestore();
     }

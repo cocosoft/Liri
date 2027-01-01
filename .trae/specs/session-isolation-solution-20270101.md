@@ -1,7 +1,7 @@
 # 会话隔离加固专项方案
 
 > 日期：2027-01-01
-> 状态：设计定稿，待按阶段实施
+> 状态：Phase A–C 已实施并验证（Phase D 沿用并行方案 Phase 2–5，未在本轮实施）
 > 关联方案：[parallel-sessions-isolation-solution-20270101.md](./parallel-sessions-isolation-solution-20270101.md)（并行执行、前后端状态解耦、工作区隔离）
 > 关联 Issues：[#2862](https://github.com/cocosoft/Liri/issues/2862)、[#2863](https://github.com/cocosoft/Liri/issues/2863)、[#2864](https://github.com/cocosoft/Liri/issues/2864)、[#2865](https://github.com/cocosoft/Liri/issues/2865)、[#2866](https://github.com/cocosoft/Liri/issues/2866)、[#2867](https://github.com/cocosoft/Liri/issues/2867)、[#2868](https://github.com/cocosoft/Liri/issues/2868)
 
@@ -205,3 +205,30 @@
 7. **#2866**（P2）前端 sessionListCache 失效 — Phase C
 
 > 备注：本方案落盘后，后续每完成一项修复，在对应 Phase 下更新状态并附测试证据；与 `parallel-sessions-isolation-solution-20270101.md` 的重叠部分以既有方案为准，本方案只补充隔离不变量与缺口闭环。
+
+---
+
+## 10. 实施与验证记录（2027-01-01）
+
+### Phase A（已完成）
+- #2862：`session-import-scope` 路径 realpath + scoped allowed roots containment；越界/穿越/符号链接 403/400。测试：`app/tests/session/sessionExternalImportScope.test.ts`。
+- #2864：`SessionPruner` 按当前 principal `getStorage()` 与 owner 过滤，权威活跃探针 `isSessionActive` fail-closed。测试：`app/tests/session/sessionPrunerIsolation.test.ts`。
+
+### Phase B（已完成）
+- #2865：清空目标/剩余校验统一 `includeTemporary: true`，临时会话进入 `session:cleared.sessionIds` 并 detach/清投影缓存。测试：`app/tests/session/sessionClearAllLedger.test.ts`（含 `#2865` 临时会话用例）。
+- #2863：导入 handler 全程串行队列；ledger 写入改用 `writeFileAtomic`（唯一 tmp + rename）。测试：`app/tests/session/sessionExternalImportConcurrency.test.ts`（同源并发仅 1 会话、异源两条 ledger、无 .tmp 残留）。
+
+### Phase C（已完成）
+- #2866：`sessionListCache` 删除/重命名/归档/清空后移除/更新/清空缓存。测试：`client/src/services/__tests__/sessionService.cacheInvalidation.test.ts`。
+- #2868：`findQueuedInputByIdempotencyKey` 优先返回最新 queued 项。测试：`app/tests/session/sessionInputQueue.test.ts`（`#2868` 用例）。
+- #2867：`readMaybeCompressedBuffer` 使用 `stream/promises.pipeline`；缺 plain+`.gz` reject ENOENT 且无未捕获 error。测试：`app/tests/session/jsonlSessionFsCompressedError.test.ts`。
+
+### 本轮验收命令与结果
+- `app`：`bun test tests/session/sessionExternalImportScope.test.ts tests/session/sessionPrunerIsolation.test.ts tests/session/sessionExternalImportConcurrency.test.ts tests/session/sessionClearAllLedger.test.ts tests/session/jsonlSessionFsCompressedError.test.ts tests/session/sessionInputQueue.test.ts` → **19/19 pass**。
+- `client`：`bun run test -- src/services/__tests__/sessionService.cacheInvalidation.test.ts` → **3/3 pass**。
+- `node app/node_modules/typescript/bin/tsc --noEmit -p app/tsconfig.json` → 0 错；`client` `tsc --noEmit` → 0 错。
+- `bun run scripts/lint-architecture.ts` → 全部通过。
+- 追加硬化/回归提交：`bb9f50643`（#2863 原子写 + #2863/#2865/#2866/#2867/#2868 回归测试）。
+
+### 遗留边界
+- Phase D 的 per-session worktree/shadow + 文件 lease、后台 SessionJobRegistry、调度配额与自动恢复沿用 `parallel-sessions-isolation-solution-20270101.md` Phase 2–5，未在本轮实施；SI-7 仍需在后续工作区隔离阶段验证。

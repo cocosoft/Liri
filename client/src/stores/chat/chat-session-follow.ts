@@ -55,6 +55,9 @@ export function startChatSessionFollow(
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const debounceMs = options.debounceMs ?? 150;
+  // #2838：记录已加载/已见到的游标与代际，首次 snapshot 与当前基线相同时跳过重复刷新
+  let observedSeq = options.initialCursorSeq;
+  let observedGeneration: number | undefined;
 
   const scheduleRefresh = (): void => {
     if (stopped || timer) return;
@@ -76,6 +79,27 @@ export function startChatSessionFollow(
 
   const handleSnapshot = (opening: SessionFollowOpening): void => {
     options.onSnapshot?.(opening);
+    const nextSeq = opening.observation.lastSeq;
+    const nextGeneration = opening.observation.generation;
+    const generationChanged =
+      observedGeneration !== undefined &&
+      nextGeneration !== undefined &&
+      nextGeneration !== observedGeneration;
+    const advanced =
+      typeof nextSeq === "number" && Number.isFinite(nextSeq)
+        ? nextSeq > observedSeq
+        : false;
+    if (nextGeneration !== undefined) observedGeneration = nextGeneration;
+    if (!advanced && !generationChanged) {
+      // 首次 snapshot 与刚加载的游标一致（空会话 0>=0 也算）⇒ 不重复 loadConversation
+      if (typeof nextSeq === "number" && Number.isFinite(nextSeq)) {
+        observedSeq = Math.max(observedSeq, nextSeq);
+      }
+      return;
+    }
+    if (typeof nextSeq === "number" && Number.isFinite(nextSeq)) {
+      observedSeq = nextSeq;
+    }
     if (!options.isStreaming()) scheduleRefresh();
   };
 

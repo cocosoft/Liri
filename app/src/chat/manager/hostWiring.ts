@@ -198,6 +198,22 @@ export function installHostWiring(ports: HostWiringPorts): void {
     if (level >= 2) {
       // #2687：L1+ 额外落盘未写 checkpoint，缩小可重建内存占用
       void ports.flushAllCheckpoints().catch(() => {});
+      // #2919：L1+ 确定性收缩派生缓存（事件投影缓存 + 派生消息缓存），只清可重建缓存
+      void import('@openliri/service/runtime/api/sessionMessagesRead')
+        .then((m) => m.clearDerivedMessagesCachesForPressure())
+        .catch(() => {});
+      void import('@modules/session')
+        .then((m) => {
+          const cacheClass = (
+            m as {
+              SessionLogProjectionCache?: {
+                clearAll?: () => number;
+              };
+            }
+          ).SessionLogProjectionCache;
+          cacheClass?.clearAll?.();
+        })
+        .catch(() => {});
     }
   });
 }

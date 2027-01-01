@@ -110,6 +110,15 @@ import {
 
 const logger = getLogger('runtime:api:CoreAPIImpl');
 
+/** #2919：memory:pressure L1+ 主动收缩派生消息缓存（返回清理条目数） */
+export function clearDerivedMessagesCachesForPressure(): number {
+  let cleared = 0;
+  for (const instance of derivedMessagesCacheInstances) {
+    cleared += instance.clearDerivedMessagesCache();
+  }
+  return cleared;
+}
+
 /** #2919：已实例化 SessionMessagesRead 的派生消息缓存集合（供内存归因聚合） */
 const derivedMessagesCacheInstances = new Set<SessionMessagesRead>();
 
@@ -291,6 +300,13 @@ export interface SessionMessagesReadDeps {
 export class SessionMessagesRead {
   constructor(private readonly deps: SessionMessagesReadDeps) {
     derivedMessagesCacheInstances.add(this);
+  }
+
+  /** #2919：压力场景清空派生消息缓存（只清派生缓存，不推进事实源） */
+  clearDerivedMessagesCache(): number {
+    const size = this._derivedMessagesCache.size();
+    this._derivedMessagesCache.clear();
+    return size;
   }
 
   /** #2919：派生消息缓存统计（供内存归因采样；约算字节数，不触发派生） */

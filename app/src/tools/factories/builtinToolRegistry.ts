@@ -16,6 +16,7 @@
  */
 
 import type { Tool } from '../types/Tool';
+import { searchMemory as searchMemoryWithAppDeps } from '../memorySearchService';
 import { handleError } from '@openliri/infra/error';
 import type { ToolProgressData } from '@openliri/infra/utils/toolContract/ToolProgress';
 
@@ -252,7 +253,9 @@ export const BUILTIN_TOOL_FACTORIES = {
   createReadProjectFileTool: () => ReadProjectFileTool.create(),
   createWriteProjectFileTool: () => WriteProjectFileTool.create(),
   // 2026-11-23：记忆召回 —— 系统提示词已引用该能力，此前只有实现未注册
-  createRecallMemoryTool: () => RecallMemoryTool.create(),
+  // #2802：注入 app 侧 searchMemory（SessionMemory + transcript），否则 scope=session 恒不可用
+  createRecallMemoryTool: () =>
+    RecallMemoryTool.create({ searchMemory: searchMemoryWithAppDeps }),
   // ── 媒体 ──
   createImageTool: () => new (getToolMediaModule().ImageTool)(),
   createImageAnalysisTool: () => new (getToolMediaModule().ImageAnalysisTool)(),

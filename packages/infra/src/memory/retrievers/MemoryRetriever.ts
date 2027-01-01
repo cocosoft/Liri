@@ -1,4 +1,4 @@
-import type { Memory } from '../types/Memory';
+import type { Memory, MemorySearchDiagnostics } from '../types/Memory';
 import { createMemoryMetadata } from '../types/MemoryMetadata';
 import { MemoryScannerImpl } from '../scanners/MemoryScanner';
 import fs from 'fs/promises';
@@ -250,6 +250,9 @@ export interface MemoryRetriever {
   ): Promise<SimilarMemoryResult[]>;
 
   hybridSearch(query: string, limit?: number): Promise<Memory[]>;
+
+  /** #2803：最近一次 hybridSearch 的降级诊断（可选） */
+  getLastSearchDiagnostics?(): MemorySearchDiagnostics;
 }
 
 /**
@@ -367,6 +370,20 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    * 搜索配置
    */
   private searchConfig: MemorySearchConfig;
+
+  /** #2803：最近一次混合检索的降级诊断 */
+  private lastSearchDiagnostics: MemorySearchDiagnostics = {
+    degraded: false,
+    mode: 'standard',
+    reasons: [],
+  };
+
+  getLastSearchDiagnostics(): MemorySearchDiagnostics {
+    return {
+      ...this.lastSearchDiagnostics,
+      reasons: [...this.lastSearchDiagnostics.reasons],
+    };
+  }
 
   /**
    * 预取队列
@@ -1518,6 +1535,11 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    * @returns 排序后的记忆列表
    */
   async hybridSearch(query: string, limit?: number): Promise<Memory[]> {
+    this.lastSearchDiagnostics = {
+      degraded: false,
+      mode: 'standard',
+      reasons: [],
+    };
     const resultLimit = limit ?? this.searchConfig.query.maxResults;
     const hybridConfig = this.searchConfig.query.hybrid;
     const keywordResults = await this.retrieve(query, resultLimit * 2);
@@ -1547,6 +1569,11 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       semanticResults = await this.retrieveBySimilarity(query, resultLimit * 2);
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
+      this.lastSearchDiagnostics = {
+        degraded: true,
+        mode: 'keyword-only',
+        reasons: ['semantic-search-unavailable'],
+      };
       logger.warn('语义搜索不可用（向量服务未连接），降级为纯关键词搜索', {
         error: errorMsg,
       });

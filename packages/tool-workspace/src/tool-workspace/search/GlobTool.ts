@@ -31,7 +31,7 @@ const logger = getLogger('tools:search:GlobTool');
 export class GlobTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.glob;
   description =
-    '查找匹配指定模式的文件（按路径模式，不列目录内容）。**递归要显式写 `**/`**：pattern 不含 `**/` 时只在 path 当层匹配（`*.ts` 不递归，`**/*.ts` 才递归）。不确定目录里有什么时，先用 `**/*` 或 `*` 探测，再按名精确匹配。';
+    '查找匹配指定模式的文件与目录（按路径模式；目录结果以路径分隔符结尾）。**递归要显式写 `**/`**：pattern 不含 `**/` 时只在 path 当层匹配（`*.ts` 不递归，`**/*.ts` 才递归）。不确定目录里有什么时，先用 `**/*` 或 `*` 探测，再按名精确匹配。';
 
   override tags = [ToolTag.FILE, ToolTag.READ];
 
@@ -52,8 +52,11 @@ export class GlobTool extends BaseTool {
    */
   override outputJsonSchema = {
     type: 'array',
-    items: { type: 'string', description: '匹配到的文件路径' },
-    description: '匹配到的文件路径列表（无匹配时为空数组）',
+    items: {
+      type: 'string',
+      description: '匹配到的文件或目录路径（目录以路径分隔符结尾）',
+    },
+    description: '匹配到的文件/目录路径列表（无匹配时为空数组）',
   };
 
   params: ToolParam[] = [

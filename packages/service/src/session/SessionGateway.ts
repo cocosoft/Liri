@@ -167,6 +167,7 @@ import type {
 } from './archive/ArchiveTypes.js';
 import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
 import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine.js';
+import { repairEventLogIdxInSessionsRoot } from './storage/eventLogIdxRepair.js';
 
 const logger = getLogger('session:gateway');
 
@@ -604,6 +605,19 @@ export class SessionGateway {
       })
       .catch((err) => {
         logger.warn('SessionGateway: 过期隔离产物清理失败', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+
+    // #2801：启动期一次性巡检修复历史 events.idx 断档（不阻塞初始化）。
+    void repairEventLogIdxInSessionsRoot(resolveLegacySessionsDir())
+      .then((sweep) => {
+        if (sweep.repaired > 0) {
+          logger.info('SessionGateway: 启动巡检修复 events.idx 断档', sweep);
+        }
+      })
+      .catch((err) => {
+        logger.warn('SessionGateway: events.idx 启动巡检失败', {
           error: err instanceof Error ? err.message : String(err),
         });
       });

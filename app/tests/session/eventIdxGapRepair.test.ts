@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import { repairEventLogIdxInSessionsRoot } from '@modules/session/storage/eventLogIdxRepair';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -155,5 +156,65 @@ describe('events.idx 断档修复', () => {
     const page = await storage.read({ fromSeq: 4, limit: 3 });
     expect(page.map((e) => e.seq)).toEqual([4, 5, 6]);
     expectContiguous(readIdx(s.idxPath), 1, 10);
+  });
+
+  test('启动巡检修复 sessions 根下断档 idx，健康索引不改动且幂等', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'evtlog-idx-sweep-'));
+    dirs.push(root);
+    const makeSession = (
+      relDir: string,
+      lines: string[],
+      offsets: number[],
+      idx: IdxEntry[]
+    ) => {
+      const dir = join(root, relDir);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'events.jsonl'), lines.join(''), 'utf-8');
+      const idxPath = join(dir, 'events.idx');
+      writeFileSync(
+        idxPath,
+        idx.map((e) => JSON.stringify(e)).join('\n') + '\n',
+        'utf-8'
+      );
+      return { idxPath, offsets };
+    };
+    const linesOf = (count: number) => {
+      const lines: string[] = [];
+      const offsets: number[] = [];
+      let offset = 0;
+      for (let seq = 1; seq <= count; seq += 1) {
+        offsets[seq] = offset;
+        const line = JSON.stringify(ev(seq)) + '\n';
+        lines.push(line);
+        offset += Buffer.byteLength(line, 'utf-8');
+      }
+      return { lines, offsets };
+    };
+
+    const aData = linesOf(10);
+    const a = makeSession(
+      join('hashA', 'session_gap'),
+      aData.lines,
+      aData.offsets,
+      [
+        { fromSeq: 1, toSeq: 3, byteOffset: 0, count: 3 },
+        { fromSeq: 7, toSeq: 10, byteOffset: aData.offsets[7], count: 4 },
+      ]
+    );
+    const bData = linesOf(5);
+    const b = makeSession('session_healthy', bData.lines, bData.offsets, [
+      { fromSeq: 1, toSeq: 5, byteOffset: 0, count: 5 },
+    ]);
+    const bBefore = readFileSync(b.idxPath, 'utf-8');
+
+    const first = await repairEventLogIdxInSessionsRoot(root);
+    expect(first.scanned).toBe(2);
+    expect(first.repaired).toBe(1);
+    expectContiguous(readIdx(a.idxPath), 1, 10);
+    expect(readFileSync(b.idxPath, 'utf-8')).toBe(bBefore);
+
+    const second = await repairEventLogIdxInSessionsRoot(root);
+    expect(second.repaired).toBe(0);
+    expect(second.scanned).toBe(2);
   });
 });

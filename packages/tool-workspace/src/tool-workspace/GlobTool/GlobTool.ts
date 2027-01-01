@@ -192,6 +192,13 @@ async function walkDirAsync(
       // 实测单次 7960ms；模式显式点名该目录时不跳过（见 resolveSkipDirs）。
       if (skipDirs.has(entry.name)) continue;
       const childRelDir = relDir ? `${relDir}/${entry.name}` : entry.name;
+      // #2799：目录也要参与匹配（结果以分隔符结尾）——否则 `glob('*')` 在
+      // “仅有子目录”的目录上返回 []，调用方会误判为空目录。
+      if (matcher.test(fullPath) || matcher.test(childRelDir)) {
+        results.push(
+          fullPath.endsWith(path.sep) ? fullPath : `${fullPath}${path.sep}`
+        );
+      }
       await walkDirAsync(
         fullPath,
         matcher,
@@ -256,6 +263,12 @@ function walkDir(
       // 如果是目录，则递归遍历（"重目录"跳过语义与 walkDirAsync 一致）
       if (skipDirs.has(entry.name)) continue;
       const childRelDir = relDir ? `${relDir}/${entry.name}` : entry.name;
+      // #2799：匹配的目录也返回路径（以分隔符结尾），与 walkDirAsync 同语义。
+      if (matcher.test(fullPath) || matcher.test(childRelDir)) {
+        results.push(
+          fullPath.endsWith(path.sep) ? fullPath : `${fullPath}${path.sep}`
+        );
+      }
       walkDir(fullPath, matcher, results, limit, skipDirs, childRelDir);
     } else if (entry.isFile()) {
       // G2：仅按完整/相对路径（含分隔符）匹配，不再退化为 basename，使 `*` 不跨目录边界

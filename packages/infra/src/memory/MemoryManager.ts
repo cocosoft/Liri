@@ -4,7 +4,11 @@ import {
   resolveTeamMemoryDir,
 } from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
-import type { Memory, MemoryStats } from './types/Memory';
+import type {
+  Memory,
+  MemorySearchDiagnostics,
+  MemoryStats,
+} from './types/Memory';
 import { createMemory } from './types/Memory';
 // T-①07（A5 记忆分层收敛）T1-2：声明实现四个窄端口（`memory/ports/MemoryPort.ts`）。
 // 端口只覆盖本类**真实具备**的能力；本类中不属端口的能力（团队记忆／PYApp 集成／provider／
@@ -443,6 +447,34 @@ export class MemoryManagerImpl
   private readonly observability = new MemoryObservabilityTracker();
   /** GitHub #451：告警外部通知 sink（维护期 dispatch） */
   private observabilityAlertSink: MemoryObservabilityAlertSink | null = null;
+
+  /** #2803：最近一次 getRelevantMemories 的降级诊断 */
+  private lastSearchDiagnostics: MemorySearchDiagnostics = {
+    degraded: false,
+    mode: 'standard',
+    reasons: [],
+  };
+
+  getLastSearchDiagnostics(): MemorySearchDiagnostics {
+    return {
+      ...this.lastSearchDiagnostics,
+      reasons: [...this.lastSearchDiagnostics.reasons],
+    };
+  }
+
+  private markSearchDegraded(reason: string): void {
+    const reasons = this.lastSearchDiagnostics.degraded
+      ? [...this.lastSearchDiagnostics.reasons]
+      : [];
+    if (!reasons.includes(reason)) reasons.push(reason);
+    this.lastSearchDiagnostics = {
+      degraded: true,
+      mode: this.lastSearchDiagnostics.degraded
+        ? this.lastSearchDiagnostics.mode
+        : 'top-k-fallback',
+      reasons,
+    };
+  }
 
   /**
    * 构造函数
@@ -1134,6 +1166,11 @@ export class MemoryManagerImpl
     query: string,
     limit: number = 5
   ): Promise<Memory[]> {
+    this.lastSearchDiagnostics = {
+      degraded: false,
+      mode: 'standard',
+      reasons: [],
+    };
     // #2153：limit 归一化，0/负数/NaN 不再触发 slice 负截断或无效检索
     const normalizedLimit = Number.isFinite(limit)
       ? Math.max(0, Math.floor(limit))
@@ -1166,6 +1203,14 @@ export class MemoryManagerImpl
     // 获取更多候选（3x limit），给 LLM 精选留空间
     const candidateLimit = limit * 3;
     const results = await this.retriever.hybridSearch(query, candidateLimit);
+    const retrieverDiagnostics = this.retriever.getLastSearchDiagnostics?.();
+    if (retrieverDiagnostics?.degraded) {
+      this.lastSearchDiagnostics = {
+        degraded: true,
+        mode: retrieverDiagnostics.mode,
+        reasons: [...retrieverDiagnostics.reasons],
+      };
+    }
 
     // 通过关联图扩展关联记忆
     const resultIds = new Set(results.map((m) => m.id));
@@ -1237,10 +1282,12 @@ export class MemoryManagerImpl
 
           const selectedIds = parseSelectionResult(chatResult.content);
           const selected = applySelection(items, selectedIds);
-          if (selectedIds.length > 0 && selected.length === 0)
+          if (selectedIds.length > 0 && selected.length === 0) {
+            this.markSearchDegraded('llm-select-invalid');
             logger.warn('LLM 精选返回无效 ID，降级为 top-K', {
               candidates: combined.length,
             });
+          }
           if (selected.length > 0) {
             const selectedIdSet = new Set(selected.map((s) => s.id));
             const refined = combined.filter((m) => selectedIdSet.has(m.id));
@@ -1254,6 +1301,7 @@ export class MemoryManagerImpl
           }
         }
       } catch (err) {
+        this.markSearchDegraded('llm-select-fallback');
         await handleError(err, {
           module: 'memory:memoryManager',
           action: 'llmSelectMemories',

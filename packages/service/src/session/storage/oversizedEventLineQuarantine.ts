@@ -14,16 +14,32 @@ const CHUNK_SIZE = 64 * 1024;
 export const QUARANTINE_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** 残留 .quarantine-*.tmp 的保留期（1 小时；正常隔离远小于此时长） */
 export const QUARANTINE_TMP_RETENTION_MS = 60 * 60 * 1000;
+/**
+ * 隔离产物总量预算（#2800）：超过 8MB 的事件行隔离出的备份/外置文件可能是 GB 级；
+ * 仅靠 7 天 TTL 会让 160MB 级产物长期滞留。超预算时按 mtime 保留最新并删除最旧
+ * （至少保留最新一份，避免刚产出的取证现场被立即删空）。
+ */
+export const QUARANTINE_ARTIFACT_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 
 export interface QuarantineCleanupOptions {
   maxAgeMs?: number;
   tmpMaxAgeMs?: number;
+  maxTotalBytes?: number;
   now?: number;
 }
 
 export interface QuarantineCleanupResult {
   removedFiles: number;
   freedBytes: number;
+}
+
+type QuarantineArtifactKind = 'artifact' | 'tmp';
+
+interface QuarantineCandidate {
+  full: string;
+  kind: QuarantineArtifactKind;
+  mtimeMs: number;
+  size: number;
 }
 
 function artifactKind(
@@ -39,20 +55,16 @@ function artifactKind(
   return null;
 }
 
-async function cleanupDir(
+async function collectDirArtifacts(
   dir: string,
   baseName: string,
-  options: QuarantineCleanupOptions
-): Promise<QuarantineCleanupResult> {
-  const result: QuarantineCleanupResult = { removedFiles: 0, freedBytes: 0 };
-  const now = options.now ?? Date.now();
-  const maxAgeMs = options.maxAgeMs ?? QUARANTINE_ARTIFACT_RETENTION_MS;
-  const tmpMaxAgeMs = options.tmpMaxAgeMs ?? QUARANTINE_TMP_RETENTION_MS;
+  out: QuarantineCandidate[]
+): Promise<void> {
   let names: string[];
   try {
     names = await fs.readdir(dir);
   } catch {
-    return result;
+    return;
   }
   for (const name of names) {
     const kind = artifactKind(name, baseName);
@@ -61,36 +73,84 @@ async function cleanupDir(
     try {
       const st = await fs.stat(full);
       if (!st.isFile()) continue;
-      const ttl = kind === 'tmp' ? tmpMaxAgeMs : maxAgeMs;
-      if (now - st.mtimeMs < ttl) continue;
-      await fs.rm(full, { force: true });
+      out.push({ full, kind, mtimeMs: st.mtimeMs, size: st.size });
+    } catch {
+      // @ignore-catch — 统计失败跳过该条目，不影响其余清理
+    }
+  }
+}
+
+async function cleanupCandidates(
+  candidates: QuarantineCandidate[],
+  options: QuarantineCleanupOptions
+): Promise<QuarantineCleanupResult> {
+  const result: QuarantineCleanupResult = { removedFiles: 0, freedBytes: 0 };
+  const now = options.now ?? Date.now();
+  const maxAgeMs = options.maxAgeMs ?? QUARANTINE_ARTIFACT_RETENTION_MS;
+  const tmpMaxAgeMs = options.tmpMaxAgeMs ?? QUARANTINE_TMP_RETENTION_MS;
+  const maxTotalBytes =
+    options.maxTotalBytes ?? QUARANTINE_ARTIFACT_MAX_TOTAL_BYTES;
+  const remainingArtifacts: QuarantineCandidate[] = [];
+
+  for (const candidate of candidates) {
+    const ttl = candidate.kind === 'tmp' ? tmpMaxAgeMs : maxAgeMs;
+    if (now - candidate.mtimeMs < ttl) {
+      if (candidate.kind === 'artifact') remainingArtifacts.push(candidate);
+      continue;
+    }
+    try {
+      await fs.rm(candidate.full, { force: true });
       result.removedFiles += 1;
-      result.freedBytes += st.size;
+      result.freedBytes += candidate.size;
     } catch {
       // @ignore-catch — 清理失败不影响主流程，下次继续尝试
+    }
+  }
+
+  if (maxTotalBytes > 0 && remainingArtifacts.length > 0) {
+    remainingArtifacts.sort(
+      (a, b) => b.mtimeMs - a.mtimeMs || b.full.localeCompare(a.full)
+    );
+    let keptBytes = 0;
+    for (let i = 0; i < remainingArtifacts.length; i++) {
+      const item = remainingArtifacts[i];
+      // 至少保留最新一份：即便单份就超过预算，也留给取证窗口由 TTL 兜底。
+      const withinBudget =
+        keptBytes + item.size <= maxTotalBytes || i === 0;
+      if (withinBudget) {
+        keptBytes += item.size;
+        continue;
+      }
+      try {
+        await fs.rm(item.full, { force: true });
+        result.removedFiles += 1;
+        result.freedBytes += item.size;
+      } catch {
+        // @ignore-catch — 超预算清理失败跳过该条目，下次继续尝试
+      }
     }
   }
   return result;
 }
 
-/** 清理单个 events.jsonl 对应的过期隔离产物（按 mtime TTL） */
+/** 清理单个 events.jsonl 对应的过期/超预算隔离产物 */
 export async function cleanupQuarantinedEventArtifactsForFile(
   filePath: string,
   options: QuarantineCleanupOptions = {}
 ): Promise<QuarantineCleanupResult> {
-  return cleanupDir(dirname(filePath), basename(filePath), options);
+  const candidates: QuarantineCandidate[] = [];
+  await collectDirArtifacts(dirname(filePath), basename(filePath), candidates);
+  return cleanupCandidates(candidates, options);
 }
 
-/** 扫描 sessions 根目录，清理所有会话的过期隔离产物（启动/维护用） */
+/** 扫描 sessions 根目录，清理所有会话的过期/超预算隔离产物（启动/维护用） */
 export async function cleanupQuarantinedEventArtifactsInSessionsRoot(
   sessionsRoot: string,
   options: QuarantineCleanupOptions = {}
 ): Promise<QuarantineCleanupResult> {
-  const total: QuarantineCleanupResult = { removedFiles: 0, freedBytes: 0 };
+  const candidates: QuarantineCandidate[] = [];
   const walk = async (dir: string, depth: number): Promise<void> => {
-    const part = await cleanupDir(dir, 'events.jsonl', options);
-    total.removedFiles += part.removedFiles;
-    total.freedBytes += part.freedBytes;
+    await collectDirArtifacts(dir, 'events.jsonl', candidates);
     if (depth >= 4) return;
     let entries: Array<{ name: string; isDirectory(): boolean }>;
     try {
@@ -104,7 +164,7 @@ export async function cleanupQuarantinedEventArtifactsInSessionsRoot(
     }
   };
   await walk(sessionsRoot, 0);
-  return total;
+  return cleanupCandidates(candidates, options);
 }
 
 export interface OversizedQuarantineResult {

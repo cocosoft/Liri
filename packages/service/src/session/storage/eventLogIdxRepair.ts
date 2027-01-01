@@ -8,6 +8,7 @@
  * 派生索引：任何修复失败都不应阻断读取（调用方按 CS03 保守处理）。
  */
 import { promises as fs } from 'node:fs';
+import { join } from 'node:path';
 import type { EventIdxEntry } from './eventLogStorageTypes';
 
 const IDX_REPAIR_BATCH_SIZE = 256;
@@ -253,4 +254,107 @@ export async function repairEventLogIdxForHost(
     host.idxBatchStartOffset = result.pending.startOffset;
     host.idxBatchCount = result.pending.count;
   }
+}
+
+export interface EventLogIdxSweepResult {
+  /** 同时存在 events.idx 与 events.jsonl 的会话目录数 */
+  scanned: number;
+  /** 本次通过原子重建修复的会话数 */
+  repaired: number;
+  /** 已有索引无需改动（健康/空索引）的会话数 */
+  skipped: number;
+  /** 读取/修复过程异常的会话数（不阻断其他会话） */
+  failed: number;
+}
+
+async function readIdxEntriesFromFile(
+  idxFilePath: string
+): Promise<EventIdxEntry[]> {
+  const entries: EventIdxEntry[] = [];
+  let content: string;
+  try {
+    content = await fs.readFile(idxFilePath, 'utf8');
+  } catch {
+    return entries;
+  }
+  for (const line of content.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const entry = JSON.parse(line) as Partial<EventIdxEntry>;
+      if (
+        typeof entry?.fromSeq === 'number' &&
+        typeof entry?.toSeq === 'number' &&
+        typeof entry?.byteOffset === 'number' &&
+        typeof entry?.count === 'number'
+      ) {
+        entries.push(entry as EventIdxEntry);
+      }
+    } catch {
+      // @ignore-catch — 单行损坏跳过；空/无有效条目时不重建，保留读路径回退语义
+    }
+  }
+  return entries;
+}
+
+/**
+ * 启动期一次性 sessions 根巡检（#2801）：修复历史遗留的 idx 中间断档 /
+ * 首段错位 / 索引超前，避免“修复只在会话被再次打开时才生效”。
+ *
+ * 仅处理**已存在 events.idx** 的会话；连续但落后的尾部仍按 #2790 的既有
+ * 惰性语义留给会话打开时装回内存批，不在启动期扫描全文件尾部（除非断档触发重建）。
+ * 单个会话失败只计数，不阻断其他会话或启动流程。
+ */
+export async function repairEventLogIdxInSessionsRoot(
+  sessionsRoot: string
+): Promise<EventLogIdxSweepResult> {
+  const result: EventLogIdxSweepResult = {
+    scanned: 0,
+    repaired: 0,
+    skipped: 0,
+    failed: 0,
+  };
+  const visit = async (dir: string, depth: number): Promise<void> => {
+    const filePath = join(dir, 'events.jsonl');
+    const idxFilePath = join(dir, 'events.idx');
+    try {
+      const [eventsStat, idxStat] = await Promise.all([
+        fs.stat(filePath),
+        fs.stat(idxFilePath),
+      ]);
+      if (eventsStat.isFile() && idxStat.isFile()) {
+        result.scanned += 1;
+        const entries = await readIdxEntriesFromFile(idxFilePath);
+        if (entries.length === 0) {
+          result.skipped += 1;
+        } else {
+          const last = entries[entries.length - 1];
+          const repaired = await repairEventLogIdx({
+            filePath,
+            idxFilePath,
+            entries,
+            // 巡检目标为断档/错位；连续尾部滞后由读取路径惰性修复（#2790）。
+            tailSeq: last.toSeq,
+          });
+          if (repaired.mode === 'full') result.repaired += 1;
+          else result.skipped += 1;
+        }
+      }
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code !== 'ENOENT') result.failed += 1;
+    }
+    if (depth >= 4) return;
+    let entries: Array<{ name: string; isDirectory(): boolean }>;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      await visit(join(dir, entry.name), depth + 1);
+    }
+  };
+  await visit(sessionsRoot, 0);
+  return result;
 }

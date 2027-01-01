@@ -13,6 +13,11 @@ import { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
+import type {
+  MemorySearchDeps,
+  MemorySearchOptions,
+  MemorySearchOutcome,
+} from '@openliri/infra/memory';
 
 import { DEFAULT_LOCALE } from '@openliri/infra/constants';
 
@@ -79,6 +84,14 @@ export interface RecallMemoryDeps {
     sessionId: string,
     query: string
   ) => Promise<Array<{ entries: TranscriptEntryLike[] }>>;
+  /**
+   * #2802：可注入检索入口（app 装配注入带 SessionMemory/transcript 的
+   * `app/src/tools/memorySearchService.ts`，避免工具包反向依赖 app）。
+   */
+  searchMemory?: (
+    options: MemorySearchOptions,
+    deps?: MemorySearchDeps
+  ) => Promise<MemorySearchOutcome>;
 }
 
 /** 检索范围（P1-2；`team` 为团队记忆目录） */
@@ -101,7 +114,7 @@ function normalizeScope(value: unknown): RecallScope {
 const RECALL_MEMORY_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   type: 'string',
   description:
-    '格式化后的记忆条目文本（含来源与时间，条目间以 --- 分隔）；无命中或失败时为提示文本',
+    '格式化后的记忆条目文本（含来源与时间，条目间以 --- 分隔；检索降级时首行带 degraded/mode/reasons）；无命中或失败时为提示文本',
 };
 
 export class RecallMemoryTool {
@@ -164,8 +177,12 @@ export class RecallMemoryTool {
 
         try {
           // P1-2：统一检索服务（infra 唯一实现；与 MCP `memory_search` 共用）
-          const { searchMemory } = await import('@openliri/infra/memory');
-          const { scope, hits, fallbackReasons } = await searchMemory(
+          // #2802：生产装配可注入 app 侧已绑定 SessionMemory/transcript 的 searchMemory。
+          const { searchMemory: injectedSearchMemory, ...searchDeps } = deps;
+          const runSearch =
+            injectedSearchMemory ??
+            (await import('@openliri/infra/memory')).searchMemory;
+          const outcome = await runSearch(
             {
               scope: requestedScope,
               query,
@@ -173,8 +190,23 @@ export class RecallMemoryTool {
               type: typeFilter,
               limit,
             },
-            deps
+            searchDeps
           );
+          const { scope, hits, fallbackReasons } = outcome;
+          // #2803：降级信号显式传给调用方（输出首行 + metadata）。
+          const degraded = outcome.degraded === true;
+          const mode = outcome.mode ?? 'standard';
+          const degradedReasons = outcome.degradedReasons ?? [];
+          const degradedNotice = degraded
+            ? `【检索降级】degraded: true · mode: ${mode}${
+                degradedReasons.length
+                  ? ` · reasons: ${degradedReasons.join(', ')}`
+                  : ''
+              }`
+            : '';
+          const resultMetadata = degraded
+            ? { degraded: true, mode, degradedReasons }
+            : { degraded: false, mode };
 
           if (hits.length === 0) {
             // 2026-11-25 第 3 批：检索**失败**≠没有命中。原实现把 `*-failed` 一律渲染成
@@ -195,8 +227,12 @@ export class RecallMemoryTool {
                       : scope === 'global'
                         ? '未找到全局相关记忆。'
                         : '未找到相关记忆。';
-            return createToolResult(hint, {
-              newMessages: [{ role: 'system', content: hint }],
+            const text = degradedNotice
+              ? `${degradedNotice}\n${hint}`
+              : hint;
+            return createToolResult(text, {
+              metadata: resultMetadata,
+              newMessages: [{ role: 'system', content: text }],
             });
           }
 
@@ -225,13 +261,19 @@ export class RecallMemoryTool {
                 : '会话与全局';
 
           const hasTranscript = hits.some((h) => h.source === 'transcript');
-          return createToolResult(formatted, {
+          const text = degradedNotice
+            ? `${degradedNotice}\n\n${formatted}`
+            : formatted;
+          return createToolResult(text, {
+            metadata: resultMetadata,
             newMessages: [
               {
                 role: 'system',
-                content: hasTranscript
-                  ? `记忆无命中，已回退到原始会话记录：${hits.length} 条引用（耗时 ${executionTime}ms）。`
-                  : `已从${scopeLabel}记忆中找到 ${hits.length} 条相关记录（耗时 ${executionTime}ms）。`,
+                content:
+                  (hasTranscript
+                    ? `记忆无命中，已回退到原始会话记录：${hits.length} 条引用（耗时 ${executionTime}ms）。`
+                    : `已从${scopeLabel}记忆中找到 ${hits.length} 条相关记录（耗时 ${executionTime}ms）。`) +
+                  (degraded ? ` 检索降级：mode=${mode}` : ''),
               },
             ],
           });

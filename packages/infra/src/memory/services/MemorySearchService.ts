@@ -18,7 +18,11 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { resolveTeamMemoryDir } from '../../environment/paths';
 import { getMemoryManager } from '../MemoryManager';
 import { MemoryRetrieverImpl } from '../retrievers/MemoryRetriever';
-import type { Memory } from '../types/Memory';
+import type {
+  Memory,
+  MemorySearchDiagnostics,
+  MemorySearchMode,
+} from '../types/Memory';
 
 const logger = getLogger('memory:search');
 
@@ -84,6 +88,12 @@ export interface MemorySearchOutcome {
    * `transcript-unavailable` / `transcript-search-failed`
    */
   fallbackReasons: string[];
+  /** #2803：是否存在语义/LLM 精选降级（由各检索源诊断聚合） */
+  degraded?: boolean;
+  /** 生效检索模式：standard / keyword-only / top-k-fallback */
+  mode?: MemorySearchMode;
+  /** 结构化降级原因（如 semantic-search-unavailable / llm-select-fallback） */
+  degradedReasons?: string[];
 }
 
 /** 会话记忆能力（窄接口） */
@@ -94,6 +104,8 @@ export interface SessionMemorySource {
     topK?: number
   ): Promise<Array<{ content?: string; type?: string; timestamp?: string }>>;
   getMemoryContext(sessionId: string): string;
+  /** #2803：最近一次检索的降级诊断（可选，兼容旧桩） */
+  getLastSearchDiagnostics?(): MemorySearchDiagnostics;
 }
 
 /** 全局记忆能力（窄接口） */
@@ -118,6 +130,8 @@ export interface GlobalMemorySource {
   >;
   /** 高级检索（无查询词时列全部）用；缺省 = 不可用 */
   getAllMemories?: () => Promise<Memory[]>;
+  /** #2803：最近一次检索的降级诊断（可选，兼容旧桩） */
+  getLastSearchDiagnostics?(): MemorySearchDiagnostics;
 }
 
 /** 团队记忆能力（窄接口；共享目录内容，独立目录） */
@@ -135,6 +149,8 @@ export interface TeamMemorySource {
       id?: string;
     }>
   >;
+  /** #2803：最近一次检索的降级诊断（可选，兼容旧桩） */
+  getLastSearchDiagnostics?(): MemorySearchDiagnostics;
 }
 
 /** 可注入依赖（缺省：全局/团队走真实实现；会话/transcript 无默认值） */
@@ -180,6 +196,15 @@ async function resolveTeamMemorySource(): Promise<TeamMemorySource> {
         ...(m.metadata.tags ? { tags: m.metadata.tags } : {}),
         id: m.id,
       }));
+    },
+    getLastSearchDiagnostics() {
+      return (
+        retriever.getLastSearchDiagnostics?.() ?? {
+          degraded: false,
+          mode: 'standard' as const,
+          reasons: [],
+        }
+      );
     },
   };
 }
@@ -230,7 +255,14 @@ export async function searchMemory(
   const scope: Exclude<MemorySearchScope, 'auto'> =
     requested === 'auto' ? (sessionId ? 'session' : 'global') : requested;
   if (limit <= 0) {
-    return { scope, hits: [], fallbackReasons: [] };
+    return {
+      scope,
+      hits: [],
+      fallbackReasons: [],
+      degraded: false,
+      mode: 'standard',
+      degradedReasons: [],
+    };
   }
 
   const resolveSession = deps.resolveSessionMemory;
@@ -239,6 +271,22 @@ export async function searchMemory(
 
   const hits: MemorySearchHit[] = [];
   const fallbackReasons: string[] = [];
+  const degradedReasons: string[] = [];
+  let degradedMode: MemorySearchMode = 'standard';
+  const absorbDiagnostics = (diag: MemorySearchDiagnostics | undefined): void => {
+    if (!diag?.degraded) return;
+    for (const reason of diag.reasons ?? []) {
+      if (!degradedReasons.includes(reason)) degradedReasons.push(reason);
+    }
+    if (diag.mode === 'keyword-only') {
+      degradedMode = 'keyword-only';
+    } else if (
+      diag.mode === 'top-k-fallback' &&
+      degradedMode !== 'keyword-only'
+    ) {
+      degradedMode = 'top-k-fallback';
+    }
+  };
   const addUnique = (items: MemorySearchHit[]): void => {
     for (const hit of items) {
       if (hits.length >= limit) break;
@@ -272,6 +320,9 @@ export async function searchMemory(
       hits,
       fallbackReasons:
         hits.length === 0 ? ['query-required', ...fallbackReasons] : [],
+      degraded: false,
+      mode: 'standard',
+      degradedReasons: [],
     };
   }
 
@@ -289,6 +340,7 @@ export async function searchMemory(
           query,
           typeFilter ? limit * 3 : limit
         );
+        absorbDiagnostics(mm.getLastSearchDiagnostics?.());
         addUnique(
           items
             .filter((item) => !typeFilter || item.type === typeFilter)
@@ -314,6 +366,7 @@ export async function searchMemory(
     try {
       const team = await resolveTeam();
       const items = await team.search(query, typeFilter ? limit * 3 : limit);
+      absorbDiagnostics(team.getLastSearchDiagnostics?.());
       addUnique(
         items
           .filter((item) => !typeFilter || item.type === typeFilter)
@@ -346,6 +399,7 @@ export async function searchMemory(
           query,
           typeFilter ? limit * 3 : limit
         );
+        absorbDiagnostics(mm.getLastSearchDiagnostics?.());
         addUnique(
           memories
             .filter((m) => !typeFilter || m.metadata?.type === typeFilter)
@@ -436,9 +490,19 @@ export async function searchMemory(
     type: typeFilter || undefined,
     count: hits.length,
     fallbackReasons,
+    degraded: degradedMode !== 'standard',
+    mode: degradedMode,
+    degradedReasons,
   });
 
-  return { scope, hits, fallbackReasons };
+  return {
+    scope,
+    hits,
+    fallbackReasons,
+    degraded: degradedMode !== 'standard',
+    mode: degradedMode,
+    degradedReasons,
+  };
 }
 
 /** 高级检索选项（`MemoryTool` / `SearchToolImpl` 的能力面） */

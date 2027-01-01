@@ -234,4 +234,49 @@ describe('searchMemory（统一服务）', () => {
     expect(out.hits).toEqual([]);
     expect(out.fallbackReasons).toContain('transcript-search-failed');
   });
+
+  it('聚合会话/全局源的降级诊断，keyword-only 优先于 top-k-fallback（#2803）', async () => {
+    const deps: MemorySearchDeps = {
+      resolveSessionMemory: async () => ({
+        searchMemory: async () => [{ content: 'S 决策', type: 'decision' }],
+        getMemoryContext: () => '',
+        getLastSearchDiagnostics: () => ({
+          degraded: true,
+          mode: 'keyword-only',
+          reasons: ['semantic-search-unavailable'],
+        }),
+      }),
+      resolveGlobalMemory: async () => ({
+        getRelevantMemories: async () => [
+          {
+            content: 'G 决策',
+            createdAt: new Date(0),
+            metadata: { type: 'decision' },
+          },
+        ],
+        getLastSearchDiagnostics: () => ({
+          degraded: true,
+          mode: 'top-k-fallback',
+          reasons: ['llm-select-fallback'],
+        }),
+      }),
+      searchTranscript: async () => [],
+    };
+    const out = await searchMemory(
+      { query: 'x', sessionId: 's1', scope: 'all' },
+      deps
+    );
+    expect(out.degraded).toBe(true);
+    expect(out.mode).toBe('keyword-only');
+    expect(out.degradedReasons).toEqual(
+      expect.arrayContaining(['semantic-search-unavailable', 'llm-select-fallback'])
+    );
+  });
+
+  it('无降级源时 outcome 保持 degraded=false / mode=standard', async () => {
+    const out = await searchMemory({ query: 'x', sessionId: 's1' }, makeDeps());
+    expect(out.degraded).toBe(false);
+    expect(out.mode).toBe('standard');
+    expect(out.degradedReasons).toEqual([]);
+  });
 });

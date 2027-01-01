@@ -16,7 +16,6 @@ import type {
 } from '../contracts/sessionPersistenceContract';
 import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
 import { MessageToEventMigrator } from '../storage/MessageToEventMigrator';
-import type { EventLogStorage } from '../storage/EventLogStorage';
 
 const logger = getLogger('session:kernel:migration');
 
@@ -109,12 +108,8 @@ export function convertLegacyMessagesToEvents(
   messages: readonly Message[],
   sessionId: string
 ): LegacyConvertResult {
-  // convertMessage 不触达 EventLogStorage 的 I/O；用最小 stub 满足构造签名
-  const migrator = new MessageToEventMigrator(
-    {} as EventLogStorage,
-    sessionId,
-    'default'
-  );
+  // convertMessage 不触达 eventLog I/O；纯转换路径直接传 undefined
+  const migrator = new MessageToEventMigrator(undefined, sessionId, 'default');
   const events: SessionEventInput[] = [];
   const warnings: string[] = [];
   let nextSeq = 1;

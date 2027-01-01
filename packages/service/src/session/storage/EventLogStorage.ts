@@ -132,16 +132,6 @@ registerMemoryAttributionProvider({
   },
 });
 
-/** #2919：memory:pressure L1+ 释放所有实例的可重建事件快照（返回释放条数） */
-export function releaseEventLogSnapshotsForPressure(): number {
-  let released = 0;
-  for (const storage of eventLogStorageInstances) {
-    const before = storage.getMemoryStats().snapshotEvents;
-    storage.releaseMemory();
-    released += before;
-  }
-  return released;
-}
 export { appendEventLineWithRetry } from './eventAppendRetry';
 import type {
   EventIdxEntry,

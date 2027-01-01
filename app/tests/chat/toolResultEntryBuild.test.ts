@@ -13,14 +13,14 @@ import { classifyTurn } from '@modules/query/ReActLoop';
 const tc = { id: 'call_1', name: 'bash' };
 
 describe('buildExecutedToolResultEntry', () => {
-  it('保留上游给出的 failureKind（安全门拦截 ⇒ environment_blocked 而非 invalid）', () => {
+  it('保留上游给出的 failureKind（#2647 safety_blocked 属可修正拒绝 ⇒ invalid）', () => {
     const entry = buildExecutedToolResultEntry(tc, {
       error: '安全检查失败: 复合命令被拒绝',
       failureKind: 'safety_blocked',
     });
     expect(entry.status).toBe('error');
     expect(entry.failureKind).toBe('safety_blocked');
-    expect(classifyTurn([entry])).toBe('environment_blocked');
+    expect(classifyTurn([entry])).toBe('invalid');
   });
 
   it('未分类的失败兜底为 tool_error（保持既有 invalid 语义）', () => {

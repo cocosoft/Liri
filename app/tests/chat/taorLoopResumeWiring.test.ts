@@ -37,6 +37,8 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import type http from 'http';
 
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
 import { ChatManagerImpl } from '../../src/chat/ChatManager.js';
 import { ChatBootstrap } from '../../src/chat/manager/bootstrap.js';
 import type { ChatBootstrapDeps } from '../../src/chat/manager/bootstrap.js';
@@ -60,6 +62,9 @@ import type { ChatOrchestratorHost } from '../../src/chat/orchestrator/ChatOrche
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { Message } from '@modules/session/types/message.js';
 import type { ToolAwareClient } from '@modules/ai';
+
+// 组合根最小依赖：本文件经 checkpoint handlers 触发 CoreAPIImpl 方法
+setCoreApiAppDeps(minimalCoreApiAppDeps());
 
 /** 私有成员访问（TS `private` 仅编译期约束；此处为回归内部语义所必需） */
 type ChatManagerInternals = {

@@ -1316,6 +1316,31 @@ export class SessionAgentOps {
       });
   }
 
+  /** Phase P2：lite 会话列表页查询（作用域/归档/分区/分页下推到网关） */
+  async listLiteSessionsPage(
+    query?: import('@modules/session').LiteSessionQuery
+  ): Promise<import('@modules/session').LiteSessionPage> {
+    const { queryLiteSessions } = await import('@modules/session');
+    try {
+      const gateway = this.deps.getChatManager().getSessionGateway();
+      if (
+        gateway &&
+        'listLiteSessionsPage' in (gateway as unknown as Record<string, unknown>)
+      ) {
+        return (
+          gateway as unknown as {
+            listLiteSessionsPage: (
+              q?: import('@modules/session').LiteSessionQuery
+            ) => Promise<import('@modules/session').LiteSessionPage>;
+          }
+        ).listLiteSessionsPage(query);
+      }
+    } catch (_err) {
+      // 降级到 listLiteSessions + 纯查询
+    }
+    return queryLiteSessions(await this.listLiteSessions(), query ?? {});
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     // 多租户 P1：跨身份删除**直接拒绝**（不落任何删除动作）——
     // `chatSessions` 是进程级共享 Map，若不拦，B 的请求会把 A 的内存会话删掉。

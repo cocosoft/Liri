@@ -398,6 +398,12 @@ export class CoreAPIImpl extends CoreAPIImplSessionBase implements CoreAPI {
     return this.sessionAgentOps.listLiteSessions();
   }
 
+  async listLiteSessionsPage(
+    query?: import('@modules/session').LiteSessionQuery
+  ): Promise<import('@modules/session').LiteSessionPage> {
+    return this.sessionAgentOps.listLiteSessionsPage(query);
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     return this.sessionAgentOps.deleteSession(sessionId);
   }

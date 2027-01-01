@@ -41,6 +41,11 @@ import {
   listLiteSessions,
   type LiteSessionSummary,
 } from './gateway/LiteSessionLister.js';
+import {
+  queryLiteSessions,
+  type LiteSessionPage,
+  type LiteSessionQuery,
+} from './gateway/LiteSessionQuery.js';
 // 大文件拆分（spec §34 批 C3）：FTS5 分片索引簇外迁（存储/引擎/定时器/重建/检索）
 import { SessionGatewayFtsIndex } from './gateway/GatewayFtsIndex.js';
 // 大文件拆分（R04-001 文件行数门禁）：fork 前置的**源会话**解析与校验外迁
@@ -1056,6 +1061,17 @@ export class SessionGateway {
       }
     }
     return sessions;
+  }
+
+  /**
+   * Phase P2：页级 lite 会话查询（作用域/归档/分区/分页在网关数据源层收口，
+   * 避免 HTTP handler 先全量合并再手工过滤切片）。
+   */
+  async listLiteSessionsPage(
+    query: LiteSessionQuery = {}
+  ): Promise<LiteSessionPage> {
+    const all = await this.listLiteSessions();
+    return queryLiteSessions(all, query);
   }
 
   /**

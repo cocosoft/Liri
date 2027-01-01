@@ -264,7 +264,48 @@ export async function handleListSessions(
           }))
         : list;
 
-    // P2-4：分页契约（`paginated=1`）——默认不启用，保持数组响应不变
+    // P2-4：分页契约（`paginated=1`）——默认不启用，保持数组响应不变。
+    // Phase P2：lite + paginated 走网关页查询（作用域/归档/分区/分页收口到数据源层）。
+    if (
+      lite &&
+      url.searchParams.get('paginated') === '1' &&
+      typeof (coreAPI as unknown as { listLiteSessionsPage?: unknown })
+        .listLiteSessionsPage === 'function'
+    ) {
+      const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
+      const rawOffset = Number.parseInt(
+        url.searchParams.get('offset') ?? '',
+        10
+      );
+      const sectionFilter = (url.searchParams.get('section') ?? '').trim();
+      const page = await coreAPI.listLiteSessionsPage({
+        ...(scope.moduleType ? { moduleType: scope.moduleType } : {}),
+        ...(scope.projectId ? { projectId: scope.projectId } : {}),
+        includeArchived: url.searchParams.get('includeArchived') === 'true',
+        ...(sectionFilter ? { section: sectionFilter } : {}),
+        limit: Number.isFinite(rawLimit) ? rawLimit : 100,
+        offset: Number.isFinite(rawOffset) ? rawOffset : 0,
+      });
+      const pageBody = JSON.stringify({
+        ...page,
+        items: withUnread(page.items),
+      });
+      const pageEtag = buildSessionListEtag(pageBody);
+      const pageHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ETag: pageEtag,
+        'X-Session-Revision': pageEtag,
+        'Cache-Control': 'private, no-cache',
+      };
+      if (isSessionListNotModified(req.headers['if-none-match'], pageEtag)) {
+        res.writeHead(304, pageHeaders);
+        res.end();
+        return;
+      }
+      res.writeHead(200, pageHeaders);
+      res.end(pageBody);
+      return;
+    }
     if (url.searchParams.get('paginated') === '1') {
       const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
       const rawOffset = Number.parseInt(

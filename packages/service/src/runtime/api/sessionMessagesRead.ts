@@ -699,8 +699,42 @@ export class SessionMessagesRead {
    */
   private readonly _derivedMessagesCache = new LRUCache<{
     fingerprint: string;
+    /** #2849：轻量指纹（generation/size/overlay/metadata），用于缓存命中前免读全量事件 */
+    lightFingerprint?: string;
     messages: DerivedSessionMessages;
-  }>(8);
+  }>(32);
+
+  /**
+   * #2849：热读轻量指纹 —— 仅依赖 generation/size/metadata 与兼容 overlay，
+   * 不读取全量 kernel events / 投影消息，命中时可直接返回缓存副本。
+   */
+  private async _computeLightDerivationFingerprint(
+    sessionId: string
+  ): Promise<string | null> {
+    const hook = getSessionGatewayKernelReadProvider();
+    if (!hook?.readSessionGeneration || !hook?.readSessionSizeBytes) {
+      return null;
+    }
+    try {
+      const generation = await hook.readSessionGeneration(sessionId);
+      const sizeBytes = await hook.readSessionSizeBytes(sessionId);
+      if (generation === undefined || sizeBytes === undefined) return null;
+      const overlay = await this._readKernelProjectionOverlay(sessionId);
+      const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
+        ?.metadata;
+      const metaHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            overlay: overlay ?? null,
+            metadata: sessionMeta ?? null,
+          })
+        )
+        .digest('hex');
+      return `${generation}|${sizeBytes}|${metaHash}`;
+    } catch {
+      return null;
+    }
+  }
 
   /**
    * P2-7/G4（2026-09-25）：派生读路径的**取数头部**（**不含 events**）。
@@ -875,9 +909,15 @@ export class SessionMessagesRead {
     blocks?: Array<Record<string, unknown>>;
     metadata?: Record<string, unknown>;
   }> | null> {
-    // P2-7/G4（2026-09-25）：取数拆到 `_loadDerivationHead` / `_loadDerivationEvents`，
-    // 与 `verifySessionDerivation` 共用（避免两处重复"分区解析 + 事件循环"）。
-    // ⚠️ 缓存命中路径**顺序不变**：head 不含 events ⇒ 命中时不会读事件（N-55 的省算语义保持）。
+    // #2849：先做轻量指纹命中检查，热读命中不触发全量事件/投影读取与哈希
+    const lightFingerprint =
+      await this._computeLightDerivationFingerprint(sessionId);
+    if (lightFingerprint) {
+      const lightCached = this._derivedMessagesCache.get(sessionId);
+      if (lightCached?.lightFingerprint === lightFingerprint) {
+        return cloneDerivedMessages(lightCached.messages);
+      }
+    }
     const head = await this._loadDerivationHead(sessionId);
     if (!head) return null;
     const {
@@ -953,6 +993,7 @@ export class SessionMessagesRead {
           const snapshotMessages = snapshot as DerivedSessionMessages;
           this._derivedMessagesCache.set(sessionId, {
             fingerprint,
+            ...(lightFingerprint ? { lightFingerprint } : {}),
             messages: snapshotMessages,
           });
           return cloneDerivedMessages(snapshotMessages);
@@ -1106,6 +1147,7 @@ export class SessionMessagesRead {
     // N-55：写入派生缓存（指纹与上面的命中判据一致）
     this._derivedMessagesCache.set(sessionId, {
       fingerprint,
+      ...(lightFingerprint ? { lightFingerprint } : {}),
       messages: result as DerivedSessionMessages,
     });
     if (snapshotStore && snapshotIdentity) {

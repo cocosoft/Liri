@@ -42,7 +42,6 @@ import {
   resolveSnapshotsDir,
 } from '@openliri/infra/environment';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
-import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine';
 
 const logger = getLogger('session:artifact-retention');
 
@@ -69,14 +68,10 @@ export interface ArtifactRetentionPolicy {
   otelTraceKeepDays: number;
   /** logs/app.log.<时间戳> 轮转件保留天数（**活跃的 app.log 本体永不删**） */
   logKeepDays: number;
-  /** transcripts/*.jsonl 保留天数 */
-  transcriptKeepDays: number;
   /** tool-results/*.txt 保留天数 */
   toolResultKeepDays: number;
   /** 2026-12-26：run-logs/*.jsonl 按日运行日志保留天数 */
   runLogKeepDays: number;
-  /** 2026-12-26：migrations/<dir> 旧迁移回滚备份目录保留天数 */
-  migrationBackupKeepDays: number;
   /** 2026-12-26（Phase 23）：backups 根目录手动迁移快照保留天数 */
   manualBackupKeepDays: number;
   /** 2026-12-26（Phase 33）：data/plans 终态计划文件保留天数（保留 pending/running） */
@@ -109,11 +104,8 @@ export const DEFAULT_ARTIFACT_RETENTION: ArtifactRetentionPolicy = {
   otelTraceKeepDays: 7,
   // 轮转日志比遥测更可能被翻查（且单文件可达 71MB）⇒ 给 14 天（唯一事实源见 LOG_RETENTION_POLICY）
   logKeepDays: LOG_RETENTION_POLICY.retentionDays,
-  transcriptKeepDays: 30,
   toolResultKeepDays: 30,
   runLogKeepDays: 30,
-  // 2026-12-26：旧迁移回滚备份 30 天保留（过期清理，近期 db-before-* 保留）
-  migrationBackupKeepDays: 30,
   // 2026-12-26（Phase 23）：backups 根目录手动迁移快照 30 天保留（排除受管 app 目录）
   manualBackupKeepDays: 30,
   // 2026-12-26（Phase 33）：终态计划 30 天保留（与 snapshots/transcripts 口径一致）
@@ -136,17 +128,10 @@ export interface ArtifactRetentionReport {
   snapshots: RetentionStats;
   otelTraces: RetentionStats;
   logs: RetentionStats;
-  transcripts: RetentionStats;
   toolResults: RetentionStats;
   runLogs: RetentionStats;
-  /** 2026-12-26：FTS 派生索引孤儿分片清理统计 */
-  ftsIndex: RetentionStats;
-  /** 2026-12-26：旧迁移备份目录清理统计 */
-  migrations: RetentionStats;
   /** 2026-12-26（Phase 23）：backups 根目录手动迁移快照清理统计 */
   manualBackups: RetentionStats;
-  /** #2789：会话超大行隔离产物（过期备份/外置行/残留 tmp）周期清理统计 */
-  quarantineArtifacts: RetentionStats;
   /** 2026-12-26（Phase 33）：终态计划文件清理统计 */
   plans: RetentionStats;
   eventLoopBlocks: RetentionStats;
@@ -162,14 +147,8 @@ export interface ArtifactRetentionDirs {
   snapshots?: string;
   otelTraces?: string;
   logs?: string;
-  transcripts?: string;
   toolResults?: string;
   runLogs?: string;
-  /** 2026-12-26：FTS 清理所需目录（三者同时注入才执行，避免测试误扫生产） */
-  ftsIndex?: string;
-  sessions?: string;
-  sessionKernel?: string;
-  migrations?: string;
   /** 2026-12-26（Phase 23）：backups 根目录（用于手动快照保留，排除 app） */
   backups?: string;
   /** 2026-12-26（Phase 33）：plans 根目录（终态计划按龄保留） */
@@ -574,8 +553,6 @@ export async function runArtifactRetention(
     const otelTracesDir =
       params.dirs?.otelTraces ?? resolveDataSubDir('otel-traces');
     const logsDir = params.dirs?.logs ?? resolveDataSubDir('logs');
-    const transcriptsDir =
-      params.dirs?.transcripts ?? resolveDataSubDir('transcripts');
     const toolResultsDir =
       params.dirs?.toolResults ?? resolveDataSubDir('tool-results');
     // 测试显式传 dirs 时若未注入 runLogs 则跳过，避免扫描生产数据目录
@@ -621,11 +598,7 @@ export async function runArtifactRetention(
       // 其它 logger 的 `*.log` 同样不匹配 ⇒ 活跃文件与异构日志一律不碰
       match: (n) => n.startsWith('app.log.'),
     });
-    const transcripts = await pruneFilesByAge({
-      dir: transcriptsDir,
-      cutoffMs: now - policy.transcriptKeepDays * MS_PER_DAY,
-      match: (n) => n.endsWith('.jsonl'),
-    });
+
     const toolResults = await pruneFilesByAge({
       dir: toolResultsDir,
       cutoffMs: now - policy.toolResultKeepDays * MS_PER_DAY,
@@ -636,39 +609,6 @@ export async function runArtifactRetention(
           dir: runLogsDir,
           cutoffMs: now - policy.runLogKeepDays * MS_PER_DAY,
           match: (n) => n.endsWith('.jsonl'),
-        })
-      : emptyStats();
-    // 旧 FTS 派生索引已退休（v0.5.0 kernel-only 消息搜索）；保留报告字段为 0 兼容结构。
-    const ftsIndex = emptyStats();
-    // #2789：会话超大行隔离产物按既有制品保留节拍周期回收；测试传 dirs 时需显式注入 sessions，避免误扫生产。
-    let quarantineArtifacts = emptyStats();
-    const quarantineSessionsDir = params.dirs
-      ? params.dirs.sessions
-      : resolveDataSubDir('sessions');
-    if (quarantineSessionsDir) {
-      try {
-        const cleaned = await cleanupQuarantinedEventArtifactsInSessionsRoot(
-          quarantineSessionsDir,
-          { now }
-        );
-        quarantineArtifacts = {
-          deleted: cleaned.removedFiles,
-          bytesFreed: cleaned.freedBytes,
-        };
-      } catch (err) {
-        logger.warn('隔离产物周期清理失败（下一轮重试）', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-    // 2026-12-26（Phase 8）：旧迁移回滚备份目录按龄保留。
-    const migrationsDir = params.dirs
-      ? params.dirs.migrations
-      : resolveDataSubDir('migrations');
-    const migrations = migrationsDir
-      ? await pruneOldSubdirectories({
-          dir: migrationsDir,
-          cutoffMs: now - policy.migrationBackupKeepDays * MS_PER_DAY,
         })
       : emptyStats();
     // 2026-12-26（Phase 23）：backups 根目录手动快照按龄保留；永不触碰受管 app 目录。
@@ -709,13 +649,9 @@ export async function runArtifactRetention(
       snapshots,
       otelTraces,
       logs,
-      transcripts,
       toolResults,
       runLogs,
-      ftsIndex,
-      migrations,
       manualBackups,
-      quarantineArtifacts,
       plans,
       eventLoopBlocks,
       inbox,
@@ -728,13 +664,9 @@ export async function runArtifactRetention(
       snapshots.deleted +
       otelTraces.deleted +
       logs.deleted +
-      transcripts.deleted +
       toolResults.deleted +
       runLogs.deleted +
-      ftsIndex.deleted +
-      migrations.deleted +
       manualBackups.deleted +
-      quarantineArtifacts.deleted +
       plans.deleted +
       eventLoopBlocks.deleted +
       inbox.deleted;
@@ -750,13 +682,9 @@ export async function runArtifactRetention(
         snapshots: withMb(snapshots),
         otelTraces: withMb(otelTraces),
         logs: withMb(logs),
-        transcripts: withMb(transcripts),
         toolResults: withMb(toolResults),
         runLogs: withMb(runLogs),
-        ftsIndex: withMb(ftsIndex),
-        migrations: withMb(migrations),
         manualBackups: withMb(manualBackups),
-        quarantineArtifacts: withMb(quarantineArtifacts),
         plans: withMb(plans),
         eventLoopBlocks: withMb(eventLoopBlocks),
         inbox,

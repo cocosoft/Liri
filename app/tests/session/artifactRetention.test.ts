@@ -46,7 +46,6 @@ function makeRoots(): {
   snapshots: string;
   otelTraces: string;
   logs: string;
-  transcripts: string;
   toolResults: string;
   runLogs: string;
   eventLoopBlocks: string;
@@ -58,7 +57,6 @@ function makeRoots(): {
   const snapshots = join(root, 'snapshots');
   const otelTraces = join(root, 'otel-traces');
   const logs = join(root, 'logs');
-  const transcripts = join(root, 'transcripts');
   const toolResults = join(root, 'tool-results');
   const runLogs = join(root, 'run-logs');
   // 2026-09-22：必须注入探针产物目录 —— 否则 `dirs` 缺该键时会**回落到生产路径**
@@ -70,7 +68,6 @@ function makeRoots(): {
     snapshots,
     otelTraces,
     logs,
-    transcripts,
     toolResults,
     runLogs,
     eventLoopBlocks,
@@ -81,7 +78,6 @@ function makeRoots(): {
     snapshots,
     otelTraces,
     logs,
-    transcripts,
     toolResults,
     runLogs,
     eventLoopBlocks,
@@ -264,7 +260,7 @@ describe('D3：rollback snapshots 双重判据', () => {
   });
 });
 
-describe('D3 补充：otel-traces / logs / transcripts / tool-results', () => {
+describe('D3 补充：otel-traces / logs / tool-results', () => {
   test('otel-traces：超龄按日文件被删、当天保留', async () => {
     const dirs = makeRoots();
     const old = fileWithAge(dirs.otelTraces, '2026-01-01.jsonl', 30);
@@ -308,21 +304,6 @@ describe('D3 补充：otel-traces / logs / transcripts / tool-results', () => {
     await runArtifactRetention({ dirs, policy: { logKeepDays: 14 } });
 
     expect(existsSync(fresh)).toBe(true);
-  });
-
-  test('transcripts：超龄 .jsonl 删、近期留', async () => {
-    const dirs = makeRoots();
-    const old = fileWithAge(dirs.transcripts, 'sess_old.jsonl', 40);
-    const fresh = fileWithAge(dirs.transcripts, 'sess_new.jsonl', 2);
-
-    const report = await runArtifactRetention({
-      dirs,
-      policy: { transcriptKeepDays: 30 },
-    });
-
-    expect(existsSync(old)).toBe(false);
-    expect(existsSync(fresh)).toBe(true);
-    expect(report.transcripts.deleted).toBe(1);
   });
 
   test('tool-results：超龄 .txt 删、近期留', async () => {

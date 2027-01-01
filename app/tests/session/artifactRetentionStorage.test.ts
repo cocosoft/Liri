@@ -25,7 +25,7 @@ afterEach(() => {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
+describe('ArtifactRetention：制品保留', () => {
   it('Phase 33：仅清理超龄终态计划，保留活跃/近期/损坏计划', async () => {
     const root = newRoot();
     const plansDir = join(root, 'plans');
@@ -84,9 +84,7 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
       checkpoints: join(root, 'checkpoints'),
       snapshots: join(root, 'snapshots'),
       otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),
-      transcripts: join(root, 'transcripts'),
-      toolResults: join(root, 'tool-results'),
+      logs: join(root, 'logs'),      toolResults: join(root, 'tool-results'),
       runLogs: join(root, 'run-logs'),
       eventLoopBlocks: join(root, 'eventloop-blocks'),
       plans: plansDir,
@@ -96,9 +94,7 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
       dirsBundle.checkpoints,
       dirsBundle.snapshots,
       dirsBundle.otelTraces,
-      dirsBundle.logs,
-      dirsBundle.transcripts,
-      dirsBundle.toolResults,
+      dirsBundle.logs,      dirsBundle.toolResults,
       dirsBundle.runLogs,
       dirsBundle.eventLoopBlocks,
     ]) {
@@ -157,9 +153,7 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
       checkpoints: join(root, 'checkpoints'),
       snapshots: join(root, 'snapshots'),
       otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),
-      transcripts: join(root, 'transcripts'),
-      toolResults: join(root, 'tool-results'),
+      logs: join(root, 'logs'),      toolResults: join(root, 'tool-results'),
       runLogs: join(root, 'run-logs'),
       eventLoopBlocks: join(root, 'eventloop-blocks'),
       backups: backupsDir,
@@ -169,9 +163,7 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
       dirsBundle.checkpoints,
       dirsBundle.snapshots,
       dirsBundle.otelTraces,
-      dirsBundle.logs,
-      dirsBundle.transcripts,
-      dirsBundle.toolResults,
+      dirsBundle.logs,      dirsBundle.toolResults,
       dirsBundle.runLogs,
       dirsBundle.eventLoopBlocks,
     ]) {
@@ -216,9 +208,7 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
       checkpoints: join(root, 'checkpoints'),
       snapshots: join(root, 'snapshots'),
       otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),
-      transcripts: join(root, 'transcripts'),
-      toolResults: join(root, 'tool-results'),
+      logs: join(root, 'logs'),      toolResults: join(root, 'tool-results'),
       runLogs: join(root, 'run-logs'),
       eventLoopBlocks: join(root, 'eventloop-blocks'),
     };
@@ -226,9 +216,7 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
       dirsBundle.checkpoints,
       dirsBundle.snapshots,
       dirsBundle.otelTraces,
-      dirsBundle.logs,
-      dirsBundle.transcripts,
-      dirsBundle.toolResults,
+      dirsBundle.logs,      dirsBundle.toolResults,
       dirsBundle.runLogs,
       dirsBundle.eventLoopBlocks,
     ]) {
@@ -245,53 +233,5 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     expect(existsSync(newFile)).toBe(true);
   });
 
-  it('旧迁移备份目录按龄清理，近期目录与普通文件保留', async () => {
-    const root = newRoot();
-    const migrations = join(root, 'migrations');
-    mkdirSync(join(migrations, 'old-migration'), { recursive: true });
-    writeFileSync(
-      join(migrations, 'old-migration', 'backup.json'),
-      'x'.repeat(50)
-    );
-    const oldTime = new Date(Date.now() - 45 * DAY);
-    utimesSync(join(migrations, 'old-migration'), oldTime, oldTime);
-    mkdirSync(join(migrations, 'recent-migration'), { recursive: true });
-    writeFileSync(join(migrations, 'recent-migration', 'backup.json'), 'y');
-    writeFileSync(join(migrations, 'loose-file.txt'), 'z');
-
-    const dirsBundle = {
-      traces: join(root, 'traces'),
-      checkpoints: join(root, 'checkpoints'),
-      snapshots: join(root, 'snapshots'),
-      otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),
-      transcripts: join(root, 'transcripts'),
-      toolResults: join(root, 'tool-results'),
-      runLogs: join(root, 'run-logs'),
-      eventLoopBlocks: join(root, 'eventloop-blocks'),
-      migrations,
-    };
-    for (const dir of [
-      dirsBundle.traces,
-      dirsBundle.checkpoints,
-      dirsBundle.snapshots,
-      dirsBundle.otelTraces,
-      dirsBundle.logs,
-      dirsBundle.transcripts,
-      dirsBundle.toolResults,
-      dirsBundle.runLogs,
-      dirsBundle.eventLoopBlocks,
-    ]) {
-      mkdirSync(dir, { recursive: true });
-    }
-    const report = await runArtifactRetention({
-      dirs: dirsBundle,
-      policy: { migrationBackupKeepDays: 30 },
-    });
-    expect(report.migrations.deleted).toBe(1);
-    expect(report.migrations.bytesFreed).toBeGreaterThan(0);
-    expect(existsSync(join(migrations, 'old-migration'))).toBe(false);
-    expect(existsSync(join(migrations, 'recent-migration'))).toBe(true);
-    expect(existsSync(join(migrations, 'loose-file.txt'))).toBe(true);
-  });
 });
+

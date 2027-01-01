@@ -550,7 +550,7 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
     event: LiriEvent,
     options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
-    // 阶段 P2/P3：可选新内核 canary 写入；只在新内核事实源接管时短路旧链，
+    // v0.5.0：内核写入为唯一事实源；未注入测试钩子时才走下方旧事件日志路径，
     // 策略为 legacy 时回退下方旧事件日志路径（含 turn/end 占位/不变量校验）。
     const kernelAppend = this.deps?.getKernelStreamAppend?.();
     if (kernelAppend) {
@@ -734,3 +734,4 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
    * 截断点对齐用户轮次边界；nextFromSeq 支持续页。仅限当前会话（跨会话拒绝）。
    */
 }
+

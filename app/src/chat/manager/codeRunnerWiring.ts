@@ -26,7 +26,7 @@ export interface CodeRunnerWiringDeps {
   getCurrentSessionId: () => string | null;
   /** per-session 事件日志实例（复用宿主 LRU 缓存） */
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
-  /** 统一事件读取（内核 canary 路由）；缺省回退 getOrCreateEventLog(sid).read */
+  /** 统一事件读取（v0.5.0 起内核为唯一事实源；未注入钩子时仅测试回退 getOrCreateEventLog(sid).read） */
   readSessionEvents?: (
     sessionId: string,
     query?: EventLogQuery
@@ -122,3 +122,4 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
   });
   logger.info('CodeRunner runtime deps wired (CODE_MODE enabled)');
 }
+

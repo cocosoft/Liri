@@ -1,7 +1,7 @@
 /**
  * 阶段 P3（2026-12-22）：新内核事件日志反向导出为旧 messages.jsonl 投影。
  *
- * 用途：按会话 canary 切换保留可回退导出路径；导出完全由事件派生（可重建）。
+ * 用途：内核事件派生 legacy 消息/事件（读路径与只读诊断用）；导出完全由事件派生（可重建），不作为双轨回退写路径。
  */
 import fs from 'fs/promises';
 import type { LiriEvent } from '../types/events';
@@ -106,3 +106,4 @@ export async function exportKernelSessionToLegacyFile(
   );
   return { sessionId, messages: messages.length, outputPath };
 }
+

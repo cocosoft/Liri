@@ -146,7 +146,7 @@ export interface ChatRecoveryDeps {
   ) => AsyncGenerator<string | ChatStreamChunk, Message, unknown>;
   /** 取（或创建）会话事件日志（`rebuildTrailingTurnFromEvents` 读尾部事件） */
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
-  /** 统一事件追加入口（内核 canary 路由 + 不变量校验）；缺省回退旧 EventLogStorage.append */
+  /** 统一事件追加入口（内核为唯一事实源 + 不变量校验）；未注入钩子时仅测试回退旧 EventLogStorage.append */
   appendEventChecked?: (
     sessionId: string,
     event: LiriEvent
@@ -797,3 +797,4 @@ export class ChatRecovery {
     };
   }
 }
+

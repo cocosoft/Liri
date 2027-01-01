@@ -95,7 +95,7 @@ export class RequestSnapshotService {
   constructor(
     /** 复用 ChatManager 的 per-session 事件日志实例（禁止自建，避免 tailSeq 分裂） */
     private readonly _getEventLog: (sessionId: string) => EventLogStorage,
-    /** 统一事件追加入口（内核 canary 路由）；缺省回退旧 EventLogStorage.append */
+    /** 统一事件追加入口（内核为唯一事实源）；未注入钩子时仅测试回退旧 EventLogStorage.append */
     private readonly _appendEventChecked?: (
       sessionId: string,
       event: LiriEvent
@@ -256,3 +256,4 @@ export class RequestSnapshotService {
     return map;
   }
 }
+

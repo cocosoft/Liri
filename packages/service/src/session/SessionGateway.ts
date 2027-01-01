@@ -200,7 +200,7 @@ export interface SessionGatewayConfig {
   };
   keyFactoryConfig?: SessionKeyFactoryConfig;
   wireServices?: boolean;
-  /** 可选：按会话 canary 选择内核读取消息 */
+  /** 可选：内核消息读取提供器（v0.5.0 起唯一事实源） */
   kernelRead?: SessionGatewayKernelRead;
 }
 
@@ -2042,3 +2042,4 @@ export function createSessionGateway(
   // #2915：生产网关必须装配默认修剪器，否则 pruneNow/定时修剪恒空转且剪不掉内核会话
   return new SessionGateway(config).wireDefaultPruner();
 }
+

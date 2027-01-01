@@ -30,7 +30,7 @@ export interface ScopedStreamAppendResult {
 
 export interface ScopedStreamAppendOptions {
   executionScope?: SessionExecutionScope;
-  /** 显式新会话信号（供 canary new-sessions 模式安全切换新会话，不用于存量猜测） */
+  /** 显式新会话信号（供新会话写入路由使用，不用于存量猜测） */
   isNewSession?: boolean;
   [key: string]: unknown;
 }
@@ -230,3 +230,4 @@ export function __resetSessionExecutionScopeForTests(): void {
   nextEpochSeed = 0;
   staleExecutionCommits = 0;
 }
+

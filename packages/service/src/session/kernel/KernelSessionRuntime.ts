@@ -1,7 +1,7 @@
 /**
  * 阶段 P2/P3（2026-12-22）：新内核会话运行时门面。
  *
- * 把 canary 路由、写句柄池、投影缓存、搜索索引、检查点与恢复整合为单入口，
+ * 把写句柄池、投影缓存、搜索索引、检查点与恢复整合为单入口，
  * 供生产读写路径按会话接入；所有读投影/搜索/检查点均由事件重建（可丢弃重建）。
  */
 import type { LiriEvent } from '../types/events';
@@ -659,3 +659,4 @@ export class KernelSessionRuntime {
     this.searchIndexes.clear();
   }
 }
+

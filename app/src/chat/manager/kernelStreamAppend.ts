@@ -3,7 +3,7 @@
  *
  * - 保留既有执行代次校验语义：旧作用域提交返回 `STALE_EXECUTION_COMMIT` 且不落盘；
  * - 将 LiriEvent 映射为新内核 `SessionEventInput`（seq/sessionId 由内核分配）；
- * - 政策/路由拒绝（如 FACT_SOURCE_LEGACY）如实返回 ok:false 与原因。
+ * - 不变量/作用域/耐久屏障拒绝如实返回 ok:false 与原因。
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import { KernelSessionRuntime } from '@modules/session';
@@ -110,3 +110,4 @@ export function createKernelStreamAppend(
   };
   return append;
 }
+

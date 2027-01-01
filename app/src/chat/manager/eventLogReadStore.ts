@@ -155,7 +155,7 @@ export interface SessionLookupResult {
 export interface AppendStreamEventOptions extends TurnEndAppendOptions {
   /** P1-3：本次事件的执行作用域；旧代次提交返回 STALE_EXECUTION_COMMIT */
   executionScope?: SessionExecutionScope;
-  /** 显式新会话信号（canary new-sessions 模式使用） */
+  /** 显式新会话信号（供新会话写入路由使用） */
   isNewSession?: boolean;
 }
 
@@ -427,7 +427,7 @@ export abstract class EventLogReadStoreBase {
   }
 
   /**
-   * 公开只读内核事件访问（canary 内核承载会话返回事件数组；旧事实源返回 null 表示回退旧日志）。
+   * 公开只读内核事件访问（内核承载会话返回事件数组；尚未写入/仅测试时返回 null 回退旧日志）。
    * 供模型输入快照索引重建等直接读取者复用统一口径。
    */
   async readKernelSessionEvents(

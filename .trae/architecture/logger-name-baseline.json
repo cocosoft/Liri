@@ -134,9 +134,6 @@
     "FirstPartyEventLogger": [
       "packages/infra/src/analytics/FirstPartyEventLogger.ts"
     ],
-    "HookDiagnosticService": [
-      "packages/hooks/src/hooks/utils/HookDiagnosticService.ts"
-    ],
     "HookRegistry": [
       "packages/hooks/src/hooks/core/HookRegistry.ts"
     ],

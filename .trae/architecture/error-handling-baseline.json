@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8548,
-    "reported": 4883,
-    "rethrow": 500,
-    "structured": 461,
-    "ignoreCatch": 956,
-    "silent": 1748
+    "catchTotal": 8517,
+    "reported": 4869,
+    "rethrow": 498,
+    "structured": 455,
+    "ignoreCatch": 951,
+    "silent": 1744
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -400,7 +400,6 @@
     "packages/agent/src/agent/AgentCleanup.ts": 4,
     "packages/agent/src/agent/AgentTelemetry.ts": 1,
     "packages/agent/src/agent/cli-runner/index.ts": 2,
-    "packages/agent/src/agent/InsightGenerator.ts": 1,
     "packages/agent/src/agent/moa/MoARouter.ts": 1,
     "packages/agent/src/agent/policy/index.ts": 1,
     "packages/agent/src/agent/sandbox/index.ts": 1,
@@ -411,7 +410,6 @@
     "packages/agent/src/agent/TitleGenerator.ts": 2,
     "packages/agent/src/agent/utils/agentDefinition.ts": 2,
     "packages/agent/src/agent/utils/agentLoader.ts": 1,
-    "packages/agent/src/agent/utils/TeamHelper.ts": 1,
     "packages/buddy/src/buddy/dreamLogStore.ts": 1,
     "packages/channels/src/channels/base/BaseChannelPlugin.ts": 1,
     "packages/channels/src/channels/bluebubbles/BlueBubblesChannel.ts": 1,
@@ -725,7 +723,6 @@
     "packages/query/src/query/QueryLogStore.ts": 1,
     "packages/query/src/query/shrink.ts": 2,
     "packages/query/src/query/StreamingToolExecutor.ts": 1,
-    "packages/query/src/query/streamModelResponse.ts": 1,
     "packages/query/src/query/taor/helpers.ts": 1,
     "packages/query/src/query/taor/pendingToolCalls.ts": 2,
     "packages/query/src/query/VerifierAgent.ts": 1,
@@ -814,7 +811,6 @@
     "packages/skills/src/skills/services/SkillQualityAnalyzer.ts": 1,
     "packages/skills/src/skills/services/SkillUsageTracker.ts": 1,
     "packages/skills/src/skills/source/SkillSourceManager.ts": 1,
-    "packages/skills/src/skills/utils/skillExecution.ts": 1,
     "packages/subagent/src/subagent/TeammateManager.ts": 1,
     "packages/subagent/src/subagent/types/TmuxSubAgent.ts": 1,
     "packages/tasks/src/tasks/BaseTask.ts": 1,

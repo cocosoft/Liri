@@ -240,13 +240,22 @@ export async function handleCreateWorkspaceSession(
     const { title, mode = 'plan' } = JSON.parse(body || '{}');
 
     const coreAPI = getCoreAPI();
+    const metadata = {
+      workspaceId,
+      workMode: mode,
+      type: 'workspace',
+      projectId: workspaceId,
+    };
     const session = await coreAPI.createSession({
       title: title || `Workspace Session - ${workspaceId}`,
-      metadata: {
-        workspaceId,
-        workMode: mode,
-        type: 'workspace',
-      },
+      metadata,
+    });
+    // #2829：补齐项目 sessionIds 账本并广播，与标准会话创建路径同口径
+    await updateWorkspaceSessionLedger(session.id, metadata, 'attach');
+    ctx.broadcastEvent?.('session:created', { id: session.id });
+    ctx.broadcastEvent?.('project:changed', {
+      action: 'session_created',
+      projectId: workspaceId,
     });
 
     res.writeHead(201, { 'Content-Type': 'application/json' });

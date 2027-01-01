@@ -102,7 +102,7 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
     const changed = digest('changed');
     const fastPass = evaluateCanonicalBaselines([
       { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: same },
-      { name: 'kernel-vs-legacy', kind: 'kernel-vs-legacy', left: same, right: changed },
+      { name: 'kernel-vs-reference', kind: 'kernel-vs-reference', left: same, right: changed },
       { name: 'cold-vs-incremental', kind: 'cold-vs-incremental', left: same, right: changed },
     ]);
     expect(fastPass.passedBaseline).toBe('cache-vs-cold');
@@ -116,10 +116,10 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
 
     const secondPass = evaluateCanonicalBaselines([
       { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: changed },
-      { name: 'kernel-vs-legacy', kind: 'kernel-vs-legacy', left: same, right: same },
+      { name: 'kernel-vs-reference', kind: 'kernel-vs-reference', left: same, right: same },
       { name: 'cold-vs-incremental', kind: 'cold-vs-incremental', left: same, right: changed },
     ]);
-    expect(secondPass.passedBaseline).toBe('kernel-vs-legacy');
+    expect(secondPass.passedBaseline).toBe('kernel-vs-reference');
     expect(secondPass.results.map((r) => r.status)).toEqual([
       'fail',
       'pass',
@@ -131,7 +131,7 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
 
     const allFail = evaluateCanonicalBaselines([
       { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: changed },
-      { name: 'kernel-vs-legacy', kind: 'kernel-vs-legacy', left: same, right: changed },
+      { name: 'kernel-vs-reference', kind: 'kernel-vs-reference', left: same, right: changed },
     ]);
     expect(allFail.passedBaseline).toBeUndefined();
     expect(allFail.results.every((r) => r.status === 'fail')).toBe(true);
@@ -304,3 +304,4 @@ describe('Phase D 结构化自检 Harness', () => {
     expect(kept.map((f) => f.fingerprint)).toEqual(['fp-new']);
   });
 });
+

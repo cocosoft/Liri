@@ -15,7 +15,7 @@ import {
 
 export type CanonicalBaselineKind =
   | 'cache-vs-cold'
-  | 'kernel-vs-legacy'
+  | 'kernel-vs-reference'
   | 'cold-vs-incremental';
 
 export interface CanonicalBaselineInput {
@@ -76,3 +76,4 @@ export function evaluateCanonicalBaselines(
     results,
   };
 }
+

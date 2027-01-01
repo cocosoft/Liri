@@ -21,7 +21,7 @@ export interface SessionTraceReplayIssue {
   field: string;
   cold: unknown;
   observed: unknown;
-  source: 'legacy-export' | 'catalog' | 'stats' | 'snapshot';
+  source: 'derived-export' | 'catalog' | 'stats' | 'snapshot';
 }
 
 export interface SessionTraceReplayReport {
@@ -30,7 +30,7 @@ export interface SessionTraceReplayReport {
   eventCount: number;
   lastSeq: number;
   coldMessageCount: number;
-  legacyExportMessageCount: number;
+  derivedMessageCount: number;
   coldDigest: CanonicalSessionDigest;
   catalog: {
     found: boolean;
@@ -75,7 +75,7 @@ export async function replayKernelSessionTrace(options: {
     eventCount: events.length,
     messages: coldMeessages as unknown as Array<{ role: string }>,
   });
-  const legacyMessages = exportKernelEventsToLegacyMessages(
+  const derivedMessages = exportKernelEventsToLegacyMessages(
     events,
     options.overlay ?? null
   );
@@ -142,12 +142,12 @@ export async function replayKernelSessionTrace(options: {
       }
     }
   }
-  if (legacyMessages.length !== coldMeessages.length) {
+  if (derivedMessages.length !== coldMeessages.length) {
     issues.push({
       field: 'messageCount',
       cold: coldMeessages.length,
-      observed: legacyMessages.length,
-      source: 'legacy-export',
+      observed: derivedMessages.length,
+      source: 'derived-export',
     });
   }
   if (!catalog) {
@@ -186,7 +186,7 @@ export async function replayKernelSessionTrace(options: {
     eventCount: events.length,
     lastSeq,
     coldMessageCount: coldMeessages.length,
-    legacyExportMessageCount: legacyMessages.length,
+    derivedMessageCount: derivedMessages.length,
     coldDigest,
     catalog: {
       found: Boolean(catalog),
@@ -206,3 +206,6 @@ export async function replayKernelSessionTrace(options: {
     readOnly: true,
   };
 }
+
+
+

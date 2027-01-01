@@ -51,7 +51,7 @@ describe('Phase P1 真实会话日志只读回放校验', () => {
     expect(report.readOnly).toBe(true);
     expect(report.ok).toBe(true);
     expect(report.eventCount).toBe(events.length);
-    expect(report.coldMessageCount).toBe(report.legacyExportMessageCount);
+    expect(report.coldMessageCount).toBe(report.derivedMessageCount);
     expect(report.coldDigest.digest).toMatch(/^[a-f0-9]{64}$/);
     expect(report.catalog.found).toBe(true);
     expect(report.issues).toEqual([]);
@@ -68,3 +68,4 @@ describe('Phase P1 真实会话日志只读回放校验', () => {
     }
   });
 });
+

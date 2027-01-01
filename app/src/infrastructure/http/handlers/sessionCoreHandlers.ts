@@ -288,16 +288,27 @@ export async function handleListSessions(
         if (delta !== 0) return delta;
         return String(a.id ?? '').localeCompare(String(b.id ?? ''));
       });
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify(
-          paginateSessions(
-            sortedSessions,
-            Number.isFinite(rawLimit) ? rawLimit : 100,
-            Number.isFinite(rawOffset) ? rawOffset : 0
-          )
+      const pageBody = JSON.stringify(
+        paginateSessions(
+          sortedSessions,
+          Number.isFinite(rawLimit) ? rawLimit : 100,
+          Number.isFinite(rawOffset) ? rawOffset : 0
         )
       );
+      const pageEtag = buildSessionListEtag(pageBody);
+      const pageHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ETag: pageEtag,
+        'X-Session-Revision': pageEtag,
+        'Cache-Control': 'private, no-cache',
+      };
+      if (isSessionListNotModified(req.headers['if-none-match'], pageEtag)) {
+        res.writeHead(304, pageHeaders);
+        res.end();
+        return;
+      }
+      res.writeHead(200, pageHeaders);
+      res.end(pageBody);
       return;
     }
 

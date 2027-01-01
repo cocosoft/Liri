@@ -254,13 +254,15 @@ export async function handleListSessions(
         sectionFilter
       ) as typeof sessions;
     }
-    // 2026-12-25：按 lastReadAt vs updatedAt 计算未读（无需读事件日志；无已读记录按未读=false）
-    if (Array.isArray(sessions)) {
-      sessions = (sessions as Array<Record<string, unknown>>).map((s) => ({
-        ...s,
-        hasUnread: computeSessionHasUnread(s),
-      }));
-    }
+    // 2026-12-25：按 lastReadAt vs updatedAt 计算未读（无需读事件日志；无已读记录按未读=false）。
+    // 仅对最终响应/当前页条目计算，分页路径不预先遍历全部会话。
+    const withUnread = (list: unknown): unknown =>
+      Array.isArray(list)
+        ? (list as Array<Record<string, unknown>>).map((s) => ({
+            ...s,
+            hasUnread: computeSessionHasUnread(s),
+          }))
+        : list;
 
     // P2-4：分页契约（`paginated=1`）——默认不启用，保持数组响应不变
     if (url.searchParams.get('paginated') === '1') {
@@ -288,13 +290,15 @@ export async function handleListSessions(
         if (delta !== 0) return delta;
         return String(a.id ?? '').localeCompare(String(b.id ?? ''));
       });
-      const pageBody = JSON.stringify(
-        paginateSessions(
-          sortedSessions,
-          Number.isFinite(rawLimit) ? rawLimit : 100,
-          Number.isFinite(rawOffset) ? rawOffset : 0
-        )
+      const page = paginateSessions(
+        sortedSessions,
+        Number.isFinite(rawLimit) ? rawLimit : 100,
+        Number.isFinite(rawOffset) ? rawOffset : 0
       );
+      const pageBody = JSON.stringify({
+        ...page,
+        items: withUnread(page.items),
+      });
       const pageEtag = buildSessionListEtag(pageBody);
       const pageHeaders: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -313,7 +317,7 @@ export async function handleListSessions(
     }
 
     if (lite) {
-      const body = JSON.stringify(sessions);
+      const body = JSON.stringify(withUnread(sessions));
       const etag = buildSessionListEtag(body);
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -336,7 +340,7 @@ export async function handleListSessions(
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(sessions));
+    res.end(JSON.stringify(withUnread(sessions)));
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

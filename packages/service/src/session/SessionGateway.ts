@@ -37,6 +37,7 @@ import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolve
 import { FileCheckpointStorage } from './storage/FileCheckpointStorage.js';
 // 大文件拆分（spec file-size-debt-partition-plan §32 批 C2）：轻量会话扫描簇外迁
 import {
+  cleanupOrphanSessionDirs,
   listLiteSessions,
   type LiteSessionSummary,
 } from './gateway/LiteSessionLister.js';
@@ -991,6 +992,15 @@ export class SessionGateway {
    * 实现已外迁 `session/gateway/LiteSessionLister.ts`（大文件拆分，spec §32 批 C2）；
    * 本方法保留为**对外契约入口**（薄委托）。
    */
+  /** #2891：清理无 session.json 的孤儿会话目录（移入 .trash/orphans 隔离） */
+  async cleanupOrphanSessionDirs(): Promise<{
+    scanned: number;
+    moved: number;
+    errors: string[];
+  }> {
+    return cleanupOrphanSessionDirs(await this.store());
+  }
+
   async listLiteSessions(): Promise<LiteSessionSummary[]> {
     const sessions = await listLiteSessions(await this.store());
     const kernelLiteHook =

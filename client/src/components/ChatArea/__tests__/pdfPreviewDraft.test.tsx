@@ -509,6 +509,68 @@ describe("PdfPreview 办公草稿协同", () => {
     await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
   });
 
+  it("PDF 表单字段读取失败时显示重试入口，重试成功后渲染控件", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    let formAttempts = 0;
+    getMock.mockImplementation((url: unknown) => {
+      if (typeof url === "string" && url.includes("/pdf-form-fields")) {
+        formAttempts += 1;
+        if (formAttempts === 1) {
+          return Promise.resolve({ ok: false, error: "读取表单字段失败" });
+        }
+        return Promise.resolve({
+          ok: true,
+          data: {
+            success: true,
+            fields: [
+              {
+                name: "name",
+                type: "text",
+                value: "Alice",
+                widgets: [
+                  { pageIndex: 0, x: 100, y: 100, width: 100, height: 20 },
+                ],
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ ok: true, data: fakePdfBlob() });
+    });
+    const selectedFile = {
+      id: "demo.pdf",
+      name: "demo.pdf",
+      path: "/docs/demo.pdf",
+      size: 100,
+      mtime: 1,
+    };
+    useOfficeStore.setState({
+      selectedFile,
+      editSessions: {},
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    render(<PdfPreview file={FILE} />);
+    const retry = await screen.findByTestId("pdf-form-fields-retry");
+    expect(retry).toHaveTextContent("表单字段读取失败");
+    fireEvent.click(retry);
+    const control = (await screen.findByTestId(
+      "pdf-form-field-control-name",
+    )) as HTMLInputElement;
+    expect(control.value).toBe("Alice");
+  });
+
   it("PDF 表单字段：写回失败时恢复服务端值并提示错误", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),

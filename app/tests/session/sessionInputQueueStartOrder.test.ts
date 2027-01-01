@@ -8,6 +8,7 @@ describe('提前开始空闲会话输入写入顺序（Issue #1719）', () => {
   const order: string[] = [];
   const appended: Array<Record<string, unknown>> = [];
   let deliverOk = true;
+  let deliverDelivery: 'started' | 'queued' = 'started';
   const queuedEvent = {
     type: 'context/steering',
     schemaVersion: 1,
@@ -42,7 +43,7 @@ describe('提前开始空闲会话输入写入顺序（Issue #1719）', () => {
     deliverSessionMessage: async () => {
       order.push('deliver');
       return deliverOk
-        ? { ok: true, delivery: 'started', inputId: 'i1' }
+        ? { ok: true, delivery: deliverDelivery, inputId: 'i1' }
         : { ok: false, delivery: 'started', reason: 'delivery_failed' };
     },
   };
@@ -52,6 +53,7 @@ describe('提前开始空闲会话输入写入顺序（Issue #1719）', () => {
   afterAll(() => spy.mockRestore());
   beforeEach(() => {
     deliverOk = true;
+    deliverDelivery = 'started';
     order.length = 0;
     appended.length = 0;
   });
@@ -140,6 +142,54 @@ describe('提前开始空闲会话输入写入顺序（Issue #1719）', () => {
       ok: true,
       inputId: 'i1',
       started: true,
+      promoted: true,
+    });
+  });
+
+  test('#2872 判空闲后 deliver 竞态转 queued ⇒ 新 inputId 入队、如实返回 started:false', async () => {
+    deliverDelivery = 'queued';
+    let status = 0;
+    let payload = '';
+    const ctx = {
+      readRequestBody: async () => '',
+      broadcastEvent: () => {},
+      sendError: () => {
+        status = 500;
+      },
+    } as unknown as HandlerCtx;
+    const req = {
+      method: 'POST',
+      headers: {},
+      url: '/',
+    } as unknown as http.IncomingMessage;
+    const res = {
+      headersSent: false,
+      writeHead: (code: number) => {
+        status = code;
+        res.headersSent = true;
+      },
+      end: (chunk?: string) => {
+        payload = chunk ?? '';
+      },
+    } as unknown as http.ServerResponse & { headersSent: boolean };
+
+    await handleStartSessionInput(ctx, req, res, 's1', 'i1');
+
+    expect(status).toBe(200);
+    expect(order).toEqual(['append', 'deliver', 'append']);
+    expect(
+      appended.map((e) => (e.data as Record<string, unknown>).status)
+    ).toEqual(['admitted', 'queued']);
+    const queued = appended[1]?.data as Record<string, unknown>;
+    expect(queued.inputId).not.toBe('i1');
+    expect(String(queued.inputId)).toContain('_queued_');
+    expect(queued.message).toBe('hello queue');
+    expect(JSON.parse(payload)).toMatchObject({
+      ok: true,
+      inputId: queued.inputId,
+      requestedInputId: 'i1',
+      started: false,
+      queued: true,
       promoted: true,
     });
   });

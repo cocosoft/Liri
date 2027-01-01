@@ -317,6 +317,7 @@ export async function handleLatestCheckpoint(
   sessionId: string
 ): Promise<void> {
   try {
+    if (await respond404IfSessionUnavailable(sessionId, res)) return;
     const coreAPI = getCoreAPI();
     const checkpoint =
       await coreAPI.chatManager?.getLatestCheckpoint(sessionId);

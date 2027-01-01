@@ -525,21 +525,24 @@ export class KernelSessionRuntime {
           ? { sourceEventSeqs: event.sourceEventSeqs }
           : {}),
       } as LiriEvent;
+      let writtenEventBytes: number | undefined;
       const cache = this.caches.get(sessionId);
       if (cache && cache.lastSeq === result.seq - 1) {
-        cache.append(writtenEvent);
-        const delta = estimateEventsMemoryBytes([writtenEvent]);
+        // #2853：append 返回本次字节估算，宿主复用它更新全局统计/事件缓存，避免重复序列化
+        writtenEventBytes = cache.append(writtenEvent);
         const nextBytes =
-          (this.projectionCacheBytesBySession.get(sessionId) ?? 0) + delta;
+          (this.projectionCacheBytesBySession.get(sessionId) ?? 0) +
+          writtenEventBytes;
         this.projectionCacheBytesBySession.set(sessionId, nextBytes);
-        this.projectionCacheBytes += delta;
+        this.projectionCacheBytes += writtenEventBytes;
         this.trimProjectionCaches();
       } else {
         this.deleteProjectionCache(sessionId);
       }
       const cachedEvents = this.eventsCache.get(sessionId);
       if (cachedEvents && cachedEvents.lastSeq === result.seq - 1) {
-        const delta = estimateEventsMemoryBytes([writtenEvent]);
+        const delta =
+          writtenEventBytes ?? estimateEventsMemoryBytes([writtenEvent]);
         cachedEvents.events.push(writtenEvent);
         cachedEvents.lastSeq = result.seq;
         cachedEvents.bytes += delta;

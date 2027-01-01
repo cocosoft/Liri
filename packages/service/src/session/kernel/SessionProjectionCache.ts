@@ -68,7 +68,8 @@ export class SessionProjectionCache {
     this.snapshot = null;
   }
 
-  append(event: LiriEvent): void {
+  /** #2853：返回本次新增字节估算，供宿主复用避免重复序列化 */
+  append(event: LiriEvent): number {
     const lastSeq =
       this.events.length > 0 ? this.events[this.events.length - 1].seq : 0;
     if (event.seq <= lastSeq) {
@@ -78,8 +79,10 @@ export class SessionProjectionCache {
       );
     }
     this.events.push(event);
-    this.eventsBytes += estimateEventsMemoryBytes([event]);
+    const delta = estimateEventsMemoryBytes([event]);
+    this.eventsBytes += delta;
     this.snapshot = null;
+    return delta;
   }
 
   get estimatedBytes(): number {

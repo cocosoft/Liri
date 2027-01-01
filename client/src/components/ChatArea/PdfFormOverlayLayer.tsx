@@ -69,7 +69,10 @@ function sameValue(a: PdfFormFieldValue, b: PdfFormFieldValue): boolean {
 }
 
 /** 在 PDF 页面控件矩形上叠加 AcroForm 输入控件（文本/复选/下拉/单选）。 */
-function focusNextFormControl(current: HTMLElement): boolean {
+function focusAdjacentFormControl(
+  current: HTMLElement,
+  direction: 1 | -1,
+): boolean {
   const root = current.closest("[data-pdf-preview-root]") ?? document;
   const controls = Array.from(
     root.querySelectorAll<HTMLElement>(
@@ -77,7 +80,7 @@ function focusNextFormControl(current: HTMLElement): boolean {
     ),
   ).filter((element) => !element.hasAttribute("disabled"));
   const index = controls.indexOf(current);
-  const next = index >= 0 ? controls[index + 1] : undefined;
+  const next = index >= 0 ? controls[index + direction] : undefined;
   if (!next) return false;
   next.focus();
   return true;
@@ -256,7 +259,12 @@ export function PdfFormOverlayLayer({
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
-                    if (!focusNextFormControl(event.currentTarget)) {
+                    if (
+                      !focusAdjacentFormControl(
+                        event.currentTarget,
+                        event.shiftKey ? -1 : 1,
+                      )
+                    ) {
                       event.currentTarget.blur();
                     }
                   } else if (event.key === "Escape") {

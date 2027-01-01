@@ -1131,7 +1131,10 @@ export function CenterPanel() {
                         type="button"
                         data-testid={`office-draft-history-filter-${filter}`}
                         aria-pressed={historyOriginFilter === filter}
-                        onClick={() => setHistoryOriginFilter(filter)}
+                        onClick={() => {
+                          setHistoryOriginFilter(filter);
+                          setLocatedHistoryRevision(null);
+                        }}
                         className={`rounded border px-1 text-[10px] ${
                           historyOriginFilter === filter
                             ? "border-blue-500 bg-blue-100 text-blue-800 dark:border-blue-400 dark:bg-blue-900/50 dark:text-blue-200"
@@ -1154,18 +1157,22 @@ export function CenterPanel() {
                       "office.draftHistorySearchPlaceholder",
                       "搜索操作...",
                     )}
-                    onChange={(event) => setHistoryKeyword(event.target.value)}
+                    onChange={(event) => {
+                      setHistoryKeyword(event.target.value);
+                      setLocatedHistoryRevision(null);
+                    }}
                     className="w-24 rounded border border-blue-200 bg-transparent px-1 text-[10px] dark:border-blue-800"
                   />
                   <select
                     data-testid="office-draft-history-time-filter"
                     aria-label={t("office.draftHistoryTimeFilter", "时间范围")}
                     value={historyTimeFilter}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setHistoryTimeFilter(
                         event.target.value as DraftHistoryTimeFilter,
-                      )
-                    }
+                      );
+                      setLocatedHistoryRevision(null);
+                    }}
                     className="rounded border border-blue-200 bg-transparent px-1 text-[10px] dark:border-blue-800"
                   >
                     <option value="all">

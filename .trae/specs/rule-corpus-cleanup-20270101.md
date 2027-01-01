@@ -11,7 +11,7 @@
 
 - **规则文件**：20 个，共约 **374,749 字节**（`architecture-compliance.md` 106,644 B/1181 行；`project_rules.md` 53,885 B；`development-workflow.md` 25,365 B；`architecture.md` 24,231 B；`benchmark-rules.md` 17,346 B；其余 15 个合计约 147KB）。
 - **Spec**：375 个，共约 **6.96 MB**。
-- **门禁/脚本**：`lint:gate-parity` 实测 **83 条 CI 门禁**（82 覆盖 + 1 登记豁免）；根 `scripts` 下 lint/check/gate 脚本约 **42 个**；`app/package.json` 中 `lint*`/`check*`/`ci*` 约 **127 个**。
+- **门禁/脚本**：`lint:gate-parity` 实测 **86 条 CI 门禁**（85 覆盖 + 1 登记豁免）；根 `scripts` 下 lint/check/gate 脚本约 **42 个**；`app/package.json` 中 `lint*`/`check*`/`ci*` 约 **127 个**。
 - **基线/台账**：`.trae/architecture` 下 44 个 baseline/allowlist/exception 类文件（含 error-handling 941 文件、state-literal 51 文件/59 valueOwner、hardcode 多桶、logger-name 132 names、invariant-registry 51 条、tool-governance-matrix 等）。
 - **规则过期/冲突信号**：
   - 规则/AGENTS 中 `dev_docs` 引用共 **37 处**：同时存在“设计文档写 dev_docs”“`dev_docs/**` 全量本地不提交”两类表述（`development-workflow.md:72` 已修正为本地草稿/长期方案进 `.trae/specs/`；`project_rules.md` 的 `gh` 失败回退 `dev_docs/error_repairs` 仍需标注“仅本地、不提交”）；

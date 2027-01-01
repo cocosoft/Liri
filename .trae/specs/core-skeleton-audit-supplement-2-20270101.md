@@ -80,7 +80,7 @@
 - 插件/MCP：`process.env` 17 行/9 文件，spawn/exec 5 行/4 文件（面较小，后续查插件宿主隔离/白名单）；前端 `localStorage/sessionStorage` 100 行/39 文件（需统一 key/隔离/清理策略）。
 - 门禁实况（本轮实跑）：
   - `lint-unref.ts`：通过（无顶层未 unref/无新增实例级违规）；
-  - `lint-gate-parity.ts`：83 条 CI 门禁，覆盖 82 + 登记豁免 1，缺失 0；
+  - `lint-gate-parity.ts`：86 条 CI 门禁，覆盖 85 + 登记豁免 1，缺失 0；
   - `lint-permission-single-source.ts`：通过（扫描 5330 源文件，11 处 allowlist 带理由）；
   - `lint-infra-boundary.ts`：通过（R1–R47 无未登记违规，环成员 0）。
 

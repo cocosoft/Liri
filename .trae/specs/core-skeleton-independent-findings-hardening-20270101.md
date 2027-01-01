@@ -81,7 +81,7 @@
 | 进程监听 | `process.on/once` 52 行/26 文件（`ExitRecorder`、CLI、persistence、gracefulShutdown 等） | 先做审计候选：注册/释放/测试隔离分类，确认泄漏或冲突后立 Issue |
 | 缓存/Map 注册 | 宽口径 1016 行/662 文件（含普通 Map），不能直接判违规 | 按 owner/预算/失效策略盘点（R01-004 等），禁止无主缓存；不凭宽口径立 bug |
 | 插件/MCP | `process.env` 17 行/9 文件，spawn/exec 5 行/4 文件 | 结合 `local-first-boundary`/插件隔离规则审计宿主边界，暂不立 Issue |
-| 门禁正面实况 | `lint-unref` 通过；gate-parity 83 条（82 覆盖+1 豁免）；permission-single-source 通过；infra-boundary 通过 | 作为基线保留，后续变化需回归 |
+| 门禁正面实况 | `lint-unref` 通过；gate-parity 86 条（85 覆盖+1 豁免）；permission-single-source 通过；infra-boundary 通过 | 作为基线保留，后续变化需回归 |
 
 ---
 

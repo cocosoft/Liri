@@ -66,10 +66,6 @@ import {
   type MaintenanceRecoveryReport,
 } from './SessionMaintenanceRecovery';
 import {
-  promoteShadowVerifiedSessions,
-  type SessionCanaryPromotionReport,
-} from './SessionCanaryPromotion';
-import {
   executeLegacyCleanup,
   type LegacyCleanupExecutionResult,
 } from './LegacySessionCleanup';
@@ -90,7 +86,6 @@ export const SESSION_KERNEL_COMMAND = {
   compress: 'compress',
   soak: 'soak',
   recover: 'recover',
-  promote: 'promote',
   cleanupLegacy: 'cleanup-legacy',
   upgradeFormat: 'upgrade-format',
   diff: 'diff',
@@ -179,10 +174,6 @@ export type SessionKernelMaintenanceResult =
       recovery: MaintenanceRecoveryReport;
     }
   | {
-      command: typeof SESSION_KERNEL_COMMAND.promote;
-      promotion: SessionCanaryPromotionReport;
-    }
-  | {
       command: typeof SESSION_KERNEL_COMMAND.cleanupLegacy;
       cleanup: LegacyCleanupExecutionResult;
     }
@@ -251,20 +242,6 @@ export async function runSessionKernelMaintenance(
           ? { policyFilePath: options.policyFilePath }
           : {}),
         backupDir: options.backupDir,
-        execute: options.execute === true,
-      }),
-    };
-  }
-  if (options.command === SESSION_KERNEL_COMMAND.promote) {
-    if (!options.policyFilePath) {
-      throw new Error('promote requires policyFilePath');
-    }
-    return {
-      command: SESSION_KERNEL_COMMAND.promote,
-      promotion: await promoteShadowVerifiedSessions({
-        policyFilePath: options.policyFilePath,
-        legacySessionsDir: options.legacySessionsDir,
-        kernelSessionsDir: options.kernelSessionsDir,
         execute: options.execute === true,
       }),
     };

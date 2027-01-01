@@ -104,7 +104,6 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.compress &&
     command !== SESSION_KERNEL_COMMAND.soak &&
     command !== SESSION_KERNEL_COMMAND.recover &&
-    command !== SESSION_KERNEL_COMMAND.promote &&
     command !== SESSION_KERNEL_COMMAND.cleanupLegacy &&
     command !== SESSION_KERNEL_COMMAND.upgradeFormat &&
     command !== SESSION_KERNEL_COMMAND.diff &&
@@ -112,7 +111,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.replay
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format`
+      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|cleanup-legacy|upgrade-format|diff|bisect|replay`
     );
   }
   const legacyDir = values['legacy-dir'];

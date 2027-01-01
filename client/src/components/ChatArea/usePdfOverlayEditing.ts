@@ -222,11 +222,14 @@ export function usePdfOverlayEditing({
   const { t } = useTranslation();
   const [overlays, setOverlays] = useState<OfficePdfOverlayInfo[]>([]);
   const [selectedRevisions, setSelectedRevisions] = useState<number[]>([]);
+  const [legacyOverlayIncompatible, setLegacyOverlayIncompatible] =
+    useState(false);
 
   useEffect(() => {
     let cancelled = false;
     if (!enabled || !activeSession) {
       setOverlays([]);
+      setLegacyOverlayIncompatible(false);
       return;
     }
     void officeEditSessionApi
@@ -234,7 +237,13 @@ export function usePdfOverlayEditing({
       .then((res) => {
         if (cancelled) return;
         if (!res.ok) {
-          if (res.code === "EDIT_FAILED") {
+          if (res.code === "LEGACY_OVERLAYS_UNSUPPORTED") {
+            setLegacyOverlayIncompatible(true);
+            onError(
+              res.error ??
+                t("office.pdfOverlayListFailed", "读取叠加对象失败"),
+            );
+          } else if (res.code === "EDIT_FAILED") {
             onError(
               res.error ??
                 t("office.pdfOverlayListFailed", "读取叠加对象失败"),
@@ -242,6 +251,7 @@ export function usePdfOverlayEditing({
           }
           return;
         }
+        setLegacyOverlayIncompatible(false);
         setOverlays(res.overlays);
         setSelectedRevisions((prev) =>
           prev.filter((revision) =>
@@ -612,6 +622,24 @@ export function usePdfOverlayEditing({
     [selectedFile, overlays, onError, t],
   );
 
+  const recoverLegacyOverlaySession = useCallback(async () => {
+    if (!selectedFile) return;
+    const result = await useOfficeStore
+      .getState()
+      .rebaseEditSession(selectedFile.id);
+    if (!result.ok) {
+      onError(
+        result.error ??
+          t("office.pdfOverlayRebaseFailed", "重建编辑会话失败"),
+      );
+      return;
+    }
+    setLegacyOverlayIncompatible(false);
+    setOverlays([]);
+    setSelectedRevisions([]);
+    onError(null);
+  }, [selectedFile, onError, t]);
+
   const deleteOverlays = useCallback(
     async (revisions: number[]) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -720,5 +748,7 @@ export function usePdfOverlayEditing({
     duplicateOverlays,
     deleteOverlay,
     deleteOverlays,
+    legacyOverlayIncompatible,
+    recoverLegacyOverlaySession,
   };
 }

@@ -569,6 +569,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
   });
 
   it('旧会话叠加操作缺少原始参数时返回明确的旧版不兼容错误', async () => {
+    const before = readFileSync(source);
     const session = await service.create(source);
     await service.applyOperation(session.id, {
       origin: 'user',
@@ -600,6 +601,29 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     await expect(reloaded.listPdfOverlays(session.id)).rejects.toThrow(
       /旧版 PDF 叠加操作/
     );
+    const rebased = await reloaded.rebaseLegacyPdfSession(session.id);
+    expect(rebased.id).not.toBe(session.id);
+    expect(rebased.revision).toBe(0);
+    expect(rebased.operations).toEqual([]);
+    expect(readFileSync(source).equals(before)).toBe(true);
+    expect(existsSync(rebased.draftPath)).toBe(true);
+    expect(await reloaded.get(session.id)).toBeNull();
+    expect(await reloaded.listPdfOverlays(rebased.id)).toEqual([]);
+    const added = await reloaded.applyOperation(rebased.id, {
+      origin: 'user',
+      operation: {
+        action: 'text_overlay',
+        page: 1,
+        text: 'AFTER-REBASE',
+        x: 40,
+        y: 40,
+      },
+      expectedRevision: 0,
+    });
+    expect(added.revision).toBe(1);
+    const overlays = await reloaded.listPdfOverlays(rebased.id);
+    expect(overlays).toHaveLength(1);
+    expect(overlays[0]?.text).toBe('AFTER-REBASE');
   });
 
   it('PDFTool 无活动会话时 update_overlay 明确失败', async () => {

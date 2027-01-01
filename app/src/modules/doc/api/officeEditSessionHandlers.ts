@@ -241,8 +241,7 @@ export async function handleDocEditSessionOverlays(
       });
       return;
     }
-    const overlays =
-      await getOfficeEditSessionService().listPdfOverlays(id);
+    const overlays = await getOfficeEditSessionService().listPdfOverlays(id);
     sendJson(res, { success: true, overlays });
   } catch (err) {
     if (err instanceof OfficeEditSessionError) {
@@ -546,6 +545,40 @@ export async function handleDocEditSessionCommit(
       status: 500,
       code: 'internal_error',
       message: '发布编辑草稿失败',
+    });
+  }
+}
+
+export async function handleDocEditSessionRebase(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const id = extractSessionId(req, 'rebase');
+    if (!id) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SESSION_NOT_FOUND',
+        message: '编辑会话不存在',
+      });
+      return;
+    }
+    const session =
+      await getOfficeEditSessionService().rebaseLegacyPdfSession(id);
+    sendJson(res, { success: true, session });
+  } catch (err) {
+    if (err instanceof OfficeEditSessionError) {
+      sendSessionError(res, err);
+      return;
+    }
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'doc_edit_session_rebase',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '重建编辑会话失败',
     });
   }
 }

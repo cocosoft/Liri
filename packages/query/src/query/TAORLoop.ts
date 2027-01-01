@@ -1370,6 +1370,12 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       status: this.stopReason,
       durationMs: totalDuration,
     });
+    // #2906：失败 run 自动二分定位首次异常轮次并结构化落盘；成功 run 不写入
+    if (this.stopReason !== 'completed') {
+      void this.runtime.runLogger
+        .diagnoseRunFailure(this.runId, { stopReason: this.stopReason })
+        .catch(() => {});
+    }
 
     // Durable Resume: 收尾落盘检查点（A6：登记 Promise；宿主退出 flushCheckpoint 补 await）。
     // 2026-12-03：正常完成也落 phase=completed 标记，否则中途 act 检查点会被反复恢复。

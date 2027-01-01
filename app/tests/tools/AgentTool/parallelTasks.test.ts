@@ -138,6 +138,32 @@ describe('AgentTool.tasks[] 并行分支（B-4 护栏）', () => {
     expect(batchRows.every((r) => r.status === 'completed')).toBe(true);
   });
 
+  test('PRO_SWARM 关闭 ⇒ fail-closed：不调用引擎并给出可行动文案（O1-1）', async () => {
+    const previous = process.env.FEATURE_PRO_SWARM;
+    process.env.FEATURE_PRO_SWARM = 'false';
+    try {
+      const tool = new AgentTool();
+      let engineCalls = 0;
+      installEngine(tool, async () => {
+        engineCalls += 1;
+        return { output: 'should-not-run', completed: true };
+      });
+
+      const result = await tool.execute({
+        description: '并行执行 A/B',
+        prompt: '总任务',
+        tasks: TASKS,
+      });
+
+      expect(result.status).toBe(ToolExecutionStatus.FAILURE);
+      expect(String(result.error)).toContain('并行蜂群（AgentSwarm）当前不可用');
+      expect(engineCalls).toBe(0);
+    } finally {
+      if (previous === undefined) delete process.env.FEATURE_PRO_SWARM;
+      else process.env.FEATURE_PRO_SWARM = previous;
+    }
+  });
+
   test('tasks[].id 首尾空白归一后作为台账 taskKey（issue #2584）', async () => {
     const tool = new AgentTool();
     installEngine(tool, async (params) => ({

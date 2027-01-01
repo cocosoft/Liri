@@ -136,6 +136,29 @@ describe('P34 · 一轮流水线记录两次派工', () => {
     expect(await bridge.report(result)).toContain('AlwaysOn Execution Report');
   });
 
+  it('O1-2 running 准入持久化抛错 ⇒ fail-closed（不绕过准入执行）', async () => {
+    let sendPromptCalls = 0;
+    const bridge = createAlwaysOnBridge(
+      makeDeps([], {
+        sendPrompt: async () => {
+          sendPromptCalls += 1;
+          return PLAN_JSON;
+        },
+        recordAssignment: async (rec) => {
+          if (rec.state === 'running') throw new Error('db-down');
+          return true;
+        },
+      })
+    );
+    const plan = await bridge.discovery();
+    expect(sendPromptCalls).toBe(1);
+    await bridge.workspace(plan!);
+    const result = await bridge.execution('/repo/demo-wt');
+    expect(sendPromptCalls).toBe(1);
+    expect(result.success).toBe(false);
+    expect(result.errors.join('\n')).toContain('admission-denied');
+  });
+
   it('O1-2 准入被拒（recordAssignment running 返回 false）⇒ 跳过本轮执行并如实失败', async () => {
     let sendPromptCalls = 0;
     const records: AlwaysOnAssignmentRecord[] = [];

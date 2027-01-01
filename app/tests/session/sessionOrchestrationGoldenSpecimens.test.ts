@@ -5,8 +5,9 @@
  * O0-4（#2934 / #2935 / #2930 / #2928）：编排验收 golden specimens（复用 XLA 会话正确性资产）。
  *
  * 覆盖：
- *  1. 项目会话长任务：升级一次并复用既有 projectId（会话事件含单一 pdca_workflow 快照）；
- *     经 SessionEventGenerator 校验 + canonical digest/baseline + Kernel replay 只读校验；
+ *  1. 项目会话长任务决策轨迹验收：合成单一 pdca_workflow 快照 fixture（复用既有 projectId），
+ *     经 SessionEventGenerator 校验 + canonical digest/baseline + Kernel replay 只读校验
+ *     （实际 auto-escalation/项目复用行为由 `tests/chat/pdcaLaunchTurnDedupe.test.ts` 驱动验证）；
  *  2. agent 超时：预算同源（外层 = 引擎 + 余量）、部分进度回传、abort 生效、归因可区分；
  *  3. Swarm：DISPATCH / AGENT_STATUS / COMPLETE 按 swarmSessionId 配对，status 不参与起止配对；
  *  4. Council 流式触发（#2928）：流式 finalize 触发一次辩论并追加提示，不重复触发。
@@ -79,7 +80,7 @@ function appendOrchestrationEvents(
 }
 
 describe('O0-4 编排 golden specimens（XLA 资产）', () => {
-  it('项目会话长任务：单一 pdca_workflow 快照（复用 projectId）+ canonical replay 一致', async () => {
+  it('项目会话长任务决策轨迹 fixture（单一 pdca_workflow 快照 + 复用 projectId）+ canonical replay 一致', async () => {
     const seed = 2934;
     const base = generateLegalSessionEvents({
       seed,

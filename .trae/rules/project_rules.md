@@ -279,7 +279,7 @@ try { nonCriticalOp(); } catch { /* @ignore-catch 缺注释 */ }
       --body $'## 现象\n...\n\n## 代码依据\n- path/file.ts:line ...\n\n## 影响\n...\n\n## 建议与验收\n...'
     ```
     标题前缀用 `[bug]` 或 `[enhancement]` 并带模块标签；按证据定级标签（`P0`/`P1`/`P2`/`P3`，证据不足时先不强行定级），不得夸大或粉饰；正文不得包含密钥/token/个人信息/用户隐私数据。
-  - **失败回退**：`gh` 未安装/未登录/网络失败/权限不足时，回退记录到 `dev_docs/error_repairs/预存错误与待处理问题.md` 并在本次交付说明中明确告知用户，禁止静默跳过。
+  - **失败回退**：`gh` 未安装/未登录/网络失败/权限不足时，回退记录到 `dev_docs/error_repairs/预存错误与待处理问题.md`（**仅本地草稿，禁止 `git add/commit/push`**）并在本次交付说明中明确告知用户，禁止静默跳过。
   - **后续闭环**：修复提交信息引用 `resolve #N`；关闭前附证据评论（验证命令/结果/遗留边界）；顺手修复的同类问题也先建 issue 再关联提交关闭，避免问题只留在会话里。
 - **全局异常兜底**：main.ts 必须注册 `unhandledRejection` + `uncaughtException`，调 `handleError()` 处理
 - **顶层 catch**：`AppError` 仅 CRITICAL/HIGH 级别 publish 到 globalEventBus

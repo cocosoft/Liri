@@ -423,6 +423,56 @@ class TicketAssignmentStore {
   }
 
   /**
+   * O1-2：重启时收尾上一进程遗留的 pending（排队未执行）派工。
+   *
+   * 为什么必须收尾：pending 仍算 active（`isActiveAssignmentState` / claimActive 唯一活动约束），
+   * 若跨进程保留，重启后同一工作项的新派工会一直冲突 `duplicate_active` ⇒ 永久无法再跑。
+   * 排队项从未执行（无外部副作用）⇒ 以 ended/blocked + recovery note 取消，工作项仍可重试，
+   * 历史记录不丢失（不删除行）。
+   */
+  async cancelOrphanPending(
+    now: number,
+    recoveryNote?: string
+  ): Promise<TicketAssignmentRecord[]> {
+    return this.withWriteLock(async () => {
+      const rows = await this.allRows(
+        `SELECT * FROM ${TICKET_ASSIGNMENTS_TABLE} WHERE state = 'pending' ORDER BY started_at ASC`
+      );
+      const pending = rows.map(toRecord);
+      if (pending.length === 0) return [];
+      const db = await this.init();
+      const reportText = '进程重启：排队未执行，已取消（工作项可重试）';
+      await new Promise<void>((resolve, reject) => {
+        db.run(
+          `UPDATE ${TICKET_ASSIGNMENTS_TABLE}
+              SET state = 'ended',
+                  report_state = 'blocked',
+                  report_text = COALESCE(report_text, ?),
+                  ended_at = COALESCE(ended_at, ?),
+                  recovery_note = COALESCE(recovery_note, ?),
+                  updated_at = ?
+            WHERE state = 'pending'`,
+          [reportText, now, recoveryNote ?? null, now],
+          (err: Error | null) => (err ? reject(err) : resolve())
+        );
+      });
+      return pending.map((row) => ({
+        ...row,
+        state: ASSIGNMENT_STATE_ENDED,
+        reportState: 'blocked',
+        reportText: row.reportText ?? reportText,
+        endedAt: row.endedAt ?? now,
+        ...(row.recoveryNote
+          ? {}
+          : recoveryNote
+            ? { recoveryNote }
+            : {}),
+        updatedAt: now,
+      }));
+    });
+  }
+
+  /**
    * O1-2：恢复并返回上一进程遗留的 running 派工（带 recovery note）。
    * 语义与 P36-b 一致：running ⇒ ended + reportState='dropped'；不覆盖既有 ended_at。
    */
@@ -593,6 +643,14 @@ export function recoverOrphanRunningAssignments(
   recoveryNote?: string
 ): Promise<TicketAssignmentRecord[]> {
   return getStore().recoverOrphanRunning(now, recoveryNote);
+}
+
+/** O1-2：启动期收尾遗留 pending（排队未执行）派工，避免陈旧活动态阻塞同工作项重试 */
+export function cancelOrphanPendingAssignments(
+  now: number = Date.now(),
+  recoveryNote?: string
+): Promise<TicketAssignmentRecord[]> {
+  return getStore().cancelOrphanPending(now, recoveryNote);
 }
 
 /**

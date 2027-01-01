@@ -143,7 +143,7 @@ describe('O1-2 WorkAssignmentCoordinator', () => {
     expect((await listTicketAssignments('w-n2'))[0]!.state).toBe('running');
   });
 
-  it('重启恢复：running ⇒ ended/dropped + recovery note；workspace 保留；pending 不丢', async () => {
+  it('重启恢复：running ⇒ ended/dropped；遗留 pending ⇒ ended/blocked；工作项可重试', async () => {
     const before = new WorkAssignmentCoordinator({ maxWorkers: 1 });
     const running = await before.beginAssignment({
       workItemId: 'w-recover',
@@ -175,14 +175,19 @@ describe('O1-2 WorkAssignmentCoordinator', () => {
     expect(rec.recoveryNote).toContain('重启');
     expect(rec.recoveryNote).toContain('workspace');
 
-    // 工作项不丢：ended 记录仍在；pending 记录仍保留
+    // 工作项不丢：running 收尾为 ended/dropped；遗留 pending 收尾为 ended/blocked
+    // （否则陈旧 active 会永久阻塞同工作项重启后的新派工）
     const rows = await listTicketAssignments('w-recover');
     expect(rows).toHaveLength(1);
     expect(rows[0]!.state).toBe('ended');
     expect(rows[0]!.recoveryNote).toContain('重启');
+    expect(recovered.cancelledPending).toHaveLength(1);
     const pendingRows = await listTicketAssignments('w-pending');
     expect(pendingRows).toHaveLength(1);
-    expect(pendingRows[0]!.state).toBe('pending');
+    expect(pendingRows[0]!.state).toBe('ended');
+    expect(pendingRows[0]!.reportState).toBe('blocked');
+    expect(pendingRows[0]!.reportText).toContain('排队未执行');
+    expect(pendingRows[0]!.recoveryNote).toContain('重启');
 
     // 重启后可对同一工作项重新派工（旧 active 已收尾，不重复占用槽位）
     const next = await after.beginAssignment({
@@ -191,6 +196,12 @@ describe('O1-2 WorkAssignmentCoordinator', () => {
     });
     expect(next.status).toBe('started');
     expect(after.slots.snapshot().activeTotal).toBe(1);
+    // 排队未执行的 pending 工作项同样可重新派工（不被陈旧 active 阻塞）
+    const nextPending = await after.beginAssignment({
+      workItemId: 'w-pending',
+      executor: 'pdl',
+    });
+    expect(nextPending.status).toBe('queued');
   });
 
   it('finish 排队中（pending）派工：取消队列项，不复活为 running、不泄漏槽位', async () => {

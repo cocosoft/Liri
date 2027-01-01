@@ -240,6 +240,7 @@ export {
   latestTicketAssignment,
   listTicketAssignments,
   listTicketAssignmentsBySession,
+  cancelOrphanPendingAssignments,
   recoverOrphanRunningAssignments,
   updateTicketAssignment,
   upsertTicketAssignment,

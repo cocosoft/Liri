@@ -11,7 +11,8 @@
  * - **worker slot / 人类优先**：启动前预留槽位；常规占满时人类唤醒可用额外 1 槽；
  *   无槽位时派工保持 pending 并排队，release 后按 human→FIFO 唤醒；
  * - **workspace + 重启恢复**：派工记录持久化 `workspacePath`；重启恢复把遗留 running 收尾为
- *   ended/dropped 并附 recovery note（提示先检查 workspace/git/外部状态再继续），pending 记录不丢失。
+ *   ended/dropped 并附 recovery note（提示先检查 workspace/git/外部状态再继续）；遗留 pending
+ *   （排队未执行）收尾为 ended/blocked 并保留记录，避免陈旧 active 永久阻塞工作项重试。
  */
 
 import { randomIdSuffix } from '@openliri/infra/utils/common';
@@ -19,6 +20,7 @@ import {
   ASSIGNMENT_STATE_ENDED,
   ASSIGNMENT_STATE_PENDING,
   ASSIGNMENT_STATE_RUNNING,
+  cancelOrphanPendingAssignments,
   claimActiveTicketAssignment,
   getTicketAssignment,
   updateTicketAssignment,
@@ -216,21 +218,24 @@ export class WorkAssignmentCoordinator {
   }
 
   /**
-   * 重启恢复：遗留 running ⇒ ended/dropped + recovery note；pending 保持不丢。
+   * 重启恢复：遗留 running ⇒ ended/dropped + recovery note；遗留 pending（排队未执行）
+   * ⇒ ended/blocked + recovery note（否则陈旧 active 会永久阻塞同工作项重试）。
    * 内存槽位复位（新进程无在飞任务）。
    */
   async recoverAfterRestart(
     now: number = Date.now()
   ): Promise<{
     recovered: TicketAssignmentRecord[];
+    cancelledPending: TicketAssignmentRecord[];
     note: string;
   }> {
     this.slots.reset();
     this.pendingByLease.clear();
     const note =
-      '进程重启恢复：上一进程的 running 派工已收尾为 dropped；' +
+      '进程重启恢复：上一进程的 running 派工已收尾为 dropped、pending 排队项已取消；' +
       '请先检查 workspace/git/外部状态（避免重复外部动作）后再继续同一工作项。';
     const recovered = await recoverOrphanRunningAssignments(now, note);
-    return { recovered, note };
+    const cancelledPending = await cancelOrphanPendingAssignments(now, note);
+    return { recovered, cancelledPending, note };
   }
 }

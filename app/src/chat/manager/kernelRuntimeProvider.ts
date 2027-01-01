@@ -555,12 +555,12 @@ export class KernelRuntimeProvider {
   }
 
   /**
-   * #2895：从内核回收站恢复会话数据（按 legacy trashId 时间戳优先匹配，缺省恢复最新一份）。
-   * 无内核回收站条目（legacy-only/旧软删）时返回 false，不影响 legacy 恢复。
+   * #2895：从内核回收站恢复会话数据（按内核 trashId 时间戳优先匹配，缺省恢复最新一份）。
+   * 无内核回收站条目时返回 false。
    */
   async restoreKernelSession(
     sessionId: string,
-    legacyTrashId?: string
+    trashId?: string
   ): Promise<boolean> {
     const { dataDir } = this.resolveContext();
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
@@ -592,17 +592,17 @@ export class KernelRuntimeProvider {
     if (candidates.length === 0) return false;
     candidates.sort((a, b) => b.ts - a.ts);
     let chosen = candidates[0];
-    if (legacyTrashId) {
-      const match = /_(\d+)$/.exec(legacyTrashId);
+    if (trashId) {
+      const match = /_(\d+)$/.exec(trashId);
       if (match) {
-        const legacyTs = Number(match[1]);
-        const exact = candidates.find((c) => c.ts === legacyTs);
+        const targetTs = Number(match[1]);
+        const exact = candidates.find((c) => c.ts === targetTs);
         if (exact) {
           chosen = exact;
-        } else if (Number.isFinite(legacyTs)) {
-          // legacy 与内核回收站时间戳为两次先后调用，毫秒可能不同；取最接近的一次
+        } else if (Number.isFinite(targetTs)) {
+          // 回收目录名时间戳与传入 trashId 时间戳可能毫秒不同；取最接近的一次
           chosen = [...candidates].sort(
-            (a, b) => Math.abs(a.ts - legacyTs) - Math.abs(b.ts - legacyTs)
+            (a, b) => Math.abs(a.ts - targetTs) - Math.abs(b.ts - targetTs)
           )[0];
         }
       }
@@ -1055,3 +1055,4 @@ export function createGatewayKernelRead(
       provider.readProjectionOverlay(sessionId),
   };
 }
+

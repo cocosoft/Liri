@@ -1367,6 +1367,8 @@ const enWorkspace = {
       attentionTypeQuestion: "Question",
       attentionTypeAuthorization: "Authorization",
       attentionOpen: "Open",
+      attentionApprove: "Approve",
+      attentionDeny: "Deny",
     },
   },
   // Buddy page

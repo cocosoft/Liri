@@ -1431,6 +1431,8 @@ const zhWorkspace = {
       attentionTypeQuestion: "待回答",
       attentionTypeAuthorization: "待授权",
       attentionOpen: "去处理",
+      attentionApprove: "批准",
+      attentionDeny: "拒绝",
     },
   },
   // 伙伴（Buddy）页

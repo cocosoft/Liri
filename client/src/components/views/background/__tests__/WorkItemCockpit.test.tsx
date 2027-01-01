@@ -17,6 +17,18 @@ const mocks = vi.hoisted(() => ({
   takeover: vi.fn(),
   switchSession: vi.fn(),
   navigate: vi.fn(),
+  inboxReply: vi.fn(),
+}));
+
+vi.mock("../../../../services/httpClient", () => ({
+  HTTPClientError: class HTTPClientError extends Error {
+    status: number;
+    constructor(message: string, status = 500) {
+      super(message);
+      this.status = status;
+    }
+  },
+  httpLegacy: { post: mocks.inboxReply, get: vi.fn() },
 }));
 
 vi.mock("react-i18next", () => ({
@@ -100,6 +112,7 @@ describe("WorkItemCockpit（P39-b-2）", () => {
     mocks.takeover.mockReset();
     mocks.switchSession.mockReset().mockResolvedValue(undefined);
     mocks.navigate.mockReset();
+    mocks.inboxReply.mockReset();
     mocks.getSnapshot.mockResolvedValue(snapshot());
   });
 
@@ -238,6 +251,37 @@ describe("WorkItemCockpit（P39-b-2）", () => {
       expect(mocks.switchSession).toHaveBeenCalledWith("s-inbox");
       expect(mocks.navigate).toHaveBeenCalledWith("/");
     });
+  });
+
+  it("O2-3 Inbox 审批注意力：批准走既有 /v1/inbox/:id/reply 并刷新快照", async () => {
+    mocks.getSnapshot.mockResolvedValue({
+      ...snapshot(),
+      attention: [
+        {
+          id: "inbox:i1",
+          source: "inbox",
+          inboxId: "i1",
+          title: "批准运行 bash",
+          stage: "approval",
+          reason: "是否允许执行 npm test？",
+          sessionId: "s-inbox",
+        },
+      ],
+    });
+    mocks.inboxReply.mockResolvedValue({ status: "replied" });
+    render(<WorkItemCockpit />);
+
+    const approve = await screen.findByText(
+      "backgroundStatus.workItems.attentionApprove",
+    );
+    fireEvent.click(approve);
+
+    await waitFor(() => {
+      expect(mocks.inboxReply).toHaveBeenCalledWith("/v1/inbox/i1/reply", {
+        reply: "approve",
+      });
+    });
+    await waitFor(() => expect(mocks.getSnapshot).toHaveBeenCalledTimes(2));
   });
 
   it("409 ⇒ 显示「无可接管会话」，不跳转", async () => {

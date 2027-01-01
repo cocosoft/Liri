@@ -20,7 +20,11 @@ import {
   type CockpitItemDto,
   type CockpitSnapshotDto,
 } from "../../../services/cockpitService";
-import { HTTPClientError } from "../../../services/httpClient";
+import { HTTPClientError, httpLegacy as http } from "../../../services/httpClient";
+import {
+  inboxReplyNotAppliedReason,
+  isInboxReplyApplied,
+} from "../../ChatArea/inboxReplyResult";
 import { useSessionStore } from "@/stores/sessionStore";
 import WorkItemHistory from "./WorkItemHistory";
 
@@ -227,6 +231,41 @@ export default function WorkItemCockpit({
     }
   };
 
+  const handleInboxAction = async (
+    item: NonNullable<CockpitSnapshotDto["attention"]>[number],
+    value: "approve" | "deny",
+  ): Promise<void> => {
+    if (!item.inboxId) return;
+    setBusyId(item.id);
+    setTakeoverErrors((prev) => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
+    try {
+      const data = await http.post<unknown>(
+        `/v1/inbox/${encodeURIComponent(item.inboxId)}/reply`,
+        { reply: value },
+      );
+      if (!isInboxReplyApplied(data)) {
+        setTakeoverErrors((prev) => ({
+          ...prev,
+          [item.id]: inboxReplyNotAppliedReason(data) ?? t("common.failed"),
+        }));
+        await load();
+        return;
+      }
+      await load();
+    } catch (e) {
+      setTakeoverErrors((prev) => ({
+        ...prev,
+        [item.id]: e instanceof Error ? e.message : String(e),
+      }));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const attentionLabel = (
     item: NonNullable<CockpitSnapshotDto["attention"]>[number],
   ): string => {
@@ -345,6 +384,24 @@ export default function WorkItemCockpit({
                           </div>
                         )}
                       </div>
+                      {item.source === "inbox" && item.stage === "approval" && (
+                        <>
+                          <button
+                            onClick={() => void handleInboxAction(item, "approve")}
+                            disabled={busyId === item.id || !item.inboxId}
+                            className="px-2 py-1 text-xs rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                          >
+                            {t("backgroundStatus.workItems.attentionApprove")}
+                          </button>
+                          <button
+                            onClick={() => void handleInboxAction(item, "deny")}
+                            disabled={busyId === item.id || !item.inboxId}
+                            className="px-2 py-1 text-xs rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                          >
+                            {t("backgroundStatus.workItems.attentionDeny")}
+                          </button>
+                        </>
+                      )}
                       <button
                         onClick={() => void handleAttentionFocus(item)}
                         disabled={

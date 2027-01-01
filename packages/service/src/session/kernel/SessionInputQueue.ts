@@ -214,10 +214,22 @@ export function findQueuedInputByIdempotencyKey(
   events: readonly LiriEvent[],
   idempotencyKey: string
 ): QueuedSessionInput | null {
-  return (
-    deriveSessionInputQueue(events).find(
-      (item) => item.idempotencyKey === idempotencyKey
-    ) ?? null
+  const matches = deriveSessionInputQueue(events).filter(
+    (item) => item.idempotencyKey === idempotencyKey
+  );
+  if (matches.length === 0) return null;
+  // #2868：同一幂等键可能存在「旧 admitted 记录 + 启动失败重入队的新 queued 记录」；
+  // 优先返回新的 queued 项（同状态取最新 seq），避免旧 admitted 遮蔽重试输入。
+  const queued = matches.filter(
+    (item) => item.status === SESSION_INPUT_STATUS.queued
+  );
+  if (queued.length > 0) {
+    return queued.reduce((latest, item) =>
+      item.seq >= latest.seq ? item : latest
+    );
+  }
+  return matches.reduce((latest, item) =>
+    item.seq >= latest.seq ? item : latest
   );
 }
 

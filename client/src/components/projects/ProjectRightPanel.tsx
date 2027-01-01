@@ -146,6 +146,16 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
     [streamControllers, pausedStreams],
   );
 
+  // #2833：切换项目时重置编排选中态/启动弹窗/错误与提交态，避免跨项目残留旧任务
+  useEffect(() => {
+    setSelectedPdcaTaskId(null);
+    setShowStartDialog(false);
+    setStartDescription("");
+    setStartSubmitting(false);
+    setStartError(null);
+    setGateError(null);
+  }, [selectedProjectId]);
+
   // 编排 tab 可见时轮询 5s（其余 tab 清空状态）
   useEffect(() => {
     if (!selectedProjectId || tab !== "orchestration") {

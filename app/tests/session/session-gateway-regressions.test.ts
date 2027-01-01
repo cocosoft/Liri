@@ -28,10 +28,6 @@ import {
   resetSessionLineage,
 } from '@modules/session/lineage/sessionLineage';
 import {
-  getFTS5SearchEngine,
-  resetFTS5SearchEngine,
-} from '@modules/session/FTS5SearchEngine';
-import {
   MessageType,
   MessageRole,
 } from '@modules/session/types/UnifiedMessage';
@@ -50,7 +46,6 @@ beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'gw-reg-'));
   // 隔离 FTS 索引路径（resolveDataDir() 实时读 env）与 transcript 目录
   process.env.LIRI_DATA_DIR = dataDir;
-  resetFTS5SearchEngine();
 });
 
 afterEach(async () => {
@@ -62,7 +57,6 @@ afterEach(async () => {
     }
   }
   delete process.env.LIRI_DATA_DIR;
-  resetFTS5SearchEngine();
   try {
     rmSync(dataDir, { recursive: true, force: true });
   } catch {
@@ -271,27 +265,6 @@ describe('M1: listLiteSessions 读取内核 metadata sidecar', () => {
     const ids = list.map((s) => s.id);
     expect(ids).toContain('s-m1');
     expect(ids).not.toContain('stray');
-  });
-});
-
-describe('M5: sendMessage 直连 FTS 索引', () => {
-  it('sendMessage 后 FTS 搜索命中 msg_<id> 文档（不依赖 eventBus 装配时序）', async () => {
-    const gateway = makeFsGateway();
-    await gateway.initialize();
-    await gateway.createSession({ id: 's-m5' });
-
-    const msg: UnifiedMessage = {
-      id: 'm5-msg-1',
-      sessionId: 's-m5',
-      type: MessageType.USER,
-      role: MessageRole.USER,
-      content: 'm5uniquetokenxyz',
-      timestamp: Date.now(),
-    };
-    await gateway.sendMessage('s-m5', msg);
-
-    const results = await getFTS5SearchEngine().search('m5uniquetokenxyz');
-    expect(results.some((r) => r.document.id === 'msg_m5-msg-1')).toBe(true);
   });
 });
 

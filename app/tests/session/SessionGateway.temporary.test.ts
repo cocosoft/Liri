@@ -34,7 +34,6 @@ import { tmpdir } from 'os';
 import '@openliri/kernel';
 import { SessionGateway } from '@modules/session/SessionGateway';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
-import { getFTS5SearchEngine } from '@modules/session/FTS5SearchEngine';
 import {
   MessageType,
   MessageRole,
@@ -92,40 +91,4 @@ describe('A1 临时对话隐身（SessionGateway）', () => {
     expect(restored?.metadata?.temporary).toBe(true);
   });
 
-  it('temporary 会话消息不进 FTS，普通会话消息正常进 FTS', async () => {
-    const temp = await gateway.createSession({
-      title: '临时会话',
-      metadata: { temporary: true },
-    });
-    const normal = await gateway.createSession({ title: '普通会话' });
-
-    const tag = `a1fts-${Math.random().toString(36).slice(2, 8)}`;
-    await gateway.sendMessage(
-      temp.id,
-      makeMessage(temp.id, 'm-temp', `${tag} 临时消息不可搜索`)
-    );
-    await gateway.sendMessage(
-      normal.id,
-      makeMessage(normal.id, 'm-normal', `${tag} 普通消息可搜索`)
-    );
-
-    // 2026-09-29（D-12）两处修正：
-    // ① `FTS5SearchEngine.search()` 自 09-28「FTS 索引按会话分片」起为 **async**
-    //    （签名 `Promise<FTSSearchResult[]>`，见 FTS5SearchEngine.ts:229-232）⇒ 必须 await；
-    //    此前同步调用拿到 Promise ⇒ `results.some is not a function`。
-    // ② 同时把检索**限定到本用例的两个会话分片**（`sessionIds`，见 FTSSearchOptions:78-79）——
-    //    否则会扇出全局索引（实测 157 片、3000ms 超时只扫到 40 片 ⇒ 断言随机失败）。
-    //    本用例只关心"temp/normal 的消息有没有进索引"，限定作用域既确定又语义更准。
-    const results = await getFTS5SearchEngine().search(tag, {
-      sessionIds: [temp.id, normal.id],
-    });
-    const tempHit = results.some(
-      (r) => r.document.metadata?.messageId === 'm-temp'
-    );
-    const normalHit = results.some(
-      (r) => r.document.metadata?.messageId === 'm-normal'
-    );
-    expect(tempHit).toBe(false);
-    expect(normalHit).toBe(true);
-  });
 });

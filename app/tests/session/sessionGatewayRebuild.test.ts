@@ -12,8 +12,6 @@ import { join } from 'path';
 import { SessionGateway } from '@modules/session/SessionGateway';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import { CrashRecoveryManager } from '@modules/session/recovery/CrashRecoveryManager';
-import { resetFTS5SearchEngine } from '@modules/session/FTS5SearchEngine';
-
 const WORKTREE_HASH = 'testhash';
 const gateways: SessionGateway[] = [];
 let dataDir: string;
@@ -21,7 +19,6 @@ let dataDir: string;
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'gw-recovery-'));
   process.env.LIRI_DATA_DIR = dataDir;
-  resetFTS5SearchEngine();
 });
 
 afterEach(async () => {
@@ -33,7 +30,6 @@ afterEach(async () => {
     }
   }
   delete process.env.LIRI_DATA_DIR;
-  resetFTS5SearchEngine();
   try {
     rmSync(dataDir, { recursive: true, force: true });
   } catch {
@@ -120,8 +116,7 @@ describe('P2-7: rebuildDerivedState（派生状态重建入口）', () => {
   test('单会话读盘失败 ⇒ 记入 failures 且**不抛出**（整体不中断）', async () => {
     const gw = makeFsGateway();
     await gw.initialize();
-    const storage = gw.getStorage();
-    const spy = spyOn(storage, 'getMessages');
+    const spy = spyOn(gw, 'getMessages');
     spy.mockImplementationOnce(async () => {
       throw new Error('读盘失败');
     });

@@ -62,7 +62,6 @@ import {
   type SessionListQuery,
 } from './gateway/SessionListQuery.js';
 // 大文件拆分（spec §34 批 C3）：FTS5 分片索引簇外迁（存储/引擎/定时器/重建/检索）
-import { SessionGatewayFtsIndex } from './gateway/GatewayFtsIndex.js';
 // 大文件拆分（R04-001 文件行数门禁）：fork 前置的**源会话**解析与校验外迁
 // （边界解析 / 未闭合轮次校验 / 前缀同构校验；一律分页读全前缀，免受 read() 的 1000 条窗口截断）
 // —— 2026-11-28：该簇的调用方已随 fork 实现整体外移到 `./gateway/forkSession.ts`。
@@ -269,12 +268,6 @@ export class SessionGateway {
    */
   private crashRecoveryInFlight: Promise<CrashRecoveryResult> | null = null;
   private initialized = false;
-  /**
-   * FTS5 分片索引（大文件拆分，spec §34）：存储层/引擎/落盘定时器/重建与检索
-   * 已外迁 `session/gateway/GatewayFtsIndex.ts`；本类只持有其门面。
-   */
-  private readonly fts: SessionGatewayFtsIndex;
-
   // Phase A: 从 SessionManager 收敛的组件
   private sessionStore: SessionStore | null = null;
   private pruner: SessionPruner | null = null;
@@ -297,8 +290,6 @@ export class SessionGateway {
         basePath: resolveSessionsDir(),
       }
     );
-    // FTS 簇门面（依赖已就绪的 storage；构造期无 IO —— 与拆分前一致）
-    this.fts = new SessionGatewayFtsIndex({ storage: this.storage });
     // 多租户 P1：身份分区存储注册表（本地身份恒返回上面这个共享实例）
     this.scopedStores = new ScopedStorageRegistry(this.storage);
     // P0-0-2：打印 SessionGateway 构造处 basePath 冻结点实例值（评审#3 增量一）
@@ -628,20 +619,6 @@ export class SessionGateway {
     // P2-7（2026-09-25）：崩溃恢复抽为**幂等内部入口** —— `initialize()`（懒调用路径）
     // 与 public `recoverAfterCrash()`（启动期编排路径）共用，保证"只真正执行一次"。
     await this.runCrashRecoveryOnce();
-
-    await this.fts.rebuildIndex();
-    this.fts.startPersistence();
-
-    // 迁移：为已有 session 计算 roundCount（幂等）
-    await this.fts.migrateRoundCount();
-    // P1-5（2026-11-05）：存量会话补齐 `messageCount`（后台，不阻塞启动；失败仅记日志）
-    void this.fts.backfillConversationCounts().catch(() => {});
-
-    if (this.eventBus) {
-      // FTS 索引维护监听（message:created / session:deleted / messages:deleted）
-      // 已随 FTS 簇外迁（spec §34）；装配时机与顺序不变
-      this.fts.wireLifecycleListeners(this.eventBus);
-    }
 
     // 启动定时修剪 + 制品保留（2026-11-04，附录 B1：两者解耦）
     //
@@ -983,13 +960,11 @@ export class SessionGateway {
       sessionId,
       trashId
     );
-    // #2896：恢复成功后重建该会话 FTS 分片，删除时被清理的历史消息重新可搜索
     if (result.ok) {
       const restored = await (await this.store()).getSession(sessionId);
       if (restored) {
         writeSessionMetadataSidecar(this.metadataKernelRoot(), restored);
       }
-      await this.fts.rebuildSession(sessionId);
     }
     return result;
   }
@@ -1210,12 +1185,6 @@ export class SessionGateway {
     const isTemporary =
       (await this.getSession(sessionId))?.metadata?.temporary === true;
 
-    // M5 修复：直接调 indexMessageToFTS（幂等，index() 是 Map.set）——
-    // FTS 索引此前依赖 eventBus 上 'message:created' 装配时序，晚装配即永不进索引，
-    // indexMessageToFTS 在 initialize 之外无调用点（死代码）。
-    if (!isTemporary) {
-      await this.fts.indexMessage(sessionId, message);
-    }
     // M2：直写 storage 追加消息后失效 SessionStore 消息缓存
     this.sessionStore?.invalidate(sessionId);
 
@@ -1318,39 +1287,22 @@ export class SessionGateway {
     const failures: Array<{ sessionId?: string; error: string }> = [];
 
     if (!opts?.sessionId) {
-      // 全量：复用既有两个幂等实现
-      const sessions = await (await this.store()).listSessions();
-      let ftsIndexed = 0;
-      try {
-        ftsIndexed = await this.fts.rebuildIndex();
-      } catch (err) {
-        failures.push({ error: errText(err) });
-      }
-      const migrated = await this.fts.migrateRoundCount();
-      if (migrated.error) failures.push({ error: migrated.error });
+      const sessions = await this.listSessions({ includeTemporary: true });
       return {
         scopes: sessions.length,
-        ftsDocs: ftsIndexed,
-        roundCountFixed: migrated.migrated,
+        ftsDocs: 0,
+        roundCountFixed: 0,
         failures,
       };
     }
 
-    // 单会话
     const sessionId = opts.sessionId;
-    let ftsDocs = 0;
-    let roundCountFixed = 0;
     try {
-      const messages = await (await this.store()).getMessages(sessionId);
-      for (const msg of messages) await this.fts.indexMessage(sessionId, msg);
-      ftsDocs = messages.length;
-
-      // P1-5（2026-11-05）：计数（roundCount / messageCount）校正收敛到 FTS 簇（幂等）
-      roundCountFixed = (await this.fts.syncSessionCounts(sessionId)) ? 1 : 0;
+      await this.getMessages(sessionId);
     } catch (err) {
       failures.push({ sessionId, error: errText(err) });
     }
-    return { scopes: 1, ftsDocs, roundCountFixed, failures };
+    return { scopes: 1, ftsDocs: 0, roundCountFixed: 0, failures };
   }
 
   /**
@@ -2065,8 +2017,6 @@ export class SessionGateway {
   async close(): Promise<void> {
     this.initialized = false;
 
-    this.fts.stopPersistence();
-
     // 停止定时修剪
     this.stopPruneInterval();
 
@@ -2075,10 +2025,6 @@ export class SessionGateway {
 
     // 释放所有锁
     await this.lock?.releaseAll();
-
-    // KB-FTS-CLOSE-LOG（2026-08-29）：关闭时 FTS 索引持久化失败静默 → 索引损坏无从排查。
-    // §8-4：落盘只写脏片；await 保证关闭前索引真正写完（日志由 flush 按 trigger 记）。
-    await this.fts.flush('close');
 
     for (const remoteSession of this.remoteSessions.values()) {
       remoteSession.disconnect();

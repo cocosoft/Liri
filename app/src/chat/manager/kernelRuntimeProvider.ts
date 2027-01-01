@@ -514,6 +514,52 @@ export class KernelRuntimeProvider {
   }
 
   /**
+   * #2917：列出内核回收站条目，供网关与 legacy `.trash` 合并展示。
+   * trashId 使用内核目录名，restoreKernelSession 按尾部时间戳即可精确恢复。
+   */
+  async listKernelTrashSessions(): Promise<
+    import('@modules/session/storage/UnifiedStorage').TrashSessionEntry[]
+  > {
+    const { dataDir } = this.resolveContext();
+    const trashRoot = join(
+      dataDir,
+      KERNEL_SESSIONS_DIR_NAME,
+      KERNEL_TRASH_DIR_NAME
+    );
+    let names: string[];
+    try {
+      names = await readdir(trashRoot);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw err;
+    }
+    const items: Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+    }> = [];
+    for (const name of names) {
+      if (!name.startsWith(KERNEL_TRASH_PREFIX)) continue;
+      const rest = name.slice(KERNEL_TRASH_PREFIX.length);
+      const sep = rest.lastIndexOf('_');
+      if (sep <= 0) continue;
+      const suffix = rest.slice(sep + 1);
+      if (!/^\d+$/.test(suffix)) continue;
+      const ts = Number(suffix);
+      if (!Number.isFinite(ts) || ts <= 0) continue;
+      let sessionId: string;
+      try {
+        sessionId = decodeURIComponent(rest.slice(0, sep));
+      } catch {
+        continue;
+      }
+      if (!sessionId) continue;
+      items.push({ trashId: name, sessionId, deletedAt: ts });
+    }
+    return items.sort((a, b) => b.deletedAt - a.deletedAt);
+  }
+
+  /**
    * #2903：清理超过 TTL（默认 7 天）的内核回收站条目，返回删除数量。
    * 以目录 mtime 判定；未过期条目保持可恢复。
    */
@@ -1010,6 +1056,7 @@ export function createGatewayKernelRead(
     trashSession: async (sessionId) => provider.trashKernelSession(sessionId),
     restoreTrashSession: async (sessionId, trashId) =>
       provider.restoreKernelSession(sessionId, trashId),
+    listTrashSessions: async () => provider.listKernelTrashSessions(),
     readSessionEvents: (sessionId) =>
       provider.readSessionEventsForKernel(sessionId),
     readSessionGeneration: (sessionId) =>

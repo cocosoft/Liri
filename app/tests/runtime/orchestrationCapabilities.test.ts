@@ -94,7 +94,9 @@ describe('O1-1 编排能力/门控注册表（A6）', () => {
     }
   });
 
-  it('PRO_SWARM：默认 false（gated），env FEATURE_PRO_SWARM=true 生效', () => {
+  it('PRO_SWARM：默认 false（gated），env 关闭/开启均生效', () => {
+    // 测试 preload 为既有 AgentTool tasks[] 用例开启了该开关；本用例显式关闭验证门控
+    setEnv('FEATURE_PRO_SWARM', 'false');
     const off = getOrchestrationCapability('PRO_SWARM')!;
     expect(off.defaultValue).toBe(false);
     expect(off.enabled).toBe(false);

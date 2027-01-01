@@ -32,6 +32,11 @@ process.env.LIRI_DATA_DIR = tempDataDir;
 process.env.LIRI_TEST_PRELOAD_HOME = tempHome;
 process.env.LIRI_TEST_PRELOAD_DATA_DIR = tempDataDir;
 
+// #2927/O1-1：AgentTool tasks[]（AgentSwarm）门控默认关闭；大量既有 AgentTool
+// 并行路径用例直接假定蜂群可执行 ⇒ 测试进程显式开启。门控默认值/关闭态由
+// orchestrationCapabilities.test.ts 显式覆盖（用例内会切回 false 验证）。
+process.env.FEATURE_PRO_SWARM = 'true';
+
 process.on('exit', () => {
   try {
     rmSync(tempHome, { recursive: true, force: true });

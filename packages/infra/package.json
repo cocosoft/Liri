@@ -21,6 +21,10 @@
       "types": "./src/constants/index.ts",
       "import": "./src/constants/index.ts"
     },
+    "./contracts": {
+      "types": "./src/contracts/index.ts",
+      "import": "./src/contracts/index.ts"
+    },
     "./constants/*": {
       "types": "./src/constants/*.ts",
       "import": "./src/constants/*.ts"

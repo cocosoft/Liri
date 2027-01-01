@@ -797,10 +797,11 @@ export class SessionAgentOps {
           roundCount: counts.roundCount,
         };
         try {
+          // #2877：详情读路径的计数校正不计入用户活动，避免打开/切换会话刷新 updatedAt
           await this.deps
             .getChatManager()
             .getSessionGateway()
-            .updateSession(persisted);
+            .updateSession(persisted, { touch: false });
         } catch (err) {
           /* @ignore-catch — 校正失败不影响详情返回（下次打开会再校正） */
           logger.warn('会话计数回写持久层失败（非致命）', {
@@ -840,6 +841,7 @@ export class SessionAgentOps {
       maxVisible?: number;
       cursor?: string;
       includeTaskMessages?: boolean;
+      messageId?: string;
     }
   ): Promise<{
     messages: Array<{
@@ -1380,7 +1382,9 @@ export class SessionAgentOps {
             getSession?: (id: string) => Promise<unknown>;
           };
         };
-        const stored = await chatManager.getSessionGateway?.().getSession?.(sessionId);
+        const stored = await chatManager
+          .getSessionGateway?.()
+          .getSession?.(sessionId);
         if (stored && typeof chatManager.getOrLoadSession === 'function') {
           await chatManager.getOrLoadSession(sessionId);
         }

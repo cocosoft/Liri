@@ -575,6 +575,7 @@ jobs:
         bun run scripts/lint-script-refs.ts
         bun run scripts/lint-mock.ts
         bun run scripts/lint-no-module-mock.ts
+        bun run scripts/lint-deprecated.ts
         bun run scripts/lint-legacy-env.ts
         bun run scripts/lint-models.ts
         bun run scripts/lint-permission-single-source.ts

@@ -531,6 +531,7 @@ describe("PdfOverlayLayer", () => {
   });
 
   it("叠加对象超出页面范围时显示越界提示标记", () => {
+    const onMoveCommit = vi.fn();
     render(
       <PdfOverlayLayer
         pageNumber={1}
@@ -545,15 +546,17 @@ describe("PdfOverlayLayer", () => {
           { ...overlay, revision: 2, x: 560, y: 200, width: 80, height: 20 },
         ]}
         selectedRevision={null}
+        onMoveCommit={onMoveCommit}
       />,
     );
     expect(screen.queryByTestId("pdf-overlay-out-of-bounds-1")).toBeNull();
-    expect(
-      screen.getByTestId("pdf-overlay-out-of-bounds-2"),
-    ).toBeTruthy();
+    const badge = screen.getByTestId("pdf-overlay-out-of-bounds-2");
+    expect(badge).toBeTruthy();
     expect(screen.getByTestId("pdf-overlay-2").getAttribute("data-out-of-bounds")).toBe(
       "true",
     );
+    fireEvent.click(badge);
+    expect(onMoveCommit).toHaveBeenCalledWith(2, 520, 200);
   });
 
   it("多选对齐按页计算左/中/右与顶/中/底位置 patch", () => {

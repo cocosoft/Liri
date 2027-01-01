@@ -546,15 +546,33 @@ export function PdfOverlayLayer({
             onDoubleClick={(event) => event.stopPropagation()}
           >
             {outOfBounds && (
-              <span
+              <button
+                type="button"
                 data-testid={`pdf-overlay-out-of-bounds-${overlay.revision}`}
-                title="超出页面边界"
-                aria-label="超出页面边界"
+                title="超出页面边界，点击移回页面内"
+                aria-label="超出页面边界，点击移回页面内"
                 style={counterRotateStyle}
-                className="absolute -bottom-2 -left-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white shadow"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const clampedX = Math.min(
+                    Math.max(0, box.x),
+                    Math.max(0, pageSize.width - box.width),
+                  );
+                  const clampedY = Math.min(
+                    Math.max(0, box.y),
+                    Math.max(0, pageSize.height - box.height),
+                  );
+                  onMoveCommit?.(
+                    overlay.revision,
+                    Math.round(clampedX),
+                    Math.round(clampedY),
+                  );
+                }}
+                className="absolute -bottom-2 -left-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white shadow hover:bg-amber-600"
               >
                 !
-              </span>
+              </button>
             )}
             {selected && (
               <>

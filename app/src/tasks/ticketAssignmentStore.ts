@@ -93,10 +93,32 @@ export interface TicketAssignmentRecord {
    * 有了本列才能反查"这份产物属于哪个工作项"。
    */
   sessionId?: string;
+  /** O1-2：工作项归属项目（复用既有 Ticket 字段；可选） */
+  projectId?: string;
+  /** O1-2：来源（user / long_task / external / alwayson …；仅审计） */
+  origin?: string;
+  /** O1-2：幂等键（同 key 重复派工返回既有 Assignment，不重复启动） */
+  idempotencyKey?: string;
+  /** O1-2：per-work workspace（worktree/sandbox 目录），重启恢复时据此检查现场 */
+  workspacePath?: string;
+  /** O1-2：注意力状态（waiting/review/blocked 等，供后续注意力面板消费） */
+  attention?: string;
+  /** O1-2：重启恢复说明（孤儿派工收尾时由 recovery note 写入） */
+  recoveryNote?: string;
   startedAt: number;
   endedAt?: number;
   updatedAt: number;
 }
+
+/** O1-2：唯一活动 Assignment 准入结果 */
+export type ClaimActiveResult =
+  | { status: 'claimed'; assignment: TicketAssignmentRecord }
+  | { status: 'existing'; assignment: TicketAssignmentRecord }
+  | {
+      status: 'conflict';
+      activeAssignmentId: string;
+      active: TicketAssignmentRecord;
+    };
 
 const DDL = [
   `CREATE TABLE IF NOT EXISTS ${TICKET_ASSIGNMENTS_TABLE} (
@@ -107,6 +129,12 @@ const DDL = [
     report_state  TEXT,
     report_text   TEXT,
     session_id    TEXT,
+    project_id    TEXT,
+    origin        TEXT,
+    idempotency_key TEXT,
+    workspace_path  TEXT,
+    attention       TEXT,
+    recovery_note   TEXT,
     started_at    INTEGER NOT NULL,
     ended_at      INTEGER,
     updated_at    INTEGER NOT NULL
@@ -126,6 +154,12 @@ const DDL = [
  */
 const ENSURE_COLUMNS: ReadonlyArray<readonly [string, string]> = [
   ['session_id', 'TEXT'],
+  ['project_id', 'TEXT'],
+  ['origin', 'TEXT'],
+  ['idempotency_key', 'TEXT'],
+  ['workspace_path', 'TEXT'],
+  ['attention', 'TEXT'],
+  ['recovery_note', 'TEXT'],
 ];
 
 class TicketAssignmentStore {
@@ -159,6 +193,14 @@ class TicketAssignmentStore {
         db.run(
           `CREATE INDEX IF NOT EXISTS idx_ticket_assignments_session
              ON ${TICKET_ASSIGNMENTS_TABLE}(session_id)`,
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+      // O1-2：幂等键索引在补列之后建立（旧库缺列先建索引会失败）
+      await new Promise<void>((resolve, reject) => {
+        db.run(
+          `CREATE INDEX IF NOT EXISTS idx_ticket_assignments_idempotency
+             ON ${TICKET_ASSIGNMENTS_TABLE}(idempotency_key)`,
           (err) => (err ? reject(err) : resolve())
         );
       });
@@ -219,18 +261,37 @@ class TicketAssignmentStore {
     });
   }
 
+  /** O1-2：串行化「检查 + 写入」临界区（单进程 + 单连接 SQLite；防并发 claim 双启动） */
+  private writeQueue: Promise<void> = Promise.resolve();
+
+  private withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.writeQueue.then(fn, fn);
+    this.writeQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
   /** UPSERT（同一 assignmentId 重写即更新；用于状态推进与报告回填） */
   async upsert(record: TicketAssignmentRecord): Promise<void> {
     await this.run(
       `INSERT INTO ${TICKET_ASSIGNMENTS_TABLE}
         (assignment_id, work_item_id, executor, state, report_state, report_text,
-         session_id, started_at, ended_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         session_id, project_id, origin, idempotency_key, workspace_path, attention,
+         recovery_note, started_at, ended_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(assignment_id) DO UPDATE SET
          state = excluded.state,
          report_state = excluded.report_state,
          report_text = excluded.report_text,
          session_id = COALESCE(excluded.session_id, ${TICKET_ASSIGNMENTS_TABLE}.session_id),
+         project_id = COALESCE(excluded.project_id, ${TICKET_ASSIGNMENTS_TABLE}.project_id),
+         origin = COALESCE(excluded.origin, ${TICKET_ASSIGNMENTS_TABLE}.origin),
+         idempotency_key = COALESCE(excluded.idempotency_key, ${TICKET_ASSIGNMENTS_TABLE}.idempotency_key),
+         workspace_path = COALESCE(excluded.workspace_path, ${TICKET_ASSIGNMENTS_TABLE}.workspace_path),
+         attention = COALESCE(excluded.attention, ${TICKET_ASSIGNMENTS_TABLE}.attention),
+         recovery_note = COALESCE(excluded.recovery_note, ${TICKET_ASSIGNMENTS_TABLE}.recovery_note),
          ended_at = excluded.ended_at,
          updated_at = excluded.updated_at`,
       [
@@ -241,11 +302,102 @@ class TicketAssignmentStore {
         record.reportState ?? null,
         record.reportText ?? null,
         record.sessionId ?? null,
+        record.projectId ?? null,
+        record.origin ?? null,
+        record.idempotencyKey ?? null,
+        record.workspacePath ?? null,
+        record.attention ?? null,
+        record.recoveryNote ?? null,
         record.startedAt,
         record.endedAt ?? null,
         record.updatedAt,
       ]
     );
+  }
+
+  /**
+   * O1-2：**唯一活动 Assignment 准入 + 幂等派工**（先检查后写入，串行化）。
+   *
+   * - 同 `idempotencyKey` 已存在 ⇒ 返回既有派工（不重复启动）；
+   * - 该工作项已有未结束（pending/running）派工 ⇒ 返回 conflict（同工作项唯一 owner）；
+   * - 否则写入记录并返回 claimed。
+   */
+  async claimActive(record: TicketAssignmentRecord): Promise<ClaimActiveResult> {
+    return this.withWriteLock(async () => {
+      if (record.idempotencyKey) {
+        const existing = await this.findByIdempotencyKey(record.idempotencyKey);
+        if (existing) return { status: 'existing', assignment: existing };
+      }
+      const active = await this.findActiveByWorkItem(record.workItemId);
+      if (active) {
+        if (active.assignmentId === record.assignmentId) {
+          return { status: 'existing', assignment: active };
+        }
+        return {
+          status: 'conflict',
+          activeAssignmentId: active.assignmentId,
+          active,
+        };
+      }
+      await this.upsert(record);
+      return { status: 'claimed', assignment: record };
+    });
+  }
+
+  private async findByIdempotencyKey(
+    key: string
+  ): Promise<TicketAssignmentRecord | undefined> {
+    const rows = await this.allRows(
+      `SELECT * FROM ${TICKET_ASSIGNMENTS_TABLE}
+        WHERE idempotency_key = ? ORDER BY started_at ASC LIMIT 1`,
+      [key]
+    );
+    const row = rows[0];
+    return row ? toRecord(row) : undefined;
+  }
+
+  private async findActiveByWorkItem(
+    workItemId: string
+  ): Promise<TicketAssignmentRecord | undefined> {
+    const rows = await this.allRows(
+      `SELECT * FROM ${TICKET_ASSIGNMENTS_TABLE}
+        WHERE work_item_id = ? AND state != 'ended'
+        ORDER BY started_at ASC LIMIT 1`,
+      [workItemId]
+    );
+    const row = rows[0];
+    return row ? toRecord(row) : undefined;
+  }
+
+  /** 按 assignmentId 读取单条派工（缺省 ⇒ undefined） */
+  async getById(
+    assignmentId: string
+  ): Promise<TicketAssignmentRecord | undefined> {
+    const rows = await this.allRows(
+      `SELECT * FROM ${TICKET_ASSIGNMENTS_TABLE} WHERE assignment_id = ? LIMIT 1`,
+      [assignmentId]
+    );
+    const row = rows[0];
+    return row ? toRecord(row) : undefined;
+  }
+
+  /** 局部更新已有派工（保留未提供字段）；不存在 ⇒ undefined */
+  async update(
+    assignmentId: string,
+    patch: Partial<TicketAssignmentRecord>
+  ): Promise<TicketAssignmentRecord | undefined> {
+    return this.withWriteLock(async () => {
+      const current = await this.getById(assignmentId);
+      if (!current) return undefined;
+      const next: TicketAssignmentRecord = {
+        ...current,
+        ...patch,
+        assignmentId: current.assignmentId,
+        workItemId: patch.workItemId ?? current.workItemId,
+      };
+      await this.upsert(next);
+      return next;
+    });
   }
 
   /**
@@ -264,21 +416,50 @@ class TicketAssignmentStore {
    * @returns 本次收尾的行数（供启动日志）
    */
   async closeOrphanRunning(now: number): Promise<number> {
-    const db = await this.init();
-    return new Promise<number>((resolve, reject) => {
-      db.run(
-        `UPDATE ${TICKET_ASSIGNMENTS_TABLE}
-            SET state = 'ended',
-                report_state = 'dropped',
-                ended_at = COALESCE(ended_at, ?),
-                updated_at = ?
-          WHERE state = 'running'`,
-        [now, now],
-        function (this: { changes: number }, err: Error | null) {
-          if (err) reject(err);
-          else resolve(this.changes);
-        }
+    const recovered = await this.recoverOrphanRunning(now);
+    return recovered.length;
+  }
+
+  /**
+   * O1-2：恢复并返回上一进程遗留的 running 派工（带 recovery note）。
+   * 语义与 P36-b 一致：running ⇒ ended + reportState='dropped'；不覆盖既有 ended_at。
+   */
+  async recoverOrphanRunning(
+    now: number,
+    recoveryNote?: string
+  ): Promise<TicketAssignmentRecord[]> {
+    return this.withWriteLock(async () => {
+      const rows = await this.allRows(
+        `SELECT * FROM ${TICKET_ASSIGNMENTS_TABLE} WHERE state = 'running' ORDER BY started_at ASC`
       );
+      const running = rows.map(toRecord);
+      if (running.length === 0) return [];
+      const db = await this.init();
+      await new Promise<void>((resolve, reject) => {
+        db.run(
+          `UPDATE ${TICKET_ASSIGNMENTS_TABLE}
+              SET state = 'ended',
+                  report_state = 'dropped',
+                  ended_at = COALESCE(ended_at, ?),
+                  recovery_note = COALESCE(recovery_note, ?),
+                  updated_at = ?
+            WHERE state = 'running'`,
+          [now, recoveryNote ?? null, now],
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+      return running.map((row) => ({
+        ...row,
+        state: 'ended',
+        reportState: 'dropped',
+        endedAt: row.endedAt ?? now,
+        ...(row.recoveryNote
+          ? {}
+          : recoveryNote
+            ? { recoveryNote }
+            : {}),
+        updatedAt: now,
+      }));
     });
   }
 
@@ -324,6 +505,12 @@ function toRecord(row: Record<string, unknown>): TicketAssignmentRecord {
     reportState: (row.report_state ?? undefined) as ReportState | undefined,
     reportText: (row.report_text ?? undefined) as string | undefined,
     sessionId: (row.session_id ?? undefined) as string | undefined,
+    projectId: (row.project_id ?? undefined) as string | undefined,
+    origin: (row.origin ?? undefined) as string | undefined,
+    idempotencyKey: (row.idempotency_key ?? undefined) as string | undefined,
+    workspacePath: (row.workspace_path ?? undefined) as string | undefined,
+    attention: (row.attention ?? undefined) as string | undefined,
+    recoveryNote: (row.recovery_note ?? undefined) as string | undefined,
     startedAt: Number(row.started_at ?? 0),
     endedAt: row.ended_at === null ? undefined : Number(row.ended_at),
     updatedAt: Number(row.updated_at ?? 0),
@@ -371,6 +558,39 @@ export function listTicketAssignments(
   workItemId: string
 ): Promise<TicketAssignmentRecord[]> {
   return getStore().listByWorkItem(workItemId);
+}
+
+/** O1-2：唯一活动 Assignment 准入 + 幂等派工（先检查后写入，串行化） */
+export function claimActiveTicketAssignment(
+  record: TicketAssignmentRecord
+): Promise<ClaimActiveResult> {
+  return getStore().claimActive(record);
+}
+
+/** O1-2：读单条派工 */
+export function getTicketAssignment(
+  assignmentId: string
+): Promise<TicketAssignmentRecord | undefined> {
+  return getStore().getById(assignmentId);
+}
+
+/** O1-2：局部更新派工（保留未提供字段） */
+export function updateTicketAssignment(
+  assignmentId: string,
+  patch: Partial<TicketAssignmentRecord>
+): Promise<TicketAssignmentRecord | undefined> {
+  return getStore().update(assignmentId, patch);
+}
+
+/**
+ * O1-2：启动期恢复遗留 running 派工，返回带 recovery note 的记录。
+ * 与 `closeOrphanRunningAssignments` 区别：调用方需要拿到工作项/workspace 以便附恢复提示时用本函数。
+ */
+export function recoverOrphanRunningAssignments(
+  now: number = Date.now(),
+  recoveryNote?: string
+): Promise<TicketAssignmentRecord[]> {
+  return getStore().recoverOrphanRunning(now, recoveryNote);
 }
 
 /**

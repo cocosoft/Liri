@@ -190,6 +190,8 @@ export interface AlwaysOnAssignmentRecord {
   reportText?: string;
   /** 本轮实际使用的会话 id（供"工作项 → 会话 → 产物"反查） */
   sessionId?: string;
+  /** O1-2：本轮隔离工作区目录（重启恢复时据此检查现场，避免重复外部动作） */
+  workspacePath?: string;
   startedAt: number;
   endedAt?: number;
 }
@@ -406,6 +408,7 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
       reportState?: ReportState;
       reportText?: string;
       sessionId?: string;
+      workspacePath?: string;
       endedAt?: number;
     } = {}
   ): Promise<void> => {
@@ -610,7 +613,11 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
       const sid = await ensureSession();
       turnSessionId = sid;
       // P34：会话确定后再记 running（记录里带上 sessionId，供产物归属反查）
-      await recordAssignment('running', { sessionId: sid });
+      // O1-2：同时持久化 per-work workspacePath，重启恢复时据此检查现场
+      await recordAssignment('running', {
+        sessionId: sid,
+        ...(ws?.cwd ? { workspacePath: ws.cwd } : {}),
+      });
       // v2 P1：本轮工具 cwd = 隔离区（工具执行侧读 `metadata.workspacePath`）。
       await deps.setSessionWorkspace(sid, ws.cwd);
       output = await deps.sendPrompt(

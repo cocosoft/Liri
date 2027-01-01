@@ -1,0 +1,223 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * WorkAssignmentCoordinator — 工作项派工所有权协调器（O1-2 / EC-5 C5）
+ *
+ * 复用既有 `ticket_assignments` 存储 + 最小 `WorkerSlotManager`，实现：
+ * - **唯一 active Assignment**：同一 workItem 同一时刻只允许一个 pending/running 派工
+ *   （`claimActiveTicketAssignment` 串行化检查+写入）；
+ * - **幂等派工**：同 `idempotencyKey` 重复触发返回既有 Assignment，不重复启动；
+ * - **worker slot / 人类优先**：启动前预留槽位；常规占满时人类唤醒可用额外 1 槽；
+ *   无槽位时派工保持 pending 并排队，release 后按 human→FIFO 唤醒；
+ * - **workspace + 重启恢复**：派工记录持久化 `workspacePath`；重启恢复把遗留 running 收尾为
+ *   ended/dropped 并附 recovery note（提示先检查 workspace/git/外部状态再继续），pending 记录不丢失。
+ */
+
+import { randomIdSuffix } from '@openliri/infra/utils/common';
+import {
+  claimActiveTicketAssignment,
+  getTicketAssignment,
+  updateTicketAssignment,
+  recoverOrphanRunningAssignments,
+  type TicketAssignmentRecord,
+} from '../ticketAssignmentStore';
+import {
+  WorkerSlotManager,
+  type WorkerSlotConfig,
+  type WorkerSlotLease,
+} from './WorkerSlotManager';
+
+export interface BeginWorkAssignmentInput {
+  workItemId: string;
+  assignmentId?: string;
+  executor: string;
+  sessionId?: string;
+  projectId?: string;
+  origin?: string;
+  idempotencyKey?: string;
+  workspacePath?: string;
+  attention?: string;
+  priority?: 'human' | 'normal';
+  startedAt?: number;
+}
+
+export type BeginWorkAssignmentResult =
+  | { status: 'started'; assignment: TicketAssignmentRecord; lease: WorkerSlotLease }
+  | { status: 'existing'; assignment: TicketAssignmentRecord }
+  | {
+      status: 'duplicate_active';
+      activeAssignmentId: string;
+      active: TicketAssignmentRecord;
+    }
+  | {
+      status: 'queued';
+      assignment: TicketAssignmentRecord;
+      queuePosition: number;
+    };
+
+export interface FinishWorkAssignmentOptions {
+  reportState?: TicketAssignmentRecord['reportState'];
+  reportText?: string;
+  attention?: string;
+  recoveryNote?: string;
+  endedAt?: number;
+}
+
+export interface FinishWorkAssignmentResult {
+  assignment: TicketAssignmentRecord | undefined;
+  /** 本次释放槽位后从队列唤醒并推进为 running 的派工 */
+  promoted: TicketAssignmentRecord[];
+}
+
+export class WorkAssignmentCoordinator {
+  readonly slots: WorkerSlotManager;
+  /** 队列中 pending 派工记录（进程内；重启后 pending 仍保留在库中不丢失） */
+  private readonly pendingByLease = new Map<string, TicketAssignmentRecord>();
+
+  constructor(config: WorkerSlotConfig & { slots?: WorkerSlotManager } = { maxWorkers: 5 }) {
+    this.slots =
+      config.slots ??
+      new WorkerSlotManager({
+        maxWorkers: config.maxWorkers,
+        ...(config.projectMaxWorkers !== undefined
+          ? { projectMaxWorkers: config.projectMaxWorkers }
+          : {}),
+      });
+  }
+
+  async beginAssignment(
+    input: BeginWorkAssignmentInput
+  ): Promise<BeginWorkAssignmentResult> {
+    const now = input.startedAt ?? Date.now();
+    const assignmentId =
+      input.assignmentId ?? `asg-${now.toString(36)}-${randomIdSuffix(6)}`;
+    const record: TicketAssignmentRecord = {
+      assignmentId,
+      workItemId: input.workItemId,
+      executor: input.executor,
+      state: 'pending',
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      ...(input.origin ? { origin: input.origin } : {}),
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      ...(input.workspacePath ? { workspacePath: input.workspacePath } : {}),
+      ...(input.attention ? { attention: input.attention } : {}),
+      startedAt: now,
+      updatedAt: now,
+    };
+
+    const claim = await claimActiveTicketAssignment(record);
+    if (claim.status === 'existing') {
+      return { status: 'existing', assignment: claim.assignment };
+    }
+    if (claim.status === 'conflict') {
+      return {
+        status: 'duplicate_active',
+        activeAssignmentId: claim.activeAssignmentId,
+        active: claim.active,
+      };
+    }
+
+    const slot = this.slots.request({
+      leaseId: assignmentId,
+      workItemId: input.workItemId,
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      priority: input.priority ?? 'normal',
+    });
+    if (!slot.granted) {
+      this.pendingByLease.set(assignmentId, claim.assignment);
+      return {
+        status: 'queued',
+        assignment: claim.assignment,
+        queuePosition: slot.position,
+      };
+    }
+
+    const running =
+      (await updateTicketAssignment(assignmentId, {
+        state: 'running',
+        updatedAt: now,
+      })) ?? claim.assignment;
+    return { status: 'started', assignment: running, lease: slot.lease };
+  }
+
+  /**
+   * 结束派工：写 ended（保留/回填报告与 attention）、释放槽位、唤醒排队中的派工。
+   */
+  async finishAssignment(
+    assignmentId: string,
+    options: FinishWorkAssignmentOptions = {}
+  ): Promise<FinishWorkAssignmentResult> {
+    const endedAt = options.endedAt ?? Date.now();
+    const current = await getTicketAssignment(assignmentId);
+    if (!current) {
+      this.pendingByLease.delete(assignmentId);
+      const granted = this.slots.release(assignmentId);
+      return {
+        assignment: undefined,
+        promoted: await this.promoteLeases(granted, endedAt),
+      };
+    }
+    if (current.state === 'ended') {
+      // 幂等：已结束不再重复释放/唤醒
+      return { assignment: current, promoted: [] };
+    }
+    const ended = await updateTicketAssignment(assignmentId, {
+      state: 'ended',
+      ...(options.reportState ? { reportState: options.reportState } : {}),
+      ...(options.reportText !== undefined
+        ? { reportText: options.reportText }
+        : {}),
+      ...(options.attention ? { attention: options.attention } : {}),
+      ...(options.recoveryNote
+        ? { recoveryNote: options.recoveryNote }
+        : {}),
+      endedAt,
+      updatedAt: endedAt,
+    });
+    this.pendingByLease.delete(assignmentId);
+    const granted = this.slots.release(assignmentId);
+    const promoted = await this.promoteLeases(granted, endedAt);
+    return { assignment: ended, promoted };
+  }
+
+  private async promoteLeases(
+    leases: readonly WorkerSlotLease[],
+    now: number
+  ): Promise<TicketAssignmentRecord[]> {
+    const promoted: TicketAssignmentRecord[] = [];
+    for (const lease of leases) {
+      const pending =
+        this.pendingByLease.get(lease.leaseId) ??
+        (await getTicketAssignment(lease.leaseId));
+      if (!pending) continue;
+      this.pendingByLease.delete(lease.leaseId);
+      const updated = await updateTicketAssignment(lease.leaseId, {
+        state: 'running',
+        updatedAt: now,
+      });
+      if (updated) promoted.push(updated);
+    }
+    return promoted;
+  }
+
+  /**
+   * 重启恢复：遗留 running ⇒ ended/dropped + recovery note；pending 保持不丢。
+   * 内存槽位复位（新进程无在飞任务）。
+   */
+  async recoverAfterRestart(
+    now: number = Date.now()
+  ): Promise<{
+    recovered: TicketAssignmentRecord[];
+    note: string;
+  }> {
+    this.slots.reset();
+    this.pendingByLease.clear();
+    const note =
+      '进程重启恢复：上一进程的 running 派工已收尾为 dropped；' +
+      '请先检查 workspace/git/外部状态（避免重复外部动作）后再继续同一工作项。';
+    const recovered = await recoverOrphanRunningAssignments(now, note);
+    return { recovered, note };
+  }
+}

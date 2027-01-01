@@ -231,15 +231,20 @@ export {
   // P36-b（2026-11-02）：启动期收尾遗留 running 派工（ownership 投影的根因修复）
   closeOrphanRunningAssignments,
   closeTicketAssignmentStore,
+  claimActiveTicketAssignment,
   findWorkItemIdBySession,
+  getTicketAssignment,
   latestTicketAssignment,
   listTicketAssignments,
   listTicketAssignmentsBySession,
+  recoverOrphanRunningAssignments,
+  updateTicketAssignment,
   upsertTicketAssignment,
   TICKET_ASSIGNMENTS_TABLE,
 } from './ticketAssignmentStore';
 export type {
   AssignmentState,
+  ClaimActiveResult,
   ReportState,
   TicketAssignmentRecord,
 } from './ticketAssignmentStore';

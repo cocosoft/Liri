@@ -51,6 +51,8 @@ import { VerifierAgent } from '@modules/query/VerifierAgent';
 import { evaluateGoalWithVerifierAgent } from '@modules/query/evaluatorSeam';
 // P34（2026-11-02）：派工生命周期落库
 import { upsertTicketAssignment } from '../tasks/ticketAssignmentStore';
+import { WorkAssignmentCoordinator } from '../tasks/orchestration/WorkAssignmentCoordinator';
+import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 import { getActiveProactiveQueue } from '@modules/proactive/ProactiveRuntime';
 import { resolveProactiveTarget } from '@modules/proactive/ProactiveTargetResolver';
 import { resolveProactiveGatePrefs } from '@modules/proactive/ProactiveCronProducer';
@@ -710,6 +712,10 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
       // 根里只有 `app\src\ai\router`，而模型要读 `app\src\tasks\…`）。
       // 找不到 `.git`（含目录不存在）⇒ 退回 `project.path`，行为与改造前逐字一致。
       const targetRoot = findEnclosingRepoRoot(project.path) ?? project.path;
+      // O1-2：每个 bridge 持有最小派工协调器（唯一 active Assignment + 幂等 + 槽位）
+      const assignmentCoordinator = new WorkAssignmentCoordinator({
+        maxWorkers: getTaskConcurrencyLimits().agentConcurrency,
+      });
       return createAlwaysOnBridge({
         projectId: project.id,
         projectName: project.name,
@@ -778,14 +784,60 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
         // 与 `reports/<planId>.md` 互补：报告是人读的产物，派工记录是机器读的事实
         // （stage 派生 / 面板 / 恢复统计都读它）。
         recordAssignment: async (record) => {
+          if (record.state === 'running') {
+            // O1-2：经协调器准入（唯一 active Assignment + 幂等 + workspacePath 持久化）
+            const begun = await assignmentCoordinator.beginAssignment({
+              assignmentId: record.assignmentId,
+              workItemId: record.workItemId,
+              executor: record.executor,
+              projectId: project.id,
+              origin: 'alwayson',
+              ...(record.sessionId ? { sessionId: record.sessionId } : {}),
+              ...(record.workspacePath
+                ? { workspacePath: record.workspacePath }
+                : {}),
+              startedAt: record.startedAt,
+            });
+            if (begun.status !== 'started' && begun.status !== 'existing') {
+              logger.warn('alwayson:assignment_not_started', {
+                projectId: project.id,
+                assignmentId: record.assignmentId,
+                status: begun.status,
+              });
+            }
+            return;
+          }
+          if (record.state === 'ended') {
+            const finished = await assignmentCoordinator.finishAssignment(
+              record.assignmentId,
+              {
+                ...(record.reportState
+                  ? { reportState: record.reportState }
+                  : {}),
+                ...(record.reportText
+                  ? { reportText: record.reportText }
+                  : {}),
+                ...(record.endedAt !== undefined
+                  ? { endedAt: record.endedAt }
+                  : {}),
+              }
+            );
+            if (finished.assignment) return;
+            // 未经过 running 就 ended（如工作区不可用跳过）⇒ 保留既有落库语义
+          }
           await upsertTicketAssignment({
             assignmentId: record.assignmentId,
             workItemId: record.workItemId,
             executor: record.executor,
             state: record.state,
+            projectId: project.id,
+            origin: 'alwayson',
             ...(record.reportState ? { reportState: record.reportState } : {}),
             ...(record.reportText ? { reportText: record.reportText } : {}),
             ...(record.sessionId ? { sessionId: record.sessionId } : {}),
+            ...(record.workspacePath
+              ? { workspacePath: record.workspacePath }
+              : {}),
             startedAt: record.startedAt,
             ...(record.endedAt !== undefined
               ? { endedAt: record.endedAt }

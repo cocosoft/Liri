@@ -121,6 +121,13 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     expect(
       resolveEffectiveToolTimeoutMs('agent', { timeoutMs: 120_000 })
     ).toBe(120_000 + SHELL_TIMEOUT_GRACE_MS);
+    // B5：预算顶格时外层仍必须晚于引擎（引擎上限预留 grace，外层 = 绝对上限）
+    expect(
+      resolveEffectiveToolTimeoutMs('agent', { timeoutMs: 999_999_999 })
+    ).toBe(ABSOLUTE_SHELL_TIMEOUT_CAP_MS);
+    expect(resolveAgentToolTimeoutMs(999_999_999)).toBe(
+      ABSOLUTE_SHELL_TIMEOUT_CAP_MS - SHELL_TIMEOUT_GRACE_MS
+    );
     // 非 shell/code_run / agent 工具 / 未自报 / 非法值 ⇒ undefined
     expect(
       resolveEffectiveToolTimeoutMs('writer', { timeout: 60_000 })
@@ -160,7 +167,7 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
       // 低于下限 / 高于上限 / 非法值：夹紧或回落默认
       expect(resolveAgentToolTimeoutMs(10)).toBe(1_000);
       expect(resolveAgentToolTimeoutMs(999_999_999)).toBe(
-        ABSOLUTE_SHELL_TIMEOUT_CAP_MS
+        ABSOLUTE_SHELL_TIMEOUT_CAP_MS - SHELL_TIMEOUT_GRACE_MS
       );
       expect(resolveAgentToolTimeoutMs('abc')).toBe(90_000);
     } finally {

@@ -16,6 +16,7 @@ import {
   ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
   AGENT_TIMEOUT_SETTINGS_KEY,
   DEFAULT_AGENT_TOOL_TIMEOUT_MS,
+  SHELL_TIMEOUT_GRACE_MS,
 } from '@openliri/infra/config/shellTimeoutPolicy';
 import { AgentTool } from '@openliri/tool-agent/AgentTool/AgentTool';
 import { SubAgentEngine } from '@openliri/tool-agent/AgentTool/SubAgentEngine';
@@ -118,7 +119,7 @@ describe('AgentTool 超时预算（#2935 / O0-2）', () => {
     ).toBe(120_000);
     expect(
       (await captureEngineRequest({ timeoutMs: 999_999_999 })).timeoutMs
-    ).toBe(ABSOLUTE_SHELL_TIMEOUT_CAP_MS);
+    ).toBe(ABSOLUTE_SHELL_TIMEOUT_CAP_MS - SHELL_TIMEOUT_GRACE_MS);
   });
 });
 

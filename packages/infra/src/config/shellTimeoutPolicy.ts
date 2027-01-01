@@ -155,9 +155,19 @@ export function getRequestedToolTimeoutMs(
 }
 
 /**
+ * #2935：agent 引擎预算上限（绝对上限预留包装器余量）。
+ *
+ * 不变量 B5：外层包装器 = 引擎预算 + 余量 ⇒ 必须晚于引擎自身超时；若引擎预算允许
+ * 顶到 24h 绝对上限，外层也会被夹到同值并在更早创建时抢先触发。预留 grace 后
+ * `MAX_AGENT + GRACE = ABSOLUTE_CAP`，两边都满足且外层恒晚于引擎。
+ */
+const MAX_AGENT_TOOL_TIMEOUT_MS =
+  ABSOLUTE_SHELL_TIMEOUT_CAP_MS - SHELL_TIMEOUT_GRACE_MS;
+
+/**
  * #2935：解析 agent 工具有效超时预算（与 SubAgentEngine 默认 600s 对齐）。
  * 配置优先级：入参 timeoutMs（可选）> settings.agentTimeoutMs > env AGENT_TOOL_TIMEOUT_MS > 600s；
- * 夹在 [1s, 24h]。
+ * 夹在 [1s, 24h - 包装器余量]。
  */
 export function resolveAgentToolTimeoutMs(overrideMs?: unknown): number {
   const candidates: unknown[] = [
@@ -169,11 +179,7 @@ export function resolveAgentToolTimeoutMs(overrideMs?: unknown): number {
     if (raw === undefined || raw === null || raw === '') continue;
     const value = typeof raw === 'number' ? raw : Number(raw);
     if (Number.isFinite(value) && value > 0) {
-      return clampInt(
-        value,
-        MIN_SHELL_TIMEOUT_MS,
-        ABSOLUTE_SHELL_TIMEOUT_CAP_MS
-      );
+      return clampInt(value, MIN_SHELL_TIMEOUT_MS, MAX_AGENT_TOOL_TIMEOUT_MS);
     }
   }
   return DEFAULT_AGENT_TOOL_TIMEOUT_MS;

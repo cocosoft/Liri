@@ -213,6 +213,12 @@ export function usePdfOverlayEditing({
     [selectedFile, overlays, onError, t],
   );
 
+  const moveOverlaysBy = useCallback(
+    (revisions: number[], dx: number, dy: number) =>
+      nudgeOverlays(revisions, dx, dy),
+    [nudgeOverlays],
+  );
+
   const deleteOverlays = useCallback(
     async (revisions: number[]) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -290,6 +296,7 @@ export function usePdfOverlayEditing({
     selectedRevisions,
     selectOverlay,
     moveOverlay,
+    moveOverlaysBy,
     resizeOverlay,
     rotateOverlay,
     updateOverlay,

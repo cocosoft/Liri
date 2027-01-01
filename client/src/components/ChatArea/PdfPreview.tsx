@@ -201,6 +201,7 @@ export default function PdfPreview({
     selectedRevisions: selectedOverlayRevisions,
     selectOverlay,
     moveOverlay,
+    moveOverlaysBy,
     resizeOverlay,
     rotateOverlay,
     updateOverlay,
@@ -1468,6 +1469,9 @@ export default function PdfPreview({
                 onSelectOverlay={selectOverlay}
                 onMoveOverlay={(revision, x, y) =>
                   void moveOverlay(revision, x, y)
+                }
+                onMoveGroupOverlay={(revisions, dx, dy) =>
+                  void moveOverlaysBy(revisions, dx, dy)
                 }
                 onResizeOverlay={(revision, width, height) =>
                   void resizeOverlay(revision, width, height)

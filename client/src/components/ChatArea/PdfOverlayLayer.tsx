@@ -102,6 +102,7 @@ interface OverlayDragState {
   dx: number;
   dy: number;
   moved: boolean;
+  groupRevisions?: number[];
 }
 
 interface OverlayResizeState {
@@ -125,6 +126,7 @@ export function PdfOverlayLayer({
   selectedRevisions,
   onSelect,
   onMoveCommit,
+  onMoveGroupCommit,
   onResizeCommit,
   onRotateCommit,
   onDelete,
@@ -137,6 +139,11 @@ export function PdfOverlayLayer({
   selectedRevisions?: number[];
   onSelect?: (revision: number, additive?: boolean) => void;
   onMoveCommit?: (revision: number, x: number, y: number) => void;
+  onMoveGroupCommit?: (
+    revisions: number[],
+    dx: number,
+    dy: number,
+  ) => void;
   onResizeCommit?: (revision: number, width: number, height: number) => void;
   onRotateCommit?: (revision: number, rotation: number) => void;
   onDelete?: (revision: number) => void;
@@ -165,11 +172,17 @@ export function PdfOverlayLayer({
     const additive =
       event.ctrlKey || event.metaKey || event.shiftKey;
     if (additive) onSelect?.(overlay.revision, true);
-    else onSelect?.(overlay.revision);
+    else if (!selectedSet.has(overlay.revision)) {
+      onSelect?.(overlay.revision);
+    }
     if (event.button !== undefined && event.button !== 0) return;
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
+    const groupRevisions =
+      !additive && selectedSet.has(overlay.revision) && selectedSet.size > 1
+        ? Array.from(selectedSet)
+        : undefined;
     const next: OverlayDragState = {
       revision: overlay.revision,
       startClientX: event.clientX,
@@ -179,6 +192,7 @@ export function PdfOverlayLayer({
       dx: 0,
       dy: 0,
       moved: false,
+      ...(groupRevisions ? { groupRevisions } : {}),
     };
     dragRef.current = next;
     setDrag(next);
@@ -214,11 +228,19 @@ export function PdfOverlayLayer({
     dragRef.current = null;
     setDrag(null);
     if (current.moved) {
-      onMoveCommit?.(
-        current.revision,
-        Math.round(current.startX + current.dx),
-        Math.round(current.startY + current.dy),
-      );
+      if (
+        current.groupRevisions &&
+        current.groupRevisions.length > 1 &&
+        onMoveGroupCommit
+      ) {
+        onMoveGroupCommit(current.groupRevisions, current.dx, current.dy);
+      } else {
+        onMoveCommit?.(
+          current.revision,
+          Math.round(current.startX + current.dx),
+          Math.round(current.startY + current.dy),
+        );
+      }
     }
   };
 
@@ -312,8 +334,12 @@ export function PdfOverlayLayer({
         const isDragging = drag?.revision === overlay.revision;
         const isResizing = resize?.revision === overlay.revision;
         const selected = selectedSet.has(overlay.revision);
-        const x = box.x + (isDragging ? drag.dx : 0);
-        const y = box.y + (isDragging ? drag.dy : 0);
+        const dragOffset =
+          drag && (isDragging || drag.groupRevisions?.includes(overlay.revision))
+            ? drag
+            : null;
+        const x = box.x + (dragOffset ? dragOffset.dx : 0);
+        const y = box.y + (dragOffset ? dragOffset.dy : 0);
         const width = isResizing ? resize.width : box.width;
         const height = isResizing ? resize.height : box.height;
         const mapped = mapPdfRectToPercent(

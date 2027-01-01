@@ -249,6 +249,51 @@ describe("PdfOverlayLayer", () => {
     expect(screen.getByTestId("pdf-overlay-rotate-1")).toBeTruthy();
   });
 
+  it("多选状态下拖动任一选中对象会整体移动并提交批量位移", () => {
+    const onSelect = vi.fn();
+    const onMoveCommit = vi.fn();
+    const onMoveGroupCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay, { ...overlay, revision: 2 }]}
+        selectedRevisions={[1, 2]}
+        onSelect={onSelect}
+        onMoveCommit={onMoveCommit}
+        onMoveGroupCommit={onMoveGroupCommit}
+      />,
+    );
+    const node = screen.getByTestId("pdf-overlay-1");
+    fireEvent.pointerDown(node, {
+      button: 0,
+      pointerId: 5,
+      clientX: 0,
+      clientY: 0,
+    });
+    expect(onSelect).not.toHaveBeenCalled();
+    const second = screen.getByTestId("pdf-overlay-2");
+    const beforeLeft = second.style.left;
+    fireEvent.pointerMove(node, {
+      pointerId: 5,
+      clientX: 24,
+      clientY: 16,
+    });
+    expect(second.style.left).not.toBe(beforeLeft);
+    fireEvent.pointerUp(node, {
+      pointerId: 5,
+      clientX: 24,
+      clientY: 16,
+    });
+    expect(onMoveGroupCommit).toHaveBeenCalledWith([1, 2], 24, -16);
+    expect(onMoveCommit).not.toHaveBeenCalled();
+  });
+
   it("旋转后的叠加对象热区按左下角原点反向同步旋转", () => {
     render(
       <PdfOverlayLayer

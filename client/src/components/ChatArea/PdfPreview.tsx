@@ -271,6 +271,7 @@ export default function PdfPreview({
     handleCommit: commitPdfFormField,
     failedFieldPage: pdfFormFailedPage,
     clearFailedFieldPage,
+    highlightedField: highlightedPdfFormField,
   } = usePdfFormFields({
     selectedFile,
     activeSession: activePdfSession,
@@ -1434,6 +1435,7 @@ export default function PdfPreview({
                 onTextEditCancel={() => setPdfTextEdit(null)}
                 formFields={pdfFormFields}
                 formValues={pdfFormValues}
+                highlightedFormField={highlightedPdfFormField}
                 onFormFieldChange={handlePdfFormFieldChange}
                 onFormFieldCommit={(name, value) =>
                   void commitPdfFormField(name, value)
@@ -1482,6 +1484,7 @@ interface PdfPageProps {
   onTextEditCancel?: () => void;
   formFields?: OfficePdfFormField[];
   formValues?: Record<string, PdfFormFieldValue>;
+  highlightedFormField?: string | null;
   onFormFieldChange?: (name: string, value: PdfFormFieldValue) => void;
   onFormFieldCommit?: (name: string, value: PdfFormFieldValue) => void;
 }
@@ -1504,6 +1507,7 @@ function PdfPage({
   onTextEditCancel,
   formFields = [],
   formValues = {},
+  highlightedFormField = null,
   onFormFieldChange,
   onFormFieldCommit,
 }: PdfPageProps) {
@@ -1911,6 +1915,7 @@ function PdfPage({
             pageViewport={pageBaseViewport}
             fields={formFields}
             values={formValues}
+            highlightedField={highlightedFormField}
             onChange={(name, value) => onFormFieldChange?.(name, value)}
             onCommit={(name, value) => onFormFieldCommit?.(name, value)}
           />

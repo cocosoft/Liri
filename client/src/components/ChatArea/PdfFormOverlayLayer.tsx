@@ -74,6 +74,7 @@ export function PdfFormOverlayLayer({
   pageViewport,
   fields,
   values,
+  highlightedField = null,
   onChange,
   onCommit,
 }: {
@@ -81,6 +82,7 @@ export function PdfFormOverlayLayer({
   pageViewport: PdfPageViewport | null;
   fields: OfficePdfFormField[];
   values: Record<string, PdfFormFieldValue>;
+  highlightedField?: string | null;
   onChange: (name: string, value: PdfFormFieldValue) => void;
   onCommit: (name: string, value: PdfFormFieldValue) => void;
 }) {
@@ -129,7 +131,12 @@ export function PdfFormOverlayLayer({
           <div
             key={`${field.name}:${widget.pageIndex}:${widget.x}:${widget.y}`}
             data-testid={`pdf-form-field-${field.name}`}
-            className="absolute z-10 box-border max-w-full"
+            data-highlighted={highlightedField === field.name ? true : undefined}
+            className={`absolute z-10 box-border max-w-full ${
+              highlightedField === field.name
+                ? "rounded-sm ring-2 ring-blue-500 ring-offset-1"
+                : ""
+            }`}
             style={style}
             onMouseDown={stop}
             onClick={stop}

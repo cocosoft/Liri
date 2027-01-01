@@ -65,11 +65,6 @@ export {
   type LineageRebuildStats,
   type LineageRebuildDroppedEdge,
 } from './lineage/sessionLineage';
-export {
-  TranscriptManager,
-  createTranscriptManager,
-} from './TranscriptManager.js';
-export type { TranscriptManagerConfig } from './TranscriptManager.js';
 export { SessionGateway, createSessionGateway } from './SessionGateway.js';
 export type {
   SessionGatewayConfig,

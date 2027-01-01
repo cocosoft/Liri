@@ -10,6 +10,7 @@ import type {
   CockpitHistoryDto,
   CockpitSnapshotDto,
   CockpitTakeoverCandidateDto,
+  PdcaDecisionRowDto,
 } from '@openliri/service/runtime/api/taskOpsPorts';
 import { getExecutionStore } from '@openliri/service/execution';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -25,8 +26,13 @@ export interface CockpitOpsPort {
   ): Promise<CockpitTakeoverCandidateDto>;
 }
 
+export interface CockpitOpsDeps {
+  /** 审计链：读取 pdca_decision 审计行（缺省 ⇒ 历史中 decisions 为空数组） */
+  listDecisionRows?: (limit: number) => Promise<PdcaDecisionRowDto[]>;
+}
+
 /** 构造端口实现（无状态；app 侧单例由 `@modules/tasks` 自身持有） */
-export function createCockpitOps(): CockpitOpsPort {
+export function createCockpitOps(deps: CockpitOpsDeps = {}): CockpitOpsPort {
   const tasksModule = async () => import('@modules/tasks');
 
   const findWorkItem = async (
@@ -206,10 +212,43 @@ export function createCockpitOps(): CockpitOpsPort {
         })),
       });
 
+      let decisions: CockpitHistoryDto['decisions'] = [];
+      try {
+        if (deps.listDecisionRows) {
+          const rows = await deps.listDecisionRows(200);
+          const checkpoints = await tasks.getPdcaCheckpointIndex();
+          let taskId: string | undefined;
+          for (const ck of checkpoints.values()) {
+            if (
+              typeof ck.workItemId === 'string' &&
+              ck.workItemId === workItemId &&
+              typeof ck.taskId === 'string'
+            ) {
+              taskId = ck.taskId;
+              break;
+            }
+          }
+          decisions = tasks
+            .selectWorkItemDecisions(rows, {
+              ...(typeof row.sessionId === 'string'
+                ? { sessionId: row.sessionId }
+                : {}),
+              ...(taskId ? { taskId } : {}),
+            })
+            .map((d) => ({ ...d }));
+        }
+      } catch (error) {
+        logger.warn('驾驶舱读取决策审计轨迹失败（按空轨迹处理）', {
+          workItemId,
+          error: String(error),
+        });
+      }
+
       return {
         workItem: { ...history.workItem },
         assignments: history.assignments.map((a) => ({ ...a })),
         executions: history.executions.map((e) => ({ ...e })),
+        decisions,
       };
     },
 

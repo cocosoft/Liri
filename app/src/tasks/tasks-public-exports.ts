@@ -303,8 +303,13 @@ export type {
   CockpitAttentionItem,
 } from './cockpit';
 // P39-b-2：完整历史 / 一键接管判定（纯函数）
-export { buildCockpitHistory, pickTakeoverSessionId } from './cockpit';
+export {
+  buildCockpitHistory,
+  pickTakeoverSessionId,
+  selectWorkItemDecisions,
+} from './cockpit';
 export type {
+  CockpitDecisionFact,
   CockpitExecutionFact,
   CockpitHistory,
   CockpitWorkItemFact,

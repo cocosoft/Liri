@@ -33,7 +33,10 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
 
   return {
     // P39-b-2：驾驶舱只读聚合（`/v1/cockpit`；实现见 `cockpitOps.ts`）
-    ...createCockpitOps(),
+    ...createCockpitOps({
+      listDecisionRows: async (limit) =>
+        (await taskStore()).listAuditLogByEvent('pdca_decision', limit),
+    }),
     // ---- 任务状态存储 ----
     listTaskStates: async () => (await taskStore()).loadTaskStates(),
     getTaskState: async (taskId: string) =>

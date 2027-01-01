@@ -74,11 +74,42 @@ export default function WorkItemHistory({
 
       {data &&
         data.assignments.length === 0 &&
-        data.executions.length === 0 && (
+        data.executions.length === 0 &&
+        (data.decisions?.length ?? 0) === 0 && (
           <div className="text-xs text-gray-400 dark:text-gray-500">
             {t("backgroundStatus.workItems.noHistory")}
           </div>
         )}
+
+      {data && (data.decisions?.length ?? 0) > 0 && (
+        <div>
+          <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+            {t("backgroundStatus.workItems.decisions", {
+              n: data.decisions?.length ?? 0,
+            })}
+          </div>
+          <ul className="space-y-1">
+            {(data.decisions ?? []).map((d, index) => (
+              <li
+                key={`${d.taskId}:${d.timestamp}:${index}`}
+                className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-gray-50 dark:bg-gray-700/50 text-xs"
+              >
+                <span className="truncate text-gray-700 dark:text-gray-300">
+                  {d.choice}
+                  {typeof d.detail === "object" && d.detail !== null
+                    ? ` · ${JSON.stringify(d.detail)}`
+                    : typeof d.detail === "string" && d.detail
+                      ? ` · ${d.detail}`
+                      : ""}
+                </span>
+                <span className="flex-shrink-0 text-gray-400 dark:text-gray-500">
+                  {formatTime(d.timestamp)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {data && data.assignments.length > 0 && (
         <div>

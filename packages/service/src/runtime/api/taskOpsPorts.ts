@@ -348,6 +348,13 @@ export interface CockpitHistoryDto {
   workItem: Record<string, unknown>;
   assignments: Array<Record<string, unknown>>;
   executions: Array<Record<string, unknown>>;
+  /** O2-3 审计链：该工作项关联的决策轨迹（缺数据 ⇒ 空数组） */
+  decisions?: Array<{
+    taskId: string;
+    choice: string;
+    detail?: unknown;
+    timestamp: number;
+  }>;
 }
 
 /** 接管候选（P39-b-2：只取事实；会话是否存在由 HTTP 层校验，**不新建会话**） */

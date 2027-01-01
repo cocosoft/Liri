@@ -105,6 +105,12 @@ export interface CockpitHistoryDto {
     sessionId?: string;
     workspaceDir?: string;
   }>;
+  decisions?: Array<{
+    taskId: string;
+    choice: string;
+    detail?: unknown;
+    timestamp: number;
+  }>;
 }
 
 export interface CockpitTakeoverDto {

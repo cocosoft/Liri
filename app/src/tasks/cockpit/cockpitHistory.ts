@@ -39,6 +39,51 @@ export interface CockpitHistory {
   executions: CockpitExecutionFact[];
 }
 
+/** O2-3 审计链：决策轨迹事实（来自 task_audit_log 的 pdca_decision 行） */
+export interface CockpitDecisionFact {
+  taskId: string;
+  choice: string;
+  detail?: unknown;
+  timestamp: number;
+}
+
+/**
+ * 过滤并映射某工作项的决策轨迹（按 taskId 归属会话 `session:<sid>` 与 PDCA taskId）。
+ * detail 为 JSON 字符串时尽力解析；解析失败保留原字符串（不丢证据、不猜）。
+ */
+export function selectWorkItemDecisions(
+  rows: readonly {
+    taskId: string;
+    newStatus: string;
+    detail: string | null;
+    timestamp: number;
+  }[],
+  input: { sessionId?: string; taskId?: string }
+): CockpitDecisionFact[] {
+  const keys = new Set<string>();
+  if (input.sessionId) keys.add(`session:${input.sessionId}`);
+  if (input.taskId) keys.add(input.taskId);
+  if (keys.size === 0) return [];
+  return rows
+    .filter((row) => keys.has(row.taskId))
+    .map((row) => {
+      let detail: unknown;
+      if (row.detail) {
+        try {
+          detail = JSON.parse(row.detail);
+        } catch {
+          detail = row.detail;
+        }
+      }
+      return {
+        taskId: row.taskId,
+        choice: row.newStatus,
+        ...(detail !== undefined ? { detail } : {}),
+        timestamp: row.timestamp,
+      };
+    });
+}
+
 /** 装配完整历史（排序不改动入参；时间相同保持原相对顺序） */
 export function buildCockpitHistory(input: {
   workItem: CockpitWorkItemFact;

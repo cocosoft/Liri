@@ -25,8 +25,13 @@ export type {
   CockpitAttentionInboxInput,
   CockpitAttentionItem,
 } from './cockpitAttention';
-export { buildCockpitHistory, pickTakeoverSessionId } from './cockpitHistory';
+export {
+  buildCockpitHistory,
+  pickTakeoverSessionId,
+  selectWorkItemDecisions,
+} from './cockpitHistory';
 export type {
+  CockpitDecisionFact,
   CockpitExecutionFact,
   CockpitHistory,
   CockpitWorkItemFact,

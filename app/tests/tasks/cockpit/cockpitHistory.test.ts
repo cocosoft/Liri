@@ -11,6 +11,7 @@ import { describe, it, expect } from 'bun:test';
 import {
   buildCockpitHistory,
   pickTakeoverSessionId,
+  selectWorkItemDecisions,
 } from '../../../src/tasks/cockpit';
 import type { TicketAssignmentRecord } from '../../../src/tasks/ticketAssignmentStore';
 
@@ -64,6 +65,54 @@ describe('buildCockpitHistory', () => {
     expect(history.workItem).toEqual({ id: 'w2', status: 'running' });
     expect(history.assignments).toEqual([]);
     expect(history.executions).toEqual([]);
+  });
+});
+
+describe('O2-3 selectWorkItemDecisions（审计链决策轨迹）', () => {
+  it('按 session:<sid> 与 taskId 过滤；JSON detail 解析失败保留原串', () => {
+    const rows = [
+      {
+        taskId: 'session:s1',
+        newStatus: 'pdl',
+        detail: JSON.stringify({ reasons: ['simple'], message: '快速路径' }),
+        timestamp: 10,
+      },
+      {
+        taskId: 'pdca_1',
+        newStatus: 'stage-chain',
+        detail: null,
+        timestamp: 20,
+      },
+      {
+        taskId: 'session:other',
+        newStatus: 'pdl',
+        detail: '{"ignored":true}',
+        timestamp: 30,
+      },
+      {
+        taskId: 'pdca_1',
+        newStatus: 'research',
+        detail: 'not-json',
+        timestamp: 40,
+      },
+    ];
+    const out = selectWorkItemDecisions(rows, {
+      sessionId: 's1',
+      taskId: 'pdca_1',
+    });
+    expect(out.map((d) => d.choice)).toEqual(['pdl', 'stage-chain', 'research']);
+    expect(out[0]!.detail).toEqual({ reasons: ['simple'], message: '快速路径' });
+    expect(out[1]!.detail).toBeUndefined();
+    expect(out[2]!.detail).toBe('not-json');
+  });
+
+  it('无 sessionId / taskId ⇒ 不臆测归属，返回空', () => {
+    expect(
+      selectWorkItemDecisions(
+        [{ taskId: 'session:x', newStatus: 'pdl', detail: null, timestamp: 1 }],
+        {}
+      )
+    ).toEqual([]);
   });
 });
 

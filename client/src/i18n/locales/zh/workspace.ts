@@ -1405,6 +1405,7 @@ const zhWorkspace = {
       takeoverNoSession: "该工作项没有可接管的会话",
       loadFailed: "加载失败：{{error}}",
       historyTitle: "完整历史",
+      decisions: "决策（{{n}}）",
       assignments: "派工（{{n}}）",
       executions: "执行（{{n}}）",
       noHistory: "暂无派工或执行记录",

@@ -48,7 +48,6 @@ const PORTS_WITHOUT_DEPENDENCIES = [
   'knowledgeGraph',
   'sessionQuality',
   'toolJobSuspend',
-  'collaboration',
   'outboundGateway',
   'diagnosticsProbe',
   'sandbox',
@@ -74,8 +73,12 @@ const registerCalls = matchAll(CODE_ONLY, /await register([A-Z]\w*)Spi\(/g);
 const markedPorts = matchAll(CODE_ONLY, /markSpiRegistered\('(\w+)'\)/g);
 
 describe('SPI 装配守卫覆盖性（W26-16）', () => {
-  it('`register*Spi` 实测 17 个（数量变化时需同步本测试与白名单）', () => {
-    expect(registerCalls.length).toBe(17);
+  it('`register*Spi` 实测 16 个（数量变化时需同步本测试与白名单）', () => {
+    expect(registerCalls.length).toBe(16);
+  });
+
+  it('预留协作编排端口（Collaboration SPI）不在生产装配中注册（D3：不留空能力暗示）', () => {
+    expect(CODE_ONLY).not.toContain('registerCollaborationSpi(');
   });
 
   it('每个 register 调用都紧跟一个 markSpiRegistered（数量一致）', () => {

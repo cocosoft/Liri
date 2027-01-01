@@ -444,21 +444,8 @@ export async function registerCoreSpis(
   }
 
   // ---- 协作编排统一层 · 薄端口（2026-10-07；`.trae/specs/collaboration-orchestration-port.md`）----
-  // ⚠️ **预留端口**：生产中**无消费者**（消费入口未定，见 spec §5；**勿视为既有能力**）。
-  // 本期只装配「**能力自述**」：三通道适配器（`agent/orchestration/` 的 SwarmChannelAdapter /
-  // SchedulerChannelAdapter / RemoteChannelAdapter）的**引擎实例与 executor 是构造实参**，
-  // 其提供方由**第一消费入口**决定 ⇒ 当前无提供方 ⇒ 不构造任何 adapter ⇒
-  // `listChannels()` 返回 `[]`、`dispatch()` 返回 `null`（未注入依赖的通道不出现在清单）。
-  // 待第一消费入口提供引擎 / executor 后，在此 `new SwarmChannelAdapter({ swarm, executor })`
-  // 等并纳入通道清单。
-  {
-    const { registerCollaborationSpi } = await import('@openliri/kernel/spi');
-    await registerCollaborationSpi(container, {
-      listChannels: async () => [],
-      dispatch: async () => null,
-    });
-    markSpiRegistered('collaboration');
-  }
+  // D3（#2930）：预留端口 / 生产中无消费者 ⇒ **不在生产装配中注册空实现**（不留"已装配"能力暗示）；
+  // 契约与三通道适配器测试保留。待第一消费入口（本地+远程/拓扑）出现后，再在此按 port spec 接线。
 
   // ---- 出站网关端口 SPI（2026-10-12 · 通道治理 阶段 2.1「Port Layer Only」）----
   // ⚠️ **预留端口**：生产中**暂无消费者**（后续"四原语只读出站广播"/进程外通道插件接入时消费）

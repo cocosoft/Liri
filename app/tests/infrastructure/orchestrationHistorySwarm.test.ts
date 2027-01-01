@@ -97,6 +97,40 @@ describe('编排历史 · 蜂群批次落盘（2026-10-20）', () => {
     }
   });
 
+  it('带 sessionId ⇒ SWARM_DISPATCH / AGENT_STATUS / COMPLETE 均落进该会话历史', async () => {
+    const { adapter, itemDir } = startAdapter();
+    try {
+      globalEventBus.publish(OrchestrationEventType.SWARM_DISPATCH, {
+        swarmSessionId: 'swarm-1',
+        sessionId: 'sess-1',
+        totalTasks: 1,
+      });
+      globalEventBus.publish(OrchestrationEventType.SWARM_AGENT_STATUS, {
+        swarmSessionId: 'swarm-1',
+        sessionId: 'sess-1',
+        agentId: 't1',
+        status: 'completed',
+      });
+      globalEventBus.publish(OrchestrationEventType.SWARM_COMPLETE, {
+        swarmSessionId: 'swarm-1',
+        sessionId: 'sess-1',
+        passedAll: true,
+        aborted: false,
+        workerCount: 1,
+      });
+      await Promise.resolve();
+
+      const result = adapter.query(itemDir, 'sess-1', undefined, 10);
+      expect(result.events.map((e) => e.eventType)).toEqual([
+        OrchestrationEventType.SWARM_DISPATCH,
+        OrchestrationEventType.SWARM_AGENT_STATUS,
+        OrchestrationEventType.SWARM_COMPLETE,
+      ]);
+    } finally {
+      adapter.stop();
+    }
+  });
+
   it('缺 sessionId ⇒ 不落盘（无法归因，宁缺不臆造）', async () => {
     const { adapter, itemDir } = startAdapter();
     try {

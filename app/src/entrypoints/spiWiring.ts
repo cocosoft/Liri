@@ -38,8 +38,9 @@
  *
  * ⚠️ 顺序敏感：`AiAccess` 先于 `Knowledge`（后者经 `resolveAiAccess()` 取 `aiService`）。
  *
- * 2026-10-08（架构治理 P1 · D3 订正）：**全部 15 个可注册端口均在本文件注册** ——
- * 含 Logger / OTel / Profiler 三件套、Broadcast、PluginSystem、Knowledge。
+ * 2026-10-08（架构治理 P1 · D3 订正）：**可注册端口均在本文件注册**（#2930 起预留的
+ * Collaboration SPI 不注册，避免空能力暗示）—— 含 Logger / OTel / Profiler 三件套、
+ * Broadcast、PluginSystem、Knowledge。
  * 原文「其余（…）仍在 `DIContainer` 内注册」为**迁移期描述，已失实**（`DIContainer` 侧
  * 无任何 `register*Spi` 调用，全仓仅本文件装配）。本文件即 SPI 的**唯一注入点**
  * （由 `main.ts` 经 `BootstrapOptions.registerSpis` 调用）。

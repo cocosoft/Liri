@@ -512,8 +512,10 @@ export class AgentSwarm {
     const swarmSessionId =
       options.swarmSessionId ??
       `swarm_${Date.now().toString(36)}_${randomIdSuffix(6)}`;
-    const metrics = getOrchestrationMetrics();
-    metrics.recordEvent(OrchestrationEventType.SWARM_DISPATCH, undefined, {
+    // 确保编排指标追踪已启动：后续事件统一经 EventBus 发布（指标/OTel/历史/SSE 同源消费，
+    // 避免「直调 recordEvent + publish」双重记账）。
+    getOrchestrationMetrics();
+    globalEventBus.publish(OrchestrationEventType.SWARM_DISPATCH, {
       swarmSessionId,
       taskCount: tasks.length,
       concurrency,
@@ -536,7 +538,7 @@ export class AgentSwarm {
       // 批次收尾事件：与 SWARM_DISPATCH 用同一 `swarmSessionId` 配对（见 orchestrationPairing.ts）。
       // 结果用**布尔字段**而非状态字面量（`completed`/`failed` 属状态机词汇，会被
       // `lint:state-ratchet` 判为未报备；且 `status` 是既有错误统计的维度键 ⇒ 不污染口径）。
-      metrics.recordEvent(OrchestrationEventType.SWARM_COMPLETE, undefined, {
+      globalEventBus.publish(OrchestrationEventType.SWARM_COMPLETE, {
         swarmSessionId,
         passedAll: outcome?.allPassed ?? false,
         aborted: signal?.aborted === true,
@@ -571,12 +573,18 @@ export class AgentSwarm {
     /** M-8：worker 真实用量汇总（缺省 0，不臆测） */
     let workerTokens = 0;
     // #2930：SWARM_AGENT_STATUS 生产发布方 —— 每个 worker 的 running/completed/error 阶段
-    // 同时写入指标与 globalEventBus（历史适配器 / OTel / SSE 消费）。
-    const statusMetrics = getOrchestrationMetrics();
+    // 经 globalEventBus 单一发布（OrchestrationMetrics 追踪器 / OTel / 历史 / SSE 同源消费）。
+    type AgentStatusExtra = {
+      durationMs?: number;
+      tokens?: number;
+      retry?: boolean;
+      attempt?: number;
+    };
     const publishAgentStatus = (
       task: SwarmWorkerTask,
       status: 'idle' | 'running' | 'completed' | 'error',
-      detail?: string
+      detail?: string,
+      extra?: AgentStatusExtra
     ): void => {
       const payload = {
         agentId: task.id,
@@ -587,13 +595,14 @@ export class AgentSwarm {
         swarmSessionId,
         ...(options.sessionId ? { sessionId: options.sessionId } : {}),
         ...(detail ? { detail: detail.slice(0, 300) } : {}),
+        ...(extra?.durationMs !== undefined
+          ? { durationMs: Math.max(0, Math.floor(extra.durationMs)) }
+          : {}),
+        ...(extra?.tokens !== undefined ? { tokens: extra.tokens } : {}),
+        ...(extra?.retry === true ? { retry: true } : {}),
+        ...(extra?.attempt !== undefined ? { attempt: extra.attempt } : {}),
       };
       try {
-        statusMetrics.recordEvent(
-          OrchestrationEventType.SWARM_AGENT_STATUS,
-          undefined,
-          payload
-        );
         globalEventBus.publish(
           OrchestrationEventType.SWARM_AGENT_STATUS,
           payload
@@ -611,6 +620,7 @@ export class AgentSwarm {
       tasks.map((task, idx) => ({ task, idx })),
       concurrency,
       async ({ task, idx }) => {
+        const workerStartedAt = Date.now();
         publishAgentStatus(task, 'running');
         try {
           // issue #523：透传逐任务 prompt（保留既有 `你的子任务:` 锚点，缺省逐字不变）
@@ -658,11 +668,19 @@ export class AgentSwarm {
               ? undefined
               : timedOut
                 ? 'worker timed out'
-                : 'worker returned incomplete'
+                : 'worker returned incomplete',
+            {
+              durationMs: Date.now() - workerStartedAt,
+              ...(typeof res.tokens === 'number'
+                ? { tokens: res.tokens }
+                : {}),
+            }
           );
         } catch (err) {
           workerErrors.push(`${task.id}: ${String(err)}`);
-          publishAgentStatus(task, 'error', String(err));
+          publishAgentStatus(task, 'error', String(err), {
+            durationMs: Date.now() - workerStartedAt,
+          });
           slots[idx] = {
             id: task.id,
             description: task.description,
@@ -735,13 +753,35 @@ export class AgentSwarm {
               });
               return;
             }
-            retryTokens += await retryWorkerOnce({
+            const retryTask = taskById.get(r.id) ?? {
+              id: r.id,
+              description: r.description,
+            };
+            const retryStartedAt = Date.now();
+            publishAgentStatus(retryTask, 'running', 'verifier feedback retry', {
+              retry: true,
+              attempt: 2,
+            });
+            const retryUsed = await retryWorkerOnce({
               worker: r,
               task: taskById.get(r.id),
               blackboard,
               executor,
               isolation,
             });
+            retryTokens += retryUsed;
+            const retryPassed = r.verify === 'passed';
+            publishAgentStatus(
+              retryTask,
+              retryPassed ? 'completed' : 'error',
+              retryPassed ? 'retry passed' : 'retry failed gate',
+              {
+                retry: true,
+                attempt: 2,
+                durationMs: Date.now() - retryStartedAt,
+                ...(retryUsed > 0 ? { tokens: retryUsed } : {}),
+              }
+            );
           };
           const scheduledRetry = retryChain.then(runRetry, runRetry);
           retryChain = scheduledRetry.catch(() => undefined);

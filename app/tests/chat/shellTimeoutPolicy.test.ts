@@ -110,10 +110,12 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     expect(resolveEffectiveToolTimeoutMs('bash', { timeout: 60_000 })).toBe(
       60_000 + SHELL_TIMEOUT_GRACE_MS
     );
-    // 非 shell/code_run 工具 / 未自报 / 非法值 ⇒ undefined
+    // #2935：agent 走独立 600s 预算，不再被 shell 300s 上限截断
     expect(
       resolveEffectiveToolTimeoutMs('agent', { timeout: 600_000 })
-    ).toBeUndefined();
+    ).toBe(600_000);
+    // 非 shell/code_run 工具 / 未自报 / 非法值 ⇒ undefined
+    expect(resolveEffectiveToolTimeoutMs('writer', { timeout: 60_000 })).toBeUndefined();
     expect(resolveEffectiveToolTimeoutMs('bash', {})).toBeUndefined();
     expect(
       resolveEffectiveToolTimeoutMs('bash', { timeout: -1 })

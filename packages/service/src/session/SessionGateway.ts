@@ -1147,13 +1147,10 @@ export class SessionGateway {
    * 发送消息
    */
   async sendMessage(sessionId: string, message: UnifiedMessage): Promise<void> {
-    await (await this.store()).addMessage(sessionId, message);
-
-    // A1 临时对话：temporary 会话不进入 FTS 全文索引（完整隐身）
+    // 消息事实源是内核事件日志；此处仅维护内存投影通知与 sidecar metadata 活动时间。
     const isTemporary =
       (await this.getSession(sessionId))?.metadata?.temporary === true;
 
-    // M2：直写 storage 追加消息后失效 SessionStore 消息缓存
     this.sessionStore?.invalidate(sessionId);
 
     this.eventBus?.emit(
@@ -1169,14 +1166,10 @@ export class SessionGateway {
       })
     );
 
-    // L5：touchSession 节流合并——命中内存 Map 时免 getSession+updateSession 双 IO
-    const touched = await (await this.store()).touchSession(sessionId);
-    if (!touched) {
-      const session = await this.getSession(sessionId);
-      if (session) {
-        session.lastActivityAt = Date.now();
-        await this.updateSession(session);
-      }
+    const session = await this.getSession(sessionId);
+    if (session) {
+      session.lastActivityAt = Date.now();
+      await this.updateSession(session);
     }
     this.sessionStore?.invalidate(sessionId);
   }
@@ -1299,34 +1292,30 @@ export class SessionGateway {
    * 更新消息（按 ID 替换，不追加）
    */
   async updateMessage(
-    sessionId: string,
-    messageId: string,
-    message: UnifiedMessage
+    _sessionId: string,
+    _messageId: string,
+    _message: UnifiedMessage
   ): Promise<void> {
-    await (await this.store()).updateMessage(sessionId, messageId, message);
+    // v0.5.0：消息事实源为内核事件（投影事件由内核消息变更路径追加），不再写旧投影。
   }
 
-  /** P2-4①（2026-11-28）：投影折叠 —— 回收 `messages.jsonl` 重复快照行（不改内容；底层无能力即 no-op）。 */
-  async foldMessageProjection(sessionId: string): Promise<void> {
-    await (await this.store()).foldMessageProjection?.(sessionId);
+  /** 投影折叠旧入口：旧 messages.jsonl 投影已退休，保留 no-op 契约。 */
+  async foldMessageProjection(_sessionId: string): Promise<void> {
+    // no-op
   }
 
-  /**
-   * 2026-12-03：用给定消息集替换投影（对话压缩提交后持久化；底层无能力即 no-op）。
-   */
+  /** 替换投影旧入口：旧 messages.jsonl 投影已退休，保留 no-op 契约。 */
   async replaceMessages(
-    sessionId: string,
-    messages: UnifiedMessage[]
+    _sessionId: string,
+    _messages: UnifiedMessage[]
   ): Promise<void> {
-    await (await this.store()).replaceMessages?.(sessionId, messages);
+    // no-op
   }
 
   /**
    * 软删除单条消息 + 发布事件
    */
   async deleteMessage(sessionId: string, messageId: string): Promise<void> {
-    await (await this.store()).deleteMessage(sessionId, messageId);
-    // M2：直写 storage 删除消息后失效 SessionStore 消息缓存
     this.sessionStore?.invalidate(sessionId);
     this.eventBus?.emit(
       createSessionLifecycleEvent('messages:deleted', sessionId, {
@@ -1339,8 +1328,6 @@ export class SessionGateway {
    * 批量软删除消息 + 发布事件
    */
   async deleteMessages(sessionId: string, messageIds: string[]): Promise<void> {
-    await (await this.store()).deleteMessages(sessionId, messageIds);
-    // M2：直写 storage 批量删除消息后失效 SessionStore 消息缓存
     this.sessionStore?.invalidate(sessionId);
     if (messageIds.length > 0) {
       this.eventBus?.emit(

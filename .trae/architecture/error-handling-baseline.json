@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8665,
+    "catchTotal": 8664,
     "reported": 4975,
     "rethrow": 500,
     "structured": 462,
     "ignoreCatch": 962,
-    "silent": 1766
+    "silent": 1765
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -568,7 +568,6 @@
     "packages/infra/src/performance/CodeOptimizer.ts": 1,
     "packages/infra/src/performance/ExtensibilityManager.ts": 4,
     "packages/infra/src/performance/MemoryManager.ts": 1,
-    "packages/infra/src/performance/MemoryOptimizer.ts": 1,
     "packages/infra/src/performance/PerformanceConfig.ts": 1,
     "packages/infra/src/performance/StartupProfiler.ts": 1,
     "packages/infra/src/permission/approvalFingerprint.ts": 1,

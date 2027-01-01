@@ -1162,7 +1162,6 @@
       "packages/infra/src/oauth/services/OAuthClient.ts",
       "packages/infra/src/performance/ExtensibilityManager.ts",
       "packages/infra/src/performance/MemoryManager.ts",
-      "packages/infra/src/performance/MemoryOptimizer.ts",
       "packages/infra/src/performance/PerformanceConfig.ts",
       "packages/infra/src/performance/PerformanceReportParser.ts",
       "packages/infra/src/performance/SlowOperationDetector.ts",

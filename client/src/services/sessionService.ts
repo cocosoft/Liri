@@ -1528,8 +1528,24 @@ export const sessionService = {
           if (status >= 400) {
             const err = new Error(
               `删除会话失败: ${res.error?.message ?? `HTTP ${status}`}`,
-            );
-            (err as unknown as Record<string, unknown>).statusCode = status;
+            ) as Error & {
+              statusCode?: number;
+              code?: unknown;
+            };
+            err.statusCode = status;
+            // #2880：透传结构化 error.code（如 session_streaming），供调用方按状态码/码重试
+            const payload = (
+              res.error as
+                | {
+                    payload?: {
+                      error?: { code?: unknown };
+                    };
+                  }
+                | undefined
+            )?.payload;
+            if (payload?.error?.code !== undefined) {
+              err.code = payload.error.code;
+            }
             throw err;
           }
         } catch (e) {

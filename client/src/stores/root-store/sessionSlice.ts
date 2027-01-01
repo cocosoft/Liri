@@ -1812,12 +1812,13 @@ export const createSessionSlice: StateCreator<
       try {
         await sessionService.delete(id);
       } catch (deleteErr) {
-        // #2840：停止确认与流收尾竞态仍返回 409 session_streaming ⇒ 短暂等待后重试一次，
-        // 其它错误原样抛出（不吞 409 原因）
-        if (
-          String(deleteErr).includes("session_streaming") ||
-          String(deleteErr).includes("会话正在流式")
-        ) {
+        // #2880：按结构化 statusCode/code 判断 409 session_streaming（不再匹配中文文案），
+        // 停止确认与流收尾竞态时短暂等待后重试一次；其它错误原样抛出
+        const errInfo = deleteErr as {
+          statusCode?: number;
+          code?: unknown;
+        };
+        if (errInfo.statusCode === 409 && errInfo.code === "session_streaming") {
           await new Promise((resolve) => setTimeout(resolve, 300));
           await sessionService.delete(id);
         } else {

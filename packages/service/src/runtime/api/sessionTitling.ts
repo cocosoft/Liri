@@ -311,7 +311,8 @@ export class SessionTitling {
             ...storedSession.metadata,
             ...metadataPatch,
           };
-          await gateway.updateSession(storedSession);
+          // #2873：重命名/自动标题属维护类写入，不推进活动时间（避免误报未读）
+          await gateway.updateSession(storedSession, { touch: false });
         } else {
           logger.warn(
             `renameSession: 会话 ${sessionId} 不在存储中，持久化被跳过`,
@@ -400,7 +401,8 @@ export class SessionTitling {
             ...storedSession.metadata,
             ...metadataPatch,
           };
-          await gateway.updateSession(storedSession);
+          // #2873：占位标题同理不推进活动时间
+          await gateway.updateSession(storedSession, { touch: false });
         }
       }
     } catch (e) {
@@ -717,31 +719,9 @@ export class SessionTitling {
     // M1-T1.3（2026-08-31）：pinned 仅改列表分组标记，**不 touch updatedAt**——
     // 对齐 openworker conversations.py set_flags 语义：置顶/取消置顶不应导致
     // 会话在列表中因"最近更新"而重排（标题自动生成同理，由 rename 路径单独控制）。
-    // 2026-10-04：workMode 属"配置类"字段（同 model/workspaceId/tasksOverride），
-    // 计入 hasMetaField → 会 touch updatedAt。
-    // P4b（2026-10-16）：toolProfile 同属"配置类"字段（会改变后续轮次的可见工具面）。
-    const hasMetaField =
-      meta.model !== undefined ||
-      meta.workspaceId !== undefined ||
-      meta.projectId !== undefined ||
-      meta.moduleType !== undefined ||
-      meta.providerId !== undefined ||
-      meta.tasksOverride !== undefined ||
-      meta.workMode !== undefined ||
-      meta.planRevisionFeedback !== undefined ||
-      meta.planRejectionReason !== undefined ||
-      // B1（2026-11-09）：自主度属"配置类"字段（改变后续轮次的执行契约）
-      meta.autonomy !== undefined ||
-      meta.toolProfile !== undefined ||
-      // PR-3：审批模式属"配置类"字段（改变后续轮次的授权行为）
-      meta.approvalMode !== undefined ||
-      // 2026-12-19（P0 默认安全）：会话沙箱权限位同属配置类
-      meta.sandboxPermissionLevel !== undefined ||
-      // P1（2026-11-04）：权限模式同属配置类（null = 清除覆盖，也算一次配置变更）
-      meta.permissionMode !== undefined ||
-      meta.attachments !== undefined ||
-      meta.autoResumeMode !== undefined;
-    const shouldTouchUpdatedAt = hasMetaField;
+    // #2873：所有 metadata 更新均属配置/维护类写入，不推进 updatedAt/活动时间，
+    // 否则重命名/切模型/权限后会误触发基于 updatedAt>lastReadAt 的未读判定。
+    const shouldTouchUpdatedAt = false;
 
     let workModeEvent: { previous?: string; next: 'plan' | 'do' } | undefined;
     let planArtifactEvent:
@@ -939,7 +919,10 @@ export class SessionTitling {
               .title;
             if (metaTitle.trim()) storedSession.title = metaTitle;
           }
-          await gateway.updateSession(storedSession);
+          // #2873：配置类 metadata 写入不推进活动时间
+          await gateway.updateSession(storedSession, {
+            touch: shouldTouchUpdatedAt,
+          });
         }
       }
       // #1618：模式切换 / 计划审阅状态变化落可回放事件（log-only）

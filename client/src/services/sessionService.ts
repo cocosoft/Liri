@@ -35,6 +35,30 @@ export function resetSessionListCache(): void {
   sessionListCache.clear();
 }
 
+// #2866：列表可见变更后同步维护降级缓存，避免断网窗口回退已删/旧标题会话
+function removeSessionFromListCache(id: string): void {
+  for (const [key, list] of sessionListCache) {
+    if (!list.some((s) => s.id === id)) continue;
+    sessionListCache.set(
+      key,
+      list.filter((s) => s.id !== id),
+    );
+  }
+}
+
+function updateSessionInListCache(
+  id: string,
+  updater: (session: Session) => Session,
+): void {
+  for (const [key, list] of sessionListCache) {
+    if (!list.some((s) => s.id === id)) continue;
+    sessionListCache.set(
+      key,
+      list.map((s) => (s.id === id ? updater(s) : s)),
+    );
+  }
+}
+
 function sessionListCacheKey(opts?: {
   moduleType?: string;
   projectId?: string;
@@ -1370,6 +1394,8 @@ export const sessionService = {
             i18n.t("chat.sessionArchiveFailed"),
           ),
         );
+      // 默认列表不含归档会话，从缓存移除，避免回退显示已归档项
+      removeSessionFromListCache(sessionId);
       return res.data ?? { ok: true };
     });
   },
@@ -1389,6 +1415,7 @@ export const sessionService = {
               i18n.t("chat.sessionUnarchiveFailed"),
             ),
           );
+        resetSessionListCache();
         return res.data ?? { ok: true };
       },
     );
@@ -1481,6 +1508,7 @@ export const sessionService = {
           const res = await apiHttp.delete<void>(ENDPOINTS.session.byId(id));
           if (res.ok) {
             _isUsingFallback = false;
+            removeSessionFromListCache(id);
             return;
           }
           // R1 修复（复查闭环 BUG-3）：后端明确失败（5xx）时抛错、不做降级——
@@ -1514,8 +1542,13 @@ export const sessionService = {
           // 网络错误
         }
         const result = await tryTauri<void>("delete_session", { id });
-        if (result !== null) return;
-        return createMemorySessionService(markMemoryFallback).delete(id);
+        if (result !== null) {
+          removeSessionFromListCache(id);
+          return;
+        }
+        await createMemorySessionService(markMemoryFallback).delete(id);
+        removeSessionFromListCache(id);
+        return;
       },
     );
   },
@@ -1533,6 +1566,7 @@ export const sessionService = {
           });
           if (res.ok) {
             _isUsingFallback = false;
+            updateSessionInListCache(id, (s) => ({ ...s, title }));
             logger.info("rename:✅后端重命名成功", { id });
             return;
           }
@@ -1569,6 +1603,7 @@ export const sessionService = {
           });
           const result = await tryTauri<void>("rename_session", { id, title });
           if (result !== null) {
+            updateSessionInListCache(id, (s) => ({ ...s, title }));
             logger.info("rename:✅Tauri 降级成功", { id });
             return;
           }
@@ -1576,10 +1611,9 @@ export const sessionService = {
           logger.warn("rename:Tauri 不可用，降级内存模式（重启后不生效）", {
             id,
           });
-          return createMemorySessionService(markMemoryFallback).rename(
-            id,
-            title,
-          );
+          await createMemorySessionService(markMemoryFallback).rename(id, title);
+          updateSessionInListCache(id, (s) => ({ ...s, title }));
+          return;
         }
       },
     );
@@ -1903,6 +1937,7 @@ export const sessionService = {
       const res = await apiHttp.delete<void>(ENDPOINTS.session.base);
       if (res.ok) {
         _isUsingFallback = false;
+        resetSessionListCache();
         return;
       }
       logger.warn("清除所有会话失败", { error: res.error });
@@ -1911,7 +1946,11 @@ export const sessionService = {
       // 网络错误
     }
     const result = await tryTauri<void>("clear_all_sessions");
-    if (result !== null) return;
+    if (result !== null) {
+      resetSessionListCache();
+      return;
+    }
+    resetSessionListCache();
   },
 
   ...createSessionServiceTail(clearMemoryFallback),

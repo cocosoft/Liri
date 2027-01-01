@@ -537,7 +537,11 @@ export class ProjectStore {
         updated.push(project);
         continue;
       }
-      const next: Project = { ...project, sortOrder: entry.sortOrder, updatedAt: now };
+      const next: Project = {
+        ...project,
+        sortOrder: entry.sortOrder,
+        updatedAt: now,
+      };
       this.save(next);
       updated.push(next);
     }

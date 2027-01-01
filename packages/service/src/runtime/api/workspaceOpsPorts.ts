@@ -58,6 +58,20 @@ export interface ProjectStorePort {
   } | null;
   /** 传入 workspaceId ⇒ 仅该 workspace（旧链路）；缺省 ⇒ 全部可访问项目（首页目录） */
   list(workspaceId?: string): unknown;
+  /** #2835：项目目录健康诊断 */
+  diagnoseProjectDirectories(): unknown;
+  /** #2835：清理重复/失效项目注册（不删除用户目录） */
+  cleanupProjectDirectories(options?: {
+    removeMissing?: boolean;
+  }): {
+    merged: Array<{
+      winnerId: string;
+      loserId: string;
+      sessionIds: string[];
+    }>;
+    deletedMissingIds: string[];
+    deletedIds: string[];
+  };
   /** #2832：批量持久化项目手动排序（一次调用/一次广播） */
   reorderProjects(
     entries: Array<{

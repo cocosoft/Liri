@@ -1367,6 +1367,10 @@ const enWorkspace = {
   },
   // Projects page
   projects: {
+    healthSummary:
+      "Project directory issues found: {{duplicates}} duplicate projects, {{missing}} project(s) with missing directories (cleanup only removes duplicate/missing registrations and preserves sessions/files)",
+    healthCleanup: "Clean up projects",
+    healthDismiss: "Dismiss",
     artifactFetchFailed: "Failed to fetch artifacts: {{status}}",
     artifactSaveFailed: "Failed to save artifact: {{status}}",
     artifactDeleteFailed: "Failed to delete artifact: {{status}}",

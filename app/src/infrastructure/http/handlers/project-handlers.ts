@@ -421,8 +421,7 @@ export async function handleCleanupProjectHealth(
         const wid =
           typeof meta.workspaceId === 'string' ? meta.workspaceId : undefined;
         const winner =
-          (pid && loserToWinner.get(pid)) ||
-          (wid && loserToWinner.get(wid));
+          (pid && loserToWinner.get(pid)) || (wid && loserToWinner.get(wid));
         if (winner) {
           try {
             await coreAPI.updateSessionMeta(session.id, {

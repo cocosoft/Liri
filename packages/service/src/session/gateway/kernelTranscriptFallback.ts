@@ -19,18 +19,11 @@ export interface TranscriptKernelReadLike {
 
 export async function getSessionTranscriptCompat(params: {
   sessionId: string;
-  transcriptManager: {
-    loadTranscript: (id: string) => Promise<Transcript | null>;
-  };
   getKernelRead: () => TranscriptKernelReadLike | null;
   getMessages: (id: string) => Promise<UnifiedMessage[]>;
   getSession: (id: string) => Promise<UnifiedSession | null>;
 }): Promise<Transcript | null> {
   try {
-    const transcript = await params.transcriptManager.loadTranscript(
-      params.sessionId
-    );
-    if (transcript) return transcript;
     const kernelRead = params.getKernelRead();
     if (!kernelRead?.isKernelSession) return null;
     if (!(await kernelRead.isKernelSession(params.sessionId))) return null;
@@ -45,7 +38,7 @@ export async function getSessionTranscriptCompat(params: {
       version: '1.0',
     };
   } catch (err) {
-    logger.warn('SessionGateway: 内核 transcript 读取失败，回退旧存储', {
+    logger.warn('SessionGateway: 内核 transcript 读取失败', {
       sessionId: params.sessionId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -55,21 +48,14 @@ export async function getSessionTranscriptCompat(params: {
 
 export async function getSessionTranscriptStatsCompat(params: {
   sessionId: string;
-  transcriptManager: {
-    getTranscriptStats: (id: string) => Promise<TranscriptStats | null>;
-  };
   getKernelRead: () => TranscriptKernelReadLike | null;
   getMessages: (id: string) => Promise<UnifiedMessage[]>;
   getSession: (id: string) => Promise<UnifiedSession | null>;
 }): Promise<TranscriptStats | null> {
   try {
-    const stats = await params.transcriptManager.getTranscriptStats(
-      params.sessionId
-    );
-    if (stats) return stats;
     const kernelRead = params.getKernelRead();
     if (!kernelRead?.isKernelSession) return null;
-    const result = await resolveTranscriptStatsWithKernelFallback({
+    return await resolveTranscriptStatsWithKernelFallback({
       sessionId: params.sessionId,
       transcriptStats: null,
       isKernelSession: kernelRead.isKernelSession,
@@ -77,9 +63,8 @@ export async function getSessionTranscriptStatsCompat(params: {
       getLastActivityAt: async (id) =>
         (await params.getSession(id))?.lastActivityAt,
     });
-    return result;
   } catch (err) {
-    logger.warn('SessionGateway: 内核 transcript 统计读取失败，回退旧存储', {
+    logger.warn('SessionGateway: 内核 transcript 统计读取失败', {
       sessionId: params.sessionId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -90,30 +75,20 @@ export async function getSessionTranscriptStatsCompat(params: {
 export async function getSessionTranscriptSearchCompat(params: {
   sessionId: string;
   query: string;
-  transcriptManager: {
-    searchTranscript: (
-      id: string,
-      query: string
-    ) => Promise<TranscriptSearchResult[]>;
-  };
   getKernelRead: () => TranscriptKernelReadLike | null;
   getMessages: (id: string) => Promise<UnifiedMessage[]>;
 }): Promise<TranscriptSearchResult[]> {
   try {
-    const results = await params.transcriptManager.searchTranscript(
-      params.sessionId,
-      params.query
-    );
     const kernelRead = params.getKernelRead();
     return await resolveTranscriptSearchWithKernelFallback({
       sessionId: params.sessionId,
       query: params.query,
-      transcriptResults: results,
+      transcriptResults: [],
       isKernelSession: kernelRead?.isKernelSession,
       getMessages: params.getMessages,
     });
   } catch (err) {
-    logger.warn('SessionGateway: 内核 transcript 搜索失败，回退旧存储', {
+    logger.warn('SessionGateway: 内核 transcript 搜索失败', {
       sessionId: params.sessionId,
       error: err instanceof Error ? err.message : String(err),
     });

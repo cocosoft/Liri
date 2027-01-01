@@ -1362,7 +1362,6 @@ export class SessionGateway {
   async loadTranscript(sessionId: string): Promise<Transcript | null> {
     return getSessionTranscriptCompat({
       sessionId,
-      transcriptManager: this.transcriptManager,
       getKernelRead: () =>
         this.config.kernelRead ?? getSessionGatewayKernelReadProvider(),
       getMessages: (id) => this.getMessages(id),
@@ -1459,7 +1458,6 @@ export class SessionGateway {
   async getTranscriptStats(sessionId: string) {
     return getSessionTranscriptStatsCompat({
       sessionId,
-      transcriptManager: this.transcriptManager,
       getKernelRead: () =>
         this.config.kernelRead ?? getSessionGatewayKernelReadProvider(),
       getMessages: (id) => this.getMessages(id),
@@ -1474,7 +1472,6 @@ export class SessionGateway {
     return getSessionTranscriptSearchCompat({
       sessionId,
       query,
-      transcriptManager: this.transcriptManager,
       getKernelRead: () =>
         this.config.kernelRead ?? getSessionGatewayKernelReadProvider(),
       getMessages: (id) => this.getMessages(id),

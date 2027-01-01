@@ -474,7 +474,16 @@ export const createSessionSlice: StateCreator<
             // M2-3：优先从 events 派生，回退到 legacy messages
             const messages =
               cached ??
-              (await sessionService.loadConversation(latest.id)).messages;
+              (
+                await (async () => {
+                  const { MESSAGE_PAGE_LIMIT, MESSAGE_PAGE_VISIBLE } =
+                    await import("@/stores/chat/chat-message-actions");
+                  return sessionService.loadConversation(latest.id, {
+                    limit: MESSAGE_PAGE_LIMIT,
+                    maxVisible: MESSAGE_PAGE_VISIBLE,
+                  });
+                })()
+              ).messages;
             // R2：期间发生新切换/新建/删除（都会 _switchSeq++）→ 放弃本次加载
             if (_switchSeq !== switchSeqSnapshot) return;
             await chatCoordinator.loadMessages(messages, latest.id);
@@ -1720,7 +1729,13 @@ export const createSessionSlice: StateCreator<
             await sessionService.switch(next.id).catch(() => {});
             // ⚠ 统一走 loadConversation（events 优先 + legacy 合并），确保首条用户消息等
             // 仅存在于 events.jsonl 的消息被加载（getMessages 只读 messages.jsonl，可能缺失）。
-            const loaded = await sessionService.loadConversation(next.id);
+            // #2916：与主切换路径同口径，只加载最近一页
+            const { MESSAGE_PAGE_LIMIT, MESSAGE_PAGE_VISIBLE } =
+              await import("@/stores/chat/chat-message-actions");
+            const loaded = await sessionService.loadConversation(next.id, {
+              limit: MESSAGE_PAGE_LIMIT,
+              maxVisible: MESSAGE_PAGE_VISIBLE,
+            });
             await applyLoadedConversation(next.id, loaded);
             logger.debug("switchChatSession:404 清理后已切到最近会话", {
               sessionId: id,
@@ -1870,8 +1885,16 @@ export const createSessionSlice: StateCreator<
           });
           let activeId: string | null = nextTarget.id;
           try {
-            // ⚠ 统一走 loadConversation（events 优先 + legacy 合并），确保完整消息加载
-            const loaded = await sessionService.loadConversation(nextTarget.id);
+            // #2916：统一分页加载最近一页，避免删除当前会话后全量拉取长会话
+            const { MESSAGE_PAGE_LIMIT, MESSAGE_PAGE_VISIBLE } =
+              await import("@/stores/chat/chat-message-actions");
+            const loaded = await sessionService.loadConversation(
+              nextTarget.id,
+              {
+                limit: MESSAGE_PAGE_LIMIT,
+                maxVisible: MESSAGE_PAGE_VISIBLE,
+              },
+            );
             if (bailIfStale()) return;
             await applyLoadedConversation(nextTarget.id, loaded);
             if (bailIfStale()) return;
@@ -1901,7 +1924,13 @@ export const createSessionSlice: StateCreator<
           }
           if (activeId && activeId !== nextTarget.id) {
             try {
-              const loaded = await sessionService.loadConversation(activeId);
+              // #2916：并发变化回退另一会话时同样分页加载
+              const { MESSAGE_PAGE_LIMIT, MESSAGE_PAGE_VISIBLE } =
+                await import("@/stores/chat/chat-message-actions");
+              const loaded = await sessionService.loadConversation(activeId, {
+                limit: MESSAGE_PAGE_LIMIT,
+                maxVisible: MESSAGE_PAGE_VISIBLE,
+              });
               if (bailIfStale()) return;
               await applyLoadedConversation(activeId, loaded);
               if (bailIfStale()) return;

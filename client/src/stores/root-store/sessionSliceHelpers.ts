@@ -22,6 +22,8 @@ export async function applyLoadedConversation(
       lastEventSeq?: number;
     }>;
     hasMore?: boolean;
+    nextCursor?: string;
+    projectionRevision?: string;
   },
 ): Promise<void> {
   await chatCoordinator.loadMessages(loaded.messages as never, sessionId);
@@ -37,7 +39,13 @@ export async function applyLoadedConversation(
             null)
         : null,
     );
-  useChatStore.getState().setHistoryPaging(null, null);
+  // #2916：保留后端分页游标/投影版本，避免切换加载后丢失下一页锚点
+  useChatStore
+    .getState()
+    .setHistoryPaging(
+      loaded.nextCursor ?? null,
+      loaded.projectionRevision ?? null,
+    );
   void sessionId;
 }
 

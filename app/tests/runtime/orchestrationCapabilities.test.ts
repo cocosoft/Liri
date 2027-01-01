@@ -21,7 +21,7 @@ import { FEATURE_FLAGS } from '@openliri/kernel';
 import {
   getOrchestrationCapability,
   listOrchestrationCapabilities,
-} from '../../src/runtime/orchestrationCapabilities.js';
+} from '@openliri/infra/config/orchestrationCapabilities';
 
 const REPO_ROOT = resolve(import.meta.dir, '../../..');
 

@@ -39,6 +39,7 @@ import {
 import { handleError } from '@openliri/infra/error';
 import { queryAuditLogs } from '@openliri/infra/security';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { listOrchestrationCapabilities } from '@openliri/infra/config/orchestrationCapabilities';
 import {
   getSessionStabilitySnapshot,
   refreshSessionActiveSpansStaleMetric,
@@ -551,12 +552,7 @@ export async function handleOrchestrationMetrics(
       await import('@openliri/kernel/events/OrchestrationMetrics');
     const snapshot = getOrchestrationMetrics().getStats();
     // O1-1：能力/门控注册表同源暴露（诊断/能力面板直接消费，不另写静态文案）
-    const { listOrchestrationCapabilities } =
-      await import('@modules/runtime/orchestrationCapabilities');
     const capabilities = listOrchestrationCapabilities();
-    // O1-3：失败终态 effects（健康问题面；读不到 ⇒ null，不伪造 0）
-    const { getEffectProblems } = await import('@modules/tasks');
-    const effectProblems = await getEffectProblems();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -566,7 +562,6 @@ export async function handleOrchestrationMetrics(
         note: '样本仅覆盖当前进程存活期；进程重启后清零',
         ...snapshot,
         capabilities,
-        effectProblems,
       })
     );
   } catch (error) {

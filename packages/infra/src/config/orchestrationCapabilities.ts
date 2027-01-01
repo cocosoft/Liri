@@ -4,25 +4,27 @@
 /**
  * orchestrationCapabilities.ts — 编排能力/门控注册表（O1-1 / EC-5 A6）
  *
+ * 位于 infra/config：只依赖 kernel（feature flags）与 infra configManager，可同时被
+ * service 层的监控端点与 app/entry 层消费（避免 runtime→app 分层倒挂）。
+ *
  * 目标：消除「死开关 / 假能力」——
  * - 每个编排 capability/feature flag 在此登记：默认值、env、设置键、真实读取方（源码路径）、
  *   进入的入口、当前可用状态；
  * - 诊断/能力面（`GET /v1/monitor/orchestration`）直接读本表，不另写一套静态文案；
  * - 测试校验登记项对应的源码文件真实存在、feature flag 在 `FEATURE_FLAGS` 内、预留能力
  *   明确标为 `reserved`（不宣称可用）。
- *
- * 口径：
- * - feature flag 当前真值经 `resolveFeatureGate`（env > 用户设置 > 变体/静态默认）；
- * - 预留/未装配能力 `enabled = null`、`availability = 'reserved'`。
  */
 
-import { configManager } from '@openliri/infra/config';
-import { FEATURE_FLAGS, type FeatureFlag } from '@openliri/kernel';
+import { FEATURE_FLAGS, feature, type FeatureFlag } from '@openliri/kernel';
+import { configManager } from './ConfigManager.js';
 import {
   getUserFeatureConfigKey,
-  resolveFeatureGate,
-} from '@modules/query/featureGate';
-import { LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY } from '../chat/longTaskEscalation';
+  readUserFeatureConfigValue,
+} from './featureGateKeys.js';
+
+/** 长任务自动接管 PDCA 的会话/设置级 opt-out（默认开） */
+export const LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY =
+  'settings.longTaskAutoEscalation';
 
 export type OrchestrationCapabilityKind =
   | 'feature-flag'
@@ -63,7 +65,6 @@ interface Descriptor {
   consumers: readonly string[];
   entries: readonly string[];
   note?: string;
-  /** 预留能力：不解析开关，直接 reserved */
   reserved?: boolean;
 }
 
@@ -150,10 +151,18 @@ const ORCHESTRATION_CAPABILITIES: readonly Descriptor[] = [
   },
 ];
 
+/** 与 `packages/query/query/featureGate.ts` 同源的开关解析（env > 用户设置 > feature()） */
+function resolveFlagEnabled(flag: FeatureFlag): boolean {
+  if (process.env[featureEnv(flag)] !== undefined) return feature(flag);
+  const userValue = readUserFeatureConfigValue(flag);
+  if (userValue !== undefined) return userValue;
+  return feature(flag);
+}
+
 function resolveEnabled(descriptor: Descriptor): boolean | null {
   if (descriptor.reserved) return null;
   if (descriptor.kind === 'feature-flag' && descriptor.flag) {
-    return resolveFeatureGate(descriptor.flag);
+    return resolveFlagEnabled(descriptor.flag);
   }
   if (descriptor.settingsKey) {
     const raw = configManager.getConfigValue(descriptor.settingsKey);

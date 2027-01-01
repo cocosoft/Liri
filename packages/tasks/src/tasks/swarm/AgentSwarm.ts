@@ -36,7 +36,13 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import type { AgentIsolation } from '@modules/agent';
+import {
+  SWARM_AGENT_STATUS_COMPLETED,
+  SWARM_AGENT_STATUS_ERROR,
+  SWARM_AGENT_STATUS_RUNNING,
+  type AgentIsolation,
+  type SwarmAgentStatusData,
+} from '@modules/agent';
 import { randomIdSuffix } from '@openliri/kernel';
 import { globalEventBus } from '@openliri/kernel/events/EventBus';
 import { getOrchestrationMetrics } from '@openliri/kernel/events/OrchestrationMetrics';
@@ -582,7 +588,7 @@ export class AgentSwarm {
     };
     const publishAgentStatus = (
       task: SwarmWorkerTask,
-      status: 'idle' | 'running' | 'completed' | 'error',
+      status: SwarmAgentStatusData['status'],
       detail?: string,
       extra?: AgentStatusExtra
     ): void => {
@@ -621,7 +627,7 @@ export class AgentSwarm {
       concurrency,
       async ({ task, idx }) => {
         const workerStartedAt = Date.now();
-        publishAgentStatus(task, 'running');
+        publishAgentStatus(task, SWARM_AGENT_STATUS_RUNNING);
         try {
           // issue #523：透传逐任务 prompt（保留既有 `你的子任务:` 锚点，缺省逐字不变）
           const taskPrompt = task.prompt?.trim();
@@ -663,7 +669,9 @@ export class AgentSwarm {
           };
           publishAgentStatus(
             task,
-            res.ok && !timedOut ? 'completed' : 'error',
+            res.ok && !timedOut
+              ? SWARM_AGENT_STATUS_COMPLETED
+              : SWARM_AGENT_STATUS_ERROR,
             res.ok && !timedOut
               ? undefined
               : timedOut
@@ -678,7 +686,7 @@ export class AgentSwarm {
           );
         } catch (err) {
           workerErrors.push(`${task.id}: ${String(err)}`);
-          publishAgentStatus(task, 'error', String(err), {
+          publishAgentStatus(task, SWARM_AGENT_STATUS_ERROR, String(err), {
             durationMs: Date.now() - workerStartedAt,
           });
           slots[idx] = {
@@ -758,10 +766,15 @@ export class AgentSwarm {
               description: r.description,
             };
             const retryStartedAt = Date.now();
-            publishAgentStatus(retryTask, 'running', 'verifier feedback retry', {
-              retry: true,
-              attempt: 2,
-            });
+            publishAgentStatus(
+              retryTask,
+              SWARM_AGENT_STATUS_RUNNING,
+              'verifier feedback retry',
+              {
+                retry: true,
+                attempt: 2,
+              }
+            );
             const retryUsed = await retryWorkerOnce({
               worker: r,
               task: taskById.get(r.id),
@@ -773,7 +786,9 @@ export class AgentSwarm {
             const retryPassed = r.verify === 'passed';
             publishAgentStatus(
               retryTask,
-              retryPassed ? 'completed' : 'error',
+              retryPassed
+                ? SWARM_AGENT_STATUS_COMPLETED
+                : SWARM_AGENT_STATUS_ERROR,
               retryPassed ? 'retry passed' : 'retry failed gate',
               {
                 retry: true,

@@ -142,6 +142,9 @@ export {
   type AlwaysOnBootstrapResult,
 } from './alwayson/AlwaysOnBootstrap';
 export {
+  ALWAYSON_ASSIGNMENT_STATE_ENDED,
+  ALWAYSON_ASSIGNMENT_STATE_PENDING,
+  ALWAYSON_ASSIGNMENT_STATE_RUNNING,
   createAlwaysOnBridge,
   type AlwaysOnBridge,
   type AlwaysOnBridgeDeps,
@@ -250,6 +253,23 @@ export type {
 } from './ticketAssignmentStore';
 // P36-b（2026-11-02）：装配期收尾遗留 running 派工（ownership 投影的"永不解除持有"根因修复）
 export { sweepOrphanAssignments } from './ticketAssignmentRecovery';
+// O1-2：工作项派工所有权协调器 + worker 槽位管理
+export {
+  WorkAssignmentCoordinator,
+  type BeginWorkAssignmentInput,
+  type BeginWorkAssignmentResult,
+  type FinishWorkAssignmentOptions,
+  type FinishWorkAssignmentResult,
+} from './orchestration/WorkAssignmentCoordinator';
+export {
+  WorkerSlotManager,
+  type WorkerSlotAcquireResult,
+  type WorkerSlotConfig,
+  type WorkerSlotLease,
+  type WorkerSlotPriority,
+  type WorkerSlotRequest,
+  type WorkerSlotSnapshot,
+} from './orchestration/WorkerSlotManager';
 
 // P39（2026-11-02）：驾驶舱读侧聚合（方案 §5 P39）——纯函数；UI/评测集不在本批
 export {

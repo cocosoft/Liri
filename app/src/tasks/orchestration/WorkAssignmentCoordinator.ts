@@ -16,6 +16,9 @@
 
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import {
+  ASSIGNMENT_STATE_ENDED,
+  ASSIGNMENT_STATE_PENDING,
+  ASSIGNMENT_STATE_RUNNING,
   claimActiveTicketAssignment,
   getTicketAssignment,
   updateTicketAssignment,
@@ -38,7 +41,7 @@ export interface BeginWorkAssignmentInput {
   idempotencyKey?: string;
   workspacePath?: string;
   attention?: string;
-  priority?: 'human' | 'normal';
+  priority?: 'human' | 'worker';
   startedAt?: number;
 }
 
@@ -96,7 +99,7 @@ export class WorkAssignmentCoordinator {
       assignmentId,
       workItemId: input.workItemId,
       executor: input.executor,
-      state: 'pending',
+      state: ASSIGNMENT_STATE_PENDING,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
       ...(input.projectId ? { projectId: input.projectId } : {}),
       ...(input.origin ? { origin: input.origin } : {}),
@@ -123,7 +126,7 @@ export class WorkAssignmentCoordinator {
       leaseId: assignmentId,
       workItemId: input.workItemId,
       ...(input.projectId ? { projectId: input.projectId } : {}),
-      priority: input.priority ?? 'normal',
+      priority: input.priority ?? 'worker',
     });
     if (!slot.granted) {
       this.pendingByLease.set(assignmentId, claim.assignment);
@@ -136,7 +139,7 @@ export class WorkAssignmentCoordinator {
 
     const running =
       (await updateTicketAssignment(assignmentId, {
-        state: 'running',
+        state: ASSIGNMENT_STATE_RUNNING,
         updatedAt: now,
       })) ?? claim.assignment;
     return { status: 'started', assignment: running, lease: slot.lease };
@@ -159,12 +162,12 @@ export class WorkAssignmentCoordinator {
         promoted: await this.promoteLeases(granted, endedAt),
       };
     }
-    if (current.state === 'ended') {
+    if (current.state === ASSIGNMENT_STATE_ENDED) {
       // 幂等：已结束不再重复释放/唤醒
       return { assignment: current, promoted: [] };
     }
     const ended = await updateTicketAssignment(assignmentId, {
-      state: 'ended',
+      state: ASSIGNMENT_STATE_ENDED,
       ...(options.reportState ? { reportState: options.reportState } : {}),
       ...(options.reportText !== undefined
         ? { reportText: options.reportText }
@@ -194,7 +197,7 @@ export class WorkAssignmentCoordinator {
       if (!pending) continue;
       this.pendingByLease.delete(lease.leaseId);
       const updated = await updateTicketAssignment(lease.leaseId, {
-        state: 'running',
+        state: ASSIGNMENT_STATE_RUNNING,
         updatedAt: now,
       });
       if (updated) promoted.push(updated);

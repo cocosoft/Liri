@@ -10,7 +10,7 @@
  *  2. verifier 回灌重试也发布状态事件（retry 标记），不制造"有执行无状态"；
  *  3. 失败/异常如实发布 error 状态。
  */
-import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import type { SwarmExecutor } from '@openliri/tasks/swarm/AgentSwarm';
 import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 import { getOrchestrationMetrics } from '@openliri/kernel/events/OrchestrationMetrics';
@@ -19,6 +19,12 @@ import { OrchestrationEventType } from '../../../src/types/orchestrationEvents';
 const swarm = new AgentSwarm();
 const metrics = getOrchestrationMetrics();
 let spy: ReturnType<typeof spyOn> | null = null;
+
+beforeEach(() => {
+  // 其它用例可能 stopTracking（如 orchestrationMetrics.contract.test.ts afterAll）
+  metrics.startTracking();
+  spy = spyOn(metrics, 'recordEvent');
+});
 
 afterEach(() => {
   spy?.mockRestore();
@@ -36,7 +42,6 @@ function statusPayloads(): Array<Record<string, unknown>> {
 
 describe('SWARM_AGENT_STATUS 生产发布（#2930 / O0-3）', () => {
   it('worker 完成：running ⇒ completed，带 swarmSessionId / agentId / durationMs / tokens', async () => {
-    spy = spyOn(metrics, 'recordEvent');
     const executor: SwarmExecutor = async () => ({
       output: 'ok',
       ok: true,
@@ -67,7 +72,6 @@ describe('SWARM_AGENT_STATUS 生产发布（#2930 / O0-3）', () => {
   });
 
   it('worker 抛错：running ⇒ error，带耗时与原因', async () => {
-    spy = spyOn(metrics, 'recordEvent');
     const executor: SwarmExecutor = async () => {
       throw new Error('boom');
     };
@@ -86,7 +90,6 @@ describe('SWARM_AGENT_STATUS 生产发布（#2930 / O0-3）', () => {
   });
 
   it('verifier 回灌重试：发布 retry 状态（running ⇒ completed/error）并带重试用量', async () => {
-    spy = spyOn(metrics, 'recordEvent');
     const executor: SwarmExecutor = async ({ userPrompt }) => {
       if (userPrompt.includes('上一轮未通过门禁')) {
         return { output: 'fixed', ok: true, timedOut: false, tokens: 15 };

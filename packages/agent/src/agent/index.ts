@@ -207,6 +207,10 @@ export {
 export type { BuiltInAgentDefinition } from './models/types.js';
 export {
   OrchestrationEventType,
+  SWARM_AGENT_STATUS_COMPLETED,
+  SWARM_AGENT_STATUS_ERROR,
+  SWARM_AGENT_STATUS_IDLE,
+  SWARM_AGENT_STATUS_RUNNING,
   deriveParallelEndData,
 } from './events/OrchestrationEvents.js';
 export type * from './events/OrchestrationEvents.js';

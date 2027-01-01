@@ -36,6 +36,8 @@ import {
   type WorkspaceProvider,
 } from '@modules/workspaces';
 import {
+  ALWAYSON_ASSIGNMENT_STATE_ENDED,
+  ALWAYSON_ASSIGNMENT_STATE_RUNNING,
   AlwaysOnManager,
   DEFAULT_ALWAYSON_CONFIG,
   bootstrapAlwaysOn,
@@ -51,7 +53,7 @@ import { VerifierAgent } from '@modules/query/VerifierAgent';
 import { evaluateGoalWithVerifierAgent } from '@modules/query/evaluatorSeam';
 // P34（2026-11-02）：派工生命周期落库
 import { upsertTicketAssignment } from '../tasks/ticketAssignmentStore';
-import { WorkAssignmentCoordinator } from '../tasks/orchestration/WorkAssignmentCoordinator';
+import { WorkAssignmentCoordinator } from '@modules/tasks';
 import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 import { getActiveProactiveQueue } from '@modules/proactive/ProactiveRuntime';
 import { resolveProactiveTarget } from '@modules/proactive/ProactiveTargetResolver';
@@ -784,7 +786,7 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
         // 与 `reports/<planId>.md` 互补：报告是人读的产物，派工记录是机器读的事实
         // （stage 派生 / 面板 / 恢复统计都读它）。
         recordAssignment: async (record) => {
-          if (record.state === 'running') {
+          if (record.state === ALWAYSON_ASSIGNMENT_STATE_RUNNING) {
             // O1-2：经协调器准入（唯一 active Assignment + 幂等 + workspacePath 持久化）
             const begun = await assignmentCoordinator.beginAssignment({
               assignmentId: record.assignmentId,
@@ -807,7 +809,7 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
             }
             return;
           }
-          if (record.state === 'ended') {
+          if (record.state === ALWAYSON_ASSIGNMENT_STATE_ENDED) {
             const finished = await assignmentCoordinator.finishAssignment(
               record.assignmentId,
               {

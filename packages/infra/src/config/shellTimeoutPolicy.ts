@@ -36,6 +36,7 @@ export const SHELL_TIMEOUT_SETTINGS_KEY = 'settings.shellTimeout';
 /** 环境变量兜底（settings 未配置时生效） */
 const SHELL_TIMEOUT_MAX_ENV = 'LIRI_SHELL_MAX_TIMEOUT_MS';
 
+// #2935：agent 工具超时独立口径（默认与 SubAgentEngine 600s 预算对齐）
 export const AGENT_TOOL_TIMEOUT_ENV = 'AGENT_TOOL_TIMEOUT_MS';
 export const AGENT_TIMEOUT_SETTINGS_KEY = 'settings.agentTimeoutMs';
 

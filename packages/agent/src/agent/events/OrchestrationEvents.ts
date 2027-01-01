@@ -197,6 +197,15 @@ export interface SwarmAgentStatusData {
   connections: string[];
 }
 
+/** O1-2/O0-3：Swarm Agent 状态字面量单一事实源（发布方引用常量，不裸写状态词） */
+export const SWARM_AGENT_STATUS_IDLE = 'idle' satisfies SwarmAgentStatusData['status'];
+export const SWARM_AGENT_STATUS_RUNNING =
+  'running' satisfies SwarmAgentStatusData['status'];
+export const SWARM_AGENT_STATUS_COMPLETED =
+  'completed' satisfies SwarmAgentStatusData['status'];
+export const SWARM_AGENT_STATUS_ERROR =
+  'error' satisfies SwarmAgentStatusData['status'];
+
 /** Swarm 调度数据 */
 export interface SwarmDispatchData {
   /** 总任务数 */

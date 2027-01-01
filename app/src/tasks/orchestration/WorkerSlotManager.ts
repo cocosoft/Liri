@@ -5,14 +5,14 @@
  * WorkerSlotManager — 最小 worker 槽位管理（O1-2）
  *
  * 语义（借鉴 DSH superagent `WorkerSlots`，遵守 Liri 权限/沙箱边界）：
- * - `maxWorkers` 为常规任务（normal）并发上限，可按 `projectMaxWorkers` 再设项目级上限；
+ * - `maxWorkers` 为常规 worker 任务并发上限，可按 `projectMaxWorkers` 再设项目级上限；
  * - **人类消息额外 1 槽**：human 请求可用 `maxWorkers + 1`（项目级 `projectMaxWorkers + 1`）总槽位，
  *   因此即使常规任务占满，人类唤醒仍可立即进入执行；
  * - 排队按 **human 优先 → 先进先出** 顺序唤醒，避免新任务把人类交互堵在队尾；
  * - 纯内存调度器（单进程）；`release` 返回本次被唤醒并授予的租约，供调用方推进持久化状态。
  */
 
-export type WorkerSlotPriority = 'human' | 'normal';
+export type WorkerSlotPriority = 'human' | 'worker';
 
 export interface WorkerSlotConfig {
   /** 常规 worker 全局并发上限（human 额外 +1 槽） */
@@ -94,9 +94,9 @@ export class WorkerSlotManager {
       ? this.activeCount({ projectId })
       : 0;
     const projectNormal = projectId
-      ? this.activeCount({ projectId, priority: 'normal' })
+      ? this.activeCount({ projectId, priority: 'worker' })
       : 0;
-    const normalActive = this.activeCount({ priority: 'normal' });
+    const normalActive = this.activeCount({ priority: 'worker' });
 
     if (priority === 'human') {
       // 人类额外 1 槽：总活跃 ≤ maxWorkers + 1（项目级 ≤ projectMaxWorkers + 1）
@@ -142,7 +142,7 @@ export class WorkerSlotManager {
   tryAcquire(req: WorkerSlotRequest): WorkerSlotLease | null {
     const existing = this.leases.get(req.leaseId);
     if (existing) return existing;
-    const priority = req.priority ?? 'normal';
+    const priority = req.priority ?? 'worker';
     if (!this.canGrant(req, priority)) return null;
     return this.grant(req, priority);
   }
@@ -162,7 +162,7 @@ export class WorkerSlotManager {
         reason: 'capacity',
       };
     }
-    this.queue.push({ ...req, priority: req.priority ?? 'normal' });
+    this.queue.push({ ...req, priority: req.priority ?? 'worker' });
     return {
       granted: false,
       queued: true,
@@ -191,7 +191,7 @@ export class WorkerSlotManager {
       progressed = false;
       for (let i = 0; i < this.queue.length; i++) {
         const req = this.queue[i]!;
-        const priority = req.priority ?? 'normal';
+        const priority = req.priority ?? 'worker';
         if (this.canGrant(req, priority)) {
           const lease = this.grant(req, priority);
           granted.push(lease);
@@ -220,9 +220,9 @@ export class WorkerSlotManager {
   snapshot(): WorkerSlotSnapshot {
     return {
       activeTotal: this.leases.size,
-      activeNormal: this.activeCount({ priority: 'normal' }),
+      activeNormal: this.activeCount({ priority: 'worker' }),
       activeHuman: this.activeCount({ priority: 'human' }),
-      queuedNormal: this.queue.filter((q) => (q.priority ?? 'normal') === 'normal')
+      queuedNormal: this.queue.filter((q) => (q.priority ?? 'worker') === 'worker')
         .length,
       queuedHuman: this.queue.filter((q) => q.priority === 'human').length,
       maxWorkers: this.maxWorkers,

@@ -44,7 +44,9 @@ export const TICKET_ASSIGNMENT_TRANSITIONS: Record<
  * 状态字面量的**唯一事实源**（`lint:state-ratchet` Register-or-Fail）：
  * 判定"派工是否在跑"必须引用本常量，不得再裸写 `'running'`（CS02）。
  */
+export const ASSIGNMENT_STATE_PENDING: AssignmentState = 'pending';
 export const ASSIGNMENT_STATE_RUNNING: AssignmentState = 'running';
+export const ASSIGNMENT_STATE_ENDED: AssignmentState = 'ended';
 
 /**
  * P37（2026-11-02）：该派工是否仍在「排队 / 评估中」（未结束）。

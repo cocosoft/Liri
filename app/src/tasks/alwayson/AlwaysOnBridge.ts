@@ -196,6 +196,14 @@ export interface AlwaysOnAssignmentRecord {
   endedAt?: number;
 }
 
+/** O1-2：派工状态字面量单一事实源（供 entry/桥接侧引用，避免裸写状态词） */
+export const ALWAYSON_ASSIGNMENT_STATE_PENDING: AlwaysOnAssignmentRecord['state'] =
+  'pending';
+export const ALWAYSON_ASSIGNMENT_STATE_RUNNING: AlwaysOnAssignmentRecord['state'] =
+  'running';
+export const ALWAYSON_ASSIGNMENT_STATE_ENDED: AlwaysOnAssignmentRecord['state'] =
+  'ended';
+
 /**
  * AlwaysOn 需要**人介入**的条件（2026-10-31 根因修复）。
  *

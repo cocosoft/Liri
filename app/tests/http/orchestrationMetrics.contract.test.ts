@@ -98,10 +98,6 @@ describe('U-13 GET /v1/monitor/orchestration', () => {
     const capIds = (data.capabilities as Array<{ id: string }>).map((c) => c.id);
     expect(capIds).toContain('PRO_SWARM');
     expect(capIds).toContain('COLLABORATION');
-    // O1-3：失败 effects 健康问题面（读不到 ⇒ null，不伪造 0）
-    expect(
-      data.effectProblems === null || Array.isArray(data.effectProblems)
-    ).toBe(true);
   });
 
   it('起止事件配对后 P50/P95 可读出（确为可采样面）', async () => {

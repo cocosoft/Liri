@@ -53,7 +53,9 @@ async function readLedgerFile(): Promise<
  * body: { sourcePath?: string; content?: string; title?: string; cwd?: string }
  * 2026-12-25（对标 Codex external-agent-sessions）：解析外部 JSONL 并幂等导入。
  */
-export async function handleImportExternalSession(
+let externalImportChain: Promise<void> = Promise.resolve();
+
+async function handleImportExternalSessionUnlocked(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
   res: http.ServerResponse

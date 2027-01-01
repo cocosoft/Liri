@@ -1,4 +1,11 @@
-import { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import {
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+  useEffect,
+  useDeferredValue,
+} from "react";
 import {
   buildMessageSearchIndex,
   findMatchingMessageIds,
@@ -525,10 +532,17 @@ export default function ChatMessageList({
     [messages],
   );
 
+  // 输入态保持即时响应；匹配/高亮计算延迟到 React 空闲过渡，避免大会话逐键阻塞
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   /** 计算搜索匹配的消息 ID 列表 */
   const matchedIds = useMemo(
-    () => findMatchingMessageIds(messages, messageSearchIndex, searchQuery),
-    [messages, messageSearchIndex, searchQuery],
+    () =>
+      findMatchingMessageIds(
+        messages,
+        messageSearchIndex,
+        deferredSearchQuery,
+      ),
+    [messages, messageSearchIndex, deferredSearchQuery],
   );
 
   /**

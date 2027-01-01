@@ -280,6 +280,30 @@ export default function WorkItemCockpit({
             </div>
           </div>
 
+          {data.effectProblems && data.effectProblems.length > 0 && (
+            <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300">
+              <div className="text-xs font-medium">
+                {t("backgroundStatus.workItems.effectProblems", {
+                  n: data.effectProblems.length,
+                })}
+              </div>
+              <ul className="mt-1 space-y-0.5 text-xs">
+                {data.effectProblems.slice(0, 5).map((problem) => (
+                  <li
+                    key={`${problem.kind}:${problem.key}`}
+                    className="truncate"
+                  >
+                    {problem.kind} · {problem.key} ·{" "}
+                    {t("backgroundStatus.workItems.effectProblemAttempts", {
+                      n: problem.attempts,
+                    })}
+                    {problem.lastError ? ` · ${problem.lastError}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="flex items-center gap-1 mb-4 border-b border-gray-200 dark:border-gray-700">
             {TABS.map((entry) => (
               <button

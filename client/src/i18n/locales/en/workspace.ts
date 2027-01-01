@@ -1323,6 +1323,9 @@ const enWorkspace = {
       metricCompletion: "Completion",
       metricAttempting: "Delivering",
       metricEffectFailed: "Delivery Failed",
+      // O1-3: failed terminal effects health summary (read from /v1/cockpit effectProblems)
+      effectProblems: "Failed effects ({{n}})",
+      effectProblemAttempts: "{{n}} attempts",
       noSample: "—",
       emptyPerson: "Nothing needs your attention right now",
       emptyActive: "No work items in progress",

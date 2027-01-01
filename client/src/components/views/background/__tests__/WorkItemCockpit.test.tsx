@@ -114,6 +114,27 @@ describe("WorkItemCockpit（P39-b-2）", () => {
     expect(await screen.findByText("已结束项")).toBeTruthy();
   });
 
+  it("失败终态 effects 显示健康问题摘要（O1-3）", async () => {
+    mocks.getSnapshot.mockResolvedValue({
+      ...snapshot(),
+      effectProblems: [
+        {
+          kind: "reply",
+          key: "feishu:inbox-1",
+          attempts: 8,
+          lastError: "boom",
+          updatedAt: 1,
+        },
+      ],
+    });
+    render(<WorkItemCockpit />);
+    await screen.findByText("修复 CI 失败");
+    expect(
+      screen.getByText(/backgroundStatus\.workItems\.effectProblems/),
+    ).toBeTruthy();
+    expect(screen.getByText(/feishu:inbox-1/)).toBeTruthy();
+  });
+
   it("策略变更 ⇒ 卡片显示提示（P33）", async () => {
     render(<WorkItemCockpit />);
     await screen.findByText("修复 CI 失败");

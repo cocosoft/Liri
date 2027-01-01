@@ -1388,6 +1388,9 @@ const zhWorkspace = {
       metricCompletion: "完成率",
       metricAttempting: "回传中",
       metricEffectFailed: "投递失败",
+      // O1-3：失败终态 effects 健康问题摘要（read from /v1/cockpit effectProblems）
+      effectProblems: "失败终态 effects（{{n}}）",
+      effectProblemAttempts: "尝试 {{n}} 次",
       noSample: "—",
       emptyPerson: "当前没有需要你处理的工作项",
       emptyActive: "当前没有进行中的工作项",

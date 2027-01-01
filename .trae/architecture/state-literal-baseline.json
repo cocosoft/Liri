@@ -1957,12 +1957,14 @@
       "packages/hooks/src/hooks/types/index.ts",
       "packages/infra/src/cache/strategy/CacheStrategyManager.ts",
       "packages/infra/src/chronos/ChronosRemoteTrigger.ts",
+      "packages/infra/src/common/memoryPressure.ts",
       "packages/infra/src/config/ConfigValidator.ts",
       "packages/infra/src/config/schema/registerDefaultSchemas.ts",
       "packages/infra/src/config/types.ts",
       "packages/infra/src/memory/StreamingContextScrubber.ts",
       "packages/infra/src/monitoring/tracing/SessionTracing.ts",
       "packages/infra/src/runtimeHost/ExitRecorder.ts",
+      "packages/infra/src/runtimeHost/RuntimeHealthProbe.ts",
       "packages/infra/src/security/bash/modeValidation.ts",
       "packages/infra/src/security/SecurityAudit.ts",
       "packages/infra/src/security/SecurityAuditLogger.ts",
@@ -2939,8 +2941,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "收编 Phase 1 session/control 与近期 office 状态词汇新增出现点（pre-commit Register-or-Fail 基线同步）",
-  "generatedAt": "2027-01-01T05:43:22.043Z",
+  "reason": "收编 #2889 内存压力分类字段 normal 的合法出现点（common/memoryPressure 与 RuntimeHealthProbe）",
+  "generatedAt": "2027-01-01T08:31:17.133Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

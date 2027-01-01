@@ -16,7 +16,7 @@ import { handleError } from '@openliri/infra/error';
 import { resolveAiAccess } from '@openliri/kernel/spi';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
-import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
+import { enterPhase, exitPhase } from '@openliri/infra/common';
 import { join } from 'path';
 import { readdirSync, readFileSync, existsSync, statSync } from 'fs';
 import { createMemoryMetadata } from '../types/MemoryMetadata';

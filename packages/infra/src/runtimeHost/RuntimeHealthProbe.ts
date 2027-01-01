@@ -47,7 +47,7 @@ import { RUNTIME_MEMORY_WARN_THRESHOLDS_MB } from './defaults';
 import {
   classifyMemoryPressure,
   type MemoryPressureProfile,
-} from '@openliri/infra/diagnostics/memoryPressure';
+} from '@openliri/infra/common';
 
 import {
   RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS,

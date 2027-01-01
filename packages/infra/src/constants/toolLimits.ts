@@ -117,6 +117,9 @@ export const SHELL_TIMEOUT_GRACE_MS = 5_000;
 /** shell 最小可配置超时（毫秒）。 @kind B */
 export const MIN_SHELL_TIMEOUT_MS = 1_000;
 
+/** agent 工具默认超时（毫秒，#2935；与 SubAgentEngine 600s 预算对齐）。 @kind B */
+export const DEFAULT_AGENT_TOOL_TIMEOUT_MS = 600_000;
+
 /** LLAMA.cpp 崩溃退避重启基数（毫秒）。 @kind B */
 export const LLAMA_RESTART_BASE_MS = 1000;
 

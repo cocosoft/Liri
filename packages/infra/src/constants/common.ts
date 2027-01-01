@@ -377,3 +377,6 @@ export const MEMORY_BATCH_RETRY_BASE_DELAY_MS = 1000;
 
 /** 记忆批量写失败退避上限（毫秒）。 @kind B */
 export const MEMORY_BATCH_RETRY_MAX_DELAY_MS = 30_000;
+
+/** 项目实体 ID（`proj_<timestamp>_<suffix>`）唯一识别正则。 @kind A */
+export const PROJECT_ENTITY_ID_RE = /^proj_\d+_[a-z0-9]+$/i;

@@ -12,7 +12,7 @@ import type { Principal } from '@openliri/kernel/identity/principal';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
 import { SessionPruner } from '@modules/session/SessionPruner';
 import { SessionGateway } from '@modules/session/SessionGateway';
-import type { SessionStorage } from '@modules/session/SessionStorage';
+import type { PrunerSessionStorage as SessionStorage } from '@modules/session/SessionPruner';
 import type { Session } from '@modules/session/models/Session';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -169,4 +169,5 @@ describe('SessionGateway.pruneNow 租户分区与活跃保护（Issue #2864）',
     expect(await gateway.getSession(localIdle)).not.toBeNull();
   });
 });
+
 

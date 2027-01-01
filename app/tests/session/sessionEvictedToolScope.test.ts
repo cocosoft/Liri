@@ -46,7 +46,7 @@ import {
 import { ChatSessionTeardown } from '../../src/chat/manager/sessionTeardown.js';
 import type { ChatSessionTeardownDeps } from '../../src/chat/manager/sessionTeardown.js';
 import { SessionPruner } from '@modules/session/SessionPruner.js';
-import type { SessionStorage } from '@modules/session/SessionStorage.js';
+import type { PrunerSessionStorage as SessionStorage } from '@modules/session/SessionPruner';
 import {
   ToolScopeManager,
   toolScopeManager,
@@ -207,3 +207,4 @@ describe('SessionPruner 旁路：只删存储也要回收会话级 scope', () =>
     await waitFor(() => !toolScopeManager.hasSessionScope(sid));
   });
 });
+

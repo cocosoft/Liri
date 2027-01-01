@@ -2,6 +2,7 @@
  * Phase P2：完整会话列表查询（作用域/归档/分区/排序/分页）数据源层收口。
  * 与 HTTP handler 既有筛选/排序口径一致，供 `listSessionsPage` 复用。
  */
+import { PROJECT_ENTITY_ID_RE } from '@openliri/infra/constants';
 export interface QueryableSession {
   id: string;
   createdAt?: unknown;
@@ -9,7 +10,6 @@ export interface QueryableSession {
   metadata?: unknown;
 }
 
-const PROJECT_ENTITY_ID_RE = /^proj_\d+_[a-z0-9]+$/i;
 
 export interface SessionListQuery {
   moduleType?: string;

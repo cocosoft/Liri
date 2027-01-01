@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { SessionPruner } from '@modules/session/SessionPruner';
-import type { SessionStorage } from '@modules/session/SessionStorage';
+import type { PrunerSessionStorage as SessionStorage } from '@modules/session/SessionPruner';
 import { registerPrunedSessionCleanup } from '@modules/session/prunedSessionCleanupPort';
 
 describe('定时修剪项目台账清理端口（Issue #1759）', () => {
@@ -73,3 +73,4 @@ describe('定时修剪项目台账清理端口（Issue #1759）', () => {
     expect(result.deletedIds).toEqual(['s-old']);
   });
 });
+

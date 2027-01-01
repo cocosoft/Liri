@@ -172,7 +172,6 @@ import type {
   ArchiveTrigger,
   ArchiveMetadata,
 } from './archive/ArchiveTypes.js';
-import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
 import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine.js';
 
 import { basename, dirname, join } from 'path';
@@ -499,10 +498,9 @@ export class SessionGateway {
    */
   wireDefaultPruner(prunerOptions?: PrunerOptions): this {
     if (this.pruner) return this;
-    const adapter = new UnifiedStorageAdapter(this.storage);
     this.setSessionPruner(
       new SessionPruner(
-        adapter,
+        undefined,
         prunerOptions,
         // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
         (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id),

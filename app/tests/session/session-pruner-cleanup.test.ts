@@ -29,7 +29,7 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
 
 import { SessionPruner } from '@modules/session/SessionPruner';
-import type { SessionStorage } from '@modules/session/SessionStorage';
+import type { PrunerSessionStorage as SessionStorage } from '@modules/session/SessionPruner';
 
 function makeStorage(now: number): {
   storage: SessionStorage;
@@ -110,3 +110,4 @@ describe('SessionPruner 联动清理检查点', () => {
     expect(cleanupCalls).toEqual([]);
   });
 });
+

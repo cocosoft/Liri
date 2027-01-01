@@ -1,7 +1,22 @@
 import { handleError } from '@openliri/infra/error';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
-import type { SessionStorage } from './SessionStorage';
+export interface PrunerSessionStorage {
+  saveSession?: (session: unknown) => Promise<void>;
+  saveMessage?: (sessionId: string, message: unknown) => Promise<void>;
+  loadMessages?: (sessionId: string, options?: unknown) => Promise<unknown[]>;
+  saveMetadata?: (sessionId: string, metadata: unknown) => Promise<void>;
+  loadMetadata?: (sessionId: string) => Promise<unknown>;
+  sessionExists?: (sessionId: string) => Promise<boolean>;
+  compactSession?: (sessionId: string) => Promise<void>;
+  listSessions(): Promise<string[]>;
+  loadSession(sessionId: string): Promise<{
+    id: string;
+    updatedAt: number | Date;
+    metadata?: unknown;
+  } | null>;
+  deleteSession(sessionId: string): Promise<void>;
+}
 import { getToolScopeDisposer } from './toolScopePort';
 import { getToolResultSessionDisposer } from './toolResultSessionPort';
 import { getPrunedSessionCleanup } from './prunedSessionCleanupPort';
@@ -30,7 +45,7 @@ export interface PruneResult {
 
 export interface SessionPrunerDeps {
   /** 每次执行时解析当前 principal 作用域存储；缺省使用构造期 storage */
-  getStorage?: () => Promise<SessionStorage>;
+  getStorage?: () => Promise<PrunerSessionStorage>;
   /** 权威活跃态探针（如 ChatManager.isSessionStreaming）；错误按 fail-closed 视为活跃 */
   isSessionActive?: (sessionId: string) => boolean | Promise<boolean>;
   /**
@@ -57,7 +72,7 @@ const DEFAULT_MAX_AGE_DAYS = 30;
 const DEFAULT_ACTIVE_BUFFER_MINUTES = 60;
 
 export class SessionPruner {
-  private storage: SessionStorage;
+  private storage?: PrunerSessionStorage;
   private maxSessions: number;
   private maxAgeDays: number;
   private activeBufferMinutes: number;
@@ -67,7 +82,7 @@ export class SessionPruner {
   private deps: SessionPrunerDeps;
 
   constructor(
-    storage: SessionStorage,
+    storage: PrunerSessionStorage | undefined,
     options: PrunerOptions = {},
     cleanupSessionCheckpoints?: (sessionId: string) => Promise<void>,
     deps: SessionPrunerDeps = {}
@@ -82,8 +97,12 @@ export class SessionPruner {
     this.deps = deps;
   }
 
-  private async resolveStorage(): Promise<SessionStorage> {
-    return this.deps.getStorage ? await this.deps.getStorage() : this.storage;
+  private async resolveStorage(): Promise<PrunerSessionStorage> {
+    const storage = this.deps.getStorage
+      ? await this.deps.getStorage()
+      : this.storage;
+    if (!storage) throw new Error('SessionPruner: storage not configured');
+    return storage;
   }
 
   /**
@@ -391,3 +410,8 @@ export class SessionPruner {
       this.excludeActive = options.excludeActive;
   }
 }
+
+
+
+
+

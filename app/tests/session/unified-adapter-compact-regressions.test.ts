@@ -2,9 +2,6 @@
 // Copyright (c) 2026 190615273@qq.com
 
 import { describe, it, expect } from 'bun:test';
-import { UnifiedStorageAdapter } from '@modules/session/storage/UnifiedStorageAdapter';
-import type { UnifiedSessionStorage } from '@modules/session/storage/UnifiedStorage';
-import { AppError } from '@openliri/infra/error/types';
 import { createChatManagerTAORDeps } from '@modules/query/ChatManagerTAORAdapter';
 import type { ChatManagerTAORContext } from '@modules/query/ChatManagerTAORAdapter';
 
@@ -12,33 +9,6 @@ import type { ChatManagerTAORContext } from '@modules/query/ChatManagerTAORAdapt
  * M3 回归：UnifiedStorageAdapter.compactSession 由静默 no-op 改为显式抛
  * UnsupportedOperationError —— 调用方不再误以为压缩已生效。
  */
-describe('M3 — UnifiedStorageAdapter.compactSession 显式失败', () => {
-  it('compactSession 抛 AppError 而非静默 no-op', async () => {
-    const storage: UnifiedSessionStorage = {
-      getMessages: async () => [],
-    } as unknown as UnifiedSessionStorage;
-    const adapter = new UnifiedStorageAdapter(storage);
-
-    await expect(adapter.compactSession('s1')).rejects.toThrow(AppError);
-  });
-
-  it('错误 code 标记为 UNSUPPORTED_OPERATION（业务可识别）', async () => {
-    const storage: UnifiedSessionStorage = {
-      getMessages: async () => [],
-    } as unknown as UnifiedSessionStorage;
-    const adapter = new UnifiedStorageAdapter(storage);
-
-    try {
-      await adapter.compactSession('s1');
-      // 应抛错；若走到这里，用标志断言（bun no-explicit-any 无 expect.unreachable）
-      throw new Error('compactSession 未抛错');
-    } catch (err) {
-      expect(err).toBeInstanceOf(AppError);
-      expect((err as AppError).code).toBe('UNSUPPORTED_OPERATION');
-    }
-  });
-});
-
 /**
  * P4 回归：非流式路径（TAOR 适配器 executeTools）工具结果含 _todoData 时
  * 产出 assistant/todo 事件落盘——此前从不提取，TaskCard 永不更新。

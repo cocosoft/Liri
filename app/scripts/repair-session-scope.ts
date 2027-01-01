@@ -28,6 +28,7 @@
  *   cd app && bun run repair:session-scope -- --apply
  */
 
+import { PROJECT_ENTITY_ID_RE } from '@openliri/infra/constants';
 import {
   appendFileSync,
   copyFileSync,
@@ -42,7 +43,6 @@ import { basename, join } from 'path';
 import { homedir } from 'os';
 
 /** 后端项目实体 id（`proj_<毫秒>_<随机>`，与 client `isProjectEntityId` 同口径） */
-const PROJECT_ENTITY_ID_RE = /^proj_\d+_[a-z0-9]+$/i;
 /** 前端 workspace 实体 id（worktree）——**不得**作为会话归属 */
 const WORKTREE_ID_RE = /^wt-/i;
 

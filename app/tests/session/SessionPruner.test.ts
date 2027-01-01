@@ -13,7 +13,7 @@ import { describe, expect, it } from 'bun:test';
 // TODO: CS05-ROOTFIX — 根因是 SessionManager.ts 顶层 `new SessionManager()` 副作用，
 // 懒加载单例后本 workaround 可移除。
 import { SessionPruner } from '@modules/session/SessionPruner';
-import type { SessionStorage } from '@modules/session/SessionStorage';
+import type { PrunerSessionStorage as SessionStorage } from '@modules/session/SessionPruner';
 import type { Session } from '@modules/session/models/Session';
 
 const HOUR = 60 * 60 * 1000;
@@ -146,4 +146,5 @@ describe('H7: age 剪枝只删超龄会话', () => {
     );
   });
 });
+
 

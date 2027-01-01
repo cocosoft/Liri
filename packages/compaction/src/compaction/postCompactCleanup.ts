@@ -16,27 +16,7 @@ import { handleError } from '@openliri/infra/error';
  * 见 `.trae/specs/compaction-duplicate-subsystems.md` §7），微压缩已不存在 ⇒ **无状态可重置**，
  * 故一并移除该调用（本函数其余职责不变）。
  */
-export function runPostCompactCleanup(querySource?: string): void {
-  const isMainThreadCompact =
-    querySource === undefined ||
-    querySource.startsWith('repl_main_thread') ||
-    querySource === 'sdk';
-
-  if (isMainThreadCompact) {
-    // BUG-M fix: use dynamic import() instead of require() to avoid module resolution issues
-    import('@modules/session/SessionStorage.js')
-      .then((mod) => {
-        const clearCache = (mod as Record<string, unknown>)
-          .clearSessionMessagesCache;
-        if (typeof clearCache === 'function') {
-          clearCache();
-        }
-      })
-      .catch((err: unknown) => {
-        handleError(err, {
-          module: 'services:compact',
-          action: 'clearSessionCache',
-        });
-      });
-  }
+export function runPostCompactCleanup(_querySource?: string): void {
+  // v0.5.0：旧 SessionStorage 消息缓存已随旧链移除，无需额外清理。
 }
+

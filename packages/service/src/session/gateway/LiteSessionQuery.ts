@@ -2,9 +2,9 @@
  * Phase P2：lite 会话列表查询/作用域/归档/分区/分页下推到网关层。
  * 与 HTTP handler 既有过滤/排序口径保持一致（缺省 moduleType 视为 chat，workspaceId 兜底）。
  */
+import { PROJECT_ENTITY_ID_RE } from '@openliri/infra/constants';
 import type { LiteSessionSummary } from './LiteSessionLister';
 
-const PROJECT_ENTITY_ID_RE = /^proj_\d+_[a-z0-9]+$/i;
 
 export interface LiteSessionQuery {
   moduleType?: string;

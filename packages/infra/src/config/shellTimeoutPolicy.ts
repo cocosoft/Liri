@@ -13,6 +13,7 @@ import { getLogger } from '@openliri/kernel/loggerFacade';
 import { configManager } from './ConfigManager.js';
 import {
   ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
+  DEFAULT_AGENT_TOOL_TIMEOUT_MS,
   DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
   DEFAULT_SHELL_TIMEOUT_CAP_MS,
   MIN_SHELL_TIMEOUT_MS,
@@ -21,6 +22,7 @@ import {
 
 export {
   ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
+  DEFAULT_AGENT_TOOL_TIMEOUT_MS,
   DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
   DEFAULT_SHELL_TIMEOUT_CAP_MS,
   SHELL_TIMEOUT_GRACE_MS,
@@ -33,8 +35,6 @@ export const SHELL_TIMEOUT_SETTINGS_KEY = 'settings.shellTimeout';
 /** 环境变量兜底（settings 未配置时生效） */
 const SHELL_TIMEOUT_MAX_ENV = 'LIRI_SHELL_MAX_TIMEOUT_MS';
 
-// #2935：agent 工具超时独立口径（默认与 SubAgentEngine 600s 预算对齐）
-export const DEFAULT_AGENT_TOOL_TIMEOUT_MS = 600_000;
 export const AGENT_TOOL_TIMEOUT_ENV = 'AGENT_TOOL_TIMEOUT_MS';
 const AGENT_TIMEOUT_SETTINGS_KEY = 'settings.agentTimeoutMs';
 

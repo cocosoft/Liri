@@ -1,6 +1,7 @@
 /**
  * 会话核心查询/创建/消息读取 HTTP 处理器（P2 切片 57 / issue #1812 自 session-handlers.ts 抽出）
  */
+import { PROJECT_ENTITY_ID_RE } from '@openliri/infra/constants';
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
@@ -34,7 +35,6 @@ import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import { LOCAL_REQUEST_BASE_URL, LOCAL_SERVICE_HOST } from '@openliri/kernel';
 import { isSafePathSegment } from '@openliri/infra/environment';
 
-const PROJECT_ENTITY_ID_RE = /^proj_\d+_[a-z0-9]+$/i;
 
 /**
  * 阶段一（2026-09-04）：项目会话判定收敛 helper。

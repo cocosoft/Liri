@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { ChatSessionTeardown } from '../../src/chat/manager/sessionTeardown.js';
 import type { ChatSessionTeardownDeps } from '../../src/chat/manager/sessionTeardown.js';
 import { SessionPruner } from '@modules/session/SessionPruner.js';
-import type { SessionStorage } from '@modules/session/SessionStorage.js';
+import type { PrunerSessionStorage as SessionStorage } from '@modules/session/SessionPruner';
 import { registerToolResultSessionDisposer } from '@modules/session/toolResultSessionPort.js';
 import { toolResultRegistry } from '@modules/tool/ToolResultRegistry.js';
 
@@ -165,3 +165,4 @@ describe('ToolResultRegistry 会话回收链路', () => {
     expect(result.deletedIds).toEqual([sid]);
   });
 });
+

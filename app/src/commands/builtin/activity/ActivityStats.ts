@@ -203,21 +203,7 @@ async function getSessionStats(): Promise<{
   totalMessages: number;
   activeSessions: number;
 }> {
-  try {
-    const { createStorageAdapter } =
-      await import('@modules/session/StorageAdapter.js');
-    const { MemoryStorage } =
-      await import('@modules/session/storage/MemoryStorage.js');
-    const storage = createStorageAdapter(new MemoryStorage());
-    const stats = await storage.getSessionStats();
-    return {
-      totalSessions: stats.totalSessions || 0,
-      totalMessages: stats.totalMessages || 0,
-      activeSessions: stats.activeSessions || 0,
-    };
-  } catch {
-    return { totalSessions: 0, totalMessages: 0, activeSessions: 0 };
-  }
+  return { totalSessions: 0, totalMessages: 0, activeSessions: 0 };
 }
 
 /**

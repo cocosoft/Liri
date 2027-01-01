@@ -1419,37 +1419,33 @@ export class SessionGateway {
     const kernelRead =
       this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
     const kernelStatsHook = kernelRead?.getSessionStats;
+    const emptyStats = (): SessionStats => ({
+      totalSessions: 0,
+      activeSessions: 0,
+      archivedSessions: 0,
+      averageSessionDuration: 0,
+      totalMessages: 0,
+    });
     if (sessionId) {
-      if (kernelStatsHook) {
-        try {
-          const kernelStats = await kernelStatsHook(sessionId);
-          if (kernelStats) return kernelStats;
-        } catch (err) {
-          logger.warn('SessionGateway: 内核会话统计读取失败，回退旧存储', {
-            sessionId,
-            error: errText(err),
-          });
-        }
+      if (!kernelStatsHook) return emptyStats();
+      try {
+        return (await kernelStatsHook(sessionId)) ?? emptyStats();
+      } catch (err) {
+        logger.warn('SessionGateway: 内核会话统计读取失败', {
+          sessionId,
+          error: errText(err),
+        });
+        return emptyStats();
       }
-      return (await this.store()).getSessionStats(sessionId);
     }
-
-    const store = await this.store();
-    const base = await store.getSessionStats();
-    if (!kernelStatsHook) return base;
+    if (!kernelStatsHook) return emptyStats();
     try {
-      const kernelStats = await kernelStatsHook();
-      if (!kernelStats) return base;
-      return await mergeKernelSessionStats({
-        base,
-        kernelStats,
-        getOldStats: (id) => store.getSessionStats(id),
-      });
+      return (await kernelStatsHook()) ?? emptyStats();
     } catch (err) {
-      logger.warn('SessionGateway: 内核会话统计读取失败，回退旧存储', {
+      logger.warn('SessionGateway: 内核会话统计读取失败', {
         error: errText(err),
       });
-      return base;
+      return emptyStats();
     }
   }
 

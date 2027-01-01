@@ -648,7 +648,7 @@ export class SessionMessagesRead {
       // 实测会话开头有 `1,1 / 2,2 / 3,3`）⇒ 用 `<` 会把与边界同 seq 的消息漏掉
       // （总条数落在 limit+1..limit+5 的会话会丢条）。改用 `<=` 保证不丢，
       // 边界条目会重复返回，由前端 `loadOlderMessagesImpl` 按 id 去重消除。
-      if (query.cursorExclusive) {
+      if (query?.cursorExclusive) {
         if (query.cursorBoundaryId) {
           const boundaryIndex = normalized.findIndex(
             (m) => m.id === query.cursorBoundaryId

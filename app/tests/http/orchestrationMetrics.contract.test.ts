@@ -93,6 +93,11 @@ describe('U-13 GET /v1/monitor/orchestration', () => {
     expect(typeof data.timestamp).toBe('number');
     expect(typeof data.totalEvents).toBe('number');
     expect(Array.isArray(data.events)).toBe(true);
+    // O1-1：能力/门控注册表从同源响应暴露（诊断/能力面板直接消费）
+    expect(Array.isArray(data.capabilities)).toBe(true);
+    const capIds = (data.capabilities as Array<{ id: string }>).map((c) => c.id);
+    expect(capIds).toContain('PRO_SWARM');
+    expect(capIds).toContain('COLLABORATION');
   });
 
   it('起止事件配对后 P50/P95 可读出（确为可采样面）', async () => {

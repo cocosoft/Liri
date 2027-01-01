@@ -36,8 +36,8 @@ import {
   isLongTaskAutoEscalationEnabled,
   LONG_TASK_AUTO_ESCALATION_METADATA_KEY,
   LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
-  shouldEscalateLongTask,
 } from '../longTaskEscalation';
+import { decideOrchestrationRoute } from '../orchestrationDecision';
 import { lastAssistantTextInCurrentTurn } from './sessionAccessors';
 import { isDemandSession } from '../autonomy';
 import {
@@ -142,32 +142,49 @@ export class PdcaLaunchCoordinator {
         LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY
       ),
     });
-    if (!autoEscalationEnabled) {
-      logger.info('pdca:long_task_signal_skipped', {
-        sessionId: session.id,
-        reason: 'auto_escalation_disabled',
-        pendingTodoCount: fact.pendingTodoCount,
-        consumedTurns: fact.consumedTurns,
-      });
-      return;
-    }
     const userMessageCount = (
       session.messages?.filter((m) => m.role === 'user') ?? []
     ).length;
     // P2-1（2026-11-28）：升级**目标**只取最后一条用户消息 ——
     // 旧实现把最近 3 条用户话都拼进计划源，目标里混入已完成的历史请求。
     const lastUserOnly = this.deps.recentUserText(session, 1).trim();
-    const shouldEscalate = shouldEscalateLongTask({
-      longTask: true,
-      hasProjectContext: Boolean(
-        session.metadata?.projectId ?? session.metadata?.workspaceId
-      ),
+    const turnKey = lastUserMessageId(session);
+    // O1-1：统一编排决策表（长任务入口），替换此处第二份闸门判断
+    const orchestrationDecision = decideOrchestrationRoute({
+      entry: 'long_task_signal',
+      text: lastUserOnly,
+      signals: { longTask: true },
       codeMode: this.deps.shouldUseCodeMode(lastUserContent),
       userMessageCount,
+      pendingTodoCount: fact.pendingTodoCount,
+      autoEscalationEnabled,
+      projectId:
+        typeof metadata?.projectId === 'string'
+          ? metadata.projectId
+          : undefined,
+      idempotencyKey: turnKey,
+      planDriven: this.deps.shouldUsePlanDrivenLoop(lastUserOnly),
     });
+    if (orchestrationDecision.reason === 'auto-escalation-disabled') {
+      logger.info('pdca:long_task_signal_skipped', {
+        sessionId: session.id,
+        reason: 'auto_escalation_disabled',
+        decision: orchestrationDecision.decision,
+        gate: orchestrationDecision.gate,
+        pendingTodoCount: fact.pendingTodoCount,
+        consumedTurns: fact.consumedTurns,
+      });
+      return;
+    }
+    const shouldEscalate = orchestrationDecision.decision === 'launch_pdca';
     if (!shouldEscalate) {
       logger.debug('pdca:long_task_signal_skipped', {
         sessionId: session.id,
+        reason: orchestrationDecision.reason,
+        decision: orchestrationDecision.decision,
+        source: orchestrationDecision.source,
+        gate: orchestrationDecision.gate,
+        targetEngine: orchestrationDecision.targetEngine,
         pendingTodoCount: fact.pendingTodoCount,
         consumedTurns: fact.consumedTurns,
         userMessageCount,
@@ -213,7 +230,6 @@ export class PdcaLaunchCoordinator {
     // 2026-12-11（S1）：同一请求只自动接管**一次**（唯一门见 `_acquireLaunch`）。
     // 现场：同一提问 4 分钟内被接管 4 次，同一 planId 写入 4 份步骤清单 ⇒ 聊天流里同一提问
     // 下多出多张任务卡与多串输出（用户读作"AI 返回了两个"）。
-    const turnKey = lastUserMessageId(session);
     if (this._hasLaunched(session.id, 'auto', turnKey)) {
       logger.info('pdca:long_task_signal_skipped', {
         sessionId: session.id,
@@ -226,6 +242,12 @@ export class PdcaLaunchCoordinator {
     }
     logger.info('pdca:long_task_signal_escalation', {
       sessionId: session.id,
+      decision: orchestrationDecision.decision,
+      reason: orchestrationDecision.reason,
+      source: orchestrationDecision.source,
+      gate: orchestrationDecision.gate,
+      targetEngine: orchestrationDecision.targetEngine,
+      idempotencyKey: orchestrationDecision.idempotencyKey,
       pendingTodoCount: fact.pendingTodoCount,
       consumedTurns: fact.consumedTurns,
       userMessageCount,
@@ -504,6 +526,17 @@ export class PdcaLaunchCoordinator {
     // #4（2026-11-15，`.trae/specs/self-verify-turn-surface.md` §3.4）：**验证线路**（verify /
     // refine）的判定与配方应用已前移到**每轮入口**（`chat/manager/verifyRecipeTurn.ts`）——
     // 同一 `lastUserContent` ⇒ 结论相同，故本层只承担研究分流，不再重复判定/应用。
+    // O1-1：PDCA 路径先经统一决策表（这里只决定 pdl/stage 目标引擎与语义标注，
+    // 复杂度门仍由既有 `shouldUsePlanDrivenLoop` 单一事实源给出）
+    const planDrivenRaw = this.deps.shouldUsePlanDrivenLoop(routingText);
+    const pdcaRouteDecision = decideOrchestrationRoute({
+      entry: 'explicit_goal',
+      text: routingText,
+      signals: { explicitGoal: true },
+      planDriven: planDrivenRaw,
+      projectId,
+      idempotencyKey: requestKey,
+    });
     const researchIntent = hasResearchIntent(routingText);
     const researchPattern = selectPattern({
       complexity: 'complex',
@@ -523,10 +556,22 @@ export class PdcaLaunchCoordinator {
     const patternGateEnabled = patternFeature
       ? resolveFeatureGate(patternFeature)
       : true;
-    const researchMode =
-      patternGateEnabled &&
-      researchInstantiation?.status === 'ready' &&
-      researchInstantiation.route === 'research';
+    // O1-1：研究分流同样走统一决策表（信号/门控/装配事实入参）
+    const researchDecision = decideOrchestrationRoute({
+      entry: 'research_intent',
+      text: routingText,
+      signals: { research: researchIntent },
+      gates: { COMPETITIVE_STRATEGY: patternGateEnabled },
+      researchPatternReady: researchInstantiation?.status === 'ready',
+      researchPatternRoute:
+        researchInstantiation?.status === 'ready'
+          ? researchInstantiation.route
+          : undefined,
+      planDriven: planDrivenRaw,
+      projectId,
+      idempotencyKey: requestKey,
+    });
+    const researchMode = researchDecision.decision === 'launch_research';
     if (researchIntent) {
       this.persistPatternDecision(session.id, {
         site: 'research_dispatch',
@@ -581,7 +626,8 @@ export class PdcaLaunchCoordinator {
     // 共用同一个复杂度门：简单目标走 PDL 快路径（省掉两段子 PDCA），复杂/危险才上阶段链。
     const demandMode = isDemandSession(session.metadata);
     // OBS（M3a）：分流决策 trace——记录走 PDL 快速路径还是经典阶段链
-    const usePlanDriven = this.deps.shouldUsePlanDrivenLoop(routingText);
+    // O1-1：目标引擎取自统一决策表（`pdca_pdl` / `pdca_stage_chain`）
+    const usePlanDriven = pdcaRouteDecision.targetEngine === 'pdca_pdl';
     const decisionReasons = demandMode
       ? usePlanDriven
         ? ['demand-goal', 'simple']

@@ -61,6 +61,13 @@ const USER_CONFIG_KEYS: Readonly<Partial<Record<FeatureFlag, string>>> = {
 /** 用户设置的读取器（测试可注入） */
 export type UserFeatureReader = (flag: FeatureFlag) => boolean | undefined;
 
+/** 查询某开关是否登记为用户可配（配置键名；未登记 ⇒ undefined） */
+export function getUserFeatureConfigKey(
+  flag: FeatureFlag
+): string | undefined {
+  return USER_CONFIG_KEYS[flag];
+}
+
 /** 默认读取器：只认已登记开关的布尔值；缺失 / 非布尔 ⇒ `undefined`（不干预） */
 function readUserFeatureValue(flag: FeatureFlag): boolean | undefined {
   const key = USER_CONFIG_KEYS[flag];

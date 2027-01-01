@@ -27,6 +27,7 @@ import {
 import type { LiriEvent, LiriEventData } from '@modules/session/types/events';
 
 import { hasRefineIntent, hasVerifyIntent } from '../taskIntent';
+import { decideOrchestrationRoute } from '../orchestrationDecision';
 
 const logger = getLogger('chat:manager');
 
@@ -138,7 +139,15 @@ export function planTurnVerifyRecipe(text: string): TurnVerifyPlan | null {
   const pattern = selection.descriptor.name;
   const instantiation = instantiatePattern(selection);
   const featureFlag = patternFeatureFlag(pattern);
-  const gateEnabled = featureFlag ? resolveFeatureGate(featureFlag) : true;
+  const rawGateEnabled = featureFlag ? resolveFeatureGate(featureFlag) : true;
+  // O1-1：验证线路入口同样经统一决策表（返回 gate/decision，保持既有行为等价）
+  const verifyDecision = decideOrchestrationRoute({
+    entry: 'verify_refine',
+    text,
+    signals: { verifyOrRefine: true },
+    gates: { SELF_VERIFY_PATTERN: rawGateEnabled },
+  });
+  const gateEnabled = verifyDecision.decision === 'apply_verify_recipe';
 
   if (
     instantiation.status !== 'ready' ||

@@ -47,6 +47,7 @@ import type { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedR
 import { agentTelemetry } from '@modules/agent';
 import { handleError } from '@openliri/infra/error';
 import { containsComplexKeywords } from '@modules/workspace/CouncilOrchestrator';
+import { decideOrchestrationRoute } from '../orchestrationDecision';
 import { rollupSessionSummaryToLongTerm } from '@openliri/infra/memory';
 import { contextLayeringEnabled } from '../services/context/contextLayering';
 import type { MessageService } from '../services/MessageService.js';
@@ -78,11 +79,18 @@ export function shouldTriggerCouncilForSession(
   content: string,
   options?: { metadata?: Record<string, unknown> } | null
 ): boolean {
-  return (
-    session.metadata?.is_ultraplan_mode === true ||
-    containsComplexKeywords(content) ||
-    options?.metadata?.councilTriggeredManually === true
-  );
+  // O1-1：Council 入口收敛到统一决策表（复杂/ultraplan/手动标记 → trigger_council）
+  const decision = decideOrchestrationRoute({
+    entry: 'council_complex',
+    text: content,
+    signals: {
+      complexQuestion:
+        session.metadata?.is_ultraplan_mode === true ||
+        containsComplexKeywords(content) ||
+        options?.metadata?.councilTriggeredManually === true,
+    },
+  });
+  return decision.decision === 'trigger_council';
 }
 
 /** #2928：异步发起 Council 辩论（非阻塞主回答链路） */

@@ -550,6 +550,10 @@ export async function handleOrchestrationMetrics(
     const { getOrchestrationMetrics } =
       await import('@openliri/kernel/events/OrchestrationMetrics');
     const snapshot = getOrchestrationMetrics().getStats();
+    // O1-1：能力/门控注册表同源暴露（诊断/能力面板直接消费，不另写静态文案）
+    const { listOrchestrationCapabilities } =
+      await import('@modules/runtime/orchestrationCapabilities');
+    const capabilities = listOrchestrationCapabilities();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -558,6 +562,7 @@ export async function handleOrchestrationMetrics(
         processLifetimeOnly: true,
         note: '样本仅覆盖当前进程存活期；进程重启后清零',
         ...snapshot,
+        capabilities,
       })
     );
   } catch (error) {

@@ -30,7 +30,6 @@ async function seed(root: string) {
   const port = new JsonlSessionPersistence(kernelRoot);
     const runtime = new KernelSessionRuntime({
     port,
-    legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
     projectionSnapshotRoot: kernelRoot,
   });
   await runtime.append(
@@ -63,7 +62,6 @@ function freshRuntime(
   };
   const runtime = new KernelSessionRuntime({
     port: countingPort,
-    legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
     projectionSnapshotRoot: kernelRoot,
   });
   return { runtime, openCalls: () => openCalls };
@@ -110,7 +108,6 @@ describe('KernelSessionRuntime.observeMeta 轻量元数据', () => {
     const port = new JsonlSessionPersistence(kernelRoot);
         const withSnapshot = new KernelSessionRuntime({
       port,
-      legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
       projectionSnapshotRoot: kernelRoot,
     });
     const created = await withSnapshot.append(

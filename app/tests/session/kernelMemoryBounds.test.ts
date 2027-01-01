@@ -57,7 +57,6 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
     };
     const runtime = new KernelSessionRuntime({
       port: countingPort,
-      legacyFilePathForSession: (id) => join(root, 'legacy', id),
       projectionSnapshotRoot: kernelRoot,
       maxEventCacheBytes: 900,
     });
@@ -85,7 +84,6 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
     const { kernelRoot, port } = await seed(root);
     const runtime = new KernelSessionRuntime({
       port,
-      legacyFilePathForSession: (id) => join(root, 'legacy', id),
       projectionSnapshotRoot: kernelRoot,
       maxProjectionCacheBytes: 900,
     });

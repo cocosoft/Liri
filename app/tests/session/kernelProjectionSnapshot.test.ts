@@ -36,7 +36,6 @@ async function setup(root: string) {
   const port = new JsonlSessionPersistence(kernelRoot);
     const runtime = new KernelSessionRuntime({
     port,
-    legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
     projectionSnapshotRoot: kernelRoot,
   });
   return { kernelRoot, port, runtime };

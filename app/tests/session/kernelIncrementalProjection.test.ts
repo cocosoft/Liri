@@ -39,8 +39,6 @@ describe('增量投影缓存', () => {
     };
         const runtime = new KernelSessionRuntime({
       port: countingPort,
-      legacyFilePathForSession: (id) =>
-        join(root, 'legacy', id, 'messages.jsonl'),
       projectionSnapshotRoot: kernelRoot,
     });
     await runtime.append(

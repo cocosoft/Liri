@@ -40,8 +40,6 @@ describe('Task 21 会话事件广播', () => {
     const policyPath = join(root, 'canary.json');
         const runtime = new KernelSessionRuntime({
       port,
-      legacyFilePathForSession: (id) =>
-        join(root, 'legacy', id, 'messages.jsonl'),
     });
     const denied = await runtime.append('s-denied', {
       type: 'turn/start',
@@ -88,8 +86,6 @@ describe('Task 21 会话事件广播', () => {
     await writer.close();
         const runtime = new KernelSessionRuntime({
       port,
-      legacyFilePathForSession: (id) =>
-        join(root, 'legacy', id, 'messages.jsonl'),
     });
     const result = await runtime.recover('s-recover-broadcast', { now: 5 });
     expect(result.appended).toBe(1);

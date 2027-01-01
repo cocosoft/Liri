@@ -55,14 +55,6 @@ export type KernelRuntimeAppendResult = SessionAppendResult;
 
 export interface KernelSessionRuntimeOptions {
   port: SessionPersistencePort;
-  /** @deprecated 双轨金丝雀策略已退休，保留字段仅为兼容旧调用方（忽略） */
-  store?: unknown;
-  /** @deprecated 双轨旧链路径已退休（忽略） */
-  legacyFilePathForSession?: (sessionId: string) => string;
-  /** @deprecated 双轨自动回滚已退休（忽略） */
-  autoRollbackOnMismatch?: boolean;
-  /** @deprecated 双轨影子门禁已退休（忽略） */
-  requireShadowForExisting?: boolean;
   /** 默认 true：写入前执行会话不变量校验并 fail-closed */
   enforceInvariants?: boolean;
   /** 可选的投影快照根目录（通常为内核会话根；缺省只用内存缓存） */

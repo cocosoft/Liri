@@ -41,8 +41,6 @@ describe('会话内核运行期指标（W5）', () => {
     // 写入一条 turn/start 后尝试非法 turn/end（无开放轮次）→ 不变量拒绝
     const runtime = new KernelSessionRuntime({
       port,
-      legacyFilePathForSession: (id) =>
-        join(root, 'legacy', id, 'messages.jsonl'),
       enforceInvariants: true,
     });
     const handle = await port.openForWrite('s-metric');
@@ -145,8 +143,6 @@ describe('会话内核运行期指标（W5）', () => {
     await writer.close();
         const runtime = new KernelSessionRuntime({
       port,
-      legacyFilePathForSession: (id) =>
-        join(root, 'legacy', id, 'messages.jsonl'),
     });
     const plan = await runtime.recover('s-recover-metric');
     expect(plan.appended).toBeGreaterThan(0);

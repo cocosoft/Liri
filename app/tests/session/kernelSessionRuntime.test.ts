@@ -57,8 +57,6 @@ async function setup(root: string) {
   });
   const runtime = new KernelSessionRuntime({
     port,
-    legacyFilePathForSession: (id) => join(legacyDir, `${id}.jsonl`),
-    autoRollbackOnMismatch: true,
   });
   return { port, runtime, legacyPath };
 }

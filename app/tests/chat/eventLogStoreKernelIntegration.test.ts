@@ -75,7 +75,6 @@ async function setup() {
   const port = new JsonlSessionPersistence(join(root, 'kernel'));
     const runtime = new KernelSessionRuntime({
     port,
-    legacyFilePathForSession: (id) => join(root, 'legacy', `${id}.jsonl`),
   });
   const append = createKernelStreamAppend(runtime, {
     routeOptions: { isNewSession: true },

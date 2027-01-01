@@ -50,7 +50,6 @@ describe('KernelSessionRuntime.readAllEvents 内存缓存', () => {
     } as SessionPersistencePort;
     const runtime = new KernelSessionRuntime({
       port: countedPort,
-      legacyFilePathForSession: () => join(root, 'missing.jsonl'),
     });
 
     const first = await runtime.readAllEvents('s-cache');

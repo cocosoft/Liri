@@ -32,8 +32,6 @@ describe('投影缓存有界 LRU', () => {
     const port = new JsonlSessionPersistence(kernelRoot);
         const runtime = new KernelSessionRuntime({
       port,
-      legacyFilePathForSession: (id) =>
-        join(root, 'legacy', id, 'messages.jsonl'),
       projectionSnapshotRoot: kernelRoot,
     });
     for (let i = 0; i < 40; i += 1) {

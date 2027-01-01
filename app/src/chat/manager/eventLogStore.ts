@@ -99,15 +99,13 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
    * 实现 `ChatOrchestratorHost` 接口，供 `streamMessageFlow` 在每个 chunk yield 前调用。
    * - 失败不阻断流式（CS03）
    * - `session-dir-missing` 视为主动放弃，不告警
-   * - 首次使用时若需迁移旧数据，触发迁移
-   */
+     */
   async appendStreamEvent(
     sessionId: string,
     event: LiriEvent,
     options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
     // v0.5.0：内核写入为唯一事实源；未注入测试钩子时才走下方旧事件日志路径，
-    // 策略为 legacy 时回退下方旧事件日志路径（含 turn/end 占位/不变量校验）。
     const kernelAppend = this.deps?.getKernelStreamAppend?.();
     if (kernelAppend) {
       // 保持 seq 顺序：非正文事件写内核前先 flush 待落盘正文缓冲（正文事件自身不触发递归）

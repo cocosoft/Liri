@@ -2,7 +2,7 @@
  * 会话源码位置**单一事实源**（P1 拆包前置，2026-11-13）
  *
  * **背景**：`session` 的物理位置被多处各写一份 —— 生成/维护脚本
- * （`prune-event-thinking` / `split-session-events` / `bench-*`）、源码守卫测试
+ * （`bench-*` 等运维脚本）、源码守卫测试
  * （`sameNameConstsB2` / `eventTypeParity` / `inboundAttachmentBudget`）。
  * 拆包（`app/src/session` → `packages/service/src/session`）时任一漏改都是 AR-3：
  * 脚本**响亮失败**（导入断链），测试守卫则可能**静默空转**（读不到文件 ⇒ 断言失真）。

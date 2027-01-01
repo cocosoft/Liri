@@ -159,7 +159,7 @@ export function buildTAORContextFor(
       host._msgPersist.addAndPersistMessage(sid, message),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     flushPendingPersists: () => host.flushPendingPersists(),
-    // #2871：legacy 读取硬夹 10000 条，改为按 context/steering 分页读全，避免长会话丢弃尾部 queued 输入
+    // #2871：读取改为按 context/steering 分页读全，避免长会话丢弃尾部 queued 输入
     readSessionEvents: async (sid) => {
       const all: Awaited<ReturnType<typeof host.readSessionEvents>> = [];
       let fromSeq = 1;

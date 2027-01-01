@@ -211,7 +211,7 @@ export class ResumeCoordinator {
     if (this.persistSessionDelegate) {
       await this.persistSessionDelegate(updated);
     }
-    // 内核承载会话：回滚墓碑同步追加投影事件快照（仅日志事实源生效；旧链返回 skipped）
+    // 内核承载会话：回滚墓碑同步追加投影事件快照（仅日志事实源生效；非内核会话返回 skipped）
     const projectionProvider = getSessionGatewayKernelProjectionProvider();
     if (projectionProvider) {
       const deletedMessageRanges = Array.isArray(

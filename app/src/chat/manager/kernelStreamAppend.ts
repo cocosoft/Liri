@@ -27,7 +27,7 @@ export const KERNEL_DURABILITY_BARRIER_FAILED =
 /**
  * 状态迁移边界事件：写成功不等于耐久，必须在继续执行前 flush 落盘。
  * 与 DSH「append best-effort，flush 才是 durability barrier」及
- * `criticalEventBarrier.ts` 的旧链关键事件集合保持一致。
+ * `criticalEventBarrier.ts` 的关键事件集合保持一致。
  */
 const KERNEL_DURABLE_EVENT_TYPES: ReadonlySet<string> = new Set([
   'turn/start',

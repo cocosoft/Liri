@@ -67,6 +67,20 @@ export function countUserMessages(
  * 口径：持久层有消息 ⇒ 用持久层；持久层为空（新会话尚未落盘）⇒ 回退内存；
  * 两者都空 ⇒ `roundCount` 回退 `metadata.roundCount`（legacy 兜底）。
  */
+/**
+ * #2811：统一会话顶层计数与 metadata 冗余字段（保证详情/列表/current 同源）。
+ */
+export function syncSessionCountMetadata(
+  metadata: Record<string, unknown> | undefined,
+  counts: { messageCount: number; roundCount: number }
+): Record<string, unknown> {
+  return {
+    ...(metadata ?? {}),
+    messageCount: counts.messageCount,
+    roundCount: counts.roundCount,
+  };
+}
+
 export function resolveSessionCounts(params: {
   persistedMessages?: Array<{ role: string }>;
   memoryMessages?: Array<{ role: string }>;

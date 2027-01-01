@@ -56,6 +56,7 @@ import {
   ErrorCodes,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
+import { syncSessionCountMetadata } from './sessionAgentOpsSupport';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
 // P1-5（2026-11-05）：计数口径的**单一事实源**在 infra（存储层写元数据时同样调用）
 import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
@@ -800,6 +801,9 @@ export class SessionAgentOps {
       }
     }
 
+    const syncedMetadata = syncSessionCountMetadata(session.metadata, counts);
+    session.metadata.messageCount = counts.messageCount;
+    session.metadata.roundCount = counts.roundCount;
     return {
       id: session.id,
       title: session.title,
@@ -810,7 +814,8 @@ export class SessionAgentOps {
       source: this.resolveSessionSource(session),
       // #23：状态取持久层（与列表同口径）
       status: persisted.status,
-      metadata: session.metadata,
+      // #2811：metadata 冗余计数与顶层派生计数同源（避免同响应两套矛盾值）
+      metadata: syncedMetadata,
       // P0-1（2026-11-05）：工作区是否已失效（读时派生，不落库）——
       // 让前端在**发消息前**就能提示，而不是等首次工具调用报「越界 / ENOENT」。
       workspaceStatus: resolveWorkspaceStatus(session.metadata),
@@ -1485,17 +1490,9 @@ export class SessionAgentOps {
       );
       return undefined;
     }
-    return {
-      id: session.id,
-      title: session.title,
-      createdAt: session.createdAt,
-      updatedAt: session.updatedAt,
-      messageCount: countConversationMessages(session.messages),
-      roundCount: countUserMessages(session.messages),
-      // #23：状态取持久层（与列表同口径）
-      status: persisted.status,
-      metadata: session.metadata,
-    };
+    // #2811：当前会话与详情接口共用同一套计数/元数据同步逻辑，
+    // 避免 current 用内存切片算出与 detail/list/round-summaries 不同的轮次。
+    return this.getSession(session.id);
   }
 
   /**

@@ -59,6 +59,38 @@ export function getActiveProactiveQueue(): ProactivePushQueue | null {
   return activeQueue;
 }
 
+export interface ProactiveProblemSummary {
+  kind: 'notice';
+  key: string;
+  attempts: number;
+  lastError?: string;
+  updatedAt: number;
+}
+
+/**
+ * O1-3：主动通知失败摘要（供驾驶舱 effectProblems 聚合）。
+ * 未启动 ⇒ []（无在途通知）；读取失败 ⇒ null（不把读不到当 0）。
+ */
+export async function getActiveProactiveQueueProblems(
+  limit = 20
+): Promise<ProactiveProblemSummary[] | null> {
+  const queue = activeQueue;
+  if (!queue) return [];
+  try {
+    const entries = await queue.listDroppedProblems(limit);
+    return entries.map((entry) => ({
+      kind: 'notice' as const,
+      key: entry.dedupeKey,
+      attempts: entry.attempts,
+      ...(entry.lastError ? { lastError: entry.lastError } : {}),
+      updatedAt: entry.updatedAt ?? entry.createdAt,
+    }));
+  } catch (err) {
+    logger.warn('proactive:problems_read_failed', { error: String(err) });
+    return null;
+  }
+}
+
 /**
  * 组装投递路由：`channel` 目标走 `DeliveryRouter`，其余（`local`/`origin`/缺省）
  * 写 `notifications`（P3 卡片的数据源）。

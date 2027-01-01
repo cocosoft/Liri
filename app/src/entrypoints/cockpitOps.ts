@@ -76,8 +76,23 @@ export function createCockpitOps(): CockpitOpsPort {
       const effects = tasks.toEffectCountsSummary(
         await tasks.getEffectCounts()
       );
-      // O1-3：失败终态 effects 健康问题摘要（读不到 ⇒ null，不伪造 0）
+      // O1-3：失败终态 effects + 主动通知 dropped 健康问题摘要（任一面读不到 ⇒ null，不伪造 0）
       const effectProblems = await tasks.getEffectProblems();
+      let noticeProblems: typeof effectProblems = [];
+      try {
+        const { getActiveProactiveQueueProblems } =
+          await import('@modules/proactive/ProactiveRuntime');
+        noticeProblems = await getActiveProactiveQueueProblems();
+      } catch (error) {
+        logger.warn('驾驶舱读取 proactive 健康问题失败（按不可读处理）', {
+          error: String(error),
+        });
+        noticeProblems = null;
+      }
+      const effectProblemSummary =
+        effectProblems === null || noticeProblems === null
+          ? null
+          : [...effectProblems, ...noticeProblems].slice(0, 20);
       return {
         generatedAt: snapshot.generatedAt,
         groups: snapshot.groups.map((group) => ({
@@ -87,7 +102,7 @@ export function createCockpitOps(): CockpitOpsPort {
         })),
         metrics: { ...snapshot.metrics },
         effects,
-        effectProblems,
+        effectProblems: effectProblemSummary,
       };
     },
 

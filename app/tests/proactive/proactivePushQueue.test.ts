@@ -130,6 +130,25 @@ describe('ProactivePushQueue：投递与重试', () => {
     expect(stats.dropped).toBe(1);
     expect(stats.pending).toBe(0);
   });
+
+  test('O1-3 listDroppedProblems：dropped 通知进入健康问题面（含 attempts/lastError）', async () => {
+    await queue.enqueue(payload('fail-health'), NOW);
+    await queue.scanOnce(async () => {
+      throw new Error('network down');
+    }, NOW);
+    await queue.scanOnce(async () => {
+      throw new Error('network down');
+    }, NOW + 1_000);
+
+    const problems = await queue.listDroppedProblems();
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({
+      dedupeKey: 'task:fail-health',
+      attempts: 2,
+      lastError: 'network down',
+    });
+    expect(typeof problems[0]!.updatedAt).toBe('number');
+  });
 });
 
 describe('ProactivePushQueue：过期与保留期', () => {

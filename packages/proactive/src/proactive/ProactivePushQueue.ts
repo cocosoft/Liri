@@ -89,6 +89,7 @@ export interface ProactiveQueueEntry {
   attempts: number;
   lastError?: string;
   deliveredAt?: number;
+  updatedAt?: number;
 }
 
 /** 队列统计（仅观测） */
@@ -137,6 +138,9 @@ function rowToEntry(row: Record<string, unknown>): ProactiveQueueEntry {
     attempts: row.attempts as number,
     lastError: (row.last_error as string | null) ?? undefined,
     deliveredAt: (row.delivered_at as number | null) ?? undefined,
+    ...(typeof row.updated_at === 'number'
+      ? { updatedAt: row.updated_at }
+      : {}),
   };
 }
 
@@ -501,6 +505,26 @@ export class ProactivePushQueue {
         function (this: { changes?: number }, err: Error | null) {
           if (err) reject(err);
           else resolve(this.changes ?? 0);
+        }
+      );
+    });
+  }
+
+  /**
+   * O1-3：主动通知失败健康面（仅 dropped 终态；exhausted retries 或显式丢弃）。
+   * 供驾驶舱 `effectProblems` 聚合，不改变既有投递/重试语义。
+   */
+  async listDroppedProblems(limit = 20): Promise<ProactiveQueueEntry[]> {
+    const db = this.ensureDb();
+    return new Promise<ProactiveQueueEntry[]>((resolve, reject) => {
+      db.all(
+        `SELECT * FROM ${TABLE}
+          WHERE status = 'dropped'
+          ORDER BY updated_at DESC LIMIT ?`,
+        [limit],
+        (err: Error | null, rows: Array<Record<string, unknown>>) => {
+          if (err) reject(err);
+          else resolve(rows.map(rowToEntry));
         }
       );
     });

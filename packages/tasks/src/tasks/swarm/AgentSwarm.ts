@@ -38,6 +38,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import type { AgentIsolation } from '@modules/agent';
 import { randomIdSuffix } from '@openliri/kernel';
+import { globalEventBus } from '@openliri/kernel/events/EventBus';
 import { getOrchestrationMetrics } from '@openliri/kernel/events/OrchestrationMetrics';
 import { OrchestrationEventType } from '@openliri/kernel/orchestrationEvents.js';
 // G-02（2026-10-19）：批次级 in-flight 熔断（复用 chat 的单一预算收口）
@@ -569,12 +570,47 @@ export class AgentSwarm {
     const workerErrors: string[] = [];
     /** M-8：worker 真实用量汇总（缺省 0，不臆测） */
     let workerTokens = 0;
+    // #2930：SWARM_AGENT_STATUS 生产发布方 —— 每个 worker 的 running/completed/error 阶段
+    // 同时写入指标与 globalEventBus（历史适配器 / OTel / SSE 消费）。
+    const publishAgentStatus = (
+      task: SwarmWorkerTask,
+      status: 'idle' | 'running' | 'completed' | 'error',
+      detail?: string
+    ): void => {
+      const payload = {
+        agentId: task.id,
+        agentName: task.name ?? task.id,
+        role: task.agentType ?? 'worker',
+        status,
+        currentTask: task.description.slice(0, 200),
+        swarmSessionId,
+        ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+        ...(detail ? { detail: detail.slice(0, 300) } : {}),
+      };
+      try {
+        metrics.recordEvent(
+          OrchestrationEventType.SWARM_AGENT_STATUS,
+          undefined,
+          payload
+        );
+        globalEventBus.publish(
+          OrchestrationEventType.SWARM_AGENT_STATUS,
+          payload
+        );
+      } catch (err) {
+        logger.debug('swarm:agent_status_publish_failed', {
+          taskId: task.id,
+          error: String(err),
+        });
+      }
+    };
 
     // G-02：返回值 = 是否跑完全部批次（false = 外部取消或预算越界）
     const workersDone = await runBatched(
       tasks.map((task, idx) => ({ task, idx })),
       concurrency,
       async ({ task, idx }) => {
+        publishAgentStatus(task, 'running');
         try {
           // issue #523：透传逐任务 prompt（保留既有 `你的子任务:` 锚点，缺省逐字不变）
           const taskPrompt = task.prompt?.trim();
@@ -614,8 +650,18 @@ export class AgentSwarm {
               ? {}
               : { feedback: '执行未成功（引擎真实结果为未完成）' }),
           };
+          publishAgentStatus(
+            task,
+            res.ok && !timedOut ? 'completed' : 'error',
+            res.ok && !timedOut
+              ? undefined
+              : timedOut
+                ? 'worker timed out'
+                : 'worker returned incomplete'
+          );
         } catch (err) {
           workerErrors.push(`${task.id}: ${String(err)}`);
+          publishAgentStatus(task, 'error', String(err));
           slots[idx] = {
             id: task.id,
             description: task.description,

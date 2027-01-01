@@ -21,6 +21,7 @@ import {
   filterDraftHistoryOperations,
   formatDraftHistoryJson,
   formatDraftHistoryText,
+  formatDraftOperationTime,
   type DraftHistoryOriginFilter,
   type DraftHistoryTimeFilter,
 } from "./officeDraftHistoryExport";
@@ -1332,6 +1333,16 @@ export function CenterPanel() {
                         >
                           <span className="shrink-0 font-mono text-[10px] text-blue-700 dark:text-blue-300">
                             #{operation.revision}
+                          </span>
+                          <span
+                            data-testid={`office-draft-history-time-${operation.revision}`}
+                            title={formatDraftOperationTime(
+                              operation.timestamp,
+                              { full: true },
+                            )}
+                            className="shrink-0 font-mono text-[9px] text-gray-400 dark:text-gray-500"
+                          >
+                            {formatDraftOperationTime(operation.timestamp)}
                           </span>
                           <span className="shrink-0 rounded bg-blue-100 px-1 text-[10px] dark:bg-blue-900/50">
                             {operation.origin === "ai"

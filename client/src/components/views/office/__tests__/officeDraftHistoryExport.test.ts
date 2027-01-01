@@ -5,6 +5,7 @@ import {
   filterDraftHistoryOperations,
   formatDraftHistoryJson,
   formatDraftHistoryText,
+  formatDraftOperationTime,
 } from "../officeDraftHistoryExport";
 
 describe("formatDraftHistoryText", () => {
@@ -54,6 +55,15 @@ describe("formatDraftHistoryText", () => {
       operations: [],
     });
     expect(text).toBe("a.pdf · 草稿修订历史 (revision 0)");
+  });
+
+  it("格式化操作时间：短格式 HH:mm 与完整时间，非法值返回空串", () => {
+    const ts = new Date(2027, 0, 1, 9, 5, 3).getTime();
+    expect(formatDraftOperationTime(ts)).toBe("09:05");
+    expect(formatDraftOperationTime(ts, { full: true })).toBe(
+      "2027-01-01 09:05:03",
+    );
+    expect(formatDraftOperationTime(Number.NaN)).toBe("");
   });
 
   it("按来源与时间范围叠加过滤操作", () => {

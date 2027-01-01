@@ -568,6 +568,7 @@ export interface PdfTextOverlayOptions {
   rotation?: number;
   fontPath?: string;
   bold?: boolean;
+  textShadow?: boolean;
 }
 
 /** 在指定页的坐标位置叠加一段文字（矢量文字，不修改原页面内容流）。 */
@@ -608,6 +609,7 @@ export async function addPdfTextOverlayBuffer(
   }
   const font = await loadOverlayFont(doc, text, options.fontPath);
   const boldOffset = Math.max(0.2, fontSize * 0.03);
+  const shadowOffset = Math.max(0.6, fontSize * 0.06);
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
     const textOptions = {
@@ -619,6 +621,15 @@ export async function addPdfTextOverlayBuffer(
       opacity,
       rotate: degrees(rotation),
     };
+    if (options.textShadow) {
+      page.drawText(text, {
+        ...textOptions,
+        x: x + shadowOffset,
+        y: y - shadowOffset,
+        color: rgb(0, 0, 0),
+        opacity: Math.min(1, opacity * 0.35),
+      });
+    }
     page.drawText(text, textOptions);
     if (options.bold) {
       page.drawText(text, { ...textOptions, x: x + boldOffset });
@@ -951,6 +962,7 @@ export interface PdfStampOptions {
   textAlign?: 'left' | 'center' | 'right';
   borderRadius?: number;
   borderStyle?: 'solid' | 'dashed' | 'dotted';
+  textShadow?: boolean;
 }
 
 function roundedRectSvgPath(
@@ -1114,6 +1126,16 @@ export async function addPdfStampBuffer(
       opacity,
       rotate: degrees(rotation),
     };
+    const shadowOffset = Math.max(0.6, fontSize * 0.06);
+    if (options.textShadow) {
+      page.drawText(text, {
+        ...textOptions,
+        x: textX + shadowOffset,
+        y: textY - shadowOffset,
+        color: rgb(0, 0, 0),
+        opacity: Math.min(1, opacity * 0.35),
+      });
+    }
     page.drawText(text, textOptions);
     if (options.bold) {
       page.drawText(text, {
@@ -1140,6 +1162,7 @@ export interface PdfAnnotationOptions {
   fontSize?: number;
   fontPath?: string;
   bold?: boolean;
+  textShadow?: boolean;
 }
 
 /** 在指定页叠加基础批注（高亮矩形或便签文本框）。 */
@@ -1238,6 +1261,7 @@ export async function addPdfAnnotationBuffer(
       opacity,
     });
     const boldOffset = Math.max(0.2, fontSize * 0.03);
+    const shadowOffset = Math.max(0.6, fontSize * 0.06);
     lines.forEach((line, index) => {
       const lineX = x + 8;
       const lineY = y + height - 8 - fontSize - index * lineHeight;
@@ -1249,6 +1273,15 @@ export async function addPdfAnnotationBuffer(
         color: textColor,
         opacity,
       };
+      if (options.textShadow) {
+        page.drawText(line, {
+          ...textOptions,
+          x: lineX + shadowOffset,
+          y: lineY - shadowOffset,
+          color: rgb(0, 0, 0),
+          opacity: Math.min(1, opacity * 0.35),
+        });
+      }
       page.drawText(line, textOptions);
       if (options.bold) {
         page.drawText(line, { ...textOptions, x: lineX + boldOffset });

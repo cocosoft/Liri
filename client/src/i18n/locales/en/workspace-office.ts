@@ -302,6 +302,7 @@ export const enWorkspaceOffice = {
   pdfOverlayBorderSolid: "Solid",
   pdfOverlayBorderDashed: "Dashed",
   pdfOverlayBorderDotted: "Dotted",
+  pdfOverlayTextShadow: "Text shadow",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

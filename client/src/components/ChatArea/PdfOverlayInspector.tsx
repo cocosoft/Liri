@@ -531,16 +531,30 @@ export function PdfOverlayInspector({
         </label>
       )}
       {supportsFont && (
-        <label className="flex items-center gap-1">
-          <input
-            type="checkbox"
-            data-testid="pdf-overlay-inspector-bold"
-            checked={Boolean(overlay.bold)}
-            onChange={(event) => onUpdate({ bold: event.target.checked })}
-            className="h-3 w-3"
-          />
-          {t("office.pdfOverlayBold", "加粗")}
-        </label>
+        <>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              data-testid="pdf-overlay-inspector-bold"
+              checked={Boolean(overlay.bold)}
+              onChange={(event) => onUpdate({ bold: event.target.checked })}
+              className="h-3 w-3"
+            />
+            {t("office.pdfOverlayBold", "加粗")}
+          </label>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              data-testid="pdf-overlay-inspector-text-shadow"
+              checked={Boolean(overlay.textShadow)}
+              onChange={(event) =>
+                onUpdate({ text_shadow: event.target.checked })
+              }
+              className="h-3 w-3"
+            />
+            {t("office.pdfOverlayTextShadow", "文字阴影")}
+          </label>
+        </>
       )}
       {supportsFontSize && (
         <label className="flex items-center gap-1">

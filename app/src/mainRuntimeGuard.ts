@@ -24,9 +24,11 @@ import {
 import {
   installExitRecorder,
   logStartupContext,
+  readLastAbnormalExit,
   readLastExit,
   recordAbnormalExit,
   recordExit,
+  resolveTriggerSource,
 } from '@openliri/infra/runtimeHost';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 import {
@@ -277,6 +279,9 @@ export function checkSingletonInstance(): void {
             stalePid: pid,
             lastLockedAt: null,
             lastExit: readLastExit(),
+            triggerSource: resolveTriggerSource(),
+            parentPid: process.ppid,
+            startupArgv: process.argv.slice(0, 6),
           });
           logger.warning(
             `僵尸实例 (PID: ${pid}) 已清理，当前实例 (PID: ${process.pid}) 接管并继续启动`
@@ -312,6 +317,9 @@ export function checkSingletonInstance(): void {
             stalePid: pid,
             lastLockedAt: lockStat.mtime,
             lastExit,
+            triggerSource: resolveTriggerSource(),
+            parentPid: process.ppid,
+            startupArgv: process.argv.slice(0, 6),
           });
           logger.warning(
             `上次进程异常退出（锁文件残留，未走正常退出清理）：PID ${pid}` +
@@ -368,12 +376,35 @@ export function checkSingletonInstance(): void {
 
   // 写入当前 PID（v1 JSON；**实际端口**在 HTTP 绑定成功后由 publishInstanceEndpoint 补写）
   writeInstanceLock({ pid: process.pid });
-  // #2784：启动生命周期归因——后续排查“谁重启了 daemon”至少有 pid/parentPid 线索
+  // #2784/#2913：启动生命周期归因——pid/parentPid/触发源/参数 + 上次退出摘要
+  const startupSource = resolveTriggerSource();
+  const lastExitSummary = readLastExit();
+  const lastAbnormalSummary = readLastAbnormalExit();
   logger.info('实例锁已获取（daemon 启动）', {
     pid: process.pid,
     parentPid: process.ppid,
+    triggerSource: startupSource,
+    startupArgv: process.argv.slice(0, 6),
     lockFile,
     startedAt: new Date().toISOString(),
+    lastExit: lastExitSummary
+      ? {
+          pid: lastExitSummary.pid,
+          reason: lastExitSummary.reason,
+          code: lastExitSummary.code,
+          exitAt: lastExitSummary.exitAt,
+          triggerSource: lastExitSummary.triggerSource,
+          message: lastExitSummary.message,
+        }
+      : null,
+    lastAbnormal: lastAbnormalSummary
+      ? {
+          stalePid: lastAbnormalSummary.stalePid,
+          detectedAt: lastAbnormalSummary.detectedAt,
+          lastLockedAt: lastAbnormalSummary.lastLockedAt,
+          triggerSource: lastAbnormalSummary.triggerSource,
+        }
+      : null,
   });
 
   // 注册进程退出清理
@@ -420,9 +451,8 @@ export function checkSingletonInstance(): void {
   const drainActiveStreams = async (): Promise<void> => {
     if (!(SHUTDOWN_DRAIN_TIMEOUT_MS > 0)) return;
     let hasActiveStreams: (() => boolean) | null = null;
-    let abortAllActiveStreams:
-      | ((reason?: 'daemon_restart') => number)
-      | null = null;
+    let abortAllActiveStreams: ((reason?: 'daemon_restart') => number) | null =
+      null;
     let saveCheckpoints: (() => Promise<void>) | null = null;
     try {
       const { getCoreAPI } = await import('./runtime/api/CoreAPIImpl.js');
@@ -474,7 +504,9 @@ export function checkSingletonInstance(): void {
     const result = await drainActiveStreamsForShutdown(
       {
         hasActiveStreams: () => hasActiveStreams!(),
-        ...(saveCheckpoints ? { saveCheckpoints: () => saveCheckpoints!() } : {}),
+        ...(saveCheckpoints
+          ? { saveCheckpoints: () => saveCheckpoints!() }
+          : {}),
         abortAllActiveStreams: (reason) =>
           abortAllActiveStreams!(reason ?? 'daemon_restart'),
       },

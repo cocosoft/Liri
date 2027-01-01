@@ -50,6 +50,8 @@ export interface ExitRecord {
   pid: number;
   /** #2784：启动/重启归因线索（谁拉起/重启了进程） */
   parentPid?: number;
+  /** #2913：启动来源/退出触发源（dev watcher / cli / desktop / test 等） */
+  triggerSource?: string;
   uptimeMs: number;
   message?: string;
 }
@@ -69,6 +71,44 @@ export interface AbnormalExitRecord {
   lastLockedAt: string | null;
   /** 最近一次退出记录（null = 从未触发过退出事件，强杀/断电） */
   lastExit: ExitRecord | null;
+  /** #2913：当前启动来源与参数线索，用于归因本次异常接管 */
+  triggerSource?: string;
+  parentPid?: number;
+  startupArgv?: string[];
+}
+
+/** #2913：解析启动/退出触发源（显式 env 优先，其次识别 dev watcher / test / cli / daemon） */
+export function resolveTriggerSource(): string {
+  const explicit = process.env['LIRI_LAUNCH_SOURCE'];
+  if (explicit && explicit.trim()) return explicit.trim();
+  if (
+    process.env['NODE_ENV'] === 'test' ||
+    process.argv.some((arg) => /(^|[\\/])(vitest|jest|bun-test)/.test(arg))
+  ) {
+    return 'test';
+  }
+  if (
+    process.argv.some((arg) => arg === '--watch' || arg === '-w') ||
+    process.execArgv.some((arg) => arg.includes('--watch'))
+  ) {
+    return 'dev_watcher';
+  }
+  if (process.argv.some((arg) => /(^|[\\/])bun(\.exe)?$/.test(arg))) {
+    return process.argv.includes('daemon') ? 'bun_daemon' : 'bun';
+  }
+  if (process.argv.some((arg) => arg.includes('daemon'))) return 'daemon';
+  if (process.argv.some((arg) => /electron|tauri/i.test(arg))) return 'desktop';
+  return 'cli';
+}
+
+/** #2913：读取最近一次异常退出记录（缺失/损坏返回 null） */
+export function readLastAbnormalExit(): AbnormalExitRecord | null {
+  try {
+    const raw = fs.readFileSync(abnormalExitFile(), 'utf-8');
+    return JSON.parse(raw) as AbnormalExitRecord;
+  } catch {
+    return null;
+  }
 }
 
 function abnormalExitFile(): string {
@@ -108,6 +148,7 @@ export function recordExit(
       exitAt: new Date().toISOString(),
       pid: process.pid,
       parentPid: process.ppid,
+      triggerSource: resolveTriggerSource(),
       uptimeMs: Math.round(process.uptime() * 1000),
       message,
     };
@@ -142,25 +183,64 @@ export function isAbnormalExit(record: ExitRecord): boolean {
 /** 启动时输出上次退出信息日志，区分正常 vs 崩溃退出 */
 export function logStartupContext(): void {
   const last = readLastExit();
+  const abnormalSnapshot = readLastAbnormalExit();
   if (!last) {
-    logger.info('上次退出记录：无（首次启动或记录已清理）');
+    logger.info('上次退出记录：无（首次启动或记录已清理）', {
+      currentPid: process.pid,
+      parentPid: process.ppid,
+      triggerSource: resolveTriggerSource(),
+      ...(abnormalSnapshot
+        ? {
+            lastAbnormal: {
+              stalePid: abnormalSnapshot.stalePid,
+              detectedAt: abnormalSnapshot.detectedAt,
+              triggerSource: abnormalSnapshot.triggerSource,
+            },
+          }
+        : {}),
+    });
     return;
   }
   const abnormal = isAbnormalExit(last);
   const message = `上次退出信息（${abnormal ? '异常退出' : '正常退出'}）`;
+  const abnormalRecord = readLastAbnormalExit();
   if (abnormal) {
     logger.warn(message, {
       reason: last.reason,
       code: last.code,
       exitAt: last.exitAt,
+      pid: last.pid,
+      parentPid: last.parentPid,
+      triggerSource: last.triggerSource,
       uptimeMs: last.uptimeMs,
+      ...(abnormalRecord
+        ? {
+            lastAbnormal: {
+              stalePid: abnormalRecord.stalePid,
+              detectedAt: abnormalRecord.detectedAt,
+              triggerSource: abnormalRecord.triggerSource,
+            },
+          }
+        : {}),
     });
   } else {
     logger.info(message, {
       reason: last.reason,
       code: last.code,
       exitAt: last.exitAt,
+      pid: last.pid,
+      parentPid: last.parentPid,
+      triggerSource: last.triggerSource,
       uptimeMs: last.uptimeMs,
+      ...(abnormalRecord
+        ? {
+            lastAbnormal: {
+              stalePid: abnormalRecord.stalePid,
+              detectedAt: abnormalRecord.detectedAt,
+              triggerSource: abnormalRecord.triggerSource,
+            },
+          }
+        : {}),
     });
   }
 }

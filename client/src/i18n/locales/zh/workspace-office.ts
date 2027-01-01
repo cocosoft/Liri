@@ -274,6 +274,8 @@ export const zhWorkspaceOffice = {
   pdfOverlayDuplicate: "复制",
   pdfOverlayDuplicateFailed: "复制叠加对象失败",
   pdfOverlayDuplicateUnsupported: "该类型叠加对象暂不支持复制",
+  pdfOverlayDuplicateSelected: "复制所选",
+  pdfOverlayDeleteSelected: "删除所选",
   pdfFormFieldFailed: "填写表单字段失败",
   editFieldPdfFlatten: "压平表单",
   editFieldPdfPages: "页码范围（如 all / 1-3 / 1,3）",

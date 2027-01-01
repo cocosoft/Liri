@@ -214,7 +214,9 @@ export default function PdfPreview({
     updateOverlay,
     updateOverlays,
     duplicateOverlay,
+    duplicateOverlays,
     deleteOverlay,
+    deleteOverlays,
   } = usePdfOverlayEditing({
     selectedFile,
     activeSession: activePdfSession,
@@ -1426,6 +1428,12 @@ export default function PdfPreview({
                           selectedOverlayRevisions,
                           patch,
                         )
+                      }
+                      onDuplicate={() =>
+                        void duplicateOverlays(selectedOverlayRevisions)
+                      }
+                      onDelete={() =>
+                        void deleteOverlays(selectedOverlayRevisions)
                       }
                     />
                   )}

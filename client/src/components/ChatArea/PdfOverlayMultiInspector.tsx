@@ -58,9 +58,13 @@ function commonOptionalNumber(
 export function PdfOverlayMultiInspector({
   overlays,
   onUpdate,
+  onDuplicate,
+  onDelete,
 }: {
   overlays: OfficePdfOverlayInfo[];
   onUpdate: (patch: Record<string, unknown>) => void;
+  onDuplicate?: () => void;
+  onDelete?: () => void;
 }) {
   const { t } = useTranslation();
   const [color, setColor] = useState(
@@ -212,6 +216,26 @@ export function PdfOverlayMultiInspector({
       >
         {t("office.pdfOverlayApplyColor", "应用颜色")}
       </button>
+      {onDuplicate && (
+        <button
+          type="button"
+          data-testid="pdf-overlay-multi-duplicate"
+          onClick={onDuplicate}
+          className="rounded border border-gray-300 px-1 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+        >
+          {t("office.pdfOverlayDuplicateSelected", "复制所选")}
+        </button>
+      )}
+      {onDelete && (
+        <button
+          type="button"
+          data-testid="pdf-overlay-multi-delete"
+          onClick={onDelete}
+          className="rounded border border-red-300 px-1 py-0.5 text-red-600 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-900/30"
+        >
+          {t("office.pdfOverlayDeleteSelected", "删除所选")}
+        </button>
+      )}
     </div>
   );
 }

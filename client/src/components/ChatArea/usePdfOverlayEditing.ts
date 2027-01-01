@@ -339,6 +339,40 @@ export function usePdfOverlayEditing({
     [selectedFile, overlays, onError, t],
   );
 
+  const duplicateOverlays = useCallback(
+    async (revisions: number[]) => {
+      if (!selectedFile || revisions.length === 0) return;
+      for (const revision of revisions) {
+        const overlay = overlays.find(
+          (item) => item.revision === revision,
+        );
+        if (!overlay) continue;
+        const operation = overlayCreateOperation(overlay);
+        if (!operation) {
+          onError(
+            t(
+              "office.pdfOverlayDuplicateUnsupported",
+              "该类型叠加对象暂不支持复制",
+            ),
+          );
+          return;
+        }
+        const result = await useOfficeStore
+          .getState()
+          .applyDraftOperation(selectedFile.id, operation);
+        if (!result.ok) {
+          onError(
+            result.error ??
+              t("office.pdfOverlayDuplicateFailed", "复制叠加对象失败"),
+          );
+          return;
+        }
+      }
+      onError(null);
+    },
+    [selectedFile, overlays, onError, t],
+  );
+
   const deleteOverlays = useCallback(
     async (revisions: number[]) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -422,6 +456,8 @@ export function usePdfOverlayEditing({
     updateOverlay,
     updateOverlays,
     duplicateOverlay,
+    duplicateOverlays,
     deleteOverlay,
+    deleteOverlays,
   };
 }

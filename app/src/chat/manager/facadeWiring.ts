@@ -538,14 +538,6 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     chatSessions: host._chatSessions,
     createSession: (p) => host.createSession(p),
     loadSession: (sid) => host.sessionLifecycle.getOrLoadSession(sid),
-    replaceMessages: async (sid, messages) => {
-      const { toUnifiedMessageForProjection } =
-        await import('./orchestratorHost.js');
-      await host.sessionGateway.replaceMessages(
-        sid,
-        messages.map((m) => toUnifiedMessageForProjection(sid, m as never))
-      );
-    },
     persistSession: async (session) => {
       const stored = await host.sessionGateway.getSession(session.id);
       if (!stored) return;

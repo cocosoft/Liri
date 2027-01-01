@@ -438,12 +438,6 @@ export function createOrchestratorHost(
     emitMessageProjection: (event) => host._msgPersist.projection.emit(event),
     appendStreamEvent: (sid, event, options) =>
       host.appendStreamEvent(sid, event, options),
-    // 2026-12-03：压缩结果写回投影（跨重启保持压缩；事件已先落盘）
-    replaceSessionMessages: (sid, messages) =>
-      host.sessionGateway.replaceMessages(
-        sid,
-        messages.map((m) => toUnifiedMessageForProjection(sid, m as Message))
-      ),
     // U4（2026-10-06）：读会话事件（与 appendStreamEvent 成对）——
     // 空闲期在线质量评估器经此按水位增量读；**主链不调用**。
     readSessionEvents: (sid, query) => host.readSessionEvents(sid, query),

@@ -56,11 +56,6 @@ export interface ResumeCoordinatorDeps {
    * 不得新建无关的 `Rollback Session`。缺省时回退旧行为（测试替身兼容）。
    */
   loadSession?: (sessionId: string) => Promise<ChatSession | undefined>;
-  /** P1-6：回滚结果写回消息投影（事件/存储）；缺省时仍更新内存会话 */
-  replaceMessages?: (
-    sessionId: string,
-    messages: ChatSession['messages']
-  ) => Promise<void>;
   /** P1-6：回滚结果持久化会话元数据/标题/状态 */
   persistSession?: (session: ChatSession) => Promise<void>;
   /** C3：回滚时计算事件派生消息的删除墓碑区间（隐藏检查点之后的派生消息） */
@@ -84,10 +79,6 @@ export class ResumeCoordinator {
   private readonly loadSessionDelegate?: (
     sessionId: string
   ) => Promise<ChatSession | undefined>;
-  private readonly replaceMessagesDelegate?: (
-    sessionId: string,
-    messages: ChatSession['messages']
-  ) => Promise<void>;
   private readonly persistSessionDelegate?: (
     session: ChatSession
   ) => Promise<void>;
@@ -98,7 +89,6 @@ export class ResumeCoordinator {
     this.chatSessions = deps.chatSessions;
     this.createSessionDelegate = deps.createSession;
     this.loadSessionDelegate = deps.loadSession;
-    this.replaceMessagesDelegate = deps.replaceMessages;
     this.persistSessionDelegate = deps.persistSession;
     this.computeDeletedRangeDelegate = deps.computeDeletedRange;
   }
@@ -205,9 +195,6 @@ export class ResumeCoordinator {
       state: rollback.state,
       updatedAt: new Date(),
     };
-    if (this.replaceMessagesDelegate) {
-      await this.replaceMessagesDelegate(updated.id, updated.messages);
-    }
     if (this.persistSessionDelegate) {
       await this.persistSessionDelegate(updated);
     }

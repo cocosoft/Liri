@@ -207,7 +207,6 @@ describe('TAOR 装配桥（taorContextWiring → modelRequestedCompaction）', (
             e.type === 'context/compaction' && e.data.requestedBy === 'model'
         )
       ).toBe(true);
-      expect(replaced.length).toBeGreaterThan(0);
     } finally {
       configManager.setConfigValue(MODEL_COMPACTION_SETTINGS_KEY, prevSetting);
       clearAllModelCompactionRequestsForTest();

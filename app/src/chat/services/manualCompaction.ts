@@ -123,13 +123,6 @@ export async function runManualCompactionForHost(
       sessions: host._chatSessions,
       commitHost: {
         appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
-        replaceSessionMessages: (sid, messages) =>
-          host.getSessionGateway().replaceMessages(
-            sid,
-            messages.map((m) =>
-              toUnifiedMessageForProjection(sid, m as Message)
-            )
-          ),
         persistSessionMetadata: (session) =>
           host.persistSessionMetadata(session),
         memoryManager: host._memoryManager,

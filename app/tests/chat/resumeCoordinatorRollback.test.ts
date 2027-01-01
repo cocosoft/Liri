@@ -29,8 +29,7 @@ function makeSession(id: string, nowMessages: unknown[]) {
 }
 
 describe('ResumeCoordinator.rollbackToCheckpoint（P1-6）', () => {
-  it('回滚后内存会话被替换且调用 replaceMessages / persistSession', async () => {
-    const replaceMessages = vi.fn(async () => {});
+  it('回滚后内存会话被替换且调用 persistSession', async () => {
     const persistSession = vi.fn(async () => {});
     const session = makeSession('sess-rb', currentMessages);
     const sessions = new Map<string, ReturnType<typeof makeSession>>([
@@ -76,7 +75,6 @@ describe('ResumeCoordinator.rollbackToCheckpoint（P1-6）', () => {
       chatSessions: sessions as never,
       createSession: vi.fn(async () => session) as never,
       loadSession: vi.fn(async () => session) as never,
-      replaceMessages: replaceMessages as never,
       persistSession: persistSession as never,
       computeDeletedRange: computeDeletedRange as never,
     });
@@ -99,7 +97,6 @@ describe('ResumeCoordinator.rollbackToCheckpoint（P1-6）', () => {
       },
     ]);
     expect(result.diff.addedMessages).toBe(1);
-    expect(replaceMessages).toHaveBeenCalledWith('sess-rb', checkpointMessages);
     expect(persistSession).toHaveBeenCalled();
     expect(computeDeletedRange).toHaveBeenCalled();
   });

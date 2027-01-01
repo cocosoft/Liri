@@ -1146,14 +1146,6 @@ export class SessionGateway {
   /**
    * 更新消息（按 ID 替换，不追加）
    */
-  /** 替换投影旧入口：旧 messages.jsonl 投影已退休，保留 no-op 契约。 */
-  async replaceMessages(
-    _sessionId: string,
-    _messages: UnifiedMessage[]
-  ): Promise<void> {
-    // no-op
-  }
-
   /**
    * 软删除单条消息 + 发布事件
    */

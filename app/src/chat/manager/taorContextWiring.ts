@@ -198,13 +198,6 @@ export function buildTAORContextFor(
           ),
         compactionCommitHost: {
           appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
-          replaceSessionMessages: (sid, records) =>
-            host.sessionGateway.replaceMessages(
-              sid,
-              records.map((m) =>
-                toUnifiedMessageForProjection(sid, m as Message)
-              )
-            ),
           persistSessionMetadata: (target) =>
             host.persistSessionMetadata(target),
           memoryManager: host._memoryManager,

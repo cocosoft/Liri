@@ -27,6 +27,7 @@ import {
 import type { MessageSet, MessageGet } from "./chat-message.types";
 import { EventBasedStreamAggregator } from "./streaming/EventBasedStreamAggregator";
 import { ReplayUpdateBatcher } from "./streaming/replayUpdateBatcher";
+import { useSessionRuntimeStore } from "./sessionRuntimeStore";
 
 const logger = createLogger("stores:chat:message");
 
@@ -421,8 +422,8 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
   const state = get();
   // P1-15（2026-12-22）：以当前 UI 会话为唯一目标（messages[0].session_id）；
   // 全局 activeStreamSessionId 可能指向其他后台流，不得据此停错会话。
-  const uiSessionId = state.messages[0]?.session_id ?? "";
-  const sessionId = uiSessionId || state.activeStreamSessionId || "";
+  // #2845：消息区为空（新建/已清空）时不得回退 activeStreamSessionId，否则会误中止后台会话流。
+  const sessionId = state.messages[0]?.session_id ?? "";
   if (!sessionId) return;
   // P1-21：挂起流 controller 在 pausedStreams 中，必须先于 streamControllers 判定
   if (state.pausedStreams[sessionId]) {
@@ -468,6 +469,12 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
       isInputBlocked: false,
       streamingStatus: "",
       streamControllers: nextControllers,
+    });
+    useSessionRuntimeStore.getState().patchRuntime(sessionId, {
+      isStreaming: nextControllers[sessionId] !== undefined,
+      isSending: false,
+      streamingStatus: "",
+      executionPhase: null,
     });
     // 消息排队：停止后也消费队列
     const messageQueueEnabled =
@@ -536,6 +543,13 @@ export function detachStreamImpl(
     ...(state.activeStreamSessionId === sid
       ? { activeStreamSessionId: null }
       : {}),
+  });
+  // 解除本地订阅：per-session runtime 桶同步收口（服务端控制流仍保持 streaming=true）
+  useSessionRuntimeStore.getState().patchRuntime(sid, {
+    isStreaming: false,
+    isSending: false,
+    streamingStatus: "",
+    executionPhase: null,
   });
   logger.info("detachStream: 切换会话解除本地订阅（后端可后台继续/attach 追平）", {
     sessionId: sid,
@@ -796,6 +810,10 @@ export async function attachStreamImpl(
     streamControllers: { ...get().streamControllers, [sid]: controller },
     activeStreamSessionId: sid,
   });
+  useSessionRuntimeStore.getState().patchRuntime(sid, {
+    isStreaming: true,
+    ...(uiAtAttachStart ? { error: null, errorCode: null } : {}),
+  });
 
   // #2770：attach 回放 text/thinking/tool_call/tool_completed/done 等实时 chunk 时，
   // 复用事件聚合器增量派生 assistant 消息，避免切回运行中会话后界面假死到本轮结束。
@@ -1046,6 +1064,11 @@ export async function attachStreamImpl(
       nextControllers[sid] === undefined
         ? { activeStreamSessionId: null }
         : {}),
+    });
+    useSessionRuntimeStore.getState().patchRuntime(sid, {
+      isStreaming: nextControllers[sid] !== undefined,
+      streamingStatus: "",
+      executionPhase: null,
     });
 
     // 正文唯一来源 = 服务端落盘：成功/失败都做一次增量刷新（失败时也要把界面拉回真相）

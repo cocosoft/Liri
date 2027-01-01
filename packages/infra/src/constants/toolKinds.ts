@@ -16,11 +16,13 @@
 
 import type { ToolName } from './toolNames.generated';
 
-/** 整文件读工具（入参键 = `file_path` / `relativePath`） */
+/**
+ * 整文件读工具（入参键 = `file_path`）
+ * #2905：移除 read_project_file —— 其入参为 relativePath 且需项目工作区解析，
+ * 不在 readReuseCache 的绝对路径复用口径内，避免死配置。
+ */
 export const FILE_READ_TOOL_NAMES = [
   'file_read',
-  // 2026-11-19：项目文件夹读工具此前不在清单 ⇒ 重复读不追踪（fail-open）
-  'read_project_file',
 ] as const satisfies readonly ToolName[];
 
 /** 搜索类读工具（入参键 = `path` / `searchPath`） */

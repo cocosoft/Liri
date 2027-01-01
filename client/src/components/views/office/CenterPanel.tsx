@@ -185,6 +185,7 @@ export function CenterPanel() {
     useState<DraftHistoryOriginFilter>("all");
   const [historyTimeFilter, setHistoryTimeFilter] =
     useState<DraftHistoryTimeFilter>("all");
+  const [historyKeyword, setHistoryKeyword] = useState("");
   const validatedDraftRef = useRef<string | null>(null);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
@@ -738,6 +739,7 @@ export function CenterPanel() {
     ? filterDraftHistoryOperations(activeSession.operations, {
         origin: historyOriginFilter,
         time: historyTimeFilter,
+        keyword: historyKeyword,
         now: Date.now(),
       })
     : [];
@@ -1087,6 +1089,21 @@ export function CenterPanel() {
                       </button>
                     ))}
                   </div>
+                  <input
+                    type="search"
+                    data-testid="office-draft-history-search"
+                    value={historyKeyword}
+                    placeholder={t(
+                      "office.draftHistorySearchPlaceholder",
+                      "搜索操作...",
+                    )}
+                    aria-label={t(
+                      "office.draftHistorySearchPlaceholder",
+                      "搜索操作...",
+                    )}
+                    onChange={(event) => setHistoryKeyword(event.target.value)}
+                    className="w-24 rounded border border-blue-200 bg-transparent px-1 text-[10px] dark:border-blue-800"
+                  />
                   <select
                     data-testid="office-draft-history-time-filter"
                     aria-label={t("office.draftHistoryTimeFilter", "时间范围")}

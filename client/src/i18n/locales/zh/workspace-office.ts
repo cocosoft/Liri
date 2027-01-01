@@ -201,6 +201,7 @@ export const zhWorkspaceOffice = {
   draftHistoryDiff: "差异",
   draftHistoryFilterAll: "全部",
   draftHistoryNoMatch: "没有匹配的操作",
+  draftHistorySearchPlaceholder: "搜索操作...",
   draftHistoryTimeFilter: "时间范围",
   draftHistoryTimeAll: "全部时间",
   draftHistoryTime1h: "最近 1 小时",

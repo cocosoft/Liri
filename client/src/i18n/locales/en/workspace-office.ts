@@ -218,6 +218,7 @@ export const enWorkspaceOffice = {
   draftHistoryDiff: "Diff",
   draftHistoryFilterAll: "All",
   draftHistoryNoMatch: "No matching operations",
+  draftHistorySearchPlaceholder: "Search operations...",
   draftHistoryTimeFilter: "Time range",
   draftHistoryTimeAll: "All time",
   draftHistoryTime1h: "Last hour",

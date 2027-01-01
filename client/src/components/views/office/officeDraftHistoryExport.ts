@@ -8,13 +8,22 @@ export type DraftHistoryTimeFilter = "all" | "1h" | "today" | "7d";
 
 /** 按来源与时间范围过滤草稿操作记录。 */
 export function filterDraftHistoryOperations<
-  T extends Pick<OfficeEditOperationRecord, "origin" | "timestamp">,
+  T extends Pick<
+    OfficeEditOperationRecord,
+    | "origin"
+    | "timestamp"
+    | "op"
+    | "summary"
+    | "changeSummary"
+    | "reference"
+  >,
 >(
   operations: T[],
   options: {
     origin: DraftHistoryOriginFilter;
     time: DraftHistoryTimeFilter;
     now?: number;
+    keyword?: string;
   },
 ): T[] {
   const now = options.now ?? Date.now();
@@ -28,11 +37,27 @@ export function filterDraftHistoryOperations<
     startOfDay.setHours(0, 0, 0, 0);
     minTimestamp = startOfDay.getTime();
   }
-  return operations.filter(
-    (operation) =>
-      (options.origin === "all" || operation.origin === options.origin) &&
-      operation.timestamp >= minTimestamp,
-  );
+  const keyword = (options.keyword ?? "").trim().toLowerCase();
+  return operations.filter((operation) => {
+    if (options.origin !== "all" && operation.origin !== options.origin) {
+      return false;
+    }
+    if (operation.timestamp < minTimestamp) return false;
+    if (!keyword) return true;
+    const summary = operation.changeSummary;
+    const haystack = [
+      operation.op,
+      operation.summary,
+      operation.reference ?? "",
+      summary?.summary ?? "",
+      summary?.note ?? "",
+      ...(summary?.additions ?? []),
+      ...(summary?.removals ?? []),
+    ]
+      .join("\n")
+      .toLowerCase();
+    return haystack.includes(keyword);
+  });
 }
 
 /** 将草稿修订历史格式化为可读文本（用于复制/导出留档）。 */

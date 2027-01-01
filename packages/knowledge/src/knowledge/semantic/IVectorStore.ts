@@ -8,7 +8,7 @@
  *   - JsonlVectorStore（现有 JSONL，当前唯一实现；≤10k 分块线性扫描）
  *
  * B5（2026-09-08）：sqlite_vec 分支已删除（依赖未装、无配置入口）；未来数据量
- * 超 10k 再评估引入新后端（实现本接口 + MigrationService 迁移接线）。
+ * 超 10k 再评估引入新后端（实现本接口）。
  */
 
 import type { IndexMeta } from './store';

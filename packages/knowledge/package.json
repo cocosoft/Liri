@@ -477,14 +477,6 @@
       "types": "./src/knowledge/llmJson.ts",
       "import": "./src/knowledge/llmJson.ts"
     },
-    "./MigrationService": {
-      "types": "./src/knowledge/MigrationService.ts",
-      "import": "./src/knowledge/MigrationService.ts"
-    },
-    "./MigrationService.js": {
-      "types": "./src/knowledge/MigrationService.ts",
-      "import": "./src/knowledge/MigrationService.ts"
-    },
     "./record/RecordExtractor": {
       "types": "./src/knowledge/record/RecordExtractor.ts",
       "import": "./src/knowledge/record/RecordExtractor.ts"

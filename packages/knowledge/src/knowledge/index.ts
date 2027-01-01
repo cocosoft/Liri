@@ -215,13 +215,6 @@ export type { UnifiedSearchResult } from './search/UnifiedSearchService';
 export { RerankService } from './RerankService';
 export type { RerankDocument } from './RerankService';
 
-export { migrate, needsMigration } from './MigrationService';
-export type {
-  MigrationProgress,
-  MigrationReport,
-  MigrationCallback,
-} from './MigrationService';
-
 export type { VectorStoreConfig } from './KnowledgeConfig';
 
 export { FAQService, getFAQService } from './faq/FAQService';

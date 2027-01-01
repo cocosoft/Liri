@@ -1,12 +1,11 @@
 /**
- * 向量存储迁移与 setMeta 回归（P2-05/P2-06）
+ * 向量存储 setMeta 回归（P2-05）
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JsonlVectorStore } from '@openliri/knowledge/semantic/JsonlVectorStore';
-import { migrate } from '@openliri/knowledge/MigrationService';
 import type { VectorEntry } from '@openliri/knowledge/semantic/IVectorStore';
 
 let dirA: string;
@@ -39,7 +38,7 @@ afterEach(() => {
   }
 });
 
-describe('JsonlVectorStore / MigrationService', () => {
+describe('JsonlVectorStore', () => {
   it('setMeta 不得清空已有向量条目', async () => {
     const store = new JsonlVectorStore(dirA, identity);
     await store.initialize();
@@ -54,19 +53,5 @@ describe('JsonlVectorStore / MigrationService', () => {
     });
 
     expect(await store.getByPath('keep.md')).toHaveLength(1);
-  });
-
-  it('migrate 能从 JsonlVectorStore 真实迁移条目', async () => {
-    const from = new JsonlVectorStore(dirA, identity);
-    await from.initialize();
-    await from.upsert([entry('doc.md')]);
-    const to = new JsonlVectorStore(dirB, identity);
-    await to.initialize();
-
-    const report = await migrate(from, to);
-
-    expect(report.success).toBe(true);
-    expect(report.migratedCount).toBe(1);
-    expect(await to.getByPath('doc.md')).toHaveLength(1);
   });
 });

@@ -6,7 +6,7 @@
  */
 import type { LiriEvent } from '@modules/session/types/events';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
-import { exportKernelEventsToLegacyMessages } from '@modules/session/kernel/KernelLegacyExport';
+import { projectKernelEventsToMessages } from '@modules/session/kernel/KernelMessageProjection';
 import type { SessionProjectionOverlay } from '@modules/session/kernel/SessionMessageProjectionOverlay';
 
 export interface KernelSessionReadHook {
@@ -21,7 +21,7 @@ export function deriveKernelMessages(
   events: readonly LiriEvent[],
   overlay?: SessionProjectionOverlay | null
 ): UnifiedMessage[] {
-  return exportKernelEventsToLegacyMessages(events, overlay);
+  return projectKernelEventsToMessages(events, overlay);
 }
 
 export function maxTurnFromKernelEvents(events: readonly LiriEvent[]): number {
@@ -35,3 +35,5 @@ export function maxTurnFromKernelEvents(events: readonly LiriEvent[]): number {
   }
   return maxTurn;
 }
+
+

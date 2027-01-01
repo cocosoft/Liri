@@ -1,7 +1,7 @@
 /**
- * 阶段 P3（2026-12-22）：新内核事件日志反向导出为旧 messages.jsonl 投影。
+ * 内核事件日志 → 消息投影（读路径与只读诊断共用）。
  *
- * 用途：内核事件派生 legacy 消息/事件（读路径与只读诊断用）；导出完全由事件派生（可重建），不作为双轨回退写路径。
+ * 用途：由内核事件派生消息视图（可重建），不是第二事实源/写路径。
  */
 import type { LiriEvent } from '../types/events';
 import type { UnifiedMessage, MessageMetadata } from '../types/UnifiedMessage';
@@ -25,7 +25,7 @@ function roleToType(role: string): MessageType {
   return MessageType.ASSISTANT;
 }
 
-export function exportKernelEventsToLegacyMessages(
+export function projectKernelEventsToMessages(
   events: readonly LiriEvent[],
   overlay?: SessionProjectionOverlay | null
 ): UnifiedMessage[] {
@@ -67,4 +67,6 @@ export function exportKernelEventsToLegacyMessages(
     return out;
   });
 }
+
+
 

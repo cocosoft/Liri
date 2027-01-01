@@ -2,14 +2,14 @@
  * Phase P1：真实 session-kernel 会话日志的只读回放校验。
  *
  * 不写盘、不修改事件/快照；对比冷派生（surface + canonical digest）、
- * legacy 导出（KernelLegacyExport）与目录投影（catalog messageCount/roundCount）。
+ * 事件派生消息投影（KernelMessageProjection）与目录投影（catalog messageCount/roundCount）。
  */
 import fs from 'fs/promises';
 import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
 import type { LiriEvent } from '../types/events';
 import { messageSnapshotPathForSession } from './SessionMessageSnapshot';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
-import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
+import { projectKernelEventsToMessages } from './KernelMessageProjection';
 import { projectKernelSessionById } from './SessionCatalogProjection';
 import {
   computeCanonicalSessionDigest,
@@ -75,7 +75,7 @@ export async function replayKernelSessionTrace(options: {
     eventCount: events.length,
     messages: coldMeessages as unknown as Array<{ role: string }>,
   });
-  const derivedMessages = exportKernelEventsToLegacyMessages(
+  const derivedMessages = projectKernelEventsToMessages(
     events,
     options.overlay ?? null
   );
@@ -206,6 +206,8 @@ export async function replayKernelSessionTrace(options: {
     readOnly: true,
   };
 }
+
+
 
 
 

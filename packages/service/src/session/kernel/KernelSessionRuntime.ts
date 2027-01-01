@@ -35,7 +35,7 @@ import type { UnifiedMessage } from '../types/UnifiedMessage';
 import type { SessionSummaryProjection } from './SessionQueryProjection';
 import type { SessionSurfaceProjection } from './SessionSurfaceProjection';
 import { InvariantSessionPersistence } from './InvariantSessionPersistence';
-import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
+import { projectKernelEventsToMessages } from './KernelMessageProjection';
 import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
 import { SessionProjectionSnapshotStore } from './SessionProjectionSnapshot';
 import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
@@ -541,7 +541,7 @@ export class KernelSessionRuntime {
   /** 从事件派生旧消息模型（供读路径/导出复用；log-only 事件不导出） */
   async readMessages(sessionId: string): Promise<UnifiedMessage[]> {
     const events = await this.readAllEvents(sessionId);
-    return exportKernelEventsToLegacyMessages(events);
+    return projectKernelEventsToMessages(events);
   }
 
   /** 释放会话写句柄与内存缓存（不删除持久数据；软删除/恢复前清理状态用） */
@@ -653,3 +653,5 @@ export class KernelSessionRuntime {
     this.searchIndexes.clear();
   }
 }
+
+

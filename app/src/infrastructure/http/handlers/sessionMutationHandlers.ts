@@ -352,7 +352,8 @@ export async function handleClearAllSessions(
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
-    ctx.broadcastEvent('session:cleared', {});
+    // #2848：携带实际清空的 sessionIds，供 session/control 发送 remove 帧并清理前端控制态
+    ctx.broadcastEvent('session:cleared', { sessionIds: deletedIds });
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

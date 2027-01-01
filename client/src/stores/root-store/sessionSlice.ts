@@ -1838,6 +1838,10 @@ export const createSessionSlice: StateCreator<
       const { useSessionRuntimeStore } =
         await import("@/stores/chat/sessionRuntimeStore");
       useSessionRuntimeStore.getState().clearRuntime(id);
+      // #2848：删除成功同步清理前端 session/control 控制态条目
+      const { useSessionControlStore } =
+        await import("@/stores/sessionControlStore");
+      useSessionControlStore.getState().removeSession(id);
 
       if (bailIfStale()) return;
       const sessions = get().chatSessions.filter((s) => s.id !== id);
@@ -2053,11 +2057,17 @@ export const createSessionSlice: StateCreator<
     } catch {
       /* ignore */
     }
-    // #2847：批量清空时回收所有被删会话的运行时桶
+    // #2847/#2848：批量清空时回收被删会话运行时桶与控制态条目
     void import("@/stores/chat/sessionRuntimeStore").then(
       ({ useSessionRuntimeStore }) => {
         const store = useSessionRuntimeStore.getState();
         for (const id of targets) store.clearRuntime(id);
+      },
+    );
+    void import("@/stores/sessionControlStore").then(
+      ({ useSessionControlStore }) => {
+        const store = useSessionControlStore.getState();
+        for (const id of targets) store.removeSession(id);
       },
     );
     logger.info("clearAllChatSessions:本地已清空，后台继续批删", {

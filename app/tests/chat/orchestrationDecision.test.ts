@@ -10,7 +10,7 @@
  *  3. 幂等键透传且函数无副作用（两次调用同输入输出完全一致）。
  */
 import { describe, expect, it } from 'bun:test';
-import { decideOrchestrationRoute } from '../../src/chat/orchestrationDecision.js';
+import { decideOrchestrationRoute } from '@openliri/infra/config/orchestrationDecision';
 
 describe('O1-1 统一编排决策表', () => {
   it('explicit_goal：按 planDriven 选择 pdca_pdl / pdca_stage_chain，并透传 projectId/idempotencyKey', () => {

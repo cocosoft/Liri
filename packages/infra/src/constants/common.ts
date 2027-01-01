@@ -56,6 +56,8 @@ export const APP_VERSION = resolveAppVersion();
 export const DEFAULT_SESSION_TIMEOUT = B.sessionTimeoutMs;
 /** @kind B */
 export const COMMON_HEARTBEAT_INTERVAL = B.heartbeatIntervalMs;
+/** 长任务信号自动升级 PDCA 的最小用户轮次（#2934 / O1-1） @kind B */
+export const LONG_TASK_ESCALATION_MIN_USER_TURNS = 2;
 /** @kind B */
 export const REQUEST_TIMEOUT = B.requestTimeoutMs;
 

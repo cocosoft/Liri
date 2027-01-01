@@ -47,7 +47,7 @@ import type { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedR
 import { agentTelemetry } from '@modules/agent';
 import { handleError } from '@openliri/infra/error';
 import { containsComplexKeywords } from '@modules/workspace/CouncilOrchestrator';
-import { decideOrchestrationRoute } from '../orchestrationDecision';
+import { decideOrchestrationRoute } from '@openliri/infra/config/orchestrationDecision';
 import { rollupSessionSummaryToLongTerm } from '@openliri/infra/memory';
 import { contextLayeringEnabled } from '../services/context/contextLayering';
 import type { MessageService } from '../services/MessageService.js';

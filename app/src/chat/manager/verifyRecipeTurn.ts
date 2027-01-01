@@ -27,7 +27,7 @@ import {
 import type { LiriEvent, LiriEventData } from '@modules/session/types/events';
 
 import { hasRefineIntent, hasVerifyIntent } from '../taskIntent';
-import { decideOrchestrationRoute } from '../orchestrationDecision';
+import { decideOrchestrationRoute } from '@openliri/infra/config/orchestrationDecision';
 
 const logger = getLogger('chat:manager');
 

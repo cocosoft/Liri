@@ -25,8 +25,9 @@ export interface LongTaskEscalationInput {
   userMessageCount: number;
 }
 
-/** 轮次闸：≥2 轮才允许按"运行中信号"自动升级（防"首条消息即被自动建项目 + 起编排"） */
-export const LONG_TASK_ESCALATION_MIN_USER_TURNS = 2;
+/** 轮次闸：≥2 轮才允许按"运行中信号"自动升级（防"首条消息即被自动建项目 + 起编排"；常量单一事实源在 infra） */
+import { LONG_TASK_ESCALATION_MIN_USER_TURNS } from '@openliri/infra/constants/common';
+export { LONG_TASK_ESCALATION_MIN_USER_TURNS };
 
 /** 自动接管开关（C5 / #2934）：默认开启，允许用户按会话或全局设置 opt-out（单一事实源在 infra 能力注册表） */
 export { LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY } from '@openliri/infra/config/orchestrationCapabilities';

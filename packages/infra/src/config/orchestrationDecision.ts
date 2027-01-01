@@ -7,19 +7,19 @@
  * 单一纯函数决策点：把现有分散在各入口的「该不该进入某个编排引擎」收敛为
  * `decision / reason / source / gate / projectId / idempotencyKey / targetEngine`。
  *
+ * 位于 infra/config：只依赖纯常量，可同时被 app 层（PDCA / verify / council）与
+ * packages/tool-agent（AgentSwarm 门控）消费，避免跨层引用 app。
+ *
  * 设计约束：
  * - **纯函数**：不读配置、不写事件、不启动引擎（副作用仍由各入口既有实现承担，
  *   复用 `route/decision`、`pdca:decision`、`pattern/decision`，不新增事件体系）；
- * - **复用既有判定**：长任务闸门直接调用 `shouldEscalateLongTask`；意图/模式识别仍由
- *   `taskIntent.ts` / `PatternSelector.ts` 提供，本表只收事实与门控结果；
+ * - **复用既有判定**：意图/模式识别仍由 `taskIntent.ts` / `PatternSelector.ts` 提供，
+ *   本表只收事实与门控结果；
  * - **门控缺省对齐内核静态默认**：COMPETITIVE_STRATEGY=false、PRO_SWARM=false、
  *   SELF_VERIFY_PATTERN=true（调用方应传 `resolveFeatureGate(flag)` 的当前真值）。
  */
 
-import {
-  LONG_TASK_ESCALATION_MIN_USER_TURNS,
-  shouldEscalateLongTask,
-} from './longTaskEscalation';
+import { LONG_TASK_ESCALATION_MIN_USER_TURNS } from '../constants/common.js';
 
 /** 进入决策表的入口/触发来源 */
 export type OrchestrationEntry =
@@ -291,22 +291,6 @@ export function decideOrchestrationRoute(
           ...base,
           decision: 'gated_noop',
           reason: 'insufficient-user-turns',
-          gate,
-          targetEngine: 'chat_loop',
-        };
-      }
-      // 复用既有闸门（单一事实源）；与上方分项判定等价，防两处规则漂移
-      if (
-        !shouldEscalateLongTask({
-          longTask,
-          codeMode,
-          userMessageCount,
-        })
-      ) {
-        return {
-          ...base,
-          decision: 'gated_noop',
-          reason: 'long-task-gate-rejected',
           gate,
           targetEngine: 'chat_loop',
         };

@@ -37,7 +37,7 @@ import {
   LONG_TASK_AUTO_ESCALATION_METADATA_KEY,
   LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
 } from '../longTaskEscalation';
-import { decideOrchestrationRoute } from '../orchestrationDecision';
+import { decideOrchestrationRoute } from '@openliri/infra/config/orchestrationDecision';
 import { lastAssistantTextInCurrentTurn } from './sessionAccessors';
 import { isDemandSession } from '../autonomy';
 import {

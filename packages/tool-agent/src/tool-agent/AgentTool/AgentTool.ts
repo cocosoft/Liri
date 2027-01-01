@@ -56,6 +56,7 @@ import { notifyYieldSettlement as notifyYieldSettlementImpl } from './yieldSettl
 // O10b（v7.1）：控制面 Tier1 血缘链（会话祖先判定）
 import { isAncestorSession } from '@modules/session';
 import { resolveAgentFailureKind } from './agentFailureKind';
+import { decideOrchestrationRoute } from '@openliri/infra/config/orchestrationDecision';
 import type { AgentToolProgress } from '@openliri/infra/utils/toolContract/ToolProgress';
 import { VERIFICATION_SYSTEM_PROMPT } from './strategies/VerificationStrategy';
 import { STATUSLINE_SYSTEM_PROMPT } from './strategies/StatuslineStrategy';
@@ -1644,8 +1645,14 @@ export class AgentTool implements Tool {
       }
       // O5 seam `executeDispatch`：并行批次路径（tasks 非空时统一路由到 AgentSwarm）
       if (agentInput.tasks && agentInput.tasks.length > 0) {
-        // #2927：PRO_SWARM 门控 —— 未开启时明确不可用并提示回退单代理，禁止静默进入蜂群
-        if (!feature('PRO_SWARM')) {
+        // #2927 / O1-1：AgentSwarm 门控收敛到统一编排决策表（agent_tasks 入口）
+        const swarmDecision = decideOrchestrationRoute({
+          entry: 'agent_tasks',
+          signals: { agentTasks: true },
+          gates: { PRO_SWARM: feature('PRO_SWARM') },
+        });
+        // 未开启时明确不可用并提示回退单代理，禁止静默进入蜂群
+        if (swarmDecision.decision !== 'escalate_swarm') {
           const disabledMessage =
             '并行蜂群（AgentSwarm）当前不可用：PRO_SWARM 功能开关未开启。' +
             '请改用单代理执行（不要传 tasks[]），或开启 FEATURE_PRO_SWARM=true 后重试。';

@@ -36,7 +36,7 @@ export function resetSessionListCache(): void {
 }
 
 // #2866：列表可见变更后同步维护降级缓存，避免断网窗口回退已删/旧标题会话
-function removeSessionFromListCache(id: string): void {
+export function removeSessionFromListCache(id: string): void {
   for (const [key, list] of sessionListCache) {
     if (!list.some((s) => s.id === id)) continue;
     sessionListCache.set(

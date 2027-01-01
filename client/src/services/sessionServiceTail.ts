@@ -17,6 +17,7 @@ import { createLogger } from "../utils/logger";
 import { handleClientError } from "../utils/handleError";
 import { getOTelTracing } from "../monitoring/otel";
 import i18n from "../i18n";
+import { removeSessionFromListCache } from "./sessionService";
 
 const logger = createLogger("sessionService");
 
@@ -54,6 +55,8 @@ export function createSessionServiceTail(clearMemoryFallback: () => void) {
             throw new Error(msg ?? i18n.t("chat.batchDeleteSessionsFailed"));
           }
           clearMemoryFallback();
+          // #2876：批量删除成功同样维护列表降级缓存，避免断网回退已删会话
+          for (const id of ids) removeSessionFromListCache(id);
           return {
             deleted: res.data?.deleted ?? 0,
             failed: res.data?.failed ?? 0,

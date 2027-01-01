@@ -4,9 +4,6 @@
     "AIContextInjector": [
       "packages/infra/src/security/rollback/AIContextInjector.ts"
     ],
-    "AgentRegistry": [
-      "app/src/agent/registry/AgentRegistry.ts"
-    ],
     "AgentRoleStore": [
       "app/src/workspace/AgentRoleStore.ts"
     ],
@@ -100,9 +97,6 @@
     "CouncilOrchestrator": [
       "app/src/workspace/CouncilOrchestrator.ts"
     ],
-    "CronTasksLock": [
-      "packages/infra/src/chronos/CronTasksLock.ts"
-    ],
     "DIContainer": [
       "packages/kernel/src/core/di/ContainerScope.ts",
       "packages/kernel/src/core/di/DIContainer.ts"
@@ -143,14 +137,8 @@
     "FirstPartyEventLogger": [
       "packages/infra/src/analytics/FirstPartyEventLogger.ts"
     ],
-    "GlobalCronScheduler": [
-      "app/src/tasks/cron/GlobalCronScheduler.ts"
-    ],
     "HookDiagnosticService": [
       "packages/hooks/src/hooks/utils/HookDiagnosticService.ts"
-    ],
-    "HookExecutor": [
-      "packages/hooks/src/hooks/core/HookExecutor.ts"
     ],
     "HookRegistry": [
       "packages/hooks/src/hooks/core/HookRegistry.ts"
@@ -203,7 +191,7 @@
       "packages/infra/src/monitoring/performance/PerformanceAnalyzer.ts"
     ],
     "PermissionManager": [
-      "packages/infra/src/security/PermissionManager.ts"
+      "packages/infra/src/security/SecurityPermissionView.ts"
     ],
     "Plugins": [
       "app/src/commands/builtin/plugins/Plugins.ts"
@@ -269,9 +257,6 @@
       "packages/workspaces/src/workspaces/commands/lifecycle.ts",
       "packages/workspaces/src/workspaces/commands/session.ts"
     ],
-    "agent-events": [
-      "app/src/agent/events/index.ts"
-    ],
     "agentHandler": [
       "app/src/cli/handlers/agentHandler.ts"
     ],
@@ -309,7 +294,6 @@
       "app/src/cli/handlers/diagnoseHandler.ts"
     ],
     "exit": [
-      "app/src/cli/exit.ts",
       "app/src/commands/builtin/exit/index.ts"
     ],
     "exitHandler": [
@@ -363,9 +347,6 @@
     "resourceGovernor": [
       "packages/resourceGovernor/src/resourceGovernor/index.ts"
     ],
-    "safeLog": [
-      "packages/infra/src/error/safeLog.ts"
-    ],
     "security-scan": [
       "app/src/scripts/security-scan.ts"
     ],
@@ -374,9 +355,6 @@
     ],
     "skills": [
       "packages/skills/src/skills/cli/skills.ts"
-    ],
-    "tools:sidecar.jobs": [
-      "app/src/tools/sidecar/sidecarJobs.ts"
     ],
     "trace-recording": [
       "app/src/bootstrap/AppCoreOTelHelper.ts"
@@ -392,9 +370,6 @@
     ],
     "useTypeahead": [
       "app/src/hooks/useTypeahead.ts"
-    ],
-    "useVoice": [
-      "app/src/hooks/useVoice.ts"
     ],
     "utilHandler": [
       "app/src/cli/handlers/utilHandler.ts"

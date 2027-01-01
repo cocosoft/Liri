@@ -133,6 +133,61 @@ describe("mapPdfRectToPercent", () => {
     expect(first).toHaveFocus();
   });
 
+  it("Tab 在首尾控件之间循环，中间控件保持原生顺序", () => {
+    render(
+      <div data-pdf-preview-root="">
+        <PdfFormOverlayLayer
+          pageNumber={1}
+          pageViewport={{
+            width: 600,
+            height: 800,
+            transform: [1, 0, 0, -1, 0, 800],
+          }}
+          fields={[
+            {
+              name: "first",
+              type: "text",
+              value: "",
+              widgets: [
+                { pageIndex: 0, x: 50, y: 300, width: 100, height: 20 },
+              ],
+            },
+            {
+              name: "second",
+              type: "text",
+              value: "",
+              widgets: [
+                { pageIndex: 0, x: 50, y: 200, width: 100, height: 20 },
+              ],
+            },
+          ]}
+          values={{}}
+          onChange={() => {}}
+          onCommit={() => {}}
+        />
+      </div>,
+    );
+    const first = screen.getByTestId(
+      "pdf-form-field-control-first",
+    ) as HTMLInputElement;
+    const second = screen.getByTestId(
+      "pdf-form-field-control-second",
+    ) as HTMLInputElement;
+    first.focus();
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+    expect(second).toHaveFocus();
+    fireEvent.keyDown(second, { key: "Tab" });
+    expect(first).toHaveFocus();
+    // 中间位置不拦截原生 Tab
+    const middleEvent = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    first.dispatchEvent(middleEvent);
+    expect(middleEvent.defaultPrevented).toBe(false);
+  });
+
   it("按页面视觉顺序（上→下、左→右）排序表单控件", () => {
     render(
       <PdfFormOverlayLayer

@@ -69,21 +69,41 @@ function sameValue(a: PdfFormFieldValue, b: PdfFormFieldValue): boolean {
 }
 
 /** 在 PDF 页面控件矩形上叠加 AcroForm 输入控件（文本/复选/下拉/单选）。 */
-function focusAdjacentFormControl(
-  current: HTMLElement,
-  direction: 1 | -1,
-): boolean {
+function formControlsInPreview(current: HTMLElement): HTMLElement[] {
   const root = current.closest("[data-pdf-preview-root]") ?? document;
-  const controls = Array.from(
+  return Array.from(
     root.querySelectorAll<HTMLElement>(
       '[data-testid^="pdf-form-field-control-"]',
     ),
   ).filter((element) => !element.hasAttribute("disabled"));
+}
+
+function focusAdjacentFormControl(
+  current: HTMLElement,
+  direction: 1 | -1,
+): boolean {
+  const controls = formControlsInPreview(current);
   const index = controls.indexOf(current);
   const next = index >= 0 ? controls[index + direction] : undefined;
   if (!next) return false;
   next.focus();
   return true;
+}
+
+function wrapFormControlFocus(
+  event: React.KeyboardEvent<HTMLDivElement>,
+): void {
+  if (event.key !== "Tab") return;
+  const control = event.target as HTMLElement | null;
+  if (!control) return;
+  const controls = formControlsInPreview(control);
+  const index = controls.indexOf(control);
+  if (index < 0) return;
+  const nextIndex = event.shiftKey ? index - 1 : index + 1;
+  if (nextIndex >= 0 && nextIndex < controls.length) return;
+  event.preventDefault();
+  const wrapped = controls[nextIndex < 0 ? controls.length - 1 : 0];
+  wrapped?.focus();
 }
 
 export function PdfFormOverlayLayer({
@@ -166,6 +186,7 @@ export function PdfFormOverlayLayer({
             onClick={stop}
             onDoubleClick={stop}
             onPointerDown={stop}
+            onKeyDown={wrapFormControlFocus}
             title={`${field.name} (${field.type}${field.readOnly ? " · read-only" : ""}${field.required ? " · required" : ""})`}
           >
             {field.type === "checkbox" ? (

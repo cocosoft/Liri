@@ -6,6 +6,7 @@
  * 零 LLM 调用
  */
 import type { ChatMessage } from '@openliri/infra/utils/aiContract';
+import { estimateMessagesTokens } from '@openliri/token-budget/tokenizer/TokenEstimator';
 import {
   ensureTrailingUserMessage,
   stripUnpairedToolCalls,
@@ -417,6 +418,12 @@ export function snipMessages(
   cleaned = stripUnpairedToolResults(cleaned, pairedCallIds);
   // 项2 的超长截断已在进入本路径前统一做过（`prepared`）——此处不再重复扫描
   cleaned = ensureTrailingUserMessage(cleaned);
+
+  // #2814：裁剪后若无实际 token 收益（如仅裁 1 轮但边界/配对清理抵消）⇒ noop，
+  // 不得伪造 applied 触发后台提交。
+  if (!(estimateMessagesTokens(cleaned) < estimateMessagesTokens(messages))) {
+    return { messages, applied: false, turnsSnipped: 0, toolRoundsSnipped: 0 };
+  }
 
   logger.info('compaction:triggered', {
     tier: 2,

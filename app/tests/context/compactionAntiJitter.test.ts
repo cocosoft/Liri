@@ -70,7 +70,7 @@ describe('B19 P1-A：连续低收益压缩 ⇒ 降级冷却', () => {
       const list = msgs as ChatMessage[];
       const next = list.map((m, index) =>
         index === list.length - 1 && typeof m.content === 'string'
-          ? { ...m, content: m.content.slice(0, -5) }
+          ? { ...m, content: m.content.slice(0, -60) }
           : m
       );
       return { messages: next, applied: true };

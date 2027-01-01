@@ -22,6 +22,8 @@ export interface CockpitAttentionItem {
   workItemId?: string;
   inboxId?: string;
   createdAt?: number;
+  /** 关联 PDCA taskId（存在时前端可调用既有 `/v1/pdca/:taskId/{abort,resume}` 动作） */
+  taskId?: string;
 }
 
 /** 宿主注入的待处理 Inbox 最小事实（避免 tasks 层依赖 service 的 InboxItem 实现） */
@@ -38,11 +40,14 @@ export interface CockpitAttentionInboxInput {
 export function buildCockpitAttention(input: {
   groups: readonly CockpitGroup[];
   inboxItems?: readonly CockpitAttentionInboxInput[];
+  /** workItemId → PDCA taskId（由宿主从 checkpoint 索引提供；缺失不猜） */
+  workItemTaskIds?: ReadonlyMap<string, string>;
 }): CockpitAttentionItem[] {
   const out: CockpitAttentionItem[] = [];
   for (const group of input.groups) {
     if (!group.key.startsWith('person:')) continue;
     for (const item of group.items) {
+      const taskId = input.workItemTaskIds?.get(item.id);
       out.push({
         id: `work_item:${item.id}`,
         source: 'work_item',
@@ -51,6 +56,7 @@ export function buildCockpitAttention(input: {
         stage: group.key,
         ...(item.lastAction ? { reason: item.lastAction } : {}),
         ...(item.sessionId ? { sessionId: item.sessionId } : {}),
+        ...(taskId ? { taskId } : {}),
       });
     }
   }
@@ -63,6 +69,9 @@ export function buildCockpitAttention(input: {
       typeof item.metadata?.ticketId === 'string'
         ? item.metadata.ticketId
         : undefined;
+    const taskId = ticketId
+      ? input.workItemTaskIds?.get(ticketId)
+      : undefined;
     out.push({
       id: `inbox:${item.id}`,
       source: 'inbox',
@@ -75,6 +84,7 @@ export function buildCockpitAttention(input: {
       sessionId: item.sessionId,
       createdAt: item.createdAt,
       ...(ticketId ? { workItemId: ticketId } : {}),
+      ...(taskId ? { taskId } : {}),
     });
   }
   return out;

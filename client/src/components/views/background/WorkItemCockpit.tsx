@@ -266,6 +266,32 @@ export default function WorkItemCockpit({
     }
   };
 
+  const handlePdcaAction = async (
+    item: NonNullable<CockpitSnapshotDto["attention"]>[number],
+    action: "resume" | "abort",
+  ): Promise<void> => {
+    if (!item.taskId) return;
+    setBusyId(item.id);
+    setTakeoverErrors((prev) => {
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
+    try {
+      await http.post(
+        `/v1/pdca/${encodeURIComponent(item.taskId)}/${action}`,
+      );
+      await load();
+    } catch (e) {
+      setTakeoverErrors((prev) => ({
+        ...prev,
+        [item.id]: e instanceof Error ? e.message : String(e),
+      }));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const attentionLabel = (
     item: NonNullable<CockpitSnapshotDto["attention"]>[number],
   ): string => {
@@ -384,6 +410,26 @@ export default function WorkItemCockpit({
                           </div>
                         )}
                       </div>
+                      {item.source === "work_item" && item.taskId && (
+                        <>
+                          <button
+                            onClick={() =>
+                              void handlePdcaAction(item, "resume")
+                            }
+                            disabled={busyId === item.id}
+                            className="px-2 py-1 text-xs rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                          >
+                            {t("backgroundStatus.workItems.attentionRetry")}
+                          </button>
+                          <button
+                            onClick={() => void handlePdcaAction(item, "abort")}
+                            disabled={busyId === item.id}
+                            className="px-2 py-1 text-xs rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                          >
+                            {t("backgroundStatus.workItems.attentionStop")}
+                          </button>
+                        </>
+                      )}
                       {item.source === "inbox" && item.stage === "approval" && (
                         <>
                           <button

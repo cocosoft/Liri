@@ -36,6 +36,10 @@ describe('O2-3 buildCockpitAttention', () => {
 
     const attention = buildCockpitAttention({
       groups: snapshot.groups,
+      workItemTaskIds: new Map([
+        ['w-review', 'pdca_review'],
+        ['w-blocked', 'pdca_blocked'],
+      ]),
       inboxItems: [
         {
           id: 'inbox-approval',
@@ -73,11 +77,13 @@ describe('O2-3 buildCockpitAttention', () => {
       stage: 'person:review',
       reason: '报告已就绪',
       sessionId: 's-review',
+      taskId: 'pdca_review',
     });
     expect(attention[1]).toMatchObject({
       source: 'work_item',
       workItemId: 'w-blocked',
       stage: 'person:blocked',
+      taskId: 'pdca_blocked',
     });
     expect(attention[2]).toMatchObject({
       source: 'inbox',
@@ -86,6 +92,7 @@ describe('O2-3 buildCockpitAttention', () => {
       reason: '是否允许执行 npm test？',
       sessionId: 's-approval',
       workItemId: 'w-blocked',
+      taskId: 'pdca_blocked',
       createdAt: 900,
     });
     expect(attention[3]).toMatchObject({

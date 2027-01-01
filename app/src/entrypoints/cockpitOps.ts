@@ -127,9 +127,28 @@ export function createCockpitOps(): CockpitOpsPort {
           error: String(error),
         });
       }
+      const workItemTaskIds = new Map<string, string>();
+      try {
+        const checkpoints = await tasks.getPdcaCheckpointIndex();
+        for (const ck of checkpoints.values()) {
+          if (
+            typeof ck.workItemId === 'string' &&
+            typeof ck.taskId === 'string' &&
+            ck.workItemId &&
+            ck.taskId
+          ) {
+            workItemTaskIds.set(ck.workItemId, ck.taskId);
+          }
+        }
+      } catch (error) {
+        logger.warn('驾驶舱读取 PDCA checkpoint 索引失败（动作按钮不可用）', {
+          error: String(error),
+        });
+      }
       const attention = tasks.buildCockpitAttention({
         groups: snapshot.groups,
         inboxItems: inboxPending,
+        workItemTaskIds,
       });
       return {
         generatedAt: snapshot.generatedAt,

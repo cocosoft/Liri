@@ -284,6 +284,39 @@ describe("WorkItemCockpit（P39-b-2）", () => {
     await waitFor(() => expect(mocks.getSnapshot).toHaveBeenCalledTimes(2));
   });
 
+  it("O2-3 工作项 taskId：重试/停止复用既有 PDCA resume/abort 端点", async () => {
+    mocks.getSnapshot.mockResolvedValue({
+      ...snapshot(),
+      attention: [
+        {
+          id: "work_item:w1",
+          source: "work_item",
+          workItemId: "w1",
+          title: "修复 CI 失败",
+          stage: "person:blocked",
+          sessionId: "s1",
+          taskId: "pdca_1",
+        },
+      ],
+    });
+    mocks.inboxReply.mockResolvedValue({ ok: true });
+    render(<WorkItemCockpit />);
+
+    const retry = await screen.findByText(
+      "backgroundStatus.workItems.attentionRetry",
+    );
+    fireEvent.click(retry);
+    await waitFor(() => {
+      expect(mocks.inboxReply).toHaveBeenCalledWith("/v1/pdca/pdca_1/resume");
+    });
+
+    const stop = screen.getByText("backgroundStatus.workItems.attentionStop");
+    fireEvent.click(stop);
+    await waitFor(() => {
+      expect(mocks.inboxReply).toHaveBeenCalledWith("/v1/pdca/pdca_1/abort");
+    });
+  });
+
   it("409 ⇒ 显示「无可接管会话」，不跳转", async () => {
     mocks.takeover.mockRejectedValue(new HTTPClientError("conflict", 409));
     render(<WorkItemCockpit />);

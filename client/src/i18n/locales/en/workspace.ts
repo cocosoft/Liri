@@ -1369,6 +1369,8 @@ const enWorkspace = {
       attentionOpen: "Open",
       attentionApprove: "Approve",
       attentionDeny: "Deny",
+      attentionRetry: "Retry/Resume",
+      attentionStop: "Stop",
     },
   },
   // Buddy page

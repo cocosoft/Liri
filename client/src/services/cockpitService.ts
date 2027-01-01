@@ -74,6 +74,7 @@ export interface CockpitSnapshotDto {
     workItemId?: string;
     inboxId?: string;
     createdAt?: number;
+    taskId?: string;
   }>;
 }
 

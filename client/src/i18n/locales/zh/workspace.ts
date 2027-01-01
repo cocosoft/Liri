@@ -1433,6 +1433,8 @@ const zhWorkspace = {
       attentionOpen: "去处理",
       attentionApprove: "批准",
       attentionDeny: "拒绝",
+      attentionRetry: "重试/续跑",
+      attentionStop: "停止",
     },
   },
   // 伙伴（Buddy）页

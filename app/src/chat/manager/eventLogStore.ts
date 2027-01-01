@@ -221,13 +221,6 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
    */
   async flushAllPendingEventBuffers(): Promise<number> {
     let flushed = 0;
-    for (const log of this._eventLogCache.values()) {
-      try {
-        flushed += await log.flushTextBuffer();
-      } catch {
-        // @ignore-catch — 退出路径 flush 失败不阻断其余会话（CS03）
-      }
-    }
     for (const [sessionId, buffer] of this._kernelTextBuffers) {
       if (!buffer.hasPending()) continue;
       try {
@@ -319,15 +312,10 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
     content: string
   ): Promise<{ ok: boolean }> {
     try {
-      if (await this.isKernelStreamSession(sessionId)) {
-        const r = await this.getKernelTextBuffer(sessionId).bufferTextChunk(
-          messageId,
-          content
-        );
-        return { ok: r.ok };
-      }
-      const eventLog = await this.ensureEventLogReady(sessionId);
-      const r = await eventLog.bufferTextChunk(messageId, content);
+      const r = await this.getKernelTextBuffer(sessionId).bufferTextChunk(
+        messageId,
+        content
+      );
       return { ok: r.ok };
     } catch (e) {
       await handleError(e, {
@@ -349,30 +337,20 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
    * 与 flushStreamEventBuffer 的“失败不阻断流式”不同，本方法失败必须抛错。
    */
   async flushKernelDurability(sessionId: string): Promise<void> {
-    if (await this.isKernelStreamSession(sessionId)) {
-      const buffer = this._kernelTextBuffers.get(sessionId);
-      if (buffer) await buffer.flushTextBuffer();
-      if (this.deps?.flushKernelDurability) {
-        await this.deps.flushKernelDurability(sessionId);
-      }
-      return;
+    const buffer = this._kernelTextBuffers.get(sessionId);
+    if (buffer) await buffer.flushTextBuffer();
+    if (this.deps?.flushKernelDurability) {
+      await this.deps.flushKernelDurability(sessionId);
     }
-    const eventLog = await this.ensureEventLogReady(sessionId);
-    await eventLog.flushTextBuffer();
   }
 
   async flushStreamEventBuffer(
     sessionId: string
   ): Promise<{ ok: boolean; flushed: number }> {
     try {
-      if (await this.isKernelStreamSession(sessionId)) {
-        const buffer = this._kernelTextBuffers.get(sessionId);
-        if (!buffer) return { ok: true, flushed: 0 };
-        const flushed = await buffer.flushTextBuffer();
-        return { ok: true, flushed };
-      }
-      const eventLog = await this.ensureEventLogReady(sessionId);
-      const flushed = await eventLog.flushTextBuffer();
+      const buffer = this._kernelTextBuffers.get(sessionId);
+      if (!buffer) return { ok: true, flushed: 0 };
+      const flushed = await buffer.flushTextBuffer();
       return { ok: true, flushed };
     } catch (e) {
       await handleError(e, {

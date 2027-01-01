@@ -678,6 +678,29 @@
       "status": "verified",
       "reopenWhen": "修改异常判定、回合聚合/二分算法、最小窗口边界或依赖哈希/断言脚本格式时。",
       "specs": [".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md"]
+    },
+    {
+      "id": "INV-SESSION-KERNEL-ONLY-001",
+      "title": "会话内核唯一事实源与启动期单向迁移",
+      "statement": "v0.5.0 起运行时必须无条件以 session-kernel 的 events.jsonl 为唯一会话事实源，禁止 canary 策略/disableList/影子门控/反向导出回退；旧 v0/v1 会话仅允许启动期一次性单向迁移（先备份旧目录、再写入 v2、成功后移除活动旧目录，孤儿目录跳过），单会话损坏不得阻塞列表读取。",
+      "sources": [
+        "app/src/entrypoints/sessionStartupMigration.ts",
+        "app/src/chat/manager/kernelRuntimeProvider.ts",
+        "packages/service/src/session/kernel/KernelSessionRuntime.ts",
+        "packages/service/src/session/kernel/SessionFactSource.ts"
+      ],
+      "tests": [
+        "app/tests/session/sessionStartupMigration.test.ts",
+        "app/tests/session/kernelRuntimeProvider.test.ts",
+        "app/tests/session/kernelSessionRuntime.test.ts"
+      ],
+      "level": "integration",
+      "status": "verified",
+      "reopenWhen": "修改启动迁移/备份策略、内核事实源路由、列表错误隔离或引入任何旧双轨回退分支时。",
+      "specs": [
+        ".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md",
+        "dev_docs/20270101/google建议.md"
+      ]
     }
   ]
 }

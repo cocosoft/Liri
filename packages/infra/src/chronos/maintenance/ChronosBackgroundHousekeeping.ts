@@ -4,12 +4,10 @@
  */
 
 import {
-  cleanupOldMessageFilesInBackground,
   cleanupOldVersionsThrottled,
   cleanupNpmCacheForAnthropicPackages,
 } from './cleanup';
 import { cleanupOldVersions } from './nativeInstaller';
-import { transcriptArchiver } from '@openliri/infra/runtimeHost';
 // D-146（2026-10-01）：`credentialStore` 改经 core SPI（`infra -> app` 倒挂收口）；
 // `CRED_STORED_MARKER` 原为**本地复刻**（避免跨层引用）—— 硬编码治理「同名常量」B3-4 已把真源
 // **上提到 infra** `@openliri/infra/constants` ⇒ 本处改为**直接引用**（infra→infra 合法），复刻已删。
@@ -77,8 +75,6 @@ export function getIsInteractive(): boolean {
   return isInteractive;
 }
 
-let needsCleanup = true;
-
 function shouldDelaySlowOperations(): boolean {
   if (!getIsInteractive()) {
     return false;
@@ -94,26 +90,6 @@ async function runVerySlowOps(): Promise<void> {
       DELAY_VERY_SLOW_OPERATIONS_THAT_HAPPEN_EVERY_SESSION
     ).unref();
     return;
-  }
-
-  if (needsCleanup) {
-    needsCleanup = false;
-    await cleanupOldMessageFilesInBackground();
-  }
-
-  try {
-    const result = await transcriptArchiver.archiveOldTranscripts();
-    if (result.archivedCount > 0) {
-      logger.info(`转录归档完成: ${result.archivedCount} 个文件`, {
-        totalSizeSaved: result.totalSizeSaved,
-      });
-    }
-  } catch (e) {
-    void handleError(e, {
-      module: 'chronos:housekeeping',
-      action: 'archiveTranscripts',
-    });
-    logger.error('转录归档失败', e instanceof Error ? e : new Error(String(e)));
   }
 
   if (shouldDelaySlowOperations()) {
@@ -224,16 +200,6 @@ export function startBackgroundHousekeeping(
   const interval = setInterval(() => {
     void cleanupNpmCacheForAnthropicPackages();
     void cleanupOldVersionsThrottled();
-    void transcriptArchiver.archiveOldTranscripts().catch((e) => {
-      void handleError(e, {
-        module: 'chronos:housekeeping',
-        action: 'archiveTranscriptsInterval',
-      });
-      logger.error(
-        '定时转录归档失败',
-        e instanceof Error ? e : new Error(String(e))
-      );
-    });
   }, RECURRING_CLEANUP_INTERVAL_MS);
 
   interval.unref();

@@ -3,7 +3,7 @@
  * 负责周期性清理任务
  */
 
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { resolveDataDir } from '@openliri/infra/environment';
@@ -86,56 +86,6 @@ async function tryAcquireCleanupLock(): Promise<boolean> {
   }
 }
 
-export async function cleanupOldMessageFilesInBackground(): Promise<void> {
-  const acquired = await tryAcquireCleanupLock();
-  if (!acquired) {
-    logger.info('清理锁被其他进程持有，跳过');
-    return;
-  }
-
-  try {
-    const sessionsDir = join(resolveDataDir(), 'sessions');
-    const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
-    const now = Date.now();
-
-    if (!existsSync(sessionsDir)) {
-      return;
-    }
-
-    const files = await readdir(sessionsDir);
-    let cleaned = 0;
-
-    for (const file of files) {
-      if (!file.endsWith('.json')) continue;
-
-      const filePath = join(sessionsDir, file);
-      try {
-        const s = await stat(filePath);
-        if (now - s.mtimeMs > maxAgeMs) {
-          await rm(filePath, { force: true });
-          cleaned++;
-        }
-      } catch (err) {
-        void handleError(err, {
-          module: 'chronos:cleanup',
-          action: 'statSessionFile',
-        });
-        // Skip problematic files
-      }
-    }
-
-    if (cleaned > 0) {
-      logger.info(`清理了 ${cleaned} 个旧会话文件`);
-    }
-  } catch (e) {
-    void handleError(e, {
-      module: 'chronos:cleanup',
-      action: 'cleanupOldMessages',
-    });
-    logger.warn('清理过程出错', { error: (e as Error).message });
-  }
-}
-
 export async function cleanupOldVersionsThrottled(): Promise<void> {
   const acquired = await tryAcquireCleanupLock();
   if (!acquired) {
@@ -175,6 +125,5 @@ export async function cleanupStaleLocks(): Promise<void> {
 }
 
 export async function runPeriodicCleanup(): Promise<void> {
-  await cleanupOldMessageFilesInBackground();
   await cleanupStaleLocks();
 }

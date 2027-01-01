@@ -33,7 +33,6 @@ export {
 } from './ChronosBackgroundHousekeeping';
 
 export {
-  cleanupOldMessageFilesInBackground,
   cleanupOldVersionsThrottled,
   cleanupNpmCacheForAnthropicPackages,
   cleanupOldVersions,

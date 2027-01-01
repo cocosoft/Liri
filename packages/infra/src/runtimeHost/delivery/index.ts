@@ -18,12 +18,6 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-export {
-  TranscriptArchiver,
-  transcriptArchiver,
-} from './archiver/TranscriptArchiver';
-export type { ArchiveResult } from './archiver/TranscriptArchiver';
-
 export { DiskSpaceMonitor, diskSpaceMonitor } from './monitor/DiskSpaceMonitor';
 export type { DiskInfo, DiskAlert } from './monitor/DiskSpaceMonitor';
 

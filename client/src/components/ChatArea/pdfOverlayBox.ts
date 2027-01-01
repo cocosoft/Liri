@@ -89,6 +89,63 @@ export interface OverlayScalePatch {
   patch: Record<string, unknown>;
 }
 
+export type OverlayAlignMode =
+  | "left"
+  | "center-x"
+  | "right"
+  | "top"
+  | "center-y"
+  | "bottom";
+
+/** 按页计算多选叠加对象的对齐位置 patch（PDF 坐标 y 轴向上）。 */
+export function computeAlignPatches(
+  overlays: OfficePdfOverlayInfo[],
+  mode: OverlayAlignMode,
+): OverlayScalePatch[] {
+  if (overlays.length === 0) return [];
+  const byPage = new Map<string, OfficePdfOverlayInfo[]>();
+  for (const overlay of overlays) {
+    const key = String(overlay.page);
+    const list = byPage.get(key) ?? [];
+    list.push(overlay);
+    byPage.set(key, list);
+  }
+  const result: OverlayScalePatch[] = [];
+  for (const group of byPage.values()) {
+    const boxes = group.map((overlay) => ({
+      overlay,
+      box: overlayBox(overlay),
+    }));
+    const minX = Math.min(...boxes.map((item) => item.box.x));
+    const minY = Math.min(...boxes.map((item) => item.box.y));
+    const maxX = Math.max(
+      ...boxes.map((item) => item.box.x + item.box.width),
+    );
+    const maxY = Math.max(
+      ...boxes.map((item) => item.box.y + item.box.height),
+    );
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    for (const { overlay, box } of boxes) {
+      const patch: Record<string, unknown> = {};
+      if (mode === "left") patch.x = minX;
+      else if (mode === "right") patch.x = maxX - box.width;
+      else if (mode === "center-x") patch.x = centerX - box.width / 2;
+      else if (mode === "bottom") patch.y = minY;
+      else if (mode === "top") patch.y = maxY - box.height;
+      else if (mode === "center-y") patch.y = centerY - box.height / 2;
+      if (patch.x !== undefined) {
+        patch.x = Math.round((patch.x as number) * 100) / 100;
+      }
+      if (patch.y !== undefined) {
+        patch.y = Math.round((patch.y as number) * 100) / 100;
+      }
+      result.push({ revision: overlay.revision, patch });
+    }
+  }
+  return result;
+}
+
 /** 围绕选中叠加对象包围盒中心计算缩放后的位置/尺寸/字号 patch（跨页时按页分别计算中心）。 */
 export function computeGroupScalePatches(
   overlays: OfficePdfOverlayInfo[],

@@ -115,6 +115,7 @@
     "ports":    { "layer": "service", "virtual": true, "description": "service 包的公共端口契约目录（`packages/service/src/ports`，2026-11-02 P30 由 `runtime/api/aiOpsPorts` 下沉；**无 app 同名目录**，仅供 R8 的 app 侧别名归属校验）" },
 
     "config":   { "layer": "infra", "description": "配置管理" },
+    "contracts":{ "layer": "infra", "description": "跨模块契约（`packages/infra/src/contracts/crossModuleContracts.ts`，经 `@openliri/infra/contracts` 暴露分页读取等共享判定；2027-01-02 补登记以消除 lint:infra / R00-002 未映射盲区）" },
     "error":    { "layer": "infra", "description": "错误处理" },
     "monitoring": { "layer": "infra", "description": "监控日志" },
     "cost":     { "layer": "infra", "description": "成本追踪" },

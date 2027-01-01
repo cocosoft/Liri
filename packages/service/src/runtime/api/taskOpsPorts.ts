@@ -121,8 +121,6 @@ export interface CronServicePort {
   resume(id: string): Promise<unknown | undefined>;
   runNow(id: string): Promise<unknown>;
   delete(id: string): Promise<boolean>;
-  /** 应用时区变更后迁移现有 cron/rrule 任务（可选，兼容旧端口实现） */
-  migrateTimezone?: () => Promise<number>;
   close(): Promise<void>;
 }
 

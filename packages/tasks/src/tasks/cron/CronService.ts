@@ -989,46 +989,6 @@ export class CronService {
     return this.store.loadJobs(filter);
   }
 
-  /**
-   * 应用时区变更后，将现有 cron/rrule 任务迁移到当前应用时区并重算下次运行。
-   * once 为绝对时刻、interval 无时区，均不迁移。
-   */
-  async migrateTimezoneToApplication(): Promise<number> {
-    return serializeManagementWrite(this.store, async () => {
-      const appTimezone = this.appTimezone();
-      const jobs = await this.store.loadJobs();
-      let migrated = 0;
-      const nowMs = this.now();
-      for (const job of jobs) {
-        const kind = job.schedule?.kind;
-        if (kind !== 'cron' && kind !== 'rrule') continue;
-        if (job.schedule.tz === appTimezone) continue;
-        try {
-          const normalized = normalizeCronSchedule(
-            scheduleToRequest(job.schedule),
-            nowMs,
-            appTimezone
-          );
-          // #2473：仅字段级更新调度，避免整行 upsert 回退并发运行状态/最近执行字段
-          await this.store.updateScheduleFields(
-            job.id,
-            normalized.schedule,
-            normalized.schedule.display,
-            job.state === CRON_JOB_STATE.scheduled
-              ? (normalized.nextRunAt ?? null)
-              : null,
-            Date.now()
-          );
-          migrated += 1;
-        } catch {
-          // @ignore-catch — 单条历史任务规则无法按新时区重算时保留原配置
-        }
-      }
-      if (migrated > 0) this.wake();
-      return migrated;
-    });
-  }
-
   async get(id: string): Promise<CronJob | undefined> {
     return this.store.getJob(id);
   }

@@ -140,7 +140,6 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
         resume: (id: string) => service.resume(id),
         runNow: (id: string) => service.runNow(id),
         delete: (id: string) => service.delete(id),
-        migrateTimezone: () => service.migrateTimezoneToApplication(),
         close: () => service.close(),
       };
     },

@@ -18,7 +18,6 @@ export interface DiagnosticsBundle {
     bunVersion: string;
   };
   memorySchemaVersion: { current: number; observed: number | null };
-  migrationState: string;
   lastError: { time: string; code: string; message: string } | null;
   lastBackupPath: string | null;
   updater: string;

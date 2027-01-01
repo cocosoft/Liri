@@ -129,7 +129,7 @@ const order: string[] = [];
 /**
  * 注册一条预算策略。
  *
- * - **同 id + 同 scope ⇒ 跳过**（模块重复加载时不得抛错，同 `registerConfigMigrations` 手法）；
+ * - **同 id + 同 scope ⇒ 跳过**（模块重复加载时不得抛错）；
  * - **同 id 不同 scope ⇒ 抛 `AppError`**（真实冲突，fail-closed）。
  */
 export function registerBudgetPolicy<I>(policy: BudgetPolicy<I>): void {

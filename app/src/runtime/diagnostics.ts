@@ -5,7 +5,7 @@
  *
  * **最小版**：只收集下面 9 项，**禁止扩展**。需要更多字段时先改方案，不得在代码里悄悄加。
  *   ① appVersion ② buildCommit ③ runtime（platform/arch/node/bun）
- *   ④ memorySchemaVersion ⑤ migrationState ⑥ lastError
+ *   ④ memorySchemaVersion ⑤ lastError
  *   ⑦ lastBackupPath ⑧ updater ⑨ featureFlags
  *
  * **隐私红线（评审必查）**：
@@ -36,10 +36,7 @@ import {
   resolvePyappHome,
 } from '@openliri/infra/environment';
 import { resolveBuildIdentity } from '@openliri/infra/runtimeHost/buildIdentity';
-import {
-  configManager,
-  CONFIG_MIGRATION_FAILED_STATE,
-} from '@openliri/infra/config';
+import { configManager } from '@openliri/infra/config';
 import { CURRENT_SCHEMA_VERSION } from '@openliri/infra/memory/types/MemoryMetadata';
 import { LogLevel } from '@openliri/infra/monitoring/logs/types';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -61,7 +58,6 @@ export interface DiagnosticsBundle {
     /** 实际读到的记忆文件版本（无记忆文件 ⇒ null） */
     observed: number | null;
   };
-  migrationState: 'ok' | typeof CONFIG_MIGRATION_FAILED_STATE;
   lastError: { time: string; code: string; message: string } | null;
   lastBackupPath: string | null;
   /** 显式写入：让排查者知道补丁发不出去（桌面端无 updater） */
@@ -197,7 +193,6 @@ function readObservedMemorySchemaVersion(): number | null {
  * 收集诊断包（9 项，见文件头）
  */
 export async function collectDiagnostics(): Promise<DiagnosticsBundle> {
-  const failure = configManager.getMigrationFailure();
   const lastBackupPath =
     configManager.getLastBackupPath() ??
     getDiscoveredConfigBackup()?.path ??
@@ -217,7 +212,6 @@ export async function collectDiagnostics(): Promise<DiagnosticsBundle> {
       current: CURRENT_SCHEMA_VERSION,
       observed: readObservedMemorySchemaVersion(),
     },
-    migrationState: failure ? failure.state : 'ok',
     lastError: readLastError(),
     lastBackupPath,
     updater: 'disabled',

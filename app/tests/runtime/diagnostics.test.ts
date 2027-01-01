@@ -99,7 +99,7 @@ function seedLocalState(): void {
 }
 
 describe('诊断包（T3）', () => {
-  it('C1：恰好 9 个顶层字段，且迁移状态/记忆版本/updater 如实', async () => {
+  it('C1：恰好 8 个顶层字段，且记忆版本/updater 如实', async () => {
     seedLocalState();
 
     const bundle = await collectDiagnostics();
@@ -110,14 +110,12 @@ describe('诊断包（T3）', () => {
         'buildCommit',
         'runtime',
         'memorySchemaVersion',
-        'migrationState',
         'lastError',
         'lastBackupPath',
         'updater',
         'featureFlags',
       ].sort()
     );
-    expect(bundle.migrationState).toBe('ok');
     expect(bundle.updater).toBe('disabled');
     expect(bundle.memorySchemaVersion).toEqual({
       current: CURRENT_SCHEMA_VERSION,

@@ -1,18 +1,11 @@
 /**
- * M0 配置迁移 v3 + env 注入收敛单测
- *
- * 覆盖（对应方案 §六b 验收）：
- * - M0 兼容迁移：历史 flat key（permission.workspaces / permission.rules）
- *   迁移后合并进 permission 整块且不丢失数据
- * - M0 env 注入：面板仅配 customRules（无信任工作区）时，env 注入
- *   仅合并 trustedWorkspaces，customRules 保留
+ * 配置 env 注入与点号路径读写单测
  */
 
 import { describe, expect, it, afterAll } from 'bun:test';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConfigMigration } from '@openliri/infra/config/ConfigMigration';
 import { injectTrustedWorkspaceFromEnv } from '@openliri/infra/config/envInject';
 import { ConfigManager } from '@openliri/infra/config/ConfigManager';
 
@@ -26,64 +19,6 @@ afterAll(() => {
       // 忽略清理失败
     }
   }
-});
-
-describe('ConfigMigration v3（flat key → permission 整块）', () => {
-  it('合并 permission.workspaces / permission.rules 且不丢失数据', () => {
-    const raw = {
-      migrationVersion: 2,
-      'permission.workspaces': {
-        mode: 'strict',
-        trustedWorkspaces: [
-          { path: '/ws/a', trustLevel: 'work', enabled: true },
-        ],
-      },
-      'permission.rules': {
-        customRules: {
-          commandRules: {
-            mode: 'blacklist',
-            blacklist: [{ pattern: 'rm -rf' }],
-          },
-        },
-      },
-    };
-
-    const migrated = ConfigMigration.migrate(raw) as Record<string, unknown>;
-    const permission = migrated['permission'] as Record<string, unknown>;
-
-    // flat key 已清除
-    expect(migrated['permission.workspaces']).toBeUndefined();
-    expect(migrated['permission.rules']).toBeUndefined();
-    // 数据合并且保留
-    expect(permission['mode']).toBe('strict');
-    expect(permission['trustedWorkspaces']).toEqual([
-      { path: '/ws/a', trustLevel: 'work', enabled: true },
-    ]);
-    expect(
-      (permission['customRules'] as { commandRules: { blacklist: unknown[] } })
-        .commandRules.blacklist
-    ).toEqual([{ pattern: 'rm -rf' }]);
-    // 迁移版本已更新
-    expect(migrated['migrationVersion']).toBe(3);
-  });
-
-  it('无 flat key 时迁移不改写 permission', () => {
-    const raw = {
-      migrationVersion: 2,
-      permission: { mode: 'default', customRules: {} },
-    };
-    const migrated = ConfigMigration.migrate(raw) as Record<string, unknown>;
-    expect(migrated['permission']).toEqual({
-      mode: 'default',
-      customRules: {},
-    });
-  });
-
-  it('needsMigration 仅对低版本返回 true', () => {
-    expect(ConfigMigration.needsMigration({ migrationVersion: 2 })).toBe(true);
-    expect(ConfigMigration.needsMigration({ migrationVersion: 3 })).toBe(false);
-    expect(ConfigMigration.needsMigration({})).toBe(true);
-  });
 });
 
 describe('injectTrustedWorkspaceFromEnv（仅合并 trustedWorkspaces）', () => {
@@ -243,48 +178,3 @@ describe('ConfigManager 点号路径读写一致（M0 语义统一，§六b）',
  * ⇒ 有值的旧扁平键永久驻留 config.json）。此处锁三件事：值折入且不丢失 ·
  * 源扁平键已清除 · 顶层 `migrationVersion` 保留（版本标记，不在清除列）。
  */
-describe('ConfigMigration v2（flat → 分组 + 收尾清除）', () => {
-  it('折叠进 notifications/features/internal 后清除源扁平键', () => {
-    const migrated = ConfigMigration.migrate({
-      migrationVersion: 1,
-      preferredNotifChannel: 'native',
-      messageIdleNotifThresholdMs: 12345,
-      autoCompactEnabled: false,
-      showTurnDuration: false,
-      numStartups: 7,
-      userID: 'u-42',
-      tipsHistory: { tipA: 3 },
-    }) as Record<string, unknown>;
-
-    // ① 值折入分组（无丢失）
-    expect(migrated['notifications']).toMatchObject({
-      preferredChannel: 'native',
-      idleThresholdMs: 12345,
-    });
-    expect(migrated['features']).toMatchObject({
-      autoCompact: false,
-      showTurnDuration: false,
-    });
-    expect(migrated['internal']).toMatchObject({
-      numStartups: 7,
-      userID: 'u-42',
-      tipsHistory: { tipA: 3 },
-    });
-
-    // ② 源扁平键已清除
-    for (const key of [
-      'preferredNotifChannel',
-      'messageIdleNotifThresholdMs',
-      'autoCompactEnabled',
-      'showTurnDuration',
-      'numStartups',
-      'userID',
-      'tipsHistory',
-    ]) {
-      expect(migrated[key]).toBeUndefined();
-    }
-
-    // ③ 顶层版本标记保留
-    expect(migrated['migrationVersion']).toBe(3);
-  });
-});

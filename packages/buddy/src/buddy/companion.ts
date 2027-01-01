@@ -130,7 +130,7 @@ export function rollWithSeed(seed: string): Roll {
 export function companionUserId(): string {
   const config = getGlobalConfig();
   // 2026-10-06（P2-8 ② 配置字段迁移收尾）：改读**嵌套形态** `internal.userID`
-  // —— 旧扁平 `config.userID` 已随 `ConfigMigration.migrateToV2` 折入 `internal`
+  // —— 旧扁平 `config.userID` 已由历史配置迁移折入 `internal`
   // 并删声明；`oauthAccount.accountUuid` 优先级不变（常规安装取它）。
   return config.oauthAccount?.accountUuid ?? config.internal?.userID ?? 'anon';
 }

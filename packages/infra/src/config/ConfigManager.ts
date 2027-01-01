@@ -27,7 +27,6 @@ import {
   ConfigSource,
 } from './types.js';
 import { ConfigValidator } from './ConfigValidator.js';
-import { ConfigMigration } from './ConfigMigration.js';
 import {
   AppError,
   ErrorCategory,
@@ -295,25 +294,6 @@ function stableStringify(value: unknown, debugLabel?: string): string {
 }
 
 /**
- * 配置迁移失败后的降级状态标识
- *
- * 单一事实源：诊断包（`collectDiagnostics().migrationState`）与降级判断共用本常量，
- * 禁止各处重复写字符串（避免"两个地方都能决定这件事"）。
- */
-export const CONFIG_MIGRATION_FAILED_STATE = 'degraded:config-migration-failed';
-
-/** 配置迁移失败的现场（供诊断包与日志读取；只记录可自助恢复所需的最小信息） */
-export interface ConfigMigrationFailure {
-  state: typeof CONFIG_MIGRATION_FAILED_STATE;
-  /** 失败时间（毫秒） */
-  at: number;
-  /** 失败原因（已 String() 化，最多 500 字符） */
-  error: string;
-  /** 迁移前备份的绝对路径（无从备份时为 null） */
-  backupPath: string | null;
-}
-
-/**
  * 配置原子修改冲突错误
  * 在 mutateConfigFile() 检测到外部修改时抛出
  */
@@ -385,8 +365,6 @@ export class ConfigManager {
   private backupSeq = 0;
   /** 最近一次成功创建的配置备份绝对路径（诊断包读取；无备份为 null） */
   private lastBackupPath: string | null = null;
-  /** 最近一次「迁移结果落盘失败」现场（成功迁移后清除；诊断包 degraded 字段来源） */
-  private lastMigrationFailure: ConfigMigrationFailure | null = null;
 
   // --- 多源合并相关 ---
   private sourceConfigs: Map<string, Record<string, unknown>> = new Map();
@@ -493,16 +471,6 @@ export class ConfigManager {
       });
       return null;
     }
-  }
-
-  /**
-   * 最近一次「迁移结果落盘失败」现场
-   *
-   * - 失败 ⇒ `{ state: 'degraded:config-migration-failed', error, backupPath }`
-   * - 迁移成功 / 进程重启后无失败 ⇒ `null`（T2/B4：修好配置重启即自动清除降级）
-   */
-  getMigrationFailure(): ConfigMigrationFailure | null {
-    return this.lastMigrationFailure;
   }
 
   /**
@@ -887,39 +855,10 @@ export class ConfigManager {
       const fileContent = readFileSync(this.globalConfigPath, 'utf-8');
       const parsedConfig = JSON.parse(fileContent);
 
-      // 迁移配置
-      const needPersistMigration = ConfigMigration.needsMigration(parsedConfig);
-      const migratedConfig = ConfigMigration.migrate(parsedConfig);
-
-      // 迁移落盘（一次性：仅当确实发生迁移，失败 WARN 不阻断启动）
-      if (needPersistMigration) {
-        try {
-          this.atomicWriteConfig(migratedConfig as GlobalConfig);
-          this.lastMigrationFailure = null;
-          logger.info('配置迁移结果已落盘');
-        } catch (migrateErr) {
-          // 自救入口：日志与诊断包都必须给出**备份绝对路径**，否则用户无从恢复
-          const backupPath = this.getLastBackupPath();
-          this.lastMigrationFailure = {
-            state: CONFIG_MIGRATION_FAILED_STATE,
-            at: Date.now(),
-            error: String(migrateErr).slice(0, 500),
-            backupPath,
-          };
-          logger.warn(
-            '配置迁移落盘失败（migration-failed，不阻断启动），下次启动将重试',
-            {
-              error: String(migrateErr),
-              backupPath,
-            }
-          );
-        }
-      }
-
       // 合并默认配置
       const config: GlobalConfig = {
         ...createDefaultGlobalConfig(),
-        ...migratedConfig,
+        ...parsedConfig,
       };
 
       // 验证配置

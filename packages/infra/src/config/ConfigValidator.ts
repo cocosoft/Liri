@@ -28,7 +28,7 @@ export class ConfigValidator {
     // 2026-10-06（P2-8 ② 配置字段迁移收尾）：原 14 条「向后兼容的已废弃字段」
     // （`numStartups` / `preferredNotifChannel` / `autoCompactEnabled` / `showTurnDuration` /
     //  `tipsHistory` / `cachedStatsigGates` …）规则已删除 —— 这些扁平键已由
-    // `ConfigMigration.migrateToV2` 折入 `notifications`/`features`/`internal` 并清除，
+    // 历史迁移曾折入 `notifications`/`features`/`internal` 并清除，
     // 保留只会对「不存在的键」做无意义校验（`required:false` 且未定义即跳过 ⇒ 从来只空转）。
   ];
 

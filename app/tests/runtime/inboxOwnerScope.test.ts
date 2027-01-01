@@ -136,10 +136,10 @@ describe('门禁：InboxManager 的行级读写 SQL 不许漏 owner_key', () => 
     const idWithOwner = src.match(/WHERE id = \? AND owner_key = \?/g) ?? [];
     expect(idWithOwner.length).toBeGreaterThanOrEqual(4);
 
-    // 建表：三张表都要有 owner_key 列
+    // 建表：三张表都要有 owner_key 列（旧库补列迁移已清理）
     const ownerColumns =
       src.match(/owner_key TEXT NOT NULL DEFAULT 'local:local'/g) ?? [];
-    expect(ownerColumns.length).toBeGreaterThanOrEqual(4);
+    expect(ownerColumns.length).toBeGreaterThanOrEqual(3);
 
     // 去重唯一索引必须把 owner_key 纳入键（否则同租户不同用户会互相顶掉）
     expect(src).toMatch(

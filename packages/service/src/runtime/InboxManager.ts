@@ -431,15 +431,13 @@ export class InboxManager {
       );
     });
 
-    await this._ensureOwnerColumn(db, 'approval_audit_log');
+    await new Promise<void>((resolve, reject) => {
+      db.run(
+        'CREATE INDEX IF NOT EXISTS idx_inbox_owner ON inbox_items(owner_key)',
+        (err: Error | null) => (err ? reject(err) : resolve())
+      );
+    });
 
-    // Phase 4: 幂等列迁移（channel_id, channel_session_id, channel_conversation_id）
-    await this._migrateSchema(db);
-
-    // Phase 4.0（2026-10-27）：`owner_key` 索引**必须在补列之后**创建。
-    // 原实现把它写在建表的同一个 `exec` 里 ⇒ 旧库（无该列）执行到
-    // `CREATE INDEX … (owner_key)` 即抛 `table inbox_items has no column named owner_key`
-    // ⇒ `_createTable` 整体失败 ⇒ 审批提交全部降级为 "Inbox unavailable"。
     await new Promise<void>((resolve, reject) => {
       db.run(
         'CREATE INDEX IF NOT EXISTS idx_inbox_owner ON inbox_items(owner_key)',
@@ -469,8 +467,6 @@ export class InboxManager {
         }
       );
     });
-    await this._ensureOwnerColumn(db, 'session_inbox_map');
-
     // P0-3（2026-10-27）：启动期 schema **自检** —— 三张表的必备列缺失即 error。
     // 实测教训：v0.5.15 之前 `owner_key` 缺失只留一条 warn，日志里看不出"审批已全废"。
     await this._assertSchemaComplete(db);
@@ -511,74 +507,6 @@ export class InboxManager {
         tables: required.map(([t]) => t),
       });
     }
-  }
-
-  /** 幂等列迁移：通过 PRAGMA table_info 检测列是否存在，仅新增缺失列 */
-  private async _migrateSchema(db: Database): Promise<void> {
-    const columns: { name: string }[] = await new Promise((resolve, reject) => {
-      db.all(
-        'PRAGMA table_info(inbox_items)',
-        (err: Error | null, rows: { name: string }[]) => {
-          if (err) reject(err);
-          else resolve(rows);
-        }
-      );
-    });
-    const existing = new Set(columns.map((c) => c.name));
-
-    const migrations: [string, string][] = [
-      [
-        'channel_id',
-        "ALTER TABLE inbox_items ADD COLUMN channel_id TEXT DEFAULT ''",
-      ],
-      [
-        'channel_session_id',
-        "ALTER TABLE inbox_items ADD COLUMN channel_session_id TEXT DEFAULT ''",
-      ],
-      [
-        'channel_conversation_id',
-        "ALTER TABLE inbox_items ADD COLUMN channel_conversation_id TEXT DEFAULT ''",
-      ],
-      [
-        'trace_id',
-        "ALTER TABLE inbox_items ADD COLUMN trace_id TEXT DEFAULT ''",
-      ],
-      [
-        'owner_key',
-        "ALTER TABLE inbox_items ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'",
-      ],
-    ];
-
-    for (const [col, sql] of migrations) {
-      if (!existing.has(col)) {
-        await new Promise<void>((resolve, reject) => {
-          db.run(sql, (err: Error | null) => {
-            if (err) reject(err);
-            else resolve();
-          });
-        });
-        logger.info(`Schema migrated: added column ${col}`);
-      }
-    }
-
-    // 另两张表的补列在各自建表之后进行（新库已带列；旧库在此幂等补齐）
-  }
-
-  /** 幂等补列（`PRAGMA table_info` 判存在；`ALTER` 不能改主键，只补列） */
-  private async _ensureOwnerColumn(db: Database, table: string): Promise<void> {
-    const columns: { name: string }[] = await new Promise((resolve, reject) => {
-      db.all(`PRAGMA table_info(${table})`, (err: Error | null, rows) => {
-        if (err) reject(err);
-        else resolve(rows as { name: string }[]);
-      });
-    });
-    if (columns.some((c) => c.name === 'owner_key')) return;
-    await new Promise<void>((resolve, reject) => {
-      db.run(
-        `ALTER TABLE ${table} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
-        (err: Error | null) => (err ? reject(err) : resolve())
-      );
-    });
   }
 
   /**

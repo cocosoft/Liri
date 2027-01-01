@@ -647,7 +647,8 @@ export async function handleGetSessionMessageBlocks(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const result = await coreAPI.getSessionMessages(sessionId);
+    // #2858：按 messageId 精确定位，仅回传/注入目标消息，避免路由层全量取会话消息
+    const result = await coreAPI.getSessionMessages(sessionId, { messageId });
     const messages = Array.isArray(result)
       ? result
       : result &&

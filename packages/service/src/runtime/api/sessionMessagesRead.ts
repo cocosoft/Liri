@@ -272,6 +272,8 @@ export class SessionMessagesRead {
       cursor?: string;
       /** P0-4：`true` = 审计视图（含 PDCA 步骤消息）；缺省只返回用户面消息 */
       includeTaskMessages?: boolean;
+      /** #2858：仅返回指定 messageId（单条 blocks 回补） */
+      messageId?: string;
     }
   ): Promise<{
     messages: Array<{
@@ -308,7 +310,9 @@ export class SessionMessagesRead {
         const afterDerive = Date.now();
         // 删除墓碑/编辑覆盖已在 `_deriveSessionMessagesFromEvents` 内按
         // 「metadata 兼容桥 → 事件投影快照」顺序应用（事件快照权威）。
-        const visible = derived;
+        const visible = effectiveQuery?.messageId
+          ? derived.filter((m) => m.id === effectiveQuery.messageId)
+          : derived;
         await this._attachPendingApprovalBlocks(
           sessionId,
           visible as unknown as UnifiedMessage[]
@@ -367,7 +371,10 @@ export class SessionMessagesRead {
             // 分页游标透传（方案 C）
             lastEventSeq: m.lastEventSeq,
           }));
-          const fallbackMapped = dedupeMessagesToolCallBlocks(mapped);
+          const deduped = dedupeMessagesToolCallBlocks(mapped);
+          const fallbackMapped = effectiveQuery?.messageId
+            ? deduped.filter((m) => m.id === effectiveQuery.messageId)
+            : deduped;
           return this._finalizeHistoryPage(
             sessionId,
             effectiveQuery,
@@ -377,7 +384,7 @@ export class SessionMessagesRead {
         }
       }
     } catch (_err) {
-      // 持久化读取失败，降级到内存缓存
+      // @ignore-catch — 持久化读取失败，降级到内存缓存
     }
 
     // fallback: 从内存缓存读取
@@ -435,7 +442,10 @@ export class SessionMessagesRead {
         metadata: msg.metadata as Record<string, unknown> | undefined,
       };
     });
-    const memoryMapped = dedupeMessagesToolCallBlocks(mapped);
+    const dedupedMemory = dedupeMessagesToolCallBlocks(mapped);
+    const memoryMapped = effectiveQuery?.messageId
+      ? dedupedMemory.filter((m) => m.id === effectiveQuery.messageId)
+      : dedupedMemory;
     return this._finalizeHistoryPage(
       sessionId,
       effectiveQuery,
@@ -452,6 +462,7 @@ export class SessionMessagesRead {
       maxVisible?: number;
       cursor?: string;
       includeTaskMessages?: boolean;
+      messageId?: string;
     }
   ):
     | {
@@ -459,6 +470,7 @@ export class SessionMessagesRead {
         before?: number;
         maxVisible?: number;
         includeTaskMessages?: boolean;
+        messageId?: string;
         cursorBoundaryId?: string;
         cursorExclusive?: boolean;
       }
@@ -732,6 +744,7 @@ export class SessionMessagesRead {
         .digest('hex');
       return `${generation}|${sizeBytes}|${metaHash}`;
     } catch {
+      // @ignore-catch — 摘要计算失败按无摘要返回，读取路径可安全回退
       return null;
     }
   }

@@ -16,8 +16,8 @@ import { join } from 'path';
 import { existsSync } from 'fs';
 import type { Dirent } from 'fs';
 import {
+  resolveDataDir,
   resolveMemoryDir,
-  resolveSessionsDir,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -134,75 +134,63 @@ export async function rollbackConsolidationLock(
   }
 }
 
-/** 会话分区里**不**是会话的目录（回收站 / pid 占位） */
-const SESSION_SKIP_DIRS = new Set(['.trash', 'pid']);
-/** 判断"会话被触碰"的活动文件（目录 mtime 在文件写入时不更新，故看文件） */
-const SESSION_ACTIVITY_FILES = [
-  'messages.jsonl',
-  'events.jsonl',
-  'session.json',
-];
+const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 
 /**
- * 列出 `sinceMs` 之后被触碰的会话 id。
+ * 列出 `sinceMs` 之后被触碰的内核会话 id。
  *
- * 修复（2026-11-25）：原实现对 `resolveSessionsDir()` **目录**做 `readFile` ⇒ 恒抛错 ⇒ 恒 `[]`
- * ⇒ AutoDream 的 `minSessions` 门槛永不满足（自动梦永久空转，仅 manual `force` 可达）。
- * 现按真实布局扫描：`<sessionsDir>/<sessionId>/…`（活动文件 mtime），并兼容旧的 `<id>.json` 文件。
+ * 会话事实源为 `<dataDir>/session-kernel/s_<encodedId>/`；任一非隐藏文件 mtime 晚于基准
+ * 即视为触碰，跳过 `.trash` 等非会话目录。
  */
 export async function listSessionsTouchedSince(
   sinceMs: number
 ): Promise<string[]> {
-  const sessionsDir = resolveSessionsDir();
+  const kernelRoot = join(resolveDataDir(), KERNEL_SESSIONS_DIR_NAME);
   const candidates: string[] = [];
 
   let entries: Dirent[];
   try {
-    entries = await readdir(sessionsDir, { withFileTypes: true });
+    entries = await readdir(kernelRoot, { withFileTypes: true });
   } catch {
-    // 会话目录不存在（首次启动/未产生会话）⇒ 无候选，不报错
+    // 会话根不存在（首次启动/未产生会话）⇒ 无候选，不报错
     return [];
   }
 
   for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue;
-    if (SESSION_SKIP_DIRS.has(entry.name)) continue;
-
-    // 旧布局：`<id>.json` 文件
-    if (entry.isFile()) {
-      if (!entry.name.endsWith('.json')) continue;
-      try {
-        const s = await stat(join(sessionsDir, entry.name));
-        if (s.mtimeMs > sinceMs) candidates.push(entry.name.slice(0, -5));
-      } catch {
-        // 读取期间被删除 ⇒ 跳过
-      }
+    if (!entry.isDirectory()) continue;
+    if (!entry.name.startsWith('s_')) continue;
+    let sessionId: string;
+    try {
+      sessionId = decodeURIComponent(entry.name.slice(2));
+    } catch {
       continue;
     }
-
-    if (!entry.isDirectory()) continue;
-
-    // 新布局：`<sessionId>/…`；任一活动文件晚于基准即视为触碰
-    const sessionPath = join(sessionsDir, entry.name);
+    const sessionPath = join(kernelRoot, entry.name);
+    let files: Dirent[];
+    try {
+      files = await readdir(sessionPath, { withFileTypes: true });
+    } catch {
+      continue;
+    }
     let touched = false;
-    for (const file of SESSION_ACTIVITY_FILES) {
+    for (const file of files) {
+      if (!file.isFile() || file.name.startsWith('.')) continue;
       try {
-        const s = await stat(join(sessionPath, file));
+        const s = await stat(join(sessionPath, file.name));
         if (s.mtimeMs > sinceMs) {
           touched = true;
           break;
         }
       } catch {
-        // 该文件不存在（会话尚未落盘该产物）⇒ 试下一个
+        // 读取期间被删除/压缩切换 ⇒ 跳过该文件
       }
     }
-    if (touched) candidates.push(entry.name);
+    if (touched) candidates.push(sessionId);
   }
 
   candidates.sort();
   return candidates;
 }
-
 export async function recordConsolidation(): Promise<void> {
   try {
     await mkdir(getAutoMemPath(), { recursive: true });

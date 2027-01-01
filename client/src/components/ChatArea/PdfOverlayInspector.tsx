@@ -1,0 +1,177 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { OfficePdfOverlayInfo } from "../../types/office";
+
+function normalizeColor(value: string | undefined): string {
+  const raw = (value ?? "").trim();
+  return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : "#000000";
+}
+
+/** 选中的单个 PDF 叠加对象属性面板（颜色/透明度/字号/旋转角）。 */
+export function PdfOverlayInspector({
+  overlay,
+  onUpdate,
+}: {
+  overlay: OfficePdfOverlayInfo;
+  onUpdate: (patch: Record<string, unknown>) => void;
+}) {
+  const { t } = useTranslation();
+  const action = overlay.action.toLowerCase();
+  const supportsColor = action !== "image_overlay" && action !== "image";
+  const supportsFontSize =
+    action === "text_overlay" ||
+    action === "text" ||
+    action === "stamp" ||
+    action === "annotation" ||
+    action === "annotate";
+  const supportsRotation =
+    action === "text_overlay" ||
+    action === "text" ||
+    action === "stamp" ||
+    action === "image_overlay" ||
+    action === "image";
+  const [color, setColor] = useState(normalizeColor(overlay.color));
+  const [opacity, setOpacity] = useState(String(overlay.opacity ?? 1));
+  const [fontSize, setFontSize] = useState(String(overlay.fontSize ?? ""));
+  const [rotation, setRotation] = useState(String(overlay.rotation ?? 0));
+
+  useEffect(() => {
+    setColor(normalizeColor(overlay.color));
+    setOpacity(String(overlay.opacity ?? 1));
+    setFontSize(String(overlay.fontSize ?? ""));
+    setRotation(String(overlay.rotation ?? 0));
+  }, [
+    overlay.revision,
+    overlay.color,
+    overlay.opacity,
+    overlay.fontSize,
+    overlay.rotation,
+  ]);
+
+  const commitNumber = (
+    raw: string,
+    min: number,
+    max: number,
+    patchKey: string,
+    current: number,
+  ) => {
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) {
+      if (patchKey === "opacity") setOpacity(String(current));
+      else if (patchKey === "font_size") setFontSize(String(current));
+      else if (patchKey === "rotation") setRotation(String(current));
+      return;
+    }
+    const next = Math.min(max, Math.max(min, parsed));
+    if (Math.abs(next - current) < 1e-6) return;
+    onUpdate({ [patchKey]: next });
+  };
+
+  const inputClass =
+    "w-14 rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100";
+  return (
+    <div
+      data-testid="pdf-overlay-inspector"
+      className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-md border border-gray-200 bg-white/95 px-2 py-1 text-[10px] text-gray-700 shadow-md dark:border-neutral-700 dark:bg-neutral-900/95 dark:text-gray-200"
+    >
+      <span className="font-mono font-medium text-blue-700 dark:text-blue-300">
+        #{overlay.revision} {overlay.action}
+      </span>
+      {supportsColor && (
+        <label className="flex items-center gap-1">
+          {t("office.editFieldColor", "颜色")}
+          <input
+            type="color"
+            data-testid="pdf-overlay-inspector-color"
+            value={color}
+            onChange={(event) => setColor(event.target.value)}
+            onBlur={() => {
+              const next = normalizeColor(color);
+              if (next !== normalizeColor(overlay.color)) onUpdate({ color: next });
+            }}
+            className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+          />
+        </label>
+      )}
+      <label className="flex items-center gap-1">
+        {t("office.editFieldPdfOpacity", "透明度")}
+        <input
+          type="number"
+          data-testid="pdf-overlay-inspector-opacity"
+          min={0}
+          max={1}
+          step={0.05}
+          value={opacity}
+          onChange={(event) => setOpacity(event.target.value)}
+          onBlur={() =>
+            commitNumber(
+              opacity,
+              0,
+              1,
+              "opacity",
+              overlay.opacity ?? 1,
+            )
+          }
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          className={inputClass}
+        />
+      </label>
+      {supportsFontSize && (
+        <label className="flex items-center gap-1">
+          {t("office.editFieldFontSize", "字号")}
+          <input
+            type="number"
+            data-testid="pdf-overlay-inspector-font-size"
+            min={4}
+            max={200}
+            step={1}
+            value={fontSize}
+            onChange={(event) => setFontSize(event.target.value)}
+            onBlur={() =>
+              commitNumber(
+                fontSize,
+                4,
+                200,
+                "font_size",
+                overlay.fontSize ?? 14,
+              )
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className={inputClass}
+          />
+        </label>
+      )}
+      {supportsRotation && (
+        <label className="flex items-center gap-1">
+          {t("office.editFieldPdfRotation", "旋转")}
+          <input
+            type="number"
+            data-testid="pdf-overlay-inspector-rotation"
+            min={0}
+            max={359}
+            step={1}
+            value={rotation}
+            onChange={(event) => setRotation(event.target.value)}
+            onBlur={() =>
+              commitNumber(
+                rotation,
+                0,
+                359,
+                "rotation",
+                overlay.rotation ?? 0,
+              )
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className={inputClass}
+          />
+        </label>
+      )}
+    </div>
+  );
+}

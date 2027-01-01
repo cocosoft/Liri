@@ -499,6 +499,13 @@ describe("PdfPreview 办公草稿协同", () => {
         fields: { name: "Bob" },
       }),
     );
+    await waitFor(() =>
+      expect(
+        screen
+          .getByTestId("pdf-form-field-name")
+          .getAttribute("data-highlighted"),
+      ).toBe("true"),
+    );
   });
 
   it("PDF 表单字段：写回失败时恢复服务端值并提示错误", async () => {

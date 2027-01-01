@@ -30,6 +30,13 @@ export function usePdfFormFields({
   const [fields, setFields] = useState<OfficePdfFormField[]>([]);
   const [values, setValues] = useState<Record<string, PdfFormFieldValue>>({});
   const [failedFieldPage, setFailedFieldPage] = useState<number | null>(null);
+  const [highlightedField, setHighlightedField] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!highlightedField) return;
+    const timer = window.setTimeout(() => setHighlightedField(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [highlightedField]);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,6 +97,7 @@ export function usePdfFormFields({
         return;
       }
       setFailedFieldPage(null);
+      setHighlightedField(name);
       onError(null);
     },
     [fields, onError, selectedFile, t],
@@ -107,5 +115,6 @@ export function usePdfFormFields({
     handleCommit,
     failedFieldPage,
     clearFailedFieldPage,
+    highlightedField,
   };
 }

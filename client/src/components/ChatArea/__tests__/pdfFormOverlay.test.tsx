@@ -123,6 +123,42 @@ describe("mapPdfRectToPercent", () => {
     expect(screen.queryByTestId("pdf-form-field-control-signature")).toBeNull();
   });
 
+  it("成功写回字段可显示短暂高亮环", () => {
+    const props = {
+      pageNumber: 1,
+      pageViewport: {
+        width: 600,
+        height: 800,
+        transform: [1, 0, 0, -1, 0, 800],
+      },
+      fields: [
+        {
+          name: "name",
+          type: "text" as const,
+          value: "Alice",
+          widgets: [{ pageIndex: 0, x: 50, y: 200, width: 100, height: 20 }],
+        },
+      ],
+      values: { name: "Alice" },
+      onChange: () => {},
+      onCommit: () => {},
+    };
+    const { rerender } = render(<PdfFormOverlayLayer {...props} />);
+    expect(
+      screen
+        .getByTestId("pdf-form-field-name")
+        .getAttribute("data-highlighted"),
+    ).toBeNull();
+    rerender(
+      <PdfFormOverlayLayer {...props} highlightedField="name" />,
+    );
+    expect(
+      screen
+        .getByTestId("pdf-form-field-name")
+        .getAttribute("data-highlighted"),
+    ).toBe("true");
+  });
+
   it("必填字段为空时标记 aria-invalid，填写后清除", () => {
     const viewport = {
       width: 600,

@@ -380,3 +380,6 @@ export const MEMORY_BATCH_RETRY_MAX_DELAY_MS = 30_000;
 
 /** 项目实体 ID（`proj_<timestamp>_<suffix>`）唯一识别正则。 @kind A */
 export const PROJECT_ENTITY_ID_RE = /^proj_\d+_[a-z0-9]+$/i;
+
+/** 会话内核存储目录名（`<dataDir>/session-kernel`）唯一事实源。 @kind A */
+export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';

@@ -30,6 +30,7 @@
 
 import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
+import { KERNEL_SESSIONS_DIR_NAME } from '@openliri/infra/constants';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
@@ -38,7 +39,6 @@ import { projectKernelSessionById } from '@modules/session/kernel/SessionCatalog
 import type { DerivedMessage } from '@modules/session/storage/EventMessageDeriver';
 import type { SessionDigest } from '../types.js';
 
-const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 
 interface ReadSessionOpts {
   maxTokens?: number;

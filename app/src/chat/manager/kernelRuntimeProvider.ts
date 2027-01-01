@@ -19,6 +19,7 @@ import {
   writeFile,
 } from 'fs/promises';
 import { join } from 'path';
+import { KERNEL_SESSIONS_DIR_NAME } from '@openliri/infra/constants';
 import {
   resolveScopedDataDir,
   resolveWorktreeHash,
@@ -71,7 +72,7 @@ import {
   type KernelSessionReadHook,
 } from './kernelStreamRead';
 
-export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
+export { KERNEL_SESSIONS_DIR_NAME };
 const KERNEL_TRASH_DIR_NAME = '.trash';
 const KERNEL_TRASH_PREFIX = 'trash_';
 const KERNEL_LITE_INDEX_FILE = 'lite-sessions.v1.json';

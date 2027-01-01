@@ -13,6 +13,7 @@ import {
   writeFile,
 } from 'fs/promises';
 import { join } from 'path';
+import { KERNEL_SESSIONS_DIR_NAME } from '../../constants/index.js';
 import { existsSync } from 'fs';
 import type { Dirent } from 'fs';
 import {
@@ -134,7 +135,6 @@ export async function rollbackConsolidationLock(
   }
 }
 
-const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 
 /**
  * 列出 `sinceMs` 之后被触碰的内核会话 id。

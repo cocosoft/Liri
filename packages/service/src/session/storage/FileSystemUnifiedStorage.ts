@@ -622,6 +622,15 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   private async persistSession(session: UnifiedSession): Promise<void> {
+    // #2824：顶层 title 缺失时用 metadata.title 回填，避免 API/侧栏丢标题
+    if (
+      (typeof session.title !== 'string' || !session.title.trim()) &&
+      typeof (session.metadata as { title?: unknown } | undefined)?.title ===
+        'string'
+    ) {
+      const metaTitle = (session.metadata as { title: string }).title;
+      if (metaTitle.trim()) session.title = metaTitle;
+    }
     // TB-14（2026-09-24）写侧拦截：外部进程已删除 ⇒ 拒绝落盘（否则 mkdir 会把目录重建）
     if (this.isExternallyDeleted(session.id)) {
       logger.warn(
@@ -1241,8 +1250,33 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         });
         return;
       }
-      this.sessions.set(session.id, { ...session });
-      await this.persistSession(session);
+      // #2824：元数据/标题更新按合并写回，避免调用方传入部分视图时覆写掉
+      // 顶层 title 或其它 metadata 字段（真机 session.json 被最小 metadata 覆盖）。
+      const existing = this.sessions.get(session.id);
+      const mergedMetadata = {
+        ...(existing?.metadata ?? {}),
+        ...(session.metadata ?? {}),
+      };
+      const metaTitle =
+        typeof (mergedMetadata as { title?: unknown }).title === 'string'
+          ? (mergedMetadata as { title: string }).title
+          : '';
+      const resolvedTitle =
+        (typeof session.title === 'string' && session.title.trim()
+          ? session.title
+          : '') ||
+        (typeof existing?.title === 'string' && existing.title.trim()
+          ? existing.title
+          : '') ||
+        metaTitle;
+      const merged: UnifiedSession = {
+        ...(existing ?? {}),
+        ...session,
+        ...(resolvedTitle ? { title: resolvedTitle } : {}),
+        metadata: mergedMetadata,
+      };
+      this.sessions.set(session.id, merged);
+      await this.persistSession(merged);
     });
   }
 

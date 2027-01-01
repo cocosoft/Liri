@@ -923,6 +923,16 @@ export class SessionTitling {
           storedSession.metadata.metadataRevision =
             nextRevision ??
             nextMetadataRevision(readMetadataRevision(storedSession.metadata));
+          if (
+            (typeof storedSession.title !== 'string' ||
+              !storedSession.title.trim()) &&
+            typeof (storedSession.metadata as { title?: unknown }).title ===
+              'string'
+          ) {
+            const metaTitle = (storedSession.metadata as { title: string })
+              .title;
+            if (metaTitle.trim()) storedSession.title = metaTitle;
+          }
           await gateway.updateSession(storedSession);
         }
       }

@@ -130,6 +130,8 @@ export interface OfficePdfOverlayInfo {
   fontSize?: number;
   rotation?: number;
   imagePath?: string;
+  borderWidth?: number;
+  borderColor?: string;
   reference?: string;
 }
 
@@ -504,6 +506,13 @@ export class OfficeEditSessionService {
         : typeof raw['imagePath'] === 'string'
           ? raw['imagePath']
           : undefined;
+    const borderWidth = numOf(['border_width', 'borderWidth']);
+    const borderColor =
+      typeof raw['border_color'] === 'string'
+        ? raw['border_color']
+        : typeof raw['borderColor'] === 'string'
+          ? raw['borderColor']
+          : undefined;
     return {
       revision,
       action,
@@ -519,6 +528,8 @@ export class OfficeEditSessionService {
       ...(fontSize !== undefined ? { fontSize } : {}),
       ...(rotation !== undefined ? { rotation } : {}),
       ...(imagePath !== undefined ? { imagePath } : {}),
+      ...(borderWidth !== undefined ? { borderWidth } : {}),
+      ...(borderColor !== undefined ? { borderColor } : {}),
       ...(record.reference ? { reference: record.reference } : {}),
     };
   }

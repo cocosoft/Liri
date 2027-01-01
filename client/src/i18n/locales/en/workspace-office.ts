@@ -279,6 +279,8 @@ export const enWorkspaceOffice = {
   pdfOverlayHeight: "Height",
   pdfOverlayFontPath: "Font file",
   pdfOverlayFontPathPlaceholder: "Optional, built-in font by default",
+  pdfOverlayBorderWidth: "Border width",
+  pdfOverlayBorderColor: "Border color",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

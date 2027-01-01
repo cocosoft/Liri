@@ -60,6 +60,20 @@ describe("PdfOverlayInspector", () => {
     fireEvent.change(height, { target: { value: "60" } });
     fireEvent.blur(height);
     expect(onUpdate).toHaveBeenCalledWith({ height: 60 });
+
+    const borderWidth = screen.getByTestId(
+      "pdf-overlay-inspector-border-width",
+    ) as HTMLInputElement;
+    fireEvent.change(borderWidth, { target: { value: "3" } });
+    fireEvent.blur(borderWidth);
+    expect(onUpdate).toHaveBeenCalledWith({ border_width: 3 });
+
+    const borderColor = screen.getByTestId(
+      "pdf-overlay-inspector-border-color",
+    ) as HTMLInputElement;
+    fireEvent.change(borderColor, { target: { value: "#00aa00" } });
+    fireEvent.blur(borderColor);
+    expect(onUpdate).toHaveBeenCalledWith({ border_color: "#00aa00" });
   });
 
   it("图片叠加隐藏颜色与字号，仅显示透明度与旋转", () => {

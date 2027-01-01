@@ -938,6 +938,8 @@ export interface PdfStampOptions {
   opacity?: number;
   rotation?: number;
   fontPath?: string;
+  borderWidth?: number;
+  borderColor?: string;
 }
 
 /** 在指定页叠加矢量印章框（边框 + 文字，不修改原页面内容流）。 */
@@ -990,7 +992,16 @@ export async function addPdfStampBuffer(
       '印章 width/height 必须是正数（pt）'
     );
   }
-  const borderWidth = Math.max(1, fontSize * 0.08);
+  const borderWidth = options.borderWidth ?? Math.max(1, fontSize * 0.08);
+  if (!Number.isFinite(borderWidth) || borderWidth < 0 || borderWidth > 50) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '印章 borderWidth 必须是 0–50 的数值（pt）'
+    );
+  }
+  const borderColor = options.borderColor
+    ? parseColor(options.borderColor)
+    : color;
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
     page.drawRectangle({
@@ -998,7 +1009,7 @@ export async function addPdfStampBuffer(
       y,
       width,
       height,
-      borderColor: color,
+      borderColor,
       borderWidth,
       opacity,
       rotate: degrees(rotation),

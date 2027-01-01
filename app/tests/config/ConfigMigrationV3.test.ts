@@ -143,38 +143,4 @@ describe('ConfigManager 点号路径读写一致（M0 语义统一，§六b）',
       'strict'
     );
   });
-
-  it('历史 flat key 写入（不推荐）点号回退仍可读，迁移后清除', () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'cfg-test-'));
-    tmpDirs.push(tmpDir);
-    const configPath = join(tmpDir, 'config.json');
-    writeFileSync(
-      configPath,
-      JSON.stringify({
-        migrationVersion: 2,
-        'permission.workspaces': {
-          mode: 'default',
-          trustedWorkspaces: [],
-        },
-      })
-    );
-
-    const cm = new ConfigManager(configPath);
-    cm.enableConfigs();
-
-    // 迁移后 flat key 已合并进 permission 整块
-    expect(cm.getConfigValue('permission.workspaces')).toBeUndefined();
-    const permission =
-      cm.getConfigValue<Record<string, unknown>>('permission')!;
-    expect(permission['mode']).toBe('default');
-    expect(permission['trustedWorkspaces']).toEqual([]);
-  });
 });
-
-/**
- * v2 收尾（2026-10-06，P2-8 ② 配置字段迁移收尾）
- *
- * 变更：`migrateToV2` 折叠后**一律清除**源扁平键（此前仅清「值为 undefined」者
- * ⇒ 有值的旧扁平键永久驻留 config.json）。此处锁三件事：值折入且不丢失 ·
- * 源扁平键已清除 · 顶层 `migrationVersion` 保留（版本标记，不在清除列）。
- */

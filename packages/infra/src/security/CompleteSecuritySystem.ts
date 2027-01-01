@@ -3,7 +3,7 @@ import { securityIntegrationService } from './SecurityIntegration';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import type { SecurityDecision } from './SecurityIntegration';
 import type { BashSecurityAnalyzer } from './BashSecurityAnalyzer';
-import type { SecurityPermissionView } from './PermissionManager';
+import type { SecurityPermissionView } from './SecurityPermissionView';
 import type { PermissionMode } from '@openliri/infra/common';
 import {
   filterMcpServersByPolicy as filterMcpPolicy,

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   PermissionType,
   SecurityPermissionView,
-} from '@openliri/infra/security/PermissionManager';
+} from '@openliri/infra/security/SecurityPermissionView';
 
 describe('SecurityPermissionView 规则读取拷贝（issue #938）', () => {
   it('getRule 返回拷贝，修改返回值不篡改 deny 规则', () => {

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   PermissionType,
   SecurityPermissionView,
-} from '@openliri/infra/security/PermissionManager';
+} from '@openliri/infra/security/SecurityPermissionView';
 
 describe('SecurityPermissionView 条件异常 fail-closed（issue #964）', () => {
   it('condition 抛异常时返回 false 不抛出', () => {

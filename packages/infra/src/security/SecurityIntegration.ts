@@ -6,7 +6,7 @@
 import { BashSecurityAnalyzer } from './BashSecurityAnalyzer';
 import type { SecurityDecision } from './types';
 import { resolveSandbox } from '@openliri/kernel/spi';
-import { SecurityPermissionView } from './PermissionManager';
+import { SecurityPermissionView } from './SecurityPermissionView';
 import { PermissionMode } from '@openliri/infra/common';
 import { configManager } from '@openliri/infra/config';
 import type { PermissionConfig } from '@openliri/infra/config/types';

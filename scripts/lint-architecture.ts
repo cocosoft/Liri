@@ -1704,7 +1704,7 @@ class ArchitectureLinter {
       'permission/utils/RuleMatcher.ts',
       'system/state/types.ts',
       'tools/types/PermissionContext.ts',
-      'security/PermissionManager.ts',
+      'security/SecurityPermissionView.ts',
       // 2026-08-29 R05-013 治理（二）：模块事实源 vs 类型中心死类型——冲突根源在类型中心
       //   - session/types/message.ts 是会话消息事实规范（@deprecated 迁 DataMessage 中），不应被报
       //   - utils/config.d.ts 是 AppConfig 配置事实源（同目录 config.ts 已于 2026-11-01 B4 删除：零引用）；utils/settings/types.ts 是 HooksSettings 事实源（类型中心版为空壳/同构副本）

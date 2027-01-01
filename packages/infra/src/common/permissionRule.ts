@@ -2,7 +2,7 @@
  * 权限行为枚举（`allow` / `deny` / `ask` / `passthrough`）
  *
  * 2026-11-01（B7 解环）：自 `permission/types/PermissionRule.ts` **下沉至叶子模块**。
- * 迁因：`security/PermissionManager.ts` 需要按 `PermissionBehavior.DENY` 判等，
+ * 迁因：`security/SecurityPermissionView.ts` 需要按 `PermissionBehavior.DENY` 判等，
  * 而 `permission` 又反向依赖 `security`（审计日志 / 规则表）⇒ `security ↔ permission`
  * 是 infra 内最后的两元环。枚举是**共享契约**、无任何行为，放叶子后两侧都只依赖 `common`；
  * `permission/types/PermissionRule.ts` 保留**同名转出**（导出面与取值逐字不变，

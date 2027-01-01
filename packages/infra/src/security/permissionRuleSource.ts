@@ -1,7 +1,7 @@
 /**
  * 主权限模块规则来源端口（2026-11-01 B7 解环）
  *
- * 背景：`security/PermissionManager.ts`（`SecurityPermissionView`）需要读取主权限模块
+ * 背景：`security/SecurityPermissionView.ts`（`SecurityPermissionView`）需要读取主权限模块
  * （`permission_rules.json`）的 deny 规则，此前直接 `new RuleManager().loadRules()`；
  * 而 `permission` 又反向依赖 `security`（审计日志 / 统一规则表）⇒
  * `security ↔ permission` 是 infra 内最后的两元环。

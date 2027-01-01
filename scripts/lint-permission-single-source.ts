@@ -204,7 +204,7 @@ const PERMISSION_DECISION_DEF_ALLOWLIST: Record<
     names: ['checkFilePathPermission'],
     reason: '本地 HTTP 服务文件入口旧授权检查；待按 #2948 收敛到统一权限内核',
   },
-  'packages/infra/src/security/PermissionManager.ts': {
+  'packages/infra/src/security/SecurityPermissionView.ts': {
     names: ['checkToolPermission', 'checkResourcePermission'],
     reason: 'security 旧权限体系入口；待按 #2947 统一/改名后移除',
   },

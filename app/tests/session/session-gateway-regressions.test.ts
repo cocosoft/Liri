@@ -73,14 +73,6 @@ function makeFsGateway(): SessionGateway {
   return gw;
 }
 
-function makeMemGateway(): SessionGateway {
-  const gw = new SessionGateway({
-    storageConfig: { type: StorageType.MEMORY },
-  });
-  gateways.push(gw);
-  return gw;
-}
-
 function makeEvent(seq: number, sessionId: string): LiriEvent {
   return {
     type: 'user/message',
@@ -91,44 +83,6 @@ function makeEvent(seq: number, sessionId: string): LiriEvent {
     data: { content: 'hi', messageId: `m${seq}` },
   };
 }
-
-describe('H3: initialize 失败后可重试', () => {
-  it('storage.initialize 首次抛错 → initialize() rejects，initialized 仍 false，再次调用成功', async () => {
-    const gateway = makeMemGateway();
-    const storage = gateway.getStorage() as MemoryUnifiedStorage;
-    const initSpy = spyOn(storage, 'initialize');
-    initSpy.mockImplementationOnce(async () => {
-      throw new Error('simulated init failure');
-    });
-
-    await expect(gateway.initialize()).rejects.toThrow(
-      'simulated init failure'
-    );
-    expect(initSpy).toHaveBeenCalledTimes(1);
-    // H3 核心：若 initialized 在首个 await 前置 true，重试会被 return 短路
-    expect((gateway as unknown as { initialized: boolean }).initialized).toBe(
-      false
-    );
-
-    await gateway.initialize();
-    expect(initSpy).toHaveBeenCalledTimes(2);
-    expect((gateway as unknown as { initialized: boolean }).initialized).toBe(
-      true
-    );
-  });
-});
-
-describe('H2: close 落盘 storage', () => {
-  it('close() 调用 storage.close()（flush pending 写队列）', async () => {
-    const gateway = makeFsGateway();
-    const storage = gateway.getStorage() as FileSystemUnifiedStorage;
-    const closeSpy = spyOn(storage, 'close');
-
-    await gateway.close();
-
-    expect(closeSpy).toHaveBeenCalledTimes(1);
-  });
-});
 
 describe('M1: listLiteSessions 读取内核 metadata sidecar', () => {
   it('返回 sidecar 中创建的会话，不扫描 legacy 会话目录', async () => {

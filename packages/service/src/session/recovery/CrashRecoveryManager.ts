@@ -14,8 +14,16 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 import { SessionStatus } from '../types/UnifiedSession';
-import type { UnifiedSession } from '../types/UnifiedSession';
-import type { UnifiedSessionStorage } from '../storage/UnifiedStorage';
+import type {
+  UnifiedSession,
+  SessionFilter,
+} from '../types/UnifiedSession';
+
+export interface CrashRecoveryStoragePort {
+  listSessions(filter?: SessionFilter): Promise<UnifiedSession[]>;
+  getSession(sessionId: string): Promise<UnifiedSession | null>;
+  updateSession(session: UnifiedSession): Promise<void>;
+}
 
 const logger = getLogger('session:crashRecovery');
 
@@ -56,7 +64,7 @@ export interface CrashRecoveryResult {
 }
 
 export interface CrashRecoveryConfig {
-  storage: UnifiedSessionStorage;
+  storage: CrashRecoveryStoragePort;
   staleThresholdMs?: number;
   /**
    * 2026-11-21：「该会话最后一个 turn 是否仍未闭合」探针（事实源 = 事件日志，
@@ -71,7 +79,7 @@ export interface CrashRecoveryConfig {
 }
 
 export class CrashRecoveryManager {
-  private storage: UnifiedSessionStorage;
+  private storage: CrashRecoveryStoragePort;
   private staleThresholdMs: number;
   private isTurnOpen?: (sessionId: string) => boolean | Promise<boolean>;
   private initialized = false;
@@ -375,7 +383,7 @@ export class CrashRecoveryManager {
  * @returns 是否实际清除了标记
  */
 export async function clearStaleRecoveryMarkers(
-  storage: Pick<UnifiedSessionStorage, 'getSession' | 'updateSession'>,
+  storage: Pick<CrashRecoveryStoragePort, 'getSession' | 'updateSession'>,
   sessionId: string
 ): Promise<boolean> {
   const session = await storage.getSession(sessionId);

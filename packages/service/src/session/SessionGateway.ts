@@ -87,12 +87,9 @@ import type {
   SessionsWebSocketConfig,
   SessionsWebSocketCallbacks,
 } from './websocket/SessionsWebSocket.js';
-import { StorageFactory } from './storage/StorageFactory.js';
-import type { UnifiedSessionStorage } from './storage/UnifiedStorage.js';
 import type { StorageConfig } from './storage/UnifiedStorage.js';
 
 // 确保 FILESYSTEM 存储实现被注册（SessionGateway 默认使用）
-import './storage/FileSystemUnifiedStorage.js';
 
 import {
   CrashRecoveryManager,
@@ -103,7 +100,6 @@ import type { CrashRecoveryResult } from './recovery/CrashRecoveryManager.js';
 import type { SessionRebuildStats } from './recovery/RecoveryOrchestrator.js';
 
 import { SessionType, SessionStatus } from './types/UnifiedSession.js';
-import { StorageType } from './storage/UnifiedStorage.js';
 import type {
   UnifiedSession,
   SessionFilter,
@@ -119,10 +115,7 @@ import type {
   PermissionResponse,
 } from './types/UnifiedMessage.js';
 import type { Transcript } from './types/Transcript.js';
-import type {
-  FTSSearchResult,
-  FTSSearchMeta,
-} from './persistence/ftsTypes.js';
+import type { FTSSearchResult, FTSSearchMeta } from './persistence/ftsTypes.js';
 
 import { SessionTokenTracker } from './TokenTracker.js';
 import type { PruningDecider } from './pruning/PruningDecider.js';
@@ -158,9 +151,7 @@ import type {
   BudgetPeriod,
 } from './budget/BudgetTypes.js';
 import { SessionArchiver } from './archive/SessionArchiver.js';
-import {
-  matchesSessionFilter,
-} from './gateway/kernelSearchMerge.js';
+import { matchesSessionFilter } from './gateway/kernelSearchMerge.js';
 import {
   getSessionTranscriptCompat,
   getSessionTranscriptSearchCompat,
@@ -172,7 +163,6 @@ import type {
   ArchiveTrigger,
   ArchiveMetadata,
 } from './archive/ArchiveTypes.js';
-import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine.js';
 
 import { basename, dirname, join } from 'path';
 
@@ -220,7 +210,6 @@ function errText(err: unknown): string {
  * 会话网关
  */
 export class SessionGateway {
-  private storage: UnifiedSessionStorage;
   private remoteSessions: Map<string, RemoteSessionManager> = new Map();
   private webSockets: Map<string, SessionsWebSocket> = new Map();
   private config: SessionGatewayConfig;
@@ -251,7 +240,9 @@ export class SessionGateway {
   // Phase A: 从 SessionManager 收敛的组件
   private pruner: SessionPruner | null = null;
   /** 权威活跃态探针（app 组合根注入 ChatManager.isSessionStreaming） */
-  private sessionActiveProbe: ((id: string) => boolean | Promise<boolean>) | null = null;
+  private sessionActiveProbe:
+    | ((id: string) => boolean | Promise<boolean>)
+    | null = null;
   private prunerInterval: ReturnType<typeof setInterval> | null = null;
   private lock: SessionLock | null = null;
   private priorityManager: PriorityManager | null = null;
@@ -263,20 +254,12 @@ export class SessionGateway {
   constructor(config?: SessionGatewayConfig) {
     this.config = config ?? {};
 
-    this.storage = StorageFactory.createStorage(
-      this.config.storageConfig ?? {
-        type: StorageType.FILESYSTEM,
-        basePath: resolveSessionsDir(),
-      }
-    );
     // P0-0-2：打印 SessionGateway 构造处 basePath 冻结点实例值（评审#3 增量一）
     // P2-3：basePath 空串不生效（?? 不拦截空串），统一回退默认目录。
-    const gatewayBasePath = this.storage.getStorageInfo()?.basePath;
+    const gatewayBasePath = this.config.storageConfig?.basePath;
     logger.info('SessionGateway:构造 basePath 实例值', {
       basePath:
-        gatewayBasePath && gatewayBasePath.trim()
-          ? gatewayBasePath
-          : resolveSessionsDir(),
+        this.config.storageConfig?.basePath?.trim() || resolveSessionsDir(),
     });
     // P0-0-1：启动日志打印分区键 hash 实际值（评审#3 增量一），
     // 与 resolveSessionsDir() 实际值对照，根治"分区错位"类问题排查无证据。
@@ -286,7 +269,12 @@ export class SessionGateway {
     });
 
     this.crashRecoveryManager = new CrashRecoveryManager({
-      storage: this.storage,
+      storage: {
+        listSessions: (filter) => this.listSessions(filter),
+        getSession: (id) => this.getSession(id),
+        updateSession: (session) =>
+          this.updateSession(session, { touch: false }),
+      },
       isTurnOpen: createGatewayTurnOpenProbe(
         this.config.storageConfig?.basePath
       ),
@@ -414,7 +402,9 @@ export class SessionGateway {
   }
 
   /** 注入权威活跃态探针（修剪时排除运行中的会话，#2864） */
-  setSessionActiveProbe(probe: ((id: string) => boolean | Promise<boolean>) | null): void {
+  setSessionActiveProbe(
+    probe: ((id: string) => boolean | Promise<boolean>) | null
+  ): void {
     this.sessionActiveProbe = probe;
   }
   /**
@@ -503,7 +493,8 @@ export class SessionGateway {
         undefined,
         prunerOptions,
         // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
-        (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id),
+        (id: string) =>
+          new FileCheckpointStorage().deleteSessionCheckpoints(id),
         {
           getStorage: async () =>
             ({
@@ -527,9 +518,7 @@ export class SessionGateway {
     return this;
   }
 
-  wireWithFullServices(options?: {
-    prunerOptions?: PrunerOptions;
-  }): this {
+  wireWithFullServices(options?: { prunerOptions?: PrunerOptions }): this {
     this.wireWithRealServices();
     if (this.fullServicesWired) return this;
     this.fullServicesWired = true;
@@ -554,7 +543,6 @@ export class SessionGateway {
   async initialize(): Promise<void> {
     if (this.initialized) return;
 
-    await this.storage.initialize();
     // P2-7（2026-09-25）：崩溃恢复抽为**幂等内部入口** —— `initialize()`（懒调用路径）
     // 与 public `recoverAfterCrash()`（启动期编排路径）共用，保证"只真正执行一次"。
     await this.runCrashRecoveryOnce();
@@ -922,38 +910,34 @@ export class SessionGateway {
     for (const sidecar of listSessionMetadataSidecars(
       this.metadataKernelRoot()
     )) {
-        const md = sidecar.metadata;
-        const summary: LiteSessionSummary = {
-          id: sidecar.sessionId,
-          ...(sidecar.title !== undefined ? { title: sidecar.title } : {}),
-          ...(sidecar.status !== undefined
-            ? { status: sidecar.status }
-            : {}),
-          updatedAt: new Date(
-            sidecar.updatedAt || Date.now()
-          ).toISOString(),
-          ...(typeof md['moduleType'] === 'string'
-            ? { moduleType: md['moduleType'] }
-            : {}),
-          ...(typeof md['projectId'] === 'string'
-            ? { projectId: md['projectId'] }
-            : {}),
-          ...(typeof md['workspaceId'] === 'string'
-            ? { workspaceId: md['workspaceId'] }
-            : {}),
-          ...(typeof md['archivedAt'] === 'string'
-            ? { archivedAt: md['archivedAt'] }
-            : {}),
-          ...(typeof md['section'] === 'string'
-            ? { section: md['section'] }
-            : {}),
-          ...(typeof md['lastReadAt'] === 'number'
-            ? { lastReadAt: md['lastReadAt'] }
-            : {}),
-          ...(md['temporary'] !== undefined
-            ? { temporary: md['temporary'] as boolean | string | null }
-            : {}),
-        };
+      const md = sidecar.metadata;
+      const summary: LiteSessionSummary = {
+        id: sidecar.sessionId,
+        ...(sidecar.title !== undefined ? { title: sidecar.title } : {}),
+        ...(sidecar.status !== undefined ? { status: sidecar.status } : {}),
+        updatedAt: new Date(sidecar.updatedAt || Date.now()).toISOString(),
+        ...(typeof md['moduleType'] === 'string'
+          ? { moduleType: md['moduleType'] }
+          : {}),
+        ...(typeof md['projectId'] === 'string'
+          ? { projectId: md['projectId'] }
+          : {}),
+        ...(typeof md['workspaceId'] === 'string'
+          ? { workspaceId: md['workspaceId'] }
+          : {}),
+        ...(typeof md['archivedAt'] === 'string'
+          ? { archivedAt: md['archivedAt'] }
+          : {}),
+        ...(typeof md['section'] === 'string'
+          ? { section: md['section'] }
+          : {}),
+        ...(typeof md['lastReadAt'] === 'number'
+          ? { lastReadAt: md['lastReadAt'] }
+          : {}),
+        ...(md['temporary'] !== undefined
+          ? { temporary: md['temporary'] as boolean | string | null }
+          : {}),
+      };
       const existing = byId.get(sidecar.sessionId);
       byId.set(
         sidecar.sessionId,
@@ -1425,8 +1409,9 @@ export class SessionGateway {
       if (kernelResult === null) return empty();
       if (kernelAllowed) {
         const results = kernelResult.results.filter((r) => {
-          const sid = (r.document.metadata as { sessionId?: string } | undefined)
-            ?.sessionId;
+          const sid = (
+            r.document.metadata as { sessionId?: string } | undefined
+          )?.sessionId;
           return typeof sid === 'string' && kernelAllowed!.has(sid);
         });
         return { results, meta: kernelResult.meta };
@@ -1849,15 +1834,6 @@ export class SessionGateway {
       ws.close();
     }
     this.webSockets.clear();
-
-    await this.storage.close();
-  }
-
-  /**
-   * 获取存储实例
-   */
-  getStorage(): UnifiedSessionStorage {
-    return this.storage;
   }
 
   /**
@@ -1884,5 +1860,3 @@ export function createSessionGateway(
   // #2915：生产网关必须装配默认修剪器，否则 pruneNow/定时修剪恒空转且剪不掉内核会话
   return new SessionGateway(config).wireDefaultPruner();
 }
-
-

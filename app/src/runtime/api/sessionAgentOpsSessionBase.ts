@@ -313,10 +313,7 @@ export class SessionAgentOpsSessionBase extends SessionAgentOpsToolsBase {
    */
   async recoverStaleSession(sessionId: string): Promise<boolean> {
     const gateway = this.deps.getChatManager().getSessionGateway();
-    const cleared = await clearStaleRecoveryMarkers(
-      gateway.getStorage(),
-      sessionId
-    );
+    const cleared = await clearStaleRecoveryMarkers(gateway, sessionId);
     // 2026-11-25：复位要**持久** —— 崩溃恢复补的 closer 带 `synthetic: true`，探针仍判
     // 该轮未闭合 ⇒ 只清标记会在下次硬重启被再次判 stale。
     // 因此无论本次是否清到标记，都把残留未闭合轮次正式闭合（**非合成** `turn/end`）：

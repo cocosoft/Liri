@@ -207,10 +207,7 @@ export async function clearStaleRecoveryMarkersForSession(
   const marker = metadata?.crashRecovery;
   if (marker === undefined) return;
   try {
-    await clearStaleRecoveryMarkers(
-      host.sessionGateway.getStorage(),
-      session.id
-    );
+    await clearStaleRecoveryMarkers(host.sessionGateway, session.id);
     const next: Record<string, unknown> = { ...metadata };
     delete next.crashRecovery;
     delete next.crashedAt;

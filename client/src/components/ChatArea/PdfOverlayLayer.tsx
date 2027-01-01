@@ -246,9 +246,22 @@ export function PdfOverlayLayer({
       pageViewport,
       pageCssWidth,
     );
-    const width = Math.max(8, current.startWidth + dx);
+    let width = Math.max(8, current.startWidth + dx);
     // PDF y 轴向上，视口向下拖动对应高度增加
-    const height = Math.max(8, current.startHeight - dy);
+    let height = Math.max(8, current.startHeight - dy);
+    if (event.shiftKey && current.startWidth > 0 && current.startHeight > 0) {
+      const scaleX = width / current.startWidth;
+      const scaleY = height / current.startHeight;
+      const dominant =
+        Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY;
+      const minScale = Math.max(
+        8 / current.startWidth,
+        8 / current.startHeight,
+      );
+      const scale = Math.max(dominant, minScale);
+      width = current.startWidth * scale;
+      height = current.startHeight * scale;
+    }
     const next = {
       ...current,
       width,

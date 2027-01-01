@@ -21,6 +21,8 @@ import {
   toTrigger,
   type EventSource,
   type InboundEvent,
+  type OrchestrationSource,
+  type SourceHealth,
   type ThreadKey,
   type Trigger,
 } from './types';
@@ -46,6 +48,16 @@ export class SourceRegistry {
   private readonly now: () => number;
 
   private readonly sources = new Map<string, EventSource>();
+  private readonly health = new Map<
+    string,
+    {
+      subscribed: boolean;
+      eventCount: number;
+      errorCount: number;
+      lastEventAt?: number;
+      lastError?: string;
+    }
+  >();
   private readonly disposers: Array<() => void> = [];
   /** 各线程待处理批次（去重后的事件） */
   private readonly pending = new Map<ThreadKey, Trigger[]>();
@@ -68,6 +80,50 @@ export class SourceRegistry {
       throw new Error(`SourceRegistry: 来源 id 重复: ${source.id}`);
     }
     this.sources.set(source.id, source);
+    this.health.set(source.id, {
+      subscribed: false,
+      eventCount: 0,
+      errorCount: 0,
+    });
+  }
+
+  /** O2-1：来源运行态健康快照（只读；含订阅状态/事件量/错误量/最近事件与错误） */
+  healthSnapshot(): SourceHealth[] {
+    return [...this.sources.keys()].map((sourceId) => {
+      const runtime = this.health.get(sourceId) ?? {
+        subscribed: false,
+        eventCount: 0,
+        errorCount: 0,
+      };
+      const custom = (this.sources.get(sourceId) as OrchestrationSource)
+        .health?.();
+      return {
+        sourceId,
+        subscribed: runtime.subscribed,
+        eventCount: runtime.eventCount,
+        errorCount: runtime.errorCount,
+        ...(runtime.lastEventAt !== undefined
+          ? { lastEventAt: runtime.lastEventAt }
+          : {}),
+        ...(runtime.lastError ? { lastError: runtime.lastError } : {}),
+        ...(custom ?? {}),
+      };
+    });
+  }
+
+  private recordHealth(
+    sourceId: string,
+    patch: Partial<{
+      subscribed: boolean;
+      eventCount: number;
+      errorCount: number;
+      lastEventAt: number;
+      lastError: string;
+    }>
+  ): void {
+    const current = this.health.get(sourceId);
+    if (!current) return;
+    this.health.set(sourceId, { ...current, ...patch });
   }
 
   /** 订阅全部来源（失败来源不影响其它来源，逐个留痕） */
@@ -77,7 +133,17 @@ export class SourceRegistry {
     for (const source of this.sources.values()) {
       try {
         const dispose = await source.subscribe((event) => {
+          const runtime = this.health.get(source.id);
+          this.recordHealth(source.id, {
+            eventCount: (runtime?.eventCount ?? 0) + 1,
+            lastEventAt: this.now(),
+          });
           void this.onEvent(source.id, event).catch((err) => {
+            const current = this.health.get(source.id);
+            this.recordHealth(source.id, {
+              errorCount: (current?.errorCount ?? 0) + 1,
+              lastError: String(err),
+            });
             logger.warn('来源事件处理失败', {
               sourceId: source.id,
               error: String(err),
@@ -85,7 +151,13 @@ export class SourceRegistry {
           });
         });
         this.disposers.push(dispose);
+        this.recordHealth(source.id, { subscribed: true });
       } catch (err) {
+        this.recordHealth(source.id, {
+          subscribed: false,
+          errorCount: (this.health.get(source.id)?.errorCount ?? 0) + 1,
+          lastError: String(err),
+        });
         logger.warn('来源订阅失败', {
           sourceId: source.id,
           error: String(err),
@@ -102,6 +174,9 @@ export class SourceRegistry {
       } catch (err) {
         logger.warn('来源取消订阅失败', { error: String(err) });
       }
+    }
+    for (const sourceId of this.sources.keys()) {
+      this.recordHealth(sourceId, { subscribed: false });
     }
     this.started = false;
   }
@@ -157,6 +232,13 @@ export class SourceRegistry {
         try {
           await this.handleTriggers(threadKey, batch);
         } catch (err) {
+          const sourceId = batch[0]?.sourceId;
+          if (sourceId) {
+            this.recordHealth(sourceId, {
+              errorCount: (this.health.get(sourceId)?.errorCount ?? 0) + 1,
+              lastError: String(err),
+            });
+          }
           logger.warn('Trigger 批次处理失败（不自动重投，台账保留）', {
             threadKey,
             triggerIds: batch.map((t) => t.triggerId),

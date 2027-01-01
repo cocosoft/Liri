@@ -410,7 +410,9 @@ export {
 export type {
   EventSource,
   InboundEvent,
+  OrchestrationSource,
   SourceEventType,
+  SourceHealth,
   ThreadKey,
   Trigger,
 } from './sources/types';

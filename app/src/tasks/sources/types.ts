@@ -63,6 +63,24 @@ export interface EventSource {
   ): Promise<() => void>;
 }
 
+/**
+ * 来源运行态健康快照（O2-1）：由 `SourceRegistry` 按运行时事实累计，不从推断/日志猜。
+ */
+export interface SourceHealth {
+  sourceId: string;
+  subscribed: boolean;
+  eventCount: number;
+  errorCount: number;
+  lastEventAt?: number;
+  lastError?: string;
+}
+
+/** 薄 OrchestrationSource 契约：现有 EventSource + 运行态健康由注册表统一提供 */
+export interface OrchestrationSource extends EventSource {
+  /** 可选自定义健康事实（缺省由 SourceRegistry 运行时统计） */
+  health?(): Partial<Omit<SourceHealth, 'sourceId'>>;
+}
+
 /** `asThreadKey` 的域前缀（便于日志与排障；不是状态词表） */
 export const THREAD_KEY_PREFIX = {
   cron: 'cron',

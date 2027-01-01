@@ -130,6 +130,79 @@ describe('computeTriggerId（确定性幂等键）', () => {
   });
 });
 
+describe('SourceRegistry · O2-1 来源健康快照', () => {
+  it('订阅成功/事件计数/处理失败/停止状态如实反映', async () => {
+    const s = openStore();
+    let fail = false;
+    const registry = new SourceRegistry({
+      store: s,
+      now: () => 12345,
+      handleTriggers: async () => {
+        if (fail) throw new Error('handler-boom');
+      },
+    });
+    const source = memorySource('fs-health');
+    registry.register(source);
+    expect(registry.healthSnapshot()).toEqual([
+      {
+        sourceId: 'fs-health',
+        subscribed: false,
+        eventCount: 0,
+        errorCount: 0,
+      },
+    ]);
+
+    await registry.start();
+    expect(registry.healthSnapshot()[0]).toMatchObject({
+      sourceId: 'fs-health',
+      subscribed: true,
+      eventCount: 0,
+      errorCount: 0,
+    });
+
+    source.emit(event({ threadKey: THREAD_A, externalId: 'h-1', cursor: 1 }));
+    await until(() => registry.healthSnapshot()[0]!.eventCount === 1);
+    expect(registry.healthSnapshot()[0]).toMatchObject({
+      eventCount: 1,
+      lastEventAt: 12345,
+    });
+
+    fail = true;
+    source.emit(event({ threadKey: THREAD_A, externalId: 'h-2', cursor: 2 }));
+    await until(() => (registry.healthSnapshot()[0]!.errorCount ?? 0) >= 1);
+    expect(registry.healthSnapshot()[0]!.lastError).toContain('handler-boom');
+
+    await registry.stop();
+    expect(registry.healthSnapshot()[0]).toMatchObject({
+      subscribed: false,
+    });
+  });
+
+  it('订阅失败来源 ⇒ subscribed=false 且 errorCount/lastError 记录', async () => {
+    const s = openStore();
+    const registry = new SourceRegistry({
+      store: s,
+      handleTriggers: async () => {},
+    });
+    const broken: EventSource = {
+      id: 'broken',
+      subscribe: async () => {
+        throw new Error('subscribe-boom');
+      },
+    };
+    registry.register(broken);
+    await registry.start();
+    expect(registry.healthSnapshot()[0]).toMatchObject({
+      sourceId: 'broken',
+      subscribed: false,
+      errorCount: 1,
+    });
+    expect(registry.healthSnapshot()[0]!.lastError).toContain(
+      'subscribe-boom'
+    );
+  });
+});
+
 describe('SourceRegistry · 幂等', () => {
   it('同一事件重复投递 ⇒ 只生成 1 个 Trigger、只处理 1 次', async () => {
     const s = openStore();

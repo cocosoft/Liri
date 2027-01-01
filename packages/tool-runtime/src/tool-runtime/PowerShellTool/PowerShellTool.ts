@@ -650,11 +650,24 @@ export function evaluatePowerShellSecurity(
 
   const sandboxCheckResult = psSandboxChecker.checkDangerousCommands(command);
   if (!sandboxCheckResult.allowed) {
+    const hint = sandboxCheckResult.suggestion
+      ? `（${sandboxCheckResult.suggestion}）`
+      : '';
+    // #2815：内联解释器（python -c / node -e）与 Bash 同口径 —— 转人工确认并携带
+    // 可执行替代提示，不再在 PowerShell 侧静默硬拒。
+    if (sandboxCheckResult.requiresConfirmation) {
+      return {
+        allowed: false,
+        behavior: 'ask',
+        code: PS_GATE_CODES.sandboxChecker,
+        message: `${sandboxCheckResult.reason}${hint}`,
+      };
+    }
     return {
       allowed: false,
       behavior: 'deny',
       code: PS_GATE_CODES.sandboxChecker,
-      message: sandboxCheckResult.reason,
+      message: `${sandboxCheckResult.reason}${hint}`,
     };
   }
 

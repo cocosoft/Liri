@@ -451,6 +451,42 @@ describe("PdfOverlayLayer", () => {
     ]);
   });
 
+  it("多选跨页缩放按页分别计算包围盒中心", () => {
+    const patches = computeGroupScalePatches(
+      [
+        {
+          ...overlay,
+          revision: 1,
+          page: 1,
+          x: 100,
+          y: 200,
+          width: 50,
+          height: 20,
+        },
+        {
+          ...overlay,
+          revision: 2,
+          page: 2,
+          x: 100,
+          y: 200,
+          width: 50,
+          height: 20,
+        },
+      ],
+      2,
+    );
+    expect(patches).toEqual([
+      {
+        revision: 1,
+        patch: { width: 100, height: 40, x: 75, y: 190 },
+      },
+      {
+        revision: 2,
+        patch: { width: 100, height: 40, x: 75, y: 190 },
+      },
+    ]);
+  });
+
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
     expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
     expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });

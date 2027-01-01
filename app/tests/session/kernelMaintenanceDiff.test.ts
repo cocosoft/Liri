@@ -72,6 +72,7 @@ describe('SessionKernelMaintenance diff（Phase A 只读差分命令）', () => 
       expect(changed.canonicalDiff?.equal).toBe(false);
       expect(changed.canonicalDiff?.firstDivergence?.kind).toBe('content-mismatch');
       expect(changed.canonicalDiff?.firstDivergence?.index).toBe(1);
+      expect(changed.canonicalDiff?.firstDivergence?.eventSeq).toBeDefined();
       expect(changed.htmlReport).toContain('Session Canonical Diff');
     }
   });

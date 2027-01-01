@@ -35,6 +35,8 @@ export interface CanonicalMessageSummary {
   toolCallId?: string;
   toolStatus?: string;
   finishReason?: string;
+  /** 首个/最近事件 seq（用于把消息级分歧映射回事件定位） */
+  eventSeq?: number;
 }
 
 export interface CanonicalSessionDigest {
@@ -76,6 +78,9 @@ export interface SessionDiffDivergence {
   field?: string;
   left?: unknown;
   right?: unknown;
+  leftEventSeq?: number;
+  rightEventSeq?: number;
+  eventSeq?: number;
 }
 
 export interface SessionCanonicalDiffReport {
@@ -105,6 +110,14 @@ export function redactSensitiveText(text: string): string {
 
 function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
+}
+
+/** eventSeq 仅用于差异定位，不参与语义 digest（跨视图 legacy 往往无 eventSeq） */
+function semanticMessageSummary(
+  summary: CanonicalMessageSummary
+): Omit<CanonicalMessageSummary, 'eventSeq'> {
+  const { eventSeq: _eventSeq, ...rest } = summary;
+  return rest;
 }
 
 /** 键排序稳定序列化，保证 digest 与对象插入顺序无关。 */
@@ -252,6 +265,12 @@ export function summarizeCanonicalMessage(
         : undefined;
   const finishReason =
     typeof meta.finishReason === 'string' ? meta.finishReason : undefined;
+  const eventSeq =
+    typeof message.firstEventSeq === 'number'
+      ? message.firstEventSeq
+      : typeof message.lastEventSeq === 'number'
+        ? message.lastEventSeq
+        : undefined;
   const summary: CanonicalMessageSummary = {
     ...(options.includeMessageIds !== false && typeof message.id === 'string'
       ? { id: redactSensitiveText(message.id) }
@@ -265,6 +284,7 @@ export function summarizeCanonicalMessage(
     ...(toolCallId ? { toolCallId } : {}),
     ...(toolStatus ? { toolStatus } : {}),
     ...(finishReason ? { finishReason } : {}),
+    ...(eventSeq !== undefined ? { eventSeq } : {}),
   };
   return summary;
 }
@@ -294,6 +314,7 @@ export function computeCanonicalSessionDigest(
   const digest = sha256(
     stableStringify({
       ...base,
+      messages: base.messages.map(semanticMessageSummary),
       ...(metadata && input.options?.ignoreRuntimeMetadata !== false
         ? {}
         : {}),
@@ -306,6 +327,15 @@ function compareSummaries(
   left: CanonicalMessageSummary,
   right: CanonicalMessageSummary
 ): SessionDiffDivergence | null {
+  const seq = {
+    ...(left.eventSeq !== undefined ? { leftEventSeq: left.eventSeq } : {}),
+    ...(right.eventSeq !== undefined ? { rightEventSeq: right.eventSeq } : {}),
+    ...(left.eventSeq !== undefined
+      ? { eventSeq: left.eventSeq }
+      : right.eventSeq !== undefined
+        ? { eventSeq: right.eventSeq }
+        : {}),
+  };
   if (left.role !== right.role) {
     return {
       kind: 'role-mismatch',
@@ -314,6 +344,7 @@ function compareSummaries(
       field: 'role',
       left: left.role,
       right: right.role,
+      ...seq,
     };
   }
   if (left.contentHash !== right.contentHash) {
@@ -324,6 +355,7 @@ function compareSummaries(
       field: 'contentHash',
       left: { contentHash: left.contentHash, length: left.contentLength },
       right: { contentHash: right.contentHash, length: right.contentLength },
+      ...seq,
     };
   }
   if (left.blocksHash !== right.blocksHash) {
@@ -334,6 +366,7 @@ function compareSummaries(
       field: 'blocksHash',
       left: left.blockTypes,
       right: right.blockTypes,
+      ...seq,
     };
   }
   if (stableStringify(left.toolCallIds) !== stableStringify(right.toolCallIds)) {
@@ -344,6 +377,7 @@ function compareSummaries(
       field: 'toolCallIds',
       left: left.toolCallIds,
       right: right.toolCallIds,
+      ...seq,
     };
   }
   if (
@@ -357,6 +391,7 @@ function compareSummaries(
       field: 'tool',
       left: { toolCallId: left.toolCallId, status: left.toolStatus },
       right: { toolCallId: right.toolCallId, status: right.toolStatus },
+      ...seq,
     };
   }
   if (left.finishReason !== right.finishReason) {
@@ -367,6 +402,7 @@ function compareSummaries(
       field: 'finishReason',
       left: left.finishReason,
       right: right.finishReason,
+      ...seq,
     };
   }
   return null;
@@ -383,8 +419,12 @@ export function bisectFirstDivergentMessageIndex(
   prefixLeft[0] = '';
   prefixRight[0] = '';
   for (let i = 0; i < n; i++) {
-    prefixLeft[i + 1] = sha256(`${prefixLeft[i]}|${stableStringify(left[i])}`);
-    prefixRight[i + 1] = sha256(`${prefixRight[i]}|${stableStringify(right[i])}`);
+    prefixLeft[i + 1] = sha256(
+      `${prefixLeft[i]}|${stableStringify(semanticMessageSummary(left[i]!))}`
+    );
+    prefixRight[i + 1] = sha256(
+      `${prefixRight[i]}|${stableStringify(semanticMessageSummary(right[i]!))}`
+    );
   }
   let lo = 0;
   let hi = n;

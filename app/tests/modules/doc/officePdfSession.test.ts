@@ -494,9 +494,24 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
       {} as never
     );
     expect(created.success).toBe(true);
+    const listed = await tool.execute(
+      {
+        action: 'list_overlays',
+        filepath: source,
+      },
+      {} as never
+    );
+    expect(listed.success).toBe(true);
+    const listedData = listed.data as {
+      overlays?: Array<{ revision: number; action: string }>;
+      count?: number;
+    };
+    expect(listedData.count).toBe(1);
+    expect(listedData.overlays?.[0]?.action).toBe('text_overlay');
     const overlays = await service.listPdfOverlays('pdf-sess-1');
     expect(overlays).toHaveLength(1);
     const revision = overlays[0]!.revision;
+    expect(listedData.overlays?.[0]?.revision).toBe(revision);
     const updated = await tool.execute(
       {
         action: 'update_overlay',

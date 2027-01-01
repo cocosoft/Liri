@@ -1181,6 +1181,35 @@ export class OfficeEditSessionService {
   ): Promise<Awaited<ReturnType<Tool['execute']>> | null> {
     const session = this.findActiveByFile(filePath);
     if (!session) return null;
+    const actionName =
+      typeof input['action'] === 'string'
+        ? input['action'].trim().toLowerCase()
+        : '';
+    if (actionName === 'list_overlays') {
+      const overlays = await this.listPdfOverlays(session.id);
+      return {
+        status: ToolExecutionStatus.SUCCESS,
+        success: true,
+        data: {
+          success: true,
+          overlays,
+          count: overlays.length,
+          editSessionId: session.id,
+          revision: session.revision,
+          file: session.filePath,
+          sourcePath: session.filePath,
+          filePath: session.draftPath,
+          draftPath: session.draftPath,
+          draftRelativePath: session.draftRelativePath,
+        },
+        output: `PDF 草稿共有 ${overlays.length} 个叠加对象`,
+        errorOutput: '',
+        executionTime: 0,
+        executionId: `office_edit_${Date.now()}`,
+        toolName: 'pdf',
+        timestamp: Date.now(),
+      } as unknown as Awaited<ReturnType<Tool['execute']>>;
+    }
     const op = typeof input['op'] === 'string' ? input['op'] : '';
     if (READ_ONLY_OPS.has(op)) {
       if (op === 'help') return null;

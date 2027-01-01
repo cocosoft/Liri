@@ -6,7 +6,7 @@ export const PDF_OVERLAY_SCHEMA_PARAMS: ToolParam[] = [
     name: 'target_revision',
     type: 'number',
     description:
-      'For action=update_overlay/delete_overlay: overlay operation revision to update or delete (in active PDF shared draft session)',
+      'For action=list_overlays/update_overlay/delete_overlay: overlay operation revision to inspect (list_overlays returns it) or update/delete (in active PDF shared draft session)',
     required: false,
   },
   {

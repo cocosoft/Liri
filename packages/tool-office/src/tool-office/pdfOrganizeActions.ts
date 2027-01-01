@@ -1,0 +1,25 @@
+export const PDF_ORGANIZE_ACTIONS = [
+  'merge',
+  'extract_pages',
+  'rotate',
+  'reorder',
+  'delete_pages',
+  'watermark',
+  'page_numbers',
+  'set_metadata',
+  'duplicate_pages',
+  'split',
+  'crop',
+  'insert_blank_page',
+  'insert_pages',
+  'text_overlay',
+  'image_overlay',
+  'fill_form',
+  'stamp',
+  'annotation',
+  'update_overlay',
+  'delete_overlay',
+  'list_overlays',
+] as const;
+
+export type PdfOrganizeAction = (typeof PDF_ORGANIZE_ACTIONS)[number];

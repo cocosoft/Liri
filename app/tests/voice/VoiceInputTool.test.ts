@@ -127,8 +127,6 @@ const { validateVoiceInputInput, VoiceInputOutputSchema } =
   await import('@openliri/tool-media/VoiceInputTool/schemas');
 const { VOICE_INPUT_TOOL_NAME, VOICE_INPUT_DESCRIPTION, VOICE_INPUT_ALIASES } =
   await import('@openliri/tool-media/VoiceInputTool/constants');
-const { VOICE_OUTPUT_TOOL_NAME } =
-  await import('@openliri/tool-media/VoiceOutputTool/constants');
 
 // ============================================================
 // schemas 验证函数测试
@@ -798,10 +796,6 @@ describe('voice_input 命名与可见性（G4/G1/G5）', () => {
     expect(getRealToolNamesForTask('chat')).toContain('voice_input');
   });
 
-  it('VoiceOutput 命名归一且保持不装配（G10）', () => {
-    expect(VOICE_OUTPUT_TOOL_NAME).toBe('voice_output');
-    expect(TOOL_NAMES).not.toContain('voice_output');
-  });
 });
 
 describe('voice_input transcribeFile（G2/G3/G8）', () => {

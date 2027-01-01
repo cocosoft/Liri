@@ -484,9 +484,6 @@ Notebook 创建和执行工具（替代 NotebookEditTool）。
 
 ### VoiceInputTool
 语音输入。
-
-### VoiceOutputTool
-语音输出。
 `,
       relatedTopics: ['commands', 'skills'],
       keywords: ['工具', 'tool', '列表'],

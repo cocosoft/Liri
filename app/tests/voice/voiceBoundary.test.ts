@@ -17,7 +17,6 @@ const VOICE_TOOL_FILES = [
   'packages/tool-media/src/tool-media/TTSTool.ts',
   'packages/tool-media/src/tool-media/VoiceInputTool/VoiceInputTool.ts',
   'packages/tool-media/src/tool-media/VoiceInputTool/audioSegmenter.ts',
-  'packages/tool-media/src/tool-media/VoiceOutputTool/VoiceOutputTool.ts',
   'packages/tool-media/src/tool-media/CameraTool/CameraTool.ts',
 ] as const;
 

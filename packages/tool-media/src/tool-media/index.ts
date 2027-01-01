@@ -8,7 +8,7 @@
  * - A 档（2026-11-22）由 app 迁入的模型面媒体工具：`image` / `image_svg` /
  *   `image_generate` / `image_analysis` / `video` / `video_analysis` /
  *   `video_generate` / `music` / `music_generate` / `tts` / `voice_input` /
- *   `voice_output` / `audio_play` / `image_display` / `video_display`。
+ *   `audio_play` / `image_display` / `video_display`。
  *
  * 注册动作（`globalToolManager.registerTool`）留在 app 的 `tools/media/MediaModule.ts`：
  * 本包只提供工具实现，不触碰全局单例与模块生命周期。
@@ -100,14 +100,6 @@ export {
   voiceInputTool,
 } from './VoiceInputTool/VoiceInputTool';
 export { VoiceInputOutputSchema } from './VoiceInputTool/schemas';
-export {
-  VoiceOutputTool,
-  voiceOutputTool,
-} from './VoiceOutputTool/VoiceOutputTool';
-export {
-  VoiceOutputOutputSchema,
-  VoiceOutputOutputJsonSchema,
-} from './VoiceOutputTool/schemas';
 export { AudioPlayTool } from './AudioPlayTool';
 export { ImageDisplayTool } from './ImageDisplayTool';
 export { VideoDisplayTool } from './VideoDisplayTool';

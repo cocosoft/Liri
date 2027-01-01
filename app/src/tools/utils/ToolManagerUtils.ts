@@ -307,7 +307,7 @@ function buildBuiltinToolLoaders(
     packKey('createVideoGenerateTool'),
     packKey('createMusicTool'),
     // P4b（2026-10-23，Q-18 `rewrite` 处置）：`tts` 接线 —— 真实 `voiceService`
-    // （speak / list-voices / save）；与 `VoiceOutputTool` 的**唯一归属**定为 tts（功能为超集）。
+    // （speak / list-voices / save）；原 `VoiceOutputTool` 死代码已删除（第一批清理）。
     packKey('createTTSTool'),
     // 2026-12-16：语音输入接线（G1；原实现与 UI 映射均在但没有装配到模型工具面）
     packKey('createVoiceInputTool'),

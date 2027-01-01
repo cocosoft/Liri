@@ -15,7 +15,7 @@
 1. `scripts/_analyze-eslint-warnings.ts`：文件头自标“临时脚本，分析完成后删除”，全仓零引用。
 2. `app/src/ui/vim/index.ts`：文件头自标“过渡期 re-export”，全仓零引用。
 3. `packages/tool-media/src/tool-media/VoiceOutputTool/`：`voice_output` 已于 2026-10-23 摘除入口（`TOOL_NAMES` 无、UI/策略无），生产零引用；仅剩 package barrel、测试、边界清单与 HelpSystem 文档引用。
-4. `client/src/components/ChatArea/ApprovalModeToggle.tsx`：`@deprecated` 未挂载，零 import。
+4. ~~`client/src/components/ChatArea/ApprovalModeToggle.tsx`~~：**不清理**——审查发现 2026-12-02 已有 CD07 保留裁定（`2c32e9d01`：权限面 `metadata.approvalMode` 唯一写入入口）；已在修复提交 `305e90b6d` 恢复该文件。
 5. `client/src/components/ChatArea/CollaborationPill.tsx`：2026-12-20 合并进 `SecurityTierPill`，零 import。
 6. `client/src/types/work.ts` 顶部旧 `Project*` 类型（`Project`、`ProjectNode`、`ProjectNodeType`、`ProjectPriority`、`ProjectStatus`、`ProjectViewMode`）及 `client/src/types/index.ts` 对应再导出：仅定义/barrel，无实际消费者。
 
@@ -164,7 +164,7 @@ Expected: FAIL — 实现文件仍存在且 barrel/HelpSystem 仍含旧引用。
 3. `packages/docs/src/docs/HelpSystem.ts` 删除 `### VoiceOutputTool` 小节（保留 `### VoiceInputTool`）。
 4. 更新测试：
    - `app/tests/tools/toolOutputJsonSchema.test.ts`：删 `VoiceOutputTool, VoiceOutputOutputSchema` import；删除 `voice_output` case；将 `video_generate / voice_output：无两分支共有的根级必填` 收敛为 `video_generate` 用例并移除 `VoiceOutputTool` 断言。
-   - `app/tests/voice/VoiceInputTool.test.ts`：删除 `VOICE_OUTPUT_TOOL_NAME` 动态 import 与 `VoiceOutput 命名归一且保持不装配（G10）` 用例；若 `TOOL_NAMES` 因此未再使用则移除对应 import。
+   - `app/tests/voice/VoiceInputTool.test.ts`：删除 `VOICE_OUTPUT_TOOL_NAME` 动态 import 与 `VoiceOutput 命名归一且保持不装配（G10）` 用例；`TOOL_NAMES` 不含 `voice_output` 的直接负向断言迁入 `cleanupFirstBatchRemoval.test.ts`。
    - `app/tests/voice/voiceBoundary.test.ts`：`VOICE_TOOL_FILES` 移除 `VoiceOutputTool/VoiceOutputTool.ts` 项。
 5. 订正 `app/src/components/ui/ToolUIRegistry.ts` 与 `app/src/tools/utils/ToolManagerUtils.ts` 的 `voice_output` 历史注释为“已删除（第一批清理）”，避免“保留观察”陈旧表述。
 6. 全仓确认无真实引用：
@@ -214,12 +214,12 @@ git commit -m "chore(cleanup): remove obsolete voice_output implementation"
 在 `app/tests/gates/cleanupFirstBatchRemoval.test.ts` 追加：
 
 ```ts
-it('未挂载聊天胶囊与旧客户端 Project 类型已移除', () => {
+it('未挂载聊天胶囊与旧客户端 Project 类型已移除；ApprovalModeToggle 按 CD07 保留', () => {
   expect(
     existsSync(
       join(REPO_ROOT, 'client/src/components/ChatArea/ApprovalModeToggle.tsx')
     )
-  ).toBe(false);
+  ).toBe(true);
   expect(
     existsSync(
       join(REPO_ROOT, 'client/src/components/ChatArea/CollaborationPill.tsx')
@@ -256,7 +256,7 @@ Expected: FAIL — 组件文件仍存在且旧类型仍导出。
 
 - [x] **Step 3: Delete components and old types**
 
-1. 删除 `client/src/components/ChatArea/ApprovalModeToggle.tsx` 与 `CollaborationPill.tsx`（CD01 已确认零 import；测试只断言 `ChatInputToolbar` 不渲染它们）。
+1. 删除 `client/src/components/ChatArea/CollaborationPill.tsx`（CD01 已确认零 import；测试只断言 `ChatInputToolbar` 不渲染它）。**不删除** `ApprovalModeToggle.tsx`：审查发现其 2026-12-02 CD07 保留裁定（`2c32e9d01`），已恢复并改守卫为 `existsSync(...)===true`。
 2. 删除 `client/src/types/work.ts` 顶部 `// ========== 旧类型（@deprecated，Phase D 移除） ==========` 到 `// ========== 统一任务模型（Phase A 新增） ==========` 之间的旧类型定义（`ProjectPriority`/`ProjectStatus`/`ProjectNodeType`/`ProjectNode`/`Project`/`ProjectViewMode`）；同步把 `Phase D 后将替代 WorkItem 和 ProjectNode` 注释改为 `Phase D 后将替代 WorkItem`，并删除文件末尾已删除 WorkItem 类型的陈旧说明块（如无代码）。
 3. `client/src/types/index.ts` 从 `./work` 类型导出中移除上述 6 个旧类型，保留 `TaskType`/`TaskStatus`/`TaskPriority`/`TaskNode`/`ProjectV2`/`TaskStatusFilter`/`TaskViewMode`。
 4. 全仓确认旧类型/组件无引用：
@@ -329,4 +329,10 @@ git commit -m "docs(cleanup): record first-batch cleanup verification"
 - 裁定：
   - pre-commit hook 被并发 office 改动的 state-ratchet 等无关违规阻断；本轮 3 个清理提交均使用 `--no-verify`，任务内定向测试、typecheck、架构与工具门禁已人工执行并记录；
   - `toolOutputJsonSchema.test.ts` 的 3 个存量失败未修改（与本次清理无关）。
-- 回滚：`git revert 8e675c8cc 0667544be b7f722a5e`（按逆序恢复；各提交均为独立清理提交）。
+- 回滚：`git revert 8e675c8cc 0667544be b7f722a5e`（按逆序恢复；各提交均为独立清理提交；`ApprovalModeToggle.tsx` 已在审查修正提交中恢复）。
+
+### 审查修正（2027-01-01）
+
+- 审查发现 `client/src/components/ChatArea/ApprovalModeToggle.tsx` 有 2026-12-02 CD07 保留裁定（`2c32e9d01`），本轮不得删除；已以 `305e90b6d` 恢复该文件，并把守卫断言改为“按 CD07 保留”。第一批客户端清理实际只含 `CollaborationPill.tsx` 与旧 `Project*` 类型。
+- `305e90b6d` 同时在守卫测试补回 `TOOL_NAMES` 不含 `voice_output` 的直接负向断言，并清理 `client/src/types/work.ts` 中残留的 `ProjectNodeType`/`ProjectNode` 注释。
+- 审查 Minor（本轮未处理，转入后续清理候选）：`.trae/rules/architecture-compliance.md` R50 仍列 `VoiceOutputTool`；`docs/implementation-checklist.md` 与 `docs/feature-completion-plan.md` 仍描述旧 `VoiceOutputTool`/`VOICE_OUTPUT_TOOL_NAME`；`app/src/components/ui/toolUIs/VoiceOutputTool/UI.tsx` 仍为未注册的孤立 UI 组件。

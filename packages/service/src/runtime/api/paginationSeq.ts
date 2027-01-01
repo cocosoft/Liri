@@ -147,6 +147,38 @@ export function selectVisiblePageStart<T extends { role?: string }>(
 }
 
 /**
+ * #2810：可读分页不变量——返回页不得是全 `tool` 页。
+ *
+ * 长工具轮（单轮 100+ tool 结果）在 `maxVisible` 硬上限回退后可能让页首落在连续
+ * tool 结果中间，导致整页只有 tool；前端 N-48 会把这些分页边界孤儿工具结果全部
+ * 丢弃，最终把有历史的会话渲染成「暂无消息」。若当前窗口全 tool，则向前回溯到
+ * 最近一条非 tool（assistant/user）作为页首锚点；找不到锚点（整会话只有 tool）时
+ * 保持原起点，由前端折叠展示。
+ */
+export function ensureReadablePageStart<T extends { role?: string }>(
+  list: readonly T[],
+  start: number
+): { start: number; fallbackApplied: boolean } {
+  const len = list.length;
+  if (start < 0) start = 0;
+  if (start >= len) return { start, fallbackApplied: false };
+  const isTool = (i: number) =>
+    String(list[i]?.role ?? '').toLowerCase() === 'tool';
+  let allTool = true;
+  for (let i = start; i < len; i++) {
+    if (!isTool(i)) {
+      allTool = false;
+      break;
+    }
+  }
+  if (!allTool) return { start, fallbackApplied: false };
+  for (let i = start - 1; i >= 0; i--) {
+    if (!isTool(i)) return { start: i, fallbackApplied: true };
+  }
+  return { start, fallbackApplied: false };
+}
+
+/**
  * C1（2026-10-30，一致性核查）：把分页窗口起点**扩到整轮**，并保证首屏至少覆盖最近 N 轮。
  *
  * 背景（真机 `session_mvquoj3z9ce98e6845`，`limit=30&maxVisible=10`）：单轮 57 条工具记录

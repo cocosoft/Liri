@@ -44,6 +44,7 @@ import { readEventsPaged } from '@modules/session';
 import { dedupeMessagesToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
 import {
   alignPageStartToTurn,
+  ensureReadablePageStart,
   extendPageStartToWholeRounds,
   selectVisiblePageStart,
   withPaginationSeq,
@@ -647,11 +648,21 @@ export class SessionMessagesRead {
       //  - 补齐当前轮与补轮都设绝对行数上界（MAX_VISIBLE_PAGE_ROWS），
       //    避免工具密集单轮把 limit=10/maxVisible=5 放大到数百条/700KB 响应体。
       const expandCap = Math.min(hardCap * 2, MAX_VISIBLE_PAGE_ROWS);
-      const start = extendPageStartToWholeRounds(filtered, visibleStart, {
+      let start = extendPageStartToWholeRounds(filtered, visibleStart, {
         minRounds: 2,
         maxRows: expandCap,
         completeRoundMaxRows: expandCap,
       });
+      const readable = ensureReadablePageStart(filtered, start);
+      if (readable.fallbackApplied) {
+        logger.warn('pagination:pure-tool-fallback', {
+          total: filtered.length,
+          requestedStart: start,
+          fallbackStart: readable.start,
+          kept: filtered.length - readable.start,
+        });
+        start = readable.start;
+      }
       return { messages: filtered.slice(start), hasMore: start > 0 };
     }
 
@@ -667,6 +678,16 @@ export class SessionMessagesRead {
     // "孤儿工具结果" + 顺序归一化告警）。向前扩到最近的 user 消息（最多回看一页），
     // 让每一页都从一轮的起点开始；扩到 0 ⇒ 没有更早历史。
     start = alignPageStartToTurn(filtered, start, limit!);
+    const readable = ensureReadablePageStart(filtered, start);
+    if (readable.fallbackApplied) {
+      logger.warn('pagination:pure-tool-fallback', {
+        total: filtered.length,
+        requestedStart: start,
+        fallbackStart: readable.start,
+        kept: filtered.length - readable.start,
+      });
+      start = readable.start;
+    }
     const page = filtered.slice(start);
     return { messages: page, hasMore: start > 0 };
   }

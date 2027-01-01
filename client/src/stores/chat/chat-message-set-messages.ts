@@ -906,10 +906,13 @@ export function setMessagesImpl(
     // 历史数据确实无人消费）。页内没有任何 user 消息 ⇒ 整页都是一轮中间 ⇒ 一律视为边界残片；
     // 缺 `lastEventSeq` 的旧数据保持 N-48 可见性（不做推断）。
     const firstUser = enhancedMessages.find((m) => m.role === "user");
+    // #2810：整页全是 tool（enhancedMessages 无任何非 tool）时不得全部按边界残片丢弃，
+    // 否则历史会话会被渲染成「暂无消息」；保留折叠组让用户至少看到工具记录。
+    const hasNonToolMessage = enhancedMessages.some((m) => m.role !== "tool");
     const isPageBoundaryArtifact = (
       m: (typeof pendingToolMessages)[number],
     ) => {
-      if (!firstUser) return true;
+      if (!firstUser) return hasNonToolMessage;
       const userSeq = firstUser.lastEventSeq;
       const toolSeq = m.lastEventSeq;
       if (typeof userSeq !== "number" || typeof toolSeq !== "number") {

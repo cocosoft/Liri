@@ -162,6 +162,25 @@ describe("loadOlderMessagesImpl — 复用整表归一化（U-05）", () => {
     expect(h.get().loadingOlder).toBe(false);
   });
 
+  it("消息为空但 store 有 currentSessionId/activeStreamSessionId ⇒ 仍可加载更早（#2810）", async () => {
+    mocks.loadConversation.mockResolvedValue({
+      messages: olderPage(),
+      hasMore: false,
+    });
+    const h = harness({
+      messages: [],
+      oldestSeq: 10,
+      nextCursor: "cursor-1",
+      currentSessionId: SID,
+    });
+    await loadOlderMessagesImpl(h.set as never, h.get as never);
+    expect(mocks.loadConversation).toHaveBeenCalledWith(
+      SID,
+      expect.objectContaining({ cursor: "cursor-1" }),
+    );
+    expect((h.get().messages as Message[]).length).toBeGreaterThan(0);
+  });
+
   it("优先使用服务端 nextCursor，并更新 nextCursor/projectionRevision", async () => {
     mocks.loadConversation.mockResolvedValue({
       messages: olderPage(),

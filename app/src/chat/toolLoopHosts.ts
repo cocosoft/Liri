@@ -269,6 +269,12 @@ export function buildToolLoopHosts(ports: ToolLoopHostPorts): ToolLoopHosts {
 
   const hooks: ToolLoopHookHost = {
     ctx,
+    // #2823：seeded 工具直通轮（A-path 直接执行工具、不调 LLM）
+    isSeededToolRound:
+      loopState.toolTurnCount === 0 &&
+      ports.input.needsInitialLlmCall === false &&
+      Array.isArray(ports.input.currentToolCalls) &&
+      ports.input.currentToolCalls.length > 0,
     loopState,
     config,
     consts: ports.consts,

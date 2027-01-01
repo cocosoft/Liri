@@ -93,6 +93,8 @@ export interface ToolLoopHookConsts {
 /** 工具循环钩子的宿主依赖（实例引用 + run 级标记的读写闭包） */
 export interface ToolLoopHookHost {
   ctx: ToolLoopContext;
+  /** #2823：seeded 工具直通轮（恢复续跑首轮，不调用 LLM） */
+  isSeededToolRound: boolean;
   loopState: ToolLoopHookLoopState;
   config: { maxIterations: number };
   consts: ToolLoopHookConsts;
@@ -269,6 +271,7 @@ export function buildPreReasoningDeps(
     // P0-2（issue #1817）：模型主动压缩的提交宿主 / 落盘前 flush
     compactionCommitHost,
     flushPendingPersists: ctx.flushPendingPersists,
+    skipContextGuards: host.isSeededToolRound,
     consts: {
       convergeWindow: host.consts.convergeWindow,
       layerCompactBackoffCapMs: host.consts.layerCompactBackoffCapMs,

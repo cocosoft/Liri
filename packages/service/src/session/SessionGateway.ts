@@ -1284,18 +1284,16 @@ export class SessionGateway {
     const kernelHook =
       this.config.kernelRead?.getMessages ??
       getSessionGatewayKernelReadProvider()?.getMessages;
-    if (kernelHook) {
-      try {
-        const kernelMessages = await kernelHook(sessionId, options);
-        if (kernelMessages !== null) return kernelMessages;
-      } catch (err) {
-        logger.warn('SessionGateway: 内核消息读取失败，回退旧存储', {
-          sessionId,
-          error: errText(err),
-        });
-      }
+    if (!kernelHook) return [];
+    try {
+      return (await kernelHook(sessionId, options)) ?? [];
+    } catch (err) {
+      logger.warn('SessionGateway: 内核消息读取失败', {
+        sessionId,
+        error: errText(err),
+      });
+      return [];
     }
-    return (await this.store()).getMessages(sessionId, options);
   }
 
   /**

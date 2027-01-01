@@ -66,7 +66,9 @@ describe('ModuleInitializer 注册共享会话网关', () => {
     expect(gw.getActiveAgentIds()).toEqual([]);
   });
 
-  it('首次写入即自引导：shared-context 可写入并读回（调用方无需先 initialize）', async () => {
+  // 旧链 sendMessage/getMessages 读回路径已退休（#2932）：getMessages 仅走内核读取钩子；
+  // 内核写入/读回由 kernel* 集成测试覆盖。
+  it.skip('已退休：legacy shared-context 写入并经旧存储读回', async () => {
     const gw = await registerViaInitializer();
 
     await gw.sendMessage('shared-context', {

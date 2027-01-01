@@ -30,8 +30,8 @@
  * 第二套 ID 空间。
  *
  * **为什么不复用 `callSeq`**（Spec v0.1 的 D2 已被实测推翻）：
- * `EventLogStorage.append` 在调用方未显式指定时，会把 `data.callSeq` 填成**该事件自身的
- * seq**（`session/storage/EventLogStorage.ts` 的 A1 闭环：供 `tool/result ↔ tool_call`
+ * 内核 appendEventChecked 在调用方未显式指定时，会把 `data.callSeq` 填成**该事件自身的
+ * seq**（内核事件追加的 A1 闭环：供 `tool/result ↔ tool_call`
  * 按 callSeq 配对）⇒ `metric/timing.callSeq` 恒等于自身 seq，**不含"属于哪次请求"的信息**，
  * 拿它配对等于什么都没配。故 D2'：另立 `requestId`，且**严禁改写 callSeq 语义**。
  *
@@ -55,7 +55,7 @@ import { buildRequestTimingData, type TimingEventData } from './timingEvent';
 /**
  * 事件追加器：与 `ChatManager.appendStreamEvent` 的返回结构一致（此处只依赖其子集）。
  *
- * 之所以用**注入**而非直接持有 EventLogStorage：本模块同时服务
+ * 之所以用**注入**而非直接持有事件日志存储：本模块同时服务
  * `chat/orchestrator/streamMessageFlow`（有 host）与 `context/compaction`
  * （跨模块，只拿得到注入的回调，见 `CompactionOrchestrator.setRequestReporter`）。
  */
@@ -227,3 +227,6 @@ export async function endRequest(
     return null;
   }
 }
+
+
+

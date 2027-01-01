@@ -101,7 +101,7 @@ export function resolveCompactionFailureAttribution(
  * （`.trae/specs/event-payload-undefined-rootfix.md`）。
  *
  * **为什么必须"条件展开"**：落盘前的 **D1 无损 JSON 校验**会**整条拒绝**含 `undefined` 值的
- * 载荷（`eventSanitize` → `EventLogStorage.append`）。此前 `summaryEnvelope` 无条件写入，
+ * 载荷（`eventSanitize` → 内核 appendEventChecked）。此前 `summaryEnvelope` 无条件写入，
  * 而 Tier2 / 异步 Tier3 路径下该字段为 `undefined` ⇒ 事件被拒 ⇒
  * `compactionCommitted` 保持 `false`（**该次压缩不提交投影，压缩白做**，见实测日志
  * `2026-09-25T10:32:34Z`）。**校验无过错**（`undefined` 在 JSON 往返中不可无损表达）
@@ -727,3 +727,4 @@ export function buildTurnEndData(input: {
       : {}),
   };
 }
+

@@ -695,7 +695,7 @@ export class ChatStreamFinalize {
      * 批准后的续跑在**同一 turn** 内继续（不写新 `turn/start`）。
      *
      * 归属键改由 `session/suspension{phase:'suspended', turn}` 承担（回放据此把该轮判为
-     * "挂起中"而非"已结束"）。同批配套：`EventLogRepair` 不对挂起轮补 `canceled`、
+     * "挂起中"而非"已结束"）。同批配套：内核恢复 不对挂起轮补 `canceled`、
      * 编排器兜底 `finalizeStreamFlow` 见挂起登记即跳过、前端按该事件收尾审批卡生命周期。
      *
      * 快照可观测字段（`messageCount` / `apiMessagesHash` / `pendingCallCount`）并入本事件，
@@ -801,3 +801,4 @@ export class ChatStreamFinalize {
     }
   }
 }
+

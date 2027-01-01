@@ -618,7 +618,7 @@ export class ChatRecovery {
     const event: LiriEvent = {
       type: 'assistant/status',
       schemaVersion: 1,
-      seq: 0, // 由 EventLogStorage.append 原子分配
+      seq: 0, // 由内核 appendEventChecked 原子分配
       time: Date.now(),
       sessionId,
       data: {
@@ -788,4 +788,5 @@ export class ChatRecovery {
     };
   }
 }
+
 

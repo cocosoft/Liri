@@ -131,7 +131,7 @@ export async function flushThinkingEvents(
 /**
  * 正文缓冲落盘（STAGE-A/A-2①）。
  *
- * 缓冲实体在**存储层**（`EventLogStorage.bufferTextChunk / flushTextBuffer`）：
+ * 缓冲实体在**存储层**（内核事件文本缓冲 `EventLogTextBuffer`）：
  * 所有权闭环（A-2①：`read/getTailSeq/append` 前自动 flush ⇒ 流进行中读路径也可见已入缓冲正文）、
  * F-2 schema（按 `messageId` 聚合为 `assistant/text-batch`）、A-1 批失败回退逐 chunk
  * 均由存储层内部执行；本层只保留 **flush 触发策略**（A-3）与计数复位。
@@ -313,3 +313,4 @@ export async function* finishChunkPump(input: {
     };
   }
 }
+

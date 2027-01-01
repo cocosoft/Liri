@@ -12,7 +12,7 @@
  * 2. **兜底检查点**：`savePlainTextCheckpoint(trigger='fallback')`；
  * 3. **结束 stream span**（失败仅忽略 —— span 可能已结束）；
  * 4. **中止补齐**（最后）：`turn/start` 已写但 `turn/end` 未写 ⇒ 补 `canceled`
- *    （与 `EventLogRepair` 同口径；append 失败只 warn，不阻断，CS03）。
+ *    （与 内核恢复 同口径；append 失败只 warn，不阻断，CS03）。
  *
  * ## 边界
  * - **不改变控制流**：本函数不 `return`、不 `throw`（除 `emitEvent` 内部已自带 fail-safe）；
@@ -184,3 +184,4 @@ export async function finalizeStreamFlow(
     }
   }
 }
+

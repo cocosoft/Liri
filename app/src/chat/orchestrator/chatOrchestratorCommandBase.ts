@@ -443,7 +443,7 @@ export abstract class ChatOrchestratorCommandBase {
         //
         // - 主链**零调用**（`streamMessageFlow` / `TAORLoop` 都不碰）⇒ 不增 TTFB；
         // - 读写句柄**全部经 host 注入** ⇒ 评估器不接触任何存储实现
-        //   （`EventLogStorage` 由 chat 持有，同 `_wireCodeRunnerDeps` 手法）；
+        //   （`内核事件读取端口` 由 chat 持有，同 `_wireCodeRunnerDeps` 手法）；
         // - 幂等：以事件水位为准 ⇒ 同一批轮次不重复评分。
         //
         // 覆盖范围（2026-10-06 收口）：**本进程已加载的会话**（`host.chatSessions`）
@@ -536,3 +536,4 @@ export abstract class ChatOrchestratorCommandBase {
     this.idleScaleMonitor = monitor;
   }
 }
+

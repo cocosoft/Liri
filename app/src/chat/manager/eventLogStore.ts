@@ -2,7 +2,7 @@
 // Copyright (c) 2026 190615273@qq.com
 
 /**
- * ChatEventLogStore —— 会话事件日志（`EventLogStorage`）实例的缓存与生命周期
+ * ChatEventLogStore —— 会话事件日志读取门面与生命周期
  *
  * **来源**：首批提取自 `ChatManager.ts`（D-01/D-03 文件规模债拆分）；
  * 方案与依赖验证见 `.trae/specs/file-size-debt-partition-plan.md` §7。
@@ -148,7 +148,7 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
       }
       return kernelResult;
     }
-    // v0.5.0：内核写入是唯一事实源，不再回退旧 EventLogStorage 追加路径。
+    // v0.5.0：内核写入是唯一事实源，不再回退旧事件日志追加路径。
     return { ok: false, reason: 'KERNEL_STREAM_APPEND_UNAVAILABLE', tailSeq: 0 };
   }
 
@@ -222,9 +222,11 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
 
   /**
    * C 阶段（2026-09-02，P1，C 详设 §4）：`session_lookup` 取回实现。
-   * 按事件 seq 区间读取（复用 EventLogStorage.read + idx 二分），格式化为可读原文
+   * 按事件 seq 区间读取（经内核事件读取钩子），格式化为可读原文
    * （assistant/text-batch 经 F-2 语义展开为正文），每页 ≤ 8K 字符（≈2K tokens），
    * 截断点对齐用户轮次边界；nextFromSeq 支持续页。仅限当前会话（跨会话拒绝）。
    */
 }
+
+
 

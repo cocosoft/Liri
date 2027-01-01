@@ -419,7 +419,7 @@ export async function runSteeringHook(
 /**
  * §1.6：落一条 `context/steering`（"模型可见 ⇔ 已落盘"的持久化凭证）。
  *
- * `seq: 0` ⇒ 由 `EventLogStorage.append` 在 mutex 内原子分配（P3-7a 约定，与
+ * `seq: 0` ⇒ 由 内核 appendEventChecked 在 mutex 内原子分配（P3-7a 约定，与
  * `_emitValidationInjected` 同款）。观测面能力缺失（单测替身未装配）⇒ **如实不落**
  * （不伪造，CS04）；落盘失败**不阻断注入**（属观测面，CS03）。
  */
@@ -594,3 +594,4 @@ export async function runMaxIterationsSummary(
     });
   }
 }
+

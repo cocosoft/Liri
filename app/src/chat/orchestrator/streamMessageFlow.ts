@@ -204,7 +204,7 @@ export async function* runStreamMessage(
   // 开关关闭时治理器内部为 no-op（见 `resourceGovernor/index.ts` 头注）。
 
   // 中止补齐（2026-10-16，真机取证「切走会话杀长任务 ⇒ 切回呈现假空闲」）：
-  // `turn/start` ↔ `turn/end` 必须成对（崩溃恢复期由 `EventLogRepair` 以 `canceled` 补闭合），
+  // `turn/start` ↔ `turn/end` 必须成对（崩溃恢复期由 内核恢复 以 `canceled` 补闭合），
   // 但**客户端中止**（切走 / 关页 / 断连 ⇒ 消费方 `.return()` 关闭本生成器）会跳过正常路径的
   // `turn/end` 写入 ⇒ 该轮**无终态**：事件派生拿不到 `finishReason` ⇒ 切回会话时前端不显示
   // "该回复已中断"、也无任何终态（用户看到进度冻结的假空闲，且 Console 无 warn/error）。
@@ -681,3 +681,4 @@ export function prepareStreamTools(
     toolDefinitions: registry ? host.buildToolDefinitions(visibleSchemas) : [],
   };
 }
+

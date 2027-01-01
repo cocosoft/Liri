@@ -58,8 +58,8 @@ export interface CodeRunnerWiringDeps {
 
 /**
  * CM-6：CodeRunner 运行期依赖接线（CODE_MODE 开启时配置）
- * readContext 复用 per-session EventLogStorage.read；
- * writeEvent 复用 appendStreamEvent（seq 取自 EventLogStorage tailSeq）。
+ * readContext 复用 per-session 内核事件存储.read；
+ * writeEvent 复用 appendStreamEvent（seq 取自 内核事件存储 tailSeq）。
  */
 export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
   if (!coreFeature('CODE_MODE')) return;
@@ -120,4 +120,5 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
   });
   logger.info('CodeRunner runtime deps wired (CODE_MODE enabled)');
 }
+
 

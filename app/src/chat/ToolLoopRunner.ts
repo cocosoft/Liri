@@ -295,7 +295,7 @@ export interface ToolLoopContext {
 
   /**
    * A 缺口修复（2026-09-02，P3-7f 基准实测）：工具轮正文聚合缓冲。
-   * 与 streamMessageFlow 主回复流共用同一 text-batch 缓冲（EventLogStorage）——
+   * 与 streamMessageFlow 主回复流共用同一 text-batch 缓冲（内核事件缓冲）——
    * 工具轮 text chunk 不再逐 chunk 写 assistant/text（此前 M1 逐条落盘造成
    * events.jsonl 写放大，P3-7f 同源长任务事件数 10K+，§12 A 列 ≤1.5K 未达标），
    * 而是缓冲后随下次 append（thinking flush / tool_call / tool/result 等）自动
@@ -337,3 +337,4 @@ export interface ToolLoopInput {
   /** P2（08-09）：初始工具调用已执行完毕，首次迭代应跳过工具执行直接调 LLM */
   needsInitialLlmCall?: boolean;
 }
+

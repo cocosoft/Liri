@@ -115,10 +115,10 @@ export interface ChatOrchestratorHost {
   ): Promise<void>;
   /**
    * U4（2026-10-06，`.trae/specs/online-quality-evaluation.md`）：**读**会话事件
-   * （薄包 `EventLogStorage.read`，与 `appendStreamEvent` 成对）。
+   * （薄包内核事件读取，与 `appendStreamEvent` 成对）。
    *
    * 用途：空闲期在线质量评估器按水位增量读事件（**主链不调用**）。
-   * 之所以由宿主提供：`EventLogStorage` **由 `chat/` 持有**（`CompactionOrchestrator.ts:208` 明文），
+   * 之所以由宿主提供：事件读取端口 **由 `chat/` 持有**（`CompactionOrchestrator.ts:208` 明文），
    * 非 chat 模块一律走注入（同 `RequestSnapshotService` / `requestPrep` / `requestBoundary`）。
    */
   readSessionEvents(
@@ -412,3 +412,5 @@ export interface ChatOrchestratorHost {
 export interface ChatOrchestratorDeps {
   host: ChatOrchestratorHost;
 }
+
+

@@ -17,6 +17,8 @@ import { shouldShowSourceLabel } from "../../utils/sessionGrouping";
 import { useRootStore } from "../../stores/root-store";
 import type { SessionStatus } from "../../types";
 
+import { useSessionControlStore } from "../../stores/sessionControlStore";
+
 const logger = createLogger("components:chat:sessionListItem");
 
 interface SessionListItemProps {
@@ -131,11 +133,23 @@ function SessionListItem({
   const { t } = useTranslation();
   // 工作空间归属信息（用于显示归属前缀）
   const worktrees = useRootStore((s) => s.worktrees);
+  // #2851：每行仅订阅自己的控制态条目，其他会话更新不触发本行重渲染
+  const controlEntry = useSessionControlStore(
+    (s) => s.sessions[session.id],
+  );
+  const effectiveSession = controlEntry?.status
+    ? {
+        ...session,
+        status: controlEntry.status as SessionStatus,
+      }
+    : session;
+  const effectiveStreamState: "streaming" | "paused" | null =
+    streamState ?? (controlEntry?.streaming ? "streaming" : null);
   const workspaceName = session.workspaceId
     ? worktrees[session.workspaceId]?.name
     : null;
   /** #23：状态徽标；2026-11-21 追加「审批已过期（未执行）」（正常态返回 null，不渲染） */
-  const statusBadge = resolveSessionBadge(session);
+  const statusBadge = resolveSessionBadge(effectiveSession);
   /** A6（2026-12-02）：徽标提示 = 通用说明 + 真实原因摘要（后端有持久化标记时才有） */
   const statusHint = statusBadge
     ? statusBadge.reasonKey
@@ -272,21 +286,21 @@ function SessionListItem({
                   <span className="mx-0.5 opacity-50">/</span>
                 </span>
               )}
-              {streamState && (
+              {effectiveStreamState && (
                 <span
                   role="status"
                   className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${
-                    streamState === "paused"
+                    effectiveStreamState === "paused"
                       ? "bg-amber-400 dark:bg-amber-500"
                       : "bg-green-500 dark:bg-green-400 animate-pulse"
                   }`}
                   title={t(
-                    streamState === "paused"
+                    effectiveStreamState === "paused"
                       ? "chat.pausedStatus"
                       : "chat.streamingLabel",
                   )}
                   aria-label={t(
-                    streamState === "paused"
+                    effectiveStreamState === "paused"
                       ? "chat.pausedStatus"
                       : "chat.streamingLabel",
                   )}

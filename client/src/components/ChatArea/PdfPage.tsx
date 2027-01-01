@@ -71,6 +71,7 @@ export interface PdfPageProps {
   selectedOverlayRevisions?: number[];
   onSelectOverlay?: (revision: number, additive?: boolean) => void;
   onMoveOverlay?: (revision: number, x: number, y: number) => void;
+  onMoveGroupOverlay?: (revisions: number[], dx: number, dy: number) => void;
   onResizeOverlay?: (revision: number, width: number, height: number) => void;
   onRotateOverlay?: (revision: number, rotation: number) => void;
   onDeleteOverlay?: (revision: number) => void;
@@ -101,6 +102,7 @@ export function PdfPage({
   selectedOverlayRevisions = [],
   onSelectOverlay,
   onMoveOverlay,
+  onMoveGroupOverlay,
   onResizeOverlay,
   onRotateOverlay,
   onDeleteOverlay,
@@ -512,6 +514,7 @@ export function PdfPage({
             selectedRevisions={selectedOverlayRevisions}
             onSelect={onSelectOverlay}
             onMoveCommit={onMoveOverlay}
+            onMoveGroupCommit={onMoveGroupOverlay}
             onResizeCommit={onResizeOverlay}
             onRotateCommit={onRotateOverlay}
             onDelete={onDeleteOverlay}

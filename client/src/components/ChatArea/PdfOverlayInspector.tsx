@@ -44,6 +44,12 @@ export function PdfOverlayInspector({
     action === "annotation" ||
     action === "annotate";
   const supportsBorder = action === "stamp";
+  const supportsText =
+    action === "text_overlay" ||
+    action === "text" ||
+    action === "stamp" ||
+    ((action === "annotation" || action === "annotate") &&
+      overlay.text !== undefined);
   const defaultWidth = isImage ? 160 : 120;
   const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));
@@ -68,6 +74,7 @@ export function PdfOverlayInspector({
   const [fillColor, setFillColor] = useState(
     normalizeColor(overlay.fillColor ?? "#ffffff"),
   );
+  const [text, setText] = useState(overlay.text ?? "");
 
   useEffect(() => {
     setColor(normalizeColor(overlay.color));
@@ -84,6 +91,7 @@ export function PdfOverlayInspector({
     );
     setFillEnabled(Boolean(overlay.fillColor));
     setFillColor(normalizeColor(overlay.fillColor ?? "#ffffff"));
+    setText(overlay.text ?? "");
   }, [
     overlay.revision,
     overlay.color,
@@ -97,6 +105,7 @@ export function PdfOverlayInspector({
     overlay.borderWidth,
     overlay.borderColor,
     overlay.fillColor,
+    overlay.text,
     defaultWidth,
     defaultHeight,
   ]);
@@ -135,6 +144,27 @@ export function PdfOverlayInspector({
       <span className="font-mono font-medium text-blue-700 dark:text-blue-300">
         #{overlay.revision} {overlay.action}
       </span>
+      {supportsText && (
+        <label className="flex items-center gap-1">
+          {t("office.pdfOverlayText", "内容")}
+          <input
+            type="text"
+            data-testid="pdf-overlay-inspector-text"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onBlur={() => {
+              const next = text.trim();
+              if (next && next !== (overlay.text ?? "").trim()) {
+                onUpdate({ text: next });
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className="w-40 rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+          />
+        </label>
+      )}
       {isImage && (
         <label className="flex items-center gap-1">
           {t("office.pdfOverlayImagePath", "图片路径")}

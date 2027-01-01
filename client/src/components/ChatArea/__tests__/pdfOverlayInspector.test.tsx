@@ -112,6 +112,26 @@ describe("PdfOverlayInspector", () => {
     expect(screen.getByTestId("pdf-overlay-inspector-height")).toBeTruthy();
   });
 
+  it("印章内容可编辑并提交 text，空内容不提交", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PdfOverlayInspector
+        overlay={{ ...stamp, text: "APPROVED" }}
+        onUpdate={onUpdate}
+      />,
+    );
+    const input = screen.getByTestId(
+      "pdf-overlay-inspector-text",
+    ) as HTMLInputElement;
+    expect(input.value).toBe("APPROVED");
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.blur(input);
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "FINAL" } });
+    fireEvent.blur(input);
+    expect(onUpdate).toHaveBeenCalledWith({ text: "FINAL" });
+  });
+
   it("文本叠加可设置字体文件并提交 font_path", () => {
     const onUpdate = vi.fn();
     render(

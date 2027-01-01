@@ -21,43 +21,48 @@
 /**
  * SessionContentGatherer — 会话内容采集器
  *
- * 扫描上次梦境以来的新会话，生成 SessionDigest 摘要，
+ * 扫描上次梦境以来的新内核会话，生成 SessionDigest 摘要，
  * 并按双通道策略读取会话内容（首 N 条 + 尾 N 条）。
+ *
+ * v0.5.0：会话事实源统一为 `<dataDir>/session-kernel` 事件日志，
+ * 不再读取旧 `sessions/<id>/session.json|messages.jsonl` 布局。
  */
 
-import { readdir, stat, readFile } from 'fs/promises';
+import { readdir, readFile } from 'fs/promises';
 import { join } from 'path';
-import { resolveSessionsDir } from '@openliri/infra/environment';
+import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
+import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
+import { projectKernelSessionById } from '@modules/session/kernel/SessionCatalogProjection';
+import type { DerivedMessage } from '@modules/session/storage/EventMessageDeriver';
 import type { SessionDigest } from '../types.js';
+
+const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 
 interface ReadSessionOpts {
   maxTokens?: number;
   strategy?: 'recent' | 'summary' | 'full';
 }
 
-/**
- * M8（2026-10-30，一致性核查）：读取消息投影的**分片兼容**文本。
- *
- * 分片方案把旧内容切成 `messages.<序号>.jsonl`，活动尾文件仍是 `messages.jsonl`
- * （旧投影实现已随旧链移除，保留历史消息文件读取以兼容存量数据）。
- * 本采集器只做摘要，故只拼文本、不做去重（重复行由下游 token 截断兜底）。
- */
-async function readProjectionText(sessionDir: string): Promise<string> {
-  const parts: string[] = [];
+function kernelRoot(): string {
+  return join(resolveDataDir(), KERNEL_SESSIONS_DIR_NAME);
+}
+
+async function readKernelMessages(
+  port: JsonlSessionPersistence,
+  sessionId: string
+): Promise<DerivedMessage[]> {
+  const reader = await port.openReadOnly(sessionId);
   try {
-    const entries = await readdir(sessionDir);
-    const segs = entries
-      .filter((name) => /^messages\.(\d{4,})\.jsonl$/.test(name))
-      .sort((a, b) => Number(a.split('.')[1]) - Number(b.split('.')[1]));
-    for (const name of segs) {
-      parts.push(await readFile(join(sessionDir, name), 'utf-8'));
+    const events = [];
+    for await (const event of reader.readAll()) {
+      events.push(event);
     }
-  } catch {
-    // @ignore-catch 目录不可读 ⇒ 交给尾文件读取抛错（保持既有失败语义）
+    return deriveSessionSurface(events).messages;
+  } finally {
+    await reader.close();
   }
-  parts.push(await readFile(join(sessionDir, 'messages.jsonl'), 'utf-8'));
-  return parts.join('\n');
 }
 
 export class SessionContentGatherer {
@@ -70,7 +75,6 @@ export class SessionContentGatherer {
     sinceMs: number,
     pendingDir?: string
   ): Promise<SessionDigest[]> {
-    const sessionsDir = resolveSessionsDir();
     const digests: SessionDigest[] = [];
     const seen = new Set<string>();
 
@@ -95,9 +99,7 @@ export class SessionContentGatherer {
           }
         }
       } catch (err) {
-        // 断点 8 修复（2026-08-14 第一轮报告）：pending 目录不存在（ENOENT）= 无挂起
-        // 会话的正常情况，不报 error（原实现固定字符串"挂起目录不存在"刷 UNHANDLED_ERROR）；
-        // 其余错误（权限等）保留原始 error 上下文
+        // pending 目录不存在（ENOENT）= 无挂起会话的正常情况，不报 error
         const code = (err as NodeJS.ErrnoException)?.code;
         if (code !== 'ENOENT') {
           void handleError(err, {
@@ -108,108 +110,78 @@ export class SessionContentGatherer {
       }
     }
 
-    // 扫描 sessions 目录
+    const port = new JsonlSessionPersistence(kernelRoot());
+    let listed: Awaited<ReturnType<JsonlSessionPersistence['list']>>;
     try {
-      const sessionIds = await readdir(sessionsDir);
-      for (const sessionId of sessionIds) {
-        const sessionPath = join(sessionsDir, sessionId);
-        try {
-          const s = await stat(sessionPath);
-          if (s.mtimeMs <= sinceMs && !seen.has(sessionId)) continue;
-
-          const digest = await this.buildDigest(sessionId, sessionPath);
-          if (digest) digests.push(digest);
-        } catch {
-          /* skip */
-          void handleError(new Error('读取会话状态失败'), {
-            module: 'dream:gather',
-            action: 'statSession',
-          });
-        }
-      }
+      listed = await port.list();
     } catch (err) {
-      // 断点 8 修复（2026-08-14 第一轮报告）：sessions 目录不存在（ENOENT）不报 error
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== 'ENOENT') {
-        void handleError(err, {
+      void handleError(err, {
+        module: 'dream:gather',
+        action: 'listKernelSessions',
+      });
+      return digests;
+    }
+
+    for (const summary of listed) {
+      const sessionId = summary.sessionId;
+      try {
+        const session = await projectKernelSessionById(port, sessionId);
+        if (!session) continue;
+        if (session.updatedAt <= sinceMs && !seen.has(sessionId)) continue;
+
+        let messages: DerivedMessage[] = [];
+        try {
+          messages = await readKernelMessages(port, sessionId);
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException)?.code;
+          if (code !== 'ENOENT') {
+            void handleError(err, {
+              module: 'dream:gather',
+              action: 'readKernelMessages',
+            });
+          }
+        }
+
+        const hasToolCalls = messages.some(
+          (message) =>
+            (Array.isArray(message.tool_calls) &&
+              message.tool_calls.length > 0) ||
+            (Array.isArray(message.blocks) &&
+              message.blocks.some(
+                (block) =>
+                  block &&
+                  typeof block === 'object' &&
+                  (block as { type?: unknown }).type === 'tool_call'
+              ))
+        );
+        const hasCodeBlocks = messages.some(
+          (message) =>
+            typeof message.content === 'string' &&
+            message.content.includes('```')
+        );
+
+        const messageCount =
+          typeof session.metadata?.messageCount === 'number'
+            ? session.metadata.messageCount
+            : messages.length;
+        digests.push({
+          sessionId,
+          title: session.title || sessionId,
+          messageCount,
+          firstMessageAt: session.createdAt,
+          lastMessageAt: session.updatedAt,
+          hasToolCalls,
+          hasCodeBlocks,
+        });
+      } catch {
+        void handleError(new Error('读取会话状态失败'), {
           module: 'dream:gather',
-          action: 'readSessionsDir',
+          action: 'buildDigest',
         });
       }
     }
 
     return digests;
-  }
-
-  /** 构建单个会话摘要 */
-  private async buildDigest(
-    sessionId: string,
-    sessionPath: string
-  ): Promise<SessionDigest | null> {
-    try {
-      const indexPath = join(sessionPath, 'index.json');
-      const indexData = await readFile(indexPath, 'utf-8');
-      const index = JSON.parse(indexData);
-
-      const digest: SessionDigest = {
-        sessionId,
-        title: index.title || sessionId,
-        messageCount: index.messageCount || 0,
-        firstMessageAt: index.createdAt || 0,
-        lastMessageAt: index.updatedAt || Date.now(),
-        hasToolCalls: false,
-        hasCodeBlocks: false,
-      };
-
-      // 尝试读取消息 JSONL 检测工具调用和代码块（M8：分片兼容读）
-      try {
-        const content = await readProjectionText(sessionPath);
-        const lines = content.split('\n').filter((l) => l.trim());
-        for (const line of lines) {
-          try {
-            const msg = JSON.parse(line);
-            if (msg.tool_calls || msg.toolCalls) {
-              digest.hasToolCalls = true;
-            }
-            if (
-              typeof msg.content === 'string' &&
-              msg.content.includes('```')
-            ) {
-              digest.hasCodeBlocks = true;
-            }
-            if (digest.hasToolCalls && digest.hasCodeBlocks) break;
-          } catch {
-            /* skip malformed lines */
-            void handleError(new Error('解析消息行失败'), {
-              module: 'dream:gather',
-              action: 'parseMessageLine',
-            });
-          }
-        }
-      } catch (err) {
-        // 断点 8 修复（2026-08-14 第一轮报告）：消息文件不存在（ENOENT）= 空会话正常
-        // 情况，不报 error；其余错误保留上下文
-        const code = (err as NodeJS.ErrnoException)?.code;
-        if (code !== 'ENOENT') {
-          void handleError(err, {
-            module: 'dream:gather',
-            action: 'readMessagesFile',
-          });
-        }
-      }
-
-      return digest;
-    } catch (err) {
-      // index.json 不存在（新建/空会话）= 正常情况，不报 error（对齐断点 8 修复）
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== 'ENOENT') {
-        void handleError(new Error('构建摘要失败'), {
-          module: 'dream:gather',
-          action: 'buildDigest',
-        });
-      }
-      return null;
-    }
   }
 
   /**
@@ -221,42 +193,29 @@ export class SessionContentGatherer {
     sessionId: string,
     opts: ReadSessionOpts = {}
   ): Promise<string> {
-    const sessionsDir = resolveSessionsDir();
-    const sessionPath = join(sessionsDir, sessionId);
-
     try {
-      // M8（2026-10-30）：分片兼容读（分片升序 + 活动尾文件）
-      const content = await readProjectionText(sessionPath);
-      const lines = content.split('\n').filter((l) => l.trim());
-      const messages = lines
-        .map((l) => {
-          try {
-            return JSON.parse(l);
-          } catch {
-            void handleError(new Error('解析消息JSON失败'), {
-              module: 'dream:gather',
-              action: 'parseMessageJson',
-            });
-            return null;
-          }
-        })
-        .filter((m): m is Record<string, unknown> => m !== null);
-
+      const port = new JsonlSessionPersistence(kernelRoot());
+      const messages = await readKernelMessages(port, sessionId);
       if (messages.length === 0) return '';
+
+      const records = messages.map((message) => ({
+        role: message.role,
+        content: message.content,
+      }));
 
       const strategy = opts.strategy || 'recent';
       const maxTokens = opts.maxTokens || 4096;
 
-      if (strategy === 'full' || messages.length < 20) {
-        return this.formatMessages(messages, maxTokens);
+      if (strategy === 'full' || records.length < 20) {
+        return this.formatMessages(records, maxTokens);
       }
 
       // 双通道策略：首 N 条 + 尾 N 条
       if (strategy === 'recent') {
-        const headCount = Math.min(5, Math.floor(messages.length / 4));
-        const tailCount = Math.min(10, Math.floor(messages.length / 2));
-        const head = messages.slice(0, headCount);
-        const tail = messages.slice(-tailCount);
+        const headCount = Math.min(5, Math.floor(records.length / 4));
+        const tailCount = Math.min(10, Math.floor(records.length / 2));
+        const head = records.slice(0, headCount);
+        const tail = records.slice(-tailCount);
 
         let result = '=== 对话开头 ===\n';
         result += this.formatMessages(head, Math.floor(maxTokens / 3));
@@ -265,7 +224,7 @@ export class SessionContentGatherer {
         return result;
       }
 
-      return this.formatMessages(messages.slice(-20), maxTokens);
+      return this.formatMessages(records.slice(-20), maxTokens);
     } catch {
       void handleError(new Error('读取会话内容失败'), {
         module: 'dream:gather',
@@ -310,4 +269,3 @@ export class SessionContentGatherer {
     return result;
   }
 }
-

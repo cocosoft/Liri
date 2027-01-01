@@ -352,6 +352,45 @@ describe("PdfOverlayLayer", () => {
     expect(onRotateCommit).toHaveBeenCalledWith(1, 30);
   });
 
+  it("多选状态下拖动旋转手柄会整体旋转并提交角度增量", () => {
+    const onRotateCommit = vi.fn();
+    const onRotateGroupCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay, { ...overlay, revision: 2 }]}
+        selectedRevisions={[1, 2]}
+        onRotateCommit={onRotateCommit}
+        onRotateGroupCommit={onRotateGroupCommit}
+      />,
+    );
+    const handle = screen.getByTestId("pdf-overlay-rotate-handle-1");
+    fireEvent.pointerDown(handle, {
+      button: 0,
+      pointerId: 7,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(handle, {
+      pointerId: 7,
+      clientX: 60,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(handle, {
+      pointerId: 7,
+      clientX: 60,
+      clientY: 0,
+    });
+    expect(onRotateGroupCommit).toHaveBeenCalledWith([1, 2], 30);
+    expect(onRotateCommit).not.toHaveBeenCalled();
+  });
+
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
     expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
     expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });

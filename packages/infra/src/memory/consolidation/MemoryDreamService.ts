@@ -21,6 +21,10 @@ import { join } from 'path';
 import { readdirSync, readFileSync, existsSync, statSync } from 'fs';
 import { createMemoryMetadata } from '../types/MemoryMetadata';
 import type { MemoryManagerImpl } from '../MemoryManager';
+import {
+  clearMemoryDegradation,
+  recordMemoryDegradation,
+} from '../memoryDegradation';
 
 const logger = getLogger('memory:dream');
 
@@ -620,11 +624,16 @@ export async function runMemoryDream(
         });
         totalRefined += refined.length;
 
+        clearMemoryDegradation('dream');
         logger.info(`Dream精炼: ${typeName}`, {
           original: batch.length,
           refined: refined.length,
         });
       } catch (err) {
+        recordMemoryDegradation(
+          'dream',
+          err instanceof Error ? err.message : String(err)
+        );
         void handleError(err, {
           module: 'memory:dream',
           action: 'Dream 精炼失败',

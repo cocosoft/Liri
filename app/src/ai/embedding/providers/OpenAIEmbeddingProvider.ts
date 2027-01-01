@@ -11,8 +11,16 @@ import {
 import { configManager } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { OPENAI_API_V1_BASE_URL } from '@openliri/kernel';
+import {
+  clearMemoryDegradation,
+  recordMemoryDegradation,
+} from '@openliri/infra/memory';
 
 const logger = getLogger('ai:embedding:providers:OpenAIEmbeddingProvider');
+
+/** #2890：凭证 401 冷却，避免每轮重复打失败的 Embedding 请求 */
+let embeddingAuthFailureUntil = 0;
+let embeddingAuthFailureMessage = '';
 
 /**
  * OpenAI 嵌入模型配置
@@ -61,6 +69,10 @@ export class OpenAIEmbeddingProvider extends EmbeddingBase {
     texts: string[],
     options?: EmbeddingOptions
   ): Promise<EmbeddingResult> {
+    // #2890：401 凭证失败冷却期内直接快速失败，并保留降级事实
+    if (Date.now() < embeddingAuthFailureUntil) {
+      throw new Error(embeddingAuthFailureMessage);
+    }
     const model = options?.model || this.modelName;
     const dimensions = options?.dimensions || this.dimensions;
 
@@ -96,15 +108,19 @@ export class OpenAIEmbeddingProvider extends EmbeddingBase {
 
     if (!response.ok) {
       const error = await response.text();
+      const message = `OpenAI Embedding API 错误 (${response.status}): ${error}`;
       logger.error('OpenAI Embedding API 错误', {
         status: response.status,
         baseURL: this.baseURL,
         model,
         response: error.slice(0, 500),
       });
-      throw new Error(
-        `OpenAI Embedding API 错误 (${response.status}): ${error}`
-      );
+      if (response.status === 401 || response.status === 403) {
+        embeddingAuthFailureUntil = Date.now() + 60_000;
+        embeddingAuthFailureMessage = message;
+        recordMemoryDegradation('embedding', message);
+      }
+      throw new Error(message);
     }
 
     const data = (await response.json()) as {
@@ -113,6 +129,10 @@ export class OpenAIEmbeddingProvider extends EmbeddingBase {
       model: string;
     };
 
+    // #2890：成功请求清除 401 冷却与降级状态
+    embeddingAuthFailureUntil = 0;
+    embeddingAuthFailureMessage = '';
+    clearMemoryDegradation('embedding');
     // 按输入顺序排列结果
     const sorted = data.data.sort((a, b) => a.index - b.index);
 

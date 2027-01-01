@@ -292,6 +292,27 @@ export function PdfOverlayInspector({
         </>
       )}
       {supportsBorder && (
+        <label className="flex items-center gap-1">
+          {t("office.pdfOverlayTextAlign", "对齐")}
+          <select
+            data-testid="pdf-overlay-inspector-text-align"
+            value={overlay.textAlign ?? "center"}
+            onChange={(event) => onUpdate({ text_align: event.target.value })}
+            className="rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+          >
+            <option value="left">
+              {t("office.pdfOverlayTextAlignLeft", "左对齐")}
+            </option>
+            <option value="center">
+              {t("office.pdfOverlayTextAlignCenter", "居中")}
+            </option>
+            <option value="right">
+              {t("office.pdfOverlayTextAlignRight", "右对齐")}
+            </option>
+          </select>
+        </label>
+      )}
+      {supportsBorder && (
         <>
           <label className="flex items-center gap-1">
             {t("office.pdfOverlayBorderWidth", "边框宽度")}

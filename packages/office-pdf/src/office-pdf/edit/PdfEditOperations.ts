@@ -78,6 +78,8 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'fill_color',
   'fillColor',
   'bold',
+  'text_align',
+  'textAlign',
   'annotation_type',
   'type',
   'kind',
@@ -641,6 +643,17 @@ export async function applyPdfEditOperation(
           str(operation, ['border_color', 'borderColor']) || undefined,
         fillColor: str(operation, ['fill_color', 'fillColor']) || undefined,
         bold: bool(operation, ['bold'], false),
+        textAlign: (() => {
+          const raw = str(operation, ['text_align', 'textAlign']);
+          if (!raw) return undefined;
+          if (raw !== 'left' && raw !== 'center' && raw !== 'right') {
+            throw new PdfPageOperationError(
+              'INVALID_ARGUMENT',
+              `印章 text_align 仅支持 left/center/right（收到 ${raw}）`
+            );
+          }
+          return raw;
+        })(),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'stamp';

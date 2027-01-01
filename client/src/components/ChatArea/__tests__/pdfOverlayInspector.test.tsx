@@ -88,6 +88,12 @@ describe("PdfOverlayInspector", () => {
     ) as HTMLInputElement;
     fireEvent.click(bold);
     expect(onUpdate).toHaveBeenCalledWith({ bold: true });
+
+    const align = screen.getByTestId(
+      "pdf-overlay-inspector-text-align",
+    ) as HTMLSelectElement;
+    fireEvent.change(align, { target: { value: "left" } });
+    expect(onUpdate).toHaveBeenCalledWith({ text_align: "left" });
   });
 
   it("图片叠加隐藏颜色与字号，仅显示透明度与旋转", () => {

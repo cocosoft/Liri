@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8590,
-    "reported": 4921,
+    "catchTotal": 8548,
+    "reported": 4883,
     "rethrow": 500,
     "structured": 461,
-    "ignoreCatch": 958,
-    "silent": 1750
+    "ignoreCatch": 956,
+    "silent": 1748
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -227,13 +227,11 @@
     "app/src/infrastructure/http/handlers/session-handlers-utils.ts": 1,
     "app/src/infrastructure/http/handlers/session-input-queue-handler.ts": 1,
     "app/src/infrastructure/http/handlers/skills-handlers.ts": 5,
-    "app/src/infrastructure/http/handlers/skillsSystemHandlers.ts": 1,
     "app/src/infrastructure/http/handlers/state-handlers.ts": 1,
     "app/src/infrastructure/http/handlers/tenant-handlers.ts": 1,
     "app/src/infrastructure/http/handlers/video-handlers.ts": 3,
     "app/src/infrastructure/http/handlers/voice-handlers.ts": 3,
     "app/src/infrastructure/http/handlers/workspaces-handlers.ts": 2,
-    "app/src/infrastructure/http/handlers/workspacesManagementHandlers.ts": 1,
     "app/src/infrastructure/http/LocalHTTPService.ts": 4,
     "app/src/infrastructure/http/LocalHTTPServiceHelpers.ts": 3,
     "app/src/infrastructure/http/LocalHTTPServiceSSE.ts": 3,

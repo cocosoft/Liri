@@ -1,6 +1,15 @@
 {
   "note": "工具执行入口台账（P0，2026-11-22；G6 取证完成 2026-11-22）。凡 `scanRoots` 覆盖范围内出现 `tool.execute(` 或 `xxxTool.execute(` 的文件都必须在此登记；新增文件或出现次数变化 ⇒ lint:tool-governance 失败。status：centralized=位于统一执行链（ToolRegistry / ToolExecutor / ToolManager）；authorized=本处显式调用授权函数；caller-authorized=本处不授权、由调用方在 execute 前完成授权（authorizedBy 写明调用方与函数）；scoped-readonly=只调用固定只读工具；unreachable=静态取证无生产调用方（note 写明证据，接入前必须补授权）；needs-review=尚未取证。",
-  "scanRoots": ["src", "../packages/tool/src", "../packages/agent/src", "../packages/tool-task/src", "../packages/tool-agent/src", "../packages/office/src", "../packages/plugins/src", "../packages/mcp/src"],
+  "scanRoots": [
+    "src",
+    "../packages/tool/src",
+    "../packages/agent/src",
+    "../packages/tool-task/src",
+    "../packages/tool-agent/src",
+    "../packages/office/src",
+    "../packages/plugins/src",
+    "../packages/mcp/src"
+  ],
   "entries": [
     {
       "file": "src/commands/builtin/config/Config.ts",
@@ -43,13 +52,6 @@
       "authorizedBy": "ToolManager.executeTool → authorizeToolCall → optimizedExecuteTool",
       "occurrences": 1,
       "note": "HTTP/CoreAPI 路径；授权在 ToolManager.executeTool 内先行完成。"
-    },
-    {
-      "file": "src/tasks/lro/stepExecutionTools.ts",
-      "status": "caller-authorized",
-      "authorizedBy": "stepExecution.ts:794 authorizeLroToolCall（工具执行外置为 stepExecutionTools.ts）",
-      "occurrences": 1,
-      "note": "P3 拆分：原 stepExecution.ts 内联执行段外移至本文件；授权仍由 stepExecution.ts 的 authorizeLroToolCall 在调用前完成。"
     },
     {
       "file": "src/tasks/lro/stepExecution.ts",

@@ -265,9 +265,6 @@
     "autoModeHandler": [
       "app/src/cli/handlers/autoModeHandler.ts"
     ],
-    "batch-test": [
-      "app/src/scripts/batch-test.ts"
-    ],
     "cli-interactive": [
       "app/src/cli/interactive.ts"
     ],

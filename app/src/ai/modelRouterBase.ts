@@ -132,8 +132,7 @@ export abstract class ModelRouterBase {
    *
    * 加载顺序：
    * 1. 从 DB ai_app_model_configs 读取所有任务配置
-   * 2. 若 DB 为空，尝试从 config.json 迁移（一次性）
-   * 3. 填充 _taskCache 和 _currentModel
+     * 3. 填充 _taskCache 和 _currentModel
    *
    * 必须在使用 resolve() 之前调用。
    */
@@ -159,10 +158,6 @@ export abstract class ModelRouterBase {
 
       // S3: 加载阶段→模型直配映射（持久化在 ai_app_model_configs，app_type = phase_<phase>）
       await this._loadPhaseMappingFromDb(appModelConfigService);
-
-      if (this._taskCache.size === 0) {
-        await this._migrateFromConfigJson(appModelConfigService);
-      }
 
       // 刷新任务-能力映射（从 CapabilityService）
       await refreshTaskCapabilityMapping();
@@ -290,54 +285,6 @@ export abstract class ModelRouterBase {
       if (config?.model) {
         this._phaseMapping[phase] = config.model;
       }
-    }
-  }
-
-  /**
-   * 从 config.json 迁移到 DB（一次性）
-   */
-  private async _migrateFromConfigJson(
-    svc: AppModelConfigService
-  ): Promise<void> {
-    try {
-      const { configManager } = await import('@openliri/infra/config');
-
-      const models = configManager.getConfigValue<{
-        current?: string;
-        tasks?: Record<string, string>;
-      }>('models');
-
-      if (!models) return;
-
-      let migrated = 0;
-
-      if (models.tasks && Object.keys(models.tasks).length > 0) {
-        for (const [taskType, modelId] of Object.entries(models.tasks)) {
-          if (modelId) {
-            await svc.setConfig(taskType, { model: modelId });
-            this._taskCache.set(taskType, modelId);
-            migrated++;
-          }
-        }
-      }
-
-      if (models.current) {
-        await svc.setConfig('current', { model: models.current });
-        this._currentModel = models.current;
-        migrated++;
-      }
-
-      if (migrated > 0) {
-        logger.info('ModelRouter: 已从 config.json 迁移到 DB', {
-          taskCount: Object.keys(models.tasks || {}).length,
-          hasCurrent: !!models.current,
-        });
-      }
-    } catch (err) {
-      void handleError(err, {
-        module: 'ai:model-router',
-        action: 'migrateFromConfigJson',
-      });
     }
   }
 

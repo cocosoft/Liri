@@ -10,10 +10,9 @@
  *    注入白名单 = manifest inject/injectOptional 并集（防提权）
  * 4. config / events 主进程侧桥接
  *
- * config 口径（2026-10-25 收敛双轨）：**不另建存储** —— 与 Node 插件共用
+ * config 口径：**不另建存储** —— 与 Node 插件共用
  * `PluginConfigManager`（`~/.pyapp/plugins/config/config.json`），经 `PluginConfigPort` 收窄到
- * 本插件命名空间。旧版 `<data>/plugin-config/<id>.json` 在首次启动时**一次性并入**（见
- * `migrateLegacyConfig`），此后不再读写该文件。
+ * 本插件命名空间；旧 `<data>/plugin-config/<id>.json` 双轨存储已清理。
  *
  * 桥：复用 JsonRpcBridge（PY-1 泛化基类），pythonPath = venv 内解释器。
  */
@@ -32,16 +31,12 @@ import {
   type PluginConfigPort,
 } from '../host/pluginConfigPort';
 import { resolvePluginToolRuntimeProvider } from '../host/pluginToolRuntimePort';
-import { migrateLegacyPythonConfig } from './pythonPluginConfigMigration';
 import type {
   PythonWorkerGuardFactory,
   PythonWorkerGuardPort,
 } from './pythonWorkerPort';
 import type { PythonPluginConfig as PythonPluginConfigBase } from '../types/PythonPluginConfig';
-import {
-  resolveDataSubDir,
-  resolveProjectRoot,
-} from '@openliri/infra/environment';
+import { resolveProjectRoot } from '@openliri/infra/environment';
 import { join, delimiter } from 'path';
 import { trackProcess } from '@openliri/mcp/transports/ChildProcessTracker';
 import { globalEventBus } from '@openliri/kernel/events/EventBus';
@@ -162,7 +157,6 @@ export class PythonPluginAdapter {
           'PYTHON_PLUGIN_PROTOCOL_MISMATCH'
         );
       }
-      await this.migrateLegacyConfig();
       this.state = 'running';
       // PY-5：注册进 ChildProcessTracker，主进程退出时统一回收，避免孤儿进程
       const child = this.guard.getBridge().getProcess();
@@ -419,55 +413,6 @@ export class PythonPluginAdapter {
         ErrorCategory.VALIDATION,
         ErrorSeverity.MEDIUM,
         'PYTHON_PLUGIN_CONFIG_WRITE_REJECTED'
-      );
-    }
-  }
-
-  /**
-   * 一次性迁移旧版双轨存储 `<data>/plugin-config/<id>.json` → 共用存储。
-   * 迁移口径（只补缺失键 / 被拒即保留旧文件 / 成功改名 `.migrated`）见 `pythonPluginConfigMigration.ts`。
-   */
-  private async migrateLegacyConfig(): Promise<void> {
-    const legacyPath = join(
-      resolveDataSubDir('plugin-config'),
-      `${this.config.pluginId}.json`
-    );
-    const port = await this.configPort();
-    if (!port) return;
-
-    const result = migrateLegacyPythonConfig({
-      pluginId: this.config.pluginId,
-      port,
-      legacyPath,
-    });
-    if (result.status === 'invalid') {
-      logger.warn(
-        `Python plugin ${this.config.pluginId} 旧配置不可解析，保留旧文件跳过迁移`,
-        { legacyPath, reason: result.invalidReason }
-      );
-      return;
-    }
-    if (result.status === 'schema-rejected') {
-      logger.warn(
-        `Python plugin ${this.config.pluginId} 旧配置项迁移被拒，保留旧文件待下次重试`,
-        { legacyPath, key: result.rejectedKey, errors: result.errors }
-      );
-      return;
-    }
-    if (result.status === 'migrated') {
-      logger.info(
-        `Python plugin ${this.config.pluginId} 旧配置已并入共用存储（旧文件改名留档）`,
-        {
-          legacyPath: `${legacyPath}.migrated`,
-          importedKeys: result.importedKeys,
-        }
-      );
-      return;
-    }
-    if (result.status === 'rename-failed') {
-      logger.warn(
-        `Python plugin ${this.config.pluginId} 旧配置已并入但改名留档失败`,
-        { legacyPath, errors: result.errors }
       );
     }
   }

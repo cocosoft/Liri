@@ -325,6 +325,11 @@ function formatContextBlock(ref: OfficeContextRef): string {
   if (ref.revision !== undefined) {
     lines.push(`  revision: ${ref.revision}`);
   }
+  if (ref.recentDraftOperations?.length) {
+    lines.push(
+      `  recentDraftOperations: ${ref.recentDraftOperations.join(" | ")}`,
+    );
+  }
   if (ref.anchor) {
     const view = formatViewLine(ref.anchor);
     if (view) lines.push(`  view: ${view}`);

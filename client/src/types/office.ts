@@ -298,6 +298,8 @@ export interface OfficeContextRef {
   editSessionId?: string;
   /** 发送消息时的草稿修订号（expected_revision 参考） */
   revision?: number;
+  /** 最近草稿操作摘要（编号/来源/说明，供 AI 理解近期修改上下文） */
+  recentDraftOperations?: string[];
 }
 
 export interface OfficeContextFileLike {

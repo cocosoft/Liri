@@ -611,6 +611,72 @@
       "status": "verified",
       "reopenWhen": "修改 step 原语（app/src/chat/attempt/stepAttempt.ts）的尝试出口（continue / break / settleAttempt 单点）、runStreamAttemptsTracked 的中止判据（isAbortReason）、planRetryStep 的 kind 判据、request/end 载荷或 outcome 取值域、任一 startRequest 写入点时；compaction 摘要补 outcome 时；实现 turn/step 合一（本契约由 step 的单一事件承接）时。",
       "specs": [".trae/specs/request-boundary-events.md"]
+    },
+    {
+      "id": "INV-SESSION-CANON-001",
+      "title": "会话 canonical digest 与只读差分预言机",
+      "statement": "会话正确性检查必须使用规范化 digest（忽略时间戳/UI-only 字段、脱敏）与只读 diff 报告；不得写回事件/投影/缓存，分歧定位需支持前缀二分并输出首个分歧消息/字段。",
+      "sources": [
+        "packages/service/src/session/kernel/SessionCanonicalDigest.ts",
+        "packages/service/src/session/kernel/SessionEventGenerator.ts"
+      ],
+      "tests": ["app/tests/session/sessionCorrectnessToolkit.test.ts"],
+      "level": "unit",
+      "status": "verified",
+      "reopenWhen": "修改 canonical 规范化字段、digest 算法、差分判定或报告脱敏规则时。",
+      "specs": [".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md"]
+    },
+    {
+      "id": "INV-SESSION-TRASH-001",
+      "title": "会话回收站与修剪的内核一致性",
+      "statement": "内核-only 会话删除后必须出现在回收站并可恢复；修剪必须走统一删除管线（含内核回收站/转录/FTS），不得只删旧链导致内核会话重新出现。",
+      "sources": [
+        "packages/service/src/session/gateway/sessionRemovalOps.ts",
+        "packages/service/src/session/SessionPruner.ts",
+        "app/src/chat/manager/kernelRuntimeProvider.ts"
+      ],
+      "tests": [
+        "app/tests/session/kernelOnlyTrash.test.ts",
+        "app/tests/session/sessionPruneKernel.test.ts"
+      ],
+      "level": "integration",
+      "status": "verified",
+      "reopenWhen": "修改回收站列表/恢复来源合并、trashId 匹配规则、SessionPruner 删除 hook 或网关装配时。",
+      "specs": [".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md"]
+    },
+    {
+      "id": "INV-SESSION-MEM-001",
+      "title": "会话派生缓存的归因、预算与压力收缩",
+      "statement": "会话投影/消息/FTS/事件快照缓存必须有可观测归因与容量预算；memory:pressure L1+ 必须主动释放可重建缓存而不推进事实源。",
+      "sources": [
+        "packages/service/src/session/kernel/SessionLogProjectionCache.ts",
+        "packages/service/src/runtime/api/sessionMessagesRead.ts",
+        "packages/service/src/session/storage/EventLogStorage.ts",
+        "packages/service/src/session/persistence/FTSIndexStore.ts",
+        "app/src/chat/manager/hostWiring.ts"
+      ],
+      "tests": ["app/tests/session/sessionLogProjectionCacheBudget.test.ts"],
+      "level": "unit",
+      "status": "verified",
+      "reopenWhen": "新增可缓存会话派生组件、调整缓存预算或 memory:pressure 收缩动作时。",
+      "specs": [".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md"]
+    },
+    {
+      "id": "INV-SESSION-DIAG-001",
+      "title": "失败 trace 分层定位与最小复现生成",
+      "statement": "失败 run 必须能按回合二分定位首次异常 turn/seq 并落盘脱敏结构化证据；distill_repro 生成的最小窗口与依赖哈希脚本必须可离线重跑且对文件变更报错。",
+      "sources": [
+        "packages/service/src/session/kernel/SessionRunFailureDiagnosis.ts",
+        "packages/tool-agent/src/tool-agent/DistillReproTool/DistillReproTool.ts"
+      ],
+      "tests": [
+        "app/tests/session/sessionRunFailureDiagnosis.test.ts",
+        "app/tests/session/distillReproTool.test.ts"
+      ],
+      "level": "unit",
+      "status": "verified",
+      "reopenWhen": "修改异常判定、回合聚合/二分算法、最小窗口边界或依赖哈希/断言脚本格式时。",
+      "specs": [".trae/specs/session-correctness-optimization-from-xla-paper-20270101.md"]
     }
   ]
 }

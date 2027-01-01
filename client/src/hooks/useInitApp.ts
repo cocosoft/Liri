@@ -6,7 +6,6 @@ import { useRootStore } from "../stores/root-store";
 import { initOrchestrationStore } from "../stores/orchestrationStore";
 import { sseService } from "../services/sseService";
 import { appConfigService } from "../services/appConfigService";
-import { migrateLegacyData } from "../services/projectArtifactService";
 import { initBackendUrlFromConfig } from "../services/backendUrl";
 import { connectionMonitor } from "../services/connectionMonitor";
 import { createLogger } from "../utils/logger";
@@ -156,13 +155,6 @@ export function useInitApp() {
           });
         }
 
-        // P0b-4: 后端就绪后执行旧数据迁移（幂等，仅首次执行）
-        // W9 修复：失败不再静默吞掉——告警留痕，避免迁移中断无任何提示
-        migrateLegacyData().catch((err) => {
-          logger.warn("旧数据迁移失败（非致命，跳过）", {
-            error: err instanceof Error ? err.message : String(err),
-          });
-        });
         dispatch({ type: "PHASE2_DONE" });
         logger.info("[init] phase2 完成");
       } catch (e) {

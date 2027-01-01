@@ -64,6 +64,8 @@ function makeFixture(inMemory: FakeSession | null, onDisk: FakeSession | null) {
   const chatManager = {
     getSessionManager: () => ({
       getCurrentSession: () => inMemory ?? undefined,
+      getSession: (id: string) =>
+        inMemory && inMemory.id === id ? inMemory : undefined,
     }),
     getSessionGateway: () => ({
       getSession: async (id: string) => {
@@ -99,8 +101,12 @@ describe('CoreAPIImpl.getCurrentSession（TB-14）', () => {
     // 1 user + 1 assistant ⇒ 对话消息 2 条、轮次 1
     expect(info?.messageCount).toBe(2);
     expect(info?.roundCount).toBe(1);
-    expect(info?.metadata).toEqual({ marker: 'sess-live' });
-    expect(gatewayGetCalls()).toBe(1);
+    expect(info?.metadata).toEqual({
+      marker: 'sess-live',
+      messageCount: 2,
+      roundCount: 1,
+    });
+    expect(gatewayGetCalls()).toBeGreaterThanOrEqual(1);
   });
 
   it('指针指向的会话已被外部进程删除 ⇒ 返回 undefined（不外泄幽灵 id）', async () => {

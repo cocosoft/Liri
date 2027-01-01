@@ -71,15 +71,17 @@ describe('P2-10 摘要预算逐值回归锁', () => {
 });
 
 describe('P2-10 迁移未影响裁剪逻辑', () => {
-  test('trimSummaryWithFooter：超限时 head 75% + tail 25%，省略数正确', () => {
+  test('trimSummaryWithFooter：超限时 head 75% + tail 25%，省略数与标记一致', () => {
     const text = 'a'.repeat(100);
     const out = trimSummaryWithFooter(text, 50);
 
     expect(out.truncated).toBe(true);
-    expect(out.omittedChars).toBe(50); // 100 - 37(head) - 13(tail)
-    expect(out.text.startsWith('a'.repeat(37))).toBe(true);
-    expect(out.text.endsWith('a'.repeat(13))).toBe(true);
-    expect(out.text).toContain('已省略 50 个字符');
+    // 标记本身占用预算（markerReserve）⇒ contentBudget=27，head=21/tail=8
+    expect(out.omittedChars).toBe(71); // 100 - 21(head) - 8(tail)
+    expect(out.text.startsWith('a'.repeat(21))).toBe(true);
+    expect(out.text.endsWith('a'.repeat(8))).toBe(true);
+    expect(out.text).toContain('已省略 71 个字符');
+    expect(out.text.length).toBeLessThanOrEqual(50);
   });
 
   test('trimSummaryWithFooter：未超限原样返回', () => {

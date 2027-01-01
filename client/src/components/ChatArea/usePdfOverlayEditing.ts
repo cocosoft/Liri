@@ -72,6 +72,26 @@ export function usePdfOverlayEditing({
     [selectedFile, onError, t],
   );
 
+  const resizeOverlay = useCallback(
+    async (revision: number, width: number, height: number) => {
+      if (!selectedFile) return;
+      const result = await useOfficeStore
+        .getState()
+        .applyDraftOperation(selectedFile.id, {
+          action: "update_overlay",
+          target_revision: revision,
+          width,
+          height,
+        });
+      if (!result.ok) {
+        onError(result.error ?? t("office.pdfOverlayUpdateFailed", "更新叠加对象失败"));
+        return;
+      }
+      onError(null);
+    },
+    [selectedFile, onError, t],
+  );
+
   const deleteOverlay = useCallback(
     async (revision: number) => {
       if (!selectedFile) return;
@@ -96,6 +116,7 @@ export function usePdfOverlayEditing({
     selectedRevision,
     selectOverlay: setSelectedRevision,
     moveOverlay,
+    resizeOverlay,
     deleteOverlay,
   };
 }

@@ -77,6 +77,11 @@ function viewportDeltaToPdfDelta(
   };
 }
 
+function canResizeOverlay(overlay: OfficePdfOverlayInfo): boolean {
+  const action = overlay.action.toLowerCase();
+  return action !== "text_overlay" && action !== "text";
+}
+
 interface OverlayDragState {
   revision: number;
   startClientX: number;
@@ -85,6 +90,17 @@ interface OverlayDragState {
   startY: number;
   dx: number;
   dy: number;
+  moved: boolean;
+}
+
+interface OverlayResizeState {
+  revision: number;
+  startClientX: number;
+  startClientY: number;
+  startWidth: number;
+  startHeight: number;
+  width: number;
+  height: number;
   moved: boolean;
 }
 
@@ -97,6 +113,7 @@ export function PdfOverlayLayer({
   selectedRevision,
   onSelect,
   onMoveCommit,
+  onResizeCommit,
   onDelete,
 }: {
   pageNumber: number;
@@ -106,11 +123,15 @@ export function PdfOverlayLayer({
   selectedRevision: number | null;
   onSelect?: (revision: number) => void;
   onMoveCommit?: (revision: number, x: number, y: number) => void;
+  onResizeCommit?: (revision: number, width: number, height: number) => void;
   onDelete?: (revision: number) => void;
 }) {
   const [drag, setDrag] = useState<OverlayDragState | null>(null);
   const dragRef = useRef<OverlayDragState | null>(null);
   dragRef.current = drag;
+  const [resize, setResize] = useState<OverlayResizeState | null>(null);
+  const resizeRef = useRef<OverlayResizeState | null>(null);
+  resizeRef.current = resize;
   if (!pageViewport) return null;
   const pageOverlays = overlays.filter(
     (overlay) => overlay.page === pageNumber,
@@ -180,16 +201,89 @@ export function PdfOverlayLayer({
     }
   };
 
+  const handleResizePointerDown = (
+    overlay: OfficePdfOverlayInfo,
+    box: ReturnType<typeof overlayBox>,
+    event: React.PointerEvent<HTMLSpanElement>,
+  ) => {
+    event.stopPropagation();
+    onSelect?.(overlay.revision);
+    if (event.button !== undefined && event.button !== 0) return;
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const next: OverlayResizeState = {
+      revision: overlay.revision,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startWidth: box.width,
+      startHeight: box.height,
+      width: box.width,
+      height: box.height,
+      moved: false,
+    };
+    resizeRef.current = next;
+    setResize(next);
+  };
+
+  const handleResizePointerMove = (
+    event: React.PointerEvent<HTMLSpanElement>,
+  ) => {
+    const current = resizeRef.current;
+    if (!current) return;
+    event.stopPropagation();
+    const { dx, dy } = viewportDeltaToPdfDelta(
+      event.clientX - current.startClientX,
+      event.clientY - current.startClientY,
+      pageViewport,
+      pageCssWidth,
+    );
+    const width = Math.max(8, current.startWidth + dx);
+    // PDF y 轴向上，视口向下拖动对应高度增加
+    const height = Math.max(8, current.startHeight - dy);
+    const next = {
+      ...current,
+      width,
+      height,
+      moved: Math.abs(width - current.startWidth) > 1 || Math.abs(height - current.startHeight) > 1,
+    };
+    resizeRef.current = next;
+    setResize(next);
+  };
+
+  const handleResizePointerUp = (
+    event: React.PointerEvent<HTMLSpanElement>,
+  ) => {
+    const current = resizeRef.current;
+    if (!current) return;
+    event.stopPropagation();
+    if (typeof event.currentTarget.releasePointerCapture === "function") {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    resizeRef.current = null;
+    setResize(null);
+    if (current.moved) {
+      onResizeCommit?.(
+        current.revision,
+        Math.max(8, Math.round(current.width)),
+        Math.max(8, Math.round(current.height)),
+      );
+    }
+  };
+
   return (
     <>
       {pageOverlays.map((overlay) => {
         const box = overlayBox(overlay);
         const isDragging = drag?.revision === overlay.revision;
+        const isResizing = resize?.revision === overlay.revision;
         const selected = selectedRevision === overlay.revision;
         const x = box.x + (isDragging ? drag.dx : 0);
         const y = box.y + (isDragging ? drag.dy : 0);
+        const width = isResizing ? resize.width : box.width;
+        const height = isResizing ? resize.height : box.height;
         const mapped = mapPdfRectToPercent(
-          { x, y, width: box.width, height: box.height },
+          { x, y, width, height },
           pageViewport,
         );
         const style: React.CSSProperties = {
@@ -223,19 +317,38 @@ export function PdfOverlayLayer({
             onDoubleClick={(event) => event.stopPropagation()}
           >
             {selected && (
-              <button
-                type="button"
-                data-testid={`pdf-overlay-delete-${overlay.revision}`}
-                aria-label={`删除叠加对象 #${overlay.revision}`}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDelete?.(overlay.revision);
-                }}
-                className="absolute -right-2 -top-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white shadow"
-              >
-                ×
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-testid={`pdf-overlay-delete-${overlay.revision}`}
+                  aria-label={`删除叠加对象 #${overlay.revision}`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDelete?.(overlay.revision);
+                  }}
+                  className="absolute -right-2 -top-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white shadow"
+                >
+                  ×
+                </button>
+                {canResizeOverlay(overlay) && (
+                <span
+                  role="presentation"
+                  data-testid={`pdf-overlay-resize-${overlay.revision}`}
+                  title="拖动调整大小"
+                  onPointerDown={(event) =>
+                    handleResizePointerDown(overlay, box, event)
+                  }
+                  onPointerMove={handleResizePointerMove}
+                  onPointerUp={handleResizePointerUp}
+                  onPointerCancel={() => {
+                    resizeRef.current = null;
+                    setResize(null);
+                  }}
+                  className="absolute -bottom-1.5 -right-1.5 z-20 h-3 w-3 cursor-se-resize rounded-sm border border-white bg-blue-600 shadow"
+                />
+                )}
+              </>
             )}
           </div>
         );

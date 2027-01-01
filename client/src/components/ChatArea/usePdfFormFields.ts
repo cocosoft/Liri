@@ -67,7 +67,10 @@ export function usePdfFormFields({
     }
     const path = selectedFile.path ?? selectedFile.name;
     const cacheKey = `${path}:${selectedFile.mtime ?? ""}`;
-    if (!activeSession) {
+    if (activeSession) {
+      // 草稿会话期间字段可能被填写/回退，结束后需重新读取原始文件字段
+      fieldsCacheRef.current.delete(cacheKey);
+    } else {
       const cached = fieldsCacheRef.current.get(cacheKey);
       if (cached) {
         setLoadError(null);

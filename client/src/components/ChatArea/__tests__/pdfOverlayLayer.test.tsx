@@ -291,6 +291,42 @@ describe("PdfOverlayLayer", () => {
     expect(onMoveCommit).toHaveBeenCalledWith(1, 550, 200);
   });
 
+  it("单对象缩放时实时限制在页面边界内", () => {
+    const onResizeCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[{ ...overlay, x: 540, y: 200, width: 50, height: 20 }]}
+        selectedRevision={1}
+        onResizeCommit={onResizeCommit}
+      />,
+    );
+    const handle = screen.getByTestId("pdf-overlay-resize-1");
+    fireEvent.pointerDown(handle, {
+      button: 0,
+      pointerId: 11,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(handle, {
+      pointerId: 11,
+      clientX: 25,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(handle, {
+      pointerId: 11,
+      clientX: 25,
+      clientY: 0,
+    });
+    expect(onResizeCommit).toHaveBeenCalledWith(1, 60, 20);
+  });
+
   it("多选状态下拖动任一选中对象会整体移动并提交批量位移", () => {
     const onSelect = vi.fn();
     const onMoveCommit = vi.fn();

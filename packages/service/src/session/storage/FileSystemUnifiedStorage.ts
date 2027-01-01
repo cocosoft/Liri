@@ -255,6 +255,8 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
       }
     }
     await this.purgeExpiredTrash();
+    // #2932：无兼容策略下，清理 legacy 分区根部的旧版残留（.trash / pid / .tmp）
+    await this.cleanupLegacyRootResidues();
     await this.loadAllSessions();
     // 2026-11-25：分区分裂遗留的重复副本在启动期合并（补缺失产物 → 残留目录软删）
     await this.consolidateDuplicatePartitions();
@@ -295,6 +297,54 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * 前两层与"读取范围"一致（`loadAllSessions` 用 `[basePath, ...legacyRoots]`）；第三层是旧布局
    * 残留的回收站（读取已不涉及它），同样按 TTL 规则清理，否则该目录会**无限期**占用。
    */
+  /**
+   * #2932：清理 legacy 分区根部旧版本残留（不保留兼容）：
+   * - `.trash` 整个回收站目录（旧链残留，不再走 TTL）
+   * - `*.pid` 僵尸/旧 PID 文件
+   * - `.tmp*` 瞬时临时文件
+   */
+  private async cleanupLegacyRootResidues(): Promise<void> {
+    const legacyRoots = [
+      ...new Set([...this.legacyRoots, resolveLegacySessionsDir()]),
+    ].filter((root) => root && root !== this.basePath);
+    let removed = 0;
+    for (const root of legacyRoots) {
+      let entries: string[];
+      try {
+        entries = await fs.readdir(root);
+      } catch {
+        continue;
+      }
+      for (const name of entries) {
+        const isLegacyResidue =
+          name === '.trash' ||
+          name.endsWith('.pid') ||
+          name === 'pid' ||
+          name.startsWith('.tmp');
+        if (!isLegacyResidue) continue;
+        try {
+          await fs.rm(path.join(root, name), {
+            recursive: true,
+            force: true,
+          });
+          removed += 1;
+        } catch (err) {
+          logger.warn('清理 legacy 分区残留失败（继续启动）', {
+            root,
+            name,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+    if (removed > 0) {
+      logger.info('legacy 分区根部残留清理完成', {
+        partitions: legacyRoots.length,
+        removed,
+      });
+    }
+  }
+
   private async purgeExpiredTrash(): Promise<void> {
     const roots = [
       this.basePath,

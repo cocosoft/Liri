@@ -1,4 +1,8 @@
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import {
+  buildMessageSearchIndex,
+  findMatchingMessageIds,
+} from "./messageSearchIndex";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import ChatMessage from "./ChatMessage";
@@ -515,14 +519,17 @@ export default function ChatMessageList({
   const [searchQuery, setSearchQuery] = useState("");
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
 
+  // P2 性能：仅在 messages 变化时预计算搜索文本索引，输入 query 时不再重复拼接 blocks
+  const messageSearchIndex = useMemo(
+    () => buildMessageSearchIndex(messages, getMessageSearchText),
+    [messages],
+  );
+
   /** 计算搜索匹配的消息 ID 列表 */
-  const matchedIds = useMemo(() => {
-    if (!searchQuery.trim()) return [];
-    const q = searchQuery.toLowerCase();
-    return messages
-      .filter((msg) => getMessageSearchText(msg).toLowerCase().includes(q))
-      .map((msg) => msg.id);
-  }, [messages, searchQuery]);
+  const matchedIds = useMemo(
+    () => findMatchingMessageIds(messages, messageSearchIndex, searchQuery),
+    [messages, messageSearchIndex, searchQuery],
+  );
 
   /**
    * U-06-7（2026-10-19）：页内搜索只覆盖已加载消息 —— 当前页无命中时自动向前补页，

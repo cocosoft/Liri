@@ -1,5 +1,6 @@
 /** 嵌入 DSH 运行时子进程监督：启动、就绪解析、日志脱敏、进程树停止。 */
 
+import { LOOPBACK_HOST } from '@openliri/infra/constants';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -114,7 +115,7 @@ export class DshRuntimeSupervisor {
   constructor(options: DshRuntimeSupervisorOptions) {
     this.paths = options.paths;
     this.workspaceRoot = options.workspaceRoot ?? process.cwd();
-    this.host = options.host ?? '127.0.0.1';
+    this.host = options.host ?? LOOPBACK_HOST;
     this.port = options.port ?? 0;
     this.patches = options.patches ? [...options.patches] : [];
     this.startupTimeoutMs = options.startupTimeoutMs ?? 60000;

@@ -23,6 +23,7 @@
  * 提供所有常量模块的统一导入入口
  */
 
+export * from './network.js';
 export * from './common.js';
 export * from './figures.js';
 export * from './xml.js';

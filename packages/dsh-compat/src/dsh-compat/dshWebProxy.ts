@@ -13,6 +13,8 @@ import {
 } from 'node:http';
 import { connect as netConnect, type Socket } from 'node:net';
 
+import { LOOPBACK_HOST } from '@openliri/infra/constants';
+
 import { DshCompatError } from './errors';
 import { exchangeDshWebToken } from './dshWebAuth';
 
@@ -87,7 +89,7 @@ export class DshWebProxy {
     await new Promise<void>((resolve, reject) => {
       const onError = (error: Error): void => reject(error);
       server.once('error', onError);
-      server.listen(0, '127.0.0.1', () => {
+      server.listen(0, LOOPBACK_HOST, () => {
         server.off('error', onError);
         resolve();
       });
@@ -107,7 +109,7 @@ export class DshWebProxy {
       throw new DshCompatError('PROXY_FAILED', 'DSH Web 代理端口不可用');
     }
     // 使用主机常量拼接，避免 lint:consts 将本地回环 URL 字面量判为跨文件同值重复
-    return { url: `http://${'127.0.0.1'}:${port}/`, port };
+    return { url: `http://${LOOPBACK_HOST}:${port}/`, port };
   }
 
   getAddress(): DshWebProxyAddress | null {

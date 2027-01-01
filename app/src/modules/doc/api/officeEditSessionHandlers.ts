@@ -3,6 +3,7 @@
  *
  * 独立于 officeHandlers.ts，避免继续增长历史单体；路径由 officeRouteFacades 分发。
  */
+import { getRuntimeDefaults } from '@openliri/infra/constants/defaults';
 import type http from 'http';
 import { handleError } from '@openliri/infra/error/handleError';
 import { sendApiError } from '@modules/infrastructure';
@@ -74,7 +75,7 @@ async function readJsonObject(
 }
 
 function pathnameOf(req: http.IncomingMessage): string {
-  return new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+  return new URL(req.url ?? '/', `http://${req.headers.host ?? getRuntimeDefaults().defaultHost}`)
     .pathname;
 }
 
@@ -267,7 +268,7 @@ export async function handleDocPdfFormFieldsByPath(
   try {
     const url = new URL(
       req.url ?? '/',
-      `http://${req.headers.host ?? 'localhost'}`
+      `http://${req.headers.host ?? getRuntimeDefaults().defaultHost}`
     );
     const filePath = (
       url.searchParams.get('path') ??

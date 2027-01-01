@@ -79,6 +79,48 @@ async function getProjectStore() {
 }
 
 /**
+ * 进程内惰性对账项目 sessionIds 账本（2027-01-01，DSH Workspace.sessionIds 对齐）。
+ *
+ * 只在本地身份执行（租户会话列表可能跨 owner，避免把他人会话挂入项目账本）；
+ * 新会话的 attach/detach 仍由 `updateWorkspaceSessionLedger` 实时维护。
+ */
+let ledgerReconcilePromise: Promise<void> | null = null;
+async function ensureProjectSessionLedgerReconciled(): Promise<void> {
+  const { getRequestPrincipal, isLocalPrincipal } = await import(
+    '@openliri/kernel/identity/requestScope'
+  );
+  if (!isLocalPrincipal(getRequestPrincipal())) return;
+  if (!ledgerReconcilePromise) {
+    ledgerReconcilePromise = (async () => {
+      const coreAPI = getCoreAPI();
+      await coreAPI.ensureSessionsLoaded();
+      const lite = await coreAPI.listLiteSessions();
+      const desired = new Map<string, string[]>();
+      for (const item of lite) {
+        const raw = item.projectId ?? item.workspaceId;
+        const projectId = typeof raw === 'string' ? raw.trim() : '';
+        if (!projectId) continue;
+        const list = desired.get(projectId);
+        if (list) list.push(item.id);
+        else desired.set(projectId, [item.id]);
+      }
+      const store = await getProjectStore();
+      const result = store.reconcileSessionIds(desired);
+      if (result.updatedProjects > 0) {
+        logger.info('项目会话账本已对账', result);
+      }
+    })().catch(async (e) => {
+      ledgerReconcilePromise = null;
+      await handleError(e, {
+        module: 'project:handlers',
+        action: 'reconcileSessionLedger',
+      });
+    });
+  }
+  await ledgerReconcilePromise;
+}
+
+/**
  * 已认证身份的项目目录必须落在该身份的工作区根内；本地身份不限制。
  * 返回越界时的 scoped 根（用于 403 文案），未越界/本地身份返回 null。
  */
@@ -110,6 +152,7 @@ export async function handleListProjects(
     // 列表契约（2026-12-05）：不带 `workspaceId` ⇒ 全部可访问项目（项目首页目录，
     // 含历史 `workspaceId=session_*` 的会话内项目）；带 `workspaceId` ⇒ 仅该 workspace（旧链路）。
     const workspaceId = url.searchParams.get('workspaceId') || undefined;
+    await ensureProjectSessionLedgerReconciled();
     const store = await getProjectStore();
     // 2026-11-03：附带按项目的「自主执行」开关（前端右键菜单据此显示暂停/恢复）
     // 端口 `list()` 的返回是 `unknown`（跨层最小投影）⇒ 这里只声明用到的 `id`

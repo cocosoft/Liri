@@ -8,6 +8,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import { json, readBody } from './handler-utils';
+import { isProjectSandboxInScope } from './projectSandboxScope';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 const logger = getLogger('project:artifactHandlers');
@@ -28,6 +29,11 @@ export async function handleListProjectFiles(
     if (!project || !project.sandboxPath) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目或文件夹不存在' });
+      return;
+    }
+    if (!isProjectSandboxInScope(project.sandboxPath)) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
       return;
     }
     if (!existsSync(project.sandboxPath)) {
@@ -165,6 +171,11 @@ export async function handleUploadProjectFile(
     if (!project || !project.sandboxPath) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目或文件夹不存在' });
+      return;
+    }
+    if (!isProjectSandboxInScope(project.sandboxPath)) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
       return;
     }
 

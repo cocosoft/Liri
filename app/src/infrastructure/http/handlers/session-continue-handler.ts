@@ -65,8 +65,10 @@ export async function handleContinueSession(
     const outcome = await (
       await getCoreAPI().getQueryOpsPort()
     ).continueSuspendedSession(sessionId, (sid, chain) => {
-      const fn = chatManager?.resumeSuspendedSession;
-      return fn ? fn(sid, chain) : Promise.resolve(false);
+      // #2855：必须保留 chatManager 接收者（方法内部依赖 this._budgetResumeDeps）
+      return chatManager?.resumeSuspendedSession
+        ? chatManager.resumeSuspendedSession(sid, chain)
+        : Promise.resolve(false);
     });
 
     if (outcome.ok) {

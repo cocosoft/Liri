@@ -275,46 +275,15 @@ export class PdcaLaunchCoordinator {
     }
     // 记账在唯一门内完成（`maybeLaunch._acquireLaunch`）：本入口只做"开工前早退"，
     // 避免在建项目/分解之后才发现请求已接管。
-    // O1-3：launch effect 幂等闸门（先落盘后执行）—— 跨重启同 session+消息 id 只启动一次；
-    // 队列不可用时 fail-open 回落既有进程内闸门。
-    let launchClaim: LaunchEffectClaim | null = null;
-    if (turnKey) {
-      launchClaim = await claimLaunchEffect({
-        sessionId: session.id,
-        requestKey: `auto:${turnKey}`,
-        payload: {
-          sessionId: session.id,
-          ...(typeof metadata?.projectId === 'string'
-            ? { projectId: metadata.projectId }
-            : {}),
-          pendingTodoCount: fact.pendingTodoCount,
-          consumedTurns: fact.consumedTurns,
-        },
-      });
-      if (!launchClaim.claimed) {
-        logger.info('pdca:long_task_signal_skipped', {
-          sessionId: session.id,
-          reason: 'durable_launch_duplicate',
-          userMessageId: turnKey,
-          pendingTodoCount: fact.pendingTodoCount,
-          consumedTurns: fact.consumedTurns,
-        });
-        return;
-      }
-    }
-    try {
-      await this.escalateViaBareSession({
-        session,
-        // BUG-A（2026-10-27）：兜底文案是**系统文案**而非模型产出 ⇒ 用用户任务原句作描述
-        //（判定走结构化标记，禁止文案匹配 —— CS02）。
-        assistantContent: description,
-        lastUserContent: lastUserOnly,
-        // LRO-11：信号已证明是长任务 ⇒ 不允许被"消息长度 ≤60"判成单步直执行
-        forceDecompose: true,
-      });
-    } finally {
-      if (launchClaim) await settleLaunchEffect(launchClaim);
-    }
+    await this.escalateViaBareSession({
+      session,
+      // BUG-A（2026-10-27）：兜底文案是**系统文案**而非模型产出 ⇒ 用用户任务原句作描述
+      //（判定走结构化标记，禁止文案匹配 —— CS02）。
+      assistantContent: description,
+      lastUserContent: lastUserOnly,
+      // LRO-11：信号已证明是长任务 ⇒ 不允许被"消息长度 ≤60"判成单步直执行
+      forceDecompose: true,
+    });
   }
 
   /**
@@ -387,19 +356,46 @@ export class PdcaLaunchCoordinator {
     }
     // B6：已在执行的 demand 任务 ⇒ 补充需求并入，不建新项目、不重开任务
     if (this._mergeDemandSupplement(session)) return;
-    // P2-2（2026-11-06）：短指令（"按计划执行"）时项目名取助手计划的标题，
-    // 避免出现「按计划直接执行 全部执行 P0-P6 …」这类拼接式项目名。
-    const goalSummary = buildProjectGoalSummary(lastUserContent, description);
-    const projectId = await this.autoCreateProject(session, undefined, {
-      hasGoal: true,
-      deliverables: 1,
-      goalSummary,
-    });
-    if (projectId) {
-      this.maybeLaunch(session, description, projectId, lastUserContent, {
-        forceDecompose: params.forceDecompose,
-        routingUserContent,
+    // O1-3：launch effect 幂等闸门（先落盘后执行）—— 跨重启同 session+消息 id 只启动一次；
+    // 覆盖长任务自动升级与裸会话直接升级两条入口；队列不可用时 fail-open 回落进程内闸门。
+    const turnKey = lastUserMessageId(session);
+    let launchClaim: LaunchEffectClaim | null = null;
+    if (turnKey) {
+      launchClaim = await claimLaunchEffect({
+        sessionId: session.id,
+        requestKey: turnKey,
+        payload: {
+          sessionId: session.id,
+          forceDecompose: params.forceDecompose === true,
+          routingUserContent: routingUserContent.slice(0, 200),
+        },
       });
+      if (!launchClaim.claimed) {
+        logger.info('pdca:bare_session_escalation_skipped', {
+          sessionId: session.id,
+          reason: 'durable_launch_duplicate',
+          userMessageId: turnKey,
+        });
+        return;
+      }
+    }
+    try {
+      // P2-2（2026-11-06）：短指令（"按计划执行"）时项目名取助手计划的标题，
+      // 避免出现「按计划直接执行 全部执行 P0-P6 …」这类拼接式项目名。
+      const goalSummary = buildProjectGoalSummary(lastUserContent, description);
+      const projectId = await this.autoCreateProject(session, undefined, {
+        hasGoal: true,
+        deliverables: 1,
+        goalSummary,
+      });
+      if (projectId) {
+        this.maybeLaunch(session, description, projectId, lastUserContent, {
+          forceDecompose: params.forceDecompose,
+          routingUserContent,
+        });
+      }
+    } finally {
+      if (launchClaim) await settleLaunchEffect(launchClaim);
     }
   }
 

@@ -129,6 +129,8 @@ describe("mapPdfRectToPercent", () => {
     fireEvent.keyDown(first, { key: "Enter" });
     expect(second).toHaveFocus();
     expect(onCommit).toHaveBeenCalledWith("first", "next value");
+    fireEvent.keyDown(second, { key: "Enter", shiftKey: true });
+    expect(first).toHaveFocus();
   });
 
   it("按页面视觉顺序（上→下、左→右）排序表单控件", () => {

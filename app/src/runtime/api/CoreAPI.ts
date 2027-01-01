@@ -613,6 +613,10 @@ export interface CoreAPI {
     sessionId: string,
     meta: {
       model?: string;
+      workspaceId?: string | null;
+      /** #2836：项目归属字段；null 清除（删除项目后 detach 会话） */
+      projectId?: string | null;
+      moduleType?: string | null;
       /** plan/do 工作模式（见 `.trae/specs/plan-do-mode.md`；输入区开关写入，缺省由前端按 plan 派生） */
       workMode?: 'plan' | 'do';
       /**

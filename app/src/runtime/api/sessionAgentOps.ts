@@ -1457,7 +1457,9 @@ export class SessionAgentOps {
     sessionId: string,
     meta: {
       model?: string;
-      workspaceId?: string;
+      workspaceId?: string | null;
+      projectId?: string | null;
+      moduleType?: string | null;
       providerId?: string;
       tasksOverride?: Record<string, string>;
       pinned?: boolean;

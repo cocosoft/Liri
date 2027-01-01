@@ -31,7 +31,13 @@ function makeSubscribe() {
     handlers?.onEvent(event);
   };
   const resync = (): void => handlers?.onResync?.(0);
-  return { subscribe, emit, resync, unsubscribe };
+  const snapshot = (observation: {
+    generation?: number;
+    lastSeq: number;
+  }): void => {
+    handlers?.onSnapshot?.({ observation } as never);
+  };
+  return { subscribe, emit, resync, snapshot, unsubscribe };
 }
 
 beforeEach(() => {
@@ -152,6 +158,29 @@ describe('startChatSessionFollow', () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(refreshB).toHaveBeenCalledTimes(1);
     bridgeB.stop();
+  });
+
+  it('#2838 首次 snapshot 与当前游标一致跳过重复刷新，增长/代际变化才刷新', async () => {
+    const fake = makeSubscribe();
+    const refresh = vi.fn(async () => {});
+    const bridge = startChatSessionFollow({
+      sessionId: 's1',
+      initialCursorSeq: 5,
+      isStreaming: () => false,
+      refreshMessages: refresh,
+      debounceMs: 50,
+      subscribe: fake.subscribe,
+    });
+    fake.snapshot({ generation: 1, lastSeq: 5 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(refresh).not.toHaveBeenCalled();
+    fake.snapshot({ generation: 1, lastSeq: 6 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    fake.snapshot({ generation: 2, lastSeq: 2 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    bridge.stop();
   });
 
   it('两个会话 bridge 独立订阅互不干扰', async () => {

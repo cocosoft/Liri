@@ -241,11 +241,6 @@ export * from './pruning/index.js';
 export * from './compaction/index.js';
 
 /**
- * 重置策略系统
- */
-export * from './policy/index.js';
-
-/**
  * 优先级与 QoS 系统
  */
 export * from './qos/index.js';

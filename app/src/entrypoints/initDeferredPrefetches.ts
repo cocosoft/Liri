@@ -187,69 +187,6 @@ export async function runDeferredPrefetches(
         }
       })(),
 
-      // 启动 SessionSupervisor 会话监管器（空闲检测 + 自动回收）
-      (async () => {
-        try {
-          const { resolveSessionsDir } =
-            await import('@openliri/infra/environment');
-          const { StorageFactory, SessionStore, FileCheckpointStorage } =
-            await import('@modules/session');
-          const { UnifiedStorageAdapter } =
-            await import('@modules/session/storage/UnifiedStorageAdapter.js');
-          const { SessionSupervisor } =
-            await import('@modules/session/maintenance/SessionSupervisor.js');
-          const { createSupervisorStore } =
-            await import('@modules/session/maintenance/SessionStoreAdapter.js');
-          // P2：必须初始化存储并直接读盘，此前 new SessionGateway() 未 initialize ⇒
-          // 内存 sessions 为空，监管器恒扫 0 条会话（接线但空转）。
-          const storage =
-            StorageFactory.createFileSystemStorage(resolveSessionsDir());
-          await storage.initialize();
-          const store = createSupervisorStore(
-            new SessionStore({
-              storage: new UnifiedStorageAdapter(storage),
-            })
-          );
-          const supervisor = new SessionSupervisor(
-            store,
-            {
-              resetPolicy: {
-                mode: 'idle',
-                idleMinutes: 30,
-                preserveMetadata: true,
-              },
-            },
-            // 联动清理被回收会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
-            (id: string) =>
-              new FileCheckpointStorage().deleteSessionCheckpoints(id)
-          );
-          supervisor.start();
-          (globalThis as Record<string, unknown>)['__sessionSupervisor'] =
-            supervisor;
-          registerShutdownHandler(() => {
-            const sup = (globalThis as Record<string, unknown>)[
-              '__sessionSupervisor'
-            ];
-            if (
-              sup &&
-              typeof (sup as Record<string, unknown>).dispose === 'function'
-            ) {
-              (sup as { dispose: () => void }).dispose();
-            }
-            void storage.close().catch((error: unknown) => {
-              logger.warning('SessionSupervisor 存储关闭失败', { error });
-            });
-          });
-          logger.info(
-            'SessionSupervisor 已启动: 空闲检测 30min, 检查周期 5min'
-          );
-        } catch (error) {
-          logger.warning('SessionSupervisor 启动失败，会话监管功能不可用', {
-            error,
-          });
-        }
-      })(),
-
       // 注册 SessionGateway 内核消息读取提供器（v0.5.0 起无条件内核唯一事实源）
       (async () => {
         try {
@@ -798,4 +735,5 @@ export async function runDeferredPrefetches(
     logger.warning('延迟预加载失败', { error });
   }
 }
+
 

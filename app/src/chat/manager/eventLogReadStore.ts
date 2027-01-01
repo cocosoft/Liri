@@ -24,7 +24,6 @@ import { handleError } from '@openliri/infra/error';
 import { resolveWorktreeHash } from '@openliri/infra/environment';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import { CacheService } from '@openliri/infra/cache/CacheService';
-import { readAllEventLog } from '@modules/session/storage/EventLogReadAll';
 import { EventLogTextBuffer } from '@modules/session/storage/EventLogTextBuffer';
 import {
   getRequestPrincipal,
@@ -414,7 +413,7 @@ export abstract class EventLogReadStoreBase {
     sessionId: string
   ): Promise<LiriEvent[] | null> {
     const hook = this.deps?.getKernelStreamRead?.();
-    if (!hook) return null;
+    if (!hook) return [];
     // 读前 flush 内核正文缓冲：与旧事件日志 read 前自动 flush 同口径（Read-Your-Writes）
     const pendingBuffer = this._kernelTextBuffers.get(sessionId);
     if (pendingBuffer?.hasPending()) {
@@ -461,23 +460,18 @@ export abstract class EventLogReadStoreBase {
     return selected.slice(0, limit);
   }
 
-  /** 统一事件读取：内核事实源优先，非内核回退旧 EventLogStorage.read。 */
+  /** 统一事件读取：v0.5.0 起仅内核事实源。 */
   async readSessionEvents(
     sessionId: string,
     query?: EventLogQuery
   ): Promise<LiriEvent[]> {
-    const kernelEvents = await this.readKernelSessionEvents(sessionId);
-    if (kernelEvents !== null) {
-      return this.filterEventsForQuery(kernelEvents, query);
-    }
-    return this.getOrCreateEventLog(sessionId).read(query);
+    const kernelEvents = (await this.readKernelSessionEvents(sessionId)) ?? [];
+    return this.filterEventsForQuery(kernelEvents, query);
   }
 
-  /** 读取会话全部事件（内核优先；旧链分页拉全）。 */
+  /** 读取会话全部内核事件。 */
   async readAllSessionEvents(sessionId: string): Promise<LiriEvent[]> {
-    const kernelEvents = await this.readKernelSessionEvents(sessionId);
-    if (kernelEvents !== null) return kernelEvents;
-    return readAllEventLog(this.getOrCreateEventLog(sessionId));
+    return (await this.readKernelSessionEvents(sessionId)) ?? [];
   }
 
   /** 尾部窗口事件（挂起恢复/续跑定位共用；内核按序列尾部窗口）。 */
@@ -486,45 +480,29 @@ export abstract class EventLogReadStoreBase {
     options: { types?: EventLogQuery['types']; window: number }
   ): Promise<LiriEvent[]> {
     const kernelEvents = await this.readKernelSessionEvents(sessionId);
-    if (kernelEvents !== null) {
-      const tail = kernelEvents.length
-        ? kernelEvents[kernelEvents.length - 1].seq
-        : 0;
-      return this.filterEventsForQuery(kernelEvents, {
-        fromSeq: Math.max(1, tail - options.window + 1),
-        types: options.types,
-        limit: kernelEvents.length || 1,
-      });
-    }
-    const log = this.getOrCreateEventLog(sessionId);
-    const tailSeq = await log.getTailSeq();
-    if (tailSeq <= 0) return [];
-    return log.read({
-      fromSeq: Math.max(1, tailSeq - options.window + 1),
+    if (kernelEvents === null || kernelEvents.length === 0) return [];
+    const tail = kernelEvents[kernelEvents.length - 1].seq;
+    return this.filterEventsForQuery(kernelEvents, {
+      fromSeq: Math.max(1, tail - options.window + 1),
       types: options.types,
+      limit: kernelEvents.length || 1,
     });
   }
 
-  /** turn 尾部判定（内核事件/旧日志统一口径，供续跑/状态对账使用）。 */
+  /** turn 尾部判定（内核事件统一口径，供续跑/状态对账使用）。 */
   async getTurnTail(
     sessionId: string
   ): Promise<Awaited<ReturnType<typeof readTurnTailFromLog>>> {
-    const kernelEvents = await this.readKernelSessionEvents(sessionId);
-    if (kernelEvents !== null) {
-      return classifyTurnTail(kernelEvents);
-    }
-    return readTurnTailFromLog(this.getOrCreateEventLog(sessionId));
+    return classifyTurnTail(
+      (await this.readKernelSessionEvents(sessionId)) ?? []
+    );
   }
 
   async getStreamTailSeq(sessionId: string): Promise<number> {
-    const kernelEvents = await this.readKernelSessionEvents(sessionId);
-    if (kernelEvents !== null) {
-      return kernelEvents.length > 0
-        ? kernelEvents[kernelEvents.length - 1].seq
-        : 0;
-    }
-    const eventLog = this.getOrCreateEventLog(sessionId);
-    return eventLog.getTailSeq();
+    const kernelEvents = (await this.readKernelSessionEvents(sessionId)) ?? [];
+    return kernelEvents.length > 0
+      ? kernelEvents[kernelEvents.length - 1].seq
+      : 0;
   }
 
   /**
@@ -579,12 +557,8 @@ export abstract class EventLogReadStoreBase {
    * 修复：写入 turn/start 前调用本方法取事件日志中的最大 turn，继续递增。
    */
   async getStreamMaxTurn(sessionId: string): Promise<number> {
-    const kernelEvents = await this.readKernelSessionEvents(sessionId);
-    if (kernelEvents !== null) {
-      return maxTurnFromKernelEvents(kernelEvents);
-    }
-    const eventLog = this.getOrCreateEventLog(sessionId);
-    return eventLog.getMaxTurn();
+    const kernelEvents = (await this.readKernelSessionEvents(sessionId)) ?? [];
+    return maxTurnFromKernelEvents(kernelEvents);
   }
 
   /** 会话删除时摘除其事件日志实例（原 `ChatManager.deleteSession` 内联逻辑） */

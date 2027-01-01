@@ -42,6 +42,7 @@ import {
 import type { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 import { readEventsPaged } from '@modules/session';
 import { dedupeMessagesToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
+import { stripThinkOnlyProjectedText } from './thoughtPollution';
 import {
   alignPageStartToTurn,
   ensureReadablePageStart,
@@ -1020,7 +1021,81 @@ export class SessionMessagesRead {
       // 只给 lastEventSeq 会让前端游标退回末事件 seq（比排序键大）⇒ 下一页边界前移、原地打转。
       firstEventSeq: m.firstEventSeq,
     }));
-    const result = dedupeMessagesToolCallBlocks(mapped);
+    // #2817：无 assistant/text 事件但投影正文与 assistant/thinking 内容一致 ⇒ 清理历史污染正文。
+    const textEventIds = new Set<string>();
+    for (const ev of events) {
+      if (ev.type !== 'assistant/text' && ev.type !== 'assistant/text-batch') {
+        continue;
+      }
+      const mid = (ev.data as { messageId?: unknown } | undefined)?.messageId;
+      if (typeof mid === 'string' && mid) textEventIds.add(mid);
+    }
+    const pollutedCandidates = mapped.filter(
+      (m) =>
+        m.role === 'assistant' &&
+        !textEventIds.has(m.id) &&
+        ((typeof m.content === 'string' && m.content.trim().length > 0) ||
+          (m.blocks ?? []).some(
+            (b) =>
+              b?.type === 'text' &&
+              typeof b.content === 'string' &&
+              b.content.trim().length > 0
+          ))
+    );
+    let cleanedMapped: typeof mapped = mapped;
+    if (pollutedCandidates.length > 0) {
+      const thinkingEvents: LiriEvent[] = [];
+      if (head.kernelEvents && head.kernelEvents.length > 0) {
+        for (const ev of head.kernelEvents) {
+          if (ev.type === 'assistant/thinking') thinkingEvents.push(ev);
+        }
+      } else if (head.eventLog) {
+        let fromSeq = 1;
+        for (;;) {
+          const batch = await head.eventLog.read({ fromSeq, limit: 10000 });
+          for (const ev of batch) {
+            if (ev.type === 'assistant/thinking') thinkingEvents.push(ev);
+          }
+          if (batch.length < 10000) break;
+          fromSeq = batch[batch.length - 1].seq + 1;
+        }
+      }
+      if (thinkingEvents.length > 0) {
+        const thinkingByMessageId = new Map<string, string>();
+        for (const ev of thinkingEvents) {
+          const d = ev.data as {
+            messageId?: unknown;
+            content?: unknown;
+          };
+          if (typeof d.messageId !== 'string' || !d.messageId) continue;
+          if (typeof d.content === 'string' && d.content) {
+            thinkingByMessageId.set(
+              d.messageId,
+              (thinkingByMessageId.get(d.messageId) ?? '') + d.content
+            );
+          }
+        }
+        if (thinkingByMessageId.size > 0) {
+          cleanedMapped = stripThinkOnlyProjectedText(
+            mapped,
+            events as unknown as Array<{
+              type: string;
+              data?: Record<string, unknown>;
+            }>,
+            thinkingByMessageId
+          ) as typeof mapped;
+          if (cleanedMapped !== mapped) {
+            logger.info('getSessionMessages:清理历史 thinking 误转正文投影', {
+              sessionId,
+              cleanedCount: cleanedMapped.filter(
+                (m, idx) => m !== mapped[idx]
+              ).length,
+            });
+          }
+        }
+      }
+    }
+    const result = dedupeMessagesToolCallBlocks(cleanedMapped);
     // N-55：诊断用（DEBUG）—— 长会话冷派生实测 ~1.2s（3847 事件），命中缓存后每次读不再重算
     logger.debug('deriveCache:计算完成', {
       sessionId,

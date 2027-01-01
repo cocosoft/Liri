@@ -31,6 +31,11 @@ import type { MermaidLintIssue } from '@openliri/infra/utils/mermaidLint';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
 import { runOutputGuards } from '@openliri/infra/security/outputGuardRegistry';
 import type { OutputGuard, OutputGuardIssue } from '@openliri/kernel';
+import {
+  runAdversarialFinalFilter,
+  type AdversarialFinalFilterResult,
+} from './quality/adversarialFinalFilter';
+import type { TurnReviewFn } from './quality/turnQualityReviewer';
 
 /** 守卫依赖（由调用方注入，保持本模块零重依赖、可单测） */
 export interface FinalOutputGuardDeps {
@@ -50,6 +55,10 @@ export interface FinalOutputGuardDeps {
    * 省略/为空 ⇒ 只做 mermaid 校验（行为与 13-P2-1 前一致）。
    */
   outputGuards?: readonly OutputGuard[];
+  /** #2910：长答复出站前的轻量对抗过滤（可选；省略⇒不触发） */
+  adversarialReview?: TurnReviewFn;
+  sessionId?: string;
+  turnNumber?: number;
 }
 
 /** 守卫结果：最终正文 + 是否已修复 + 命中问题（便于调用方记录/断言） */
@@ -68,6 +77,8 @@ export interface FinalOutputGuardResult {
   blockReason?: string;
   /** 正文被统一护栏打码改写（13-P2-1） */
   redacted?: boolean;
+  /** #2910：长答复对抗过滤结果（短答复/未配置时不触发） */
+  adversarial?: AdversarialFinalFilterResult;
 }
 
 /**
@@ -139,6 +150,16 @@ export async function guardFinalOutput(
     (gateBefore?.redactedBy.length ?? 0) > 0 ||
     (gateAfter?.redactedBy.length ?? 0) > 0;
 
+  // #2910：长答复出站前执行一次轻量对抗过滤（三态结果随返回值透出）
+  const adversarial = deps.adversarialReview
+    ? await runAdversarialFinalFilter({
+        sessionId: deps.sessionId ?? 'unknown',
+        turnNumber: deps.turnNumber ?? 0,
+        text: outText,
+        review: deps.adversarialReview,
+      })
+    : undefined;
+
   return {
     text: outText,
     originalText: text,
@@ -147,6 +168,7 @@ export async function guardFinalOutput(
     guardIssues: [...(gateBefore?.issues ?? []), ...(gateAfter?.issues ?? [])],
     blocked: false,
     redacted,
+    ...(adversarial ? { adversarial } : {}),
   };
 }
 

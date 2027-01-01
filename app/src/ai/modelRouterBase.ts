@@ -57,6 +57,8 @@ export abstract class ModelRouterBase {
 
   /** DB 是否已加载 */
   protected _dbReady = false;
+  /** #2804：DB 初始化进行中的共享 Promise（并发 resolveAsync 只初始化一次） */
+  protected _dbInitPromise: Promise<void> | null = null;
 
   /** 缓存自引导 Promise，避免重复触发 */
   protected _autoDiscoverPromise: Promise<void> | null = null;
@@ -141,7 +143,14 @@ export abstract class ModelRouterBase {
    */
   async initFromDb(): Promise<void> {
     if (this._dbReady) return;
+    if (this._dbInitPromise) return this._dbInitPromise;
+    this._dbInitPromise = this.initFromDbInternal().finally(() => {
+      this._dbInitPromise = null;
+    });
+    return this._dbInitPromise;
+  }
 
+  private async initFromDbInternal(): Promise<void> {
     try {
       const { appModelConfigService } =
         await import('./models/AppModelConfigService.js');
@@ -594,6 +603,9 @@ export abstract class ModelRouterBase {
    * （`assertToolCapability`）。chat / 长程 / 子代理共用本入口 ⇒ 单点覆盖。
    */
   async resolveAsync(taskType: TaskType): Promise<string> {
+    // #2804：启动早期消费者（EmbeddingManager/知识库）可能早于显式 initFromDb 调用；
+    // 异步路由必须自洽地先加载 DB 任务配置，避免返回空触发静默降级。
+    if (!this._dbReady) await this.initFromDb();
     const modelId = await this.resolveAsyncCore(taskType);
     this.assertToolCapability(taskType, modelId);
     return modelId;

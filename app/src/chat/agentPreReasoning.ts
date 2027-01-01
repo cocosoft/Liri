@@ -52,11 +52,12 @@ const logger = getLogger('chat:reactToolLoop');
 /** 分层窗口压缩的最小间隔（毫秒；`beforeReasoning` 独用） */
 export const LAYER_COMPACT_MIN_INTERVAL_MS = 30_000;
 /**
- * B19 P1-A（2026-12-15）：分层窗口触发的最小超限比例（5%）。
+ * B19 P1-A（2026-12-15）：分层窗口触发的最小超限比例（10%）。
  * 旧实现仅 `estLayer > layerWindow` 即触发（真机 45080 vs 45000 只超 0.18% 就微压），
- * 导致"超 80 tokens → Tier1 微压 0.7% → 下一轮再触发"的高频抖动。
+ * 5% 阈值下真机 47489/45000（超 5.5%）仍在长任务中途触发压缩打断追查（#2807），
+ * 故放宽到 10%，保留 30s 最小间隔与 no_effect 指数退避。
  */
-export const LAYER_COMPACT_MIN_OVERFLOW_RATIO = 0.05;
+export const LAYER_COMPACT_MIN_OVERFLOW_RATIO = 0.1;
 
 /** B19 P1-A：分层窗口是否达到最小超限比例（纯函数，导出便于单测）。 */
 export function shouldTriggerLayerCompaction(

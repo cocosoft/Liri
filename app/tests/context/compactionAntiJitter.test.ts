@@ -41,11 +41,13 @@ function triggerPreEvaluated(rawInputTokens = 1_000, maxTokens = 1) {
 }
 
 describe('B19 P1-A：分层窗口最小超限比例', () => {
-  it('45080 / 45000（超 0.18%）不触发；达到 5% 才触发', () => {
-    expect(LAYER_COMPACT_MIN_OVERFLOW_RATIO).toBe(0.05);
+  it('45080 / 45000（超 0.18%）、47250（超 5%）、47489（真机 5.5%）不触发；达到 10% 才触发', () => {
+    expect(LAYER_COMPACT_MIN_OVERFLOW_RATIO).toBe(0.1);
     expect(shouldTriggerLayerCompaction(45_080, 45_000)).toBe(false);
     expect(shouldTriggerLayerCompaction(45_000, 45_000)).toBe(false);
-    expect(shouldTriggerLayerCompaction(47_250, 45_000)).toBe(true);
+    expect(shouldTriggerLayerCompaction(47_250, 45_000)).toBe(false);
+    expect(shouldTriggerLayerCompaction(47_489, 45_000)).toBe(false);
+    expect(shouldTriggerLayerCompaction(49_500, 45_000)).toBe(true);
     expect(shouldTriggerLayerCompaction(45_080, 0)).toBe(false);
   });
 });

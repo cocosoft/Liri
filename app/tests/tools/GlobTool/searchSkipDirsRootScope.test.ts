@@ -12,9 +12,13 @@
  */
 import { describe, it, expect } from 'bun:test';
 import { homedir, tmpdir } from 'os';
+import { join } from 'path';
+import { resolvePyappHome } from '@openliri/infra/environment';
 import {
   SKIP_DIRS,
   ROOT_SCOPE_SKIP_DIRS,
+  PYAPP_HOME_SKIP_DIRS,
+  PYAPP_DATA_SKIP_DIRS,
   getSkipDirsForRoot,
   resolveSkipDirs,
 } from '@openliri/tool-base/utils/searchSkipDirs';
@@ -59,5 +63,55 @@ describe('resolveSkipDirs 与搜索根组合', () => {
     for (const dir of SKIP_DIRS) {
       expect(ROOT_SCOPE_SKIP_DIRS.has(dir)).toBe(true);
     }
+  });
+});
+
+describe('.pyapp 作用域跳过清单（#2805）', () => {
+  it('.pyapp 根追加内部数据/巨型目录，且项目工作区不受影响', () => {
+    const pyappHome = resolvePyappHome();
+    const homeDirs = getSkipDirsForRoot(pyappHome);
+    expect(homeDirs).toBe(PYAPP_HOME_SKIP_DIRS);
+    for (const name of [
+      'sessions',
+      '.trash',
+      'backups',
+      'data',
+      'knowledge',
+      'eval-sandbox',
+      'dream',
+      'models',
+      'workspaces',
+      'temp',
+    ]) {
+      expect(homeDirs.has(name)).toBe(true);
+    }
+    // 工作区项目根不能套用 .pyapp 内部排除清单
+    const workspaceProject = join(pyappHome, 'workspaces', 'demo-project');
+    expect(getSkipDirsForRoot(workspaceProject)).toBe(SKIP_DIRS);
+  });
+
+  it('.pyapp/data 根跳过 data 内部巨型目录', () => {
+    const dataRoot = join(resolvePyappHome(), 'data');
+    const dirs = getSkipDirsForRoot(dataRoot);
+    expect(dirs).toBe(PYAPP_DATA_SKIP_DIRS);
+    for (const name of [
+      'sessions',
+      'eval-sandbox',
+      'traces',
+      'semantic-index',
+      'dream',
+      'checkpoints',
+      'transcripts',
+      'tool-results',
+    ]) {
+      expect(dirs.has(name)).toBe(true);
+    }
+  });
+
+  it('模式显式点名 .pyapp 内部目录时仍可豁免（glob 语义）', () => {
+    const pyappHome = resolvePyappHome();
+    const dirs = resolveSkipDirs('data/**/*.log', pyappHome);
+    expect(dirs.has('data')).toBe(false);
+    expect(dirs.has('sessions')).toBe(true);
   });
 });

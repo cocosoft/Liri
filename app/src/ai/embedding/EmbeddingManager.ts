@@ -336,7 +336,12 @@ export class EmbeddingManager {
       return { type: 'local' };
     }
 
-    const pid = provider.id;
+    // #2804：DB 同步的 Provider id 为 `db:<uuid>`，不能用 id 当 providerType；
+    // 先经模型→providerType 映射解析，再回退到注册表反查/原 id（硬编码 provider）。
+    const pid =
+      providerRegistry.resolveModelToProviderId(modelId) ??
+      providerRegistry.getProviderTypeById(provider.id) ??
+      provider.id;
 
     // Ollama / 本地模型 → 使用本地嵌入（Ollama 的 nomic-embed-text）
     if (pid === 'ollama') {

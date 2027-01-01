@@ -2,7 +2,14 @@
 // Copyright (c) 2026 190615273@qq.com
 
 import { homedir } from 'os';
-import { parse as parsePath, resolve as resolvePath } from 'path';
+import {
+  join,
+  parse as parsePath,
+  relative,
+  isAbsolute,
+  resolve as resolvePath,
+} from 'path';
+import { resolvePyappHome } from '@openliri/infra/environment';
 
 /**
  * 搜索类工具（`grep` / `glob`）共享的"重目录"跳过清单 —— **单一事实来源**（2026-09-22 归一化）。
@@ -45,6 +52,7 @@ export const SKIP_DIRS: ReadonlySet<string> = new Set([
   'temp',
   'logs',
   'node_modules',
+  '.trash',
 ]);
 
 /**
@@ -69,6 +77,65 @@ export const ROOT_SCOPE_SKIP_DIRS: ReadonlySet<string> = new Set([
   'Library',
 ]);
 
+/**
+ * #2805：`.pyapp` 应用数据根专用跳过清单。
+ *
+ * 真机（turn 24）：`grep` 从 `C:\Users\csdnc\.pyapp` 搜索走遍 29,122 个文件耗时
+ * 25.97s（报告另有一轮 99.98s）；其内部 `data` 8.7GB/2 万文件、`knowledge` 1.5 万文件、
+ * `eval-sandbox`/`dream`/`sessions` 等均为运行期数据而非源码。`SKIP_DIRS` 已含
+ * backups/temp/logs/cache，但 `.pyapp` 是普通子目录，原 `getSkipDirsForRoot` 只在
+ * home/盘符根追加，故这些内部数据根仍被全量递归。
+ *
+ * 语义边界：只在搜索根**等于 `.pyapp` 根**（用于跳过整个 data/knowledge 等内部根）
+ * 或**位于 `.pyapp/data` 内**（用于跳过 data 内部巨型子目录）时生效；
+ * `.pyapp/workspaces/**` 等用户项目工作区保持普通 SKIP_DIRS，避免误跳项目同名目录。
+ */
+export const PYAPP_HOME_SKIP_DIRS: ReadonlySet<string> = new Set([
+  ...SKIP_DIRS,
+  'data',
+  'knowledge',
+  'models',
+  'attachments',
+  'output',
+  'media',
+  'workspaces',
+  'sessions',
+  'eval-sandbox',
+  'traces',
+  'semantic-index',
+  'migrations',
+  'checkpoints',
+  'snapshots',
+  'fts-index',
+  'transcripts',
+  'session-kernel',
+  'tool-results',
+  'otel-traces',
+  'dream',
+]);
+
+/** `.pyapp/data` 内部高体量运行期目录（按用户明确搜索 data 子目录时排除） */
+export const PYAPP_DATA_SKIP_DIRS: ReadonlySet<string> = new Set([
+  ...SKIP_DIRS,
+  'sessions',
+  'eval-sandbox',
+  'traces',
+  'semantic-index',
+  'migrations',
+  'checkpoints',
+  'snapshots',
+  'fts-index',
+  'transcripts',
+  'session-kernel',
+  'tool-results',
+  'otel-traces',
+  'dream',
+  'artifacts',
+  'security',
+  'analytics',
+  'background',
+]);
+
 /** 判断搜索根是否为 home 或文件系统根（大小写不敏感，兼容 Windows）。 */
 function isRootScope(searchRoot: string): boolean {
   const normalized = resolvePath(searchRoot).toLowerCase();
@@ -77,15 +144,46 @@ function isRootScope(searchRoot: string): boolean {
   return normalized === parsePath(normalized).root.toLowerCase();
 }
 
+function isSameOrWithin(target: string, base: string): boolean {
+  const rel = relative(base, target);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function getPyappScope(searchRoot: string): 'home' | 'data' | null {
+  let pyappHome: string;
+  try {
+    pyappHome = resolvePath(resolvePyappHome());
+  } catch {
+    // @ignore-catch — 环境根解析失败时退回普通搜索根语义
+    return null;
+  }
+  const root = resolvePath(searchRoot);
+  if (root.toLowerCase() === pyappHome.toLowerCase()) return 'home';
+  if (!isSameOrWithin(root.toLowerCase(), pyappHome.toLowerCase())) {
+    return null;
+  }
+  const dataRoot = join(pyappHome, 'data').toLowerCase();
+  if (root.toLowerCase() === dataRoot) return 'data';
+  if (isSameOrWithin(root.toLowerCase(), dataRoot)) return 'data';
+  return null;
+}
+
 /**
  * 按搜索根返回实际生效的跳过集合。
  *
  * - 项目内/普通子目录：只跳过构建/缓存目录（{@link SKIP_DIRS}）；
- * - home / 盘符根：额外跳过系统与浏览器数据目录（{@link ROOT_SCOPE_SKIP_DIRS}）。
+ * - home / 盘符根：额外跳过系统与浏览器数据目录（{@link ROOT_SCOPE_SKIP_DIRS}）；
+ * - `.pyapp` 根：跳过 data/knowledge/models 等应用内部数据根（{@link PYAPP_HOME_SKIP_DIRS}）；
+ * - `.pyapp/data` 根：跳过 sessions/eval-sandbox/dream 等巨型运行期目录
+ *   （{@link PYAPP_DATA_SKIP_DIRS}）。
  */
 export function getSkipDirsForRoot(searchRoot?: string): ReadonlySet<string> {
   if (!searchRoot) return SKIP_DIRS;
-  return isRootScope(searchRoot) ? ROOT_SCOPE_SKIP_DIRS : SKIP_DIRS;
+  if (isRootScope(searchRoot)) return ROOT_SCOPE_SKIP_DIRS;
+  const pyappScope = getPyappScope(searchRoot);
+  if (pyappScope === 'home') return PYAPP_HOME_SKIP_DIRS;
+  if (pyappScope === 'data') return PYAPP_DATA_SKIP_DIRS;
+  return SKIP_DIRS;
 }
 
 /**

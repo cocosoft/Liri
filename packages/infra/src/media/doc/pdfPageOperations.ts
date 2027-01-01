@@ -630,6 +630,7 @@ export interface PdfImageOverlayOptions {
   width?: number;
   height?: number;
   opacity?: number;
+  rotation?: number;
 }
 
 /** 在指定页叠加一张 PNG/JPEG 图片；可指定位置与宽高（pt）。 */
@@ -727,6 +728,13 @@ export async function addPdfImageOverlayBuffer(
     );
   }
   const opacity = validateOpacity(options.opacity, 1);
+  const rotation = options.rotation ?? 0;
+  if (!Number.isFinite(rotation)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'rotation 必须是数值角度'
+    );
+  }
   const x = options.x ?? 72;
   const y = options.y ?? 72;
   if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -781,6 +789,7 @@ export async function addPdfImageOverlayBuffer(
       width: width!,
       height: height!,
       opacity,
+      ...(rotation ? { rotate: degrees(rotation) } : {}),
     });
   }
   return savePdf(doc);

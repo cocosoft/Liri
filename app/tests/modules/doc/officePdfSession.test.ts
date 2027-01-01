@@ -381,6 +381,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         image_path: pngPath,
         x: 20,
         y: 20,
+        rotation: 15,
       },
       expectedRevision: 3,
     });
@@ -390,6 +391,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     );
     expect(imageOverlay?.width).toBeGreaterThan(0);
     expect(imageOverlay?.height).toBeGreaterThan(0);
+    expect(imageOverlay?.rotation).toBe(15);
 
     await expect(
       service.applyOperation('pdf-sess-1', {

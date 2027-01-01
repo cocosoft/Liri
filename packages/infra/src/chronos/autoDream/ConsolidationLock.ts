@@ -19,6 +19,7 @@ import type { Dirent } from 'fs';
 import { resolveDataDir, resolveMemoryDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
+import { KERNEL_SESSIONS_DIR_NAME } from '@openliri/infra/constants';
 
 const logger = getLogger('ConsolidationLock');
 

@@ -72,6 +72,7 @@ import {
   type KernelSessionReadHook,
 } from './kernelStreamRead';
 
+// 兼容既有测试/调用方从本模块导入；常量的唯一事实源在 @openliri/infra/constants
 export { KERNEL_SESSIONS_DIR_NAME };
 const KERNEL_TRASH_DIR_NAME = '.trash';
 const KERNEL_TRASH_PREFIX = 'trash_';

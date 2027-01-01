@@ -20,6 +20,9 @@ const B = getRuntimeDefaults();
 /** @kind A */
 export const APP_NAME = 'Liri';
 
+/** 内核会话事件根目录名（唯一事实源：`<dataDir>/session-kernel`） @kind A */
+export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
+
 /** 构建期注入的版本（`bun build --define __LIRI_APP_VERSION__='"x.y.z"'`；源码/测试运行时未定义） */
 declare const __LIRI_APP_VERSION__: string | undefined;
 

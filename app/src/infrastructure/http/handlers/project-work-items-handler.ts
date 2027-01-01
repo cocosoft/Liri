@@ -26,6 +26,7 @@ const PROJECT_WORK_ITEM_STATUSES = [
 interface ResolvedProjectWorkItems {
   store: {
     list(workspaceId: string): unknown;
+    get(id: string): { workspaceId?: string } | null;
     create(data: Record<string, unknown>): unknown;
     update(id: string, data: Record<string, unknown>): unknown | null;
     delete(id: string): boolean;
@@ -56,10 +57,8 @@ async function resolveProjectWorkItems(
   const ctx = await port.getWorkspaceContext(sandboxPath);
   return {
     store: ctx.getWorkItemStore(),
-    workspaceId:
-      typeof project.workspaceId === 'string' && project.workspaceId.length > 0
-        ? project.workspaceId
-        : projectId,
+    // #2837：以 projectId 作为工作项归属键，避免同 sandbox 多项目共享 default 键串数据
+    workspaceId: projectId,
   };
 }
 
@@ -164,6 +163,11 @@ export async function handleUpdateProjectWorkItem(
     }
     const resolved = await resolveProjectWorkItems(res, projectId);
     if (!resolved) return;
+    const existing = resolved.store.get(itemId);
+    if (!existing || existing.workspaceId !== resolved.workspaceId) {
+      json(res, 404, { error: 'Work item not found' });
+      return;
+    }
     const updated = resolved.store.update(itemId, updates);
     if (!updated) {
       json(res, 404, { error: 'Work item not found' });
@@ -191,6 +195,11 @@ export async function handleDeleteProjectWorkItem(
   try {
     const resolved = await resolveProjectWorkItems(res, projectId);
     if (!resolved) return;
+    const existing = resolved.store.get(itemId);
+    if (!existing || existing.workspaceId !== resolved.workspaceId) {
+      json(res, 404, { error: 'Work item not found' });
+      return;
+    }
     const deleted = resolved.store.delete(itemId);
     if (!deleted) {
       json(res, 404, { error: 'Work item not found' });

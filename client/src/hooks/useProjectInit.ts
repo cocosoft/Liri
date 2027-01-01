@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useRootStore } from "@/stores/root-store";
 import { sessionBelongsToProject } from "@/stores/selectors";
-import { useChatStore } from "@/stores/chat";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
 import { handleClientError } from "@/utils/handleError";
 import { createLogger } from "@/utils/logger";
@@ -147,30 +146,15 @@ export function useProjectInit({
         return;
       }
 
-      // ===== 4. 流式检查（关键：在 enterModule/switchWorkspace 之前）=====
-      // 流式响应中跳过自动切换：避免中断正在进行 AI 回复的会话流。
-      const realtimeStreaming = useChatStore.getState().isStreaming;
-      if (realtimeStreaming) {
-        logger.warn(
-          "[ProjectsPage] 当前有流式请求进行中，跳过自动切换（无副作用，流结束后自动重试）",
-          {
-            projectId: wid,
-            currentSessionId: currentId,
-            targetSessionId: targetId,
-            initedRemains: inited.current,
-            streamingSource: "realtime getState",
-          },
-        );
-        return;
-      }
-
-      // ===== 5. 流式已结束，执行完整切换 =====
+      // ===== 4. 执行完整切换 =====
+      // #2827：不再用全局 isStreaming 阻断项目切换（它表示任意后台会话在跑）、
+      // 切换会话本身只 detach 当前本地流，后台任务继续在 daemon 运行。
       inited.current = wid;
-      logger.info("[ProjectsPage] 流式已结束，执行自动切换", {
+      logger.info("[ProjectsPage] 执行项目会话自动切换", {
         projectId: wid,
         fromSessionId: currentId,
         toSessionId: targetId,
-        triggerReason: isStreaming ? "订阅值仍为 true（异常）" : "流式已结束",
+        hasBackgroundStreaming: isStreaming,
       });
       // P0-4: 项目会话必须关联 projectId
       enterModule({

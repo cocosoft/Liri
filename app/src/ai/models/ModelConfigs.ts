@@ -177,44 +177,80 @@ export function getModelsWithCapability(
  * @param modelName 模型名称
  * @returns 能力列表
  */
+// #2893：能力查询日志按模型去重/限噪，空配置只告警一次，避免每次请求刷 INFO
+const capabilityLookupLogged = new Set<string>();
+const emptyCapabilityWarned = new Set<string>();
+
 export function getModelCapabilities(modelName: string): ModelCapability[] {
   // 1. 直接按模型名索引（命中 userModels / discoveredModels，key 即模型名）
   const direct = ALL_MODEL_CONFIGS[modelName];
   if (direct?.capabilities) {
-    logger.info('getModelCapabilities:命中直接索引', {
-      modelName,
-      hitStep: 'direct',
-      source: 'userModels/discoveredModels',
-      capabilities: direct.capabilities,
-      capabilityCount: direct.capabilities.length,
-    });
-    return direct.capabilities;
+    const caps = direct.capabilities;
+    if (caps.length === 0 && !emptyCapabilityWarned.has(modelName)) {
+      emptyCapabilityWarned.add(modelName);
+      logger.warn('getModelCapabilities:模型能力配置为空（直接索引）', {
+        modelName,
+        hitStep: 'direct',
+      });
+    }
+    const logKey = `direct:${modelName}:${caps.length}`;
+    if (!capabilityLookupLogged.has(logKey)) {
+      capabilityLookupLogged.add(logKey);
+      logger.info('getModelCapabilities:命中直接索引', {
+        modelName,
+        hitStep: 'direct',
+        source: 'userModels/discoveredModels',
+        capabilities: direct.capabilities,
+        capabilityCount: direct.capabilities.length,
+      });
+    }
+    return caps;
   }
   // 2. 内置模型 key 转换（ALL_MODEL_CONFIGS 的内置 key 是 ModelKey 如 "deepseek"）
   const modelKey = getModelKeyByName(modelName);
   if (modelKey) {
     const config = ALL_MODEL_CONFIGS[modelKey];
     const caps = config?.capabilities ?? [];
-    logger.info('getModelCapabilities:命中 key 转换', {
-      modelName,
-      hitStep: 'keyConversion',
-      resolvedKey: modelKey,
-      source: 'builtinModels',
-      hasConfig: !!config,
-      capabilities: caps,
-      capabilityCount: caps.length,
-      // 若 direct 索引存在但 capabilities 为空，标记为异常（可能 user 覆盖了 capabilities 为空）
-      directExistsButEmpty: !!direct && !direct.capabilities,
-    });
+    const directExistsButEmpty = !!direct && !direct.capabilities;
+    if (caps.length === 0 && !emptyCapabilityWarned.has(modelName)) {
+      emptyCapabilityWarned.add(modelName);
+      logger.warn('getModelCapabilities:模型能力配置为空', {
+        modelName,
+        resolvedKey: modelKey,
+        directExistsButEmpty,
+        hint: directExistsButEmpty
+          ? '直接索引存在但 capabilities 为空，请检查 models.yaml 能力配置'
+          : '内置模型未配置 capabilities，能力判定将恒为 false',
+      });
+    }
+    const logKey = `convert:${modelName}:${modelKey}:${caps.length}`;
+    if (!capabilityLookupLogged.has(logKey)) {
+      capabilityLookupLogged.add(logKey);
+      logger.info('getModelCapabilities:命中 key 转换', {
+        modelName,
+        hitStep: 'keyConversion',
+        resolvedKey: modelKey,
+        source: 'builtinModels',
+        hasConfig: !!config,
+        capabilities: caps,
+        capabilityCount: caps.length,
+        // 若 direct 索引存在但 capabilities 为空，标记为异常（可能 user 覆盖了 capabilities 为空）
+        directExistsButEmpty,
+      });
+    }
     return caps;
   }
-  // 3. 全部 miss：返回空数组（可能是未注册的模型名）
-  logger.warn('getModelCapabilities:全部 miss', {
-    modelName,
-    hitStep: 'none',
-    directExists: !!direct,
-    resolvedKey: null,
-  });
+  // 3. 全部 miss：返回空数组（可能是未注册的模型名）；每个模型仅告警一次
+  const missKey = `miss:${modelName}`;
+  if (!capabilityLookupLogged.has(missKey)) {
+    capabilityLookupLogged.add(missKey);
+    logger.warn('getModelCapabilities:全部 miss', {
+      modelName,
+      hitStep: 'none',
+      directExists: !!direct,
+      resolvedKey: null,
+    });
+  }
   return [];
 }
 

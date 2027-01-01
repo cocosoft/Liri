@@ -6,10 +6,6 @@ import { createChatManagerTAORDeps } from '@modules/query/ChatManagerTAORAdapter
 import type { ChatManagerTAORContext } from '@modules/query/ChatManagerTAORAdapter';
 
 /**
- * M3 回归：UnifiedStorageAdapter.compactSession 由静默 no-op 改为显式抛
- * UnsupportedOperationError —— 调用方不再误以为压缩已生效。
- */
-/**
  * P4 回归：非流式路径（TAOR 适配器 executeTools）工具结果含 _todoData 时
  * 产出 assistant/todo 事件落盘——此前从不提取，TaskCard 永不更新。
  */
@@ -98,3 +94,4 @@ describe('P4 — 非流式 TAOR 适配器产出 assistant/todo', () => {
     expect(appendedCount).toBe(0);
   });
 });
+

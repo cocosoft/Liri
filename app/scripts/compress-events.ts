@@ -3,7 +3,7 @@
  *
  * 背景（2026-08-29）：推理模型 thinking chunk 逐条落盘使 events.jsonl 膨胀到
  * 90MB+/40 万行，会话加载（getMessages 分页全量扫描）O(N²) 卡死 → "重启后打不开"。
- * 代码侧已修复（streamMessageFlow/ReActToolLoop 防抖合并 + EventLogStorage read
+ * 代码侧已修复（streamMessageFlow/ReActToolLoop 防抖合并 + 内核事件日志 read
  * fromSeq 跳过），本脚本用于一次性瘦身存量超大事件日志。
  *
  * 用法（需先停止应用，脚本需写 ~/.pyapp/data/sessions）：
@@ -173,3 +173,4 @@ for (const f of files) {
 }
 
 console.log(`\n完成: 处理 ${ok} 个, 跳过小文件 ${skipped} 个`);
+

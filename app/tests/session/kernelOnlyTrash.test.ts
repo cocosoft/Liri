@@ -64,7 +64,7 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
       's-kernel-only'
     );
     const beforeDigest = digestOf(beforeDeleteEvents ?? []);
-    // 不创建 legacy 目录：验证 kernel-only 路径
+    // 仅删除内核会话目录：验证 kernel-only 路径
     await gateway.deleteSession('s-kernel-only');
     expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(false);
 
@@ -91,6 +91,7 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     await provider.close();
   });
 });
+
 
 
 

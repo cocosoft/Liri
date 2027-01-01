@@ -15,7 +15,7 @@
  *
  * 本脚本**判不了**的量（如实标注，不猜）：
  *   - 「升级后 3 轮内任务中断率」：`turn/end` 落在**每会话 events.jsonl**，不在 app.log；
- *     要判需另接 `EventLogStorage`（本轮不做）。⇒ 结论一律记为"中断率不可判定"。
+ *     要判需另接内核事件读取（本轮不做）。⇒ 结论一律记为"中断率不可判定"。
  *
  * 用法（app 目录下）：
  *   `bun run evidence:compaction-escalation`
@@ -202,3 +202,4 @@ function main(): void {
 }
 
 main();
+

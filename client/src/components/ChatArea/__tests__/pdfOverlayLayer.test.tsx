@@ -170,6 +170,45 @@ describe("PdfOverlayLayer", () => {
     expect(onResizeCommit).toHaveBeenCalledWith(1, 90, 40);
   });
 
+  it("Shift 拖动缩放手柄时保持原始宽高比", () => {
+    const onResizeCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay]}
+        selectedRevision={1}
+        onResizeCommit={onResizeCommit}
+      />,
+    );
+    const handle = screen.getByTestId("pdf-overlay-resize-1");
+    fireEvent.pointerDown(handle, {
+      button: 0,
+      pointerId: 4,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(handle, {
+      pointerId: 4,
+      clientX: 25,
+      clientY: 20,
+      shiftKey: true,
+    });
+    fireEvent.pointerUp(handle, {
+      pointerId: 4,
+      clientX: 25,
+      clientY: 20,
+      shiftKey: true,
+    });
+    // 初始 50x20（2.5:1）；纵向缩放更明显 → 100x40
+    expect(onResizeCommit).toHaveBeenCalledWith(1, 100, 40);
+  });
+
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
     expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
     expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });

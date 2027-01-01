@@ -794,6 +794,12 @@ export class SessionGateway {
       getSession: (id) => this.getSession(id),
       createSession: (params) => this.createSession(params),
       deleteSession: (id) => this.deleteSession(id),
+      // #2899：fork 失败回滚：先走删除（含内核数据清理），再物理清理回收站条目
+      purgeForkedChild: async (id) => {
+        await this.deleteSession(id);
+        const store = await this.store();
+        await store.purgeTrashSession?.(id);
+      },
       storageBasePath: scopedBasePath ?? this.config.storageConfig?.basePath,
       kernelFork: getSessionGatewayKernelForkProvider() ?? undefined,
     });

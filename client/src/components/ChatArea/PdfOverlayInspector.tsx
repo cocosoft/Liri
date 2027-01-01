@@ -104,6 +104,12 @@ export function PdfOverlayInspector({
   const [textStrokeWidth, setTextStrokeWidth] = useState(
     String(overlay.textStrokeWidth ?? ""),
   );
+  const [gradientStartColor, setGradientStartColor] = useState(
+    normalizeColor(overlay.gradientStartColor ?? "#000000"),
+  );
+  const [gradientEndColor, setGradientEndColor] = useState(
+    normalizeColor(overlay.gradientEndColor ?? "#3366ff"),
+  );
   const [text, setText] = useState(overlay.text ?? "");
 
   useEffect(() => {
@@ -131,6 +137,12 @@ export function PdfOverlayInspector({
       normalizeColor(overlay.textStrokeColor ?? "#000000"),
     );
     setTextStrokeWidth(String(overlay.textStrokeWidth ?? ""));
+    setGradientStartColor(
+      normalizeColor(overlay.gradientStartColor ?? "#000000"),
+    );
+    setGradientEndColor(
+      normalizeColor(overlay.gradientEndColor ?? "#3366ff"),
+    );
     setText(overlay.text ?? "");
   }, [
     overlay.revision,
@@ -151,6 +163,8 @@ export function PdfOverlayInspector({
     overlay.textShadowAngle,
     overlay.textStrokeColor,
     overlay.textStrokeWidth,
+    overlay.gradientStartColor,
+    overlay.gradientEndColor,
     overlay.text,
     defaultWidth,
     defaultHeight,
@@ -683,6 +697,73 @@ export function PdfOverlayInspector({
             />
             {t("office.pdfOverlayTextStroke", "文字描边")}
           </label>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              data-testid="pdf-overlay-inspector-gradient-enabled"
+              checked={Boolean(
+                overlay.gradientStartColor || overlay.gradientEndColor,
+              )}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                const start = normalizeColor(gradientStartColor);
+                const end = normalizeColor(gradientEndColor);
+                onUpdate(
+                  checked
+                    ? {
+                        gradient_start_color: start,
+                        gradient_end_color: end,
+                      }
+                    : {
+                        gradient_start_color: "",
+                        gradient_end_color: "",
+                      },
+                );
+              }}
+              className="h-3 w-3"
+            />
+            {t("office.pdfOverlayGradient", "文字渐变")}
+          </label>
+          {(overlay.gradientStartColor || overlay.gradientEndColor) && (
+            <>
+              <label className="flex items-center gap-1">
+                {t("office.pdfOverlayGradientStart", "渐变起色")}
+                <input
+                  type="color"
+                  data-testid="pdf-overlay-inspector-gradient-start"
+                  value={gradientStartColor}
+                  onChange={(event) =>
+                    setGradientStartColor(event.target.value)
+                  }
+                  onBlur={() =>
+                    onUpdate({
+                      gradient_start_color: normalizeColor(gradientStartColor),
+                      gradient_end_color: normalizeColor(gradientEndColor),
+                    })
+                  }
+                  className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                {t("office.pdfOverlayGradientEnd", "渐变止色")}
+                <input
+                  type="color"
+                  data-testid="pdf-overlay-inspector-gradient-end"
+                  value={gradientEndColor}
+                  onChange={(event) =>
+                    setGradientEndColor(event.target.value)
+                  }
+                  onBlur={() =>
+                    onUpdate({
+                      gradient_start_color: normalizeColor(gradientStartColor),
+                      gradient_end_color: normalizeColor(gradientEndColor),
+                    })
+                  }
+                  className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+                />
+              </label>
+            </>
+          )}
           {overlay.textStroke && (
             <>
               <label className="flex items-center gap-1">

@@ -183,6 +183,8 @@ describe("PdfOverlayInspector", () => {
         textAlign: "left",
         textShadow: true,
         textStroke: true,
+        gradientStartColor: "#ff0000",
+        gradientEndColor: "#00ff00",
         textShadowColor: "#123456",
         textShadowOffset: 4,
         textShadowAngle: 120,
@@ -204,6 +206,8 @@ describe("PdfOverlayInspector", () => {
       text_align: "left",
       text_shadow: true,
       text_stroke: true,
+      gradient_start_color: "#ff0000",
+      gradient_end_color: "#00ff00",
       text_shadow_color: "#123456",
       text_shadow_offset: 4,
       text_shadow_angle: 120,
@@ -432,6 +436,50 @@ describe("PdfOverlayInspector", () => {
     fireEvent.change(width, { target: { value: "1.5" } });
     fireEvent.blur(width);
     expect(onUpdate).toHaveBeenCalledWith({ text_stroke_width: 1.5 });
+  });
+
+  it("启用文字渐变后可设置起止颜色并提交两个颜色字段", () => {
+    const onUpdate = vi.fn();
+    const { rerender } = render(
+      <PdfOverlayInspector overlay={stamp} onUpdate={onUpdate} />,
+    );
+    const checkbox = screen.getByTestId(
+      "pdf-overlay-inspector-gradient-enabled",
+    ) as HTMLInputElement;
+    fireEvent.click(checkbox);
+    expect(onUpdate).toHaveBeenCalledWith({
+      gradient_start_color: "#000000",
+      gradient_end_color: "#3366ff",
+    });
+    expect(
+      screen.queryByTestId("pdf-overlay-inspector-gradient-start"),
+    ).toBeNull();
+    rerender(
+      <PdfOverlayInspector
+        overlay={{
+          ...stamp,
+          gradientStartColor: "#ff0000",
+          gradientEndColor: "#0000ff",
+        }}
+        onUpdate={onUpdate}
+      />,
+    );
+    const end = screen.getByTestId(
+      "pdf-overlay-inspector-gradient-end",
+    ) as HTMLInputElement;
+    fireEvent.change(end, { target: { value: "#00ff00" } });
+    fireEvent.blur(end);
+    expect(onUpdate).toHaveBeenCalledWith({
+      gradient_start_color: "#ff0000",
+      gradient_end_color: "#00ff00",
+    });
+    fireEvent.click(
+      screen.getByTestId("pdf-overlay-inspector-gradient-enabled"),
+    );
+    expect(onUpdate).toHaveBeenCalledWith({
+      gradient_start_color: "",
+      gradient_end_color: "",
+    });
   });
 
   it("文本叠加不显示宽高输入", () => {

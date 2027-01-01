@@ -145,6 +145,8 @@ export interface OfficePdfOverlayInfo {
   textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
+  gradientStartColor?: string;
+  gradientEndColor?: string;
   reference?: string;
 }
 
@@ -581,6 +583,18 @@ export class OfficeEditSessionService {
           ? raw['textStrokeColor']
           : undefined;
     const textStrokeWidth = numOf(['text_stroke_width', 'textStrokeWidth']);
+    const gradientStartColor =
+      typeof raw['gradient_start_color'] === 'string'
+        ? raw['gradient_start_color']
+        : typeof raw['gradientStartColor'] === 'string'
+          ? raw['gradientStartColor']
+          : undefined;
+    const gradientEndColor =
+      typeof raw['gradient_end_color'] === 'string'
+        ? raw['gradient_end_color']
+        : typeof raw['gradientEndColor'] === 'string'
+          ? raw['gradientEndColor']
+          : undefined;
     return {
       revision,
       action,
@@ -611,6 +625,8 @@ export class OfficeEditSessionService {
       ...(textShadowAngle !== undefined ? { textShadowAngle } : {}),
       ...(textStrokeColor !== undefined ? { textStrokeColor } : {}),
       ...(textStrokeWidth !== undefined ? { textStrokeWidth } : {}),
+      ...(gradientStartColor !== undefined ? { gradientStartColor } : {}),
+      ...(gradientEndColor !== undefined ? { gradientEndColor } : {}),
       ...(record.reference ? { reference: record.reference } : {}),
     };
   }

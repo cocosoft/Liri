@@ -466,6 +466,8 @@ export interface OfficePdfOverlayInfo {
   textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
+  gradientStartColor?: string;
+  gradientEndColor?: string;
   reference?: string;
 }
 

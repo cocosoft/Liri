@@ -76,6 +76,19 @@ export interface MessageMutationDeps {
 export class MessageMutation {
   constructor(private readonly deps: MessageMutationDeps) {}
 
+  /**
+   * 会话是否正在流式执行（#2852）：以 ChatManager 权威流态为准；
+   * 仅在测试/旧适配器未提供 `isSessionStreaming` 时回退旧 metadata 标志。
+   */
+  private isSessionStreaming(sessionId: string): boolean {
+    const chatManager = this.deps.getChatManager();
+    if (typeof chatManager.isSessionStreaming === 'function') {
+      return chatManager.isSessionStreaming(sessionId) === true;
+    }
+    const session = this.deps.getSessionManager().getSession(sessionId);
+    return session?.metadata?.isStreaming === true;
+  }
+
   async updateMessageBlocks(
     sessionId: string,
     messageId: string,
@@ -207,14 +220,14 @@ export class MessageMutation {
       throw new Error('SessionGateway not available');
     }
 
-    // 并发防护：检查是否正在流式输出
-    const session = this.deps.getSessionManager().getSession(sessionId);
-    if (session?.metadata?.isStreaming) {
+    // 并发防护：检查是否正在流式输出（权威运行态，见 #2852）
+    if (this.isSessionStreaming(sessionId)) {
       const err = new Error('Cannot delete message while streaming');
       (err as unknown as Record<string, unknown>).statusCode = 409;
       throw err;
     }
 
+    const session = this.deps.getSessionManager().getSession(sessionId);
     // 校验消息存在且是 user 消息
     const messages = await gateway.getMessages(sessionId);
     const targetMsg = messages.find((m) => m.id === messageId);
@@ -471,9 +484,9 @@ export class MessageMutation {
       throw new Error('SessionGateway not available');
     }
 
-    // 并发防护：检查是否正在流式输出
+    // 并发防护：检查是否正在流式输出（权威运行态，见 #2852）
     const session = this.deps.getSessionManager().getSession(sessionId);
-    if (session?.metadata?.isStreaming) {
+    if (this.isSessionStreaming(sessionId)) {
       const err = new Error('Cannot rollback while streaming');
       (err as unknown as Record<string, unknown>).statusCode = 409;
       throw err;

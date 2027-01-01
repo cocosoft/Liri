@@ -279,6 +279,8 @@ export type OfficeViewAnchor =
       formFields?: OfficePdfFormFieldSummary[];
       /** 当前 PDF 草稿叠加对象摘要（供 AI 引用/更新/删除） */
       overlays?: OfficePdfOverlaySummary[];
+      /** 当前选中的叠加对象 revision 列表（供 AI 定位用户当前编辑对象） */
+      selectedOverlays?: number[];
     };
 
 export type OfficeContextRefSource =

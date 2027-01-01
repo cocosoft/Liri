@@ -17,6 +17,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 import { recordCircuitBreaker } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 // P1-3（2026-11-06）：推理错误 ⇒ 用户可读摘要（原文仍进日志/handleError，不丢排查证据）
@@ -357,7 +358,13 @@ export function classifyTurn(
       r.status !== 'timeout' &&
       // Q5（2026-11-30）：部分路径（子代理 / 事件读回）只有 `failureKind` 能表达中止
       // ⇒ 与 `status='aborted'` 同口径的中性，不得计入 invalid。
-      r.failureKind !== 'aborted'
+      r.failureKind !== 'aborted' &&
+      // #2885：超时包装器以 error + failureKind=tool_error 返回，但 metadata.errorCode
+      // 明确标记 timeout ⇒ 与 status='timeout' 同口径中性，不消耗模型连续无效轮预算。
+      !(
+        r.status === 'error' &&
+        r.metadata?.['errorCode'] === TOOL_ERROR_CODES.TIMEOUT
+      )
   );
   if (results.length > 0 && decisive.length === 0) return 'aborted';
   const allFailed =

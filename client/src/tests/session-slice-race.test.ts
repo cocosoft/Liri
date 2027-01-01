@@ -48,7 +48,6 @@ vi.mock("../stores/chat", () => ({
 vi.mock("../stores/chat/chatCoordinator", () => ({
   chatCoordinator: {
     stopMessage: vi.fn(),
-    stopAndFlush: vi.fn().mockResolvedValue([]),
     detachAndFlush: vi.fn().mockResolvedValue([]),
     abortPausedStream: vi.fn().mockResolvedValue(undefined),
     loadMessages: vi.fn().mockResolvedValue(undefined),
@@ -321,6 +320,51 @@ describe("sessionSlice 竞态守卫（P0-1）", () => {
     // 确保 handleClientError 未被当作普通错误调用（被丢弃是正常路径）
     expect(handleClientError).not.toHaveBeenCalled();
   });
+
+  it("#2839 乱序切换：过期 A 在消息加载完成后不执行模型恢复等全局副作用", async () => {
+    const loadA = deferred<{ ok: boolean; data: ReturnType<typeof makeSession>[] }>();
+    mockHttp.get.mockImplementation((url: string) => {
+      if (url.includes("/sess-A/messages")) return loadA.promise;
+      return Promise.resolve({ ok: true, data: [] });
+    });
+    mockHttp.post.mockImplementation((url: string) => {
+      if (url.includes("/sess-A/switch")) {
+        return Promise.resolve({
+          ok: true,
+          data: makeSession("sess-A", { modelId: "model-A" }),
+        });
+      }
+      if (url.includes("/sess-B/switch")) {
+        return Promise.resolve({ ok: true, data: makeSession("sess-B") });
+      }
+      return Promise.resolve({ ok: true, data: makeSession("default") });
+    });
+    vi.mocked(modelSwitchService.getCurrent).mockResolvedValue({
+      modelUuid: "model-current",
+    } as never);
+    useTestStore.setState({
+      chatSessions: [makeSession("sess-A"), makeSession("sess-B")],
+      currentSessionId: null,
+    });
+
+    const pA = useTestStore.getState().switchChatSession("sess-A");
+    await waitUntil(() =>
+      mockHttp.get.mock.calls.some(([url]) =>
+        String(url).includes("/sess-A/messages"),
+      ),
+    );
+
+    await useTestStore.getState().switchChatSession("sess-B");
+    expect(useTestStore.getState().currentSessionId).toBe("sess-B");
+
+    // A 的慢消息加载迟到 ⇒ 不得为 A 恢复全局模型
+    loadA.resolve({ ok: true, data: [] });
+    await pA;
+
+    expect(useTestStore.getState().currentSessionId).toBe("sess-B");
+    expect(modelSwitchService.getCurrent).not.toHaveBeenCalled();
+    expect(modelSwitchService.switch).not.toHaveBeenCalled();
+  });
 });
 
 describe("P0 前端四项（F-01/F-04/F-05）", () => {
@@ -466,6 +510,26 @@ describe("P0 前端四项（F-01/F-04/F-05）", () => {
     expect(body.moduleType).toBe("chat");
     expect(body.projectId).toBeUndefined();
     expect(body.workspaceId).toBeUndefined();
+  });
+
+  it("Phase 0（#2826）：createChatSession 仅 detachAndFlush，不调用 stopAndFlush 中止旧会话", async () => {
+    mockHttp.post.mockResolvedValue({
+      ok: true,
+      data: makeSession("sess-new-phase0"),
+    } as never);
+    vi.mocked(modelSwitchService.getCurrent).mockResolvedValue({
+      modelUuid: "model-uuid",
+    } as never);
+    vi.mocked(modelSwitchService.getTasks).mockResolvedValue({} as never);
+    useTestStore.setState({
+      currentSessionId: "sess-prev",
+      chatSessions: [makeSession("sess-prev")],
+    } as never);
+
+    await useTestStore.getState().createChatSession("新会话");
+
+    expect(mockCoordinator.detachAndFlush).toHaveBeenCalledTimes(1);
+    expect(mockCoordinator.stopMessage).not.toHaveBeenCalled();
   });
 
   it("togglePin 失败时上抛且不回写错误 pinned 状态", async () => {

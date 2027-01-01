@@ -52,9 +52,7 @@ interface SessionControlLiteInfo {
 /** 控制态数据源（生产默认走 CoreAPI；单测可注入） */
 export interface SessionControlSource {
   listLiteSessions: () => Promise<SessionControlLiteInfo[]>;
-  getSession: (
-    sessionId: string
-  ) => Promise<{
+  getSession: (sessionId: string) => Promise<{
     status?: string;
     title?: string;
     updatedAt?: string | number;
@@ -69,7 +67,9 @@ function defaultSource(): SessionControlSource {
   return {
     listLiteSessions: () => coreAPI.listLiteSessions(),
     getSession: async (sessionId) => {
-      const stored = await chatManager?.getSessionGateway().getSession(sessionId);
+      const stored = await chatManager
+        ?.getSessionGateway()
+        .getSession(sessionId);
       return stored
         ? {
             ...(stored.status !== undefined ? { status: stored.status } : {}),
@@ -237,10 +237,7 @@ function broadcastRemove(sessionId: string): void {
  * 通知某个会话控制态已变化。
  * 按 sessionId 串行执行，避免快速 start/end 的异步构建乱序覆盖。
  */
-const pendingNotifyTimers = new Map<
-  string,
-  ReturnType<typeof setTimeout>
->();
+const pendingNotifyTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const pendingNotifyOptions = new Map<
   string,
   { remove?: boolean; source?: SessionControlSource }

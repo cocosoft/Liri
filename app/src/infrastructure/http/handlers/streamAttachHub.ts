@@ -126,6 +126,53 @@ interface RunEntry {
 
 const runs = new Map<string, RunEntry>();
 
+export type RunLifecyclePhase = 'start' | 'end';
+
+export interface RunLifecycleInfo {
+  runId: string;
+  terminalStatus?: AttachTerminalStatus;
+  terminationReason?: string;
+}
+
+type RunLifecycleListener = (
+  sessionId: string,
+  phase: RunLifecyclePhase,
+  info: RunLifecycleInfo
+) => void;
+
+const runLifecycleListeners = new Set<RunLifecycleListener>();
+
+/** 观测 run 生命周期（Phase 1：session/control 增量帧据此驱动） */
+export function onRunLifecycle(listener: RunLifecycleListener): () => void {
+  runLifecycleListeners.add(listener);
+  return () => {
+    runLifecycleListeners.delete(listener);
+  };
+}
+
+function emitRunLifecycle(
+  sessionId: string,
+  phase: RunLifecyclePhase,
+  info: RunLifecycleInfo
+): void {
+  for (const listener of [...runLifecycleListeners]) {
+    try {
+      listener(sessionId, phase, info);
+    } catch (err) {
+      logger.warn('attach run 生命周期监听失败', {
+        sessionId,
+        phase,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+}
+
+/** 当前 hub 中登记的 run 所属会话（含结束保留期内的条目） */
+export function listAttachRunSessionIds(): string[] {
+  return [...runs.keys()];
+}
+
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
   (timer as unknown as { unref?: () => void }).unref?.();
 }
@@ -152,6 +199,13 @@ export function beginRun(sessionId: string, runId: string): RunHandle {
     if (prev.cleanupTimer) clearTimeout(prev.cleanupTimer);
     for (const sink of [...prev.sinks]) closeSinkQuietly(sink);
     prev.sinks.clear();
+    emitRunLifecycle(sessionId, 'end', {
+      runId: prev.runId,
+      ...(prev.terminalStatus ? { terminalStatus: prev.terminalStatus } : {}),
+      ...(prev.terminationReason
+        ? { terminationReason: prev.terminationReason }
+        : {}),
+    });
   }
 
   const entry: RunEntry = {
@@ -164,6 +218,7 @@ export function beginRun(sessionId: string, runId: string): RunHandle {
     sinks: new Set(),
   };
   runs.set(sessionId, entry);
+  emitRunLifecycle(sessionId, 'start', { runId: entry.runId });
 
   return {
     runId,
@@ -240,6 +295,7 @@ export function beginRun(sessionId: string, runId: string): RunHandle {
               entry.sinks.delete(sink);
             }
           } catch {
+            // @ignore-catch — 订阅端写入失败即摘除该 sink，不影响其他订阅者
             entry.sinks.delete(sink);
           }
         }
@@ -275,6 +331,7 @@ export function beginRun(sessionId: string, runId: string): RunHandle {
               entry.sinks.delete(sink);
             }
           } catch {
+            // @ignore-catch — 订阅端写入失败即摘除该 sink，不影响其他订阅者
             entry.sinks.delete(sink);
           }
         }
@@ -286,6 +343,15 @@ export function beginRun(sessionId: string, runId: string): RunHandle {
         if (runs.get(sessionId) === entry) runs.delete(sessionId);
       }, ATTACH_RETENTION_MS);
       unrefTimer(entry.cleanupTimer);
+      emitRunLifecycle(sessionId, 'end', {
+        runId: entry.runId,
+        ...(entry.terminalStatus
+          ? { terminalStatus: entry.terminalStatus }
+          : {}),
+        ...(entry.terminationReason
+          ? { terminationReason: entry.terminationReason }
+          : {}),
+      });
     },
   };
 }

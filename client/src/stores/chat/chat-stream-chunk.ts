@@ -23,6 +23,7 @@ import type { SaveQueue } from "./chat-history.slice";
 import type { StreamChunk } from "@/services/chatService";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 import type { EventBasedStreamAggregator } from "./streaming/EventBasedStreamAggregator";
+import { useSessionRuntimeStore } from "./sessionRuntimeStore";
 
 const logger = createLogger("stores:chat:message");
 
@@ -175,10 +176,16 @@ export async function processChunk(
   // （全部保留在 processChunk 内，不写入 aggregator 事件流，避免回放时重复触发副作用）
   switch (chunk.type) {
     case "status":
+      useSessionRuntimeStore
+        .getState()
+        .patchRuntime(sid, { streamingStatus: chunk.content });
       if (uiActive) set({ streamingStatus: chunk.content });
       break;
 
     case "reconnect_status":
+      useSessionRuntimeStore
+        .getState()
+        .patchRuntime(sid, { streamingStatus: chunk.content });
       if (uiActive) set({ streamingStatus: chunk.content });
       break;
 
@@ -192,6 +199,9 @@ export async function processChunk(
         // CS02：水位判据只用 `chunk.watermarkState`（结构化）；不再解析 content 文本
         // —— 全部 context_state 生产者均带该字段（chat-handlers 的 onProgress 守卫 +
         // streamMessageFlow 降级分支），文本解析分支已无可达路径。
+        useSessionRuntimeStore
+          .getState()
+          .patchRuntime(sid, { streamingStatus: chunk.content });
         if (uiActive) set({ streamingStatus: chunk.content });
       }
       break;
@@ -275,14 +285,16 @@ export async function processChunk(
             currentStep: ep.currentStep ?? "",
           });
         }
+        const nextExecutionPhase = {
+          phase: progressData.phase,
+          progress: progressData.progress,
+          description: progressData.description,
+        };
+        useSessionRuntimeStore
+          .getState()
+          .patchRuntime(sid, { executionPhase: nextExecutionPhase });
         if (uiActive) {
-          set({
-            executionPhase: {
-              phase: progressData.phase,
-              progress: progressData.progress,
-              description: progressData.description,
-            },
-          });
+          set({ executionPhase: nextExecutionPhase });
         }
       }
       break;
@@ -331,11 +343,17 @@ export async function processChunk(
         if (chunk.errorCode && chunk.errorCode !== "UNKNOWN") {
           set({ errorCode: chunk.errorCode });
         }
-      } else if (uiActive) {
-        set({
+      } else {
+        useSessionRuntimeStore.getState().patchRuntime(sid, {
           error: chunk.content,
           errorCode: chunk.errorCode || "UNKNOWN",
         });
+        if (uiActive) {
+          set({
+            error: chunk.content,
+            errorCode: chunk.errorCode || "UNKNOWN",
+          });
+        }
       }
       break;
     }

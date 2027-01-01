@@ -44,4 +44,9 @@ export interface RuntimeChatManagerRef {
   appendStreamEvent(sessionId: string, event: unknown): Promise<unknown>;
   /** LLM 客户端（`sessionTitling` 的标题生成回调；具体形状由调用方就近收窄） */
   getLLMClient(): unknown;
+  /**
+   * 会话是否正在流式执行（权威运行态，2027-01-01 #2852）。
+   * `messageMutation` 的删除/回滚并发防护必须与此同源，不能依赖持久化 `metadata.isStreaming`。
+   */
+  isSessionStreaming?(sessionId: string): boolean;
 }

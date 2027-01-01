@@ -193,9 +193,11 @@ export async function handleListWorkspaceSessions(
     const coreAPI = getCoreAPI();
     const sessions = await coreAPI.listSessions();
 
-    // 过滤出属于该工作空间的会话
+    // 过滤出属于该工作空间的会话（projectId 为权威，workspaceId 兜底）
     const workspaceSessions = sessions.filter(
-      (s: SessionInfo) => s.metadata?.workspaceId === workspaceId
+      (s: SessionInfo) =>
+        s.metadata?.projectId === workspaceId ||
+        s.metadata?.workspaceId === workspaceId
     );
 
     const result = workspaceSessions.map((s: SessionInfo) => ({

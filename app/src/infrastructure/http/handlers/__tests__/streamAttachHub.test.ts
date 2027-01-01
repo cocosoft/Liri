@@ -16,6 +16,7 @@ import {
   beginRun,
   hasAttachableRun,
   hasSubscribers,
+  onRunLifecycle,
   openAttach,
   type AttachSink,
 } from '../streamAttachHub';
@@ -44,6 +45,40 @@ function makeSink(): AttachSink & {
 
 beforeEach(() => {
   __resetAttachHubForTest();
+});
+
+describe('run lifecycle（Phase 1 控制流增量来源）', () => {
+  it('beginRun/end 发出 start/end 生命周期事件，含 runId 与终态', () => {
+    const seen: Array<{
+      sessionId: string;
+      phase: string;
+      runId: string;
+      terminalStatus?: string;
+    }> = [];
+    const off = onRunLifecycle((sessionId, phase, info) => {
+      seen.push({
+        sessionId,
+        phase,
+        runId: info.runId,
+        ...(info.terminalStatus ? { terminalStatus: info.terminalStatus } : {}),
+      });
+    });
+    try {
+      const run = beginRun(SID, 'run-life');
+      run.end({ status: 'done' });
+      expect(seen).toEqual([
+        { sessionId: SID, phase: 'start', runId: 'run-life' },
+        {
+          sessionId: SID,
+          phase: 'end',
+          runId: 'run-life',
+          terminalStatus: 'done',
+        },
+      ]);
+    } finally {
+      off();
+    }
+  });
 });
 
 describe('hasAttachableRun（B4：streaming ≠ 可接入）', () => {

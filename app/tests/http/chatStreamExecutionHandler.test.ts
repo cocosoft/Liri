@@ -265,20 +265,22 @@ describe('客户端流式入口 Execution 契约（P0-3 / INV-EXEC-006）', () =
     expect(harness.chunks.at(-1)).toContain('[DONE]');
   });
 
-  it("③ 断开结算：客户端断开 ⇒ fail(executionId, 'client_disconnected') 且 complete 零次", async () => {
+  it('③ Phase 0 断开续跑：客户端断开 ⇒ 后台继续并 complete，fail 零次（不再按 client_disconnected 中止）', async () => {
     process.env[ENV_FLAG] = 'true';
     const mgr = getExecutionManager();
     const completeSpy = track(spyOn(mgr, 'complete'));
     const failSpy = track(spyOn(mgr, 'fail'));
 
-    // 客户端已断开（流内即判定）⇒ 走早退分支
+    // 客户端已断开（res.destroyed）⇒ 默认 grace>0 进入后台继续，不中止执行
     const harness = await run({ destroyed: true });
 
-    expect(failSpy).toHaveBeenCalledTimes(1);
-    expect(String(failSpy.mock.calls[0][0])).toBe(capturedRequest?.executionId);
-    expect(String(failSpy.mock.calls[0][1])).toBe('client_disconnected');
-    expect(completeSpy).toHaveBeenCalledTimes(0);
-    // 断开 ⇒ 不写 `[DONE]`
+    expect(failSpy).toHaveBeenCalledTimes(0);
+    expect(completeSpy).toHaveBeenCalledTimes(1);
+    expect(String(completeSpy.mock.calls[0][0])).toBe(
+      capturedRequest?.executionId
+    );
+    expect(mgr.getBySession(SESSION_ID)).toBeUndefined();
+    // 断开后不再向已关闭的 res 写 [DONE]
     expect(harness.chunks.join('')).not.toContain('[DONE]');
   });
 

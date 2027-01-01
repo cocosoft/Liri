@@ -61,6 +61,7 @@ import {
   guardedCommit,
   isScopeCurrent,
 } from "./sessionScope";
+import { useSessionRuntimeStore } from "./sessionRuntimeStore";
 import {
   buildSessionReferenceSystemPrompt,
   parseSessionReferencesFromText,
@@ -219,6 +220,12 @@ export async function streamMessageImpl(
     streamControllers: { ...get().streamControllers, [sid]: controller },
     // #12 根因修复：记录活跃流会话（显式字段，不依赖 messages[0]）
     activeStreamSessionId: sid,
+  });
+  useSessionRuntimeStore.getState().patchRuntime(sid, {
+    isStreaming: true,
+    isSending: true,
+    error: null,
+    errorCode: null,
   });
 
   // 编辑消息：如果存在 editTarget，截断其后的消息
@@ -1058,6 +1065,12 @@ export async function streamMessageImpl(
         ? { activeStreamSessionId: null }
         : {}),
     });
+    useSessionRuntimeStore.getState().patchRuntime(sid, {
+      isStreaming: nextControllers[sid] !== undefined,
+      isSending: false,
+      streamingStatus: "",
+      executionPhase: null,
+    });
 
     // 构建最终消息并写入 store
     const finalMessages = get().messages;
@@ -1338,6 +1351,13 @@ export async function streamMessageImpl(
           }),
       isStreaming: nextIsStreamingOnError,
       streamControllers: nextControllers,
+    });
+    useSessionRuntimeStore.getState().patchRuntime(sid, {
+      isStreaming: nextControllers[sid] !== undefined,
+      isSending: false,
+      streamingStatus: "",
+      executionPhase: null,
+      error: !controller.signal.aborted ? String(error) : null,
     });
     // 消息排队：即使出错也消费队列（被新流替代时不消费，避免并发双流；解除订阅也不消费）
     if (!supersededOnError && !detachedOnSwitch) tryDequeue();

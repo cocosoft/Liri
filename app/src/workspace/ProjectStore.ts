@@ -531,6 +531,40 @@ export class ProjectStore {
   }
 
   /**
+   * 用会话归属对账项目 `sessionIds` 账本（DSH Workspace.sessionIds 对齐，2027-01-01）。
+   *
+   * 历史项目的账本可能为空（会话只有 metadata.projectId / workspaceId）——
+   * 以调用方派生的 `projectId → 会话 id 列表` 为准：保留账本既有相对顺序、
+   * 追加缺失项、移除不再属于该项目的旧项；只有真正变化时才写盘。
+   */
+  reconcileSessionIds(
+    desiredByProject: ReadonlyMap<string, readonly string[]>
+  ): { updatedProjects: number; attached: number; detached: number } {
+    let updatedProjects = 0;
+    let attached = 0;
+    let detached = 0;
+    for (const project of this.list()) {
+      const desired = [...new Set(desiredByProject.get(project.id) ?? [])];
+      const desiredSet = new Set(desired);
+      const current = project.sessionIds ?? [];
+      const kept = current.filter((sid) => desiredSet.has(sid));
+      const keptSet = new Set(kept);
+      const missing = desired.filter((sid) => !keptSet.has(sid));
+      const next = [...kept, ...missing];
+      const changed =
+        next.length !== current.length ||
+        next.some((sid, index) => sid !== current[index]);
+      if (!changed) continue;
+      const removedCount = current.filter((sid) => !desiredSet.has(sid)).length;
+      attached += missing.length;
+      detached += removedCount;
+      this.save({ ...project, sessionIds: next });
+      updatedProjects++;
+    }
+    return { updatedProjects, attached, detached };
+  }
+
+  /**
    * 将会话从工作区账本移除（幂等；项目不存在返回 null）。
    */
   detachSession(id: string, sessionId: string): Project | null {

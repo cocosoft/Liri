@@ -148,6 +148,27 @@
       "authorizedBy": null,
       "occurrences": 1,
       "note": "G6：全仓仅 barrel 导出与 ChatModuleTest 内联测试引用，无生产调用方；executeTool 无权限判定。接入前必须补授权。"
+    },
+    {
+      "file": "src/tools/adapters/toolSeamAdapter.ts",
+      "status": "needs-review",
+      "authorizedBy": null,
+      "occurrences": 1,
+      "note": "2027-01-01 台账同步（K0 ToolSeam）：createToolSeamFromTools 将 seam 调用委托给已注册 Tool；当前未在本适配器内独立校验授权链，待治理复核。"
+    },
+    {
+      "file": "src/tools/packs/browserMcpBridge.ts",
+      "status": "centralized",
+      "authorizedBy": "外层 ToolRegistry / ToolManager 统一授权链；Proxy 仅转发 browser / browser_vision 的 execute",
+      "occurrences": 2,
+      "note": "2027-01-01 台账同步：MCP 优先回退包装器委托 target/mcp 工具 execute，不构成独立授权入口。"
+    },
+    {
+      "file": "src/tools/packs/officePacks.ts",
+      "status": "centralized",
+      "authorizedBy": "外层 ToolRegistry / ToolManager 统一授权链；包装器仅选择 host 工具或 MCP 工具 execute",
+      "occurrences": 4,
+      "note": "2027-01-01 台账同步：office:edit / pdf 会话内 host 草稿与 MCP 回退包装器，不构成独立授权入口。"
     }
   ]
 }

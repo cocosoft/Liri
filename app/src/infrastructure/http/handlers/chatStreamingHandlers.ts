@@ -18,7 +18,7 @@ import {
 } from '@openliri/infra/constants';
 import { isMediaOutputToolName } from '@openliri/infra/utils/toolContract/toolRoles';
 import { buildStreamChunkFrame, writeStreamTail } from './chatStreamFrames';
-import { beginRun, hasSubscribers } from './streamAttachHub';
+import { beginRun } from './streamAttachHub';
 import { createGracefulDetach } from './streamDisconnectGrace';
 import {
   getExecutionManager,
@@ -240,7 +240,7 @@ export async function handleStreamingChat(
    * - 未 detached：写 `res` + flush（旁路帧始终 publish 给 attach hub）；
    * - detached：只 publish，不碰已关闭的 res，循环**继续**推进生成器；
    * - `graceMs=0`（显式关闭 `LIRI_CLIENT_DISCONNECT_GRACE_MS=0`）：永远不会进入 detached，断开即中止；
-   *   默认 30s（#2690）：断开后进入后台继续，宽限期内等 attach 接管。
+   *   默认（Phase 0，#2826）：断开后进入后台继续**不再到期自动中止**，切回由 attach 追平。
    */
   const graceMs = CLIENT_DISCONNECT_GRACE_MS;
   const detachCtl = request.session_id
@@ -248,8 +248,6 @@ export async function handleStreamingChat(
         graceMs,
         sessionId: request.session_id,
         onDetach: () => clearInterval(keepaliveInterval),
-        onAbort: () => abortSessionOnClose(activeSessionId),
-        hasSubscribers,
       })
     : null;
 
@@ -263,7 +261,7 @@ export async function handleStreamingChat(
 
   // S1: 客户端断开时通知后端中止工具执行 — 补全 close → AbortController 链路
   // K4b（2026-09-06）：仅流式中才中止（正常收尾的 close 不误伤后台 PDL）
-  // 2026-11-18：宽限期 > 0 时改为"进入后台"，中止由宽限定时器兜底（Spec §3.2）
+  // Phase 0（#2826）：默认 graceMs>0 只进入后台继续，不再由宽限到期中止本轮
   res.on('close', () => {
     clearInterval(keepaliveInterval);
     streamSpan?.addEvent('sse.client.disconnected');

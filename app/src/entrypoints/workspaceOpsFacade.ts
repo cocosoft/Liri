@@ -71,6 +71,9 @@ export function createWorkspaceOpsFacade(): () => Promise<WorkspaceOpsPort> {
           ) => store.insertSessionBefore(projectId, sessionId, beforeSessionId),
           listSessionIds: (projectId: string) =>
             store.listSessionIds(projectId),
+          reconcileSessionIds: (
+            desiredByProject: ReadonlyMap<string, readonly string[]>
+          ) => store.reconcileSessionIds(desiredByProject),
           // §九（2026-11-03）：只改指向，不搬文件；最小投影供 handler 用
           relocate: (projectId: string, sandboxPath: string) => {
             const result = store.relocate(projectId, sandboxPath);

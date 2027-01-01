@@ -53,6 +53,35 @@ function appendReplayEvent(event: string, data: string, key: string): number {
   return id;
 }
 
+type BroadcastObserver = (event: string, data: Record<string, unknown>) => void;
+
+const broadcastObservers = new Set<BroadcastObserver>();
+
+/**
+ * 观测所有 SSE 广播（Phase 1：session/control 增量由会话状态事件驱动）。
+ * 观察者异常不影响主广播。
+ */
+export function onSseBroadcast(observer: BroadcastObserver): () => void {
+  broadcastObservers.add(observer);
+  return () => {
+    broadcastObservers.delete(observer);
+  };
+}
+
+export type SessionControlBaselineProvider = () =>
+  | Promise<Record<string, unknown>>
+  | Record<string, unknown>;
+
+let sessionControlBaselineProvider: SessionControlBaselineProvider | null =
+  null;
+
+/** 注册 Host-wide `session/control` baseline 提供者（连接建立后推送一次） */
+export function setSessionControlBaselineProvider(
+  provider: SessionControlBaselineProvider | null
+): void {
+  sessionControlBaselineProvider = provider;
+}
+
 /** 读取客户端最后收到的事件 id（header / query 任一来源） */
 function readLastEventId(req: http.IncomingMessage): number {
   // 测试替身可能不带 headers ⇒ 按“无 Last-Event-ID”处理
@@ -147,6 +176,24 @@ export async function handleEvents(
   clients.set(res, principalKey);
   logger.info('SSE 客户端已连接', { total: clients.size });
 
+  // Phase 1：连接建立即下发 Host-wide session/control 全量 baseline。
+  // 与增量帧按 revision 合并（客户端只接受更新版本），避免异步构建期间新帧被覆盖。
+  if (sessionControlBaselineProvider) {
+    Promise.resolve()
+      .then(() => sessionControlBaselineProvider?.())
+      .then((payload) => {
+        if (!payload || res.destroyed || res.writableEnded) return;
+        res.write(
+          `event: session:control\ndata: ${JSON.stringify(payload)}\n\n`
+        );
+      })
+      .catch((err: unknown) => {
+        logger.warn('SSE session:control baseline 下发失败', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }
+
   if (!heartbeatTimer) {
     logger.debug('启动 SSE 心跳定时器', { intervalMs: 15000 });
     heartbeatTimer = setInterval(() => {
@@ -216,6 +263,16 @@ export function broadcastEvent(
       logger.warn('SSE 广播时发现已断开客户端，已移除', {
         event,
         eventClientCount: clients.size,
+      });
+    }
+  }
+  for (const observer of [...broadcastObservers]) {
+    try {
+      observer(event, data);
+    } catch (err) {
+      logger.warn('SSE 广播观察者执行失败', {
+        event,
+        error: err instanceof Error ? err.message : String(err),
       });
     }
   }

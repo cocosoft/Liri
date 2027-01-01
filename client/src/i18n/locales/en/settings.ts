@@ -157,6 +157,10 @@ const enSettings = {
     featuresAlwaysOn: "Autonomous Mode (CG3)",
     featuresAlwaysOnDesc:
       "AI discovers and executes tasks autonomously when idle (Always-On + SelfWake)",
+    // O1-1 / #2934: long-task auto-escalation opt-out (backend settings.longTaskAutoEscalation, on by default)
+    featuresLongTaskAutoEscalation: "Auto-escalate long tasks to PDCA",
+    featuresLongTaskAutoEscalationDesc:
+      "When on, live long-task signals (at least 3 pending todos or exhausted turns with at least 2 user turns, outside Code Mode) automatically reuse/create a project and escalate to PDCA orchestration. On by default; turning it off disables automatic escalation.",
     // 2026-11-03: verification-line gate (backend SELF_VERIFY_PATTERN; env wins over this toggle)
     // 2026-11-16: backend default flipped to ON by user ruling (registry §2.4.3); this panel follows
     featuresSelfVerifyPattern: "Self-verify / multi-round refine",

@@ -26,6 +26,8 @@ interface FeatureFlags {
   planSystemResume: boolean;
   /** 2026-11-16：重启后目标续接（后端 `GOAL_STARTUP_RESUME`，默认开） */
   goalStartupResume: boolean;
+  /** O1-1 / #2934：长任务信号自动接管 PDCA 的全局 opt-out（后端 `settings.longTaskAutoEscalation`，默认开） */
+  longTaskAutoEscalation: boolean;
   /** 2026-11-21：浏览器自动化（后端 `BROWSER`，默认关；开启后下一轮即可见） */
   browser: boolean;
   /** 2026-11-21：桌面自动化（后端 `COMPUTER_USE`，默认关；每次调用仍需审批） */
@@ -106,6 +108,12 @@ function FeatureFlagsPanel({
       key: "alwaysOn",
       labelKey: "settings.featuresAlwaysOn",
       descriptionKey: "settings.featuresAlwaysOnDesc",
+    },
+    // O1-1 / #2934：长任务信号自动升级 PDCA（后端读 settings.longTaskAutoEscalation）
+    {
+      key: "longTaskAutoEscalation",
+      labelKey: "settings.featuresLongTaskAutoEscalation",
+      descriptionKey: "settings.featuresLongTaskAutoEscalationDesc",
     },
     // 2026-11-03：验证线路门控（后端 env `FEATURE_SELF_VERIFY_PATTERN` 优先于本开关）
     {

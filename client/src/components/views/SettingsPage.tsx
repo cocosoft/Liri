@@ -885,6 +885,14 @@ function SettingsPage() {
                       // 与后端 `FEATURE_FLAGS.ALWAYSON`（默认开）一致：
                       // 未写过该键时不得显示"关"，否则"显示关、实际在跑"（2026-11-03）
                       alwaysOn: true,
+                      // O1-1 / #2934：长任务自动接管 opt-out（后端读 settings.longTaskAutoEscalation，默认开）
+                      longTaskAutoEscalation:
+                        typeof config["settings.longTaskAutoEscalation"] ===
+                        "boolean"
+                          ? (config[
+                              "settings.longTaskAutoEscalation"
+                            ] as boolean)
+                          : true,
                       // 2026-11-16：与后端 `FEATURE_FLAGS.SELF_VERIFY_PATTERN`（已翻转为默认开，用户裁定）一致；
                       // 开启后验证线路（自校验 / 多轮精修）在命中 verify/refine 意图的回合真正生效
                       selfVerifyPattern: true,
@@ -913,12 +921,27 @@ function SettingsPage() {
                       typeof FeatureFlagsPanel
                     >[0]["features"]
                   }
-                  onUpdate={(u) =>
-                    setConfig("features", {
-                      ...((config.features as object) || {}),
-                      ...u,
-                    })
-                  }
+                  onUpdate={(u) => {
+                    // O1-1：长任务 opt-out 写后端真实读取的 settings.longTaskAutoEscalation（非 features.*）
+                    const {
+                      longTaskAutoEscalation,
+                      ...featureUpdates
+                    } = u as Partial<
+                      Parameters<typeof FeatureFlagsPanel>[0]["features"]
+                    >;
+                    if (longTaskAutoEscalation !== undefined) {
+                      void setConfig(
+                        "settings.longTaskAutoEscalation",
+                        longTaskAutoEscalation
+                      );
+                    }
+                    if (Object.keys(featureUpdates).length > 0) {
+                      void setConfig("features", {
+                        ...((config.features as object) || {}),
+                        ...featureUpdates,
+                      });
+                    }
+                  }}
                 />
                 {/* 2026-11-03 P0：自主执行运行预算（默认与后端 DEFAULT_AUTONOMY_LIMITS 一致） */}
                 <AutonomyLimitsPanel

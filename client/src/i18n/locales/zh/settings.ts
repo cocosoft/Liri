@@ -154,6 +154,10 @@ const zhSettings = {
     featuresAlwaysOn: "自主执行模式 (CG3)",
     featuresAlwaysOnDesc:
       "启用后 AI 可在闲置时自主发现并执行任务（Always-On + SelfWake）",
+    // O1-1 / #2934：长任务自动接管 opt-out（后端 settings.longTaskAutoEscalation，默认开）
+    featuresLongTaskAutoEscalation: "长任务自动接管 PDCA 编排",
+    featuresLongTaskAutoEscalationDesc:
+      "开启后，运行中的长任务信号（未完成待办 ≥3 或回合耗尽且用户轮次 ≥2、非 Code Mode）会自动复用/创建项目并接管到 PDCA 编排。默认开启，关闭后不再自动升级。",
     // 2026-11-03：验证线路总门控（后端 SELF_VERIFY_PATTERN；env 优先于本开关）
     // 2026-11-16：后端已按用户裁定翻为**默认开**（登记表 §2.4.3），本面板默认值同步为开
     featuresSelfVerifyPattern: "自校验 / 多轮精修线路",

@@ -474,12 +474,16 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
   }
 
   /**
-   * 添加消息到会话
+   * 添加消息到会话并持久化（§2879：返回 Promise，写前落盘可 await 真落盘结果）
    * @param sessionId 会话ID
    * @param message 消息对象
    */
-  addMessage(sessionId: string, message: Message): void {
-    this._msgPersist.addAndPersistMessage(sessionId, message);
+  addMessage(
+    sessionId: string,
+    message: Message,
+    options?: { throwOnError?: boolean }
+  ): Promise<void> {
+    return this._msgPersist.addAndPersistMessage(sessionId, message, options);
   }
 
   /**

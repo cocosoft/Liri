@@ -782,7 +782,9 @@ export class ChatStreamOps {
             ...(assistantMessageId ? { id: assistantMessageId } : {}),
           }
         );
-      this.deps.getChatManager().addMessage(sessionId, fallbackMsg);
+      await this.deps
+        .getChatManager()
+        .addMessage(sessionId, fallbackMsg, { throwOnError: true });
       logger.info('chatStream:fallback 消息已持久化', {
         sessionId,
         messageId: fallbackMsg.id,

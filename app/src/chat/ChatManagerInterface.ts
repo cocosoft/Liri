@@ -248,11 +248,16 @@ export interface ChatManager {
   loadSession(sessionId: string): Promise<ChatSession | undefined>;
 
   /**
-   * 添加消息到会话
+   * 添加消息到会话并持久化（§2879：返回 Promise，写前落盘可 await 真落盘结果）
    * @param sessionId 会话ID
    * @param message 消息对象
+   * @param options.throwOnError 为 true 时持久化失败上抛
    */
-  addMessage(sessionId: string, message: Message): void;
+  addMessage(
+    sessionId: string,
+    message: Message,
+    options?: { throwOnError?: boolean }
+  ): Promise<void>;
 
   /**
    * 获取会话消息

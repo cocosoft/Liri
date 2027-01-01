@@ -74,18 +74,11 @@ export async function handleAddSessionMessage(
     }
 
     const chatManager = coreAPI.getChatManager();
-    // 幂等：按消息 id 查重（内存优先；miss 时读盘兜底，覆盖后端重启后 outbox 补发场景）
-    const inMemory = chatManager
-      .getSessionMessages(sessionId)
-      .find((m) => m.id === data.id);
-    if (inMemory) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ success: true, idempotent: true, messageId: data.id })
-      );
-      return;
-    }
-    const fromDisk = await coreAPI.getSessionMessages(sessionId);
+    // #2879：幂等只认已落盘消息；内存暂存不代表已持久化（上次落盘失败后 outbox 重试
+    // 必须能重新落盘，不能被内存同 id 直接短路为 idempotent）
+    const fromDisk = await coreAPI.getSessionMessages(sessionId, {
+      messageId: data.id,
+    });
     const existing = fromDisk.messages.find((m) => m.id === data.id);
     if (existing) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -116,7 +109,8 @@ export async function handleAddSessionMessage(
         persistedBy: 'frontend-write-ahead',
       },
     };
-    chatManager.addMessage(sessionId, message);
+    // #2879：等待真正落盘完成再回 200；失败由外层 catch 返回 5xx，outbox 保留重试
+    await chatManager.addMessage(sessionId, message, { throwOnError: true });
     logger.info('写前落盘用户消息', {
       sessionId,
       messageId: data.id,

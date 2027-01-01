@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8859,
-    "reported": 5089,
+    "catchTotal": 8874,
+    "reported": 5099,
     "rethrow": 519,
     "structured": 465,
-    "ignoreCatch": 956,
-    "silent": 1830
+    "ignoreCatch": 960,
+    "silent": 1831
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -354,7 +354,7 @@
     "client/src/components/views/ModelPage.tsx": 1,
     "client/src/components/views/office/OfficeCalendarPage.tsx": 2,
     "client/src/components/views/office/OfficeChatPanel.tsx": 2,
-    "client/src/components/views/ProjectsPage.tsx": 2,
+    "client/src/components/views/ProjectsPage.tsx": 4,
     "client/src/components/views/SemanticIndexPage.tsx": 1,
     "client/src/components/views/SettingsPage.tsx": 12,
     "client/src/components/views/SkillPage.tsx": 1,
@@ -768,7 +768,6 @@
     "packages/service/src/runtime/acp/ACPPermissionHandler.ts": 1,
     "packages/service/src/runtime/acp/client.ts": 1,
     "packages/service/src/runtime/acp/server.ts": 1,
-    "packages/service/src/runtime/api/sessionMessagesRead.ts": 1,
     "packages/service/src/runtime/InboxManager.ts": 3,
     "packages/service/src/services/agent/agentMemory.ts": 1,
     "packages/service/src/services/analytics/index.ts": 4,

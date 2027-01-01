@@ -303,6 +303,14 @@ export type {
 export { EffectQueue, EFFECT_QUEUE_TABLE } from './effects';
 // P38-b-2：`reply` 影子队列（只写不派发；由宿主注入 channels 的影子端口）
 export { REPLY_EFFECT_KIND, replyEffectKey, shadowReplyRelay } from './effects';
+export {
+  LAUNCH_EFFECT_KIND,
+  claimLaunchEffect,
+  getLaunchEffect,
+  setLaunchEffectQueueForTest,
+  settleLaunchEffect,
+} from './effects';
+export type { LaunchEffectClaim } from './effects';
 export type {
   ReplyEffectPayload,
   ReplyShadowInput,

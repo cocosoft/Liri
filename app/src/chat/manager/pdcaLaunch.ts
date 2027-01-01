@@ -47,7 +47,12 @@ import {
 import { recordRouteDecision } from '@openliri/infra/utils/contracts/routeDecisionRecorder';
 // P2-2（2026-11-06）：项目目标摘要（短指令 ⇒ 取助手计划标题）
 import { buildProjectGoalSummary } from '../launchers/planSource';
-import { appendSupplementToSession } from '@modules/tasks';
+import {
+  appendSupplementToSession,
+  claimLaunchEffect,
+  settleLaunchEffect,
+  type LaunchEffectClaim,
+} from '@modules/tasks';
 import {
   autoCreateProjectImpl,
   defaultEmitDecisionEvent,
@@ -270,15 +275,46 @@ export class PdcaLaunchCoordinator {
     }
     // 记账在唯一门内完成（`maybeLaunch._acquireLaunch`）：本入口只做"开工前早退"，
     // 避免在建项目/分解之后才发现请求已接管。
-    await this.escalateViaBareSession({
-      session,
-      // BUG-A（2026-10-27）：兜底文案是**系统文案**而非模型产出 ⇒ 用用户任务原句作描述
-      //（判定走结构化标记，禁止文案匹配 —— CS02）。
-      assistantContent: description,
-      lastUserContent: lastUserOnly,
-      // LRO-11：信号已证明是长任务 ⇒ 不允许被"消息长度 ≤60"判成单步直执行
-      forceDecompose: true,
-    });
+    // O1-3：launch effect 幂等闸门（先落盘后执行）—— 跨重启同 session+消息 id 只启动一次；
+    // 队列不可用时 fail-open 回落既有进程内闸门。
+    let launchClaim: LaunchEffectClaim | null = null;
+    if (turnKey) {
+      launchClaim = await claimLaunchEffect({
+        sessionId: session.id,
+        requestKey: `auto:${turnKey}`,
+        payload: {
+          sessionId: session.id,
+          ...(typeof metadata?.projectId === 'string'
+            ? { projectId: metadata.projectId }
+            : {}),
+          pendingTodoCount: fact.pendingTodoCount,
+          consumedTurns: fact.consumedTurns,
+        },
+      });
+      if (!launchClaim.claimed) {
+        logger.info('pdca:long_task_signal_skipped', {
+          sessionId: session.id,
+          reason: 'durable_launch_duplicate',
+          userMessageId: turnKey,
+          pendingTodoCount: fact.pendingTodoCount,
+          consumedTurns: fact.consumedTurns,
+        });
+        return;
+      }
+    }
+    try {
+      await this.escalateViaBareSession({
+        session,
+        // BUG-A（2026-10-27）：兜底文案是**系统文案**而非模型产出 ⇒ 用用户任务原句作描述
+        //（判定走结构化标记，禁止文案匹配 —— CS02）。
+        assistantContent: description,
+        lastUserContent: lastUserOnly,
+        // LRO-11：信号已证明是长任务 ⇒ 不允许被"消息长度 ≤60"判成单步直执行
+        forceDecompose: true,
+      });
+    } finally {
+      if (launchClaim) await settleLaunchEffect(launchClaim);
+    }
   }
 
   /**

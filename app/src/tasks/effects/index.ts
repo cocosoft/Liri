@@ -35,6 +35,15 @@ export {
   setEffectCountsQueueForTest,
   toEffectCountsSummary,
 } from './effectCounts';
+// O1-3：launch effect 幂等闸门（长任务自动升级跨重启同请求不重复启动）
+export {
+  LAUNCH_EFFECT_KIND,
+  claimLaunchEffect,
+  getLaunchEffect,
+  setLaunchEffectQueueForTest,
+  settleLaunchEffect,
+} from './launchEffect';
+export type { LaunchEffectClaim } from './launchEffect';
 export type {
   EffectCountsSummary,
   EffectProblemSummary,

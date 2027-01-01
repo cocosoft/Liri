@@ -54,9 +54,11 @@ function makeCoordinator(launches: string[]): PdcaLaunchCoordinator {
 const flush = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0));
 
+let sessionSeq = 0;
+
 function makeSession(): ChatSession {
   return {
-    id: 'sess-pdca-dedupe',
+    id: `sess-pdca-dedupe-${++sessionSeq}`,
     metadata: {},
     messages: [
       // 轮次闸要求 ≥2 条用户消息（首条消息不自动接管）
@@ -215,6 +217,27 @@ describe('onLongTaskSignal：自动接管 opt-out（会话级 / 设置级）', (
     const session = makeSession();
     session.metadata = { longTaskAutoEscalation: true } as never;
     await coordinator.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 3,
+    });
+    await flush();
+    expect(launches).toHaveLength(1);
+  });
+
+  it('O1-3 跨重启 durable launch 闸门：新 coordinator 同 session+消息 id 不重复启动', async () => {
+    const launches: string[] = [];
+    const session = makeSession();
+    const first = makeCoordinator(launches);
+    await first.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 3,
+    });
+    await flush();
+    expect(launches).toHaveLength(1);
+
+    // 新进程/新 coordinator：进程内 _launchedRequests 为空，但 EffectQueue 记录仍在
+    const restarted = makeCoordinator(launches);
+    await restarted.onLongTaskSignal(session, {
       pendingTodoCount: 4,
       consumedTurns: 3,
     });

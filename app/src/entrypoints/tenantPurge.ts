@@ -142,8 +142,6 @@ export async function purgeTenant(
   await runStep(report, 'scopedCaches', async () => {
     const { CredentialStore } =
       await import('../ai/credentials/CredentialStore.js');
-    const { forgetScopedStoragesForTenant } =
-      await import('@modules/session/gateway/ScopedStorageRegistry.js');
     const { costTracker } = await import('@openliri/infra/cost/CostTracker');
     const { forgetAlwaysOnQuotaForTenant } =
       await import('../tasks/alwayson/AlwaysOnQuota.js');
@@ -152,7 +150,6 @@ export async function purgeTenant(
     const { forgetTraceStatsForTenant } =
       await import('@openliri/infra/trace-recording');
     let dropped = CredentialStore.forgetScopedForTenant(normalized);
-    dropped += await forgetScopedStoragesForTenant(normalized);
     dropped += costTracker.forgetBucketsForTenant(normalized);
     dropped += forgetAlwaysOnQuotaForTenant(normalized);
     dropped += analyticsService.forgetForTenant(normalized);

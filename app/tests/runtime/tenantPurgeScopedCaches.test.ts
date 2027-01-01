@@ -23,11 +23,6 @@ import { setUserDataDirOverride } from '@openliri/infra/environment';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import type { Principal } from '@openliri/kernel/identity/principal.js';
 import { CredentialStore } from '../../src/ai/credentials/CredentialStore.js';
-import {
-  ScopedStorageRegistry,
-  forgetScopedStoragesForTenant,
-} from '@modules/session/gateway/ScopedStorageRegistry.js';
-import type { UnifiedSessionStorage } from '@modules/session/storage/UnifiedStorage.js';
 import { costTracker } from '@openliri/infra/cost/CostTracker';
 import { purgeTenant } from '../../src/entrypoints/tenantPurge.js';
 
@@ -35,9 +30,6 @@ import { purgeTenant } from '../../src/entrypoints/tenantPurge.js';
 function principalOf(tenantId: string, userId = 'alice'): Principal {
   return { tenantId, userId, roles: [] };
 }
-
-/** 注册表构造只要求"共享实例"，本文件走的是分区分支 ⇒ 桩对象足够 */
-const SHARED_STUB = {} as UnifiedSessionStorage;
 
 let root: string;
 
@@ -97,54 +89,17 @@ describe('costTracker.forgetBucketsForTenant', () => {
   });
 });
 
-describe('forgetScopedStoragesForTenant', () => {
-  it('关闭并摘除目标租户的会话存储实例，其他租户实例原样保留', async () => {
-    const registry = new ScopedStorageRegistry(SHARED_STUB);
-    const a = principalOf('cache-store-a');
-    const b = principalOf('cache-store-b');
-    const aBefore = await runWithPrincipal(a, () =>
-      registry.forCurrentPrincipal()
-    );
-    const bBefore = await runWithPrincipal(b, () =>
-      registry.forCurrentPrincipal()
-    );
-
-    expect(await forgetScopedStoragesForTenant('cache-store-a')).toBe(1);
-
-    // 丢弃后重取是新实例：旧实例的内存索引已清空、路径指向刚被删的目录
-    const aAfter = await runWithPrincipal(a, () =>
-      registry.forCurrentPrincipal()
-    );
-    expect(aAfter).not.toBe(aBefore);
-    // 隔离：另一租户拿到的仍是原实例
-    expect(
-      await runWithPrincipal(b, () => registry.forCurrentPrincipal())
-    ).toBe(bBefore);
-
-    expect(await forgetScopedStoragesForTenant('cache-store-b')).toBe(1);
-    await aAfter.close();
-  });
-});
-
 describe('purgeTenant：非 DB 缓存失效接线', () => {
-  it('removed.scopedCaches 反映三类缓存的实际丢弃数，且分区目录被删', async () => {
+  it('removed.scopedCaches 反映缓存的实际丢弃数', async () => {
     const tenantId = 'purge-cache';
     const principal = principalOf(tenantId);
-    const registry = new ScopedStorageRegistry(SHARED_STUB);
 
     runWithPrincipal(principal, () => CredentialStore.getInstance());
     runWithPrincipal(principal, () => costTracker.getTotalCostUSD());
-    const store = await runWithPrincipal(principal, () =>
-      registry.forCurrentPrincipal()
-    );
-    // 分区目录此时确实存在（存储实例 initialize 时建的）
-    expect(existsSync(join(root, 'data', 'tenants', tenantId))).toBe(true);
-    expect(store).not.toBe(SHARED_STUB);
 
     const report = await purgeTenant(tenantId);
 
-    expect(report.removed.scopedCaches).toBe(3);
-    expect(report.removed.tenantDataDir).toBe(true);
-    expect(existsSync(join(root, 'data', 'tenants', tenantId))).toBe(false);
+    expect(report.removed.scopedCaches).toBe(2);
   });
 });
+

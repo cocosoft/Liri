@@ -16,8 +16,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { SessionGateway } from '@modules/session/SessionGateway';
-import { FileSystemUnifiedStorage } from '@modules/session/storage/FileSystemUnifiedStorage';
-import { MemoryUnifiedStorage } from '@modules/session/storage/MemoryUnifiedStorage';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   getSessionParent,

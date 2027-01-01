@@ -645,7 +645,6 @@
       "packages/tasks/src/tasks/cron/DeliveryQueue.ts",
       "packages/tasks/src/tasks/goal/goalRunBinding.ts",
       "packages/tasks/src/tasks/goal/TaskGoalStore.ts",
-      "packages/tasks/src/tasks/swarm/AgentSwarm.ts",
       "packages/tasks/src/tasks/TaskRegistry.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentLedgerLifecycle.ts",
@@ -685,6 +684,7 @@
       "app/src/keybindings/IntelligentKeybindingsAnalyzer.ts",
       "app/src/keybindings/intelligentKeybindingsTypes.ts",
       "app/src/modules/doc/api/officeHandlers.ts",
+      "app/src/tasks/orchestration/WorkAssignmentCoordinator.ts",
       "app/src/workspace/DirectoryPicker.ts",
       "app/src/workspace/OrchIntelligence.ts",
       "client/src/components/views/office/CenterPanel.tsx",
@@ -1020,7 +1020,6 @@
       "client/src/services/llamaService.ts"
     ],
     "dropped": [
-      "app/src/tasks/ticketAssignmentRecovery.ts",
       "app/src/tasks/ticketStage.ts",
       "packages/proactive/src/proactive/ProactivePushQueue.ts"
     ],
@@ -1643,7 +1642,6 @@
       "packages/subagent/src/subagent/types/SubAgent.ts",
       "packages/tasks/src/tasks/cg3Env.ts",
       "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
-      "packages/tasks/src/tasks/swarm/AgentSwarm.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentDisplay.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts",
@@ -2132,8 +2130,7 @@
       "packages/service/src/session/types/UnifiedSession.ts",
       "packages/service/src/voice/VoiceEventBus.ts",
       "packages/service/src/voice/VoiceSession.ts",
-      "packages/subagent/src/subagent/SubAgentEventPump.ts",
-      "packages/tasks/src/tasks/swarm/AgentSwarm.ts"
+      "packages/subagent/src/subagent/SubAgentEventPump.ts"
     ],
     "in_progress": [
       "app/src/chat/toolTurnBudget.ts",
@@ -2660,6 +2657,7 @@
       "app/src/runtime/api/coreApiImplSessionBase.ts",
       "app/src/tasks/autonomy/ticketRunConsumer.ts",
       "app/src/tasks/cron/cronSessionRunner.ts",
+      "app/src/tasks/orchestration/WorkAssignmentCoordinator.ts",
       "app/src/tasks/sources/ticketSink.ts",
       "app/src/tasks/ticketStage.ts",
       "app/src/tools/scheduler/ToolScheduler.ts",
@@ -2999,7 +2997,6 @@
       "packages/subagent/src/subagent/types/SubAgent.ts",
       "packages/tasks/src/tasks/BackgroundAgentTask.ts",
       "packages/tasks/src/tasks/cron/CronScheduler.ts",
-      "packages/tasks/src/tasks/swarm/AgentSwarm.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentLedgerLifecycle.ts",
@@ -3490,8 +3487,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2027-01-02 状态机 P2 批次2：目录新增 21 台（embeddingCircuit/llamaServer/settlementOutbox/workbenchExtension/persistentTaskQueue/ticketAssignment/ticketReport/devicePairing/wechatCli/governanceToolExecution/approvalWorkflow/execApproval/enterpriseSandbox/incident/knowledgeTaskQueue/officeEditSession/teammate/agentRun/agentRunPersisted/officeCliInstall/officeCliInstallDoc），按 Register-or-Fail 收编新词汇存量合法出现点",
-  "generatedAt": "2027-01-01T23:17:25.176Z",
+  "reason": "O1-2 WorkAssignmentCoordinator queued/conflict status vocabulary restored after upstream baseline conflict",
+  "generatedAt": "2027-01-01T23:31:45.588Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

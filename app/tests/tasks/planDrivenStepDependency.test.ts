@@ -118,7 +118,10 @@ describe('_executeOneStep 前驱产出注入（P3-2 外移前特征化）', () =
           { id: 't1', description: '准备输入数据' },
           { id: 't2', description: '基于输入生成报告', dependsOn: ['t1'] },
         ],
-        stepTexts: ['前驱产出：数据集已就绪', '报告已生成'],
+        stepTexts: [
+          '前驱产出：数据集已就绪\n[STEP_STATUS: step_done]',
+          '报告已生成\n[STEP_STATUS: step_done]',
+        ],
         prompts,
       });
 
@@ -148,7 +151,7 @@ describe('_executeOneStep 前驱产出注入（P3-2 外移前特征化）', () =
         // 第一步自述受阻 ⇒ failed 且无可用产出；第二步显式 soft ⇒ 仍执行并标注降级
         stepTexts: [
           '信息不足\n[STEP_STATUS: step_blocked] [STEP_BLOCKED: 缺少输入文件]',
-          '报告已生成',
+          '报告已生成\n[STEP_STATUS: step_done]',
         ],
         prompts,
       });

@@ -421,7 +421,7 @@ describe('PDL 直接执行路径非收敛终止（#1866）', () => {
 });
 
 describe('未提供结论标记的步骤（step_unverified 口径落地）', () => {
-  it('无标记 ⇒ 仍记 completed（不追溯改红），但汇总不说"执行完成"且标注未证实条数', async () => {
+  it('无标记 ⇒ 注入提醒重试一次后按未证实失败（#2764），不播报"执行完成"', async () => {
     await withIsolatedDataDir(async () => {
       const pdl = makeLoop({
         sessionId: 's-unverified-steps',
@@ -438,18 +438,16 @@ describe('未提供结论标记的步骤（step_unverified 口径落地）', () 
         '这是一个足够长的复杂任务描述，用于强制走分解路径而不是快速路径'
       );
 
-      // 向后兼容：步骤仍为 completed（不把存量计划全部变红）
-      expect(result.completedSteps).toBe(2);
-      expect(result.failedSteps).toBe(0);
-      expect(result.stepResults.every((s) => s.state === 'completed')).toBe(
-        true
-      );
-      // 但"未证实达成"必须显式计数，且不得播报"执行完成"
-      expect(result.unverifiedSteps).toBe(2);
+      // #2764：无标记不得直接计 completed；首轮提醒重试后仍未标记 ⇒ 未证实失败
+      expect(result.completedSteps).toBe(0);
+      expect(result.failedSteps).toBe(2);
+      expect(
+        result.stepResults.every(
+          (s) =>
+            s.state === 'failed' && (s.error ?? '').includes('[STEP_UNVERIFIED]')
+        )
+      ).toBe(true);
       expect(result.summary).not.toContain('执行完成');
-      expect(result.summary).toContain('执行结束');
-      expect(result.summary).toContain('未提供结论标记');
-      expect(result.summary).toContain('未证实达成');
     });
   });
 

@@ -116,6 +116,14 @@ interface OverlayResizeState {
   moved: boolean;
 }
 
+interface OverlayRotateState {
+  revision: number;
+  startClientX: number;
+  startRotation: number;
+  rotation: number;
+  moved: boolean;
+}
+
 /** 在 PDF 页面叠加层上渲染可选中/拖动/删除的叠加对象热区。 */
 export function PdfOverlayLayer({
   pageNumber,
@@ -157,6 +165,11 @@ export function PdfOverlayLayer({
   const [resize, setResize] = useState<OverlayResizeState | null>(null);
   const resizeRef = useRef<OverlayResizeState | null>(null);
   resizeRef.current = resize;
+  const [rotateDrag, setRotateDrag] = useState<OverlayRotateState | null>(
+    null,
+  );
+  const rotateDragRef = useRef<OverlayRotateState | null>(null);
+  rotateDragRef.current = rotateDrag;
   if (!pageViewport) return null;
   const pageOverlays = overlays.filter(
     (overlay) => overlay.page === pageNumber,
@@ -327,6 +340,67 @@ export function PdfOverlayLayer({
     }
   };
 
+  const handleRotatePointerDown = (
+    overlay: OfficePdfOverlayInfo,
+    event: React.PointerEvent<HTMLSpanElement>,
+  ) => {
+    event.stopPropagation();
+    if (!selectedSet.has(overlay.revision)) {
+      onSelect?.(overlay.revision);
+    }
+    if (event.button !== undefined && event.button !== 0) return;
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const startRotation = overlay.rotation ?? 0;
+    const next: OverlayRotateState = {
+      revision: overlay.revision,
+      startClientX: event.clientX,
+      startRotation,
+      rotation: startRotation,
+      moved: false,
+    };
+    rotateDragRef.current = next;
+    setRotateDrag(next);
+  };
+
+  const handleRotatePointerMove = (
+    event: React.PointerEvent<HTMLSpanElement>,
+  ) => {
+    const current = rotateDragRef.current;
+    if (!current) return;
+    event.stopPropagation();
+    const delta = (event.clientX - current.startClientX) * 0.5;
+    const rotation =
+      (((current.startRotation + delta) % 360) + 360) % 360;
+    const next = {
+      ...current,
+      rotation,
+      moved: Math.abs(rotation - current.startRotation) > 0.5,
+    };
+    rotateDragRef.current = next;
+    setRotateDrag(next);
+  };
+
+  const handleRotatePointerUp = (
+    event: React.PointerEvent<HTMLSpanElement>,
+  ) => {
+    const current = rotateDragRef.current;
+    if (!current) return;
+    event.stopPropagation();
+    if (typeof event.currentTarget.releasePointerCapture === "function") {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    rotateDragRef.current = null;
+    setRotateDrag(null);
+    if (current.moved) {
+      onRotateCommit?.(
+        current.revision,
+        Math.round(current.rotation * 10) / 10,
+      );
+    }
+  };
+
   return (
     <>
       {pageOverlays.map((overlay) => {
@@ -346,7 +420,10 @@ export function PdfOverlayLayer({
           { x, y, width, height },
           pageViewport,
         );
-        const rotation = overlay.rotation ?? 0;
+        const isRotating = rotateDrag?.revision === overlay.revision;
+        const rotation = isRotating
+          ? rotateDrag.rotation
+          : (overlay.rotation ?? 0);
         const style: React.CSSProperties = {
           left: `${mapped.left}%`,
           top: `${mapped.top}%`,
@@ -402,6 +479,24 @@ export function PdfOverlayLayer({
                 >
                   ×
                 </button>
+                {canRotateOverlay(overlay) && (
+                  <span
+                    role="presentation"
+                    data-testid={`pdf-overlay-rotate-handle-${overlay.revision}`}
+                    title="拖动旋转"
+                    style={counterRotateStyle}
+                    onPointerDown={(event) =>
+                      handleRotatePointerDown(overlay, event)
+                    }
+                    onPointerMove={handleRotatePointerMove}
+                    onPointerUp={handleRotatePointerUp}
+                    onPointerCancel={() => {
+                      rotateDragRef.current = null;
+                      setRotateDrag(null);
+                    }}
+                    className="absolute -top-5 left-1/2 z-20 h-3 w-3 -translate-x-1/2 cursor-grab rounded-full border border-white bg-blue-600 shadow"
+                  />
+                )}
                 {canRotateOverlay(overlay) && (
                   <button
                     type="button"

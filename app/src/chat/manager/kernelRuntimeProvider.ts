@@ -823,12 +823,33 @@ export function createGatewayKernelRead(
     listLiteSessions: async () => {
       const sessions = await provider.getKernelSessionList();
       if (sessions === null) return null;
-      return sessions.map((session) => ({
-        id: session.id,
-        ...(session.title !== undefined ? { title: session.title } : {}),
-        status: String(session.status),
-        updatedAt: new Date(session.updatedAt).toISOString(),
-      }));
+      return sessions.map((session) => {
+        // #2860：lite 列表补齐作用域/归档/分区/已读字段，避免内核会话过滤失效
+        const meta = (session.metadata ?? {}) as Record<string, unknown>;
+        const str = (key: string): string | undefined =>
+          typeof meta[key] === 'string' ? (meta[key] as string) : undefined;
+        const moduleType = str('moduleType');
+        const projectId = str('projectId');
+        const workspaceId = str('workspaceId');
+        const archivedAt = str('archivedAt');
+        const section = str('section');
+        const lastReadAt =
+          typeof meta.lastReadAt === 'number' && Number.isFinite(meta.lastReadAt)
+            ? meta.lastReadAt
+            : undefined;
+        return {
+          id: session.id,
+          ...(session.title !== undefined ? { title: session.title } : {}),
+          status: String(session.status),
+          updatedAt: new Date(session.updatedAt).toISOString(),
+          ...(moduleType ? { moduleType } : {}),
+          ...(projectId ? { projectId } : {}),
+          ...(workspaceId ? { workspaceId } : {}),
+          ...(archivedAt ? { archivedAt } : {}),
+          ...(section ? { section } : {}),
+          ...(lastReadAt !== undefined ? { lastReadAt } : {}),
+        };
+      });
     },
     searchSessions: async (query) => provider.searchKernelSessions(query),
     searchMessagesFTS: async (query, options) =>

@@ -102,7 +102,9 @@ export default function TaskCard({
   const isAllCompleted =
     status === "done" &&
     tasks.length > 0 &&
-    tasks.every((t) => t.status === "completed");
+    tasks.every((t) => t.status === "completed") &&
+    // #2812：必须等 turn 终态；运行中/重连中不得提前显示「全部完成」
+    !(turnEnded === false);
   const total = tasks.length;
   const completed = tasks.filter((t) => t.status === "completed").length;
   const failed = tasks.filter((t) => t.status === "failed").length;

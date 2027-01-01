@@ -829,6 +829,38 @@ export function setMessagesImpl(
       };
     });
 
+    // #2812：同一 inboxId 的审批块（历史落盘 + 重连重新合成/重复 attach）按 inboxId 去重，
+    // 优先保留已落定（replied/expired）终态，避免重连后出现重复或互相矛盾的审批卡。
+    {
+      const bestByInbox = new Map<
+        string,
+        { rank: number; block: Message["blocks"] extends (infer B)[] | undefined ? B : never }
+      >();
+      const rankOf = (status: unknown) => (status === "pending" ? 1 : 2);
+      for (const msg of enhancedMessages) {
+        if (msg.role !== "assistant" || !Array.isArray(msg.blocks)) continue;
+        for (const b of msg.blocks) {
+          const inboxId = (b as { inboxData?: { inboxId?: string; status?: string } })
+            .inboxData?.inboxId;
+          if (!inboxId) continue;
+          const rank = rankOf((b as { inboxData?: { status?: unknown } }).inboxData?.status);
+          const prev = bestByInbox.get(inboxId);
+          if (!prev || rank > prev.rank) bestByInbox.set(inboxId, { rank, block: b as never });
+        }
+      }
+      if (bestByInbox.size > 0) {
+        for (const msg of enhancedMessages) {
+          if (msg.role !== "assistant" || !Array.isArray(msg.blocks)) continue;
+          const deduped = msg.blocks.filter((b) => {
+            const inboxId = (b as { inboxData?: { inboxId?: string } }).inboxData?.inboxId;
+            if (!inboxId) return true;
+            return bestByInbox.get(inboxId)?.block === (b as never);
+          });
+          if (deduped.length !== msg.blocks.length) msg.blocks = deduped;
+        }
+      }
+    }
+
     // 2026-09-27 真机排查：存量 messages.jsonl 的 blocks 在写入路径擦洗上线前落盘，
     // 可能残留 <think>/<response> 协议标签；Phase 3 的"blocks 有效即透传"分支不会净化
     // ⇒ 标签按正文渲染。此处对全部 assistant 消息统一净化一次（与 rebuild 路径同口径）。

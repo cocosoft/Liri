@@ -18,8 +18,11 @@ import { focusTargetFromReference } from "./officeEditFocus";
 import {
   downloadDraftHistoryJson,
   downloadDraftHistoryText,
+  filterDraftHistoryOperations,
   formatDraftHistoryJson,
   formatDraftHistoryText,
+  type DraftHistoryOriginFilter,
+  type DraftHistoryTimeFilter,
 } from "./officeDraftHistoryExport";
 import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
@@ -178,9 +181,10 @@ export function CenterPanel() {
   const [historyDiffRevision, setHistoryDiffRevision] = useState<
     number | null
   >(null);
-  const [historyOriginFilter, setHistoryOriginFilter] = useState<
-    "all" | "ai" | "user"
-  >("all");
+  const [historyOriginFilter, setHistoryOriginFilter] =
+    useState<DraftHistoryOriginFilter>("all");
+  const [historyTimeFilter, setHistoryTimeFilter] =
+    useState<DraftHistoryTimeFilter>("all");
   const validatedDraftRef = useRef<string | null>(null);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
@@ -730,6 +734,14 @@ export function CenterPanel() {
     );
   }
 
+  const filteredHistoryOperations = activeSession
+    ? filterDraftHistoryOperations(activeSession.operations, {
+        origin: historyOriginFilter,
+        time: historyTimeFilter,
+        now: Date.now(),
+      })
+    : [];
+
   return (
     <div
       className="h-full flex flex-col"
@@ -1075,6 +1087,30 @@ export function CenterPanel() {
                       </button>
                     ))}
                   </div>
+                  <select
+                    data-testid="office-draft-history-time-filter"
+                    aria-label={t("office.draftHistoryTimeFilter", "时间范围")}
+                    value={historyTimeFilter}
+                    onChange={(event) =>
+                      setHistoryTimeFilter(
+                        event.target.value as DraftHistoryTimeFilter,
+                      )
+                    }
+                    className="rounded border border-blue-200 bg-transparent px-1 text-[10px] dark:border-blue-800"
+                  >
+                    <option value="all">
+                      {t("office.draftHistoryTimeAll", "全部时间")}
+                    </option>
+                    <option value="1h">
+                      {t("office.draftHistoryTime1h", "最近 1 小时")}
+                    </option>
+                    <option value="today">
+                      {t("office.draftHistoryTimeToday", "今天")}
+                    </option>
+                    <option value="7d">
+                      {t("office.draftHistoryTime7d", "最近 7 天")}
+                    </option>
+                  </select>
                   <div className="ml-auto flex items-center gap-1">
                   <button
                     type="button"
@@ -1142,22 +1178,13 @@ export function CenterPanel() {
                   </div>
                 </div>
                 {activeSession.operations.length > 0 &&
-                  activeSession.operations.every(
-                    (operation) =>
-                      historyOriginFilter !== "all" &&
-                      operation.origin !== historyOriginFilter,
-                  ) && (
+                  filteredHistoryOperations.length === 0 && (
                     <div className="text-gray-500 dark:text-gray-400">
                       {t("office.draftHistoryNoMatch", "没有匹配的操作")}
                     </div>
                   )}
-                {[...activeSession.operations]
+                {[...filteredHistoryOperations]
                   .reverse()
-                  .filter(
-                    (operation) =>
-                      historyOriginFilter === "all" ||
-                      operation.origin === historyOriginFilter,
-                  )
                   .map((operation) => {
                     const target = focusTargetFromReference(
                       operation.reference,

@@ -3,6 +3,38 @@ import type {
   OfficeEditSession,
 } from "../../../types/office";
 
+export type DraftHistoryOriginFilter = "all" | "ai" | "user";
+export type DraftHistoryTimeFilter = "all" | "1h" | "today" | "7d";
+
+/** 按来源与时间范围过滤草稿操作记录。 */
+export function filterDraftHistoryOperations<
+  T extends Pick<OfficeEditOperationRecord, "origin" | "timestamp">,
+>(
+  operations: T[],
+  options: {
+    origin: DraftHistoryOriginFilter;
+    time: DraftHistoryTimeFilter;
+    now?: number;
+  },
+): T[] {
+  const now = options.now ?? Date.now();
+  let minTimestamp = Number.NEGATIVE_INFINITY;
+  if (options.time === "1h") {
+    minTimestamp = now - 60 * 60 * 1000;
+  } else if (options.time === "7d") {
+    minTimestamp = now - 7 * 24 * 60 * 60 * 1000;
+  } else if (options.time === "today") {
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+    minTimestamp = startOfDay.getTime();
+  }
+  return operations.filter(
+    (operation) =>
+      (options.origin === "all" || operation.origin === options.origin) &&
+      operation.timestamp >= minTimestamp,
+  );
+}
+
 /** 将草稿修订历史格式化为可读文本（用于复制/导出留档）。 */
 export function formatDraftHistoryText(
   session: Pick<OfficeEditSession, "fileName" | "revision" | "operations">,

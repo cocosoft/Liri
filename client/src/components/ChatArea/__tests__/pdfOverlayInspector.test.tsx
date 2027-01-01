@@ -83,6 +83,12 @@ describe("PdfOverlayInspector", () => {
     fireEvent.blur(borderRadius);
     expect(onUpdate).toHaveBeenCalledWith({ border_radius: 8 });
 
+    const borderStyle = screen.getByTestId(
+      "pdf-overlay-inspector-border-style",
+    ) as HTMLSelectElement;
+    fireEvent.change(borderStyle, { target: { value: "dashed" } });
+    expect(onUpdate).toHaveBeenCalledWith({ border_style: "dashed" });
+
     const fillEnabled = screen.getByTestId(
       "pdf-overlay-inspector-fill-enabled",
     ) as HTMLInputElement;
@@ -157,6 +163,7 @@ describe("PdfOverlayInspector", () => {
         borderColor: "#00AA00",
         fillColor: "#FFFF00",
         borderRadius: 8,
+        borderStyle: "dashed",
         bold: true,
         textAlign: "left",
       }),
@@ -170,6 +177,7 @@ describe("PdfOverlayInspector", () => {
       border_color: "#00AA00",
       fill_color: "#FFFF00",
       border_radius: 8,
+      border_style: "dashed",
       bold: true,
       text_align: "left",
     });

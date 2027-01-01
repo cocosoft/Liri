@@ -82,6 +82,8 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'textAlign',
   'border_radius',
   'borderRadius',
+  'border_style',
+  'borderStyle',
   'annotation_type',
   'type',
   'kind',
@@ -646,6 +648,17 @@ export async function applyPdfEditOperation(
         fillColor: str(operation, ['fill_color', 'fillColor']) || undefined,
         bold: bool(operation, ['bold'], false),
         borderRadius: num(operation, ['border_radius', 'borderRadius']),
+        borderStyle: (() => {
+          const raw = str(operation, ['border_style', 'borderStyle']);
+          if (!raw) return undefined;
+          if (raw !== 'solid' && raw !== 'dashed' && raw !== 'dotted') {
+            throw new PdfPageOperationError(
+              'INVALID_ARGUMENT',
+              `印章 border_style 仅支持 solid/dashed/dotted（收到 ${raw}）`
+            );
+          }
+          return raw;
+        })(),
         textAlign: (() => {
           const raw = str(operation, ['text_align', 'textAlign']);
           if (!raw) return undefined;

@@ -561,6 +561,7 @@ export abstract class ChatManagerStateBase {
     registerDefaultOutputGuards();
     this.messageService = createMessageService();
     this.streamService = createStreamService();
+    // #2915：生产工厂默认装配完整服务（含 SessionPruner），否则 POST /v1/sessions/prune 恒 501
     this.sessionGateway = createSessionGateway();
     // 2027-01-01 issue #2864：修剪时排除权威活跃会话，探针与运行态同源
     this.sessionGateway.setSessionActiveProbe((sessionId) =>

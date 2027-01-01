@@ -46,6 +46,7 @@ import { nextActiveReadMarker } from "../../utils/sessionReadSync";
 import SessionListItem from "./SessionListItem";
 import TemporarySessionToggle from "./TemporarySessionToggle";
 import { useDreamSessionIds } from "./useDreamSessionIds";
+// #2851：SessionListItem 内部按 sessionId 订阅控制态
 // 2026-10-16：折叠状态策略外迁为可测 hook（窄屏自动折叠不写偏好 + 回宽屏恢复）
 import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
@@ -71,6 +72,7 @@ import {
 function SessionHistorySidebar({
   scopeModuleType,
   scopeProjectId,
+  scopeSessionIds,
   basePath = "/chat",
 }: SessionHistorySidebarProps) {
   const { t } = useTranslation();
@@ -101,6 +103,7 @@ function SessionHistorySidebar({
   // U-04（2026-10-19）：会话级实时状态（非当前会话也要可见）
   const streamControllers = useChatStore((s) => s.streamControllers);
   const pausedStreams = useChatStore((s) => s.pausedStreams);
+  // #2851：控制态由 SessionListItem 按 sessionId 细粒度订阅，侧栏不订阅整表
   const lastActiveMessageId = useChatStore(
     (s) => s.messages[s.messages.length - 1]?.id ?? null,
   );
@@ -634,6 +637,10 @@ function SessionHistorySidebar({
     //    不再与任何模块级 fallback 混用（列表里绝不出现其它项目的会话）。
     const projectScope =
       effectiveModuleType === "project" && Boolean(effectiveProjectId);
+    const ledgerIndex =
+      projectScope && scopeSessionIds && scopeSessionIds.length > 0
+        ? new Map(scopeSessionIds.map((id, index) => [id, index]))
+        : null;
     const sourceSessions =
       filterTab === "archived" ? archivedSessions : sessions;
     let result = sourceSessions.filter(
@@ -644,7 +651,10 @@ function SessionHistorySidebar({
           ?.temporary !== true &&
         isSessionVisibleInFilter(s, filterTab) &&
         (projectScope
-          ? sessionBelongsToProject(s, effectiveProjectId as string)
+          ? ledgerIndex
+            ? ledgerIndex.has(s.id) ||
+              sessionBelongsToProject(s, effectiveProjectId as string)
+            : sessionBelongsToProject(s, effectiveProjectId as string)
           : sessionMatchesModuleScope(
               s,
               rootSessions[s.id]?.moduleType,
@@ -652,6 +662,14 @@ function SessionHistorySidebar({
               effectiveProjectId,
             )),
     );
+    // Phase 0.D：项目作用域优先按工作区有序会话账本排序
+    if (projectScope && ledgerIndex) {
+      result.sort((a, b) => {
+        const ai = ledgerIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+        const bi = ledgerIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+        return ai - bi;
+      });
+    }
 
     // 1. 搜索过滤（§4.3-8：标题/ID 本地匹配 **或** 消息正文 FTS 命中）
     if (debouncedQuery.trim()) {
@@ -674,6 +692,7 @@ function SessionHistorySidebar({
     currentTempSessionId,
     effectiveModuleType,
     effectiveProjectId,
+    scopeSessionIds,
   ]);
 
   /** 当前作用域下的空会话（0 条消息）—— 折叠开关与清理入口共用 */

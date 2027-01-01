@@ -237,11 +237,19 @@ function broadcastRemove(sessionId: string): void {
  * 通知某个会话控制态已变化。
  * 按 sessionId 串行执行，避免快速 start/end 的异步构建乱序覆盖。
  */
-export function notifySessionControl(
+const pendingNotifyTimers = new Map<
+  string,
+  ReturnType<typeof setTimeout>
+>();
+const pendingNotifyOptions = new Map<
+  string,
+  { remove?: boolean; source?: SessionControlSource }
+>();
+
+function enqueueSessionControlNotify(
   sessionId: string,
   options?: { remove?: boolean; source?: SessionControlSource }
 ): void {
-  if (!sessionId) return;
   const remove = options?.remove === true;
   const source = options?.source;
   const prev = chains.get(sessionId) ?? Promise.resolve();
@@ -262,8 +270,38 @@ export function notifySessionControl(
   });
 }
 
+export function notifySessionControl(
+  sessionId: string,
+  options?: { remove?: boolean; source?: SessionControlSource }
+): void {
+  if (!sessionId) return;
+  // #2851：同一会话短窗口内的刷新事件合并为一个控制帧，避免 inbox/meta 高频事件放大磁盘读/SSE
+  const previous = pendingNotifyOptions.get(sessionId);
+  pendingNotifyOptions.set(sessionId, {
+    remove: previous?.remove === true || options?.remove === true,
+    source: options?.source ?? previous?.source,
+  });
+  const existingTimer = pendingNotifyTimers.get(sessionId);
+  if (existingTimer) clearTimeout(existingTimer);
+  const timer = setTimeout(() => {
+    pendingNotifyTimers.delete(sessionId);
+    const merged = pendingNotifyOptions.get(sessionId);
+    pendingNotifyOptions.delete(sessionId);
+    enqueueSessionControlNotify(sessionId, merged);
+  }, 120);
+  (timer as unknown as { unref?: () => void }).unref?.();
+  pendingNotifyTimers.set(sessionId, timer);
+}
+
 /** 测试/关闭前等待全部控制态增量广播完成 */
 export async function flushSessionControlPending(): Promise<void> {
+  for (const [sessionId, timer] of [...pendingNotifyTimers]) {
+    clearTimeout(timer);
+    pendingNotifyTimers.delete(sessionId);
+    const merged = pendingNotifyOptions.get(sessionId);
+    pendingNotifyOptions.delete(sessionId);
+    enqueueSessionControlNotify(sessionId, merged);
+  }
   await Promise.allSettled([...chains.values()]);
 }
 
@@ -322,6 +360,9 @@ export function ensureSessionControlInitialized(): void {
 
 /** 测试用：重置执行器内部状态（不重置 LocalHTTPServiceSSE 的已注册 provider） */
 export function __resetSessionControlForTest(): void {
+  for (const timer of pendingNotifyTimers.values()) clearTimeout(timer);
+  pendingNotifyTimers.clear();
+  pendingNotifyOptions.clear();
   chains.clear();
   revision = 0;
 }

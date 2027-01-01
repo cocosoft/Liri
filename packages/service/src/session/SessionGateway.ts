@@ -1146,14 +1146,6 @@ export class SessionGateway {
   /**
    * 更新消息（按 ID 替换，不追加）
    */
-  async updateMessage(
-    _sessionId: string,
-    _messageId: string,
-    _message: UnifiedMessage
-  ): Promise<void> {
-    // v0.5.0：消息事实源为内核事件（投影事件由内核消息变更路径追加），不再写旧投影。
-  }
-
   /** 替换投影旧入口：旧 messages.jsonl 投影已退休，保留 no-op 契约。 */
   async replaceMessages(
     _sessionId: string,

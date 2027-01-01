@@ -746,34 +746,12 @@ export class ChatMessagePersistence {
     } catch {
       // @ignore-catch — tailSeq 获取失败不阻断 blocks 落盘
     }
-    // 2026-12-11：走**唯一构造点**（与 `persistChatMessage` 同口径），修复"回写行
-    // 丢掉 finishReason / startedAt"的字段倒退。
-    const unifiedMessage = buildUnifiedMessage(sessionId, message, {
-      content,
-      lastEventSeq,
+    logger.debug('updateMessageBlocks: blocks 已更新内存', {
+      sessionId,
+      messageId: message.id,
+      requestedId: messageId,
+      blockCount: blocks.length,
     });
-    try {
-      // P0 修复（2026-08-14 排查）：必须用实际消息 id（msg-xxx）而非调用方传入的
-      // 前端 UUID。原实现 storage.updateMessage 按 UUID 查找 → 找不到 idx 静默 return
-      // → blocks 永不落盘。
-      await deps.sessionGateway.updateMessage(
-        sessionId,
-        message.id,
-        unifiedMessage
-      );
-      logger.debug('updateMessageBlocks: blocks 已提交落盘', {
-        sessionId,
-        messageId: message.id,
-        requestedId: messageId,
-        blockCount: blocks.length,
-      });
-    } catch (err) {
-      // 更新失败不应影响主消息流
-      handleError(err, {
-        module: 'chat:manager',
-        action: 'updateMessage_appendAssistant',
-      });
-    }
   }
 }
 export {

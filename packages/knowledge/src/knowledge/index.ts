@@ -171,11 +171,6 @@ export { KnowledgeMonitor, knowledgeMonitor } from './KnowledgeMonitor';
 export { KnowledgeLLMBudget } from './KnowledgeLLMBudget';
 
 export {
-  migrateKnowledgeSchema,
-  migrateDirectory,
-} from './KnowledgeSchemaMigration';
-
-export {
   KnowledgeSearchTool,
   createKnowledgeSearchTool,
 } from './tools/KnowledgeSearchTool';

@@ -405,14 +405,6 @@
       "types": "./src/knowledge/KnowledgeRouter.ts",
       "import": "./src/knowledge/KnowledgeRouter.ts"
     },
-    "./KnowledgeSchemaMigration": {
-      "types": "./src/knowledge/KnowledgeSchemaMigration.ts",
-      "import": "./src/knowledge/KnowledgeSchemaMigration.ts"
-    },
-    "./KnowledgeSchemaMigration.js": {
-      "types": "./src/knowledge/KnowledgeSchemaMigration.ts",
-      "import": "./src/knowledge/KnowledgeSchemaMigration.ts"
-    },
     "./KnowledgeSummarizer": {
       "types": "./src/knowledge/KnowledgeSummarizer.ts",
       "import": "./src/knowledge/KnowledgeSummarizer.ts"

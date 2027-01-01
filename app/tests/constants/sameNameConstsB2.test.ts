@@ -1216,12 +1216,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     expect(
       read('../packages/infra/src/memory/types/MemoryMetadata.ts')
     ).toContain('export const CURRENT_SCHEMA_VERSION = 2;');
-    // knowledge：文件私有（值 1）⇒ 按域消歧
-    const kh = read(
-      '../packages/knowledge/src/knowledge/KnowledgeSchemaMigration.ts'
-    );
-    expect(kh).not.toMatch(/const CURRENT_SCHEMA_VERSION = /);
-    expect(kh).toContain('const KNOWLEDGE_SCHEMA_VERSION = 1;');
+    // knowledge：旧 KnowledgeSchemaMigration 迁移已清理，无同名常量冲突
     // context：文件私有，且为**字符串**版本（'1.0'）⇒ 按域消歧
     const ctx = read('src/context/persistence/ContextPersistence.ts');
     expect(ctx).not.toMatch(/const CURRENT_SCHEMA_VERSION = /);

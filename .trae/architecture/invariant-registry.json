@@ -924,11 +924,14 @@
       ],
       "tests": [
         "app/tests/entrypoints/spiWiringCoverage.test.ts",
-        "app/tests/tasks/swarm/agentSwarmStatusEvents.test.ts"
+        "app/tests/tasks/swarm/agentSwarmStatusEvents.test.ts",
+        "app/tests/chat/orchestrationDecision.test.ts",
+        "app/tests/runtime/orchestrationCapabilities.test.ts",
+        "app/tests/http/orchestrationMetrics.contract.test.ts"
       ],
       "level": "unit",
       "status": "partial",
-      "reopenWhen": "新增/修改编排能力开关、门控注册表或能力声明时；P0 #2927/#2930 已落地（SPI 空注册已移除、SWARM_* 有发布方），P1 O1-1 能力/门控注册表统一查询后升 verified。",
+      "reopenWhen": "新增/修改编排能力开关、门控注册表或能力声明时；P0 #2927/#2930 与 P1 O1-1 决策表/能力注册表已落地（测试：orchestrationDecision/orchestrationCapabilities/orchestrationMetrics.contract）；若新增编排开关未登记注册表或消费者路径校验失败则回退 partial。",
       "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     },
     {
@@ -1003,7 +1006,7 @@
       ],
       "level": "integration",
       "status": "partial",
-      "reopenWhen": "新增/修改编排事件、worker 状态发布、历史/SSE 白名单或人工注意力投影时；P0 #2930 Swarm 生命周期事件与配对/历史/OTel 已落测，P1 O1-1 决策表与 P2/O2-3 注意力投影落地后升 verified。",
+      "reopenWhen": "新增/修改编排事件、worker 状态发布、历史/SSE 白名单或人工注意力投影时；P0 #2930 Swarm 生命周期事件与配对/历史/OTel、P1 O1-1 决策表已落测，P2/O2-3 注意力投影落地后升 verified。",
       "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     }
   ]

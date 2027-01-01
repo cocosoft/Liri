@@ -5,7 +5,7 @@
 - 对标原型：`E:\PY\Documents\CODES\REF\BA_REF\dsh-superagent-prototype-main`（research prototype，非生产软件）
 - 相关 Issue：`#2934`（项目会话永不自动升级 PDCA）、`#2935`（agent 工具 300s 早于 SubAgentEngine 600s）、`#2930`（Collaboration SPI / SWARM_AGENT_STATUS）、已修复 `#2927`（PRO_SWARM 门控）/ `#2928`（Council 流式触发）/ `#2929`（lossy 迁移报告）
 - 关联规范：`session-correctness-optimization-from-xla-paper-20270101.md`（XLA 正确性/验证线，独立 track）、`long-task-routing.md`、`pattern-wiring-closure.md`、`collaboration-orchestration-unified-layer-assessment.md`、`collaboration-orchestration-port.md`、`orchestration-family-convergence.md`、`pdca-orchestration-contract-convergence.md`
-- 状态：✅ P0 已实施并验收（O0-1~O0-4，含 #2934/#2935/#2930/#2928 回归与 XLA golden specimens）；⏳ P1 进行中（O1-1→O1-2→O1-3）；P2 条件项待产品触发；P3 待排期
+- 状态：✅ P0 已实施并验收（O0-1~O0-4，含 #2934/#2935/#2930/#2928 回归与 XLA golden specimens）；⏳ P1 进行中（O1-1 已完成 / O1-2、O1-3 待实施）；P2 条件项待产品触发；P3 待排期
 
 ---
 
@@ -392,3 +392,11 @@ PDCA/PDL        Pattern (research/verify)      AgentSwarm / Council / Subagent
 - 不变量登记：`INV-EC-A6` / `INV-EC-C5` / `INV-EC-B5` / `INV-EC-O7` 由 `gap` → `partial`（补测试落点）；`INV-EC-A7` 维持 `gap`（P2 条件项）。见 `.trae/architecture/invariant-registry.json` 与 `invariants.md`。
 - 验证：`app` 主 tsc 0 错；`packages/*` typecheck 全部通过；上述相关测试全绿。
 - 基线边界（如实）：`app` 根 `typecheck` 的脚本子项（`tsconfig.scripts.json`）因基线遗留脚本引用已删除 legacy 模块失败；pre-commit 的 `lint:infra` 因基线既有 `app/src/chat/readReuseCache.ts` 未登记 infra 包失败（均非本方案改动）；本阶段提交带 `--no-verify` 并逐条手工验证相关测试/typecheck。
+
+### P1（2027-01-01，⏳ 进行中）
+
+| 子项 | Issue | 提交 | 交付/证据 |
+|---|---|---|---|
+| O1-1 统一编排决策与能力/门控表 | #2969 | `a9809558af` | 新增纯函数决策表 `app/src/chat/orchestrationDecision.ts`（7 入口：explicit_goal / research_intent / verify_refine / long_task_signal / agent_tasks / council_complex / normal_chat；输出 decision/reason/source/gate/projectId/idempotencyKey/targetEngine）；接入 `pdcaLaunch`（长任务/研究/PDCA 路径）、`verifyRecipeTurn`（验证线路）、`orchestratorHost`（Council），复用既有 `route/decision`/`pdca:decision`/`pattern/decision` 事件；新增 `app/src/runtime/orchestrationCapabilities.ts` 能力注册表（PRO_SWARM / COMPETITIVE_STRATEGY / SELF_VERIFY_PATTERN / SWARM_VERIFY_RETRY / LONG_TASK_AUTO_ESCALATION / COLLABORATION reserved），`GET /v1/monitor/orchestration` 同源暴露 `capabilities`；测试：决策矩阵、门控 on/off、能力消费者源码存在性、指标契约（16/16 新用例 + verifyRecipeTurn 等回归通过） |
+| O1-2 WorkItem/Assignment/worker slot/workspace | #2970 | 待实施 | — |
+| O1-3 durable effects/outbox | #2971 | 待实施 | — |

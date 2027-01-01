@@ -30,6 +30,8 @@ import { useEstopStore } from "../stores/estopStore";
 import { useResourceGovernorStore } from "../stores/resourceGovernorStore";
 import { useOutputGuardStore } from "../stores/outputGuardStore";
 import { usePendingApprovalsStore } from "../stores/pendingApprovalsStore";
+import { MESSAGE_PAGE_LIMIT } from "../stores/chat/chat-message-actions";
+import { useSessionControlStore } from "../stores/sessionControlStore";
 import {
   INBOX_STATUS_PENDING,
   INBOX_STATUS_PROCESSING,
@@ -69,30 +71,47 @@ function refreshSessionMeta(sessionId?: string): void {
     });
 }
 
+// #2859：高频 SSE 事件按会话合并去抖（同窗口最多刷新一次）
+const pendingRefreshTimers = new Map<
+  string,
+  ReturnType<typeof setTimeout>
+>();
+
 /** P1-1: inbox 事件若属于当前打开的会话，则刷新该会话消息（追加/更新 InboxBlock） */
 function refreshSessionIfActive(sessionId?: string): void {
   if (!sessionId) return;
   const current = useRootStore.getState().currentSessionId;
   if (sessionId !== current) return;
-  const scope = createClientScope(sessionId);
-  sessionService
-    .getMessages(sessionId)
-    .then((messages) => {
-      // U-05 残余（2026-10-19）：事件刷新是**增量**更新 —— 用 merge 保留已加载的更早
-      // 历史与分页游标（原 `loadMessages` 整表替换会丢历史并让 oldestSeq 错位）。
-      // 竞态防护：请求期间切换会话或同会话 epoch 推进 ⇒ 丢弃旧刷新。
-      guardedCommit(
-        scope,
-        () => ({
-          sessionId: useRootStore.getState().currentSessionId,
-          messages: useChatStore.getState().messages,
-        }),
-        () => useChatStore.getState().mergeRefreshedMessages(messages),
-      );
-    })
-    .catch(() => {
-      /* 会话消息刷新失败静默，用户可在下次打开会话时看到 */
-    });
+  if (pendingRefreshTimers.has(sessionId)) return;
+  const timer = setTimeout(() => {
+    pendingRefreshTimers.delete(sessionId);
+    if (useRootStore.getState().currentSessionId !== sessionId) return;
+    const scope = createClientScope(sessionId);
+    // #2859：只拉最近一页消息（limit/maxVisible 与 loadConversation 首屏同口径），
+    // 不再在长会话事件风暴中全量 getMessages。
+    sessionService
+      .loadConversation(sessionId, {
+        limit: MESSAGE_PAGE_LIMIT,
+        maxVisible: MESSAGE_PAGE_LIMIT,
+      })
+      .then(({ messages }) => {
+        // U-05 残余（2026-10-19）：事件刷新是**增量**更新 —— 用 merge 保留已加载的更早
+        // 历史与分页游标（原 `loadMessages` 整表替换会丢历史并让 oldestSeq 错位）。
+        // 竞态防护：请求期间切换会话或同会话 epoch 推进 ⇒ 丢弃旧刷新。
+        guardedCommit(
+          scope,
+          () => ({
+            sessionId: useRootStore.getState().currentSessionId,
+            messages: useChatStore.getState().messages,
+          }),
+          () => useChatStore.getState().mergeRefreshedMessages(messages),
+        );
+      })
+      .catch(() => {
+        /* 会话消息刷新失败静默，用户可在下次打开会话时看到 */
+      });
+  }, 150);
+  pendingRefreshTimers.set(sessionId, timer);
 }
 
 export function useNotificationSSE() {
@@ -244,6 +263,15 @@ export function useNotificationSSE() {
       useOutputGuardStore.getState().applyEvent(data);
     };
 
+    // Phase 1：Host-wide session/control（baseline + 增量帧）→ per-session 控制态分桶
+    const onSessionControl = (data: unknown): void => {
+      useSessionControlStore
+        .getState()
+        .applyFrame(data as Parameters<
+          ReturnType<typeof useSessionControlStore.getState>["applyFrame"]
+        >[0]);
+    };
+
     // P0-5：连接建立/重建后增量补拉列表 + 刷新计数（原先依赖 `EventSource.onopen`）
     const onConnectionOpen = (): void => {
       void syncLatest();
@@ -267,6 +295,7 @@ export function useNotificationSSE() {
     sseService.on("session:resumed", onSessionResumed);
     sseService.on("session:meta_updated", onSessionMetaUpdated);
     sseService.on("session:compacted", onSessionCompacted);
+    sseService.on("session:control", onSessionControl);
     sseService.on("messages:updated", onMessagesUpdated);
     sseService.on("system:sleep_detected", onSleepDetected);
     sseService.on("system:estop_changed", onEstopChanged);
@@ -288,6 +317,7 @@ export function useNotificationSSE() {
       sseService.off("session:resumed", onSessionResumed);
       sseService.off("session:meta_updated", onSessionMetaUpdated);
       sseService.off("session:compacted", onSessionCompacted);
+      sseService.off("session:control", onSessionControl);
       sseService.off("messages:updated", onMessagesUpdated);
       sseService.off("system:sleep_detected", onSleepDetected);
       sseService.off("system:estop_changed", onEstopChanged);

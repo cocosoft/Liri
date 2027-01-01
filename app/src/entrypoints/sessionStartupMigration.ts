@@ -105,8 +105,21 @@ export async function runStartupOneWayMigration(options?: {
       continue;
     }
     try {
-      // 先备份旧会话目录，再单向迁移；备份失败则跳过该会话（不冒险丢原始数据）
+      // 先备份旧会话目录，再单向迁移；无 session.json 的孤儿/测试目录不迁移（避免污染内核）。
       const sourceDir = path.dirname(inv.legacyFilePath);
+      const sessionJson = path.join(sourceDir, 'session.json');
+      try {
+        await fs.access(sessionJson);
+      } catch {
+        items.push({
+          sessionId: inv.sessionId,
+          status: 'missing-legacy',
+          lossy: inv.estimatedLossy,
+          appendedEvents: 0,
+          warnings: [...inv.warnings, 'missing session.json (orphan/test dir skipped)'],
+        });
+        continue;
+      }
       await copyDirRecursive(sourceDir, path.join(backupDir, inv.sessionId));
       const result =
         inv.migrationSource === 'events'
@@ -120,16 +133,21 @@ export async function runStartupOneWayMigration(options?: {
               sessionId: inv.sessionId,
               port,
             });
+      const status =
+        result.status === 'migrated'
+          ? 'migrated'
+          : result.status === 'skipped-existing'
+            ? 'skipped-existing'
+            : result.status === 'interrupted'
+              ? 'migration-failed'
+              : 'empty';
+      if (status === 'migrated' || status === 'skipped-existing') {
+        // 单向迁移完成后移除活动旧目录（备份已保留），v0.5.0 不再保留可回退双轨
+        await fs.rm(sourceDir, { recursive: true, force: true });
+      }
       items.push({
         sessionId: inv.sessionId,
-        status:
-          result.status === 'migrated'
-            ? 'migrated'
-            : result.status === 'skipped-existing'
-              ? 'skipped-existing'
-              : result.status === 'interrupted'
-                ? 'migration-failed'
-                : 'empty',
+        status,
         lossy: result.lossy,
         appendedEvents: result.appendedEvents,
         warnings: result.warnings,

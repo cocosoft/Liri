@@ -31,6 +31,7 @@ describe('v0.5.0 启动期一次性单向迁移（旧 v0 → v2 events.jsonl）'
     const hash = 'hash-migrate';
     const legacyDir = join(dataDir, 'sessions', hash, 's-old');
     mkdirSync(legacyDir, { recursive: true });
+    writeFileSync(join(legacyDir, 'session.json'), JSON.stringify({ id: 's-old', title: 'old' }));
     writeFileSync(
       join(legacyDir, 'messages.jsonl'),
       [
@@ -49,6 +50,8 @@ describe('v0.5.0 启动期一次性单向迁移（旧 v0 → v2 events.jsonl）'
     expect(first.migrated).toBe(1);
     expect(first.failed).toBe(0);
     expect(existsSync(join(dataDir, 'backups', 'legacy-v0.4-1700000000000', 's-old', 'messages.jsonl'))).toBe(true);
+    // 单向迁移完成后活动旧目录移除（旧数据只在备份中）
+    expect(existsSync(legacyDir)).toBe(false);
     const kernelDir = kernelSessionDirPath(
       join(dataDir, 'session-kernel'),
       's-old'
@@ -65,7 +68,8 @@ describe('v0.5.0 启动期一次性单向迁移（旧 v0 → v2 events.jsonl）'
       execute: true,
     });
     expect(second.migrated).toBe(0);
-    expect(second.skippedExisting).toBe(1);
+    expect(second.skippedExisting).toBe(0);
+    expect(second.total).toBe(0);
   });
 
   test('dry-run 不写备份/内核，返回 would-migrate', async () => {
@@ -74,6 +78,7 @@ describe('v0.5.0 启动期一次性单向迁移（旧 v0 → v2 events.jsonl）'
     const hash = 'hash-dry';
     const legacyDir = join(dataDir, 'sessions', hash, 's-dry');
     mkdirSync(legacyDir, { recursive: true });
+    writeFileSync(join(legacyDir, 'session.json'), JSON.stringify({ id: 's-dry', title: 'dry' }));
     writeFileSync(
       join(legacyDir, 'messages.jsonl'),
       `${JSON.stringify({ id: 'u1', role: 'user', content: 'x', timestamp: 1 })}\n`,

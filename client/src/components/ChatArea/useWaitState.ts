@@ -169,11 +169,13 @@ export function useWaitState(
     }
     let cancelled = false;
     let timerId: number | undefined;
+    let errorStreak = 0;
 
     const tick = async () => {
       try {
         const s = await getSessionRuntimeStatus(sessionId);
         if (cancelled) return;
+        errorStreak = 0;
         setStatusState({ sessionId, status: s });
         const d = deriveWaitState(s, isStreaming);
         // 仅"等待中且非 unresolved"继续轮询（unresolved 的查询在服务端更贵）；
@@ -194,11 +196,27 @@ export function useWaitState(
         }
       } catch (e) {
         if (cancelled) return;
-        setStatusState({ sessionId, status: undefined });
+        // #2842：瞬时网络/5xx 失败不得让轮询永久停止；保留最后已知运行态，
+        // 按指数退避继续下一次探测。4xx（除 408/429）视为不可恢复不再重试。
+        const statusCode = (e as { status?: number } | null)?.status;
+        const permanentFailure =
+          typeof statusCode === "number" &&
+          statusCode >= 400 &&
+          statusCode < 500 &&
+          statusCode !== 408 &&
+          statusCode !== 429;
         handleClientError(e, {
           module: "components:chat:useWaitState",
           action: "getSessionRuntimeStatus",
         });
+        if (!permanentFailure) {
+          const delay = Math.min(
+            WAIT_POLL_MS * 2 ** Math.min(errorStreak, 3),
+            30_000,
+          );
+          errorStreak += 1;
+          timerId = window.setTimeout(tick, delay);
+        }
       }
     };
 

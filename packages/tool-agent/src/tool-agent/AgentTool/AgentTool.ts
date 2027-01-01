@@ -95,6 +95,7 @@ import { BackgroundAgentTask } from '@openliri/tasks/BackgroundAgentTask';
 import type { BackgroundTaskInfo } from '@openliri/tasks/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { feature } from '@openliri/kernel';
 // G-2/E（2026-10-11，Spec §5-D-1 E）：日预算闸门（派生前）与子代理用量计账
 import { getDailyBudget, recordDailyBudgetFromUsage } from '@modules/query';
 import { subAgentTokenListeners } from '@modules/tokenBudget';
@@ -1617,6 +1618,19 @@ export class AgentTool implements Tool {
       }
       // O5 seam `executeDispatch`：并行批次路径（tasks 非空时统一路由到 AgentSwarm）
       if (agentInput.tasks && agentInput.tasks.length > 0) {
+        // #2927：PRO_SWARM 门控 —— 未开启时明确不可用并提示回退单代理，禁止静默进入蜂群
+        if (!feature('PRO_SWARM')) {
+          const disabledMessage =
+            '并行蜂群（AgentSwarm）当前不可用：PRO_SWARM 功能开关未开启。' +
+            '请改用单代理执行（不要传 tasks[]），或开启 FEATURE_PRO_SWARM=true 后重试。';
+          await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+            error: disabledMessage,
+          });
+          return this.agentLedgerLifecycle.failureResult(
+            disabledMessage,
+            agentId
+          );
+        }
         // issue #2029：tasks[] 早退前仍需校验顶层 subagent_type 描述符与路由白名单
         if (agentInput.subagent_type) {
           const topType = this.getAgentType(agentInput.subagent_type);

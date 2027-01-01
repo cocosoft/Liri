@@ -8,6 +8,7 @@
  */
 import fs from 'fs/promises';
 import path from 'path';
+import type { LiriEvent } from '../types/events';
 import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import {
   DEFAULT_SESSION_CANARY_POLICY,
@@ -32,9 +33,14 @@ import {
   type ShadowScanResult,
 } from './SessionShadowScanner';
 import {
+  redactSensitiveText,
   renderSessionDiffReportHtml,
   type SessionCanonicalDiffReport,
 } from './SessionCanonicalDigest';
+import {
+  summarizeSessionEventSegments,
+  type SessionEventSegmentSummary,
+} from './SessionEventSegmentation';
 import {
   buildSessionKernelHealthReport,
   type SessionKernelHealthReport,
@@ -108,6 +114,8 @@ export interface SessionKernelMaintenanceOptions {
   limit?: number;
   /** diff 专用：附加 HTML 可读报告 */
   htmlReport?: boolean;
+  /** diff 专用：首个分歧事件前后展开的原始事件窗口半径（0=不展开） */
+  window?: number;
 }
 
 export type SessionKernelMaintenanceResult =
@@ -179,6 +187,9 @@ export type SessionKernelMaintenanceResult =
       diff: ShadowScanResult;
       canonicalDiff?: SessionCanonicalDiffReport;
       htmlReport?: string;
+      segments?: SessionEventSegmentSummary[];
+      eventWindow?: Array<{ seq: number; type: string; preview: string }>;
+      sources?: { legacyPath: string; kernel: string; readOnly: boolean };
     };
 
 export async function runSessionKernelMaintenance(
@@ -288,6 +299,41 @@ export async function runSessionKernelMaintenance(
       legacyFilePath,
       port,
     });
+    // Phase C：只读读取内核事件用于紧凑分段表与（可选）最小分歧窗口，不写盘
+    let kernelEvents: LiriEvent[] = [];
+    try {
+      const reader = await port.openReadOnly(options.sessionId);
+      try {
+        for await (const event of reader.readAll()) {
+          kernelEvents.push(event);
+        }
+      } finally {
+        await reader.close();
+      }
+    } catch {
+      // @ignore-catch — 内核不存在/不可读时 diff 仍返回影子对比结果与来源标注
+      kernelEvents = [];
+    }
+    const segments = summarizeSessionEventSegments(kernelEvents);
+    const firstSeq = diff.canonicalDiff?.firstDivergence?.eventSeq;
+    const radius = Math.max(0, Math.floor(options.window ?? 0));
+    let eventWindow:
+      | Array<{ seq: number; type: string; preview: string }>
+      | undefined;
+    if (radius > 0 && firstSeq !== undefined && kernelEvents.length > 0) {
+      const idx = kernelEvents.findIndex((e) => e.seq === firstSeq);
+      if (idx >= 0) {
+        eventWindow = kernelEvents
+          .slice(Math.max(0, idx - radius), idx + radius + 1)
+          .map((e) => ({
+            seq: e.seq,
+            type: e.type,
+            preview: redactSensitiveText(
+              JSON.stringify(e.data ?? {})
+            ).slice(0, 300),
+          }));
+      }
+    }
     return {
       command: SESSION_KERNEL_COMMAND.diff,
       diff,
@@ -299,6 +345,13 @@ export async function runSessionKernelMaintenance(
               : {}),
           }
         : {}),
+      ...(segments.length > 0 ? { segments } : {}),
+      ...(eventWindow ? { eventWindow } : {}),
+      sources: {
+        legacyPath: legacyFilePath,
+        kernel: 'session-kernel events (read-only)',
+        readOnly: true,
+      },
     };
   }
   if (options.command === SESSION_KERNEL_COMMAND.rollbackGeneration) {

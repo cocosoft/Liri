@@ -66,6 +66,7 @@ describe('SessionKernelMaintenance diff（Phase A 只读差分命令）', () => 
       kernelSessionsDir: kernelDir,
       sessionId: 's-diff',
       htmlReport: true,
+      window: 1,
     });
     expect(changed.command).toBe('diff');
     if (changed.command === 'diff') {
@@ -74,6 +75,10 @@ describe('SessionKernelMaintenance diff（Phase A 只读差分命令）', () => 
       expect(changed.canonicalDiff?.firstDivergence?.index).toBe(1);
       expect(changed.canonicalDiff?.firstDivergence?.eventSeq).toBeDefined();
       expect(changed.htmlReport).toContain('Session Canonical Diff');
+      expect(changed.segments?.length).toBeGreaterThan(0);
+      expect(changed.eventWindow?.length).toBeGreaterThan(0);
+      expect(changed.eventWindow?.some((e) => e.seq === changed.canonicalDiff?.firstDivergence?.eventSeq)).toBe(true);
+      expect(changed.sources).toMatchObject({ readOnly: true });
     }
   });
 });

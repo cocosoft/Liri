@@ -42,6 +42,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
   let execute = false;
   let allowTargetAheadOfDefault = false;
   let htmlReport = false;
+  let windowRadius = 0;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
@@ -58,6 +59,14 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     }
     if (arg === '--html') {
       htmlReport = true;
+      continue;
+    }
+    if (arg.startsWith('--window=')) {
+      const parsed = Number.parseInt(arg.slice('--window='.length), 10);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        throw new Error('--window 须为非负整数');
+      }
+      windowRadius = parsed;
       continue;
     }
     if (arg.startsWith('--')) {
@@ -130,6 +139,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     execute,
     ...(allowTargetAheadOfDefault ? { allowTargetAheadOfDefault: true } : {}),
     ...(htmlReport ? { htmlReport: true } : {}),
+    ...(windowRadius > 0 ? { window: windowRadius } : {}),
   };
 }
 

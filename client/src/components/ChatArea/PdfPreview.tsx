@@ -270,6 +270,7 @@ export default function PdfPreview({
     handleChange: handlePdfFormFieldChange,
     handleCommit: commitPdfFormField,
     failedFieldPage: pdfFormFailedPage,
+    failedFieldName: failedPdfFormFieldName,
     clearFailedFieldPage,
     highlightedField: highlightedPdfFormField,
     missingRequiredFields,
@@ -530,13 +531,29 @@ export default function PdfPreview({
     [totalPages],
   );
 
-  /** 表单填写失败时跳转并高亮字段所在页 */
+  /** 表单填写失败时跳转并高亮字段所在页，同时滚动字段到可视区域 */
   useEffect(() => {
     if (pdfFormFailedPage === null) return;
+    const failedName = failedPdfFormFieldName;
     goToPage(pdfFormFailedPage);
     setPdfFocusHighlightPage(pdfFormFailedPage);
     clearFailedFieldPage();
-  }, [pdfFormFailedPage, goToPage, clearFailedFieldPage]);
+    if (!failedName) return;
+    const timer = window.setTimeout(() => {
+      const field = containerRef.current?.querySelector<HTMLElement>(
+        `[data-testid="pdf-form-field-${failedName}"]`,
+      );
+      if (typeof field?.scrollIntoView === "function") {
+        field.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    pdfFormFailedPage,
+    failedPdfFormFieldName,
+    goToPage,
+    clearFailedFieldPage,
+  ]);
 
   /** 表单填写成功后滚动高亮字段到可视区域 */
   useEffect(() => {

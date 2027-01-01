@@ -8,7 +8,6 @@ import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
 import type { LiriEvent } from '../types/events';
 import { replaySessionEvents } from '../state/sessionInvariant';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
-import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 
 export interface SessionSummaryProjection {
   sessionId: string;
@@ -33,10 +32,9 @@ export interface ProjectedMessageMatch {
 }
 
 export function projectSessionSummary(
-  events: readonly LiriEvent[],
-  overlay?: SessionProjectionOverlay | null
+  events: readonly LiriEvent[]
 ): SessionSummaryProjection {
-  const surface = deriveSessionSurface(events, overlay);
+  const surface = deriveSessionSurface(events);
   const counts = computeConversationCounts(
     surface.messages as Array<{ role?: string }>
   );

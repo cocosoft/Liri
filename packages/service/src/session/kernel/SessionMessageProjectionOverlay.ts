@@ -1,9 +1,8 @@
 /**
  * 会话读时投影覆盖（删除墓碑 + 消息编辑覆盖）。
  *
- * 原始事件保持不可变；读取覆盖（删除墓碑/消息编辑）保存在会话 metadata/sidecar 中，
- * 新内核影子扫描与兼容读路径必须应用同一投影，避免把已删除/已改写内容
- * 重新暴露给影子门禁或搜索/列表读取。
+ * 原始事件保持不可变；读取覆盖（删除墓碑/消息编辑）以 session/message_projection 事件持久化，
+ * 内核读取、搜索、列表与诊断统一应用同一投影。
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -68,7 +67,7 @@ export function extractSessionProjectionOverlayFromEvents(
 
 /**
  * 合并投影覆盖快照：删除墓碑取并集（区间归并），编辑覆盖后写优先。
- * 用于事件事实源与旧 metadata 兼容桥合并（事件日志不因 metadata 缺失而丢失旧覆盖）。
+ * 用于合并事件日志内已有投影快照与本次新增快照（墓碑并集、编辑后写优先）。
  */
 export function mergeSessionProjectionOverlays(
   base?: SessionProjectionOverlay | null,

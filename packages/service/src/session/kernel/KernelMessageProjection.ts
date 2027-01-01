@@ -7,7 +7,6 @@ import type { LiriEvent } from '../types/events';
 import type { UnifiedMessage, MessageMetadata } from '../types/UnifiedMessage';
 import { MessageType, MessageRole } from '../types/UnifiedMessage';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
-import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 
 function roleToEnum(role: string): MessageRole {
   if (role === 'user') return MessageRole.USER;
@@ -26,10 +25,9 @@ function roleToType(role: string): MessageType {
 }
 
 export function projectKernelEventsToMessages(
-  events: readonly LiriEvent[],
-  overlay?: SessionProjectionOverlay | null
+  events: readonly LiriEvent[]
 ): UnifiedMessage[] {
-  const projection = deriveSessionSurface(events, overlay);
+  const projection = deriveSessionSurface(events);
   const sessionId = events[0]?.sessionId ?? '';
   return projection.messages.map((message) => {
     const metadata = {

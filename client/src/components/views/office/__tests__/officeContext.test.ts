@@ -112,12 +112,18 @@ describe("officeContext 文件上下文（Phase A）", () => {
               value: "RO",
               readOnly: true,
             },
+            {
+              name: "choice",
+              type: "dropdown",
+              value: ["B"],
+              options: ["A", "B"],
+            },
           ],
         },
       },
     ]);
     expect(out).toContain(
-      'formFields: name:text,required="Alice" | agree:checkbox="true" | locked:text,read-only="RO"',
+      'formFields: name:text,required="Alice" | agree:checkbox="true" | locked:text,read-only="RO" | choice:dropdown="B" options=[A/B]',
     );
   });
 

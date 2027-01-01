@@ -237,6 +237,7 @@ export interface OfficePdfFormFieldSummary {
   name: string;
   type: "text" | "checkbox" | "dropdown" | "radio" | "optionList" | "other";
   value?: string | boolean | string[];
+  options?: string[];
   required?: boolean;
   readOnly?: boolean;
 }

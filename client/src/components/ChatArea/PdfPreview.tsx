@@ -489,6 +489,7 @@ export default function PdfPreview({
               name: field.name,
               type: field.type,
               ...(field.value !== undefined ? { value: field.value } : {}),
+              ...(field.options?.length ? { options: field.options } : {}),
               ...(field.required ? { required: true } : {}),
               ...(field.readOnly ? { readOnly: true } : {}),
             })),

@@ -100,9 +100,12 @@ export function archiveCompactionTrajectory(
         typeof message.content === 'string'
           ? message.content
           : JSON.stringify(message.content ?? '');
+      const rawMessage = message as unknown as Record<string, unknown>;
       return {
         role: message.role,
-        ...(typeof message.name === 'string' ? { name: message.name } : {}),
+        ...(typeof rawMessage['name'] === 'string'
+          ? { name: rawMessage['name'] }
+          : {}),
         content: redact(rawContent.slice(0, MAX_MESSAGE_CONTENT_CHARS)),
         ...(message.tool_calls ? { toolCalls: message.tool_calls } : {}),
         ...(message.tool_call_id ? { toolCallId: message.tool_call_id } : {}),

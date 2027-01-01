@@ -98,6 +98,10 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'textStrokeColor',
   'text_stroke_width',
   'textStrokeWidth',
+  'gradient_start_color',
+  'gradientStartColor',
+  'gradient_end_color',
+  'gradientEndColor',
   'annotation_type',
   'type',
   'kind',
@@ -552,6 +556,12 @@ export async function applyPdfEditOperation(
           'text_stroke_width',
           'textStrokeWidth',
         ]),
+        gradientStartColor:
+          str(operation, ['gradient_start_color', 'gradientStartColor']) ||
+          undefined,
+        gradientEndColor:
+          str(operation, ['gradient_end_color', 'gradientEndColor']) ||
+          undefined,
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'text overlay';
@@ -697,6 +707,12 @@ export async function applyPdfEditOperation(
           'text_stroke_width',
           'textStrokeWidth',
         ]),
+        gradientStartColor:
+          str(operation, ['gradient_start_color', 'gradientStartColor']) ||
+          undefined,
+        gradientEndColor:
+          str(operation, ['gradient_end_color', 'gradientEndColor']) ||
+          undefined,
         borderRadius: num(operation, ['border_radius', 'borderRadius']),
         borderStyle: (() => {
           const raw = str(operation, ['border_style', 'borderStyle']);
@@ -777,6 +793,12 @@ export async function applyPdfEditOperation(
           'text_stroke_width',
           'textStrokeWidth',
         ]),
+        gradientStartColor:
+          str(operation, ['gradient_start_color', 'gradientStartColor']) ||
+          undefined,
+        gradientEndColor:
+          str(operation, ['gradient_end_color', 'gradientEndColor']) ||
+          undefined,
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'annotation';

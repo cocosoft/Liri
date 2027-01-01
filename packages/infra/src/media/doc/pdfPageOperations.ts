@@ -22,6 +22,7 @@ import {
   StandardFonts,
 } from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
+import { drawPdfOverlayText } from './pdfOverlayTextRenderer';
 import { parsePdfPageSelection } from '../pdf/PdfPageSelection';
 import {
   LANG_PROFILES,
@@ -575,6 +576,8 @@ export interface PdfTextOverlayOptions {
   textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
+  gradientStartColor?: string;
+  gradientEndColor?: string;
 }
 
 /** 在指定页的坐标位置叠加一段文字（矢量文字，不修改原页面内容流）。 */
@@ -614,7 +617,6 @@ export async function addPdfTextOverlayBuffer(
     throw new PdfPageOperationError('INVALID_ARGUMENT', 'PDF 没有任何页面');
   }
   const font = await loadOverlayFont(doc, text, options.fontPath);
-  const boldOffset = Math.max(0.2, fontSize * 0.03);
   const shadowOffset = validateShadowOffset(options.textShadowOffset, fontSize);
   const shadowVector = resolveShadowVector(
     shadowOffset,
@@ -623,47 +625,24 @@ export async function addPdfTextOverlayBuffer(
   const shadowColor = parseColor(options.textShadowColor ?? '#000000');
   const strokeOffset = validateStrokeWidth(options.textStrokeWidth, fontSize);
   const strokeColor = parseColor(options.textStrokeColor ?? '#000000');
-  const strokeDirections: Array<[number, number]> = [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ];
+  const gradient = resolveGradientColors(options);
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
-    const textOptions = {
-      x,
-      y,
-      size: fontSize,
+    drawPdfOverlayText(page, text, x, y, {
       font,
+      fontSize,
       color,
       opacity,
-      rotate: degrees(rotation),
-    };
-    if (options.textStroke) {
-      for (const [ox, oy] of strokeDirections) {
-        page.drawText(text, {
-          ...textOptions,
-          x: x + ox * strokeOffset,
-          y: y + oy * strokeOffset,
-          color: strokeColor,
-          opacity: Math.min(1, opacity * 0.85),
-        });
-      }
-    }
-    if (options.textShadow) {
-      page.drawText(text, {
-        ...textOptions,
-        x: x + shadowVector.dx,
-        y: y + shadowVector.dy,
-        color: shadowColor,
-        opacity: Math.min(1, opacity * 0.35),
-      });
-    }
-    page.drawText(text, textOptions);
-    if (options.bold) {
-      page.drawText(text, { ...textOptions, x: x + boldOffset });
-    }
+      rotation,
+      bold: options.bold,
+      textShadow: options.textShadow,
+      shadowColor,
+      shadowVector,
+      textStroke: options.textStroke,
+      strokeColor,
+      strokeWidth: strokeOffset,
+      ...gradient,
+    });
   }
   return savePdf(doc);
 }
@@ -999,6 +978,8 @@ export interface PdfStampOptions {
   textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
+  gradientStartColor?: string;
+  gradientEndColor?: string;
 }
 
 function validateStrokeWidth(
@@ -1049,6 +1030,26 @@ function resolveShadowVector(
   return {
     dx: offset * Math.cos(rad) * scale,
     dy: -offset * Math.sin(rad) * scale,
+  };
+}
+
+function resolveGradientColors(options: {
+  gradientStartColor?: string;
+  gradientEndColor?: string;
+}): {
+  gradientStart?: ReturnType<typeof rgb>;
+  gradientEnd?: ReturnType<typeof rgb>;
+} {
+  const start = options.gradientStartColor
+    ? parseColor(options.gradientStartColor)
+    : undefined;
+  const end = options.gradientEndColor
+    ? parseColor(options.gradientEndColor)
+    : undefined;
+  if (!start && !end) return {};
+  return {
+    gradientStart: start ?? end,
+    gradientEnd: end ?? start,
   };
 }
 
@@ -1204,15 +1205,6 @@ export async function addPdfStampBuffer(
     }
     const textX = textXBase;
     const textY = y + (height - textHeight) / 2;
-    const textOptions = {
-      x: textX,
-      y: textY,
-      size: fontSize,
-      font,
-      color,
-      opacity,
-      rotate: degrees(rotation),
-    };
     const shadowOffset = validateShadowOffset(
       options.textShadowOffset,
       fontSize
@@ -1224,38 +1216,22 @@ export async function addPdfStampBuffer(
     const shadowColor = parseColor(options.textShadowColor ?? '#000000');
     const strokeOffset = validateStrokeWidth(options.textStrokeWidth, fontSize);
     const strokeColor = parseColor(options.textStrokeColor ?? '#000000');
-    if (options.textStroke) {
-      for (const [ox, oy] of [
-        [-1, 0],
-        [1, 0],
-        [0, -1],
-        [0, 1],
-      ] as Array<[number, number]>) {
-        page.drawText(text, {
-          ...textOptions,
-          x: textX + ox * strokeOffset,
-          y: textY + oy * strokeOffset,
-          color: strokeColor,
-          opacity: Math.min(1, opacity * 0.85),
-        });
-      }
-    }
-    if (options.textShadow) {
-      page.drawText(text, {
-        ...textOptions,
-        x: textX + shadowVector.dx,
-        y: textY + shadowVector.dy,
-        color: shadowColor,
-        opacity: Math.min(1, opacity * 0.35),
-      });
-    }
-    page.drawText(text, textOptions);
-    if (options.bold) {
-      page.drawText(text, {
-        ...textOptions,
-        x: textX + Math.max(0.2, fontSize * 0.03),
-      });
-    }
+    const gradient = resolveGradientColors(options);
+    drawPdfOverlayText(page, text, textX, textY, {
+      font,
+      fontSize,
+      color,
+      opacity,
+      rotation,
+      bold: options.bold,
+      textShadow: options.textShadow,
+      shadowColor,
+      shadowVector,
+      textStroke: options.textStroke,
+      strokeColor,
+      strokeWidth: strokeOffset,
+      ...gradient,
+    });
   }
   return savePdf(doc);
 }
@@ -1282,6 +1258,8 @@ export interface PdfAnnotationOptions {
   textShadowAngle?: number;
   textStrokeColor?: string;
   textStrokeWidth?: number;
+  gradientStartColor?: string;
+  gradientEndColor?: string;
 }
 
 /** 在指定页叠加基础批注（高亮矩形或便签文本框）。 */
@@ -1379,7 +1357,6 @@ export async function addPdfAnnotationBuffer(
       borderWidth: 1,
       opacity,
     });
-    const boldOffset = Math.max(0.2, fontSize * 0.03);
     const shadowOffset = validateShadowOffset(
       options.textShadowOffset,
       fontSize
@@ -1391,46 +1368,25 @@ export async function addPdfAnnotationBuffer(
     const shadowColor = parseColor(options.textShadowColor ?? '#000000');
     const strokeOffset = validateStrokeWidth(options.textStrokeWidth, fontSize);
     const strokeColor = parseColor(options.textStrokeColor ?? '#000000');
+    const gradient = resolveGradientColors(options);
     lines.forEach((line, index) => {
       const lineX = x + 8;
       const lineY = y + height - 8 - fontSize - index * lineHeight;
-      const textOptions = {
-        x: lineX,
-        y: lineY,
-        size: fontSize,
+      drawPdfOverlayText(page, line, lineX, lineY, {
         font,
+        fontSize,
         color: textColor,
         opacity,
-      };
-      if (options.textStroke) {
-        for (const [ox, oy] of [
-          [-1, 0],
-          [1, 0],
-          [0, -1],
-          [0, 1],
-        ] as Array<[number, number]>) {
-          page.drawText(line, {
-            ...textOptions,
-            x: lineX + ox * strokeOffset,
-            y: lineY + oy * strokeOffset,
-            color: strokeColor,
-            opacity: Math.min(1, opacity * 0.85),
-          });
-        }
-      }
-      if (options.textShadow) {
-        page.drawText(line, {
-          ...textOptions,
-          x: lineX + shadowVector.dx,
-          y: lineY + shadowVector.dy,
-          color: shadowColor,
-          opacity: Math.min(1, opacity * 0.35),
-        });
-      }
-      page.drawText(line, textOptions);
-      if (options.bold) {
-        page.drawText(line, { ...textOptions, x: lineX + boldOffset });
-      }
+        rotation: 0,
+        bold: options.bold,
+        textShadow: options.textShadow,
+        shadowColor,
+        shadowVector,
+        textStroke: options.textStroke,
+        strokeColor,
+        strokeWidth: strokeOffset,
+        ...gradient,
+      });
     });
   }
   return savePdf(doc);

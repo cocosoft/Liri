@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getPdfPageCount } from '@openliri/infra/media/doc/pdfPageOperations';
-import { OfficeEditSessionService, OfficeEditSessionError } from '@openliri/office-doc/edit/OfficeEditSessionService';
+import {
+  OfficeEditSessionService,
+  OfficeEditSessionError,
+} from '@openliri/office-doc/edit/OfficeEditSessionService';
 import { PDFTool } from '@openliri/tool-office/PDFTool';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
@@ -70,7 +80,9 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     const before = readFileSync(source);
     const session = await service.create(source);
     expect(session.format).toBe('pdf');
-    expect(session.draftRelativePath).toBe('.office-drafts/pdf-sess-1/demo.pdf');
+    expect(session.draftRelativePath).toBe(
+      '.office-drafts/pdf-sess-1/demo.pdf'
+    );
 
     const rotate = await service.applyOperation('pdf-sess-1', {
       origin: 'user',
@@ -84,7 +96,12 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
 
     const watermark = await service.applyOperation('pdf-sess-1', {
       origin: 'ai',
-      operation: { action: 'watermark', text: 'DRAFT', pages: '1', opacity: 0.2 },
+      operation: {
+        action: 'watermark',
+        text: 'DRAFT',
+        pages: '1',
+        opacity: 0.2,
+      },
       expectedRevision: 1,
     });
     expect(watermark.revision).toBe(2);
@@ -160,6 +177,8 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         text_shadow_color: '#112233',
         text_shadow_offset: 4,
         text_shadow_angle: 135,
+        gradient_start_color: '#FF0000',
+        gradient_end_color: '#0000FF',
         text_stroke_color: '#445566',
         text_stroke_width: 1.5,
       },
@@ -181,6 +200,8 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(stampOverlay?.textShadowColor).toBe('#112233');
     expect(stampOverlay?.textShadowOffset).toBe(4);
     expect(stampOverlay?.textShadowAngle).toBe(135);
+    expect(stampOverlay?.gradientStartColor).toBe('#FF0000');
+    expect(stampOverlay?.gradientEndColor).toBe('#0000FF');
     expect(stampOverlay?.textStrokeColor).toBe('#445566');
     expect(stampOverlay?.textStrokeWidth).toBe(1.5);
     const annotation = await service.applyOperation('pdf-sess-1', {
@@ -244,7 +265,9 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(extracted.revision).toBe(2);
     expect(extracted.reference).toContain('#pdf:page=1');
     const afterExtract = await service.get('pdf-sess-1');
-    expect(await getPdfPageCount(readFileSync(afterExtract!.draftPath))).toBe(1);
+    expect(await getPdfPageCount(readFileSync(afterExtract!.draftPath))).toBe(
+      1
+    );
   });
 
   it('merge：把输出目录内其他 PDF 合并进当前草稿，忽略主文件路径', async () => {
@@ -275,8 +298,11 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     });
     // 构造带合法 zip 结构的 docx 以创建会话
     const { createNativeDocx } = await import('@openliri/tool-office');
-    const realDocx = createNativeDocx('表单测试', '# 标题\n\n正文', outDir)
-      .filePath;
+    const realDocx = createNativeDocx(
+      '表单测试',
+      '# 标题\n\n正文',
+      outDir
+    ).filePath;
     await docxService.create(realDocx);
     let err: unknown;
     try {
@@ -290,7 +316,9 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
 
   it('非法操作失败回滚草稿且不递增 revision', async () => {
     await service.create(source);
-    const draftBefore = readFileSync(join(outDir, '.office-drafts', 'pdf-sess-1', 'demo.pdf'));
+    const draftBefore = readFileSync(
+      join(outDir, '.office-drafts', 'pdf-sess-1', 'demo.pdf')
+    );
     let err: unknown;
     try {
       await service.applyOperation('pdf-sess-1', {

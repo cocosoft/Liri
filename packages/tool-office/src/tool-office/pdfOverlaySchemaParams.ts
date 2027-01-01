@@ -104,4 +104,16 @@ export const PDF_OVERLAY_SCHEMA_PARAMS: ToolParam[] = [
     description: 'For overlay actions: text stroke width in pt (0.1-10)',
     required: false,
   },
+  {
+    name: 'gradient_start_color',
+    type: 'string',
+    description: 'For overlay actions: text horizontal gradient start color #RRGGBB',
+    required: false,
+  },
+  {
+    name: 'gradient_end_color',
+    type: 'string',
+    description: 'For overlay actions: text horizontal gradient end color #RRGGBB',
+    required: false,
+  },
 ];

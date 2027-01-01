@@ -64,6 +64,10 @@ export function PdfOverlayInspector({
   const [borderColor, setBorderColor] = useState(
     normalizeColor(overlay.borderColor ?? overlay.color ?? "#cc0000"),
   );
+  const [fillEnabled, setFillEnabled] = useState(Boolean(overlay.fillColor));
+  const [fillColor, setFillColor] = useState(
+    normalizeColor(overlay.fillColor ?? "#ffffff"),
+  );
 
   useEffect(() => {
     setColor(normalizeColor(overlay.color));
@@ -78,6 +82,8 @@ export function PdfOverlayInspector({
     setBorderColor(
       normalizeColor(overlay.borderColor ?? overlay.color ?? "#cc0000"),
     );
+    setFillEnabled(Boolean(overlay.fillColor));
+    setFillColor(normalizeColor(overlay.fillColor ?? "#ffffff"));
   }, [
     overlay.revision,
     overlay.color,
@@ -90,6 +96,7 @@ export function PdfOverlayInspector({
     overlay.fontPath,
     overlay.borderWidth,
     overlay.borderColor,
+    overlay.fillColor,
     defaultWidth,
     defaultHeight,
   ]);
@@ -298,6 +305,37 @@ export function PdfOverlayInspector({
                 if (next !== current) onUpdate({ border_color: next });
               }}
               className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              data-testid="pdf-overlay-inspector-fill-enabled"
+              checked={fillEnabled}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setFillEnabled(checked);
+                onUpdate({
+                  fill_color: checked ? normalizeColor(fillColor) : "",
+                });
+              }}
+              className="h-3 w-3"
+            />
+            {t("office.pdfOverlayFillColor", "填充色")}
+            <input
+              type="color"
+              data-testid="pdf-overlay-inspector-fill-color"
+              value={fillColor}
+              disabled={!fillEnabled}
+              onChange={(event) => setFillColor(event.target.value)}
+              onBlur={() => {
+                if (!fillEnabled) return;
+                const next = normalizeColor(fillColor);
+                if (next !== normalizeColor(overlay.fillColor ?? "#ffffff")) {
+                  onUpdate({ fill_color: next });
+                }
+              }}
+              className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0 disabled:opacity-40"
             />
           </label>
         </>

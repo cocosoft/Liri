@@ -52,6 +52,14 @@ export function createWorkspaceOpsFacade(): () => Promise<WorkspaceOpsPort> {
         return {
           get: (projectId: string) => store.get(projectId),
           list: (workspaceId: string) => store.list(workspaceId),
+          // #2832：批量项目排序（一次调用/一次广播）
+          reorderProjects: (
+            entries: Array<{
+              id: string;
+              sortOrder: number;
+              expectedUpdatedAt?: string;
+            }>
+          ) => store.reorderProjects(entries),
           create: (data: Record<string, unknown>) =>
             store.create(data as never),
           update: (projectId: string, updates: Record<string, unknown>) =>
@@ -442,6 +450,14 @@ export function createWorkspaceOpsFacade(): () => Promise<WorkspaceOpsPort> {
           }),
           getProjectStore: () => ({
             list: (workspaceId: string) => projectStore.list(workspaceId),
+            // #2832：批量排序端口（与主 ProjectStore 门面一致）
+            reorderProjects: (
+              entries: Array<{
+                id: string;
+                sortOrder: number;
+                expectedUpdatedAt?: string;
+              }>
+            ) => projectStore.reorderProjects(entries),
             create: (params: Record<string, unknown>) =>
               projectStore.create(params as never),
             get: (projectId: string) => projectStore.get(projectId),

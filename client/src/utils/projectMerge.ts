@@ -6,7 +6,7 @@
 import type { ProjectListItem } from "@/services/projectService";
 import type { Workspace } from "@/stores/root-store/types";
 import { createDefaultWorkspaceLayout } from "@/stores/root-store/types";
-import { sessionBelongsToProject } from "@/stores/selectors";
+import { resolveSessionWorkspaceId } from "@/stores/selectors";
 
 export interface WorkspaceCreateInput {
   id: string;
@@ -204,14 +204,19 @@ export function sortProjectsByRecentSession(
   projects: readonly Workspace[],
   sessions: readonly SessionLike[],
 ): Workspace[] {
-  const latestOf = (projectId: string): number => {
-    let latest = 0;
-    for (const session of sessions) {
-      if (!sessionBelongsToProject(session, projectId)) continue;
-      latest = Math.max(latest, projectSessionTs(session));
-    }
-    return latest;
-  };
+  // #2832：预计算 projectId -> 最近会话时间（O(S)），排序阶段 O(P log P) 不再重复扫描。
+  const latestByProject = new Map<string, number>();
+  for (const session of sessions) {
+    const effective =
+      (session.projectId ?? "").trim() ||
+      resolveSessionWorkspaceId(session.workspaceId ?? undefined);
+    if (!effective) continue;
+    const ts = projectSessionTs(session);
+    const prev = latestByProject.get(effective) ?? 0;
+    if (ts > prev) latestByProject.set(effective, ts);
+  }
+  const latestOf = (projectId: string): number =>
+    latestByProject.get(projectId) ?? 0;
   return [...projects].sort(
     (a, b) => latestOf(b.id) - latestOf(a.id) || a.id.localeCompare(b.id),
   );

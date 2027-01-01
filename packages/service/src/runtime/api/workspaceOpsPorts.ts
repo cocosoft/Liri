@@ -58,6 +58,18 @@ export interface ProjectStorePort {
   } | null;
   /** 传入 workspaceId ⇒ 仅该 workspace（旧链路）；缺省 ⇒ 全部可访问项目（首页目录） */
   list(workspaceId?: string): unknown;
+  /** #2832：批量持久化项目手动排序（一次调用/一次广播） */
+  reorderProjects(
+    entries: Array<{
+      id: string;
+      sortOrder: number;
+      expectedUpdatedAt?: string;
+    }>
+  ): {
+    updated: Array<{ id: string; updatedAt?: string; sortOrder?: number }>;
+    missing: string[];
+    conflicts: Array<{ id: string; currentUpdatedAt: string }>;
+  };
   /** app 侧返回值仅被读 `id` ⇒ 最小投影 */
   create(data: Record<string, unknown>): { id: string };
   update(projectId: string, updates: Record<string, unknown>): unknown;

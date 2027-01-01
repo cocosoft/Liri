@@ -76,6 +76,12 @@ export class ProjectStore {
   /** 存储目录 */
   private storeDir: string;
 
+  /** #2832：按文件 mtime+size 缓存已解析项目，列表热读不再逐个 readFileSync/JSON.parse */
+  private fileCache = new Map<
+    string,
+    { mtimeMs: number; size: number; project: Project }
+  >();
+
   /** 工作项存储（用于构建看板） */
   private workItemStore: WorkItemStore;
 
@@ -190,20 +196,36 @@ export class ProjectStore {
           continue;
         }
         try {
-          const content = readFileSync(projectPath, 'utf-8');
-          const parsed = JSON.parse(content) as unknown;
+          const stat = statSync(projectPath);
+          const cached = this.fileCache.get(projectPath);
+          let project: Project;
           if (
-            !parsed ||
-            typeof parsed !== 'object' ||
-            Array.isArray(parsed) ||
-            (parsed as { id?: unknown }).id !== entry.name
+            cached &&
+            cached.mtimeMs === stat.mtimeMs &&
+            cached.size === stat.size
           ) {
-            logger.warn('跳过 id 与目录名不一致的新格式项目文件', {
-              dir: entry.name,
+            project = cached.project;
+          } else {
+            const content = readFileSync(projectPath, 'utf-8');
+            const parsed = JSON.parse(content) as unknown;
+            if (
+              !parsed ||
+              typeof parsed !== 'object' ||
+              Array.isArray(parsed) ||
+              (parsed as { id?: unknown }).id !== entry.name
+            ) {
+              logger.warn('跳过 id 与目录名不一致的新格式项目文件', {
+                dir: entry.name,
+              });
+              continue;
+            }
+            project = parsed as Project;
+            this.fileCache.set(projectPath, {
+              mtimeMs: stat.mtimeMs,
+              size: stat.size,
+              project,
             });
-            continue;
           }
-          const project = parsed as Project;
           existingNewDirs.add(entry.name);
           // 多租户 P3：已认证身份看不到他人项目（本地身份 `canAccessOwnerKey` 恒真）
           if (
@@ -211,7 +233,12 @@ export class ProjectStore {
             canAccessOwnerKey(project.ownerKey) &&
             !seen.has(project.id)
           ) {
-            projects.push(project);
+            projects.push({
+              ...project,
+              ...(project.sessionIds
+                ? { sessionIds: [...project.sessionIds] }
+                : {}),
+            });
             seen.add(project.id);
           }
         } catch {
@@ -262,6 +289,11 @@ export class ProjectStore {
             // @ignore-catch 旧路径项目 JSON 损坏时跳过，不阻断列表与迁移
           }
         }
+      }
+
+      // #2832：清理本轮扫描不存在的缓存项（外部删除/迁移后不残留）。
+      for (const cachedPath of this.fileCache.keys()) {
+        if (!existsSync(cachedPath)) this.fileCache.delete(cachedPath);
       }
 
       // Phase 0.C：置顶优先；同为置顶按 sortOrder 升序；其余按最近更新倒序。
@@ -464,6 +496,52 @@ export class ProjectStore {
   relocate(id: string, nextSandboxPath: string): RelocateProjectResult | null {
     const result = relocateProject(this, id, nextSandboxPath);
     return result;
+  }
+
+  /**
+   * #2832：批量持久化项目手动排序（一次调用/一次广播；按 expectedUpdatedAt 做乐观并发校验）。
+   */
+  reorderProjects(
+    entries: Array<{
+      id: string;
+      sortOrder: number;
+      expectedUpdatedAt?: string;
+    }>
+  ): {
+    updated: Project[];
+    missing: string[];
+    conflicts: Array<{ id: string; currentUpdatedAt: string }>;
+  } {
+    const byId = new Map(this.list().map((project) => [project.id, project]));
+    const updated: Project[] = [];
+    const missing: string[] = [];
+    const conflicts: Array<{ id: string; currentUpdatedAt: string }> = [];
+    const now = new Date().toISOString();
+    for (const entry of entries) {
+      const project = byId.get(entry.id);
+      if (!project) {
+        missing.push(entry.id);
+        continue;
+      }
+      if (
+        entry.expectedUpdatedAt !== undefined &&
+        project.updatedAt !== entry.expectedUpdatedAt
+      ) {
+        conflicts.push({
+          id: entry.id,
+          currentUpdatedAt: project.updatedAt,
+        });
+        continue;
+      }
+      if (project.sortOrder === entry.sortOrder) {
+        updated.push(project);
+        continue;
+      }
+      const next: Project = { ...project, sortOrder: entry.sortOrder, updatedAt: now };
+      this.save(next);
+      updated.push(next);
+    }
+    return { updated, missing, conflicts };
   }
 
   /**

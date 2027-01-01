@@ -232,6 +232,14 @@ function sessionDirName(sessionId: string): string {
   return `s_${encodeURIComponent(sessionId)}`;
 }
 
+/** 内核会话目录绝对路径（复用会话目录编码规则，供软删除/恢复等生命周期操作使用） */
+export function kernelSessionDirPath(
+  rootDir: string,
+  sessionId: string
+): string {
+  return path.join(rootDir, sessionDirName(sessionId));
+}
+
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);

@@ -10,7 +10,7 @@
  * - 旧投影：`<dataDir>/sessions/<worktreeHash>/<sessionId>/messages.jsonl`
  */
 import { existsSync, readdirSync } from 'fs';
-import { stat as fsStat } from 'fs/promises';
+import { mkdir, readdir, rename, stat as fsStat } from 'fs/promises';
 import { join } from 'path';
 import {
   resolveScopedDataDir,
@@ -32,7 +32,10 @@ import {
   type UnifiedSession,
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
-import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import {
+  JsonlSessionPersistence,
+  kernelSessionDirPath,
+} from '@modules/session/kernel/JsonlSessionPersistence';
 import {
   extractSessionProjectionOverlayFromEvents,
   mergeSessionProjectionOverlays,
@@ -67,6 +70,8 @@ import {
 
 export const KERNEL_POLICY_FILE_NAME = 'session-kernel-canary.json';
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
+const KERNEL_TRASH_DIR_NAME = '.trash';
+const KERNEL_TRASH_PREFIX = 'trash_';
 
 const logger = getLogger('chat:kernelRuntimeProvider');
 
@@ -467,6 +472,98 @@ export class KernelRuntimeProvider {
   }
 
   /**
+   * #2895：软删除内核承载会话的数据（移入内核回收站，保留策略标记），供会话回收站恢复。
+   * 仅移动内核会话目录（含事件日志与消息快照）；legacy-only 会话无内核目录时幂等 no-op。
+   */
+  async trashKernelSession(sessionId: string): Promise<void> {
+    const { dataDir } = this.resolveContext();
+    const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
+    if (this.runtime) {
+      await this.runtime.releaseSession(sessionId);
+    }
+    this.sessionByIdCache.delete(sessionId);
+    this.projectionOverlayCache.delete(sessionId);
+    const source = kernelSessionDirPath(kernelRoot, sessionId);
+    try {
+      const st = await fsStat(source);
+      if (!st.isDirectory()) {
+        throw new Error(`kernel session path is not a directory: ${source}`);
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw err;
+    }
+    const trashRoot = join(kernelRoot, KERNEL_TRASH_DIR_NAME);
+    await mkdir(trashRoot, { recursive: true });
+    const encodedId = encodeURIComponent(sessionId);
+    let ts = Date.now();
+    let target = join(trashRoot, `${KERNEL_TRASH_PREFIX}${encodedId}_${ts}`);
+    while (existsSync(target)) {
+      ts += 1;
+      target = join(trashRoot, `${KERNEL_TRASH_PREFIX}${encodedId}_${ts}`);
+    }
+    await rename(source, target);
+  }
+
+  /**
+   * #2895：从内核回收站恢复会话数据（按 legacy trashId 时间戳优先匹配，缺省恢复最新一份）。
+   * 无内核回收站条目（legacy-only/旧软删）时返回 false，不影响 legacy 恢复。
+   */
+  async restoreKernelSession(
+    sessionId: string,
+    legacyTrashId?: string
+  ): Promise<boolean> {
+    const { dataDir } = this.resolveContext();
+    const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
+    if (this.runtime) {
+      await this.runtime.releaseSession(sessionId);
+    }
+    this.sessionByIdCache.delete(sessionId);
+    this.projectionOverlayCache.delete(sessionId);
+    const target = kernelSessionDirPath(kernelRoot, sessionId);
+    if (existsSync(target)) return true;
+    const trashRoot = join(kernelRoot, KERNEL_TRASH_DIR_NAME);
+    let entries: string[];
+    try {
+      entries = await readdir(trashRoot);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw err;
+    }
+    const prefix = `${KERNEL_TRASH_PREFIX}${encodeURIComponent(sessionId)}_`;
+    const candidates: Array<{ name: string; ts: number }> = [];
+    for (const name of entries) {
+      if (!name.startsWith(prefix)) continue;
+      const suffix = name.slice(prefix.length);
+      if (!/^\d+$/.test(suffix)) continue;
+      const ts = Number(suffix);
+      if (!Number.isFinite(ts) || ts <= 0) continue;
+      candidates.push({ name, ts });
+    }
+    if (candidates.length === 0) return false;
+    candidates.sort((a, b) => b.ts - a.ts);
+    let chosen = candidates[0];
+    if (legacyTrashId) {
+      const match = /_(\d+)$/.exec(legacyTrashId);
+      if (match) {
+        const legacyTs = Number(match[1]);
+        const exact = candidates.find((c) => c.ts === legacyTs);
+        if (exact) {
+          chosen = exact;
+        } else if (Number.isFinite(legacyTs)) {
+          // legacy 与内核回收站时间戳为两次先后调用，毫秒可能不同；取最接近的一次
+          chosen = [...candidates].sort(
+            (a, b) => Math.abs(a.ts - legacyTs) - Math.abs(b.ts - legacyTs)
+          )[0];
+        }
+      }
+    }
+    await mkdir(kernelRoot, { recursive: true });
+    await rename(join(trashRoot, chosen.name), target);
+    return true;
+  }
+
+  /**
    * 删除内核承载会话的数据与策略标记（幂等；运行时删除失败会上抛，供会话删除 fail-closed）。
    */
   async deleteKernelSession(sessionId: string): Promise<void> {
@@ -834,7 +931,8 @@ export function createGatewayKernelRead(
         const archivedAt = str('archivedAt');
         const section = str('section');
         const lastReadAt =
-          typeof meta.lastReadAt === 'number' && Number.isFinite(meta.lastReadAt)
+          typeof meta.lastReadAt === 'number' &&
+          Number.isFinite(meta.lastReadAt)
             ? meta.lastReadAt
             : undefined;
         return {
@@ -855,6 +953,9 @@ export function createGatewayKernelRead(
     searchMessagesFTS: async (query, options) =>
       provider.searchKernelMessages(query, options),
     deleteSession: async (sessionId) => provider.deleteKernelSession(sessionId),
+    trashSession: async (sessionId) => provider.trashKernelSession(sessionId),
+    restoreTrashSession: async (sessionId, trashId) =>
+      provider.restoreKernelSession(sessionId, trashId),
     readSessionEvents: (sessionId) =>
       provider.readSessionEventsForKernel(sessionId),
     readSessionGeneration: (sessionId) =>

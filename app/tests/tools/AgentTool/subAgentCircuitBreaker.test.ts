@@ -124,7 +124,23 @@ describe('P2-1 子代理轮级熔断', () => {
     expect(result.error ?? '').toContain('failing_tool');
   });
 
-  test('连续 2 轮环境阻塞（permission_denied）⇒ environment_blocked', async () => {
+  test('连续 2 轮环境阻塞（env_unavailable）⇒ environment_blocked', async () => {
+    const result = await runEngine(
+      'failing_tool',
+      makeTool({
+        success: false,
+        output: 'environment unavailable',
+        failureKind: 'env_unavailable',
+      }),
+      10
+    );
+    expect(result.terminationReason).toBe('environment_blocked');
+    expect(result.turnsUsed).toBe(2);
+    expect(result.completed).toBe(false);
+    expect(result.error ?? '').toContain('env_unavailable');
+  });
+
+  test('permission_denied 属可修正拒绝（#2647）⇒ 计入 invalid，3 轮后 circuit_breaker', async () => {
     const result = await runEngine(
       'failing_tool',
       makeTool({
@@ -134,10 +150,10 @@ describe('P2-1 子代理轮级熔断', () => {
       }),
       10
     );
-    expect(result.terminationReason).toBe('environment_blocked');
-    expect(result.turnsUsed).toBe(2);
+    expect(result.terminationReason).toBe('circuit_breaker');
+    expect(result.turnsUsed).toBe(3);
     expect(result.completed).toBe(false);
-    expect(result.error ?? '').toContain('permission_denied');
+    expect(result.error ?? '').toContain('failing_tool');
   });
 
   test('负向对照：工具一直成功 ⇒ 不触发熔断（走到 maxTurns）', async () => {

@@ -196,8 +196,9 @@ describe('sidechat HTTP handler（Issue #56）', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.options).toMatchObject({
       sideChat: true,
-      childTitle: 'Side chat (1)',
+      defaultChildTitle: 'Side chat (1)',
     });
+    expect(calls[0]?.options.childTitle).toBeUndefined();
   });
 
   test('Issue #1686 空白未使用侧会话不占用默认标题序号，已用侧会话仍计数', async () => {
@@ -229,8 +230,9 @@ describe('sidechat HTTP handler（Issue #56）', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.options).toMatchObject({
       sideChat: true,
-      childTitle: 'Side chat (1)',
+      defaultChildTitle: 'Side chat (1)',
     });
+    expect(calls[0]?.options.childTitle).toBeUndefined();
   });
 
   test('显式 childTitle 优先于默认标题', async () => {

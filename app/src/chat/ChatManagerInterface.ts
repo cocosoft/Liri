@@ -176,7 +176,12 @@ export interface ChatManager {
    */
   forkSession(
     sourceId: string,
-    options?: { boundary?: number; childTitle?: string; childId?: string }
+    options?: {
+      boundary?: number;
+      childTitle?: string;
+      defaultChildTitle?: string;
+      childId?: string;
+    }
   ): ReturnType<SessionGateway['forkSession']>;
 
   /**

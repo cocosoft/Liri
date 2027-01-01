@@ -686,6 +686,7 @@ export class SessionAgentOps {
     options: {
       boundary?: number;
       childTitle?: string;
+      defaultChildTitle?: string;
       childId?: string;
       truncateBeforeMessageId?: string;
       sideChat?: boolean;

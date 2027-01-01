@@ -135,6 +135,8 @@ export function copyPlanStateForForkMetadata(metadata: unknown): {
 export interface ForkSessionOptions {
   boundary?: number;
   childTitle?: string;
+  /** #2897：建议默认标题（不锁标题，允许后续自动命名） */
+  defaultChildTitle?: string;
   childId?: string;
   /**
    * 「编辑并另存为分支」：只保留该消息**之前**的历史（在源会话事件上解析边界）。
@@ -300,7 +302,7 @@ export async function forkSessionFrom(
     const forkedPlanState = copyPlanStateForForkMetadata(source.metadata);
     const child = await deps.createSession({
       id: options.childId,
-      title: options.childTitle,
+      title: options.childTitle ?? options.defaultChildTitle,
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
@@ -597,7 +599,7 @@ async function forkKernelSessionFrom(
     const forkedPlanState = copyPlanStateForForkMetadata(source?.metadata);
     const child = await deps.createSession({
       id: options.childId,
-      title: options.childTitle,
+      title: options.childTitle ?? options.defaultChildTitle,
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,

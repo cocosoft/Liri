@@ -86,6 +86,7 @@ export async function handleCreateSideChat(
       });
       return;
     }
+    let suggestedChildTitle: string | undefined;
     if (!childTitle) {
       const sessions = (await coreAPI.listSessions()) as unknown as Array<{
         id?: string;
@@ -133,7 +134,8 @@ export async function handleCreateSideChat(
           titleCandidates.push(session);
         }
       }
-      childTitle = nextSideChatTitle({
+      // #2897：未显式指定标题时仅作为建议默认标题透传，不写 titleLocked/manual
+      suggestedChildTitle = nextSideChatTitle({
         sourceId: sessionId,
         sessions: titleCandidates,
         ...(titlePrefix ? { titlePrefix } : {}),
@@ -141,7 +143,11 @@ export async function handleCreateSideChat(
     }
     const result = await coreAPI.forkSession(sessionId, {
       sideChat: true,
-      ...(childTitle ? { childTitle } : {}),
+      ...(childTitle
+        ? { childTitle }
+        : suggestedChildTitle
+          ? { defaultChildTitle: suggestedChildTitle }
+          : {}),
     });
     if (!result.success || !result.session) {
       sendApiError(res, {

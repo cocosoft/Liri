@@ -20,6 +20,7 @@
  *   upgrade-format 批量升级会话日志格式（默认 dry-run；--execute 才落盘）
  *   diff       单会话只读 canonical 差分（定位首个分歧消息/字段；--html 附加报告）
  *   bisect     单会话只读分段前缀二分（legacy events.jsonl vs 内核事件，定位首个分歧段）
+ *   replay     单会话只读回放校验（冷派生 vs legacy 导出 vs 目录投影）
  *
  * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
  */
@@ -107,7 +108,8 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.cleanupLegacy &&
     command !== SESSION_KERNEL_COMMAND.upgradeFormat &&
     command !== SESSION_KERNEL_COMMAND.diff &&
-    command !== SESSION_KERNEL_COMMAND.bisect
+    command !== SESSION_KERNEL_COMMAND.bisect &&
+    command !== SESSION_KERNEL_COMMAND.replay
   ) {
     throw new Error(
       `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format`

@@ -95,6 +95,7 @@ export const SESSION_KERNEL_COMMAND = {
   upgradeFormat: 'upgrade-format',
   diff: 'diff',
   bisect: 'bisect',
+  replay: 'replay',
 } as const;
 
 export type SessionKernelCommand =
@@ -209,6 +210,11 @@ export type SessionKernelMaintenanceResult =
       sessionId: string;
       bisect: EventPrefixBisectionResult;
       sources: { legacyPath: string; kernel: string; readOnly: boolean };
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.replay;
+      sessionId: string;
+      replay: import('./SessionTraceReplay').SessionTraceReplayReport;
     };
 
 export async function runSessionKernelMaintenance(
@@ -289,6 +295,19 @@ export async function runSessionKernelMaintenance(
     return {
       command: SESSION_KERNEL_COMMAND.verify,
       verify: await port.verifyFormat(options.sessionId),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.replay) {
+    if (!options.sessionId) throw new Error('replay requires sessionId');
+    const { replayKernelSessionTrace } = await import('./SessionTraceReplay');
+    const replay = await replayKernelSessionTrace({
+      port,
+      sessionId: options.sessionId,
+    });
+    return {
+      command: SESSION_KERNEL_COMMAND.replay,
+      sessionId: options.sessionId,
+      replay,
     };
   }
   if (options.command === SESSION_KERNEL_COMMAND.bisect) {

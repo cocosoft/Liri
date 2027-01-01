@@ -511,6 +511,11 @@ export {
   type TranscriptExportResult,
 } from './kernel/SessionTranscriptExport.js';
 export {
+  replayKernelSessionTrace,
+  type SessionTraceReplayReport,
+  type SessionTraceReplayIssue,
+} from './kernel/SessionTraceReplay.js';
+export {
   segmentSessionEvents,
   summarizeSessionEventSegments,
   bisectFirstDivergentEventSegment,

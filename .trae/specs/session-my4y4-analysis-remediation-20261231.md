@@ -157,3 +157,4 @@
   - 定向回归（`tests/memory` 全量 + GlobTool + memorySearchService / recallMemoryScope + eventIdxGapRepair + oversizedQuarantineCleanup）**696 pass / 0 fail**（214 files）；
   - `app` / `packages/infra` / `packages/service` / `packages/tool-agent` / `packages/tool-workspace` typecheck 全部通过；
   - `bun run scripts/lint-architecture.ts` 通过（0 错误 0 警告）；受改动大文件 `SessionGateway.ts` 1989 行 ≤ 2000；`MemoryManager.ts` 仍落在既有 FSZ-M030 豁免期内。
+  - 真机重启验证（2027-01-01 08:43 本地，buildCommit `938ba24e4`，`drift.drifted=false`，后端 18990 / 前端 1420 均 200）：启动日志确认 `SessionGateway: 过期隔离产物已清理 removedFiles=1 freedBytes=82644246`（#2800 预算生效），`SessionGateway: 启动巡检修复 events.idx 断档 scanned=23 repaired=14 skipped=9 failed=0`（#2801 一次性巡检生效）。

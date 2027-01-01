@@ -297,6 +297,7 @@ export const enWorkspaceOffice = {
   pdfOverlayAnnotationHighlight: "Highlight",
   pdfOverlayAnnotationNote: "Note",
   pdfOverlayAnnotationNoteHint: "Note annotations require text content",
+  pdfOverlayBorderRadius: "Corner radius",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

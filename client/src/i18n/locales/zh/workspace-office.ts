@@ -280,6 +280,7 @@ export const zhWorkspaceOffice = {
   pdfOverlayAnnotationHighlight: "高亮",
   pdfOverlayAnnotationNote: "便签",
   pdfOverlayAnnotationNoteHint: "便签批注需要文本内容",
+  pdfOverlayBorderRadius: "圆角",
   pdfFormFieldFailed: "填写表单字段失败",
   editFieldPdfFlatten: "压平表单",
   editFieldPdfPages: "页码范围（如 all / 1-3 / 1,3）",

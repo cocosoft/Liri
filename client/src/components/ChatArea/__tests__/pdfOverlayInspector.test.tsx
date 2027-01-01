@@ -76,6 +76,13 @@ describe("PdfOverlayInspector", () => {
     fireEvent.blur(borderColor);
     expect(onUpdate).toHaveBeenCalledWith({ border_color: "#00aa00" });
 
+    const borderRadius = screen.getByTestId(
+      "pdf-overlay-inspector-border-radius",
+    ) as HTMLInputElement;
+    fireEvent.change(borderRadius, { target: { value: "8" } });
+    fireEvent.blur(borderRadius);
+    expect(onUpdate).toHaveBeenCalledWith({ border_radius: 8 });
+
     const fillEnabled = screen.getByTestId(
       "pdf-overlay-inspector-fill-enabled",
     ) as HTMLInputElement;

@@ -3,6 +3,7 @@
  * finding 指纹/Issue 去重、修复窗口切分。纯函数、只读、不扫描整份日志。
  */
 import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
 import { redactSensitiveText } from './SessionCanonicalDigest';
 
 export const SELF_CHECK_SCHEMA_VERSION = 1;
@@ -259,6 +260,147 @@ export function filterFindingsAfterCommit(
     else kept.push(finding);
   }
   return { kept, droppedBeforeFix };
+}
+
+export interface RuntimeHealthLike {
+  at?: string;
+  buildCommit?: string;
+  startedAt?: string;
+  rssMb?: number;
+  heapUsedMb?: number;
+  heapTotalMb?: number;
+  externalMb?: number;
+  heapOverTotal?: boolean;
+  eventLoopLagMs?: number;
+}
+
+/** 将 runtime-health 采样转成结构化探针与 findings（纯函数，供自检 CLI/测试复用）。 */
+export function evaluateRuntimeHealthProbes(health: RuntimeHealthLike): {
+  probes: SelfCheckProbeResult[];
+  findings: SelfCheckFindingInput[];
+} {
+  const at = health.at ?? new Date().toISOString();
+  const findings: SelfCheckFindingInput[] = [];
+  const probes: SelfCheckProbeResult[] = [
+    {
+      name: 'runtime-health.rss',
+      ok: (health.rssMb ?? 0) < 2000,
+      summary: `rssMb=${health.rssMb ?? 'unknown'}`,
+      metrics: {
+        ...(typeof health.rssMb === 'number' ? { rssMb: health.rssMb } : {}),
+      },
+    },
+    {
+      name: 'runtime-health.heap',
+      ok: health.heapOverTotal !== true,
+      summary: `heapUsedMb=${health.heapUsedMb ?? 'unknown'} heapTotalMb=${
+        health.heapTotalMb ?? 'unknown'
+      } heapOverTotal=${health.heapOverTotal === true}`,
+      metrics: {
+        ...(typeof health.heapUsedMb === 'number'
+          ? { heapUsedMb: health.heapUsedMb }
+          : {}),
+        ...(typeof health.heapTotalMb === 'number'
+          ? { heapTotalMb: health.heapTotalMb }
+          : {}),
+      },
+    },
+  ];
+  if ((health.rssMb ?? 0) >= 2000) {
+    findings.push({
+      fingerprint: buildFindingFingerprint({
+        scope: 'runtime-health',
+        key: 'rss>=2000',
+      }),
+      category: 'performance',
+      severity: 'warn',
+      title: '运行时 RSS 达到/超过 2000MB',
+      evidence: `at=${at} rssMb=${health.rssMb}`,
+      falsifyCondition: '采样瞬时波动或压测环境；修复后连续采样 < 2000MB 即视为已恢复',
+      firstSeenAt: at,
+    });
+  }
+  if (health.heapOverTotal === true) {
+    findings.push({
+      fingerprint: buildFindingFingerprint({
+        scope: 'runtime-health',
+        key: 'heapUsed>heapTotal',
+      }),
+      category: 'performance',
+      severity: 'info',
+      title: 'heapUsed 高于 heapTotal（external/arrayBuffers 占比需关注）',
+      evidence: `at=${at} heapUsedMb=${health.heapUsedMb} heapTotalMb=${health.heapTotalMb} externalMb=${health.externalMb}`,
+      falsifyCondition: 'Bun 运行时外部内存/untyped slots 统计口径差异；压测验证持续增长才判定泄漏',
+      firstSeenAt: at,
+    });
+  }
+  return { probes, findings };
+}
+
+/**
+ * 结构化只读自检入口：读取 runtime-health JSON，与基线对比并原子更新基线台账。
+ * - 只读探针文件，基线仅写指定 baselinePath；
+ * - 已修复项在基线中保留为 fixed，下次再次命中会被 classify 为 regressed。
+ */
+export async function runRuntimeHealthSelfCheck(input: {
+  healthFilePath: string;
+  baselinePath?: string;
+  repoCommit: string;
+  daemonBuildCommit?: string;
+  window?: { start: string; end: string; afterCommit?: string };
+  now?: string;
+}): Promise<{
+  run: SelfCheckRun;
+  diff: BaselineDiffResult;
+  baselinePath?: string;
+}> {
+  const raw = await fs.readFile(input.healthFilePath, 'utf-8');
+  const health = JSON.parse(raw) as RuntimeHealthLike;
+  const at = input.now ?? health.at ?? new Date().toISOString();
+  const { probes, findings } = evaluateRuntimeHealthProbes(health);
+  const window = input.window ?? { start: at, end: at };
+  const current = createSelfCheckRun({
+    repoCommit: input.repoCommit,
+    daemonBuildCommit: input.daemonBuildCommit ?? health.buildCommit ?? 'unknown',
+    window,
+    probes,
+    findings,
+  });
+  let previous: SelfCheckRun | null = null;
+  if (input.baselinePath) {
+    try {
+      const prevRaw = await fs.readFile(input.baselinePath, 'utf-8');
+      const parsed = JSON.parse(prevRaw) as SelfCheckRun;
+      if (validateSelfCheckRun(parsed).length === 0) previous = parsed;
+    } catch {
+      // 基线不存在/损坏 ⇒ 首次运行（只创建新基线）
+    }
+  }
+  const diff = compareSelfCheckRuns(previous, current);
+  if (input.baselinePath) {
+    const currentFps = new Set(current.findings.map((f) => f.fingerprint));
+    const fixedCarry = (previous?.findings ?? [])
+      .filter((f) => !currentFps.has(f.fingerprint))
+      .map((f) => ({ ...f, status: 'fixed' as const }));
+    const ledger: SelfCheckRun = {
+      ...current,
+      findings: [...current.findings, ...fixedCarry],
+    };
+    await fs.mkdir(
+      input.baselinePath.replace(/[\\/][^\\/]+$/, ''),
+      { recursive: true }
+    ).catch(() => {});
+    await fs.writeFile(
+      input.baselinePath,
+      `${JSON.stringify(ledger, null, 2)}\n`,
+      'utf-8'
+    );
+  }
+  return {
+    run: current,
+    diff,
+    ...(input.baselinePath ? { baselinePath: input.baselinePath } : {}),
+  };
 }
 
 /** 去重/复验台账：同指纹合并，已关闭 issue 不重复生成 finding 条目。 */

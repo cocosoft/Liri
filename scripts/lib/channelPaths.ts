@@ -2,7 +2,7 @@
  * 通道源码位置**单一事实源**（P0 拆包前置，2026-11-13）
  *
  * **背景**：`channels` 的物理位置被多处各写一份 —— 生成脚本（`gen-status` / `gen-support-levels`）、
- * 凭据迁移脚本（`migrate-channel-credentials`）。拆包（`app/src/channels` →
+ * 历史通道路径说明（原凭据迁移脚本已随旧迁移清理移除）。拆包（`app/src/channels` →
  * `packages/channels/src/channels`）时任一漏改都是 AR-3「门禁不得因搬目录而静默失焦」：
  * 生成脚本会**响亮失败**（事实源不存在 ⇒ fail-closed），但凭据脚本的相对导入会直接断链。
  *
@@ -29,3 +29,4 @@ export function channelPath(projectDir: string, ...segments: string[]): string {
 export function channelRepoRel(...segments: string[]): string {
   return [CHANNEL_SRC_REL, ...segments].join('/');
 }
+

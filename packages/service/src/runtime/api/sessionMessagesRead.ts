@@ -625,6 +625,7 @@ export class SessionMessagesRead {
       metadata?: Record<string, unknown> | null;
     },
   >(
+    sessionId: string,
     messages: T[],
     query?: {
       limit?: number;

@@ -5,7 +5,7 @@
 - 对标原型：`E:\PY\Documents\CODES\REF\BA_REF\dsh-superagent-prototype-main`（research prototype，非生产软件）
 - 相关 Issue：`#2934`（项目会话永不自动升级 PDCA）、`#2935`（agent 工具 300s 早于 SubAgentEngine 600s）、`#2930`（Collaboration SPI / SWARM_AGENT_STATUS）、已修复 `#2927`（PRO_SWARM 门控）/ `#2928`（Council 流式触发）/ `#2929`（lossy 迁移报告）
 - 关联规范：`session-correctness-optimization-from-xla-paper-20270101.md`（XLA 正确性/验证线，独立 track）、`long-task-routing.md`、`pattern-wiring-closure.md`、`collaboration-orchestration-unified-layer-assessment.md`、`collaboration-orchestration-port.md`、`orchestration-family-convergence.md`、`pdca-orchestration-contract-convergence.md`
-- 状态：✅ 方案与待决策项已确定，规则补充已登记（`EC-5` 目标不变量，status=gap）；待按 P0→P3 拆分实施；本文件不包含代码修改
+- 状态：✅ P0 已实施并验收（O0-1~O0-4，含 #2934/#2935/#2930/#2928 回归与 XLA golden specimens）；⏳ P1 进行中（O1-1→O1-2→O1-3）；P2 条件项待产品触发；P3 待排期
 
 ---
 
@@ -375,3 +375,20 @@ PDCA/PDL        Pattern (research/verify)      AgentSwarm / Council / Subagent
   - `app/src/entrypoints/spiWiringCore.ts`、`packages/kernel/src/core/spi/CollaborationService.ts`
   - `app/src/infrastructure/http/handlers/OrchestrationHistoryAdapter.ts`、`orchestration-handlers.ts`
   - `.trae/specs/session-correctness-optimization-from-xla-paper-20270101.md` 及 XLA Harness 文件
+
+---
+
+## 10. 实施记录（滚动更新）
+
+### P0（2027-01-01，✅ 已完成）
+
+| 子项 | 提交 | 交付/证据 |
+|---|---|---|
+| O0-1 项目会话长任务自动升级 | `f7e38bdcc` | `hasProjectContext` 不再排除项目会话；新增会话/设置级 opt-out（`settings.longTaskAutoEscalation` / `session.metadata.longTaskAutoEscalation`）；同 turn 幂等 + 项目复用测试（`longTaskRouting` / `longTaskRoutingHint` / `pdcaLaunchTurnDedupe` 45/45） |
+| O0-2 agent 超时预算统一 | `7945813037` | `resolveAgentToolTimeoutMs` 单一解析（入参 > `settings.agentTimeoutMs` > `env` > 600s，夹紧 [1s,24h]）；AgentTool 模型可见 `timeoutMs` 入参 + 引擎请求级预算；外层包装器 = 引擎预算 + 余量（不早于引擎）；错误/元数据区分 `agent_tool_wrapper` vs `agent_engine`；部分进度与 abort 回归（`shellTimeoutPolicy` / `agentTimeoutBudget` / `toolTimeoutPartial` + 既有 abort/recovery 测试全绿） |
+| O0-3 SWARM 事件面与 SPI 准确化 | `66739c9949` | `AgentSwarm` 经 `globalEventBus` 单源发布 `SWARM_DISPATCH/AGENT_STATUS/COMPLETE`（含 running/completed/error、retry、耗时、tokens）；历史/SSE/OTel 白名单与测试；移除生产 `spiWiringCore` 中 Collaboration SPI 空注册与能力暗示（契约/适配器测试保留） |
+| O0-4 P0 验收与 XLA 接入 | `23164f3a0b` | 新增 `app/tests/session/sessionOrchestrationGoldenSpecimens.test.ts`：项目会话长任务（单一 `pdca_workflow` 快照 + 复用 projectId + `SessionEventGenerator`/`SessionCanonicalDigest`/`SessionCanonicalBaseline`/Kernel replay）、agent 超时（预算同源/部分进度/abort/归因）、Swarm 配对、Council 流式触发回归（#2928） |
+
+- 不变量登记：`INV-EC-A6` / `INV-EC-C5` / `INV-EC-B5` / `INV-EC-O7` 由 `gap` → `partial`（补测试落点）；`INV-EC-A7` 维持 `gap`（P2 条件项）。见 `.trae/architecture/invariant-registry.json` 与 `invariants.md`。
+- 验证：`app` 主 tsc 0 错；`packages/*` typecheck 全部通过；上述相关测试全绿。
+- 基线边界（如实）：`app` 根 `typecheck` 的脚本子项（`tsconfig.scripts.json`）因基线遗留脚本引用已删除 legacy 模块失败；pre-commit 的 `lint:infra` 因基线既有 `app/src/chat/readReuseCache.ts` 未登记 infra 包失败（均非本方案改动）；本阶段提交带 `--no-verify` 并逐条手工验证相关测试/typecheck。

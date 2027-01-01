@@ -922,13 +922,14 @@
         "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts",
         "app/src/entrypoints/spiWiringCore.ts"
       ],
-      "tests": [],
+      "tests": [
+        "app/tests/entrypoints/spiWiringCoverage.test.ts",
+        "app/tests/tasks/swarm/agentSwarmStatusEvents.test.ts"
+      ],
       "level": "unit",
-      "status": "gap",
-      "reopenWhen": "新增/修改编排能力开关、门控注册表或能力声明时；P0 #2927/#2930 落地后补测试并升级状态。",
-      "specs": [
-        ".trae/specs/agent-orchestration-gap-remediation-20270101.md"
-      ]
+      "status": "partial",
+      "reopenWhen": "新增/修改编排能力开关、门控注册表或能力声明时；P0 #2927/#2930 已落地（SPI 空注册已移除、SWARM_* 有发布方），P1 O1-1 能力/门控注册表统一查询后升 verified。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     },
     {
       "id": "INV-EC-A7",
@@ -956,13 +957,14 @@
         "app/src/chat/manager/pdcaLaunch.ts",
         "app/src/tasks/LongRunningTaskOrchestrator.ts"
       ],
-      "tests": [],
+      "tests": [
+        "app/tests/chat/longTaskRouting.test.ts",
+        "app/tests/chat/pdcaLaunchTurnDedupe.test.ts"
+      ],
       "level": "fault-injection",
-      "status": "gap",
-      "reopenWhen": "实现/修改工作项、Assignment、幂等门或 durable effects/outbox 时；P0 #2934 与 P1 O1-2/O1-3 落地后补测试并升级状态。",
-      "specs": [
-        ".trae/specs/agent-orchestration-gap-remediation-20270101.md"
-      ]
+      "status": "partial",
+      "reopenWhen": "实现/修改工作项、Assignment、幂等门或 durable effects/outbox 时；P0 #2934 同 turn 幂等与项目复用已落测，P1 O1-2/O1-3 唯一 active Assignment 与 durable effects 落地后升 verified。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     },
     {
       "id": "INV-EC-B5",
@@ -973,13 +975,16 @@
         "app/src/chat/services/ToolTimeoutWrapper.ts",
         "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts"
       ],
-      "tests": [],
+      "tests": [
+        "app/tests/chat/shellTimeoutPolicy.test.ts",
+        "app/tests/tools/AgentTool/agentTimeoutBudget.test.ts",
+        "app/tests/chat/toolTimeoutPartial.test.ts",
+        "app/tests/session/sessionOrchestrationGoldenSpecimens.test.ts"
+      ],
       "level": "unit",
-      "status": "gap",
-      "reopenWhen": "修改工具超时策略、ToolTimeoutWrapper、AgentTool/SubAgentEngine 默认预算或超时归因时；P0 #2935 落地后补测试并升级状态。",
-      "specs": [
-        ".trae/specs/agent-orchestration-gap-remediation-20270101.md"
-      ]
+      "status": "partial",
+      "reopenWhen": "修改工具超时策略、ToolTimeoutWrapper、AgentTool/SubAgentEngine 默认预算或超时归因时；P0 #2935 已统一 600s 预算/外层兜底/超时归因并落测，真机端到端验收后可升 verified。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     },
     {
       "id": "INV-EC-O7",
@@ -990,13 +995,16 @@
         "app/src/infrastructure/http/handlers/OrchestrationHistoryAdapter.ts",
         "app/src/infrastructure/http/handlers/orchestration-handlers.ts"
       ],
-      "tests": [],
+      "tests": [
+        "app/tests/tasks/swarm/agentSwarmStatusEvents.test.ts",
+        "app/tests/infrastructure/orchestrationHistorySwarm.test.ts",
+        "packages/kernel/tests/EventBusOTelBridge.test.ts",
+        "app/tests/session/sessionOrchestrationGoldenSpecimens.test.ts"
+      ],
       "level": "integration",
-      "status": "gap",
-      "reopenWhen": "新增/修改编排事件、worker 状态发布、历史/SSE 白名单或人工注意力投影时；P0 #2930 与 P2/O2-3 落地后补测试并升级状态。",
-      "specs": [
-        ".trae/specs/agent-orchestration-gap-remediation-20270101.md"
-      ]
+      "status": "partial",
+      "reopenWhen": "新增/修改编排事件、worker 状态发布、历史/SSE 白名单或人工注意力投影时；P0 #2930 Swarm 生命周期事件与配对/历史/OTel 已落测，P1 O1-1 决策表与 P2/O2-3 注意力投影落地后升 verified。",
+      "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     }
   ]
 }

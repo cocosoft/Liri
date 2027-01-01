@@ -84,11 +84,11 @@
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
 | INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
 | INV-EC-O6 | 每次尝试必须可重建（每条 `request/start` 必配 `request/end`，结局归因不得静默） | verified |
-| INV-EC-A6 | 编排能力/门控无死配置，关闭态不可执行且状态可查询 | gap |
+| INV-EC-A6 | 编排能力/门控无死配置，关闭态不可执行且状态可查询 | partial |
 | INV-EC-A7 | 外部来源工作仅按版本化 Policy + Mandate 准入，外部文本不可提权 | gap |
-| INV-EC-C5 | 编排工作项唯一 active Assignment/owner，幂等派工与副作用先落盘 | gap |
-| INV-EC-B5 | 编排预算/超时单一事实源，超时中止底层并如实归因 | gap |
-| INV-EC-O7 | 编排决策/worker 状态/注意力事件同源可回放 | gap |
+| INV-EC-C5 | 编排工作项唯一 active Assignment/owner，幂等派工与副作用先落盘 | partial |
+| INV-EC-B5 | 编排预算/超时单一事实源，超时中止底层并如实归因 | partial |
+| INV-EC-O7 | 编排决策/worker 状态/注意力事件同源可回放 | partial |
 
 ---
 
@@ -96,10 +96,10 @@
 
 > **执行契约链（EC）缺口（2026-12-01，S5 更新；2026-12-12 按注册表复核）**：`gap` **0 条**
 >（O3 已由 `outputIntegrity` 的检测+归因与单测补齐；原记「A4 为 gap」与注册表不符 —— A4 实为 `partial`）。
-> `partial` 12 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O4；
-> `verified` 7 条 —— C3 / B4 / O1 / **O2** / O3 / O5 / **O6**。
-> 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 12 + verified 7）。
-> 编排控制面补充（EC-5，2027-01-01）：`INV-EC-A6/A7/C5/B5/O7` 初始 `status=gap`（5 条），暂无自动化验证；随 `.trae/specs/agent-orchestration-gap-remediation-20270101.md` 的 P0–P2 落地补测试/读数后逐条升级。
+> `partial` 16 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O4 / **A6 / C5 / B5 / O7**；
+> `verified` 7 条 —— C3 / B4 / O1 / **O2** / O3 / O5 / **O6**；`gap` 1 条 —— **A7**（P2 条件项）。
+> 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 24 条 = partial 16 + verified 7 + gap 1）。
+> 编排控制面补充（EC-5，2027-01-01）：`INV-EC-A6/C5/B5/O7` 随 P0（#2934/#2935/#2930）落地补齐测试并升 `partial`（A7 维持 `gap`，P2 外部/主动来源启用前不宣称）；P1 O1-1 能力表、O1-2/O1-3 工作项与 durable effects、P2/O2-3 注意力投影落地后再升 `verified`。
 > O2（2026-12-13 升 verified）：五类语义（`not_found` / `aborted` / `permission_denied` /
 > `env_unavailable` / `sandbox_write_denied`，后者承接不变量里的 `sandbox_denied`）在
 > `packages/**` + `app/src` **各至少一处**真实注入点，且 `resolveToolFailureText()` 在

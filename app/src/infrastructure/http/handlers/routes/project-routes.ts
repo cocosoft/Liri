@@ -57,6 +57,7 @@ import {
   handleMigrateFiles,
   handleMigrateProjects,
   handleRelocateProject,
+  handleReorderProjects,
   handleSetProjectAutonomy,
   handleUpdateProject,
 } from '../project-handlers';
@@ -195,6 +196,12 @@ async function dispatchProjectCollectionRoutes(
   }
   if (method === 'POST' && url === '/v1/projects') {
     await handleCreateProject(req, res, broadcastEvent);
+    return true;
+  }
+
+  // #2832：批量项目排序（必须在 /v1/projects/:id 之前）
+  if (method === 'POST' && url === '/v1/projects/reorder') {
+    await handleReorderProjects(req, res, broadcastEvent);
     return true;
   }
 

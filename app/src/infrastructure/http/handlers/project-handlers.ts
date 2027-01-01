@@ -86,9 +86,8 @@ async function getProjectStore() {
  */
 let ledgerReconcilePromise: Promise<void> | null = null;
 async function ensureProjectSessionLedgerReconciled(): Promise<void> {
-  const { getRequestPrincipal, isLocalPrincipal } = await import(
-    '@openliri/kernel/identity/requestScope'
-  );
+  const { getRequestPrincipal, isLocalPrincipal } =
+    await import('@openliri/kernel/identity/requestScope');
   if (!isLocalPrincipal(getRequestPrincipal())) return;
   if (!ledgerReconcilePromise) {
     ledgerReconcilePromise = (async () => {
@@ -372,6 +371,86 @@ export function hasProjectUpdatedAtConflict(
     typeof currentUpdatedAt === 'string' &&
     currentUpdatedAt !== expectedUpdatedAt
   );
+}
+
+// ─── 批量排序 POST /v1/projects/reorder ───
+/** #2832：批量持久化项目手动排序（一次请求、单次 project:changed 广播）。 */
+export async function handleReorderProjects(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  broadcastEvent?: (event: string, data: unknown) => void
+): Promise<void> {
+  try {
+    const raw = parseJsonObjectBody(await readBody(req));
+    if (!raw || !Array.isArray(raw.items)) {
+      json(res, 400, { error: 'items 必须是数组' });
+      return;
+    }
+    const entries: Array<{
+      id: string;
+      sortOrder: number;
+      expectedUpdatedAt?: string;
+    }> = [];
+    for (const item of raw.items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        json(res, 400, { error: 'items 元素必须是对象' });
+        return;
+      }
+      const row = item as Record<string, unknown>;
+      if (typeof row.id !== 'string' || !row.id) {
+        json(res, 400, { error: 'items[].id 必须是非空字符串' });
+        return;
+      }
+      if (
+        typeof row.sortOrder !== 'number' ||
+        !Number.isFinite(row.sortOrder)
+      ) {
+        json(res, 400, { error: 'items[].sortOrder 必须是有限数字' });
+        return;
+      }
+      if (
+        row.expectedUpdatedAt !== undefined &&
+        typeof row.expectedUpdatedAt !== 'string'
+      ) {
+        json(res, 400, { error: 'items[].expectedUpdatedAt 必须是字符串' });
+        return;
+      }
+      entries.push({
+        id: row.id,
+        sortOrder: row.sortOrder,
+        ...(typeof row.expectedUpdatedAt === 'string'
+          ? { expectedUpdatedAt: row.expectedUpdatedAt }
+          : {}),
+      });
+    }
+    const store = await getProjectStore();
+    const result = store.reorderProjects(entries);
+    if (result.conflicts.length > 0) {
+      json(res, 409, {
+        error: '项目已被其他窗口修改，请刷新后重试',
+        code: 'updated_at_conflict',
+        conflicts: result.conflicts,
+      });
+      return;
+    }
+    if (result.updated.length > 0) {
+      broadcastEvent?.('project:changed', {
+        action: 'reordered',
+        projectIds: result.updated.map((p) => p.id),
+      });
+    }
+    json(res, 200, {
+      success: true,
+      projects: result.updated,
+      missing: result.missing,
+    });
+  } catch (e) {
+    await handleError(e, {
+      module: 'project:handlers',
+      action: 'reorderProjects',
+    });
+    json(res, 500, { error: '批量排序失败' });
+  }
 }
 
 // ─── PATCH /v1/projects/:projectId — 更新项目 ───

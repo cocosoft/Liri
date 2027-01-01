@@ -31,6 +31,7 @@ import {
   renameProject,
   updateProjectPin,
   updateProjectSortOrder,
+  reorderProjects,
   updateProjectStatus,
   updateProjectWorkItem,
 } from "@/services/projectService";
@@ -473,16 +474,39 @@ export const createWorkspaceSlice: StateCreator<
       return { worktrees: next };
     });
     try {
-      const results = await Promise.all(
-        orderedIds.map(async (id, index) => {
-          if (!prev.has(id)) return { id, updatedAt: undefined };
+      // #2832：批量化排序（一次请求、后端只广播一次 project:changed）。
+      const items = orderedIds
+        .map((id, index) => ({ id, index }))
+        .filter(({ id }) => prev.has(id))
+        .map(({ id, index }) => {
           const expected = remotePrev.get(id);
-          const updatedAt = expected
-            ? await updateProjectSortOrder(id, index, expected)
-            : await updateProjectSortOrder(id, index);
-          return { id, updatedAt };
-        }),
-      );
+          return {
+            id,
+            sortOrder: index,
+            ...(expected ? { expectedUpdatedAt: expected } : {}),
+          };
+        });
+      const batchResults =
+        items.length > 0
+          ? await reorderProjects(items).catch(async (batchErr) => {
+              logger.warn(
+                "项目批量排序接口失败，回退逐条持久化",
+                { error: String(batchErr) },
+              );
+              return Promise.all(
+                items.map(async ({ id, sortOrder, expectedUpdatedAt }) => ({
+                  id,
+                  updatedAt: expectedUpdatedAt
+                    ? await updateProjectSortOrder(id, sortOrder, expectedUpdatedAt)
+                    : await updateProjectSortOrder(id, sortOrder),
+                })),
+              );
+            })
+          : [];
+      const results = orderedIds.map((id) => ({
+        id,
+        updatedAt: batchResults.find((r) => r.id === id)?.updatedAt,
+      }));
       const nextRemote = new Map(
         results
           .filter(

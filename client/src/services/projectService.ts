@@ -446,6 +446,40 @@ export async function updateProjectSortOrder(
 }
 
 /**
+ * #2832：批量持久化项目手动排序（一次请求/一次后端广播）。
+ * 返回更新后的 `{id, updatedAt}` 供乐观并发基线回写。
+ */
+export async function reorderProjects(
+  items: Array<{
+    id: string;
+    sortOrder: number;
+    expectedUpdatedAt?: string;
+  }>,
+): Promise<Array<{ id: string; updatedAt?: string }>> {
+  const res = await fetch(`${ENDPOINTS.project.base}/reorder`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items }),
+  });
+  const data = (await res.json().catch(() => null)) as {
+    error?: string;
+    projects?: Array<{ id?: unknown; updatedAt?: unknown }>;
+  } | null;
+  if (!res.ok) {
+    throw new Error(data?.error || `批量更新排序失败（HTTP ${res.status}）`);
+  }
+  return (data?.projects ?? [])
+    .filter(
+      (p): p is { id: string; updatedAt?: string } =>
+        typeof p.id === "string" && p.id.length > 0,
+    )
+    .map((p) => ({
+      id: p.id,
+      ...(typeof p.updatedAt === "string" ? { updatedAt: p.updatedAt } : {}),
+    }));
+}
+
+/**
  * 项目「重新定位」：**只改指向，不复制/不移动文件**（§九）。
  *
  * 后端要求目标**已存在且是目录**；失败时 `error` 里给的是可操作中文原因。

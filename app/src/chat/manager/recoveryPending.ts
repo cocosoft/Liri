@@ -84,21 +84,16 @@ export async function bootstrapPendingRecoveryImpl(
         'user/message',
         'assistant/status',
       ];
-      let events: LiriEvent[];
-      if (host.kernelRecovery?.readRecentSessionEvents) {
-        events = await host.kernelRecovery.readRecentSessionEvents(sessionId, {
+      if (!host.kernelRecovery?.readRecentSessionEvents) {
+        continue;
+      }
+      const events = await host.kernelRecovery.readRecentSessionEvents(
+        sessionId,
+        {
           types: pendingTypes,
           window: PENDING_SCAN_WINDOW,
-        });
-      } else {
-        const log = host.getOrCreateEventLog(sessionId);
-        const tailSeq = await log.getTailSeq();
-        // 只读尾部窗口：挂起态必在**未完结轮尾部**（投影按尾轮判定）
-        events = await log.read({
-          fromSeq: Math.max(1, tailSeq - PENDING_SCAN_WINDOW),
-          types: pendingTypes,
-        });
-      }
+        }
+      );
       const pending = projectPendingSuspensions(events, {
         sessionId,
         timeoutMs: state.timeoutMs,
@@ -148,9 +143,12 @@ async function settleSuspension(
   };
   const appendChecked =
     host.kernelRecovery?.appendEventChecked ?? host.appendEventChecked;
-  const result = appendChecked
-    ? await appendChecked(sessionId, event)
-    : await host.getOrCreateEventLog(sessionId).append(event);
+  if (!appendChecked) {
+    throw new Error(
+      `挂起结算缺少内核写入钩子：sessionId=${sessionId} questionId=${plan.questionId}`
+    );
+  }
+  const result = await appendChecked(sessionId, event);
   if (!result.ok) {
     throw new Error(
       `挂起结算事件落盘失败（${result.reason}）：sessionId=${sessionId} questionId=${plan.questionId}`

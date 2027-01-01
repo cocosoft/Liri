@@ -632,9 +632,11 @@ export class ChatRecovery {
     try {
       const appendChecked =
         this.kernelRecovery?.appendEventChecked ?? this.deps.appendEventChecked;
-      const result = appendChecked
-        ? await appendChecked(sessionId, event)
-        : await this.deps.getOrCreateEventLog(sessionId).append(event);
+      if (!appendChecked) {
+        logger.warn('空转暂停提示无内核写入钩子，跳过落盘', { sessionId });
+        return;
+      }
+      const result = await appendChecked(sessionId, event);
       if (!result.ok) {
         logger.warn('空转暂停提示落盘失败', {
           sessionId,
@@ -716,22 +718,12 @@ export class ChatRecovery {
   async rebuildTrailingTurnFromEvents(
     sessionId: string
   ): Promise<Awaited<ReturnType<StreamingAutoCheckpoint['restore']>>> {
-    let events: LiriEvent[];
-    if (this.kernelRecovery?.readRecentSessionEvents) {
-      events = await this.kernelRecovery.readRecentSessionEvents(sessionId, {
-        window: 3000,
-      });
-      if (events.length === 0) return null;
-    } else {
-      const log = this.deps.getOrCreateEventLog(sessionId);
-      const tailSeq = await log.getTailSeq();
-      if (tailSeq <= 0) return null;
-      events = await log.read({
-        fromSeq: Math.max(1, tailSeq - 3000 + 1),
-        limit: 3000,
-      });
-      if (events.length === 0) return null;
-    }
+    if (!this.kernelRecovery?.readRecentSessionEvents) return null;
+    const events = await this.kernelRecovery.readRecentSessionEvents(
+      sessionId,
+      { window: 3000 }
+    );
+    if (events.length === 0) return null;
 
     // answered：已有终态（result/canceled）的工具——已答项不重复执行
     const { pending, answered } = extractPendingToolCallsFromEvents(events);

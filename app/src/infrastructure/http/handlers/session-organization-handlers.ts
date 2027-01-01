@@ -8,7 +8,7 @@ import {
   validateReadSeq,
   type LineageSession,
 } from '@modules/session/kernel/SessionOrganization';
-import { isSideChatUnused } from '@modules/session';
+import { isSideChatUnused, readMetadataRevision } from '@modules/session';
 import { sendApiError, type HandlerCtx } from './handler-utils';
 import {
   sendBadRequest,
@@ -95,48 +95,66 @@ export async function handleUpdateSessionReadState(
     }
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
-    const session = await coreAPI.getSession(sessionId, {
-      skipMessageCounts: true,
-    });
-    if (!session) {
-      sendNotFound(res, 'Session not found');
+    const raw = data.lastReadSeq;
+    // #2861：读状态更新使用 expectedMetadataRevision CAS；冲突时重读最新状态重试，
+    // 避免并发请求（如 10 与 8 乱序完成）使 lastReadSeq 回退。
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const session = await coreAPI.getSession(sessionId, {
+        skipMessageCounts: true,
+      });
+      if (!session) {
+        sendNotFound(res, 'Session not found');
+        return;
+      }
+      const lastSeq = await sessionLastSeq(sessionId);
+      const metadata = (session.metadata ?? {}) as Record<string, unknown>;
+      const current =
+        typeof metadata.lastReadSeq === 'number' &&
+        Number.isInteger(metadata.lastReadSeq)
+          ? Math.min(Math.max(0, metadata.lastReadSeq), lastSeq)
+          : 0;
+      let requested = lastSeq;
+      if (raw !== undefined) {
+        if (typeof raw !== 'number' || !validateReadSeq(raw, lastSeq)) {
+          sendBadRequest(
+            res,
+            `lastReadSeq must be an integer in [0, ${lastSeq}]`
+          );
+          return;
+        }
+        if (raw < current) {
+          sendBadRequest(res, 'lastReadSeq must not move backwards');
+          return;
+        }
+        requested = raw;
+      }
+      const now = Date.now();
+      const state = advanceReadState(current, requested, lastSeq, now);
+      const expectedMetadataRevision = readMetadataRevision(metadata);
+      try {
+        await coreAPI.updateSessionMeta(sessionId, {
+          lastReadSeq: state.lastReadSeq,
+          lastReadAt: state.lastReadAt,
+          expectedMetadataRevision,
+        });
+      } catch (err) {
+        const code =
+          err && typeof err === 'object'
+            ? (err as { code?: unknown }).code
+            : undefined;
+        if (code === 'SESSION_METADATA_CONFLICT' && attempt < 2) {
+          continue;
+        }
+        throw err;
+      }
+      ctx.broadcastEvent('session:meta_updated', {
+        id: sessionId,
+        lastReadSeq: state.lastReadSeq,
+        lastReadAt: state.lastReadAt,
+      });
+      sendJsonPayload(req, res, { sessionId, ...state, lastSeq }, 200);
       return;
     }
-    const lastSeq = await sessionLastSeq(sessionId);
-    const metadata = (session.metadata ?? {}) as Record<string, unknown>;
-    const current =
-      typeof metadata.lastReadSeq === 'number' &&
-      Number.isInteger(metadata.lastReadSeq)
-        ? Math.min(Math.max(0, metadata.lastReadSeq), lastSeq)
-        : 0;
-    const raw = data.lastReadSeq;
-    let requested = lastSeq;
-    if (raw !== undefined) {
-      if (typeof raw !== 'number' || !validateReadSeq(raw, lastSeq)) {
-        sendBadRequest(
-          res,
-          `lastReadSeq must be an integer in [0, ${lastSeq}]`
-        );
-        return;
-      }
-      if (raw < current) {
-        sendBadRequest(res, 'lastReadSeq must not move backwards');
-        return;
-      }
-      requested = raw;
-    }
-    const now = Date.now();
-    const state = advanceReadState(current, requested, lastSeq, now);
-    await coreAPI.updateSessionMeta(sessionId, {
-      lastReadSeq: state.lastReadSeq,
-      lastReadAt: state.lastReadAt,
-    });
-    ctx.broadcastEvent('session:meta_updated', {
-      id: sessionId,
-      lastReadSeq: state.lastReadSeq,
-      lastReadAt: state.lastReadAt,
-    });
-    sendJsonPayload(req, res, { sessionId, ...state, lastSeq }, 200);
   } catch (err) {
     logger.warn('更新会话读状态失败', {
       sessionId,

@@ -478,4 +478,65 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(readFileSync(session.draftPath).equals(before)).toBe(false);
     expect((await service.get(session.id))?.revision).toBe(1);
   });
+
+  it('PDFTool 会话叠加动作：update_overlay / delete_overlay 修改已有草稿叠加对象', async () => {
+    await service.create(source);
+    const tool = new PDFTool(() => outDir, service);
+    const created = await tool.execute(
+      {
+        action: 'text_overlay',
+        filepath: source,
+        page: 1,
+        text: 'TOOL-OVERLAY',
+        x: 100,
+        y: 200,
+      },
+      {} as never
+    );
+    expect(created.success).toBe(true);
+    const overlays = await service.listPdfOverlays('pdf-sess-1');
+    expect(overlays).toHaveLength(1);
+    const revision = overlays[0]!.revision;
+    const updated = await tool.execute(
+      {
+        action: 'update_overlay',
+        filepath: source,
+        target_revision: revision,
+        x: 222,
+        bold: true,
+        text_shadow: true,
+      },
+      {} as never
+    );
+    expect(updated.success).toBe(true);
+    const afterUpdate = await service.listPdfOverlays('pdf-sess-1');
+    expect(afterUpdate[0]?.x).toBe(222);
+    expect(afterUpdate[0]?.bold).toBe(true);
+    expect(afterUpdate[0]?.textShadow).toBe(true);
+    const removed = await tool.execute(
+      {
+        action: 'delete_overlay',
+        filepath: source,
+        target_revision: revision,
+      },
+      {} as never
+    );
+    expect(removed.success).toBe(true);
+    expect(await service.listPdfOverlays('pdf-sess-1')).toHaveLength(0);
+  });
+
+  it('PDFTool 无活动会话时 update_overlay 明确失败', async () => {
+    const tool = new PDFTool(() => outDir);
+    const result = await tool.execute(
+      {
+        action: 'update_overlay',
+        filepath: source,
+        target_revision: 1,
+        text: 'X',
+      },
+      {} as never
+    );
+    expect(result.success).toBe(false);
+    expect(result.error ?? '').toContain('共享草稿会话');
+  });
 });

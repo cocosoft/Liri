@@ -4,7 +4,6 @@
  * - 删除前按 owner 过滤（本地身份保持放行）；
  * - 权威活跃探针（ChatManager.isSessionStreaming 等）优先于 updatedAt 时间窗。
  */
-import '@modules/session/SessionManager';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
@@ -22,11 +21,7 @@ const BOB: Principal = { tenantId: 'acme', userId: 'bob', roles: ['user'] };
 
 type Owner = { tenantId: string; userId: string };
 
-function makeSession(
-  id: string,
-  updatedAt: number,
-  owner?: Owner
-): Session {
+function makeSession(id: string, updatedAt: number, owner?: Owner): Session {
   return {
     id,
     updatedAt: new Date(updatedAt),
@@ -62,8 +57,12 @@ describe('SessionPruner 隔离（Issue #2864）', () => {
   it('按当前 principal 的 owner 过滤，不删除其他租户/无归属会话', async () => {
     const old = Date.now() - 40 * DAY;
     const storage = new MemoryPrunerStorage();
-    storage.put(makeSession('alice-old', old, { tenantId: 'acme', userId: 'alice' }));
-    storage.put(makeSession('bob-old', old, { tenantId: 'acme', userId: 'bob' }));
+    storage.put(
+      makeSession('alice-old', old, { tenantId: 'acme', userId: 'alice' })
+    );
+    storage.put(
+      makeSession('bob-old', old, { tenantId: 'acme', userId: 'bob' })
+    );
     storage.put(makeSession('orphan-old', old));
     const pruner = new SessionPruner(storage, { maxAgeDays: 30 });
 
@@ -77,14 +76,15 @@ describe('SessionPruner 隔离（Issue #2864）', () => {
   it('权威活跃探针判定活跃时，即使 updatedAt 超龄也保留', async () => {
     const old = Date.now() - 40 * DAY;
     const storage = new MemoryPrunerStorage();
-    storage.put(makeSession('old-idle', old, { tenantId: 'acme', userId: 'alice' }));
-    storage.put(makeSession('old-active', old, { tenantId: 'acme', userId: 'alice' }));
-    const pruner = new SessionPruner(
-      storage,
-      { maxAgeDays: 30 },
-      undefined,
-      { isSessionActive: (id) => id === 'old-active' }
+    storage.put(
+      makeSession('old-idle', old, { tenantId: 'acme', userId: 'alice' })
     );
+    storage.put(
+      makeSession('old-active', old, { tenantId: 'acme', userId: 'alice' })
+    );
+    const pruner = new SessionPruner(storage, { maxAgeDays: 30 }, undefined, {
+      isSessionActive: (id) => id === 'old-active',
+    });
 
     const result = await runWithPrincipal(ALICE, () => pruner.prune());
 
@@ -100,12 +100,9 @@ describe('SessionPruner 隔离（Issue #2864）', () => {
     scoped.put(
       makeSession('alice-old', old, { tenantId: 'acme', userId: 'alice' })
     );
-    const pruner = new SessionPruner(
-      shared,
-      { maxAgeDays: 30 },
-      undefined,
-      { getStorage: async () => scoped }
-    );
+    const pruner = new SessionPruner(shared, { maxAgeDays: 30 }, undefined, {
+      getStorage: async () => scoped,
+    });
 
     const result = await runWithPrincipal(ALICE, () => pruner.prune());
 
@@ -172,3 +169,4 @@ describe('SessionGateway.pruneNow 租户分区与活跃保护（Issue #2864）',
     expect(await gateway.getSession(localIdle)).not.toBeNull();
   });
 });
+

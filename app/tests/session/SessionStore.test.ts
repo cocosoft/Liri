@@ -13,7 +13,6 @@ import { describe, expect, it } from 'bun:test';
 // （含其 hoisted 的 SessionStore/SessionPruner import），后续引用即安全。
 // TODO: CS05-ROOTFIX — 根因是 SessionManager.ts 顶层 `new SessionManager()` 副作用，
 // 懒加载单例后本 workaround 可移除。
-import '@modules/session/SessionManager';
 import { SessionStore } from '@modules/session/SessionStore';
 import { MemoryUnifiedStorage } from '@modules/session/storage/MemoryUnifiedStorage';
 import { UnifiedStorageAdapter } from '@modules/session/storage/UnifiedStorageAdapter';
@@ -203,3 +202,4 @@ describe('M2: 网关写路径失效 SessionStore 缓存——写后 adapter 读�
     }
   });
 });
+

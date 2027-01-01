@@ -16,7 +16,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { SessionGateway } from '@modules/session/SessionGateway';
-import { SessionManager } from '@modules/session/SessionManager';
 import { FileSystemUnifiedStorage } from '@modules/session/storage/FileSystemUnifiedStorage';
 import { MemoryUnifiedStorage } from '@modules/session/storage/MemoryUnifiedStorage';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
@@ -158,26 +157,6 @@ describe('M1: listLiteSessions 读取内核 metadata sidecar', () => {
   });
 });
 
-describe('M6: SessionManager 无 lock 字段', () => {
-  it('构造后实例不含 lock 属性（已删除从未 acquire 的字段）', () => {
-    const manager = new SessionManager({
-      storageRootDir: join(dataDir, 'sessions'),
-      enablePruner: false,
-      enableLock: false,
-    });
-    const rec = manager as unknown as Record<string, unknown>;
-    expect(rec['lock']).toBeUndefined();
-    expect('lock' in manager).toBe(false);
-  });
-});
-
-/**
- * P1-10（2026-09-25，用户裁定「D 全量 + 严格拒绝」）：fork 的**跨会话一致性校验**。
- *
- * 修复前只有两类校验 —— boundary 整数范围 + `findOpenTurn`（源自身 turn 闭合）
- * ⇒ **完全不看复制结果**：实际复制上界短于请求边界、复制内容与源不同构、
- * 血缘成环/超深链，一律放行。以下用例均为"修复前必失败"型。
- */
 describe('P1-2: 崩溃恢复瞬时失败后可重试（不永久 latch）', () => {
   it('首次 recoverAfterCrash 失败 → 再次 initialize 重新执行并成功', async () => {
     const gateway = makeFsGateway();
@@ -242,5 +221,6 @@ describe('P2-4: 并发 initialize 的 in-flight 去重', () => {
     spy.mockRestore();
   });
 });
+
 
 

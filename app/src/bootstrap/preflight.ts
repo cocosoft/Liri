@@ -63,7 +63,6 @@ import {
 import { setBridgeTaskRegistryLoader } from '@modules/bootstrap/moduleBridge/ModuleBridgeSetup';
 import { setBridgePortProvider } from '@openliri/service/bridge/runtimePorts';
 import { getCoreAPI } from '../runtime/api/CoreAPIImpl';
-import { SessionManager } from '@modules/session/SessionManager';
 import { getModelPricing } from '@openliri/infra/cost/ModelPricing';
 import type { NativeLib } from '../../native';
 import { RuleManager } from '@openliri/infra/permission';
@@ -269,13 +268,9 @@ function wireServiceDeps(): void {
   });
   // 语音工具桥接（P33，原 `voice/VoiceSession` 静态 import app 的 runtime 门面）
   setVoiceToolManagerProvider(() => getCoreAPI().getToolManager());
-  // 语音会话侧上下文：旧 TranscriptManager 已随 transcript 旧链移除；
-  // 仅注入 SessionManager，语音会话按既有可选语义跳过旧转写回写。
-  setVoiceSessionIntegrationProvider(() => {
-    const manager = SessionManager.instance;
-    if (!manager) return null;
-    return { sessionManager: manager };
-  });
+  // 语音会话侧上下文：旧 SessionManager/TranscriptManager 已随旧链移除，保持可选降级。
+  setVoiceSessionIntegrationProvider(() => null);
+
   // ACP 模块桥的任务注册表（P34，原 `bridge/ModuleBridgeSetup` 动态 import app 的 tasks/TaskRegistry）
   setBridgeTaskRegistryLoader(async () => {
     const { taskRegistry } = await import('../tasks/TaskRegistry');
@@ -769,3 +764,4 @@ export async function checkFirstRunAndOnboard(): Promise<void> {
     }
   }
 }
+

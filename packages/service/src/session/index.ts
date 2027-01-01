@@ -162,8 +162,6 @@ export { SessionPruner } from './SessionPruner.js';
 export type { PrunerOptions, PruneResult } from './SessionPruner.js';
 export { SessionLock } from './SessionLock.js';
 export type { LockOptions, LockAcquireResult } from './SessionLock.js';
-export { SessionManager, createSessionManager } from './SessionManager.js';
-export type { SessionManagerConfig } from './SessionManager.js';
 
 /**
  * 令牌追踪系统
@@ -582,4 +580,5 @@ export {
   type RunFailureEvidence,
   type RunFailureDiagnosis,
 } from './kernel/SessionRunFailureDiagnosis.js';
+
 

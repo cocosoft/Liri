@@ -763,7 +763,7 @@ export async function handleGetSessionTimeline(
       if (page === 9999) truncated = true;
     }
     const slice = replayTimelineUntil(
-      events as Parameters<typeof replayTimelineUntil>[0],
+      events as unknown as Parameters<typeof replayTimelineUntil>[0],
       untilSeq,
       tailSeq
     );

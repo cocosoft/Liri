@@ -121,7 +121,10 @@ import type {
   PermissionResponse,
 } from './types/UnifiedMessage.js';
 import type { Transcript } from './types/Transcript.js';
-import type { FTSSearchResult, FTSSearchMeta } from './FTS5SearchEngine.js';
+import type {
+  FTSSearchResult,
+  FTSSearchMeta,
+} from './persistence/ftsTypes.js';
 
 import { SessionTokenTracker } from './TokenTracker.js';
 import type { PruningDecider } from './pruning/PruningDecider.js';

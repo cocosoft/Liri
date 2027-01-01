@@ -35,10 +35,6 @@ import {
   getSessionParent,
   resetSessionLineage,
 } from '@modules/session/lineage/sessionLineage';
-import {
-  getFTS5SearchEngine,
-  resetFTS5SearchEngine,
-} from '@modules/session/FTS5SearchEngine';
 import type { LiriEvent, LiriEventType } from '@modules/session/types/events';
 
 const WORKTREE_HASH = 'testhash';
@@ -49,7 +45,6 @@ let dataDir: string;
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'fork-boundary-'));
   process.env.LIRI_DATA_DIR = dataDir;
-  resetFTS5SearchEngine();
   resetSessionLineage();
 });
 
@@ -62,7 +57,6 @@ afterEach(async () => {
     }
   }
   delete process.env.LIRI_DATA_DIR;
-  resetFTS5SearchEngine();
   resetSessionLineage();
   try {
     rmSync(dataDir, { recursive: true, force: true });
@@ -392,3 +386,4 @@ describe('fork 标题锁（分支标题不被自动命名覆盖）', () => {
     expect(meta?.titleLocked).toBeUndefined();
   });
 });
+

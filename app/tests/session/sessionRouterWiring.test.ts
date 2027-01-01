@@ -26,7 +26,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { SessionGateway } from '@modules/session/SessionGateway';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
-import { resetFTS5SearchEngine } from '@modules/session/FTS5SearchEngine';
 import { SessionRouter } from '@modules/session/key/SessionRouter';
 import { SessionKeyFactory } from '@modules/session/key/SessionKeyFactory';
 import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
@@ -77,7 +76,6 @@ beforeAll(() => {
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'gw-router-'));
   process.env.LIRI_DATA_DIR = dataDir;
-  resetFTS5SearchEngine();
 });
 
 afterEach(async () => {
@@ -89,7 +87,6 @@ afterEach(async () => {
     }
   }
   delete process.env.LIRI_DATA_DIR;
-  resetFTS5SearchEngine();
   try {
     rmSync(dataDir, {
       recursive: true,
@@ -163,3 +160,4 @@ describe('SessionRouter 接线（U7/§21.6）', () => {
     expect(router.resolve(k1)?.userId).toBe('alice');
   });
 });
+

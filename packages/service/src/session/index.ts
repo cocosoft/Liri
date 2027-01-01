@@ -22,16 +22,11 @@
  * Session模块导出
  */
 
-export {
-  FTS5SearchEngine,
-  getFTS5SearchEngine,
-  resetFTS5SearchEngine,
-} from './FTS5SearchEngine';
 export type {
   FTSDocument,
+  FTSSearchMeta,
   FTSSearchResult,
-  FTSConfig,
-} from './FTS5SearchEngine';
+} from './persistence/ftsTypes';
 
 export * from './types/index.js';
 export {

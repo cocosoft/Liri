@@ -17,3 +17,16 @@ export interface FTSDocument {
   timestamp: number;
   metadata?: Record<string, unknown>;
 }
+
+/** 搜索结果（内核消息搜索投影沿用历史结构，不再依赖旧 FTS 引擎） */
+export interface FTSSearchResult {
+  document: FTSDocument;
+  score: number;
+  snippet: string;
+}
+
+/** 检索元信息：超时 / 坏片跳过的如实读数 */
+export interface FTSSearchMeta {
+  skippedShards: number;
+  timedOut: boolean;
+}

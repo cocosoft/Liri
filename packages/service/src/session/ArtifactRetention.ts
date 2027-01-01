@@ -43,7 +43,6 @@ import {
   resolveSnapshotsDir,
 } from '@openliri/infra/environment';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
-import { pruneOrphanFtsShards } from './maintenance/FTSIndexMaintenance';
 import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine';
 
 const logger = getLogger('session:artifact-retention');
@@ -707,28 +706,8 @@ export async function runArtifactRetention(
           match: (n) => n.endsWith('.jsonl'),
         })
       : emptyStats();
-    // 2026-12-26（Phase 8）：FTS 派生索引孤儿分片清理。
-    // 测试显式注入 dirs 时必须同时提供 ftsIndex/sessions/sessionKernel 才执行。
-    const ftsIndexable = params.dirs
-      ? Boolean(
-          params.dirs.ftsIndex &&
-          params.dirs.sessions &&
-          params.dirs.sessionKernel
-        )
-      : true;
-    let ftsIndex = emptyStats();
-    if (ftsIndexable) {
-      const ftsResult = await pruneOrphanFtsShards({
-        indexDir: params.dirs?.ftsIndex ?? resolveDataSubDir('fts-index'),
-        sessionsDir: params.dirs?.sessions ?? resolveDataSubDir('sessions'),
-        kernelDir:
-          params.dirs?.sessionKernel ?? resolveDataSubDir('session-kernel'),
-      });
-      ftsIndex = {
-        deleted: ftsResult.removedCount,
-        bytesFreed: ftsResult.removedBytes,
-      };
-    }
+    // 旧 FTS 派生索引已退休（v0.5.0 kernel-only 消息搜索）；保留报告字段为 0 兼容结构。
+    const ftsIndex = emptyStats();
     // #2789：会话超大行隔离产物按既有制品保留节拍周期回收；测试传 dirs 时需显式注入 sessions，避免误扫生产。
     let quarantineArtifacts = emptyStats();
     const quarantineSessionsDir = params.dirs

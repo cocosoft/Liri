@@ -12,7 +12,10 @@ import type {
   SessionStats,
 } from '../types/UnifiedSession.js';
 import type { LiteSessionSummary } from './LiteSessionLister.js';
-import type { FTSSearchMeta, FTSSearchResult } from '../FTS5SearchEngine.js';
+import type {
+  FTSSearchMeta,
+  FTSSearchResult,
+} from '../persistence/ftsTypes.js';
 import type { SessionProjectionOverlay } from '../kernel/SessionMessageProjectionOverlay.js';
 import type { TrashSessionEntry } from '../storage/UnifiedStorage.js';
 

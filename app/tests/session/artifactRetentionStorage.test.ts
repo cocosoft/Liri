@@ -10,7 +10,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runArtifactRetention } from '../../../packages/service/src/session/ArtifactRetention';
-import { FTSIndexStore } from '../../../packages/service/src/session/persistence/FTSIndexStore';
 
 const dirs: string[] = [];
 function newRoot(): string {
@@ -27,64 +26,6 @@ afterEach(() => {
 const DAY = 24 * 60 * 60 * 1000;
 
 describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
-  it('清理 FTS 孤儿分片并保留已知会话/占位分片', async () => {
-    const root = newRoot();
-    const dirsBundle = {
-      traces: join(root, 'traces'),
-      checkpoints: join(root, 'checkpoints'),
-      snapshots: join(root, 'snapshots'),
-      otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),
-      transcripts: join(root, 'transcripts'),
-      toolResults: join(root, 'tool-results'),
-      runLogs: join(root, 'run-logs'),
-      eventLoopBlocks: join(root, 'eventloop-blocks'),
-      ftsIndex: join(root, 'fts-index'),
-      sessions: join(root, 'sessions'),
-      sessionKernel: join(root, 'session-kernel'),
-      migrations: join(root, 'migrations'),
-    };
-    for (const dir of [
-      dirsBundle.traces,
-      dirsBundle.checkpoints,
-      dirsBundle.snapshots,
-      dirsBundle.otelTraces,
-      dirsBundle.logs,
-      dirsBundle.transcripts,
-      dirsBundle.toolResults,
-      dirsBundle.runLogs,
-      dirsBundle.eventLoopBlocks,
-      dirsBundle.ftsIndex,
-      dirsBundle.migrations,
-    ]) {
-      mkdirSync(dir, { recursive: true });
-    }
-    mkdirSync(join(dirsBundle.sessions, 'p1', 'session_live'), {
-      recursive: true,
-    });
-    mkdirSync(join(dirsBundle.sessionKernel, 's_kernel_live'), {
-      recursive: true,
-    });
-    const store = new FTSIndexStore(dirsBundle.ftsIndex);
-    const entry = { docCount: 1, contentLength: 1, termCount: 1, bytes: 1 };
-    await store.writeManifest({
-      version: 1,
-      totalLength: 3,
-      shards: {
-        session_live: entry,
-        kernel_live: entry,
-        session_gone: entry,
-      },
-    });
-    mkdirSync(join(dirsBundle.ftsIndex, 'shards'), { recursive: true });
-    writeFileSync(store.shardPath('session_gone'), 'x'.repeat(64));
-
-    const report = await runArtifactRetention({ dirs: dirsBundle });
-    expect(report.ftsIndex.deleted).toBe(1);
-    expect(report.ftsIndex.bytesFreed).toBe(64);
-    expect(existsSync(store.shardPath('session_gone'))).toBe(false);
-  });
-
   it('Phase 33：仅清理超龄终态计划，保留活跃/近期/损坏计划', async () => {
     const root = newRoot();
     const plansDir = join(root, 'plans');

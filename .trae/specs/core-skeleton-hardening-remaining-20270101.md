@@ -1,0 +1,189 @@
+# 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
+
+- 状态：📐 待评审实施（本轮只写文档，不改代码）
+- 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
+- 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
+- 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
+
+---
+
+## 0. 本轮独立扫描补充的数据（先给量，再分类）
+
+> 以下为只读 grep/结构扫描原始信号，含合理诊断/安全概念/UI 展示态，**不是直接违规数**；每条实施前需按模块分类。
+
+- **日志**：中心 `Logger.ts` + `LogConfigManager` 默认 `console` + `data/logs/app.log`（JSON）；但同时存在多个审计 logger 类（`CommandAuditLogger`、`SecurityAuditLogger`、`PermissionAuditLogger`、`OfficeAuditLogger`×2、`RunLogger` 等）、直接 `appendFileSync`/`createWriteStream`（`LlamaServerLogs`、`HookDiagnosticService`、evals sandbox）以及前端 `client/src/utils/logger.ts` 等；`MonitoringService.rotateLogs()` 是另一处轮转事实源。
+- **可观测**：`class/def` 指标/健康相关 144 行/116 文件；`getMetrics(` 生产 47 行/26 文件；`getMetricsService` 使用 15 文件；健康相关源文件 49 个；阈值/内存相关原始命中 244 行；`registerMemoryAttributionProvider` 相关 15 处；文件型指标（`DreamMetrics`、`KnowledgeMonitor` metrics.jsonl）与 `MonitoringService`/`getMetricsService` 并存。
+- **路径/目录**：`paths.ts` 83 个 `resolve*/validate*` 导出 resolver；生产代码直接根路径 `join` 约 303 行/169 文件；`paths.ts` 内 legacy/env/fallback 相关命中 23 处（`PYAPP_PROJECT_DIR` 回退、`SESSION_LEGACY_ROOTS`、`~/.liri` 迁移说明等）。
+- **双轨**：生产源码（`app/src`+`packages`+`client`）`legacy/canary/shadow/fallback/deprecated` 原始命中约 2864 行/778 文件（`app/src`+`packages` 单独约 2292 行/540 文件）；top 包含 `ShadowedRuleDetector`、`SessionShadowScanner`、`LegacyMigrationBatch`、`FileSystemUnifiedStorage`、`sessionMessagesRead` 等，需区分诊断/安全/迁移/运行时旧轨。
+- **独立发现（非用户点名）**：
+  - `featureFlags` 默认表 181 个开关中，按“除定义文件/测试外是否存在精确引用”启发式约 **50 个疑似无读取方**（含已文档化的 legacy 别名，如 `PERMISSION_CHECKS`/`SANDBOX`）；需逐项确认（可能经变量/映射读取）。
+  - `error-handling-baseline.json`：941 文件；`catchTotal=8859`，`silent=1830`（另 reported 5089 / rethrow 519 / structured 465 / ignoreCatch 956）；当前仅棘轮基线，不阻断 silent catch 存量。
+  - 事件总线相关生产代码 264 行/80 文件，含 `ChannelEventBus`/`SessionLifecycleEventBus`/`InternalEventBus` 等历史例外；`setInterval` 生产 245 行/218 文件，`timer-unref-baseline.json` 当前为空（正面）；
+  - skip 测试数量与重复导出类名扫描本次因脚本/路径问题未取得有效统计，列入待补。
+
+---
+
+## 1. 日志统一方案（order-4，关联 #2944）
+
+### 1.1 当前问题
+
+- 中心 `Logger` 与 `LogConfigManager`（默认 console + file）存在，但审计/领域日志类自行定义格式/落盘/查询，直接 `appendFileSync`/`createWriteStream` 与 `console` 仍存在；
+- 轮转/保留/脱敏/查询可能由 `LogConfigManager`、`MonitoringService.rotateLogs()`、各审计 logger 各自处理；
+- 前端 logger 与后端 logger 无统一 schema/字段/级别映射（允许独立实现，但需明确边界与字段契约）。
+
+### 1.2 目标契约
+
+```text
+业务日志（必须）──► 统一 Logger（唯一 runtime API/sink/schema/level/redact）
+审计日志（可独立语义）──► 注册的 AuditSink adapter（同落盘/轮转/保留/脱敏/查询契约）
+诊断/外部进程日志（受控）──► 同一 LogManager 登记的输出目标；禁止业务模块直接 appendFile/writeStream
+```
+
+- 定义日志类别与 owner：业务运行日志 / 安全审计 / 命令审计 / 模型/工具诊断 / 外部进程日志；
+- 统一字段 schema（time/level/module/msg/sessionId/traceId/...）、脱敏策略、轮转/保留单一事实源、查询入口；
+- 审计日志若需独立文件，必须通过注册 sink/adapter 并复用统一脱敏/轮转/查询，不得各自持有独立生命周期；
+- 业务代码禁止直接 `appendFileSync`/`createWriteStream` 写日志以及未登记 `console`；允许测试/CLI 输出 adapter 白名单。
+
+### 1.3 任务拆分
+
+| 任务 | 内容 | 验收 |
+|---|---|---|
+| LOG-0 全量日志面盘点 | 列出所有 logger 类/实例、直接写文件、console、审计 logger、轮转/保留实现；分类为业务/审计/诊断/UI；标注 owner 与消费者 | 清单完整；无未分类 sink |
+| LOG-1 统一 Logger 核心与 schema | 固化 runtime Logger API + 字段 schema/redaction/level 映射；统一默认 targets 与 `app.log` 路径 | 业务日志全部走统一 API；schema/脱敏单测 |
+| LOG-2 审计 sink adapter | 将 `CommandAuditLogger`/`SecurityAuditLogger`/`PermissionAuditLogger`/`OfficeAuditLogger` 等接入注册 sink（或明确保留的独立安全日志但共用轮转/查询/脱敏）；合并同名重复 OfficeAuditLogger | 审计日志有注册/查询入口；轮转/脱敏一致；无同名重复实现 |
+| LOG-3 消除直接写入 | 迁移 `LlamaServerLogs`、`HookDiagnosticService`、evals sandbox 等直接写入到受控目标或登记白名单；清理未登记 console | 业务源码无未登记直接日志写；负向门禁 |
+| LOG-4 轮转/保留/查询收口 | 确认 `MonitoringService.rotateLogs()` 与 LogConfigManager 的唯一轮转事实源；保留/最大文件/查询日志 API 统一 | 单一轮转/保留策略；保留测试/诊断读数一致 |
+| LOG-5 门禁与测试 | 增加 lint：业务源码直接写日志文件/未登记 console/第二 logger 实现必红；负向自证 | 负向样例红；`loggerNameRatchet`/日志测试通过 |
+
+### 1.4 0.5.0 最小范围
+
+先做 LOG-0 盘点 + LOG-1/2 统一 sink/审计 adapter 边界 + LOG-5 禁止新增直接写；全量迁移审计/外部日志可分批，但不得新增未登记 sink。
+
+---
+
+## 2. 可观测统一方案（order-5，关联 #2945）
+
+### 2.1 当前问题
+
+- `getMetricsService()` / `MonitoringService` 是中心入口，但 `getMetrics()` 生产 47 行/26 文件、144 行/116 文件指标/健康类/定义、健康相关源 49 文件；
+- 存在本地计数对象（`PathGuardService`、`ChatEcosystem.getMetrics`）、文件型指标（`DreamMetrics`、`KnowledgeMonitor` metrics.jsonl）、相近命名监控（`PerformanceMonitoringService`/`PerformanceMonitorService`）、领域指标（`ToolMetrics`、`ChannelMetrics`、`GoalMetricsService`）等；
+- 阈值/口径分散：`memoryPressure.ts`（`MEMORY_RSS_WARNING_MB`）与 health handler/RuntimeHealthProbe/其他阈值需单源；`getAlertThresholds()` 与硬编码阈值并存风险；
+- `registerMemoryAttributionProvider` 已有使用（15 处），但需确认全部缓存/投影/前端来源纳入同一归因口径。
+
+### 2.2 目标契约
+
+- **一个 Metrics Registry**：指标名/类型/单位/标签/owner 注册后才能发布；领域模块可保留内部计数，但对外展示必须导出到统一 registry；
+- **一个 Health 模型/阈值源**：`/v1/health/report`、`/v1/monitor/metrics`、RuntimeHealthProbe、诊断面板、告警从同一阈值/健康聚合源派生；禁止模块各自维护对外阈值；
+- **持久化/快照**：需要跨重启的指标/健康统计走统一 snapshot/持久化口径（不散落 JSON 文件），并登记 retention/owner；
+- **归因**：内存/资源归因 provider 注册覆盖所有长生命周期缓存/投影/store；health 报告能定位到组件。
+
+### 2.3 任务拆分
+
+| 任务 | 内容 | 验收 |
+|---|---|---|
+| OBS-0 源盘点分类 | 全量 metrics/health/阈值/文件型指标/前端指标源清单；分类「统一 registry / 领域内部导出 / 临时文件型 / 待删除」并标注 owner | 清单完整；无未分类对外源 |
+| OBS-1 阈值/健康单一源 | 收敛内存/资源/健康阈值到唯一配置/常量源；`/v1/health/report`、probe、告警、UI 同源；验证历史阈值漂移不复发 | 改一处全链路一致；阈值测试 |
+| OBS-2 统一 registry 接入 | 新指标必须注册；现有领域指标（Tool/Channel/Goal/Session/Context）导出到统一 registry；对外 API 读统一快照 | 对外指标全部可枚举/一致；新指标未注册门禁失败 |
+| OBS-3 文件型/本地计数收口 | `DreamMetrics`/`KnowledgeMonitor` 等文件型指标与 `PathGuardService`/`ChatEcosystem` 本地计数：迁移统一 registry 或明确标记为非对外事实；删除重复 monitor 实现 | 无文件型/本地计数作为对外唯一事实源；命名重复清理 |
+| OBS-4 归因/预算覆盖 | 所有缓存/投影/store 注册 memory attribution；health report 组件归因可读；压力收缩动作前后读数 | 归因覆盖率清单；内存压力测试 |
+| OBS-5 门禁与测试 | lint/测试禁止新增未注册对外指标/阈值/健康源；health/metrics 一致性测试 | 负向样例红；既有监控测试通过 |
+
+### 2.4 0.5.0 最小范围
+
+OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归因补缺；文件型指标和全部领域指标迁移分批，但不再新增独立健康/阈值源。
+
+---
+
+## 3. 路径/目录统一方案（order-6，关联 #2946/#2943）
+
+### 3.1 当前问题
+
+- `paths.ts` 有 83 个 resolver，覆盖范围很大，但仍有 303 行/169 文件的直接根路径 `join`，以及 23 处 legacy/env/fallback 命中；
+- 运行时回退包括 `PYAPP_PROJECT_DIR` → 分区键回退、`SESSION_LEGACY_ROOTS`、`~/.liri` 迁移说明等；工作区 `.liri/` 配置名已统一为 `WORKSPACE_CONFIG_DIR_NAME`（正面）；
+- 目录 owner/scope/retention 分散在 feature code、各 store 和清理脚本，缺少一张可审计的 StorageLayout；与 #2943 的旧 env/目录回退重叠但层次不同（#2943 是 fallback，本项是布局/owner）。
+
+### 3.2 目标契约
+
+- **StorageLayout 单一事实源**：按目录类别定义（workspace/project/module/data/logs/sessions/state/checkpoints/output/temp/attachments/downloads/backups/plugins/skills/...），每类有：
+  - 唯一 resolver（typed handle/路径类型）；
+  - scope（global / tenant / project / session / worktree）；
+  - owner 模块；
+  - retention/清理策略与禁止访问/安全约束；
+- **业务代码只经 typed resolver**：禁止自行 `join(resolveDataDir(), ...)`、硬编码 `.pyapp`/`.lili`/目录名；允许启动/bootstrap/测试夹具例外清单；
+- **迁移与布局分离**：旧目录迁移只存在启动迁移模块；运行时无 legacy fallback（见 §4 双轨）。
+
+### 3.3 任务拆分
+
+| 任务 | 内容 | 验收 |
+|---|---|---|
+| PATH-0 目录/owner 表 | 出 StorageLayout 表：类别→resolver/scope/owner/retention/清理入口；盘点所有 `paths.ts` resolver 与直接 join 调用点 | 表覆盖所有目录；direct join 清单分类 |
+| PATH-1 typed resolver/API | 为目录类别提供 typed handle/唯一 accessor；统一 `resolveLogsDir`/`resolveSessionsDir`/`resolveOutputDir` 等边界与文档 | 业务模块可只依赖 typed API；类型/文档一致 |
+| PATH-2 迁移直接拼接 | 按 owner 优先迁移 303 行/169 文件（先 skills/MCP/prompt/entrypoints 等高命中）；保留合法测试/迁移白名单 | 业务代码 direct join 仅剩白名单；负向门禁 |
+| PATH-3 legacy/env fallback 收口 | 与 #2943/CFG-3 协同：运行时删除 `PYAPP_PROJECT_DIR`、`SESSION_LEGACY_ROOTS` 等回退；迁移逻辑移独立模块（无兼容策略 §1.3） | 运行时无旧 env/目录 fallback；测试覆盖旧 env 不影响行为 |
+| PATH-4 清理/retention 接入 | 每个目录类别接入既有 Retention/清理 owner；校验孤儿/临时/备份策略；与 #2786/#2789/#2891 等不冲突 | 目录生命周期可审计；保留/清理测试通过 |
+| PATH-5 门禁 | 禁止业务代码直接数据根 join/硬编码 `.pyapp` 目录；`validatePathConsistency` 覆盖所有入口；负向自证 | 负向样例红；路径一致性测试通过 |
+
+### 3.4 0.5.0 最小范围
+
+PATH-0 表 + PATH-1 typed API 边界 + PATH-3 运行时旧 fallback 清理（与 #2943 合并执行）+ PATH-5 门禁；全量直接 join 迁移分批（按 owner）。
+
+---
+
+## 4. 双轨/遗留轨治理方案（order-0，关联 #2956/#2939/#2931）
+
+### 4.1 当前问题
+
+- 生产源码（含 client）`legacy/canary/shadow/fallback/deprecated` 原始命中 2864 行/778 文件；
+- 其中合理概念（`SessionShadowScanner/Compare` 只读诊断、`ShadowedRuleDetector` 安全、模型 fallback）与**迁移/旧运行时**（`LegacyMigrationBatch`、`FileSystemUnifiedStorage`、`sessionMessagesRead` 等）混放；
+- 缺少统一迁移命名空间/目录与“删除完成”定义；旧轨可留在运行时分支中，且 feature flag 可能被用于切换两套实现；
+- 历史会话双轨退场（v0.5.0）+ #2931 说明清理仍在途，但需要可执行的分类/退出/门禁。
+
+### 4.2 目标契约
+
+- **禁止运行时双轨**：运行时禁止 legacy fallback/双读双写/shadow compare（只读诊断工具除外，独立目录/命令）；迁移只允许启动边界一次性单向执行；
+- **Feature flag 语义**：只允许控制**新能力开关/灰度**，不允许长期 gate 两套实现；能力开关必须有读取方（与 OBS/CFG 门禁协同）；
+- **迁移命名空间**：所有迁移/反向导出/兼容代码进入明确 `migration/` 或启动迁移入口，带 owner、到期、删除条件；运行时目录禁止出现旧轨 fallback；
+- **分类与清理**：建立 legacy 分类清单（诊断/安全/迁移/旧运行时/待删除）；每项有 owner/退出条件；用门禁禁止新增运行时 legacy fallback。
+
+### 4.3 任务拆分
+
+| 任务 | 内容 | 验收 |
+|---|---|---|
+| DT-0 分类清单 | 对 778 文件/2864 行按模块分类，标记合理诊断/安全/迁移/旧运行时/待删除；输出可执行清单 | 每项有分类/owner/退出条件；无未分类 |
+| DT-1 迁移命名空间 | 将 `LegacyMigrationBatch`、旧 metadata 迁移等移入启动迁移模块/目录；确保只在启动边界运行 | 运行时路径无迁移代码；启动迁移测试通过 |
+| DT-2 删除运行时 fallback | 移除 `FileSystemUnifiedStorage`/`sessionMessagesRead` 等旧存储读取/fallback；与 #2931 退役计划对齐 | 无运行时双读/fallback；相关测试改 kernel-only |
+| DT-3 feature flag 语义清理 | 禁止 flag 控制 legacy/new 双实现；清死开关/无读取方 flag（与独立发现联动）；保留能力灰度开关 | flag 注册表/读取方一致；死 flag 清理或登记 |
+| DT-4 门禁 | CI 检查：运行时代码出现 legacy fallback/canary/shadow dual-write/旧存储路径；迁移目录白名单/到期；负向样例 | 负向样例红；存量分类清单通过 |
+| DT-5 退场与验证 | 每个旧轨项目定义“删旧+删 fallback 测试+文档同步”完成标准；用 XLA replay/canonical digest 验证行为一致 | 旧轨删除可验证；回归/XLA 验收通过 |
+
+### 4.4 0.5.0 最小范围
+
+DT-0 分类 + DT-1/2 只处理会话迭代当前要退役的旧存储；DT-4 加门禁禁止新增运行时 fallback；其余旧轨按 owner/到期分批删除，不能以“保留兼容”无限延期。
+
+---
+
+## 5. 独立发现与后续审计（不等用户点名）
+
+| 发现 | 证据 | 处理 |
+|---|---|---|
+| Feature flag 死配置面 | 默认表 181 个 flag，启发式约 50 个无精确外部引用（含 `PERMISSION_CHECKS`/`SANDBOX` 已确认无读取点；其它需排除变量/映射读取） | 新增 Issue（见本轮）并要求逐项分类：接入/删除/文档化为非运行开关；加“注册-读取方”门禁 |
+| Error-handling 存量 | baseline 941 文件；catchTotal 8859 / silent 1830 / reported 5089 / rethrow 519 / structured 465 / ignoreCatch 956 | 新增 Issue：按 owner 分类 silent catch，禁止新增；基线燃烧，不只棘轮 |
+| EventBus 多实例 | 事件总线相关生产 264 行/80 文件，含 ChannelEventBus/SessionLifecycleEventBus/InternalEventBus 等例外 | 后续独立审计：区分合理桥接/领域总线 vs 第二事件事实源，补边界清单 |
+| 定时器未 unref | setInterval 生产 245 行/218 文件；`timer-unref-baseline.json` 当前为空（正面） | 纳入持续门禁，不新增违规；无需单独 Issue |
+| Skip 测试/重复类名 | 本次扫描脚本受限未取得有效统计 | 下一轮补精确扫描与分类；已知有 skipRegistry 门禁，不凭不完整数据下结论 |
+
+> 下一轮主动审计维度（未被用户点名，先取证再决定是否立 Issue）：缓存/索引失效与预算、插件/MCP 边界与权限、进程/子进程/流/timer 生命周期、SQLite/存储表增长与 retention、前端 store 双事实源、模型 Provider 适配重复、更新/迁移/版本门禁、Dev docs 等本地资料入库治理。
+
+---
+
+## 6. 0.5.0 执行顺序与并行协调
+
+1. **先冻结/协调**：当前会话系统迭代活跃（大量 session 文件/`state-literal-baseline.json` 未提交）；不要在会话迭代未收口时并发改共享基线与 session handler。
+2. **0.5.0 最小切片**：
+   - 日志：LOG-0/1/2/5（统一 sink/审计 adapter/禁止新增直接写日志）；
+   - 可观测：OBS-0/1/2 门禁（阈值/健康单源 + registry 注册门禁）；
+   - 路径：PATH-0/1/3/5（owner 表 + typed API + 运行时旧 fallback 收口 + 门禁）；
+   - 双轨：DT-0/1/4（分类 + 迁移命名空间 + 禁止新增运行时 fallback）；
+   - 独立发现：feature flag 死配置 + error-handling baseline 治理。
+3. **后续 milestone**：全量日志审计迁移、文件型指标迁移、303 处直接路径拼接迁移、旧轨存量清理按 owner/基线分批燃烧。
+4. **验收**：每项以负向门禁（第二实现/绕过/fallback 必红）+ 测试/读数证明；不把“新模块上线”当作完成，必须以旧路径删除/基线下降为准；XLA Harness 作为只读验证，不并入运行时。

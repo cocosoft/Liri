@@ -318,8 +318,7 @@ export class ProjectItemStore {
         });
       });
 
-      // P34（2026-11-02）：存量库补列（幂等，只增不改）；索引必须在补列之后建。
-      await this.ensureColumns();
+      // 索引在建表后创建
       await new Promise<void>((resolve, reject) => {
         this.db!.run(
           `CREATE INDEX IF NOT EXISTS idx_items_work_item ON ${PROJECT_ITEMS_TABLE_NAME}(work_item_id)`,
@@ -368,39 +367,6 @@ export class ProjectItemStore {
       );
     }
     return this.db;
-  }
-
-  /**
-   * P34：存量库补列（本表首版无工作项绑定列）。
-   *
-   * 先 `PRAGMA table_info` 探测再 `ALTER TABLE ADD COLUMN`（幂等），
-   * 避免重复建列报错；只增不改，不触碰既有数据。
-   */
-  private async ensureColumns(): Promise<void> {
-    const rows = await new Promise<Array<{ name: string }>>(
-      (resolve, reject) => {
-        this.db!.all(
-          `PRAGMA table_info(${PROJECT_ITEMS_TABLE_NAME})`,
-          (err: Error | null, r: Array<{ name: string }>) =>
-            err ? reject(err) : resolve(r)
-        );
-      }
-    );
-    const existing = new Set(rows.map((r) => r.name));
-    for (const [column, type] of [
-      ['work_item_id', 'TEXT'],
-      ['assignment_id', 'TEXT'],
-      ['domain', 'TEXT'],
-      ['requirement_id', 'TEXT'],
-    ] as const) {
-      if (existing.has(column)) continue;
-      await new Promise<void>((resolve, reject) => {
-        this.db!.run(
-          `ALTER TABLE ${PROJECT_ITEMS_TABLE_NAME} ADD COLUMN ${column} ${type}`,
-          (err: Error | null) => (err ? reject(err) : resolve())
-        );
-      });
-    }
   }
 
   // ─── FTS 同步 ───

@@ -138,39 +138,6 @@ export abstract class SqliteTaskStoreBase {
     }));
   }
 
-  /** 从 JSON 文件迁移到 SQLite */
-  async migrateFromJsonFile(
-    jsonPath: string
-  ): Promise<{ migrated: number; skipped: number }> {
-    const fs = await import('fs/promises');
-    try {
-      const content = await fs.readFile(jsonPath, 'utf-8');
-      const states: TaskState[] = JSON.parse(content);
-      let migrated = 0;
-      let skipped = 0;
-
-      for (const state of states) {
-        const existing = await this.getTaskState(state.id);
-        if (existing) {
-          skipped++;
-          continue;
-        }
-        await this.saveTaskState(state);
-        migrated++;
-      }
-
-      logger.info('Migration from JSON file completed', {
-        jsonPath,
-        migrated,
-        skipped,
-      });
-      return { migrated, skipped };
-    } catch (error) {
-      handleError(error, { module: 'tasks:db:store', action: '迁移失败' });
-      throw error;
-    }
-  }
-
   async close(): Promise<void> {
     if (this.db) {
       await new Promise<void>((resolve, reject) => {

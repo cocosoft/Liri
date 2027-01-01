@@ -634,13 +634,6 @@ export function resolveWorktreeHash(
   return createHash('sha256').update(normalized).digest('hex').slice(0, 8);
 }
 
-/** 会话转录 */
-export function resolveTranscriptsDir(
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  return join(resolveDataDir(env), 'transcripts');
-}
-
 /** 项目记忆 */
 export function resolveMemoryDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolveDataDir(env), 'memory');
@@ -796,19 +789,6 @@ export function resolveDataSubDir(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   return join(resolveDataDir(env), subDir);
-}
-
-/**
- * 获取转录文件路径
- * @param sessionId 会话ID
- * @param ext 文件扩展名（默认 .json）
- */
-export function resolveTranscriptFilePath(
-  sessionId: string,
-  ext: string = '.json',
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  return join(resolveTranscriptsDir(env), `${sessionId}${ext}`);
 }
 
 // ─── 第三层：用户数据 ─────────────────────────
@@ -1406,7 +1386,6 @@ export function ensureDataDirectories(
   const dirs = [
     resolveDataDir(env),
     resolveSessionsDir(env),
-    resolveTranscriptsDir(env),
     resolveMemoryDir(env),
     resolveTeamMemoryDir(env),
     resolveAttachmentsDir(env),
@@ -1468,7 +1447,6 @@ export const LIRI_HOME = resolvePyappHome();
 export const PROJECT_ROOT = resolveProjectRoot();
 export const DATA_DIR = resolveDataDir();
 export const DB_PATH = resolveDbPath();
-export const TRANSCRIPTS_DIR = resolveTranscriptsDir();
 export const MEMORY_DIR = resolveMemoryDir();
 export const TEAM_MEMORY_DIR = resolveTeamMemoryDir();
 export const CACHE_DIR = resolveCacheDir();

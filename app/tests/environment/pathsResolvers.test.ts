@@ -12,7 +12,6 @@ import {
   resolveConfigDir,
   resolveDbPath,
   resolveSessionsDir,
-  resolveTranscriptsDir,
   resolveMemoryDir,
   resolveCacheDir,
   resolveLogsDir,
@@ -23,7 +22,6 @@ import {
   resolveDataSubDir,
   resolveDefaultProjectWorkspaceRoot,
   getProjectWorkspaceEnvOverride,
-  resolveTranscriptFilePath,
   ensureDir,
   ensureDataDirectories,
   LIRI_HOME,
@@ -127,11 +125,6 @@ describe('path resolvers', () => {
     expect(result).toContain('sessions');
   });
 
-  it('should resolve transcripts dir', () => {
-    const result = resolveTranscriptsDir(testEnv);
-    expect(result).toContain('transcripts');
-  });
-
   it('should resolve memory dir', () => {
     const result = resolveMemoryDir(testEnv);
     expect(result).toContain('memory');
@@ -181,11 +174,6 @@ describe('convenience path constructors', () => {
   it('resolveDataSubDir should join subdirectory', () => {
     const result = resolveDataSubDir('custom', testEnv);
     expect(result).toContain('custom');
-  });
-
-  it('resolveTranscriptFilePath should include session id', () => {
-    const result = resolveTranscriptFilePath('trans-456', '.json', testEnv);
-    expect(result).toContain('trans-456.json');
   });
 });
 

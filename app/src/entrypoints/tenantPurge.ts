@@ -40,7 +40,7 @@ const logger = getLogger('runtime:tenantPurge');
 
 /** 明确不在本模块能力内、需要另行治理的数据面（常量，便于文档与告警对齐） */
 const KNOWN_UNPURGEABLE = [
-  '全局文件面 data/pairings、data/transcripts、data/attachments、data/fts-index（无归属索引）',
+  '全局文件面 data/pairings、data/attachments（无归属索引；旧 transcripts/fts-index 随旧链清理）',
   '用户级全局目录 ~/.pyapp/{oauth,knowledge,skills,plugins}',
   '进程内 ChatManager 会话对象与待交互条目（重启即清）',
   '企业审批流 ApprovalWorkflow / ExecApprovalManager（当前无运行时接线）',

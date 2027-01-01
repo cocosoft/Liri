@@ -172,7 +172,7 @@ export async function runDeferredPrefetches(
         }
       })(),
 
-      // 启动制品保留（traces / checkpoints / snapshots / logs / transcripts / tool-results）
+      // 启动制品保留（traces / checkpoints / snapshots / logs / tool-results）
       //
       // 2026-11-04（附录 B1）：此前的唯一入口挂在 `SessionGateway.initialize()` 的修剪节拍里，
       // 而该方法既被 `if (this.pruner)` 包着、又是**懒调用**（实测启动后从未执行）⇒

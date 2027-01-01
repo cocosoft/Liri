@@ -305,8 +305,10 @@
 - ✅ **首次启动单向升级**：旧 v0/v1 会话先备份到 `<dataDir>/backups/legacy-v0.4-*`，再迁移为 v2 `events.jsonl`，成功后移除活动旧目录；无 `session.json` 的孤儿/测试目录跳过；不再支持回退旧格式
 - ✅ **健壮性与诊断**：单会话损坏/格式不支持不再阻塞会话列表；保留只读 `diff`/`bisect`/`replay` 诊断（canonical digest/分段前缀二分/零写回），不保留旧双轨运行分支
 - ✅ **台账与不变量**：新增 `INV-SESSION-KERNEL-ONLY-001`；退役的 canary/shadow/rollback/preflight/cleanup 模块与 CLI 命令已物理清理并同步架构基线/测试
-- ✅ **真实会话只读回放验收**：对 `session_my4y4ezt932923542e`（26,419 events / 15 派生消息 / lastSeq 26,419）执行 `session-kernel-maintenance replay`：`ok=true`、`readOnly=true`、`issues=0`，冷派生/legacy 导出/目录投影一致，canonical digest `4183e0c44fc3c89870c6402af6b33df80d7c7289c73ecececbb006e747fd43ab`；持久消息快照存在且 identity 匹配（15 条，digest 与纯 surface 冷派生差异作为信息项记录，不误报为分歧）
-- ✅ **会话列表性能**：lite/完整列表作用域/归档/分区/排序/分页收口到 `SessionGateway.listLiteSessionsPage` / `listSessionsPage`；响应支持 `ETag`/`X-Session-Revision`/304 并仅按页计算 `hasUnread`；内核新增持久化 lite metadata 索引 `lite-sessions.v1.json`（按 `generation:lastSeq` 失效）；`lite=true` 跳过全量内存会话加载；legacy lite 扫描按文件 `mtime/size` 签名缓存，目标环境热请求约 76ms
+- ✅ **真实会话只读回放验收**：对 `session_my4y4ezt932923542e`（26,419 events / 15 派生消息 / lastSeq 26,419）执行 `session-kernel-maintenance replay`：`ok=true`、`readOnly=true`、`issues=0`，冷派生/legacy 导出/目录投影一致，canonical digest `4183e0c44fc3c89870c6402af6b33df80d7c7289c73ecececbb006e747fd43ab`；
+  持久消息快照存在且 identity 匹配（15 条，digest 与纯 surface 冷派生差异作为信息项记录，不误报为分歧）
+- ✅ **会话列表性能**：lite/完整列表作用域/归档/分区/排序/分页收口到 `SessionGateway.listLiteSessionsPage` / `listSessionsPage`；响应支持 `ETag`/`X-Session-Revision`/304 并仅按页计算 `hasUnread`；内核新增持久化 lite metadata 索引 `lite-sessions.v1.json`（按 `generation:lastSeq` 失效）；`lite=true` 跳过全量内存会话加载；
+  legacy lite 扫描按文件 `mtime/size` 签名缓存，目标环境热请求约 76ms
 
 ### 待并入 v0.4.1（未发布）
 

@@ -919,6 +919,8 @@
       "statement": "每个编排 capability/feature flag 必须有真实读取方且状态可查询；关闭态不得执行该能力、不得在面板/文档虚假宣传。",
       "sources": [
         "packages/infra/src/featureflags/index.ts",
+        "packages/infra/src/config/orchestrationCapabilities.ts",
+        "packages/infra/src/config/featureGateKeys.ts",
         "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts",
         "app/src/entrypoints/spiWiringCore.ts"
       ],
@@ -958,6 +960,10 @@
       "sources": [
         "app/src/chat/longTaskEscalation.ts",
         "app/src/chat/manager/pdcaLaunch.ts",
+        "app/src/tasks/ticketAssignmentStore.ts",
+        "app/src/tasks/orchestration/WorkAssignmentCoordinator.ts",
+        "app/src/tasks/orchestration/WorkerSlotManager.ts",
+        "app/src/tasks/effects/EffectQueue.ts",
         "app/src/tasks/LongRunningTaskOrchestrator.ts"
       ],
       "tests": [

@@ -1153,6 +1153,15 @@ export function CenterPanel() {
                         {label}
                       </button>
                     ))}
+                    <span
+                      data-testid="office-draft-history-count"
+                      className="ml-1 shrink-0 text-[10px] text-gray-500 dark:text-gray-400"
+                    >
+                      {t("office.draftHistoryCount", "显示 {{shown}} / {{total}} 步", {
+                        shown: filteredHistoryOperations.length,
+                        total: activeSession.operations.length,
+                      })}
+                    </span>
                   </div>
                   <input
                     type="search"

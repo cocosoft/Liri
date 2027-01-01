@@ -700,6 +700,9 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       expect(history).toHaveTextContent("人工");
       expect(history).toHaveTextContent("AI");
       expect(history).toHaveTextContent("AI 修改正文");
+      expect(screen.getByTestId("office-draft-history-count")).toHaveTextContent(
+        "2 / 2",
+      );
       expect(screen.getByTestId("office-draft-history-locate-1")).toBeDisabled();
       fireEvent.click(screen.getByTestId("office-draft-history-locate-2"));
       expect(useOfficeStore.getState().pendingFocusAnchor).toEqual({
@@ -726,6 +729,9 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       );
       expect(screen.getByTestId("office-draft-history-step-2")).toBeTruthy();
       expect(screen.queryByTestId("office-draft-history-step-1")).toBeNull();
+      expect(screen.getByTestId("office-draft-history-count")).toHaveTextContent(
+        "1 / 2",
+      );
       fireEvent.click(
         screen.getByTestId("office-draft-history-filter-user"),
       );

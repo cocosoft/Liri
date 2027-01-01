@@ -202,6 +202,7 @@ export const zhWorkspaceOffice = {
   draftHistoryUndoTo: "回退到此步",
   draftHistoryDiff: "差异",
   draftHistoryFilterAll: "全部",
+  draftHistoryCount: "显示 {{shown}} / {{total}} 步",
   draftHistoryNoMatch: "没有匹配的操作",
   draftHistorySearchPlaceholder: "搜索操作...",
   draftHistoryTimeFilter: "时间范围",

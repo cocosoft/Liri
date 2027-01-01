@@ -558,6 +558,23 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         expect(screen.getByTestId("office-draft-commit")).not.toBeDisabled(),
       );
 
+      fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+      await waitFor(() => expect(undo).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByTestId("office-draft-undo")).not.toBeDisabled(),
+      );
+      fireEvent.keyDown(window, {
+        key: "z",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      await waitFor(() => expect(redo).toHaveBeenCalledTimes(2));
+      const input = document.createElement("input");
+      document.body.appendChild(input);
+      fireEvent.keyDown(input, { key: "z", ctrlKey: true });
+      expect(undo).toHaveBeenCalledTimes(2);
+      input.remove();
+
       fireEvent.click(screen.getByTestId("office-draft-commit"));
       expect(screen.getByTestId("office-draft-dialog")).toBeTruthy();
       expect(commit).not.toHaveBeenCalled();

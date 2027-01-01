@@ -29,6 +29,7 @@ export type {
 } from './persistence/ftsTypes';
 
 export * from './types/index.js';
+export { AtomicWriter, AtomicWriteError } from './persistence/index.js';
 export { StorageType } from './storage/UnifiedStorage.js';
 export type { StorageConfig } from './storage/UnifiedStorage.js';
 // 2026-10-01（子批 F · `runtime -> query` 收口）：由 `query/FileCheckpointStorage.ts` 下沉而来
@@ -211,7 +212,6 @@ export {
 /**
  * 持久化原语（2026-08-29 R03-002 收敛：persistence 子目录统一出口）
  */
-export { AtomicWriter, AtomicWriteError } from './persistence/index.js';
 
 /**
  * 上下文修剪系统
@@ -563,3 +563,5 @@ export {
   type RunFailureEvidence,
   type RunFailureDiagnosis,
 } from './kernel/SessionRunFailureDiagnosis.js';
+
+

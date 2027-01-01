@@ -35,7 +35,6 @@ export {
 export type { SessionKeyParts, ChatType } from './SessionKey.js';
 export { SessionKeyFactory } from './SessionKeyFactory.js';
 export type { SessionKeyFactoryConfig } from './SessionKeyFactory.js';
-export { LegacyKeyAdapter, LEGACY_PREFIX } from './LegacyKeyAdapter.js';
 export { SessionRouter } from './SessionRouter.js';
 export type { SessionRoute } from './SessionRouter.js';
 export { formatSessionSource, sessionSourceEquals } from './SessionSource.js';
@@ -44,3 +43,4 @@ export type {
   SessionPlatform,
   SessionChatType,
 } from './SessionSource.js';
+

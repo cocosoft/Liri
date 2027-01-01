@@ -1514,7 +1514,6 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       // chat-handlers 不再直接使用 UUID_RE ⇒ 消费文件随之迁移（单一真源约束不变）。
       'src/ai/models/resolveModelIdentifier.ts',
       'src/ai/modelRouterBase.ts',
-      '../packages/service/src/session/key/LegacyKeyAdapter.ts',
     ];
     for (const rel of consumers) {
       const src = read(rel);
@@ -2174,3 +2173,4 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     expect(fileSvc).toContain('MAX_ENTRYPOINT_LINES,');
   });
 });
+

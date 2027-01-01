@@ -127,6 +127,39 @@ describe("officeContext 文件上下文（Phase A）", () => {
     );
   });
 
+  it("PDF 锚点携带叠加对象摘要：输出 revision、动作、页码与文本", () => {
+    const out = buildMessageWithContext("修改叠加文字", [
+      {
+        id: "ctx-overlay.pdf",
+        file: { id: "overlay.pdf", name: "overlay.pdf", ext: "pdf" },
+        source: "current-file",
+        anchor: {
+          kind: "pdf",
+          page: 1,
+          pageCount: 2,
+          editSessionId: "sess-pdf",
+          overlays: [
+            {
+              revision: 2,
+              action: "text_overlay",
+              page: 1,
+              text: "NEW-TEXT",
+            },
+            {
+              revision: 4,
+              action: "stamp",
+              page: 2,
+              text: "APPROVED",
+            },
+          ],
+        },
+      },
+    ]);
+    expect(out).toContain(
+      'overlays: #2 text_overlay p1 "NEW-TEXT" | #4 stamp p2 "APPROVED"',
+    );
+  });
+
   it("PDF 锚点与定位标记：页码标签、上下文 view 与 [[office:...#pdf:page=N]] 解析", () => {
     expect(formatAnchorLabel({ kind: "pdf", page: 2, pageCount: 5 })).toBe(
       "第 2 页",

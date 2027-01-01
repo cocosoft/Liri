@@ -242,6 +242,13 @@ export interface OfficePdfFormFieldSummary {
   readOnly?: boolean;
 }
 
+export interface OfficePdfOverlaySummary {
+  revision: number;
+  action: string;
+  page?: number;
+  text?: string;
+}
+
 export type OfficeViewAnchor =
   | { kind: "docx"; page?: number; paragraphIndex?: number }
   | {
@@ -270,6 +277,8 @@ export type OfficeViewAnchor =
       region?: { x: number; y: number; width: number; height: number };
       /** 当前 PDF 可填写表单字段摘要（供 AI 识别字段并填写） */
       formFields?: OfficePdfFormFieldSummary[];
+      /** 当前 PDF 草稿叠加对象摘要（供 AI 引用/更新/删除） */
+      overlays?: OfficePdfOverlaySummary[];
     };
 
 export type OfficeContextRefSource =

@@ -517,6 +517,18 @@ export default function PdfPreview({
             })),
           }
         : {}),
+      ...(pdfOverlays.length > 0
+        ? {
+            overlays: pdfOverlays.slice(0, 20).map((overlay) => ({
+              revision: overlay.revision,
+              action: overlay.action,
+              page: overlay.page,
+              ...(overlay.text
+                ? { text: overlay.text.slice(0, 40) }
+                : {}),
+            })),
+          }
+        : {}),
     });
   }, [
     currentPage,
@@ -526,6 +538,7 @@ export default function PdfPreview({
     pdfSelectedText,
     pdfRegionAnchor,
     pdfFormFields,
+    pdfOverlays,
   ]);
 
   /** 切换页码时清理旧页选区/区域锚点 */

@@ -357,6 +357,20 @@ function formatContextBlock(ref: OfficeContextRef): string {
         `  formFields: ${neutralizeContextDelimiters(fields.join(" | "))}${more}`,
       );
     }
+    if (ref.anchor.kind === "pdf" && ref.anchor.overlays?.length) {
+      const overlays = ref.anchor.overlays.slice(0, 12).map((overlay) => {
+        const page = overlay.page !== undefined ? ` p${overlay.page}` : "";
+        const text = overlay.text ? ` ${JSON.stringify(overlay.text)}` : "";
+        return `#${overlay.revision} ${overlay.action}${page}${text}`;
+      });
+      const more =
+        ref.anchor.overlays.length > 12
+          ? ` | ...+${ref.anchor.overlays.length - 12}`
+          : "";
+      lines.push(
+        `  overlays: ${neutralizeContextDelimiters(overlays.join(" | "))}${more}`,
+      );
+    }
   }
   if (ref.excerpt) {
     lines.push("  excerpt:");

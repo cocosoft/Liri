@@ -38,9 +38,15 @@ import {
   type SessionCanonicalDiffReport,
 } from './SessionCanonicalDigest';
 import {
+  bisectFirstDivergentEventSegment,
   summarizeSessionEventSegments,
+  type EventPrefixBisectionResult,
+  type SegmentableEvent,
   type SessionEventSegmentSummary,
 } from './SessionEventSegmentation';
+import { parseLegacyEventsJsonl } from './LegacyEventsMigration';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
+import { computeCanonicalSessionDigest } from './SessionCanonicalDigest';
 import {
   buildSessionKernelHealthReport,
   type SessionKernelHealthReport,
@@ -88,6 +94,7 @@ export const SESSION_KERNEL_COMMAND = {
   cleanupLegacy: 'cleanup-legacy',
   upgradeFormat: 'upgrade-format',
   diff: 'diff',
+  bisect: 'bisect',
 } as const;
 
 export type SessionKernelCommand =
@@ -196,6 +203,12 @@ export type SessionKernelMaintenanceResult =
         badLines: number;
         reason?: string;
       };
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.bisect;
+      sessionId: string;
+      bisect: EventPrefixBisectionResult;
+      sources: { legacyPath: string; kernel: string; readOnly: boolean };
     };
 
 export async function runSessionKernelMaintenance(
@@ -276,6 +289,61 @@ export async function runSessionKernelMaintenance(
     return {
       command: SESSION_KERNEL_COMMAND.verify,
       verify: await port.verifyFormat(options.sessionId),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.bisect) {
+    if (!options.sessionId) throw new Error('bisect requires sessionId');
+    const legacyEventsPath = path.join(
+      options.legacySessionsDir,
+      options.sessionId,
+      'events.jsonl'
+    );
+    let legacyRaw: string;
+    try {
+      legacyRaw = await fs.readFile(legacyEventsPath, 'utf-8');
+    } catch {
+      throw new Error(
+        `bisect requires legacy events.jsonl: ${legacyEventsPath}`
+      );
+    }
+    const parsedLegacy = parseLegacyEventsJsonl(legacyRaw);
+    const legacyEvents = parsedLegacy.events as unknown as SegmentableEvent[];
+    let kernelEvents: LiriEvent[] = [];
+    try {
+      const reader = await port.openReadOnly(options.sessionId);
+      try {
+        for await (const event of reader.readAll()) kernelEvents.push(event);
+      } finally {
+        await reader.close();
+      }
+    } catch {
+      throw new Error(`bisect: kernel session unreadable: ${options.sessionId}`);
+    }
+    const deriveDigest = (events: readonly SegmentableEvent[]) => {
+      const messages = deriveSessionSurface(events as never).messages;
+      const lastSeq = events.length > 0 ? events[events.length - 1]!.seq : 0;
+      return computeCanonicalSessionDigest({
+        sessionId: options.sessionId!,
+        generation: 1,
+        lastSeq,
+        eventCount: events.length,
+        messages: messages as unknown as Array<{ role: string }>,
+      });
+    };
+    const bisect = bisectFirstDivergentEventSegment({
+      leftEvents: legacyEvents,
+      rightEvents: kernelEvents as unknown as SegmentableEvent[],
+      deriveDigest,
+    });
+    return {
+      command: SESSION_KERNEL_COMMAND.bisect,
+      sessionId: options.sessionId,
+      bisect,
+      sources: {
+        legacyPath: legacyEventsPath,
+        kernel: 'session-kernel events (read-only)',
+        readOnly: true,
+      },
     };
   }
   if (options.command === SESSION_KERNEL_COMMAND.diff) {

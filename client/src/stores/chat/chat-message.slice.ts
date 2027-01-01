@@ -30,6 +30,7 @@ import type {
   MessageSet,
   MessageGet,
 } from "./chat-message.types";
+import { useSessionRuntimeStore } from "./sessionRuntimeStore";
 import { sendMessageImpl } from "./chat-message-send";
 import { streamMessageImpl } from "./chat-message-stream";
 import { setMessagesImpl } from "./chat-message-set-messages";
@@ -491,6 +492,16 @@ export const createMessageSlice: StateCreator<
         streamControllers: nextControllers,
         activeStreamSessionId: nextActive,
       });
+      if (sessionId) {
+        useSessionRuntimeStore.getState().patchRuntime(sessionId, {
+          isStreaming: false,
+          isSending: false,
+          streamingStatus: "",
+          executionPhase: null,
+          error: null,
+          errorCode: null,
+        });
+      }
     },
 
     setMessages: (messages: Message[]) => {
@@ -566,8 +577,8 @@ export const createMessageSlice: StateCreator<
       set({ editTarget });
     },
 
-    stopMessage: () => {
-      stopMessageImpl(messageSet, messageGet);
+    stopMessage: async () => {
+      await stopMessageImpl(messageSet, messageGet);
     },
 
     detachStream: (sessionId?: string) => {
@@ -643,6 +654,12 @@ export const createMessageSlice: StateCreator<
           [sessionId]: { since: Date.now(), phase: "waiting", controller },
         },
       });
+      useSessionRuntimeStore.getState().patchRuntime(sessionId, {
+        isStreaming: false,
+        isSending: false,
+        executionPhase: null,
+        streamingStatus: i18n.t("chat.stream.pausedStatus"),
+      });
     },
 
     resumeStream: (sessionId: string) => {
@@ -662,6 +679,11 @@ export const createMessageSlice: StateCreator<
         isStreaming: Object.keys(restored).length > 0,
         pausedStreams: omitPausedKey(get().pausedStreams, sessionId),
       });
+      useSessionRuntimeStore.getState().patchRuntime(sessionId, {
+        isStreaming: Object.keys(restored).length > 0,
+        streamingStatus: "",
+        executionPhase: null,
+      });
     },
 
     abortPausedStream: (sessionId: string) => {
@@ -675,6 +697,12 @@ export const createMessageSlice: StateCreator<
       logger.warn("abortPausedStream: 放弃挂起流", { sessionId, resolved });
       set({
         pausedStreams: omitPausedKey(get().pausedStreams, sessionId),
+      });
+      useSessionRuntimeStore.getState().patchRuntime(sessionId, {
+        isStreaming: false,
+        isSending: false,
+        streamingStatus: "",
+        executionPhase: null,
       });
     },
   };

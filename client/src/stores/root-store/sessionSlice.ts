@@ -1092,22 +1092,20 @@ export const createSessionSlice: StateCreator<
         });
         logger.debug("会话已创建: " + session.id, { modelId, workspaceId });
 
-        // P2-1 修复：新建会话前先停止旧流 + 落盘待保存 blocks（与 switchChatSession
-        // 的 stopAndFlush 一致）。原实现只 clearMessages（仅 set({ messages: [] })），
-        // 不 abort streamControllers → 旧流后台继续跑完（持续消耗 token），
-        // 且因 messages 已清空，停止按钮（stopMessageImpl 按 messages[0].session_id
-        // 找 controller）也定位不到旧流，变成"无法停止"。
+        // Phase 0（#2826）：新建会话只解除旧会话的本地订阅并落盘待保存 blocks，
+        // 与 switchChatSession 一致；不得调用 stopAndFlush/stopMessage 中止旧会话，
+        // 旧会话由后端继续后台执行，切回时自动 attach 追平。
         try {
-          await chatCoordinator.stopAndFlush();
+          await chatCoordinator.detachAndFlush();
           // P1-16：await 期间若发生新切换/新建，后续不得清空/覆盖新会话
           if (seq !== _switchSeq) return sessionWithTasks;
-          logger.info("createChatSession:④旧流已停止并落盘", {
+          logger.info("createChatSession:④旧流已解除订阅并落盘", {
             seq,
             newSessionId: session.id,
             t: (performance.now() - t0).toFixed(0),
           });
         } catch (e) {
-          logger.warn("createChatSession:④stopAndFlush 失败", {
+          logger.warn("createChatSession:④detachAndFlush 失败", {
             seq,
             newSessionId: session.id,
             error: String(e),
@@ -1118,7 +1116,7 @@ export const createSessionSlice: StateCreator<
             e,
             {
               module: "stores:sessionSlice",
-              action: "createChatSession:stopAndFlush",
+              action: "createChatSession:detachAndFlush",
             },
             "warn",
           );
@@ -1264,9 +1262,34 @@ export const createSessionSlice: StateCreator<
           });
       }
 
+      // #2839：全局副作用（后端 current / 模型 / 工作区）前先做切换序号校验
+      if (seq !== _switchSeq) {
+        logger.info("switchChatSession:过期切换在副作用前丢弃", {
+          sessionId: id,
+          seq,
+          latestSeq: _switchSeq,
+        });
+        return;
+      }
+
       const t2 = performance.now();
       const { sessionService } = await import("@/services/sessionService");
       const session = await sessionService.switch(id);
+      // #2839：后端 switch 是全局副作用；若在途时已被更新的切换取代，
+      // 补偿切回最新目标，避免刷新/重启后落到过期会话。
+      if (seq !== _switchSeq) {
+        const latestTarget = _activeSwitchTarget ?? get().currentSessionId;
+        logger.info("switchChatSession:过期切换在后端 switch 后丢弃并补偿", {
+          sessionId: id,
+          seq,
+          latestSeq: _switchSeq,
+          latestTarget,
+        });
+        if (latestTarget && latestTarget !== id) {
+          void sessionService.switch(latestTarget).catch(() => {});
+        }
+        return;
+      }
       logger.info("switchChatSession:②后端切换完成", {
         seq,
         sessionId: id,
@@ -1319,6 +1342,15 @@ export const createSessionSlice: StateCreator<
         loadedNextCursor = loaded.nextCursor ?? null;
         loadedProjectionRevision = loaded.projectionRevision ?? null;
       }
+      // #2839：消息加载在途期间可能已被新切换取代 —— 未写 store 前直接返回
+      if (seq !== _switchSeq) {
+        logger.info("switchChatSession:过期切换在消息加载后丢弃", {
+          sessionId: id,
+          seq,
+          latestSeq: _switchSeq,
+        });
+        return;
+      }
       logger.info("switchChatSession:③消息已加载", {
         seq,
         sessionId: id,
@@ -1340,94 +1372,6 @@ export const createSessionSlice: StateCreator<
         .catch(() => {
           /* pathCache 动态加载失败，静默忽略 */
         });
-
-      // 懒加载恢复模型
-      if (session.modelId) {
-        try {
-          const t6 = performance.now();
-          const { modelSwitchService } =
-            await import("@/services/modelSwitchService");
-          const current = await modelSwitchService.getCurrent();
-          // 用 UUID 比较（current.modelUuid 是 UUID，session.modelId 是 UUID）
-          // P3-8 修复：老后端无 modelUuid 时回退比较 modelId（模型名），
-          // 避免 current.modelUuid 为 undefined 时静默跳过模型恢复
-          const currentModelId = current.modelUuid ?? current.modelId;
-          if (currentModelId && currentModelId !== session.modelId) {
-            await modelSwitchService.switch(session.modelId);
-          }
-          if (import.meta.env.DEV)
-            logger.debug("[Diag:switch] ⑥ 模型恢复", {
-              ms: (performance.now() - t6).toFixed(1),
-              modelId: session.modelId,
-            });
-        } catch (e) {
-          if (import.meta.env.DEV)
-            logger.warn("[Diag:switch] ⑥ 模型恢复失败", e);
-          const { handleClientError } = await import("@/utils/handleError");
-          handleClientError(
-            e,
-            {
-              module: "stores:sessionSlice",
-              action: "switchChatSession:modelRestore",
-            },
-            "warn",
-          );
-        }
-      } else {
-        if (import.meta.env.DEV)
-          logger.debug("[Diag:switch] ⑥ 模型恢复跳过（无 modelId）");
-      }
-
-      // 刷新路由状态（异步 fire-and-forget、不阻塞会话切换）
-      const t7 = performance.now();
-      useModelSwitchStore
-        .getState()
-        .loadCurrent()
-        .catch(() => {
-          /* 静默失败：路由刷新不影响会话切换 */
-        });
-      if (import.meta.env.DEV)
-        logger.debug("[Diag:switch] ⑦ 路由刷新", {
-          ms: (performance.now() - t7).toFixed(1),
-        });
-
-      // 联动工作空间
-      // P2（2026-10-29）：`workspaceId` 可能是**项目 id**（`proj_*`）或系统工作空间 id，
-      // 它们在后端没有 workspace 记录 ⇒ `GET /v1/workspaces/proj_…` 必然 404
-      //（真机打开旧会话时 console 出现 `Workspace not found`）。项目归属由
-      // `metadata.projectId` + 项目页承载，不需要这层联动，直接跳过。
-      if (session.workspaceId && !isProjectEntityId(session.workspaceId)) {
-        try {
-          const { useWorkspaceStore } = await import("@/stores/workspaceStore");
-          const wsState = useWorkspaceStore.getState();
-          if (wsState.currentWorkspace?.id !== session.workspaceId) {
-            wsState
-              .openWorkspace(session.workspaceId)
-              .catch(async (err: unknown) => {
-                const { handleClientError } =
-                  await import("@/utils/handleError");
-                handleClientError(
-                  err,
-                  {
-                    module: "stores:sessionSlice",
-                    action: "switchChatSession:workspaceLink",
-                  },
-                  "warn",
-                );
-              });
-          }
-        } catch (e) {
-          const { handleClientError } = await import("@/utils/handleError");
-          handleClientError(
-            e,
-            {
-              module: "stores:sessionSlice",
-              action: "switchChatSession:workspaceLoad",
-            },
-            "warn",
-          );
-        }
-      }
 
       // 更新当前会话 ID + 同步 SessionHub（最后执行，触发 React 渲染）
       // P1-2：写入前校验本次仍是最新一次切换——若期间用户又点了其他会话，
@@ -1593,6 +1537,116 @@ export const createSessionSlice: StateCreator<
           ms: (performance.now() - t5).toFixed(1),
         });
 
+      // #2839：模型/工作区联动均为全局副作用 —— 仅在提交当前会话且仍是最新切换时执行；
+      // 每个 await 后再次校验，避免过期切换覆盖新切换的全局状态。
+      if (session.modelId && seq === _switchSeq) {
+        try {
+          const t6 = performance.now();
+          const { modelSwitchService } =
+            await import("@/services/modelSwitchService");
+          const current = await modelSwitchService.getCurrent();
+          if (seq !== _switchSeq) {
+            logger.info("switchChatSession:过期切换在模型恢复前丢弃", {
+              sessionId: id,
+              seq,
+              latestSeq: _switchSeq,
+            });
+            return;
+          }
+          // 用 UUID 比较（current.modelUuid 是 UUID，session.modelId 是 UUID）
+          // P3-8 修复：老后端无 modelUuid 时回退比较 modelId（模型名），
+          // 避免 current.modelUuid 为 undefined 时静默跳过模型恢复
+          const currentModelId = current.modelUuid ?? current.modelId;
+          if (currentModelId && currentModelId !== session.modelId) {
+            await modelSwitchService.switch(session.modelId);
+          }
+          if (import.meta.env.DEV)
+            logger.debug("[Diag:switch] ⑥ 模型恢复", {
+              ms: (performance.now() - t6).toFixed(1),
+              modelId: session.modelId,
+            });
+        } catch (e) {
+          if (import.meta.env.DEV)
+            logger.warn("[Diag:switch] ⑥ 模型恢复失败", e);
+          const { handleClientError } = await import("@/utils/handleError");
+          handleClientError(
+            e,
+            {
+              module: "stores:sessionSlice",
+              action: "switchChatSession:modelRestore",
+            },
+            "warn",
+          );
+        }
+      } else if (import.meta.env.DEV) {
+        logger.debug("[Diag:switch] ⑥ 模型恢复跳过（无 modelId 或已过期）");
+      }
+
+      if (seq !== _switchSeq) {
+        logger.info("switchChatSession:过期切换在工作区联动前丢弃", {
+          sessionId: id,
+          seq,
+          latestSeq: _switchSeq,
+        });
+        return;
+      }
+
+      // 刷新路由状态（异步 fire-and-forget、不阻塞会话切换）
+      const t7 = performance.now();
+      useModelSwitchStore
+        .getState()
+        .loadCurrent()
+        .catch(() => {
+          /* 静默失败：路由刷新不影响会话切换 */
+        });
+      if (import.meta.env.DEV)
+        logger.debug("[Diag:switch] ⑦ 路由刷新", {
+          ms: (performance.now() - t7).toFixed(1),
+        });
+
+      // 联动工作空间
+      // P2（2026-10-29）：`workspaceId` 可能是**项目 id**（`proj_*`）或系统工作空间 id，
+      // 它们在后端没有 workspace 记录 ⇒ `GET /v1/workspaces/proj_…` 必然 404
+      //（真机打开旧会话时 console 出现 `Workspace not found`）。项目归属由
+      // `metadata.projectId` + 项目页承载，不需要这层联动，直接跳过。
+      if (
+        session.workspaceId &&
+        !isProjectEntityId(session.workspaceId) &&
+        seq === _switchSeq
+      ) {
+        try {
+          const { useWorkspaceStore } = await import("@/stores/workspaceStore");
+          if (seq !== _switchSeq) return;
+          const wsState = useWorkspaceStore.getState();
+          if (wsState.currentWorkspace?.id !== session.workspaceId) {
+            wsState
+              .openWorkspace(session.workspaceId)
+              .catch(async (err: unknown) => {
+                const { handleClientError } =
+                  await import("@/utils/handleError");
+                handleClientError(
+                  err,
+                  {
+                    module: "stores:sessionSlice",
+                    action: "switchChatSession:workspaceLink",
+                  },
+                  "warn",
+                );
+              });
+          }
+        } catch (e) {
+          const { handleClientError } = await import("@/utils/handleError");
+          handleClientError(
+            e,
+            {
+              module: "stores:sessionSlice",
+              action: "switchChatSession:workspaceLoad",
+            },
+            "warn",
+          );
+        }
+      }
+
       if (import.meta.env.DEV)
         logger.debug("[Diag:switch] ✅ 切换完成（数据就绪）", {
           sessionId: id,
@@ -1752,7 +1806,21 @@ export const createSessionSlice: StateCreator<
     set({ isLoading: true, error: null });
     try {
       const { sessionService } = await import("@/services/sessionService");
-      await sessionService.delete(id);
+      try {
+        await sessionService.delete(id);
+      } catch (deleteErr) {
+        // #2840：停止确认与流收尾竞态仍返回 409 session_streaming ⇒ 短暂等待后重试一次，
+        // 其它错误原样抛出（不吞 409 原因）
+        if (
+          String(deleteErr).includes("session_streaming") ||
+          String(deleteErr).includes("会话正在流式")
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await sessionService.delete(id);
+        } else {
+          throw deleteErr;
+        }
+      }
       logger.info("deleteChatSession:删除成功", { sessionId: id });
       // P3-1：删除会话推进代次，旧会话迟到异步回调不得再提交
       bumpClientSessionEpoch(id);

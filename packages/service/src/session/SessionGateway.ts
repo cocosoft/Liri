@@ -46,11 +46,7 @@ import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolve
 // B13 的 CoreAPI 门面 `getCheckpointCleanup()` 随之**作废**，本处回归**同模块直连**。
 import { FileCheckpointStorage } from './storage/FileCheckpointStorage.js';
 // 大文件拆分（spec file-size-debt-partition-plan §32 批 C2）：轻量会话扫描簇外迁
-import {
-  cleanupOrphanSessionDirs,
-  listLiteSessions,
-  type LiteSessionSummary,
-} from './gateway/LiteSessionLister.js';
+import { type LiteSessionSummary } from './gateway/LiteSessionLister.js';
 import {
   queryLiteSessions,
   type LiteSessionPage,
@@ -1029,22 +1025,6 @@ export class SessionGateway {
       : sessions;
     if (filter?.includeTemporary === true) return filtered;
     return filtered.filter((s) => s.metadata?.temporary !== true);
-  }
-
-  /**
-   * 轻量列出会话元数据 — 只扫描文件头 64KB，不加载完整 JSON
-   * 比 listSessions 快 5-10x，适合侧边栏列表渲染
-   *
-   * 实现已外迁 `session/gateway/LiteSessionLister.ts`（大文件拆分，spec §32 批 C2）；
-   * 本方法保留为**对外契约入口**（薄委托）。
-   */
-  /** #2891：清理无 session.json 的孤儿会话目录（移入 .trash/orphans 隔离） */
-  async cleanupOrphanSessionDirs(): Promise<{
-    scanned: number;
-    moved: number;
-    errors: string[];
-  }> {
-    return cleanupOrphanSessionDirs(await this.store());
   }
 
   async listLiteSessions(): Promise<LiteSessionSummary[]> {

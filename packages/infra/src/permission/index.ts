@@ -104,7 +104,6 @@ export {
   getDenyRules,
   getAskRules,
   getRuleByContentsForToolName,
-  hasPermissionsToUseTool,
   type ToolPermissionContext,
 } from './permissions';
 

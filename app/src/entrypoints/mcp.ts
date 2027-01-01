@@ -66,7 +66,6 @@ export function isMCPFastPathArgv(argv: string[]): boolean {
 }
 
 import { modelManager } from '@modules/ai';
-import { hasPermissionsToUseTool } from '@openliri/infra/permission/permissions';
 import { jsonStringify } from '@openliri/infra/performance';
 import { getErrorParts } from '@openliri/infra/utils/toolErrors';
 import { getDefaultAppState } from '../appState/AppState.js';

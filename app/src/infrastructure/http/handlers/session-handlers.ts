@@ -114,7 +114,7 @@ export async function handleGetSessionEvents(
       sendBadRequest(res, 'beforeSeq must be a positive number');
       return;
     }
-    if (limit < 1) {
+    if (!Number.isFinite(limit) || limit < 1) {
       sendBadRequest(res, 'limit must be a positive number');
       return;
     }

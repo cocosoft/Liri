@@ -124,6 +124,34 @@ export function usePdfOverlayEditing({
     [selectedFile, onError, t],
   );
 
+  const nudgeOverlays = useCallback(
+    async (revisions: number[], dx: number, dy: number) => {
+      if (!selectedFile || revisions.length === 0) return;
+      for (const revision of revisions) {
+        const overlay = overlays.find(
+          (item) => item.revision === revision,
+        );
+        if (!overlay) continue;
+        const result = await useOfficeStore
+          .getState()
+          .applyDraftOperation(selectedFile.id, {
+            action: "update_overlay",
+            target_revision: revision,
+            x: Math.round((overlay.x ?? 72) + dx),
+            y: Math.round((overlay.y ?? 72) + dy),
+          });
+        if (!result.ok) {
+          onError(
+            result.error ?? t("office.pdfOverlayUpdateFailed", "更新叠加对象失败"),
+          );
+          return;
+        }
+      }
+      onError(null);
+    },
+    [selectedFile, overlays, onError, t],
+  );
+
   const deleteOverlays = useCallback(
     async (revisions: number[]) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -173,17 +201,9 @@ export function usePdfOverlayEditing({
         ) {
           return;
         }
-        if (selectedRevisions.length !== 1) return;
-        const overlay = overlays.find(
-          (item) => item.revision === selectedRevisions[0],
-        );
-        if (!overlay) return;
+        if (selectedRevisions.length === 0) return;
         event.preventDefault();
-        void moveOverlay(
-          overlay.revision,
-          Math.round((overlay.x ?? 72) + nudge.dx),
-          Math.round((overlay.y ?? 72) + nudge.dy),
-        );
+        void nudgeOverlays(selectedRevisions, nudge.dx, nudge.dy);
         return;
       }
       if (event.key !== "Delete" && event.key !== "Backspace") return;
@@ -202,7 +222,7 @@ export function usePdfOverlayEditing({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedRevisions, overlays, moveOverlay, deleteOverlays]);
+  }, [selectedRevisions, nudgeOverlays, deleteOverlays]);
 
   return {
     overlays,

@@ -33,7 +33,6 @@ import { join } from 'path';
 import { KERNEL_SESSIONS_DIR_NAME } from '@openliri/infra/constants';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
-import { KERNEL_SESSIONS_DIR_NAME } from '@openliri/infra/constants';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
 import { projectKernelSessionById } from '@modules/session/kernel/SessionCatalogProjection';

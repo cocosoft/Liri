@@ -53,7 +53,7 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     try {
       const cache = new SessionLogPersistentCache<{ payload: string }>(
         pruneDir,
-        { maxTotalBytes: 1200, compressThresholdBytes: 1024 * 1024 }
+        { maxTotalBytes: 1200, compressThresholdBytes: 1024 * 1024, pruneIntervalMs: 0 }
       );
       await cache.set(
         'stats',
@@ -92,6 +92,7 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     try {
       const cache = new SessionLogPersistentCache<{ v: number }>(dir, {
         maxAgeMs: 1000,
+        pruneIntervalMs: 0,
       });
       await cache.set('stats', { ...id, sessionId: 's-old' }, { v: 1 });
       const oldFile = (await readdir(dir)).find((f) => f.startsWith('s-old.'));
@@ -107,6 +108,7 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
       ).toBeUndefined();
       const fresh = new SessionLogPersistentCache<{ v: number }>(dir, {
         maxAgeMs: 1000,
+        pruneIntervalMs: 0,
       });
       expect(
         await fresh.get('stats', { ...id, sessionId: 's-old' })
@@ -207,3 +209,4 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     }
   });
 });
+

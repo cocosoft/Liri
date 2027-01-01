@@ -15,7 +15,12 @@ function makeSubject(): SessionMessagesRead {
   });
 }
 
-function msg(id: string, role: string, seq: number, extra: Record<string, unknown> = {}) {
+function msg(
+  id: string,
+  role: string,
+  seq: number,
+  extra: Record<string, unknown> = {}
+) {
   return {
     id,
     role,
@@ -32,7 +37,9 @@ describe('SessionMessagesRead 可读分页（#2810）', () => {
     const list = [
       msg('u1', 'user', 1),
       msg('a1', 'assistant', 2, {
-        tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'bash' } }],
+        tool_calls: [
+          { id: 'call_1', type: 'function', function: { name: 'bash' } },
+        ],
       }),
       ...Array.from({ length: 100 }, (_, i) =>
         msg(`t${i + 1}`, 'tool', 3 + i, { toolCallId: `call_${i + 1}` })
@@ -40,11 +47,12 @@ describe('SessionMessagesRead 可读分页（#2810）', () => {
     ];
     const subject = makeSubject() as unknown as {
       _paginateMessages: (
+        sessionId: string,
         messages: typeof list,
         query: { limit?: number; maxVisible?: number }
       ) => { messages: typeof list; hasMore: boolean };
     };
-    const page = subject._paginateMessages(list, { limit: 30, maxVisible: 10 });
+    const page = subject._paginateMessages('s-test', list, { limit: 30, maxVisible: 10 });
     expect(page.messages.length).toBeGreaterThan(0);
     expect(page.messages.some((m) => m.role !== 'tool')).toBe(true);
     expect(page.hasMore).toBe(true);
@@ -54,17 +62,17 @@ describe('SessionMessagesRead 可读分页（#2810）', () => {
     const list = [
       msg('u1', 'user', 1),
       msg('a1', 'assistant', 2),
-      ...Array.from({ length: 58 }, (_, i) =>
-        msg(`t${i + 1}`, 'tool', 3 + i)
-      ),
+      ...Array.from({ length: 58 }, (_, i) => msg(`t${i + 1}`, 'tool', 3 + i)),
     ];
     const subject = makeSubject() as unknown as {
       _paginateMessages: (
+        sessionId: string,
         messages: typeof list,
         query: { limit?: number }
       ) => { messages: typeof list; hasMore: boolean };
     };
-    const page = subject._paginateMessages(list, { limit: 30 });
+    const page = subject._paginateMessages('s-test', list, { limit: 30 });
     expect(page.messages.some((m) => m.role !== 'tool')).toBe(true);
   });
 });
+

@@ -11,25 +11,7 @@ import { performance } from 'perf_hooks';
 
 import { NotebookToolImpl } from '@openliri/tool-code/notebook/NotebookToolImpl';
 
-/**
- * OAuthAuth 已重构迁移（2026-08），下方 benchmark 块整体 describe.skip 不执行。
- * 类型桩仅供 tsc 静态检查通过，运行时不会被实例化。
- */
-declare class OAuthAuth {
-  name: string;
-  registerClient(opts: {
-    name: string;
-    redirectUris: string[];
-    allowedScopes: string[];
-  }): { clientId: string; clientSecret: string };
-  exchangeClientCredentials(
-    clientId: string,
-    clientSecret: string,
-    scopes: string[]
-  ): { accessToken: string };
-  validateToken(token: string): { valid: boolean };
-  authenticate(params: { token: string }): Promise<{ authenticated: boolean }>;
-}
+// OAuthAuth benchmark 已删除：OAuthAuth（2026-08 重构迁移）已不存在，旧基准/类型桩不再保留（#2962）。
 
 /**
  * 基准测试结果接口
@@ -215,88 +197,8 @@ describe('Gateway 协议帧创建', () => {
   });
 });
 
-// ============================================================
-// 2. OAuth 认证性能 (OAuthAuth 类已重构迁移，暂时跳过)
-// ============================================================
-describe.skip('OAuth 认证', () => {
-  let oauth: OAuthAuth;
-  let clientId: string;
-  let clientSecret: string;
-
-  it('OAuthAuth 实例创建', () => {
-    oauth = new OAuthAuth();
-    expect(oauth.name).toBe('OAuthAuth');
-  });
-
-  it('客户端注册吞吐量', () => {
-    const r = runBenchmark(() => {
-      oauth.registerClient({
-        name: 'bench-client',
-        redirectUris: ['http://localhost:3000/callback'],
-        allowedScopes: ['read', 'write'],
-      });
-    }, 500);
-    logBenchmark('OAuth', 'registerClient', r);
-    assertBenchmark(r, 1);
-  });
-
-  it('创建客户端凭证令牌吞吐量', () => {
-    const reg = oauth.registerClient({
-      name: 'token-bench',
-      redirectUris: ['http://localhost:3000/callback'],
-      allowedScopes: ['read', 'write'],
-    });
-    clientId = reg.clientId;
-    clientSecret = reg.clientSecret;
-
-    const r = runBenchmark(() => {
-      oauth.exchangeClientCredentials(clientId, clientSecret, ['read']);
-    }, 500);
-    logBenchmark('OAuth', 'exchangeClientCredentials (签发令牌)', r);
-    assertBenchmark(r, 5);
-  });
-
-  it('令牌验证吞吐量', () => {
-    const tokens: string[] = [];
-    for (let i = 0; i < 100; i++) {
-      const reg = oauth.registerClient({
-        name: `validate-bench-${i}`,
-        redirectUris: ['http://localhost:3000/callback'],
-        allowedScopes: ['read'],
-      });
-      const resp = oauth.exchangeClientCredentials(
-        reg.clientId,
-        reg.clientSecret,
-        ['read']
-      );
-      tokens.push(resp.accessToken);
-    }
-
-    let idx = 0;
-    const r = runBenchmark(() => {
-      const token = tokens[idx % tokens.length];
-      idx++;
-      oauth.validateToken(token);
-    }, 1000);
-    logBenchmark('OAuth', 'validateToken (验证令牌)', r);
-    assertBenchmark(r, 0.05);
-  });
-
-  it('authenticate 认证吞吐量', async () => {
-    const reg = oauth.registerClient({
-      name: 'auth-bench',
-      redirectUris: ['http://localhost:3000/callback'],
-      allowedScopes: ['read'],
-    });
-    const resp = oauth.exchangeClientCredentials(
-      reg.clientId,
-      reg.clientSecret,
-      ['read']
-    );
-    const result = await oauth.authenticate({ token: resp.accessToken });
-    expect(result.authenticated).toBe(true);
-  });
-});
+// OAuth 认证性能基准已删除：OAuthAuth（2026-08 重构迁移）不再存在，
+// 旧基准/类型桩已移除（#2962）；当前认证实现另见 auth/OAuth 模块基准（如需另立）。
 
 // ============================================================
 // 3. Notebook 操作性能

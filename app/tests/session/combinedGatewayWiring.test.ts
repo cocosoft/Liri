@@ -66,23 +66,4 @@ describe('ModuleInitializer 注册共享会话网关', () => {
     expect(gw.getActiveAgentIds()).toEqual([]);
   });
 
-  // 旧链 sendMessage/getMessages 读回路径已退休（#2932）：getMessages 仅走内核读取钩子；
-  // 内核写入/读回由 kernel* 集成测试覆盖。
-  it.skip('已退休：legacy shared-context 写入并经旧存储读回', async () => {
-    const gw = await registerViaInitializer();
-
-    await gw.sendMessage('shared-context', {
-      id: 'msg-1',
-      sessionId: 'shared-context',
-      type: MessageType.USER,
-      role: MessageRole.USER,
-      content: 'hi',
-      timestamp: Date.now(),
-    });
-
-    expect(gw.getActiveAgentIds()).toEqual([DEFAULT_AGENT_ID]);
-
-    const messages = await gw.getMessages('shared-context', { limit: 10 });
-    expect(messages.map((m) => m.content)).toContain('hi');
-  });
 });

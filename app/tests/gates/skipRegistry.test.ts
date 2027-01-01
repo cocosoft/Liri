@@ -171,13 +171,6 @@ const SKIP_REGISTRY: SkipEntry[] = [
     severity: 'env',
   },
   {
-    file: 'app/tests/performance/benchmark.test.ts',
-    match: "describe.skip('OAuth 认证'",
-    reason: 'OAuthAuth 已重构迁移（2026-08），该组基准已失效',
-    module: 'performance',
-    severity: 'perf',
-  },
-  {
     file: 'app/tests/sandbox/negativeEnforcement.test.ts',
     match: 'SKIP_REASON',
     reason:
@@ -308,13 +301,7 @@ const SKIP_REGISTRY: SkipEntry[] = [
   // 2026-11-27（C-2 收尾）：typescript 语言已移除（ts-node REPL 需 TTY，见 SG-7 ④）⇒ 该文件仅余 6 处 python 位点
 
   // ── 原 `app/src/**`（2026-11-13 query 拆包后已迁入 `app/tests/query/`）──────
-  ...Array.from({ length: 10 }, (_, i) => ({
-    file: 'app/tests/query/CompactionIntegration.test.ts',
-    match: 'test.skip(',
-    reason: `压缩集成（第 ${i + 1} 处）—— 永久 skip：待改为可注入驱动后启用`,
-    module: 'query',
-    severity: 'pending' as SkipSeverity,
-  })),
+  // CompactionIntegration 的 10 处永久 test.skip 已按当前契约重写并启用（#2962）。
   // 2026-11-17：`app/tests/query/LoopDetector.test.ts` 的 2 处 skip 已修复并启用 ——
   // 根因是用例把阈值硬编码成 3 / 5，而阈值由 `loop-config.ts` 从环境/配置读取
   // （本机 config 覆盖为 8 / 15）⇒ 按生效常量驱动轮次后常态执行。

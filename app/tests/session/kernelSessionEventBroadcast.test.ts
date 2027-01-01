@@ -29,45 +29,6 @@ afterEach(() => {
 });
 
 describe('Task 21 会话事件广播', () => {
-  test.skip('内核 append 成功广播 session:event，策略 off 不广播', async () => {
-    const root = newRoot();
-    const calls: Array<{ event: string; data: Record<string, unknown> }> = [];
-    setBroadcastHandler((event, data) => {
-      calls.push({ event, data: data ?? {} });
-    });
-    const kernelRoot = join(root, 'kernel');
-    const port = new JsonlSessionPersistence(kernelRoot);
-    const policyPath = join(root, 'canary.json');
-        const runtime = new KernelSessionRuntime({
-      port,
-    });
-    const denied = await runtime.append('s-denied', {
-      type: 'turn/start',
-      time: 1,
-      data: { turn: 1 },
-      schemaVersion: 1,
-    });
-    expect(denied.ok).toBe(false);
-    expect(calls).toHaveLength(0);
-
-        const allowed = await runtime.append(
-      's-broadcast',
-      {
-        type: 'turn/start',
-        time: 2,
-        data: { turn: 1 },
-        schemaVersion: 1,
-      },
-      { isNewSession: true }
-    );
-    expect(allowed.ok).toBe(true);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.event).toBe('session:event');
-    expect(calls[0]?.data.sessionId).toBe('s-broadcast');
-    expect((calls[0]?.data.event as { seq?: number } | undefined)?.seq).toBe(1);
-    await runtime.close();
-  });
-
   test('内核 recover 追加 closer 后广播 session:event', async () => {
     const root = newRoot();
     const calls: Array<{ event: string; data: Record<string, unknown> }> = [];

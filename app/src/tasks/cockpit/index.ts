@@ -20,6 +20,11 @@ export type {
 } from './cockpitSnapshot';
 export { loadCockpitItems, markActionableAttention } from './cockpitSource';
 export type { CockpitSourceDeps } from './cockpitSource';
+export { buildCockpitAttention } from './cockpitAttention';
+export type {
+  CockpitAttentionInboxInput,
+  CockpitAttentionItem,
+} from './cockpitAttention';
 export { buildCockpitHistory, pickTakeoverSessionId } from './cockpitHistory';
 export type {
   CockpitExecutionFact,

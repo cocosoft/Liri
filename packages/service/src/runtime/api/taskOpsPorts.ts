@@ -328,6 +328,18 @@ export interface CockpitSnapshotDto {
     lastError?: string;
     updatedAt: number;
   }> | null;
+  /** O2-3：跨会话「现在需要我做什么」聚合（work_item person groups + pending Inbox） */
+  attention?: Array<{
+    id: string;
+    source: 'work_item' | 'inbox';
+    title: string;
+    stage: string;
+    reason?: string;
+    sessionId?: string;
+    workItemId?: string;
+    inboxId?: string;
+    createdAt?: number;
+  }>;
 }
 
 /** 工作项完整历史（P39-b-2） */

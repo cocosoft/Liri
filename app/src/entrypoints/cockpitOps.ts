@@ -93,6 +93,44 @@ export function createCockpitOps(): CockpitOpsPort {
         effectProblems === null || noticeProblems === null
           ? null
           : [...effectProblems, ...noticeProblems].slice(0, 20);
+      let inboxPending: Array<{
+        id: string;
+        type: string;
+        title: string;
+        message?: string;
+        sessionId: string;
+        createdAt: number;
+        metadata?: Record<string, unknown>;
+      }> = [];
+      try {
+        const { inboxManager, INBOX_STATUS_PENDING } = await import(
+          '@openliri/service/runtime/InboxManager'
+        );
+        const listed = await inboxManager.list({
+          status: INBOX_STATUS_PENDING,
+          limit: 50,
+          offset: 0,
+        });
+        inboxPending = listed.items.map((item) => ({
+          id: item.id,
+          type: item.type,
+          title: item.title,
+          ...(typeof item.message === 'string' && item.message
+            ? { message: item.message }
+            : {}),
+          sessionId: item.sessionId,
+          createdAt: item.createdAt,
+          ...(item.metadata ? { metadata: item.metadata } : {}),
+        }));
+      } catch (error) {
+        logger.warn('驾驶舱读取 Inbox 注意力项失败（按无待办处理）', {
+          error: String(error),
+        });
+      }
+      const attention = tasks.buildCockpitAttention({
+        groups: snapshot.groups,
+        inboxItems: inboxPending,
+      });
       return {
         generatedAt: snapshot.generatedAt,
         groups: snapshot.groups.map((group) => ({
@@ -103,6 +141,7 @@ export function createCockpitOps(): CockpitOpsPort {
         metrics: { ...snapshot.metrics },
         effects,
         effectProblems: effectProblemSummary,
+        attention: attention.map((item) => ({ ...item })),
       };
     },
 

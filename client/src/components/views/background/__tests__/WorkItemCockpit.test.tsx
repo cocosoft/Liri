@@ -192,6 +192,54 @@ describe("WorkItemCockpit（P39-b-2）", () => {
     });
   });
 
+  it("O2-3 注意力聚合：展示 work_item/inbox 并支持去处理（Inbox 切会话）", async () => {
+    mocks.getSnapshot.mockResolvedValue({
+      ...snapshot(),
+      attention: [
+        {
+          id: "work_item:w1",
+          source: "work_item",
+          workItemId: "w1",
+          title: "修复 CI 失败",
+          stage: "person:answer",
+          reason: "等待授权",
+          sessionId: "s1",
+        },
+        {
+          id: "inbox:inbox-1",
+          source: "inbox",
+          inboxId: "inbox-1",
+          title: "批准运行 bash",
+          stage: "approval",
+          reason: "是否允许执行 npm test？",
+          sessionId: "s-inbox",
+          createdAt: 1,
+        },
+      ],
+    });
+    render(<WorkItemCockpit />);
+
+    expect(
+      await screen.findByText("backgroundStatus.workItems.attentionTitle"),
+    ).toBeTruthy();
+    expect(screen.getByText("批准运行 bash")).toBeTruthy();
+    expect(screen.getByText("是否允许执行 npm test？")).toBeTruthy();
+    expect(
+      screen.getAllByText("backgroundStatus.workItems.attentionTypeApproval")
+        .length,
+    ).toBeGreaterThan(0);
+
+    const openButtons = screen.getAllByText(
+      "backgroundStatus.workItems.attentionOpen",
+    );
+    fireEvent.click(openButtons[0]);
+
+    await waitFor(() => {
+      expect(mocks.switchSession).toHaveBeenCalledWith("s-inbox");
+      expect(mocks.navigate).toHaveBeenCalledWith("/");
+    });
+  });
+
   it("409 ⇒ 显示「无可接管会话」，不跳转", async () => {
     mocks.takeover.mockRejectedValue(new HTTPClientError("conflict", 409));
     render(<WorkItemCockpit />);

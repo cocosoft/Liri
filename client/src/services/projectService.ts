@@ -38,6 +38,40 @@ export interface ProjectListItem {
   updatedAt?: string;
 }
 
+export interface ProjectHealthReport {
+  total: number;
+  duplicateGroups: Array<{
+    sandboxPath: string;
+    keeperId: string;
+    duplicateIds: string[];
+  }>;
+  missing: Array<{
+    id: string;
+    name: string;
+    sandboxPath: string;
+    sessionCount: number;
+  }>;
+}
+
+export async function fetchProjectHealth(): Promise<ProjectHealthReport> {
+  const res = await fetch(`${ENDPOINTS.project.base}/health`);
+  if (!res.ok) throw new Error(`项目健康诊断失败（HTTP ${res.status}）`);
+  return (await res.json()) as ProjectHealthReport;
+}
+
+export async function cleanupProjectHealth(): Promise<{
+  success: boolean;
+  deletedIds: string[];
+}> {
+  const res = await fetch(`${ENDPOINTS.project.base}/health/cleanup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ removeMissing: true }),
+  });
+  if (!res.ok) throw new Error(`清理项目目录失败（HTTP ${res.status}）`);
+  return (await res.json()) as { success: boolean; deletedIds: string[] };
+}
+
 export async function listProjects(): Promise<ProjectListItem[]> {
   const res = await fetch(ENDPOINTS.project.base);
   if (!res.ok) {

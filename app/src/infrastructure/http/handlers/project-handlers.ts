@@ -373,6 +373,121 @@ export function hasProjectUpdatedAtConflict(
   );
 }
 
+/**
+ * GET /v1/projects/health — #2835 项目目录健康诊断（重复 sandboxPath / 失效目录）。
+ */
+export async function handleProjectHealth(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const store = await getProjectStore();
+    json(res, 200, store.diagnoseProjectDirectories());
+  } catch (e) {
+    await handleError(e, {
+      module: 'project:handlers',
+      action: 'projectHealth',
+    });
+    json(res, 500, { error: '项目健康诊断失败' });
+  }
+}
+
+/**
+ * POST /v1/projects/health/cleanup — #2835 清理重复/失效项目注册：
+ * 重复组合并 sessionIds 到保留项并删除重复注册；失效目录项目移除注册；
+ * 关联会话迁移/解绑而非删除，用户 sandbox 目录与文件保持不动。
+ */
+export async function handleCleanupProjectHealth(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  broadcastEvent?: (event: string, data: unknown) => void
+): Promise<void> {
+  try {
+    const raw = parseJsonObjectBody(await readBody(req));
+    const removeMissing =
+      raw?.removeMissing === undefined ? true : raw.removeMissing === true;
+    const store = await getProjectStore();
+    const result = store.cleanupProjectDirectories({ removeMissing });
+    const loserToWinner = new Map<string, string>(
+      result.merged.map((m) => [m.loserId, m.winnerId])
+    );
+    const coreAPI = getCoreAPI();
+    try {
+      const sessions = await coreAPI.listSessions({ includeTemporary: true });
+      for (const session of sessions) {
+        const meta = (session.metadata ?? {}) as Record<string, unknown>;
+        const pid =
+          typeof meta.projectId === 'string' ? meta.projectId : undefined;
+        const wid =
+          typeof meta.workspaceId === 'string' ? meta.workspaceId : undefined;
+        const winner =
+          (pid && loserToWinner.get(pid)) ||
+          (wid && loserToWinner.get(wid));
+        if (winner) {
+          try {
+            await coreAPI.updateSessionMeta(session.id, {
+              projectId: winner,
+              workspaceId: winner,
+            });
+            broadcastEvent?.('session:meta_updated', { id: session.id });
+          } catch (err) {
+            logger.warn('project:health_migrate_session_failed', {
+              projectId: winner,
+              sessionId: session.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+          continue;
+        }
+        const deletedMissing =
+          (pid && result.deletedMissingIds.includes(pid)) ||
+          (wid && result.deletedMissingIds.includes(wid));
+        if (deletedMissing) {
+          try {
+            await coreAPI.updateSessionMeta(session.id, {
+              projectId: null,
+              workspaceId: null,
+              moduleType: 'chat',
+            });
+            broadcastEvent?.('session:meta_updated', { id: session.id });
+          } catch (err) {
+            logger.warn('project:health_detach_session_failed', {
+              sessionId: session.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn('project:health_sessions_reconcile_failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    for (const id of result.deletedIds) {
+      globalEventBus.publish('project:deleted', { projectId: id });
+      broadcastEvent?.('project:changed', { action: 'deleted', projectId: id });
+    }
+    if (result.merged.length > 0) {
+      broadcastEvent?.('project:changed', {
+        action: 'merged',
+        winnerIds: [...new Set(result.merged.map((m) => m.winnerId))],
+      });
+    }
+    json(res, 200, {
+      success: true,
+      merged: result.merged,
+      deletedMissingIds: result.deletedMissingIds,
+      deletedIds: result.deletedIds,
+    });
+  } catch (e) {
+    await handleError(e, {
+      module: 'project:handlers',
+      action: 'cleanupProjectHealth',
+    });
+    json(res, 500, { error: '清理项目目录失败' });
+  }
+}
+
 // ─── 批量排序 POST /v1/projects/reorder ───
 /** #2832：批量持久化项目手动排序（一次请求、单次 project:changed 广播）。 */
 export async function handleReorderProjects(

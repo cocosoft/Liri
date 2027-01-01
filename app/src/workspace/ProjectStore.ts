@@ -693,6 +693,171 @@ export class ProjectStore {
   }
 
   /**
+   * #2835：项目目录健康诊断——同 sandboxPath 重复组 + 失效目录项目清单。
+   */
+  diagnoseProjectDirectories(): {
+    total: number;
+    duplicateGroups: Array<{
+      sandboxPath: string;
+      keeperId: string;
+      duplicateIds: string[];
+      projects: Array<{
+        id: string;
+        name: string;
+        sandboxPath: string;
+        sessionCount: number;
+        updatedAt?: string;
+      }>;
+    }>;
+    missing: Array<{
+      id: string;
+      name: string;
+      sandboxPath: string;
+      sessionCount: number;
+    }>;
+  } {
+    const projects = this.list();
+    const byPath = new Map<string, Project[]>();
+    const missing: Array<{
+      id: string;
+      name: string;
+      sandboxPath: string;
+      sessionCount: number;
+    }> = [];
+    for (const project of projects) {
+      const raw = project.sandboxPath?.trim();
+      if (!raw) continue;
+      const key = workspacePathKey(raw);
+      const group = byPath.get(key) ?? [];
+      group.push(project);
+      byPath.set(key, group);
+      if (!existsSync(raw)) {
+        missing.push({
+          id: project.id,
+          name: project.name,
+          sandboxPath: raw,
+          sessionCount: project.sessionIds?.length ?? 0,
+        });
+      }
+    }
+    const duplicateGroups: Array<{
+      sandboxPath: string;
+      keeperId: string;
+      duplicateIds: string[];
+      projects: Array<{
+        id: string;
+        name: string;
+        sandboxPath: string;
+        sessionCount: number;
+        updatedAt?: string;
+      }>;
+    }> = [];
+    for (const group of byPath.values()) {
+      if (group.length < 2) continue;
+      const sorted = [...group].sort(
+        (a, b) =>
+          (b.sessionIds?.length ?? 0) - (a.sessionIds?.length ?? 0) ||
+          (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') ||
+          a.id.localeCompare(b.id)
+      );
+      const keeper = sorted[0];
+      duplicateGroups.push({
+        sandboxPath: keeper.sandboxPath ?? '',
+        keeperId: keeper.id,
+        duplicateIds: sorted.slice(1).map((p) => p.id),
+        projects: sorted.map((p) => ({
+          id: p.id,
+          name: p.name,
+          sandboxPath: p.sandboxPath ?? '',
+          sessionCount: p.sessionIds?.length ?? 0,
+          updatedAt: p.updatedAt,
+        })),
+      });
+    }
+    return { total: projects.length, duplicateGroups, missing };
+  }
+
+  /**
+   * #2835：清理同路径重复项目（合并账本到保留项并移除重复注册）与失效目录项目注册。
+   * 不删除用户 sandbox 目录/文件；会话迁移/解绑由调用方处理。
+   */
+  cleanupProjectDirectories(options?: { removeMissing?: boolean }): {
+    merged: Array<{
+      winnerId: string;
+      loserId: string;
+      sessionIds: string[];
+    }>;
+    deletedMissingIds: string[];
+    deletedIds: string[];
+  } {
+    const diagnosis = this.diagnoseProjectDirectories();
+    const merged: Array<{
+      winnerId: string;
+      loserId: string;
+      sessionIds: string[];
+    }> = [];
+    const deletedIds: string[] = [];
+    const removeMissing = options?.removeMissing !== false;
+    for (const group of diagnosis.duplicateGroups) {
+      const keeper = this.get(group.keeperId);
+      if (!keeper) continue;
+      let keeperChanged = false;
+      const sessionIds = [...(keeper.sessionIds ?? [])];
+      const pdcaIds = [...(keeper.pdcaIds ?? [])];
+      const workItemIds = [...(keeper.workItemIds ?? [])];
+      for (const loserId of group.duplicateIds) {
+        const loser = this.get(loserId);
+        if (!loser) continue;
+        for (const sid of loser.sessionIds ?? []) {
+          if (!sessionIds.includes(sid)) {
+            sessionIds.push(sid);
+            keeperChanged = true;
+          }
+        }
+        for (const pid of loser.pdcaIds ?? []) {
+          if (!pdcaIds.includes(pid)) {
+            pdcaIds.push(pid);
+            keeperChanged = true;
+          }
+        }
+        for (const wid of loser.workItemIds ?? []) {
+          if (!workItemIds.includes(wid)) {
+            workItemIds.push(wid);
+            keeperChanged = true;
+          }
+        }
+        if (this.delete(loserId)) {
+          deletedIds.push(loserId);
+          merged.push({
+            winnerId: keeper.id,
+            loserId,
+            sessionIds: [...(loser.sessionIds ?? [])],
+          });
+        }
+      }
+      if (keeperChanged) {
+        this.save({
+          ...keeper,
+          sessionIds,
+          pdcaIds,
+          workItemIds,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+    const deletedMissingIds: string[] = [];
+    if (removeMissing) {
+      for (const item of diagnosis.missing) {
+        if (this.delete(item.id)) {
+          deletedMissingIds.push(item.id);
+          deletedIds.push(item.id);
+        }
+      }
+    }
+    return { merged, deletedMissingIds, deletedIds };
+  }
+
+  /**
    * 移除工作区注册（Phase 0.B，2026-12-26）。
    *
    * 只删除 `<data>/projects/<id>` 注册/业务元数据；**不删除**用户 sandbox 目录、

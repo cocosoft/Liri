@@ -33,6 +33,30 @@ export function isTaskPartitionMessage(message: object): boolean {
 }
 
 /** 计算用户面计数（一次遍历；口径见文件头） */
+function isSyntheticCompactionBoundary(message: object): boolean {
+  const m = message as {
+    id?: unknown;
+    role?: unknown;
+    content?: unknown;
+    metadata?: unknown;
+  };
+  if (m.role !== 'user') return false;
+  if (typeof m.id === 'string' && m.id.startsWith('msg-compact-')) {
+    return true;
+  }
+  if (
+    m.metadata &&
+    typeof m.metadata === 'object' &&
+    (m.metadata as { compactionSummary?: unknown }).compactionSummary === true
+  ) {
+    return true;
+  }
+  return (
+    typeof m.content === 'string' &&
+    m.content.trimStart().startsWith('<snip-boundary>')
+  );
+}
+
 export function computeConversationCounts(
   messages: Array<{ role?: string }> | undefined
 ): ConversationCounts {
@@ -43,6 +67,7 @@ export function computeConversationCounts(
   let roundCount = 0;
   for (const message of messages) {
     if (isTaskPartitionMessage(message)) continue;
+    if (isSyntheticCompactionBoundary(message)) continue;
     if (message.role === 'user') {
       messageCount += 1;
       roundCount += 1;

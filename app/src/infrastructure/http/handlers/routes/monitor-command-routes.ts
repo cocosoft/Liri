@@ -53,6 +53,7 @@ import {
 } from '../monitoring-handlers';
 import {
   handleClientErrorReport,
+  handleClientMemoryReport,
   handleGetErrorStats,
 } from '../error-report-handlers';
 import { handleStateAll } from '../state-handlers';
@@ -281,6 +282,11 @@ async function dispatchMonitorDiagnosticsRoutes(
   // 前端错误上报
   if (method === 'POST' && url === '/v1/errors/report') {
     await handleClientErrorReport(req, res);
+    return true;
+  }
+  // 前端 store 内存归因样本上报（接入 /v1/health/report clientMemory）
+  if (method === 'POST' && url === '/v1/client-memory/report') {
+    await handleClientMemoryReport(req, res);
     return true;
   }
   // P3-2.11: 后端错误统计

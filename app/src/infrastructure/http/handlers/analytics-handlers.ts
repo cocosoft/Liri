@@ -33,6 +33,7 @@ import { handleError } from '@openliri/infra/error';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
 // C1（2026-09-30 D-108，`ai` 域 P2）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import { getClientMemorySample } from './error-report-handlers';
 import {
   KERNEL_HEALTH_LEVEL,
   evaluateKernelHealth,
@@ -310,6 +311,7 @@ export async function handleHealthReport(
         eventLog: {
           oversizedLines: oversizedEventLines,
         },
+        clientMemory: getClientMemorySample(),
         timestamp: Date.now(),
       })
     );

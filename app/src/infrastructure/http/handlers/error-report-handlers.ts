@@ -15,6 +15,80 @@ import { sendApiError } from './handler-utils';
 
 const logger = getLogger('http:error-report');
 
+/** 前端 store 内存归因最新样本（接入 /v1/health/report） */
+export interface ClientMemorySample {
+  receivedAt: number;
+  sessionCount: number;
+  messageCount: number;
+  sessionStoreBytes: number;
+  messageStoreBytes: number;
+  totalBytes: number;
+}
+
+let latestClientMemorySample: ClientMemorySample | null = null;
+
+export function getClientMemorySample(): ClientMemorySample | null {
+  return latestClientMemorySample ? { ...latestClientMemorySample } : null;
+}
+
+export function resetClientMemorySampleForTest(): void {
+  latestClientMemorySample = null;
+}
+
+export async function handleClientMemoryReport(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = (await parseBody(req)) as {
+      sessionCount?: unknown;
+      messageCount?: unknown;
+      sessionStoreBytes?: unknown;
+      messageStoreBytes?: unknown;
+      totalBytes?: unknown;
+    } | null;
+    const num = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+    const sessionCount = num(body?.sessionCount);
+    const messageCount = num(body?.messageCount);
+    const sessionStoreBytes = num(body?.sessionStoreBytes);
+    const messageStoreBytes = num(body?.messageStoreBytes);
+    if (
+      sessionCount === null ||
+      messageCount === null ||
+      sessionStoreBytes === null ||
+      messageStoreBytes === null
+    ) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'invalid client memory sample',
+      });
+      return;
+    }
+    latestClientMemorySample = {
+      receivedAt: Date.now(),
+      sessionCount,
+      messageCount,
+      sessionStoreBytes,
+      messageStoreBytes,
+      totalBytes: sessionStoreBytes + messageStoreBytes,
+    };
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, totalBytes: latestClientMemorySample.totalBytes }));
+  } catch (err) {
+    await handleError(err, {
+      module: 'http:error-report',
+      action: 'handleClientMemoryReport',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'internal error',
+    });
+  }
+}
+
 interface ErrorBatchItem {
   message: string;
   category: string;

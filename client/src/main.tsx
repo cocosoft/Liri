@@ -9,6 +9,7 @@ import { createLogger } from "@/utils/logger";
 // G8（2026-11-14）：全局悬浮窗入口（`?floating=1`）
 import { FloatingPanel } from "./components/Floating/FloatingPanel";
 import { isFloatingEntry } from "./lib/floatingWindow";
+import { startStoreMemoryAttribution } from "./utils/storeMemoryAttribution";
 
 const logger = createLogger("main");
 
@@ -25,6 +26,7 @@ async function initOTelTracing() {
   }
 }
 void initOTelTracing();
+startStoreMemoryAttribution();
 
 // 全局崩溃捕获：unhandledrejection + error 事件 — STATUS_BREAKPOINT 等进程级崩溃的兜底日志
 window.addEventListener("unhandledrejection", (event) => {

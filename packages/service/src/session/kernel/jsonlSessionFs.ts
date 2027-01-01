@@ -7,6 +7,8 @@
 
 import fs from 'fs/promises';
 import { createReadStream } from 'fs';
+import { Writable } from 'stream';
+import { pipeline } from 'stream/promises';
 import { createGunzip } from 'zlib';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
@@ -104,10 +106,16 @@ export async function readMaybeCompressedBuffer(
   });
   if (plain !== null) return plain;
   const chunks: Buffer[] = [];
-  for await (const chunk of createReadStream(`${filePath}.gz`).pipe(
-    createGunzip()
-  )) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
+  // #2867：用 pipeline 贯通源流/解压流/收集流，源 .gz 的 ENOENT 等 error 会 reject 到上层
+  await pipeline(
+    createReadStream(`${filePath}.gz`),
+    createGunzip(),
+    new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        callback();
+      },
+    })
+  );
   return Buffer.concat(chunks);
 }

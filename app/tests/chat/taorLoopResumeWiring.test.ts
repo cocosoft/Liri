@@ -413,7 +413,14 @@ function createSendMessageHost(opts: {
     hookChainManager: {
       execute: async () => ({ before: [], after: [] }),
     } as unknown as ChatOrchestratorHost['hookChainManager'],
-    unifiedTracker: {} as ChatOrchestratorHost['unifiedTracker'],
+    unifiedTracker: {
+      checkBeforeRequest: async () => ({
+        ratio: 0,
+        shouldCompact: false,
+        shouldWarn: false,
+      }),
+      recordCompaction: () => {},
+    } as unknown as ChatOrchestratorHost['unifiedTracker'],
     imageContextService: {
       confirmedPaths: [],
       registerImagePaths: () => {},

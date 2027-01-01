@@ -355,6 +355,8 @@
     "pdf.flatten": "For action=fill_form: flatten filled fields into page content (default false)",
     "pdf.font_path": "For overlay actions: custom TTF/OTF font path inside allowed workspace/output directories",
     "pdf.font_size": "For watermark/page_numbers: font size in pt (watermark default 48, page_numbers default 10)",
+    "pdf.gradient_end_color": "For overlay actions: text horizontal gradient end color #RRGGBB",
+    "pdf.gradient_start_color": "For overlay actions: text horizontal gradient start color #RRGGBB",
     "pdf.height": "For action=insert_blank_page: blank page height in pt (optional; defaults to adjacent page height)",
     "pdf.image_path": "For action=image_overlay: local PNG/JPEG image path to overlay",
     "pdf.keywords": "For action=set_metadata: PDF keywords array (or comma-separated string)",
@@ -566,4 +568,3 @@
     "write_project_file.source_file": "Path to an existing local file whose content will be copied to the project folder. Prefer this for large content/long documents — 0 output tokens, no truncation."
   }
 }
-

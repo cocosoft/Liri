@@ -212,46 +212,7 @@ export class AppModelConfigService {
       );
     });
 
-    await this.migrateAddSourceColumn();
-
     logger.info('ai_app_model_configs 表创建/验证完成');
-  }
-
-  /**
-   * N-46（2026-09-20）：为既有库补 `source` 列（仅新增字段，不删结构）。
-   *
-   * **历史行一律回填 `'seed'`（保守）** —— 本列引入前的行无法区分"用户显式设定"与
-   * "批量播种/一次性保存"（实测 18 行 `updated_at` 全部落在同一秒 `2026-09-19T04:20:14`）。
-   * 若把历史值当作"用户显式配置"，会**立刻**造成两类故障：`agent`/`local` 指向
-   * llama.cpp（供应商未注册）、`quick`/`translation` 指向 SiliconFlow 模型（账户余额不足 402）
-   * —— 这也反证这些行是**陈旧播种值**而非当前意图。用户重新保存一次即转为 `'user'` 生效。
-   */
-  private async migrateAddSourceColumn(): Promise<void> {
-    const cols = await new Promise<Array<{ name: string }>>(
-      (resolve, reject) => {
-        this.db!.all(
-          `PRAGMA table_info(${APP_CONFIG_TABLE})`,
-          (err: Error | null, rows: unknown) => {
-            if (err) reject(err);
-            else resolve((rows as Array<{ name: string }>) ?? []);
-          }
-        );
-      }
-    );
-    if (cols.some((c) => c.name === 'source')) return;
-
-    await new Promise<void>((resolve, reject) => {
-      this.db!.run(
-        `ALTER TABLE ${APP_CONFIG_TABLE} ADD COLUMN source TEXT NOT NULL DEFAULT 'seed'`,
-        (err: Error | null) => {
-          if (err) reject(err);
-          else resolve();
-        }
-      );
-    });
-    logger.info(
-      "ai_app_model_configs: 已补 source 列（历史行回填 'seed'，用户重新保存后转为 'user'）"
-    );
   }
 
   private async ensureDefaultEntry(): Promise<void> {
@@ -554,3 +515,4 @@ export class AppModelConfigService {
 }
 
 export const appModelConfigService = AppModelConfigService.getInstance();
+

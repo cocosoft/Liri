@@ -128,8 +128,6 @@ export class TranslateHistoryStore {
         });
 
         await this.createTable();
-        await this.migrateStarredColumn();
-        await this.migrateOwnerColumn();
         this.initialized = true;
         logger.info('翻译历史存储初始化完成');
       } catch (error) {
@@ -195,42 +193,6 @@ export class TranslateHistoryStore {
       this.db!.run(
         `CREATE INDEX IF NOT EXISTS idx_translate_history_owner_created ON ${TRANSLATE_HISTORY_TABLE_NAME}(owner_key, created_at DESC)`,
         () => resolve()
-      );
-    });
-  }
-
-  /** 兼容旧表：添加 starred 列 */
-  private async migrateStarredColumn(): Promise<void> {
-    try {
-      await new Promise<void>((resolve) => {
-        this.db!.run(
-          `ALTER TABLE ${TRANSLATE_HISTORY_TABLE_NAME} ADD COLUMN starred INTEGER NOT NULL DEFAULT 0`,
-          () => resolve()
-        );
-      });
-    } catch (err) {
-      // 列已存在时忽略错误
-    }
-  }
-
-  /**
-   * 兼容旧表：补 `owner_key` 列（存量行落默认 `local:local`，与本地身份一致）。
-   *
-   * 注意：SQLite 的 `ALTER TABLE` 不能改主键，故旧库仍是 `id` 单列 PK；
-   * 本地库只有 `local:local` 一种归属 ⇒ 不会与租户行碰撞。
-   */
-  private async migrateOwnerColumn(): Promise<void> {
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${TRANSLATE_HISTORY_TABLE_NAME} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
-        (err: Error | null) => {
-          if (err && !/duplicate column/i.test(err.message)) {
-            logger.warn('translate_history 补 owner_key 失败', {
-              error: err.message,
-            });
-          }
-          resolve();
-        }
       );
     });
   }

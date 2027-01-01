@@ -287,11 +287,14 @@ export class SessionLogPersistentCache<T> {
       files.sort(
         (a, b) => a.mtimeMs - b.mtimeMs || a.path.localeCompare(b.path)
       );
+      let remaining = files.length;
       for (const file of files) {
-        if (total <= this.maxTotalBytes || files.length <= 1) break;
+        // #2884：按剩余数量递减判断，至少保留最新一个文件（即使其单文件超限）
+        if (total <= this.maxTotalBytes || remaining <= 1) break;
         await unlink(file.path);
         this.forgetByFileName(file.name);
         total -= file.size;
+        remaining -= 1;
       }
     } catch (err) {
       logger.warn('持久化投影缓存清理失败', {

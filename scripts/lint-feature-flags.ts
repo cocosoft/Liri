@@ -109,9 +109,7 @@ function collectConsumers(): Set<string> {
 
 function loadBaseline(): { flags: Set<string>; reason: string } {
   if (!existsSync(baselinePath)) {
-    fail(
-      `基线不存在：${baselinePath}（首次请用 --update --reason 收编存量）`
-    );
+    fail(`基线不存在：${baselinePath}（首次请用 --update --reason 收编存量）`);
   }
   let raw: unknown;
   try {
@@ -154,13 +152,14 @@ if (process.argv.includes('--update')) {
   }
   const flags = [...defaults.keys()].sort();
   const deadFlags = flags.filter((f) => !consumers.has(f));
-  const baseline: BaselineFile & { deadFlags: string[]; generatedAt: string } = {
-    version: 1,
-    reason,
-    generatedAt: new Date().toISOString(),
-    flags,
-    deadFlags,
-  };
+  const baseline: BaselineFile & { deadFlags: string[]; generatedAt: string } =
+    {
+      version: 1,
+      reason,
+      generatedAt: new Date().toISOString(),
+      flags,
+      deadFlags,
+    };
   mkdirSync(dirname(baselinePath), { recursive: true });
   writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
   console.log(
@@ -198,11 +197,9 @@ if (violations.length > 0) {
   );
   for (const v of violations) console.error(`   - ${v}`);
   console.error(
-    '   处置：在源码中接入消费方（feature(\'FLAG\')/映射/默认配置），或确认需保留则 --update --reason 登记。'
+    "   处置：在源码中接入消费方（feature('FLAG')/映射/默认配置），或确认需保留则 --update --reason 登记。"
   );
-  console.error(
-    '   禁止新增无 owner/无消费方的死开关；存量基线只减不增。'
-  );
+  console.error('   禁止新增无 owner/无消费方的死开关；存量基线只减不增。');
   process.exit(1);
 }
 

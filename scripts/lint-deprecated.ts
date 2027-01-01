@@ -156,8 +156,7 @@ function missingFields(context: string): string[] {
 }
 
 function readRemoveBy(context: string): string | null {
-  const match =
-    /(?:^|[;,*\s])removeBy\s*=\s*([^\s;*]+)/i.exec(context);
+  const match = /(?:^|[;,*\s])removeBy\s*=\s*([^\s;*]+)/i.exec(context);
   return match?.[1] ?? null;
 }
 
@@ -177,7 +176,12 @@ function parseBaseline(): { markers: Record<string, number>; reason: string } {
     fail('基线必须是 JSON 对象');
   }
   const base = raw as BaselineFile;
-  if (base.version !== 1 || !base.markers || typeof base.markers !== 'object' || Array.isArray(base.markers)) {
+  if (
+    base.version !== 1 ||
+    !base.markers ||
+    typeof base.markers !== 'object' ||
+    Array.isArray(base.markers)
+  ) {
     fail('基线缺少受支持的 version=1 / markers 字段');
   }
   if (typeof base.reason !== 'string' || base.reason.trim() === '') {
@@ -253,11 +257,7 @@ for (const marker of markers) {
     continue;
   }
   const removeBy = readRemoveBy(marker.context);
-  if (
-    removeBy &&
-    /^\d{4}-\d{2}-\d{2}$/.test(removeBy) &&
-    removeBy < today
-  ) {
+  if (removeBy && /^\d{4}-\d{2}-\d{2}$/.test(removeBy) && removeBy < today) {
     violations.push(
       `${marker.file}:${marker.line} 废弃标记已过期 removeBy=${removeBy}（CD09：须删除或评审续期）：${marker.text}`
     );

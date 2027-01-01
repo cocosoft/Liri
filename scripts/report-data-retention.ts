@@ -15,8 +15,7 @@ import { join, relative } from 'node:path';
 import { Database } from 'bun:sqlite';
 
 const dataDir =
-  process.env.LIRI_DATA_DIR?.trim() ||
-  join(homedir(), '.pyapp', 'data');
+  process.env.LIRI_DATA_DIR?.trim() || join(homedir(), '.pyapp', 'data');
 const wantJson = process.argv.includes('--json');
 
 interface FileEntry {
@@ -121,7 +120,10 @@ const report = {
   totalBytes,
   totalHuman: human(totalBytes),
   categories: Object.fromEntries(
-    Object.entries(categories).map(([k, v]) => [k, { ...v, human: human(v.bytes) }])
+    Object.entries(categories).map(([k, v]) => [
+      k,
+      { ...v, human: human(v.bytes) },
+    ])
   ),
   backupBak: {
     count: backupBak.length,

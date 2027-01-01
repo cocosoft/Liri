@@ -6,7 +6,9 @@ const root = resolve(import.meta.dir, '..');
 const appTs = readFileSync(join(root, 'app/tsconfig.json'), 'utf8');
 const includeMatch = appTs.match(/"include"\s*:\s*\[([\s\S]*?)\]/u);
 const included = new Set(
-  [...(includeMatch?.[1] ?? '').matchAll(/packages\/([a-zA-Z0-9_-]+)\//gu)].map((m) => m[1])
+  [...(includeMatch?.[1] ?? '').matchAll(/packages\/([a-zA-Z0-9_-]+)\//gu)].map(
+    (m) => m[1]
+  )
 );
 
 const offenders: string[] = [];
@@ -20,7 +22,10 @@ for (const name of readdirSync(join(root, 'packages'))) {
       scripts?: { typecheck?: string };
     };
     const script = String(pkg.scripts?.typecheck ?? '');
-    if (script.includes('covered by app/tsconfig.json') && !included.has(name)) {
+    if (
+      script.includes('covered by app/tsconfig.json') &&
+      !included.has(name)
+    ) {
       offenders.push(name);
     }
   } catch {
@@ -34,4 +39,6 @@ if (offenders.length > 0) {
   );
   process.exit(1);
 }
-console.log(`typecheck coverage ok: ${included.size} included packages, 0 uncovered placeholders`);
+console.log(
+  `typecheck coverage ok: ${included.size} included packages, 0 uncovered placeholders`
+);

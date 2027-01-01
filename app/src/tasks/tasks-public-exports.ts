@@ -253,7 +253,10 @@ export type {
   TicketAssignmentRecord,
 } from './ticketAssignmentStore';
 // P36-b（2026-11-02）：装配期收尾遗留 running 派工（ownership 投影的"永不解除持有"根因修复）
-export { sweepOrphanAssignments } from './ticketAssignmentRecovery';
+export {
+  resetOrphanAssignmentSweepForTest,
+  sweepOrphanAssignments,
+} from './ticketAssignmentRecovery';
 // O1-2：工作项派工所有权协调器 + worker 槽位管理
 export {
   WorkAssignmentCoordinator,

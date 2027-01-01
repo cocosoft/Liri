@@ -28,7 +28,11 @@ import {
   type ReplyEffectPayload,
 } from './replyShadow';
 import type { ClaimEffectResult, EffectEntry } from './types';
-import { EFFECT_OUTCOME_DONE, EFFECT_OUTCOME_FAILED } from './types';
+import {
+  EFFECT_OUTCOME_DONE,
+  EFFECT_OUTCOME_FAILED,
+  EFFECT_STATUS_FAILED,
+} from './types';
 
 const logger = getLogger('effects:reply:runtime');
 
@@ -64,12 +68,17 @@ export async function enqueueReplyEffect(
 ): Promise<boolean> {
   if (!feature('EFFECT_REPLY_MIGRATION')) return false;
   try {
-    // O1-3：幂等 key —— 同 Inbox 项/渠道重复入队不重排/不重复发送（既有 pending/attempting/settled 保持）
-    await getQueue().enqueueIdempotent(
+    // O1-3：幂等 key —— 同 Inbox 项/渠道重复入队不重排/不重复发送（pending/attempting/settled 保持）；
+    // 已 failed（耗尽重试）的条目允许用新的 generation 重新武装，避免重复触发被永久吞掉。
+    const key = replyEffectKey(input.channelId, input.inboxItemId);
+    const result = await getQueue().enqueueIdempotent(
       REPLY_EFFECT_KIND,
-      replyEffectKey(input.channelId, input.inboxItemId),
+      key,
       { ...input }
     );
+    if (!result.created && result.status === EFFECT_STATUS_FAILED) {
+      await getQueue().enqueue(REPLY_EFFECT_KIND, key, { ...input });
+    }
     return true;
   } catch (err) {
     logger.warn('effects:reply:enqueue-failed', {

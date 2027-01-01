@@ -53,6 +53,7 @@ import { VerifierAgent } from '@modules/query/VerifierAgent';
 import { evaluateGoalWithVerifierAgent } from '@modules/query/evaluatorSeam';
 // P34（2026-11-02）：派工生命周期落库
 import { upsertTicketAssignment } from '../tasks/ticketAssignmentStore';
+import { ASSIGNMENT_STATE_RUNNING } from '../tasks/ticketAssignmentStore';
 import { WorkAssignmentCoordinator } from '@modules/tasks';
 import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 import { getActiveProactiveQueue } from '@modules/proactive/ProactiveRuntime';
@@ -801,8 +802,22 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
                 ? { workspacePath: record.workspacePath }
                 : {}),
               startedAt: record.startedAt,
+              // 本轮必须由当前 bridge 执行：无槽直接 denied，不留下 pending/队列项
+              queueIfBusy: false,
             });
-            if (begun.status !== 'started' && begun.status !== 'existing') {
+            if (begun.status === 'existing') {
+              // 仅当既有记录仍在 running 时才视为本轮已获准入；ended/pending 不得绕过准入
+              const running = begun.assignment.state === ASSIGNMENT_STATE_RUNNING;
+              if (!running) {
+                logger.warn('alwayson:assignment_not_started', {
+                  projectId: project.id,
+                  assignmentId: record.assignmentId,
+                  status: `${begun.status}:${begun.assignment.state}`,
+                });
+              }
+              return running;
+            }
+            if (begun.status !== 'started') {
               logger.warn('alwayson:assignment_not_started', {
                 projectId: project.id,
                 assignmentId: record.assignmentId,

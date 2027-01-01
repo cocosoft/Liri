@@ -21,6 +21,10 @@ import {
   listTicketAssignmentsBySession,
   upsertTicketAssignment,
 } from '../../src/tasks/ticketAssignmentStore';
+import {
+  resetOrphanAssignmentSweepForTest,
+  sweepOrphanAssignments,
+} from '../../src/tasks/ticketAssignmentRecovery';
 import { resolveSessionOwner } from '../../src/chat/ownership/resolveSessionOwner';
 
 const ROOT = mkdtempSync(join(tmpdir(), 'p36-orphans-'));
@@ -108,5 +112,56 @@ describe('P36-b: closeOrphanRunningAssignments', () => {
     expect(await closeOrphanRunningAssignments(9_999)).toBe(1);
     const rows = await listTicketAssignmentsBySession('s-legacy');
     expect(rows[0]).toMatchObject({ state: 'ended', endedAt: 777 });
+  });
+});
+
+describe('O1-2: sweepOrphanAssignments 一次性启动恢复', () => {
+  it('收尾 running/pending；进程内二次调用不再触碰本进程新建的派工行', async () => {
+    resetOrphanAssignmentSweepForTest();
+    await upsertTicketAssignment({
+      assignmentId: 'a-sweep-run',
+      workItemId: 'w-sweep-1',
+      executor: 'alwayson',
+      state: 'running',
+      sessionId: 's-sweep-run',
+      startedAt: 10,
+      updatedAt: 10,
+    });
+    await upsertTicketAssignment({
+      assignmentId: 'a-sweep-pend',
+      workItemId: 'w-sweep-2',
+      executor: 'alwayson',
+      state: 'pending',
+      sessionId: 's-sweep-pend',
+      startedAt: 10,
+      updatedAt: 10,
+    });
+
+    // 本文件前序用例遗留的 pending（a-pending）也会被一并收尾 ⇒ 至少 2 行
+    expect(await sweepOrphanAssignments()).toBeGreaterThanOrEqual(2);
+    const runRows = await listTicketAssignmentsBySession('s-sweep-run');
+    expect(runRows[0]).toMatchObject({
+      state: 'ended',
+      reportState: 'dropped',
+    });
+    const pendRows = await listTicketAssignmentsBySession('s-sweep-pend');
+    expect(pendRows[0]).toMatchObject({
+      state: 'ended',
+      reportState: 'blocked',
+    });
+
+    // 本进程后续新建的 running 行：第二次 sweep 不得再误收尾（once-per-process）
+    await upsertTicketAssignment({
+      assignmentId: 'a-sweep-current',
+      workItemId: 'w-sweep-3',
+      executor: 'alwayson',
+      state: 'running',
+      sessionId: 's-sweep-current',
+      startedAt: 20,
+      updatedAt: 20,
+    });
+    expect(await sweepOrphanAssignments()).toBe(0);
+    const currentRows = await listTicketAssignmentsBySession('s-sweep-current');
+    expect(currentRows[0]!.state).toBe('running');
   });
 });

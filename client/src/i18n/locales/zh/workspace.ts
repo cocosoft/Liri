@@ -1391,6 +1391,7 @@ const zhWorkspace = {
       // O1-3：失败终态 effects 健康问题摘要（read from /v1/cockpit effectProblems）
       effectProblems: "失败终态 effects（{{n}}）",
       effectProblemAttempts: "尝试 {{n}} 次",
+      effectProblemsUnavailable: "投递健康问题面不可用（读取失败，不显示为健康）",
       noSample: "—",
       emptyPerson: "当前没有需要你处理的工作项",
       emptyActive: "当前没有进行中的工作项",

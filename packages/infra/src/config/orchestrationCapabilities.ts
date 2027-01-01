@@ -134,10 +134,7 @@ const ORCHESTRATION_CAPABILITIES: readonly Descriptor[] = [
     kind: 'setting',
     defaultValue: true,
     settingsKey: LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
-    consumers: [
-      'app/src/chat/longTaskEscalation.ts',
-      'app/src/chat/manager/pdcaLaunch.ts',
-    ],
+    consumers: ['app/src/chat/manager/pdcaLaunch.ts'],
     entries: ['long_task_signal'],
     note: '长任务自动接管 PDCA 的会话/设置级 opt-out（默认开）。',
   },

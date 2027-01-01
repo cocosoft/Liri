@@ -79,6 +79,10 @@ export const TICKET_REPORT_TRANSITIONS: Record<
   dropped: ['progress', 'waiting', 'ready', 'blocked', 'failed'],
 };
 
+/** 汇报状态字面量单一事实源（供 coordinator/recovery 等引用，避免裸写状态词） */
+export const ASSIGNMENT_REPORT_BLOCKED: ReportState = 'blocked';
+export const ASSIGNMENT_REPORT_DROPPED: ReportState = 'dropped';
+
 /** 一条派工记录 */
 export interface TicketAssignmentRecord {
   assignmentId: string;

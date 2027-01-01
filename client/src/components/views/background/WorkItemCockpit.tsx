@@ -280,6 +280,11 @@ export default function WorkItemCockpit({
             </div>
           </div>
 
+          {data.effectProblems === null && (
+            <div className="mb-4 p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400">
+              {t("backgroundStatus.workItems.effectProblemsUnavailable")}
+            </div>
+          )}
           {data.effectProblems && data.effectProblems.length > 0 && (
             <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300">
               <div className="text-xs font-medium">

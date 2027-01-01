@@ -135,6 +135,18 @@ describe("WorkItemCockpit（P39-b-2）", () => {
     expect(screen.getByText(/feishu:inbox-1/)).toBeTruthy();
   });
 
+  it("effectProblems 为 null（读取失败）时显式提示不可用，不伪装健康（O1-3）", async () => {
+    mocks.getSnapshot.mockResolvedValue({
+      ...snapshot(),
+      effectProblems: null,
+    });
+    render(<WorkItemCockpit />);
+    await screen.findByText("修复 CI 失败");
+    expect(
+      screen.getByText(/backgroundStatus\.workItems\.effectProblemsUnavailable/),
+    ).toBeTruthy();
+  });
+
   it("策略变更 ⇒ 卡片显示提示（P33）", async () => {
     render(<WorkItemCockpit />);
     await screen.findByText("修复 CI 失败");

@@ -435,14 +435,15 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
       // O1-2：running 准入被拒（唯一 active Assignment / 槽位满）⇒ 调用方跳过本轮执行
       return admitted !== false;
     } catch (error) {
-      // @ignore-catch — 派工记录失败不阻断本轮执行
+      // @ignore-catch — 派工记录失败：running 准入 fail-closed（不得绕过准入/槽位执行），
+      // ended 等收尾记录失败不阻断报告流程。
       cg3Log('tasks:alwayson:bridge', 'warn', 'assignment:record-failed', {
         projectId: deps.projectId,
         planId: plan.id,
         state,
         error: error instanceof Error ? error.message : String(error),
       });
-      return true;
+      return state !== ALWAYSON_ASSIGNMENT_STATE_RUNNING;
     }
   };
 

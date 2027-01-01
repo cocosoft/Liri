@@ -17,6 +17,7 @@
 
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import {
+  ASSIGNMENT_REPORT_BLOCKED,
   ASSIGNMENT_STATE_ENDED,
   ASSIGNMENT_STATE_PENDING,
   ASSIGNMENT_STATE_RUNNING,
@@ -45,6 +46,12 @@ export interface BeginWorkAssignmentInput {
   attention?: string;
   priority?: 'human' | 'worker';
   startedAt?: number;
+  /**
+   * 无可用槽位时是否入队等待（默认 true）。
+   * 对「本轮必须得到执行器」的调用方（AlwaysOn bridge）设 false：无槽 ⇒ 直接 denied，
+   * 不留下 pending/队列项（否则本轮被拒后队列仍可能 promote 成无执行器的 running）。
+   */
+  queueIfBusy?: boolean;
 }
 
 export type BeginWorkAssignmentResult =
@@ -59,6 +66,11 @@ export type BeginWorkAssignmentResult =
       status: 'queued';
       assignment: TicketAssignmentRecord;
       queuePosition: number;
+    }
+  | {
+      status: 'denied';
+      reason: 'no_slot';
+      assignment: TicketAssignmentRecord;
     };
 
 export interface FinishWorkAssignmentOptions {
@@ -124,12 +136,34 @@ export class WorkAssignmentCoordinator {
       };
     }
 
-    const slot = this.slots.request({
+    const slotReq = {
       leaseId: assignmentId,
       workItemId: input.workItemId,
       ...(input.projectId ? { projectId: input.projectId } : {}),
       priority: input.priority ?? 'worker',
-    });
+    };
+    if (input.queueIfBusy === false) {
+      const lease = this.slots.tryAcquire(slotReq);
+      if (!lease) {
+        const denied =
+          (await updateTicketAssignment(assignmentId, {
+            state: ASSIGNMENT_STATE_ENDED,
+            reportState: ASSIGNMENT_REPORT_BLOCKED,
+            reportText: '无可用 worker 槽位（本次不排队，执行跳过）',
+            endedAt: now,
+            updatedAt: now,
+          })) ?? claim.assignment;
+        return { status: 'denied', reason: 'no_slot', assignment: denied };
+      }
+      const running =
+        (await updateTicketAssignment(assignmentId, {
+          state: ASSIGNMENT_STATE_RUNNING,
+          updatedAt: now,
+        })) ?? claim.assignment;
+      return { status: 'started', assignment: running, lease };
+    }
+
+    const slot = this.slots.request(slotReq);
     if (!slot.granted) {
       this.pendingByLease.set(assignmentId, claim.assignment);
       return {
@@ -166,8 +200,15 @@ export class WorkAssignmentCoordinator {
       };
     }
     if (current.state === ASSIGNMENT_STATE_ENDED) {
-      // 幂等：已结束不再重复释放/唤醒
-      return { assignment: current, promoted: [] };
+      // 幂等：已结束不重复改库，但仍必须释放可能残留的槽位/队列项（如启动期收尾把
+      // 本进程 running 行提前置 ended 时，租约仍需回收，不能泄漏）
+      this.pendingByLease.delete(assignmentId);
+      this.slots.cancelQueued(assignmentId);
+      const granted = this.slots.release(assignmentId);
+      return {
+        assignment: current,
+        promoted: await this.promoteLeases(granted, endedAt),
+      };
     }
     const ended = await updateTicketAssignment(assignmentId, {
       state: ASSIGNMENT_STATE_ENDED,
@@ -198,9 +239,9 @@ export class WorkAssignmentCoordinator {
     const queue = [...leases];
     while (queue.length > 0) {
       const lease = queue.shift()!;
-      const pending =
-        this.pendingByLease.get(lease.leaseId) ??
-        (await getTicketAssignment(lease.leaseId));
+      // 以 DB 持久状态为准（启动期 sweep 可能已把行置 ended；内存 pendingByLease 可能陈旧）
+      const persisted = await getTicketAssignment(lease.leaseId);
+      const pending = persisted ?? this.pendingByLease.get(lease.leaseId);
       if (!pending || pending.state === ASSIGNMENT_STATE_ENDED) {
         // 防御：已结束/不存在的排队项不得被复活；释放该租约并推进后续队列
         this.pendingByLease.delete(lease.leaseId);

@@ -354,8 +354,6 @@
     "pdf.filepaths": "For action=merge: array of existing PDF file paths to merge in order (at least 2)",
     "pdf.fill_color": "For stamp/update_overlay: stamp fill color #RRGGBB",
     "pdf.flatten": "For action=fill_form: flatten filled fields into page content (default false)",
-    "pdf.gradient_end_color": "For overlay actions: text horizontal gradient end color #RRGGBB",
-    "pdf.gradient_start_color": "For overlay actions: text horizontal gradient start color #RRGGBB",
     "pdf.font_path": "For overlay actions: custom TTF/OTF font path inside allowed workspace/output directories",
     "pdf.font_size": "For watermark/page_numbers: font size in pt (watermark default 48, page_numbers default 10)",
     "pdf.gradient_end_color": "For overlay actions: text horizontal gradient end color #RRGGBB",

@@ -18,6 +18,8 @@
 import { getLogger } from '@openliri/infra/monitoring';
 
 import {
+  ASSIGNMENT_REPORT_BLOCKED,
+  ASSIGNMENT_REPORT_DROPPED,
   cancelOrphanPendingAssignments,
   recoverOrphanRunningAssignments,
 } from './ticketAssignmentStore';
@@ -25,11 +27,34 @@ import {
 const logger = getLogger('tasks:ticket-assignment-recovery');
 
 /**
- * 收尾上一进程遗留的 `running` 派工（幂等；正常关机的常态是 0 行）。
+ * 一次进程生命周期只允许收尾一次（hostWiring 在每次构造 ChatManager 时都会被调用；
+ * `/session` 等命令会新建 manager ⇒ 若重复 sweep 会把**本进程正在运行**的派工误收尾，
+ * 造成槽位泄漏/幽灵 running）。
+ */
+let sweepCompleted = false;
+let sweepInFlight: Promise<number> | null = null;
+
+/**
+ * 收尾上一进程遗留的 `running`/`pending` 派工（幂等；正常关机的常态是 0 行）。
+ * 进程内首次调用执行；后续调用直接返回 0（不再触碰本进程新建的派工行）。
  *
  * @returns 本次收尾的行数
  */
-export async function sweepOrphanAssignments(): Promise<number> {
+export function sweepOrphanAssignments(): Promise<number> {
+  if (sweepCompleted) return Promise.resolve(0);
+  sweepInFlight ??= runSweepOrphanAssignments().finally(() => {
+    sweepCompleted = true;
+  });
+  return sweepInFlight;
+}
+
+/** 测试用：复位一次性守卫（生产不调用） */
+export function resetOrphanAssignmentSweepForTest(): void {
+  sweepCompleted = false;
+  sweepInFlight = null;
+}
+
+async function runSweepOrphanAssignments(): Promise<number> {
   try {
     const note =
       '进程重启恢复：上一进程的 running 派工已收尾为 dropped、pending 排队项已取消；' +
@@ -43,7 +68,8 @@ export async function sweepOrphanAssignments(): Promise<number> {
         closed,
         runningClosed: recovered.length,
         pendingCancelled: cancelledPending.length,
-        reportState: 'dropped',
+        runningReportState: ASSIGNMENT_REPORT_DROPPED,
+        pendingReportState: ASSIGNMENT_REPORT_BLOCKED,
         recoveryNote: note,
         workItems: [...recovered, ...cancelledPending].map((row) => ({
           assignmentId: row.assignmentId,

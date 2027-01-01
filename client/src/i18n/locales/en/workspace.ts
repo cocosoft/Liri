@@ -1326,6 +1326,8 @@ const enWorkspace = {
       // O1-3: failed terminal effects health summary (read from /v1/cockpit effectProblems)
       effectProblems: "Failed effects ({{n}})",
       effectProblemAttempts: "{{n}} attempts",
+      effectProblemsUnavailable:
+        "Effect health problems unavailable (read failed — not shown as healthy)",
       noSample: "—",
       emptyPerson: "Nothing needs your attention right now",
       emptyActive: "No work items in progress",

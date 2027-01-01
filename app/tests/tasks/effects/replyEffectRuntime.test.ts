@@ -238,6 +238,44 @@ describe('开关与回滚', () => {
     ).toBe(EFFECT_STATUS_PENDING);
   });
 
+  it('O1-3 已 failed 的 reply 重新触发 ⇒ 以新 generation 重新武装（不吞掉重复触发）', async () => {
+    const k = replyEffectKey('feishu', 'inbox-failed-rearm');
+    await queue!.enqueue(
+      REPLY_EFFECT_KIND,
+      k,
+      { inboxItemId: 'inbox-failed-rearm', channelId: 'feishu' },
+      { now: NOW }
+    );
+    let t = NOW;
+    for (let i = 1; i <= 8; i += 1) {
+      const claim = await queue!.claimOne(REPLY_EFFECT_KIND, k, t);
+      expect(claim.claimed).toBe(true);
+      const settled = await queue!.settle(
+        REPLY_EFFECT_KIND,
+        k,
+        claim.generation!,
+        { kind: 'failed', error: 'boom' },
+        t
+      );
+      expect(settled).toBe(true);
+      const entry = await queue!.get(REPLY_EFFECT_KIND, k);
+      if (i < 8) t = entry!.dueAt + 1;
+    }
+    expect((await queue!.get(REPLY_EFFECT_KIND, k))?.status).toBe(
+      EFFECT_STATUS_FAILED
+    );
+
+    expect(
+      await enqueueReplyEffect({
+        inboxItemId: 'inbox-failed-rearm',
+        channelId: 'feishu',
+      })
+    ).toBe(true);
+    const rearmed = await queue!.get(REPLY_EFFECT_KIND, k);
+    expect(rearmed?.status).toBe(EFFECT_STATUS_PENDING);
+    expect(rearmed?.generation).toBe(2);
+  });
+
   it('O1-3 幂等 key：重复 enqueue 不重排不重置；已 settled 也不重新入队', async () => {
     const input = { inboxItemId: 'inbox-idem', channelId: 'feishu' };
     expect(await enqueueReplyEffect(input)).toBe(true);

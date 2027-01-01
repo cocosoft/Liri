@@ -15,6 +15,7 @@ import { WorkAssignmentCoordinator } from '../../../src/tasks/orchestration/Work
 import {
   closeTicketAssignmentStore,
   listTicketAssignments,
+  updateTicketAssignment,
 } from '../../../src/tasks/ticketAssignmentStore';
 
 const roots: string[] = [];
@@ -202,6 +203,66 @@ describe('O1-2 WorkAssignmentCoordinator', () => {
       executor: 'pdl',
     });
     expect(nextPending.status).toBe('queued');
+  });
+
+  it('queueIfBusy=false：无槽 ⇒ denied 且行收尾 ended/blocked，不留下队列项/幽灵 running', async () => {
+    const coordinator = new WorkAssignmentCoordinator({ maxWorkers: 1 });
+    const a = await coordinator.beginAssignment({
+      workItemId: 'w-noslot-a',
+      executor: 'pdl',
+    });
+    expect(a.status).toBe('started');
+    const b = await coordinator.beginAssignment({
+      workItemId: 'w-noslot-b',
+      executor: 'pdl',
+      queueIfBusy: false,
+    });
+    expect(b.status).toBe('denied');
+    if (b.status !== 'denied') throw new Error('unreachable');
+    expect(b.reason).toBe('no_slot');
+    expect(b.assignment.state).toBe('ended');
+    expect(coordinator.slots.snapshot().queuedNormal).toBe(0);
+    if (a.status !== 'started') throw new Error('unreachable');
+    const finishedA = await coordinator.finishAssignment(
+      a.assignment.assignmentId,
+      { reportState: 'ready' }
+    );
+    expect(finishedA.promoted).toEqual([]);
+    expect((await listTicketAssignments('w-noslot-b'))[0]!.state).toBe('ended');
+    expect(coordinator.slots.snapshot().activeTotal).toBe(0);
+  });
+
+  it('启动 sweep 提前把行置 ended 后：finish 仍释放租约；DB 已 ended 的排队项不被 promote', async () => {
+    const coordinator = new WorkAssignmentCoordinator({ maxWorkers: 1 });
+    const a = await coordinator.beginAssignment({
+      workItemId: 'w-swept-a',
+      executor: 'pdl',
+    });
+    const b = await coordinator.beginAssignment({
+      workItemId: 'w-swept-b',
+      executor: 'pdl',
+    });
+    expect(a.status).toBe('started');
+    expect(b.status).toBe('queued');
+    if (a.status !== 'started' || b.status !== 'queued') {
+      throw new Error('unreachable');
+    }
+    // 模拟启动 sweep 把 DB 行直接置 ended（内存租约/队列仍在）
+    await updateTicketAssignment(a.assignment.assignmentId, {
+      state: 'ended',
+      reportState: 'dropped',
+    });
+    await updateTicketAssignment(b.assignment.assignmentId, {
+      state: 'ended',
+      reportState: 'blocked',
+    });
+    const finishedA = await coordinator.finishAssignment(
+      a.assignment.assignmentId,
+      { reportState: 'ready' }
+    );
+    expect(finishedA.promoted).toEqual([]);
+    expect(coordinator.slots.snapshot().activeTotal).toBe(0);
+    expect((await listTicketAssignments('w-swept-b'))[0]!.state).toBe('ended');
   });
 
   it('finish 排队中（pending）派工：取消队列项，不复活为 running、不泄漏槽位', async () => {

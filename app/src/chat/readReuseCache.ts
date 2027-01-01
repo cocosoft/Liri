@@ -19,6 +19,8 @@ import { isAbsolute } from 'node:path';
 
 import { FILE_READ_TOOL_NAMES } from '@openliri/infra/constants/toolKinds';
 import { isPaginatedReadInput } from '@openliri/infra/contracts';
+import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
+import { getMemoryPressureMonitor } from '@openliri/infra/monitoring';
 
 /** 复用命中时返回的最小 ToolResult 形状（与 session `ToolResult` 同形） */
 export interface ReusedReadResult {
@@ -83,13 +85,50 @@ function messagesContainCallId(
   }
 }
 
+// #2919：活跃读复用缓存实例的弱引用集合，供内存归因与压力收缩采样
+const liveReuseCaches = new Set<WeakRef<ReadReuseCache>>();
+
+export function clearReadReuseCachesForPressure(): number {
+  let cleared = 0;
+  for (const ref of liveReuseCaches) {
+    const cache = ref.deref();
+    if (!cache) {
+      liveReuseCaches.delete(ref);
+      continue;
+    }
+    cleared += cache.clearEntries();
+  }
+  return cleared;
+}
+
 export class ReadReuseCache {
   private readonly entries = new Map<string, ReadReuseEntry>();
+
+  constructor() {
+    liveReuseCaches.add(new WeakRef(this));
+  }
+
+  /** 清空条目（压力收缩/测试用），返回清理条数 */
+  clearEntries(): number {
+    const size = this.entries.size;
+    this.entries.clear();
+    return size;
+  }
+
+  getStats(): { entries: number; approxBytes: number } {
+    let approxBytes = 0;
+    for (const [key, entry] of this.entries) {
+      approxBytes += key.length + 64 + entry.callId.length;
+    }
+    return { entries: this.entries.size, approxBytes };
+  }
 
   /** 每 run 复位（跨 run 的内容新鲜度不可假定） */
   reset(): void {
     this.entries.clear();
   }
+
+  // #2919：只保留声明查看，注册在模块尾（避免类初始化前访问）
 
   /** 成功读取后记录目标指纹（失败/不稳定目标忽略） */
   record(
@@ -129,3 +168,28 @@ export class ReadReuseCache {
     };
   }
 }
+
+registerMemoryAttributionProvider({
+  name: 'readReuseCache',
+  collect: () => {
+    let entries = 0;
+    let bytes = 0;
+    let instances = 0;
+    for (const ref of liveReuseCaches) {
+      const cache = ref.deref();
+      if (!cache) {
+        liveReuseCaches.delete(ref);
+        continue;
+      }
+      instances += 1;
+      const stats = cache.getStats();
+      entries += stats.entries;
+      bytes += stats.approxBytes;
+    }
+    return { entries, bytes, details: { instances } };
+  },
+});
+
+getMemoryPressureMonitor().subscribe((level) => {
+  if (level >= 2) clearReadReuseCachesForPressure();
+});

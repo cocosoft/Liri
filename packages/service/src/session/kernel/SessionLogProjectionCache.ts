@@ -1,3 +1,6 @@
+import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
+import { getMemoryPressureMonitor } from '@openliri/infra/monitoring';
+
 export interface SessionLogProjectionIdentity {
   sessionId: string;
   generation: number;
@@ -157,8 +160,26 @@ export class SessionLogProjectionCache<T> {
     return value;
   }
 
+  /** #2919：清空条目并归零字节统计 */
   clear(): void {
     this.entries.clear();
     this.approxBytes = 0;
   }
 }
+
+// #2919：投影缓存统一向内存归因注册（聚合 entries/bytes/top sessions），L1+ 压力主动清空
+registerMemoryAttributionProvider({
+  name: 'sessionLogProjectionCache',
+  collect: () => {
+    const caches = SessionLogProjectionCache.getAllStats();
+    return {
+      entries: caches.reduce((sum, cache) => sum + cache.entries, 0),
+      bytes: caches.reduce((sum, cache) => sum + cache.approxBytes, 0),
+      details: { caches },
+    };
+  },
+});
+
+getMemoryPressureMonitor().subscribe((level) => {
+  if (level >= 2) SessionLogProjectionCache.clearAll();
+});

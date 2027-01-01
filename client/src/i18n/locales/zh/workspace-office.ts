@@ -113,7 +113,9 @@ export const zhWorkspaceOffice = {
   draftConflict:
     "草稿冲突：原文件已被外部修改，可另存副本、放弃草稿或基于最新文件重建",
   draftUndo: "撤销一步",
+  draftUndoShortcut: "撤销一步（Ctrl/Cmd+Z）",
   draftRedo: "重做一步",
+  draftRedoShortcut: "重做一步（Ctrl/Cmd+Shift+Z）",
   draftPublish: "发布到原文件",
   draftDiscard: "放弃草稿",
   draftUndoFailed: "撤销草稿操作失败",

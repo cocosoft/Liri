@@ -1408,6 +1408,7 @@ export default function PdfPreview({
         )}
         <div
           ref={containerRef}
+          data-pdf-preview-root=""
           className="min-h-0 min-w-0 flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
         >
           <div className="flex flex-col items-center gap-3">

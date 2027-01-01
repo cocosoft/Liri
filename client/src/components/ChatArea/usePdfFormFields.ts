@@ -30,6 +30,7 @@ export function usePdfFormFields({
   const [fields, setFields] = useState<OfficePdfFormField[]>([]);
   const [values, setValues] = useState<Record<string, PdfFormFieldValue>>({});
   const [failedFieldPage, setFailedFieldPage] = useState<number | null>(null);
+  const [failedFieldName, setFailedFieldName] = useState<string | null>(null);
   const [highlightedField, setHighlightedField] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,6 +91,7 @@ export function usePdfFormFields({
           setFailedFieldPage(
             typeof pageIndex === "number" ? pageIndex + 1 : null,
           );
+          setFailedFieldName(name);
         }
         onError(
           result.error ?? t("office.pdfFormFieldFailed", "填写表单字段失败"),
@@ -97,16 +99,17 @@ export function usePdfFormFields({
         return;
       }
       setFailedFieldPage(null);
+      setFailedFieldName(null);
       setHighlightedField(name);
       onError(null);
     },
     [fields, onError, selectedFile, t],
   );
 
-  const clearFailedFieldPage = useCallback(
-    () => setFailedFieldPage(null),
-    [],
-  );
+  const clearFailedFieldPage = useCallback(() => {
+    setFailedFieldPage(null);
+    setFailedFieldName(null);
+  }, []);
 
   const missingRequiredFields = fields
     .filter((field) => {
@@ -124,6 +127,7 @@ export function usePdfFormFields({
     handleChange,
     handleCommit,
     failedFieldPage,
+    failedFieldName,
     clearFailedFieldPage,
     highlightedField,
     missingRequiredFields,

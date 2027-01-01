@@ -2,7 +2,7 @@
  * ContextPersistLifecycle -- 上下文持久化生命周期（Phase 2.7 + Phase 2.25）
  *
  * 管理 ContextStore 的序列化/反序列化，在应用启动时恢复、关闭时保存。
- * Phase 2.25: 优先使用 SQLite (app.db)，JSONL 作为 fallback + 迁移源。
+ * 优先使用 SQLite (app.db)，JSONL 仅作为 SQLite 不可用时的 fallback。
  */
 import { contextStore, type ContextStore } from '../ContextStore';
 import {
@@ -46,42 +46,13 @@ async function getPersistence(): Promise<ContextPersistence> {
 }
 
 /**
- * 启动时恢复 ContextStore（SQLite 优先 → JSONL fallback + 迁移）
+ * 启动时恢复 ContextStore（SQLite 优先 → JSONL fallback）
  * 应在 DI 容器初始化完成后调用
  */
 export async function hydrateOnStartup(): Promise<number> {
   try {
     const p = await getPersistence();
     const snapshot = await p.load();
-
-    // 如果 SQLite 为空，尝试从 JSONL 加载并迁移
-    if ((!snapshot || snapshot.entries.length === 0) && sqliteAvailable) {
-      const dir = resolveDataSubDir('');
-      const jsonlPath = join(dir, SNAPSHOT_FILENAME);
-      const jsonlPersistence = new JsonlContextPersistence(jsonlPath);
-      const jsonlSnapshot = await jsonlPersistence.load();
-
-      if (jsonlSnapshot && jsonlSnapshot.entries.length > 0) {
-        logger.info('persistence:migrating_jsonl_to_sqlite', {
-          count: jsonlSnapshot.entries.length,
-        });
-        const count = hydrateFromSnapshot(jsonlSnapshot);
-        // 迁移后保存到 SQLite，删除旧 JSONL
-        try {
-          await p.save(jsonlSnapshot);
-          const { unlink } = await import('fs/promises');
-          await unlink(jsonlPath).catch(() => {
-            /* @ignore-catch: unlink best-effort */
-          });
-        } catch {
-          // @ignore-catch: migration save fallback
-        }
-        return count;
-      }
-
-      logger.info('persistence:no_snapshot');
-      return 0;
-    }
 
     if (!snapshot || snapshot.entries.length === 0) {
       logger.info('persistence:no_snapshot');

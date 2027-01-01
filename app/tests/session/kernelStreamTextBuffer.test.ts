@@ -72,7 +72,6 @@ describe('内核流式正文缓冲（W5）', () => {
     const root = newRoot();
     const dataDir = join(root, 'data');
     const hash = 'hash-text';
-    const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
     void mkdirSync(dataDir, { recursive: true });
         const provider = createKernelRuntimeProvider({
@@ -178,6 +177,7 @@ describe('内核流式正文缓冲（W5）', () => {
     expect(legacyExistsChecked).toBe(false);
   });
 });
+
 
 
 

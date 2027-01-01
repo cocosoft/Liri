@@ -90,7 +90,6 @@ describe('内核消息投影事件化（W4）', () => {
     const root = newRoot();
     const dataDir = join(root, 'data');
     const hash = 'hash-test';
-    const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, 'session-kernel');
     mkdirSync(dataDir, { recursive: true });
         const port = new JsonlSessionPersistence(kernelRoot);
@@ -204,6 +203,7 @@ describe('内核消息投影事件化（W4）', () => {
     ]);
   });
 });
+
 
 
 

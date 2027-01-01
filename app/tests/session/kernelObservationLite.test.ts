@@ -27,7 +27,6 @@ describe('KernelRuntimeProvider.observeSessionLite', () => {
     const root = mkdtempSync(join(tmpdir(), 'kernel-observation-lite-'));
     roots.push(root);
     const kernelRoot = join(root, 'session-kernel');
-    const policyPath = join(root, 'session-kernel-canary.json');
         const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-lite');
     await writer.append({
@@ -70,6 +69,7 @@ describe('KernelRuntimeProvider.observeSessionLite', () => {
     await provider.close();
   });
 });
+
 
 
 

@@ -3,7 +3,7 @@
  *
  * 新会话 metadata（title/workspace/model/moduleType/projectId/owner/tags/archivedAt/
  * section/lastReadAt/temporary 等）写入内核会话目录 `metadata.json`，作为后续移除
- * legacy session.json 读写的前置承载；读取时与既有存储 metadata 合并（sidecar 覆盖）。
+ * 会话 metadata sidecar 持久化；v0.5.0 起与内核事件日志共同作为会话事实源。
  */
 import fs from 'fs';
 import { join } from 'path';
@@ -61,8 +61,7 @@ export function writeSessionMetadataSidecar(
     fs.writeFileSync(tmpPath, JSON.stringify(payload), 'utf-8');
     fs.renameSync(tmpPath, sidecarPath(kernelRoot, session.id));
   } catch {
-    // @ignore-catch — sidecar 属迁移前置增强，失败不阻断旧链写入
-    // sidecar 写入失败不阻断内核主流程
+    // @ignore-catch — sidecar 写入失败不阻断内核主流程
   }
 }
 
@@ -174,3 +173,4 @@ export function sidecarToUnifiedSession(
     metadata: { ...sidecar.metadata } as never,
   };
 }
+

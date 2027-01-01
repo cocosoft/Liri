@@ -30,7 +30,6 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'kernel-only-trash-'));
     roots.push(dataDir);
     const hash = 'hash-only';
-    const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
         const provider = createKernelRuntimeProvider({ dataDir, worktreeHash: hash });
     await expect(
@@ -92,6 +91,7 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     await provider.close();
   });
 });
+
 
 
 

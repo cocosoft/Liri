@@ -6,7 +6,7 @@
  *
  * 目录约定：
  * - 内核事件根：`<dataDir>/session-kernel`
- * - 旧链：`<dataDir>/sessions/<worktreeHash>/<sessionId>`（仅启动迁移输入）
+ * - 会话 metadata sidecar：与内核事件日志同根
  */
 import { existsSync, readdirSync } from 'fs';
 import {
@@ -423,7 +423,7 @@ export class KernelRuntimeProvider {
 
   /**
    * #2895：软删除内核承载会话的数据（移入内核回收站，保留策略标记），供会话回收站恢复。
-   * 仅移动内核会话目录（含事件日志与消息快照）；legacy-only 会话无内核目录时幂等 no-op。
+   * 仅移动内核会话目录（含事件日志与消息快照）；无内核目录时幂等 no-op。
    */
   async trashKernelSession(sessionId: string): Promise<void> {
     const { dataDir } = this.resolveContext();
@@ -462,7 +462,7 @@ export class KernelRuntimeProvider {
   }
 
   /**
-   * #2917：列出内核回收站条目，供网关与 legacy `.trash` 合并展示。
+   * #2917：列出内核回收站条目。
    * trashId 使用内核目录名，restoreKernelSession 按尾部时间戳即可精确恢复。
    */
   async listKernelTrashSessions(): Promise<
@@ -1055,4 +1055,6 @@ export function createGatewayKernelRead(
       provider.readProjectionOverlay(sessionId),
   };
 }
+
+
 

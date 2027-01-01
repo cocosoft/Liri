@@ -1,7 +1,7 @@
 /**
  * 阶段 P3（2026-12-22）：会话内核维护命令入口（CLI/HTTP 共用编排）。
  *
- * 支持：migrate/status/verify/doctor/compress/soak/recover/rollback-generation/upgrade-format/diff/bisect/replay。
+ * 支持：status/verify/doctor/compress/soak/recover/rollback-generation/upgrade-format/replay。
  * 双轨 canary/shadow 写路径已退休；仅保留只读诊断（health/replay）。
  */
 import fs from 'fs/promises';
@@ -51,15 +51,12 @@ export interface SessionKernelMaintenanceOptions {
   kernelSessionsDir: string;
   /** 会话 ID（rollback 专用） */
   sessionId?: string;
-  /** migrate 专用：默认 false（dry-run） */
+  /** 执行类命令专用：默认 false（dry-run） */
   execute?: boolean;
   /** rollback-generation 专用：目标旧代际 */
   targetGeneration?: number;
   /** soak 专用：运行中服务的 GET /v1/health/report JSON 文件 */
-  runtimeHealthFilePath?: string;
-  /** cleanup-legacy 专用：清理前备份目录 */
-  backupDir?: string;
-  /** upgrade-format 专用：显式允许目标代高于当前默认代（仅演练/测试） */
+  runtimeHealthFilePath?: string;  /** upgrade-format 专用：显式允许目标代高于当前默认代（仅演练/测试） */
   allowTargetAheadOfDefault?: boolean;
   /** upgrade-format 专用：单批最多处理待升级会话数 */
   limit?: number;
@@ -316,3 +313,4 @@ export async function runSessionKernelMaintenance(
   }
   throw new Error(`unsupported maintenance command: ${options.command}`);
 }
+

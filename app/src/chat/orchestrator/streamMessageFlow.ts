@@ -467,7 +467,7 @@ export async function* runStreamMessage(
     apiMessages = attempts.apiMessages;
     // 终稿护栏（无工具回合）改写正文时会回写 ⇒ 需 let
     let accumulatedContent = attempts.accumulatedContent;
-    const finalResponse = attempts.finalResponse;
+    let finalResponse = attempts.finalResponse;
     const streamErrorDetail = attempts.streamErrorDetail;
     const currentTurnNo = attempts.currentTurnNo;
     const currentRequestId = attempts.currentRequestId;
@@ -532,6 +532,19 @@ export async function* runStreamMessage(
       });
       assistantMessage = loopResult.assistantMessage;
       toolLoopTermination = loopResult.terminationReason;
+      // #2892：工具循环已结束，finalResponse 不能仍沿用首轮带 tool_calls 的响应；
+      // 最终助手消息无待执行 tool_calls 时清除首轮 tool_calls，避免 turn/end.finishReason
+      // 被误记为 tool_use（保留首轮 usage 等其他字段）。
+      const finalMsgToolCalls = (
+        loopResult.assistantMessage as unknown as {
+          tool_calls?: unknown;
+        }
+      ).tool_calls;
+      const hasFinalMessageToolCalls =
+        Array.isArray(finalMsgToolCalls) && finalMsgToolCalls.length > 0;
+      if (!hasFinalMessageToolCalls) {
+        finalResponse = { ...finalResponse, tool_calls: [] };
+      }
     }
 
     // P0-fix-3（2026-08-23）：工具调用轮次的 turn/end 不在本处写入——

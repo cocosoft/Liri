@@ -8,7 +8,7 @@
  *  │           │                                     │ 生成操作按钮      │
  *  └───────────┴─────────────────────────────────────┴───────────────────┘
  */
-import { useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useRootStore } from "@/stores/root-store";
@@ -53,6 +53,7 @@ import { ProjectsHome } from "@/components/projects/ProjectsHome";
 import { ProjectRightPanel } from "@/components/projects/ProjectRightPanel";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
 import { decideProjectRoute } from "@/utils/projectMerge";
+import { buildProjectSessionLedger } from "@/utils/projectSessionLedger";
 
 /** 右栏展开状态（记住用户上次选择） */
 const RIGHT_PANEL_STORAGE_KEY = "liri.projects.rightPanelOpen";
@@ -140,6 +141,7 @@ export default function ProjectsPage() {
   const reorderWorkspaces = useRootStore((s) => s.reorderWorkspaces);
   const enterModule = useRootStore((s) => s.enterModule);
   const leaveModule = useRootStore((s) => s.leaveModule);
+  const switchChatSession = useRootStore((s) => s.switchChatSession);
   const messages = useChatStore((s) => s.messages);
   // 订阅 isStreaming：流式状态变化时触发 init useEffect 重新评估，
   // 使流式期间跳过的自动切换能在流式结束后补做。
@@ -155,6 +157,12 @@ export default function ProjectsPage() {
     loading: projectsLoading,
     refresh: refreshBackendProjects,
   } = useUserProjects();
+
+  /** 工作区有序会话账本（后端 GET /v1/projects 的 sessionIds） */
+  const projectSessionLedger = useMemo(
+    () => buildProjectSessionLedger(backendProjects),
+    [backendProjects],
+  );
 
   useEffect(() => {
     // P2-1: 仅当 moduleType 不是 project 或 projectId 为空时才 enterModule，
@@ -266,6 +274,28 @@ export default function ProjectsPage() {
       setSelectedProjectId(id);
     }
     navigate(`/projects/${id}`);
+  };
+
+  /** 多工作区会话视图：先切到目标会话再进入所属项目，避免 ProjectInit 覆盖目标 */
+  const handleOpenProjectSession = async (
+    projectId: string,
+    sessionId: string,
+  ) => {
+    const project = worktrees[projectId];
+    enterModule({
+      moduleType: "project",
+      projectId,
+      projectName: project?.name,
+    });
+    try {
+      await switchChatSession(sessionId);
+    } catch (e) {
+      handleClientError(e, {
+        module: "components:projectsPage",
+        action: "openProjectSession",
+      });
+    }
+    navigate(`/projects/${projectId}`);
   };
 
   /* ---- 项目重新定位（§九：只改指向，不搬文件） ---- */
@@ -537,6 +567,11 @@ export default function ProjectsPage() {
               <SessionHistorySidebar
                 scopeModuleType="project"
                 scopeProjectId={selectedProjectId ?? undefined}
+                scopeSessionIds={
+                  selectedProjectId
+                    ? projectSessionLedger[selectedProjectId]
+                    : undefined
+                }
                 basePath="/projects"
               />
               <div className="flex-1 min-h-0 min-w-0 flex flex-col relative bg-white dark:bg-gray-900">
@@ -564,7 +599,11 @@ export default function ProjectsPage() {
           <ProjectsHome
             projects={allUserProjects}
             loading={projectsLoading}
+            sessionLedger={projectSessionLedger}
             onOpen={handleSelectProject}
+            onOpenSession={(projectId, sessionId) => {
+              void handleOpenProjectSession(projectId, sessionId);
+            }}
             onCreate={() => setShowCreate(true)}
             onArchive={requestArchive}
             onRestore={(id) => void unarchiveWorkspace(id)}
@@ -585,6 +624,7 @@ export default function ProjectsPage() {
             onClick={() => setRightPanelOpen(false)}
           />
           <ProjectRightPanel
+            key={selectedProjectId ?? "none"}
             selectedProjectId={selectedProjectId}
             refreshKey={refreshKey}
           />

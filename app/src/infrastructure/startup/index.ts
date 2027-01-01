@@ -30,12 +30,6 @@ export {
   ensureMdmPrefetchCompleted,
   getMdmPrefetchPromise,
 } from './MdmPrefetch.js';
-export {
-  startKeychainPrefetch,
-  ensureKeychainPrefetchCompleted,
-  getLegacyApiKeyPrefetchResult,
-  clearLegacyApiKeyPrefetch,
-} from './KeychainPrefetch.js';
 
 export interface StartupPrefetch {
   mdm?: MdmRawReadResult | null;

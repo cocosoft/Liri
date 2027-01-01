@@ -29,7 +29,6 @@ import {
 } from '@openliri/infra/runtimeHost';
 import { registerKernelLazyLoaders } from './bootstrap/registerKernelLazyLoaders';
 import { initAppStateMachine } from '@openliri/infra/state/app/AppLifecycle';
-import { startKeychainPrefetch } from '@modules/infrastructure';
 import {
   existsSync,
   mkdirSync,
@@ -334,12 +333,6 @@ export async function launch(options: LaunchOptions): Promise<void> {
     startMdmPrefetch();
     // #1267：OAuth 持久化令牌预加载 + API 预连接（非阻塞；失败只告警）
     void startOAuthPrefetch({ logger });
-    if (process.platform === 'darwin') {
-      startKeychainPrefetch(
-        ['Liri', 'com.liri.api-key'],
-        configManager.env('USER') || ''
-      );
-    }
     profilePhaseEnd('T0_preroll');
     profileCheckpoint('T0_preroll_end');
 

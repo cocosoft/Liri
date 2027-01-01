@@ -116,12 +116,13 @@ export const chatCoordinator = {
   /** 停止当前流式响应 */
   async stopMessage(): Promise<void> {
     const getChat = await _ensureChatStore();
-    getChat().stopMessage();
+    await getChat().stopMessage();
   },
 
   /**
-   * #2684：切换会话前**解除本地订阅**（不是用户停止）+ flush 待保存 blocks。
-   * 后端通过断连宽限继续后台运行，切回时自动 attach 追平。
+   * #2684 / Phase 0：切换/新建会话前**解除本地订阅**（不是用户停止）+ flush 待保存 blocks。
+   * 后端进入后台继续（Phase 0 不再按宽限期自动中止），切回时自动 attach 追平。
+   * 注意：只有显式停止才允许调用 `stopMessage` → `/stop-stream`。
    */
   async detachAndFlush(): Promise<Message[]> {
     const getChat = await _ensureChatStore();
@@ -130,21 +131,6 @@ export const chatCoordinator = {
       chat.messages[0]?.session_id ?? chat.activeStreamSessionId ?? "";
     if (sid && !chat.pausedStreams[sid]) {
       chat.detachStream(sid);
-    }
-    await chat.flushPendingSaves();
-    return chat.messages;
-  },
-
-  /** 安全停止流 + 落盘待保存 blocks，返回当前消息快照 */
-  async stopAndFlush(): Promise<Message[]> {
-    const getChat = await _ensureChatStore();
-    const chat = getChat();
-    const sid = chat.messages[0]?.session_id ?? "";
-    // 阶段2：挂起中的流不中止（切会话不杀 paused —— 等后端恢复自动续传，
-    // 避免切走再切回进度丢失）；但仍需 flush 待保存 blocks（写前持久化）。
-    // 挂起流只能由用户点"停止/放弃"（stopMessageImpl 的 paused 分支）显式放弃。
-    if (!(sid && chat.pausedStreams[sid])) {
-      chat.stopMessage();
     }
     await chat.flushPendingSaves();
     return chat.messages;

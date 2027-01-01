@@ -182,8 +182,8 @@ export interface MessageSlice {
   setReplyMessage: (message: Message | null) => void;
   /** 设置待编辑消息 */
   setEditTarget: (message: Message | null) => void;
-  /** 取消当前流式请求 */
-  stopMessage: () => void;
+  /** 取消当前流式请求（#2840：返回可等待的 Promise，等待后端停止确认） */
+  stopMessage: () => Promise<void>;
   /**
    * #2684：切换会话时解除本地流订阅（不视为用户停止）。
    * 后端经断连宽限继续；切回时自动 attach 追平。

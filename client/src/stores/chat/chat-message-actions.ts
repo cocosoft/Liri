@@ -417,7 +417,10 @@ export async function continueGenerationImpl(
 /**
  * 取消当前流式请求（J1）
  */
-export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
+export async function stopMessageImpl(
+  set: MessageSet,
+  get: MessageGet,
+): Promise<void> {
   // P2-2: 仅中止当前 UI 会话的流，其他会话流不受影响
   const state = get();
   // P1-15（2026-12-22）：以当前 UI 会话为唯一目标（messages[0].session_id）；
@@ -428,14 +431,15 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
   // P1-21：挂起流 controller 在 pausedStreams 中，必须先于 streamControllers 判定
   if (state.pausedStreams[sessionId]) {
     logger.warn("stopMessage: 挂起中的流被用户放弃", { sessionId });
-    void stopSessionStream(sessionId).catch((e) =>
+    get().abortPausedStream(sessionId);
+    // #2840：等待后端停止确认，删除运行中会话不会抢在 stop 完成前触发 409
+    await stopSessionStream(sessionId).catch((e) =>
       handleClientError(
         e,
         { module: "stores:chat:message", action: "stopMessage:stopPausedBackend" },
         "warn",
       ),
     );
-    get().abortPausedStream(sessionId);
     return;
   }
   const controller = state.streamControllers[sessionId];
@@ -452,7 +456,8 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
 
     controller.abort();
     // #2684/#2690：显式停止必须立即中止后端；传输断开才进入宽限 detach
-    void stopSessionStream(sessionId).catch((e) =>
+    // #2840：保留后端停止确认 Promise，调用方（如删除会话）可等待完成后再 DELETE
+    const stopBackendPromise = stopSessionStream(sessionId).catch((e) =>
       handleClientError(
         e,
         { module: "stores:chat:message", action: "stopMessage:stopBackend" },
@@ -476,6 +481,8 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
       streamingStatus: "",
       executionPhase: null,
     });
+    // #2840：等待后端 /stop-stream 确认后再允许调用方删除/排空队列
+    await stopBackendPromise;
     // 消息排队：停止后也消费队列
     const messageQueueEnabled =
       useFeatureFlagStore.getState().flags.message_queue;

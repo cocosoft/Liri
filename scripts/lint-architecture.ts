@@ -2375,7 +2375,7 @@ class ArchitectureLinter {
       //         / `IKnowledgeSearch` 轻量导出 ⇒ `commands/builtin/{knowledge,docs}`、
       //         `knowledge/KnowledgeRouter`、`knowledge/search/UnifiedSearchService` 改走 `@modules/docs`。
       //       - `analytics/{PassesService,AnalyticsService,PerformanceMonitorService}`：为 `analytics`
-      //         barrel 增补 `PerformanceMonitorService` 导出 ⇒ `commands/builtin/passes/PassesCommand`、
+      //         barrel 增补 `PerformanceMonitorService` 导出 ⇒
       //         `infrastructure/http/LocalHTTPService` 改走 `@modules/analytics`。
       //       - `knowledge/KnowledgeDigestInjector`、`knowledge/KnowledgeBaseWriter`：barrel 已导出
       //         `generateDigestContext` / `createKnowledgeBaseWriter` ⇒

@@ -561,6 +561,24 @@ export function usePdfOverlayEditing({
         setSelectedRevisions([]);
         return;
       }
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "d"
+      ) {
+        const dupTarget = event.target as HTMLElement | null;
+        if (
+          dupTarget &&
+          (dupTarget.tagName === "INPUT" ||
+            dupTarget.tagName === "TEXTAREA" ||
+            dupTarget.tagName === "SELECT" ||
+            dupTarget.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        void duplicateOverlays(selectedRevisions);
+        return;
+      }
       const nudge = pdfOverlayNudgeDelta(event.key, event.shiftKey);
       if (nudge) {
         const target = event.target as HTMLElement | null;
@@ -594,7 +612,7 @@ export function usePdfOverlayEditing({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedRevisions, nudgeOverlays, deleteOverlays]);
+  }, [selectedRevisions, nudgeOverlays, deleteOverlays, duplicateOverlays]);
 
   return {
     overlays,

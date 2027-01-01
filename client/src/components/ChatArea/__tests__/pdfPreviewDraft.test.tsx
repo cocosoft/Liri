@@ -758,6 +758,30 @@ describe("PdfPreview 办公草稿协同", () => {
     expect(screen.queryByTestId("pdf-overlay-delete-1")).toBeNull();
     fireEvent.pointerDown(overlayNode, {
       button: 0,
+      pointerId: 3,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(overlayNode, {
+      pointerId: 3,
+      clientX: 0,
+      clientY: 0,
+    });
+    await screen.findByTestId("pdf-overlay-delete-1");
+    fireEvent.keyDown(window, { key: "d", ctrlKey: true });
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith(
+        "/v1/doc/edit-sessions/sess-overlay/operations",
+        expect.objectContaining({
+          operation: expect.objectContaining({ action: "text_overlay" }),
+          expectedRevision: 1,
+        }),
+      ),
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("pdf-overlay-delete-1")).toBeNull();
+    fireEvent.pointerDown(overlayNode, {
+      button: 0,
       pointerId: 2,
       clientX: 0,
       clientY: 0,
@@ -774,7 +798,7 @@ describe("PdfPreview 办公草稿协同", () => {
         "/v1/doc/edit-sessions/sess-overlay/operations",
         expect.objectContaining({
           operation: { action: "delete_overlay", target_revision: 1 },
-          expectedRevision: 1,
+          expectedRevision: 2,
         }),
       ),
     );

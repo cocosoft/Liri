@@ -488,6 +488,10 @@ export interface SteeringEntry {
   text: string;
   /** 来源（联合定义见 `session/types/eventPayloads.ts`） */
   source: SteeringSource;
+  /** #2908：严重度分级（缺省按来源推导） */
+  severity?: 'info' | 'warn' | 'blocker';
+  /** #2908：自证伪条件（什么条件下该提示是误报） */
+  falsifyCondition?: string;
 }
 
 /** 循环配置 */
@@ -824,8 +828,22 @@ export abstract class ReActLoop<
   }
 
   /** 运行时注入 steering 消息（下一轮 reason 前经 onSteering 生效） */
-  queueSteering(message: string, source: SteeringSource = 'other'): void {
-    this.steeringQueue.push({ text: message, source });
+  queueSteering(
+    message: string,
+    source: SteeringSource = 'other',
+    meta?: {
+      severity?: 'info' | 'warn' | 'blocker';
+      falsifyCondition?: string;
+    }
+  ): void {
+    this.steeringQueue.push({
+      text: message,
+      source,
+      ...(meta?.severity ? { severity: meta.severity } : {}),
+      ...(meta?.falsifyCondition
+        ? { falsifyCondition: meta.falsifyCondition }
+        : {}),
+    });
   }
 
   /**

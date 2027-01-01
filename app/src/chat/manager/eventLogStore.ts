@@ -8,10 +8,8 @@
  * 方案与依赖验证见 `.trae/specs/file-size-debt-partition-plan.md` §7。
  *
  * **职责（单一）**：
- *   ① per-session `EventLogStorage` 的懒创建 + LRU 缓存（上限 `EVENT_LOG_CACHE_MAX`）
- *   ② 淘汰/释放（**先** `flushTextBuffer` 落盘、**再** `releaseMemory`；Write-Ahead 语义）
- *   ③ 会话切换时释放**非当前会话**的事件快照
- *   ④ `turn/end` 单写者幂等登记（`markTurnEnded` / `hasTurnEnded`）
+ *   ① 内核流式事件追加 / 正文缓冲与 flush
+ *   ② `turn/end` 单写者幂等登记（`markTurnEnded` / `hasTurnEnded`）
  *
  * **日志 module 名保持 `chat:manager`**：拆分不改变日志口径（行为等价）。
  *
@@ -19,27 +17,7 @@
  * toolCallSeqMap 及其重建集合）仍归宿主所有，经 getter / 同引用访问 ⇒ 无反向依赖、无环。
  */
 
-import {
-  EventLogStorage,
-  parseSessionSummaries,
-  findSummaryByKeyword,
-  classifyTurnTail,
-  readTurnTailFromLog,
-  type EventLogQuery,
-  type SessionSummaryRecord,
-} from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
-import {
-  resolveWorktreeHash,
-  resolveScopedDataDir,
-} from '@openliri/infra/environment';
-// 多租户 P1：事件日志根随身份分区（本地身份零变更）
-import {
-  getRequestPrincipal,
-  getRequestPrincipalKey,
-  isLocalPrincipal,
-} from '@openliri/kernel/identity/requestScope.js';
-import { join } from 'path';
 // 2026-11-24（批次 2）：turn/end 单写者登记下沉为叶子模块（与编排器兜底共用）
 import {
   clearTurnSuspended,
@@ -48,19 +26,10 @@ import {
 } from '../turnEndRegistry';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { CacheService } from '@openliri/infra/cache/CacheService';
-import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
-import { EventLogTextBuffer } from '@modules/session/storage/EventLogTextBuffer';
-import type { ScopedStreamAppend } from './sessionExecutionScope';
-import type { KernelSessionReadHook } from './kernelStreamRead';
-import { maxTurnFromKernelEvents } from './kernelStreamRead';
 import {
   EventLogReadStoreBase,
-  eventLogCacheKeyFor,
   type AppendStreamEventOptions,
   type ChatEventLogStoreDeps,
-  type SessionLookupArgs,
-  type SessionLookupResult,
   type AppendStreamEventResult,
 } from './eventLogReadStore';
 export {
@@ -75,114 +44,9 @@ export {
 
 const logger = getLogger('chat:manager');
 
-/**
- * 事件日志实例缓存上限（原 `ChatManagerImpl.EVENT_LOG_CACHE_MAX`，随迁为模块常量）。
- * 超出即按 LRU 淘汰最久未用实例（摘牌同步、释放异步）。
- */
-const EVENT_LOG_CACHE_MAX = 8;
-
 export class ChatEventLogStore extends EventLogReadStoreBase {
   constructor(deps: ChatEventLogStoreDeps) {
     super(deps);
-  }
-
-  /**
-   * 取（或懒建）某会话的事件日志实例。
-   *
-   * P2-5：hash 单一真源，缓存 key 带 hash 前缀（防不同分区同 sessionId 串实例）。
-   */
-  getOrCreateEventLog(sessionId: string): EventLogStorage {
-    const hash = resolveWorktreeHash();
-    // 多租户 P1（2026-10-21）：事件日志根**随身份分区** —— 本地身份保持旧的共享路径
-    // （`~/.pyapp/data/sessions/<hash>/<id>`，零变更）；已认证身份落在
-    // `<data>/tenants/<t>/users/<u>/sessions/<hash>/<id>`，且缓存键带上身份，
-    // 避免不同身份的同名会话共用同一实例。
-    const partitioned = !isLocalPrincipal(getRequestPrincipal());
-    const scopedSessionsRoot = partitioned
-      ? join(resolveScopedDataDir(), 'sessions')
-      : undefined;
-    // 本地身份沿用原缓存键格式（既有 LRU 语义/测试零变更）；仅租户分区加身份前缀
-    const key = eventLogCacheKeyFor(sessionId, hash);
-    const cached = this._eventLogCache.get(key);
-    if (cached) {
-      // LRU：Map 保序 ⇒ 删后再插即"移到最近使用端"
-      this._eventLogCache.delete(key);
-      this._eventLogCache.set(key, cached);
-      return cached;
-    }
-    const log = scopedSessionsRoot
-      ? new EventLogStorage(sessionId, hash, scopedSessionsRoot)
-      : new EventLogStorage(sessionId, hash);
-    this._eventLogCache.set(key, log);
-    this._evictOverflowEventLogs(key);
-    return log;
-  }
-
-  /**
-   * D2：淘汰超出上限的**最久未用**实例（`protectedKey` = 刚刚使用的那一个，永不淘汰）。
-   *
-   * 淘汰动作分两步且**先摘牌再异步释放**：摘牌同步完成（上限即时生效），
-   * 释放（落盘缓冲正文 + 清快照）异步进行，失败只记日志——释放属"省内存"，
-   * 不承担正确性（实例被摘牌后仍是被引用对象，按其自身生命周期继续工作/被 GC）。
-   */
-  private _evictOverflowEventLogs(protectedKey: string): void {
-    while (this._eventLogCache.size > EVENT_LOG_CACHE_MAX) {
-      const oldestKey = this._eventLogCache.keys().next().value as
-        | string
-        | undefined;
-      if (oldestKey === undefined || oldestKey === protectedKey) break;
-      const evicted = this._eventLogCache.get(oldestKey);
-      this._eventLogCache.delete(oldestKey);
-      if (evicted) {
-        void this._releaseEventLogMemory(oldestKey, evicted, 'lru_evict');
-      }
-    }
-  }
-
-  /**
-   * D2：释放某个事件日志实例的常驻内存。
-   *
-   * 顺序不可颠倒：**先** `flushTextBuffer()` 把缓冲正文落盘（Write-Ahead：
-   * 正文缓冲不得因"省内存"而丢），**再** `releaseMemory()` 释放事件快照。
-   * 两处触发点：实例 LRU 淘汰（`lru_evict`）与会话切换（`session_switch`）。
-   */
-  private async _releaseEventLogMemory(
-    key: string,
-    log: EventLogStorage,
-    reason: 'lru_evict' | 'session_switch'
-  ): Promise<void> {
-    try {
-      await log.flushTextBuffer();
-      log.releaseMemory();
-      logger.debug('event-log: 已释放会话事件快照', { key, reason });
-    } catch (err) {
-      // @ignore-catch — 释放失败只影响内存占用，不影响会话数据正确性
-      logger.warn('event-log: 释放事件日志内存失败（不影响正确性）', {
-        key,
-        reason,
-        error: String(err),
-      });
-    }
-  }
-
-  /**
-   * D2：会话切换时释放**非当前会话**的事件快照（当前会话的快照仍按需复用）。
-   *
-   * 为什么放在切换点：这是"用户意图已转移"的最强信号，且是一次同步可枚举的窄路径
-   * （不引入定时器/后台扫描）。代价：被释放的会话若再次访问需重建快照
-   * （`read()` 的建快照分支，实测单会话毫秒~百毫秒级），属可接受换内存。
-   */
-  async releaseInactiveEventLogSnapshots(
-    activeSessionId: string
-  ): Promise<void> {
-    const activeKey = eventLogCacheKeyFor(
-      activeSessionId,
-      resolveWorktreeHash()
-    );
-    for (const [key, log] of this._eventLogCache) {
-      if (key === activeKey) continue;
-      await this._releaseEventLogMemory(key, log, 'session_switch');
-    }
   }
 
   /**

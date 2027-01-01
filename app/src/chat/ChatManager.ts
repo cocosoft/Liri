@@ -5,7 +5,7 @@ export { shouldPersistRecalculatedTotal } from './manager/sessionRuntimeState';
 import { unregisterSessionScopedCaches } from './manager/sessionScopedCleanup.js';
 // U4 历史会话补评（2026-10-06）：磁盘会话的"最近更新优先"排序（纯函数）
 import { rankRecentSessionIds } from './quality/sessionScan';
-import { EventLogStorage, type EventLogQuery } from '@modules/session';
+import { type EventLogQuery } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 const logger = getLogger('chat:manager');
 
@@ -279,17 +279,13 @@ export class ChatManagerImpl
    * issue #19 · Cut H：入队 + 熔断判定已外移到 `manager/reconcileDrain.ts`；
    * 队列与去抖调度仍归本类（实例级）。
    */
-  protected _requestReconcile(
-    sessionId: string,
-    eventLog: EventLogStorage
-  ): void {
+  protected _requestReconcile(sessionId: string): void {
     requestReconcile(
       {
         pendingReconcileSessions: this._pendingReconcileSessions,
         scheduleDrain: () => this._scheduleReconcileDrain(),
       },
-      sessionId,
-      eventLog
+      sessionId
     );
   }
 

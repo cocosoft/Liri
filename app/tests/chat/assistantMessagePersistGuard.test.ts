@@ -19,6 +19,7 @@ import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { DataSessionStatus } from '@openliri/kernel';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
+import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 
 const dir = mkdtempSync(join(tmpdir(), 'final-assistant-persist-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -44,7 +45,7 @@ function makeHarness(sid: string) {
       getSession: async () => null,
       updateSession: async () => {},
     },
-    getOrCreateEventLog: () => log,
+    appendEventChecked: appendEventCheckedFor(log),
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map<string, number>(),
     toolResultCallIds: new Set<string>(),
@@ -100,3 +101,4 @@ describe('P0-1：工具轮早期快照后，终态正文仍能落盘', () => {
     expect(await log.getTailSeq()).toBe(tailBefore);
   });
 });
+

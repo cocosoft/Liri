@@ -84,8 +84,7 @@ function makeHarness(options: {
         harness.folds += 1;
       },
     },
-    getOrCreateEventLog: () =>
-      ({ append: async () => ({ ok: true }) }) as never,
+    appendEventChecked: async () => ({ ok: true, tailSeq: 0 }),
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map<string, number>(),
     toolResultCallIds: new Set<string>(),

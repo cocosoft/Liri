@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage.js';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
+import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 import type { ChatSession } from '@modules/session/types/session';
 import type { Message } from '@modules/session/types/message';
 
@@ -46,7 +47,7 @@ function makeHarness(sessionId: string): Harness {
       getSession: async () => null,
       updateSession: async () => {},
     },
-    getOrCreateEventLog: () => log,
+    appendEventChecked: appendEventCheckedFor(log),
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map<string, number>(),
     toolResultCallIds: new Set<string>(),
@@ -106,3 +107,4 @@ describe('投影版本戳：lastEventSeq 随消息落盘', () => {
     expect(sent[0].lastEventSeq).toBe(42);
   });
 });
+

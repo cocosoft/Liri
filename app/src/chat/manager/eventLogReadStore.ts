@@ -13,7 +13,6 @@ import {
   findSummaryByKeyword,
   classifyTurnTail,
   readTurnTailFromLog,
-  type EventLogStorage,
   type EventLogQuery,
   type SessionSummaryRecord,
 } from '@modules/session';
@@ -21,15 +20,9 @@ import type { LiriEvent } from '@modules/session/types/events';
 import type { SessionInvariantViolation } from '@openliri/service/session/state/sessionInvariant';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { resolveWorktreeHash } from '@openliri/infra/environment';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import { CacheService } from '@openliri/infra/cache/CacheService';
 import { EventLogTextBuffer } from '@modules/session/storage/EventLogTextBuffer';
-import {
-  getRequestPrincipal,
-  getRequestPrincipalKey,
-  isLocalPrincipal,
-} from '@openliri/kernel/identity/requestScope.js';
 import type { ScopedStreamAppend } from './sessionExecutionScope';
 import type { SessionExecutionScope } from './sessionExecutionScope';
 import type { KernelSessionReadHook } from './kernelStreamRead';
@@ -37,14 +30,6 @@ import { maxTurnFromKernelEvents } from './kernelStreamRead';
 import type { TurnEndAppendOptions } from '../turnEndRegistry';
 
 const logger = getLogger('chat:manager');
-
-/** SESS-16（2026-12-20）：事件日志缓存键唯一构造点（基类/子类共用） */
-export function eventLogCacheKeyFor(sessionId: string, hash: string): string {
-  const partitioned = !isLocalPrincipal(getRequestPrincipal());
-  return partitioned
-    ? `${getRequestPrincipalKey()}|${hash}:${sessionId}`
-    : `${hash}:${sessionId}`;
-}
 
 /** `session_lookup` 单次最多读取的事件条数（与既有实现一致） */
 const SESSION_LOOKUP_MAX_EVENTS = 3000;
@@ -168,8 +153,6 @@ export interface AppendStreamEventResult {
 
 /** 读路径基类：字段与抽象依赖由 ChatEventLogStore 提供 */
 export abstract class EventLogReadStoreBase {
-  /** per-session `EventLogStorage` 实例缓存（key = `${worktreeHash}:${sessionId}`） */
-  protected _eventLogCache: Map<string, EventLogStorage> = new Map();
   /** 内核承载会话的流式正文缓冲（flush 走内核 appendStreamEvent，不写旧事件日志） */
   protected _kernelTextBuffers = new Map<string, EventLogTextBuffer>();
   /** 会话是否内核承载的缓存（避免逐 chunk 重读内核事件） */
@@ -559,9 +542,6 @@ export abstract class EventLogReadStoreBase {
 
   /** 会话删除时摘除其事件日志实例（原 `ChatManager.deleteSession` 内联逻辑） */
   dropSession(sessionId: string): void {
-    this._eventLogCache.delete(
-      eventLogCacheKeyFor(sessionId, resolveWorktreeHash())
-    );
     this._kernelTextBuffers.delete(sessionId);
     this._kernelStreamSessionCache.delete(sessionId);
   }

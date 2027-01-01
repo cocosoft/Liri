@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage.js';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
+import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 import type { Message } from '@modules/session/types/message';
 
 const dir = mkdtempSync(join(tmpdir(), 'n6-resume-events-'));
@@ -26,7 +27,7 @@ function makePersistence(log: EventLogStorage): ChatMessagePersistence {
   return new ChatMessagePersistence({
     chatSessions: new Map(),
     sessionGateway: {} as never,
-    getOrCreateEventLog: () => log,
+    appendEventChecked: appendEventCheckedFor(log),
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map(),
     toolResultCallIds: new Set<string>(),
@@ -144,3 +145,4 @@ describe('N-6：续跑轮 tool_call 事件落盘去重', () => {
     expect(events.some((e) => e.type === 'assistant/tool_call')).toBe(true);
   });
 });
+

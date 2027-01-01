@@ -18,7 +18,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { ReconcileService } from '@modules/session';
-import type { EventLogStorage, SessionGateway } from '@modules/session';
+import type { SessionGateway } from '@modules/session';
 
 const logger = getLogger('chat:manager');
 
@@ -36,13 +36,8 @@ export interface ReconcileDrainPorts {
  */
 export function requestReconcile(
   ports: { pendingReconcileSessions: Set<string>; scheduleDrain: () => void },
-  sessionId: string,
-  eventLog: EventLogStorage
+  sessionId: string
 ): void {
-  if (eventLog.isAppendCircuitOpen()) {
-    logger.debug('chat:manager 对账请求被熔断跳过（防风暴）', { sessionId });
-    return;
-  }
   ports.pendingReconcileSessions.add(sessionId);
   logger.warn('chat:manager 会话已加入待对账队列（Phase D T-D 消费）', {
     sessionId,

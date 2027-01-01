@@ -679,7 +679,6 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   host._msgPersist = new ChatMessagePersistence({
     chatSessions: host._chatSessions,
     sessionGateway: host.sessionGateway,
-    getOrCreateEventLog: (sid) => host._eventLogStore.getOrCreateEventLog(sid),
     appendEventChecked: (sid, event) =>
       host._eventLogStore.appendEventChecked(sid, event),
     hasStreamedTextForMessage: (sid, messageId) =>
@@ -690,7 +689,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     toolCallSeqMap: host._toolCallSeqMap,
     toolResultCallIds: host._toolResultCallIds,
     toolCallNameMap: host._toolCallNameMap,
-    requestReconcile: (sid, eventLog) => host._requestReconcile(sid, eventLog),
+    requestReconcile: (sid) => host._requestReconcile(sid),
     pendingPersistPromises: host._pendingPersistPromises,
     createAssistantMessage: (content, opts) =>
       host.messageService.createAssistantMessage(content, opts),

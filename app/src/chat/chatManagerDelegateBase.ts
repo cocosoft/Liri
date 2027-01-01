@@ -421,10 +421,7 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
   }
 
   async switchSession(sessionId: string): Promise<void> {
-    // D2（2026-09-22）：切换即"用户意图转移" ⇒ 释放**非当前会话**的事件快照常驻内存
-    // （先 flush 各会话的缓冲正文再释放，见 `_releaseEventLogMemory`）。
-    // 放在委托之前：切换后若原会话仍有后台追加，其写入路径不依赖快照（会回落磁盘路径）。
-    await this._eventLogStore.releaseInactiveEventLogSnapshots(sessionId);
+    // 旧事件日志快照缓存已随 kernel-only 改造移除；直接委托生命周期切换。
     return this.sessionLifecycle.switchSession(sessionId);
   }
 
@@ -474,12 +471,16 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
   }
 
   /**
-   * 添加消息到会话
+   * 添加消息到会话并持久化（§2879：返回 Promise，写前落盘可 await 真落盘结果）
    * @param sessionId 会话ID
    * @param message 消息对象
    */
-  addMessage(sessionId: string, message: Message): void {
-    this._msgPersist.addAndPersistMessage(sessionId, message);
+  addMessage(
+    sessionId: string,
+    message: Message,
+    options?: { throwOnError?: boolean }
+  ): Promise<void> {
+    return this._msgPersist.addAndPersistMessage(sessionId, message, options);
   }
 
   /**

@@ -5,7 +5,7 @@ import type { Message } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 import { DataSessionStatus } from '@modules/session/types/session.js';
 import { SessionStatus } from '@modules/session/types/UnifiedSession';
-import type { EventLogStorage, SessionGateway } from '@modules/session';
+import type { SessionGateway } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import { isEmptyAssistantWithoutToolCalls } from '../services/ChatHelper';
 import { resolveTurnDisposition } from '../terminationOutput';
@@ -13,11 +13,8 @@ export interface MessagePersistenceDeps {
   /** 会话内存投影（与宿主共享同一 Map） */
   chatSessions: Map<string, ChatSession>;
   sessionGateway: SessionGateway;
-  /** per-session 事件日志实例（宿主缓存） */
-  getOrCreateEventLog: (sessionId: string) => EventLogStorage;
   /**
    * P1-2（2026-12-21）：统一受不变量校验的事件追加入口（宿主经 ChatEventLogStore）。
-   * 缺省（旧测试替身）回落 eventLog.append，生产装配必须传入。
    */
   appendEventChecked?: (
     sessionId: string,
@@ -36,7 +33,7 @@ export interface MessagePersistenceDeps {
   /** 2026-12-05：toolCallId → 工具名（回填 tool/result 的 `toolName`） */
   toolCallNameMap: Map<string, string>;
   /** 事件写失败 ⇒ 触发该会话对账（宿主实现） */
-  requestReconcile: (sessionId: string, eventLog: EventLogStorage) => void;
+  requestReconcile: (sessionId: string) => void;
   /** 与宿主共享的待落盘 Promise 集合（`flushPendingPersists` 消费） */
   pendingPersistPromises: Set<Promise<void>>;
   createAssistantMessage: (

@@ -169,7 +169,7 @@ export interface FacadeWiringHost {
     controller: AbortController
   ): Promise<void>;
   getSessionMachine(sessionId: string): SessionStateMachine;
-  _requestReconcile(sessionId: string, eventLog: EventLogStorage): void;
+  _requestReconcile(sessionId: string): void;
   /** D2 事件日志实例缓存（#18 薄委托收敛：端口直连，不再经宿主同名转发） */
   _eventLogStore: ChatEventLogStore;
   /** A1 请求构建/快照（#18 薄委托收敛：端口直连） */

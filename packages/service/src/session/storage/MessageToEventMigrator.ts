@@ -127,7 +127,7 @@ export class MessageToEventMigrator {
   private readonly messagesBackupPath: string;
 
   constructor(
-    private readonly eventLog: EventLogStorage,
+    private readonly eventLog: EventLogStorage | undefined,
     private readonly sessionId: string,
     private readonly worktreeHash: string = 'default'
   ) {
@@ -154,12 +154,21 @@ export class MessageToEventMigrator {
    * 条件：messages.jsonl **有内容** 且 events.jsonl 不存在
    * 若 events.jsonl 已存在（已迁移过），即使 messages.jsonl 存在也不迁移
    */
+  private requireEventLog(): EventLogStorage {
+    if (!this.eventLog) {
+      throw new Error(
+        'MessageToEventMigrator: eventLog 仅迁移时需要；纯 convertMessage 不应调用迁移方法'
+      );
+    }
+    return this.eventLog;
+  }
+
   needsMigration(): boolean {
     const size = this.messagesFileSize();
     return shouldMigrateMessages({
       messagesExists: size >= 0,
       messagesSize: size,
-      eventsExists: this.eventLog.exists(),
+      eventsExists: this.eventLog?.exists() ?? false,
       backupExists: existsSync(this.messagesBackupPath),
     });
   }
@@ -190,7 +199,7 @@ export class MessageToEventMigrator {
    */
   async migrate(): Promise<MigrationResult> {
     const key =
-      typeof this.eventLog.getFilePath === 'function'
+      this.eventLog && typeof this.eventLog.getFilePath === 'function'
         ? this.eventLog.getFilePath()
         : `${this.worktreeHash}/${this.sessionId}`;
     const inflight = migrationsInFlight.get(key);
@@ -271,13 +280,13 @@ export class MessageToEventMigrator {
         // 新会话的 0 字节文件：没有内容可迁，属稳态 ⇒ debug（避免每会话 2–3 条噪声）
         logger.debug('migrator: 空会话无需迁移', {
           sessionId: this.sessionId,
-          eventsExists: this.eventLog.exists(),
+          eventsExists: this.eventLog?.exists() ?? false,
         });
       } else {
         logger.info('migrator: 无需迁移', {
           sessionId: this.sessionId,
           messagesExists: size >= 0,
-          eventsExists: this.eventLog.exists(),
+          eventsExists: this.eventLog?.exists() ?? false,
         });
       }
       return result;
@@ -291,7 +300,7 @@ export class MessageToEventMigrator {
     // KB-MIG-REENTER（2026-08-29）：续迁场景（半成品 events.jsonl 存在且
     // messages.jsonl.bak 未备份）——先清理半成品，避免 appendBatch 追加时
     // seq 与半成品冲突（重复 seq/乱序）。
-    if (this.eventLog.exists() && !existsSync(this.messagesBackupPath)) {
+    if (this.eventLog?.exists() && !existsSync(this.messagesBackupPath)) {
       await this.cleanupFailedMigration();
     }
 
@@ -364,7 +373,7 @@ export class MessageToEventMigrator {
     }
 
     // Step 4: 批量写入 events.jsonl
-    const batchResult = await this.eventLog.appendBatch(allEvents);
+    const batchResult = await this.requireEventLog().appendBatch(allEvents);
     result.generated = batchResult.appended;
 
     if (batchResult.rejected > 0) {
@@ -868,7 +877,7 @@ export class MessageToEventMigrator {
    */
   private async cleanupFailedMigration(): Promise<void> {
     try {
-      const eventsFile = this.eventLog.getFilePath();
+      const eventsFile = this.requireEventLog().getFilePath();
       if (existsSync(eventsFile)) {
         await fs.unlink(eventsFile);
         logger.warn('migrator: 已清理失败的 events.jsonl', {

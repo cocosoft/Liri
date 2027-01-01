@@ -37,9 +37,7 @@ function makePersistence(stored: StoredSession) {
         Object.assign(stored, session);
       },
     },
-    getOrCreateEventLog: () => {
-      throw new Error('unused');
-    },
+    appendEventChecked: async () => ({ ok: true, tailSeq: 0 }),
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map<string, number>(),
     toolResultCallIds: new Set<string>(),

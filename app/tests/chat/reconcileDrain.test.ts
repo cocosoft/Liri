@@ -42,10 +42,7 @@ import { ChatManagerImpl } from '../../src/chat/ChatManager.js';
 
 /** 私有成员访问（TS `private` 仅编译期约束；此处为回归内部语义所必需） */
 type ChatManagerInternals = {
-  _requestReconcile(
-    sessionId: string,
-    eventLog: { isAppendCircuitOpen(): boolean }
-  ): void;
+  _requestReconcile(sessionId: string): void;
   _pendingReconcileSessions: Set<string>;
 };
 
@@ -55,8 +52,6 @@ const internals = (cm: ChatManagerImpl): ChatManagerInternals =>
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-const openCircuit = { isAppendCircuitOpen: (): boolean => false };
-const closedCircuit = { isAppendCircuitOpen: (): boolean => true };
 
 describe('ChatManager 待对账队列消费（TB-10 回归）', () => {
   const originalDelay = ChatManagerImpl.reconcileDrainDelayMs;
@@ -77,7 +72,7 @@ describe('ChatManager 待对账队列消费（TB-10 回归）', () => {
       drains += 1;
     };
 
-    internals(cm)._requestReconcile('sess-tb10-a', openCircuit);
+    internals(cm)._requestReconcile('sess-tb10-a');
     // 未到窗口 ⇒ 尚未消费（证明不是同步调用，而是延迟调度）
     expect(drains).toBe(0);
 
@@ -92,26 +87,12 @@ describe('ChatManager 待对账队列消费（TB-10 回归）', () => {
       drains += 1;
     };
 
-    internals(cm)._requestReconcile('sess-tb10-b1', openCircuit);
-    internals(cm)._requestReconcile('sess-tb10-b2', openCircuit);
-    internals(cm)._requestReconcile('sess-tb10-b3', openCircuit);
+    internals(cm)._requestReconcile('sess-tb10-b1');
+    internals(cm)._requestReconcile('sess-tb10-b2');
+    internals(cm)._requestReconcile('sess-tb10-b3');
 
     await sleep(150);
     expect(drains).toBe(1);
-  });
-
-  it('熔断期入队被跳过 ⇒ 不入队也不调度对账（防风暴）', async () => {
-    const cm = new ChatManagerImpl();
-    let drains = 0;
-    cm.runPendingReconciles = async (): Promise<void> => {
-      drains += 1;
-    };
-
-    internals(cm)._requestReconcile('sess-tb10-c', closedCircuit);
-
-    await sleep(150);
-    expect(drains).toBe(0);
-    expect(internals(cm)._pendingReconcileSessions.size).toBe(0);
   });
 
   it('消费进行中新入队的会话不被丢弃（只删已处理项，不再 clear）', async () => {

@@ -14,6 +14,7 @@ import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { DataSessionStatus } from '@openliri/kernel';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
+import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 
 const dir = mkdtempSync(join(tmpdir(), 'msg-persist-mutation-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -42,7 +43,7 @@ describe('SESS-15：载荷改写后仍保持落盘幂等', () => {
         getSession: async () => null,
         updateSession: async () => {},
       },
-      getOrCreateEventLog: () => log,
+      appendEventChecked: appendEventCheckedFor(log),
       rebuildToolCallSeqMap: async () => {},
       toolCallSeqMap: new Map<string, number>(),
       toolResultCallIds: new Set<string>(),
@@ -71,3 +72,4 @@ describe('SESS-15：载荷改写后仍保持落盘幂等', () => {
     expect(sent).toHaveLength(1);
   });
 });
+

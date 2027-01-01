@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import type { LiriEvent } from '@modules/session/types/events';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 import type { Message } from '@modules/session/types/message';
+import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 import {
   ChatMessagePersistence,
   filterAlreadyPersistedToolEvents,
@@ -113,7 +114,7 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
     const persistence = new ChatMessagePersistence({
       chatSessions: new Map(),
       sessionGateway: {} as never,
-      getOrCreateEventLog: () => log,
+      appendEventChecked: appendEventCheckedFor(log),
       rebuildToolCallSeqMap: async () => {
         for (const e of await log.read()) {
           const d = e.data as {
@@ -183,7 +184,7 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
     const persistence = new ChatMessagePersistence({
       chatSessions: new Map(),
       sessionGateway: {} as never,
-      getOrCreateEventLog: () => log,
+      appendEventChecked: appendEventCheckedFor(log),
       rebuildToolCallSeqMap: async () => {
         for (const e of await log.read()) {
           const d = e.data as {
@@ -228,3 +229,4 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
     expect((result!.data as { toolName?: string }).toolName).toBe('glob');
   });
 });
+

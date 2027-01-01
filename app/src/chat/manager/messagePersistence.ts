@@ -421,7 +421,14 @@ export class ChatMessagePersistence {
     message: Message
   ): Promise<void> {
     const deps = this.deps;
-    const eventLog = deps.getOrCreateEventLog(sessionId);
+    const appendEvent = deps.appendEventChecked;
+    if (!appendEvent) {
+      logger.warn('chat:appendEventsForMessage 缺少内核写入钩子，跳过事件落盘', {
+        sessionId,
+        messageId: message.id,
+      });
+      return;
+    }
 
     // 2026-12-05：重放幂等前置 —— 先把已落盘事件里的 toolCallId / 终态结果集合重建出来，
     // 供下方过滤使用。该重建按会话只扫一次（`_toolCallSeqMapRebuilt` 去重）。
@@ -431,7 +438,7 @@ export class ChatMessagePersistence {
     // 原子分配 seq——替换"getTailSeq + 1"起点，根治与实时流事件并发读同一 tailSeq 的 duplicate-seq。
     // convertMessage 生成的临时 seq（0 起）仅用于过滤与类型判定，不作为最终 seq。
     const migrator = new MessageToEventMigrator(
-      eventLog,
+      undefined,
       sessionId,
       resolveWorktreeHash()
     );
@@ -460,9 +467,7 @@ export class ChatMessagePersistence {
     // 按 CS02 改问**事件层事实**：该 messageId 是否已写过正文。
     const streamedTextWritten =
       message.role === 'assistant' &&
-      (deps.hasStreamedTextForMessage
-        ? deps.hasStreamedTextForMessage(sessionId, message.id)
-        : eventLog.hasStreamedTextForMessage(message.id));
+      (deps.hasStreamedTextForMessage?.(sessionId, message.id) ?? false);
     // N-6（2026-11-06）：续跑路径**只**实时写了 tool_call 事件（没有流式正文事件）——
     // 此时只过滤 tool_call，正文/思考事件仍要照常写（否则续跑轮的可见正文丢失）。
     const toolCallsWritten = Boolean(
@@ -559,9 +564,7 @@ export class ChatMessagePersistence {
           }
         }
       }
-      const result = deps.appendEventChecked
-        ? await deps.appendEventChecked(sessionId, event)
-        : await eventLog.append(event);
+      const result = await appendEvent(sessionId, event);
       // tool_call 事件分配后回填 map（用 append 返回的真实 seq，前端按 callSeq 配对）
       if (event.type === 'assistant/tool_call' && result.ok) {
         const data = event.data as { toolCallId?: string; name?: string };
@@ -598,7 +601,7 @@ export class ChatMessagePersistence {
           ...(message.metadata ?? {}),
           pendingRepair: true,
         };
-        deps.requestReconcile(sessionId, eventLog);
+        deps.requestReconcile(sessionId);
       }
     }
 
@@ -612,9 +615,7 @@ export class ChatMessagePersistence {
         sessionId,
         data: timingData,
       };
-      const timingResult = deps.appendEventChecked
-        ? await deps.appendEventChecked(sessionId, timingEvent)
-        : await eventLog.append(timingEvent);
+      const timingResult = await appendEvent(sessionId, timingEvent);
       if (!timingResult.ok) {
         logger.warn('metric/timing 事件追加失败（回合级耗时）', {
           sessionId,

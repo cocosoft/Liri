@@ -60,7 +60,7 @@ export interface ChatManagerHelpers {
  * 构造 8 个 helper（顺序与原字段声明顺序一致，便于对照历史行为）。
  *
  * 历史说明（原内联注释摘要）：
- * - `eventLogStore`：事件日志实例缓存与 LRU 淘汰（原 `_eventLogCache`）；
+ * - `eventLogStore`：内核流式事件追加与正文缓冲/LRU 生命周期；
  * - `requestPrep`：请求构建 / 快照 / 压缩（C14 簇）；
  * - `rollback`：交互解析 + 文件回滚轮次（C19 簇）；
  * - `promptAssembly`：系统提示词组装（C12 簇）；

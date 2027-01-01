@@ -161,6 +161,14 @@
 - 证据：turn 24 报告根目录残留 `.tmp-frag-new.cjs`、`.tmp-frag-up.cjs`、`.tmp-health-diff.cjs`（硬编码旧基线 `5d479e78a` 的一次性验证脚本）与 `.screenshots/`；当前并发 office 的 4 个 client/pdf 改动已由并发提交接管。
 - 修复：删除上述 3 个临时脚本与 `.screenshots/`（已核验解析路径）；`.gitignore` 增加 `/.tmp-*.cjs`、`/.screenshots/` 防复发；工作区恢复干净（仅保留并发任务未提交文件，未触碰）。
 
+### #2809 agent 工具超时/取消未透传父 AbortSignal 到引擎路径，子代理继续空转并记录 386 万 token
+
+- 背景：第七轮复查时目标会话 `events.jsonl` 仍停在 seq 12096（turn 24，00:54:03Z 结束，无新 turn）；但 turn 24 结束后的同 session 日志暴露该问题（目标报告仅将其描述为「verification 子代理跑超时没给出最终裁定」）。
+- 证据：`00:48:49.800 Agent execution started {agentId:"x-agent-d0850fe8", agentType:"verification", isBackground:false}`；`00:53:49.803 工具执行超时，已取消底层执行 {toolName:"agent", timeoutMs:300000}`，父工具 00:53:49.812 返回超时；但子代理继续运行到 `00:58:54.424 Agent engine execution completed`，期间仍执行多条 PowerShell 测试命令（00:53:51 / 00:58:11 / 00:58:15 / 00:58:54，toolCallId 沿用父调用、sessionId 为父会话），`00:55:49 pump:stale`，直到自身 600s 超时才 `SubAgent 执行超时，自动中止`，`00:58:54.425 unified:subAgent usage recorded {promptTokens:3830188, totalTokens:3865651}`。
+- 根因：`AgentTool.runWithEngine` 调 `this.engine.execute(...)` 时未传 `request.signal`（`SubAgentRequest.signal`），而直调路径 `runDirectCall` 已有父 signal 桥接；`ToolTimeoutWrapper`/`ToolRegistry` 超时只 abort 外层 controller 并结束 `Promise.race`，引擎内 `SubAgentLoop` 仍运行到 600s 默认超时。
+- 修复：`runWithEngine` 将 `toolContext?.abortController?.signal` 作为 `signal` 传入 `engine.execute`（已 abort 也透传）。引擎既有 `onExternalAbort` 监听会立即 abort 内部 controller，停止循环/在途 LLM/工具。
+- 单测：新增 `app/tests/tools/AgentTool/agentEngineParentAbort.test.ts`（engine.execute 收到父 signal、父 abort 后同步 aborted、父已 abort 仍透传）；AgentTool 相关 6 文件 **6 pass / 0 fail**。
+
 ## 3. 复核后未作为缺陷提交的项
 
 - **报告堵点 B（seq 空洞导致 kernel 读链硬报错）**：实测当前 `migrateLegacyEventsToKernel` 写入时省略旧 seq、由 `JsonlSessionPersistence` 重新连续分配（`nextSeq`）；对 `session_my28` 5349 事件迁移后 kernel 读链 `count=5349, lastSeq=5349, gaps=[]`，**未复现**该问题，不提交缺陷 issue。
@@ -198,3 +206,6 @@
     - #2804：`01:05:06.488 ModelRouter: DB 初始化完成` 先于 `01:05:06.490 嵌入任务解析为远端 OpenAI-compat Provider {modelId:"BAAI/bge-m3", providerId:"siliconflow", baseUrl:"https://api.siliconflow.cn/v1", hasApiKey:true}`；`EmbeddingManager 初始化完成 {resolvedType:"openai", defaultProviderId:"openai"}`，启动不再出现 Ollama ECONNREFUSED；
     - #2805：同 pattern `v1/system/shutdown|system/shutdown` 搜索 `.pyapp` 实测 `durationMs=13, stats={entries:3, files:2}`（修复前 `25965ms / entries:77952 / files:29122`）；
     - #2806：`01:05:36 健康检查: 系统状态正常 {memory:"959.02 MB", heapUsed:"588.19 MB"}`，`memory` 与告警/RuntimeHealth 同用 RSS。
+- 第七轮验证（目标会话无新事件，来源为 turn 24 之后日志 + 复验）：
+  - `bun test tests/tools/AgentTool` 相关 6 文件 6 pass / 0 fail（新增 `agentEngineParentAbort.test.ts`）；`tests/session` 全量 **1066 pass / 0 fail**（227 files）；
+  - `app` / `packages/tool-agent` typecheck 通过；`lint-architecture` 通过（0 错误 0 警告）。

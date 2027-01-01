@@ -323,10 +323,76 @@ export function PdfOverlayLayer({
       width = current.startWidth * scale;
       height = current.startHeight * scale;
     }
-    const factor =
+    let factor =
       current.startWidth > 0
         ? Math.max(0.05, width / current.startWidth)
         : 1;
+    const targetOverlay = overlays.find(
+      (overlay) => overlay.revision === current.revision,
+    );
+    if (current.groupRevisions && targetOverlay) {
+      const centers = new Map<number, { cx: number; cy: number }>();
+      for (const revision of current.groupRevisions) {
+        const item = overlays.find(
+          (overlay) => overlay.revision === revision,
+        );
+        if (!item || centers.has(item.page)) continue;
+        const center = computeGroupBoxCenter(
+          overlays.filter(
+            (overlay) =>
+              overlay.page === item.page &&
+              current.groupRevisions!.includes(overlay.revision),
+          ),
+        );
+        if (center) centers.set(item.page, center);
+      }
+      let maxFactor = Number.POSITIVE_INFINITY;
+      for (const revision of current.groupRevisions) {
+        const item = overlays.find(
+          (overlay) => overlay.revision === revision,
+        );
+        if (!item) continue;
+        const center = centers.get(item.page);
+        if (!center) continue;
+        const box = overlayBox(item);
+        const leftDelta = box.x - center.cx;
+        const rightDelta = box.x + box.width - center.cx;
+        const bottomDelta = box.y - center.cy;
+        const topDelta = box.y + box.height - center.cy;
+        if (leftDelta < -1e-6) {
+          maxFactor = Math.min(maxFactor, center.cx / -leftDelta);
+        }
+        if (rightDelta > 1e-6) {
+          maxFactor = Math.min(
+            maxFactor,
+            (pageSize.width - center.cx) / rightDelta,
+          );
+        }
+        if (bottomDelta < -1e-6) {
+          maxFactor = Math.min(maxFactor, center.cy / -bottomDelta);
+        }
+        if (topDelta > 1e-6) {
+          maxFactor = Math.min(
+            maxFactor,
+            (pageSize.height - center.cy) / topDelta,
+          );
+        }
+      }
+      if (Number.isFinite(maxFactor)) {
+        factor = Math.min(factor, Math.max(0.05, maxFactor));
+      }
+      factor = Math.max(0.05, factor);
+    } else if (targetOverlay) {
+      const box = overlayBox(targetOverlay);
+      width = Math.min(
+        width,
+        Math.max(8, pageSize.width - box.x),
+      );
+      height = Math.min(
+        height,
+        Math.max(8, pageSize.height - box.y),
+      );
+    }
     const next = {
       ...current,
       width,

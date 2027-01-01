@@ -1,12 +1,5 @@
 import type { PermissionMode } from './PermissionMode';
-import { shouldAvoidPermissionPrompts } from './PermissionMode';
-import {
-  PermissionBehavior,
-  PermissionRuleSource,
-} from './types/PermissionRule';
-import { permissionRuleValueFromString } from './types/PermissionRule';
-import type { PermissionRuleEntry } from './PermissionRule';
-import type { PermissionDecision, PermissionResult } from './PermissionResult';
+import { PermissionRuleSource } from './types/PermissionRule';
 
 export interface ToolPermissionContext {
   mode: PermissionMode;
@@ -53,64 +46,3 @@ const RULE_SOURCES: PermissionRuleSource[] = [
   PermissionRuleSource.COMMAND,
   PermissionRuleSource.SESSION,
 ];
-
-export function getAllowRules(
-  context: ToolPermissionContext
-): PermissionRuleEntry[] {
-  return RULE_SOURCES.flatMap((source) =>
-    (context.alwaysAllowRules[source] || []).map((ruleString) => ({
-      source,
-      ruleBehavior: PermissionBehavior.ALLOW,
-      ruleValue: permissionRuleValueFromString(ruleString),
-    }))
-  );
-}
-
-export function getDenyRules(
-  context: ToolPermissionContext
-): PermissionRuleEntry[] {
-  return RULE_SOURCES.flatMap((source) =>
-    (context.alwaysDenyRules[source] || []).map((ruleString) => ({
-      source,
-      ruleBehavior: PermissionBehavior.DENY,
-      ruleValue: permissionRuleValueFromString(ruleString),
-    }))
-  );
-}
-
-export function getAskRules(
-  context: ToolPermissionContext
-): PermissionRuleEntry[] {
-  return RULE_SOURCES.flatMap((source) =>
-    (context.alwaysAskRules[source] || []).map((ruleString) => ({
-      source,
-      ruleBehavior: PermissionBehavior.ASK,
-      ruleValue: permissionRuleValueFromString(ruleString),
-    }))
-  );
-}
-
-function matchRuleValue(
-  ruleValue: { toolName: string; ruleContent?: string },
-  toolName: string,
-  input?: Record<string, unknown>
-): boolean {
-  if (ruleValue.toolName === '*' || ruleValue.toolName === toolName) {
-    return true;
-  }
-
-  if (ruleValue.toolName.startsWith('mcp__') && toolName === 'mcp') {
-    return input?.['serverName'] === ruleValue.toolName.replace('mcp__', '');
-  }
-
-  return false;
-}
-
-export function getRuleByContentsForToolName(
-  rules: PermissionRuleEntry[],
-  toolName: string,
-  input?: Record<string, unknown>
-): PermissionRuleEntry | undefined {
-  return rules.find((r) => matchRuleValue(r.ruleValue, toolName, input));
-}
-

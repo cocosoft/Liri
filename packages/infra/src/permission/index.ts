@@ -100,10 +100,6 @@ export {
 
 export {
   getEmptyToolPermissionContext,
-  getAllowRules,
-  getDenyRules,
-  getAskRules,
-  getRuleByContentsForToolName,
   type ToolPermissionContext,
 } from './permissions';
 

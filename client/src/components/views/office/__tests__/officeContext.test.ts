@@ -70,10 +70,17 @@ describe("officeContext 文件上下文（Phase A）", () => {
         source: "current-file",
         editSessionId: "sess-1",
         revision: 3,
+        recentDraftOperations: [
+          "#2 人工 修改标题",
+          "#3 AI 补充段落",
+        ],
       },
     ]);
     expect(out).toContain("  editSessionId: sess-1");
     expect(out).toContain("  revision: 3");
+    expect(out).toContain(
+      "  recentDraftOperations: #2 人工 修改标题 | #3 AI 补充段落",
+    );
     expect(out).toContain("expected_revision=revision");
   });
 

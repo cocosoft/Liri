@@ -436,13 +436,19 @@ export default function OfficePage() {
         const session =
           sessionsAfterEnsure[ref.file.id] ??
           sessionsAfterEnsure[ref.file.name];
-        return session && session.status === "active"
-          ? {
-              ...ref,
-              editSessionId: session.id,
-              revision: session.revision,
-            }
-          : ref;
+        if (!session || session.status !== "active") return ref;
+        const recentDraftOperations = session.operations.slice(-3).map(
+          (operation) =>
+            `#${operation.revision} ${operation.origin === "ai" ? "AI" : "人工"} ${operation.summary || operation.op}`,
+        );
+        return {
+          ...ref,
+          editSessionId: session.id,
+          revision: session.revision,
+          ...(recentDraftOperations.length > 0
+            ? { recentDraftOperations }
+            : {}),
+        };
       });
 
       officeStore.setGenerationStatus({

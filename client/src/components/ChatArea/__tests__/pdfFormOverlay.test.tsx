@@ -84,6 +84,50 @@ describe("mapPdfRectToPercent", () => {
     expect(onCommit).toHaveBeenCalledWith("theme", "Dark");
   });
 
+  it("按页面视觉顺序（上→下、左→右）排序表单控件", () => {
+    render(
+      <PdfFormOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        fields={[
+          {
+            name: "bottom",
+            type: "text",
+            value: "",
+            widgets: [{ pageIndex: 0, x: 50, y: 100, width: 80, height: 20 }],
+          },
+          {
+            name: "topRight",
+            type: "text",
+            value: "",
+            widgets: [{ pageIndex: 0, x: 200, y: 300, width: 80, height: 20 }],
+          },
+          {
+            name: "topLeft",
+            type: "text",
+            value: "",
+            widgets: [{ pageIndex: 0, x: 50, y: 300, width: 80, height: 20 }],
+          },
+        ]}
+        values={{}}
+        onChange={() => {}}
+        onCommit={() => {}}
+      />,
+    );
+    const ids = screen
+      .getAllByTestId(/^pdf-form-field-control-/)
+      .map((node) => node.getAttribute("data-testid"));
+    expect(ids).toEqual([
+      "pdf-form-field-control-topLeft",
+      "pdf-form-field-control-topRight",
+      "pdf-form-field-control-bottom",
+    ]);
+  });
+
   it("只读字段禁用控件，other 类型字段不渲染", () => {
     render(
       <PdfFormOverlayLayer

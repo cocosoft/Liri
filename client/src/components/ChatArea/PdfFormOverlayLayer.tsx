@@ -90,13 +90,18 @@ export function PdfFormOverlayLayer({
   if (!pageViewport || pageViewport.width <= 0 || pageViewport.height <= 0) {
     return null;
   }
-  const entries = fields.flatMap((field) =>
-    field.type === "other"
-      ? []
-      : (field.widgets ?? [])
-          .filter((widget) => widget.pageIndex === pageNumber - 1)
-          .map((widget) => ({ field, widget })),
-  );
+  const entries = fields
+    .flatMap((field) =>
+      field.type === "other"
+        ? []
+        : (field.widgets ?? [])
+            .filter((widget) => widget.pageIndex === pageNumber - 1)
+            .map((widget) => ({ field, widget })),
+    )
+    .sort((a, b) => {
+      if (a.widget.y !== b.widget.y) return b.widget.y - a.widget.y;
+      return a.widget.x - b.widget.x;
+    });
   if (entries.length === 0) return null;
   return (
     <>

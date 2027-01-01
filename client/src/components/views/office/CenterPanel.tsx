@@ -1016,6 +1016,10 @@ export function CenterPanel() {
             <button
               type="button"
               data-testid="office-draft-undo"
+              title={t(
+                "office.draftUndoShortcut",
+                "撤销一步（Ctrl/Cmd+Z）",
+              )}
               disabled={
                 draftBusy ||
                 activeSession.status !== "active" ||
@@ -1029,6 +1033,10 @@ export function CenterPanel() {
             <button
               type="button"
               data-testid="office-draft-redo"
+              title={t(
+                "office.draftRedoShortcut",
+                "重做一步（Ctrl/Cmd+Shift+Z）",
+              )}
               disabled={
                 draftBusy ||
                 activeSession.status !== "active" ||

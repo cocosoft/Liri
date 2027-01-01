@@ -129,7 +129,9 @@ export const enWorkspaceOffice = {
   draftConflict:
     "Draft conflict: the original file changed externally. Save as copy, discard, or rebuild from the latest file.",
   draftUndo: "Undo step",
+  draftUndoShortcut: "Undo one step (Ctrl/Cmd+Z)",
   draftRedo: "Redo step",
+  draftRedoShortcut: "Redo one step (Ctrl/Cmd+Shift+Z)",
   draftPublish: "Publish to original",
   draftDiscard: "Discard draft",
   draftUndoFailed: "Failed to undo draft step",

@@ -33,10 +33,7 @@ export interface PendingRecoveryHost {
     correctedSeq?: number;
   }>;
 }
-import {
-  type EventLogStorage,
-  type PendingRecoveryStats,
-} from '@modules/session';
+import { type PendingRecoveryStats } from '@modules/session';
 import { handleError } from '@openliri/infra/error';
 import {
   listNegotiationSessionIds,
@@ -131,7 +128,7 @@ async function settleSuspension(
   const event: LiriEvent = {
     type: 'assistant/status',
     schemaVersion: 1,
-    seq: 0, // 由 EventLogStorage.append 原子分配
+    seq: 0, // 由内核 append 原子分配
     time: Date.now(),
     sessionId,
     data: {

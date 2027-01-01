@@ -74,7 +74,6 @@ import {
   RecoveryOrchestrator,
   getLineageSize,
   rebuildSessionLineage,
-  type EventLogStorage,
   type SessionGateway,
   type RecoveryReport,
   type YieldRecoveryStats,

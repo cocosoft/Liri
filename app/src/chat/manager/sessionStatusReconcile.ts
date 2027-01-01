@@ -29,9 +29,8 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { classifyTurnTail, readTurnTailFromLog } from '@modules/session';
+import { classifyTurnTail } from '@modules/session';
 import type {
-  EventLogStorage,
   SessionGateway,
   TurnTailEvent,
   TurnTailInfo,

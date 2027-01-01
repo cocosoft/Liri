@@ -17,7 +17,7 @@ import {
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { ChatEventLogStoreDeps } from '../../src/chat/manager/eventLogStore';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
@@ -185,3 +185,4 @@ describe('内核流式正文缓冲（W5）', () => {
     expect(legacyExistsChecked).toBe(false);
   });
 });
+

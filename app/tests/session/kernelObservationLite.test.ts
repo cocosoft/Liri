@@ -10,7 +10,7 @@ import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPer
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import { snapshotPathForSession } from '@modules/session/kernel/SessionProjectionSnapshot';
 import { createKernelRuntimeProvider } from '../../src/chat/manager/kernelRuntimeProvider';
 
@@ -58,7 +58,11 @@ describe('KernelRuntimeProvider.observeSessionLite', () => {
     const full = await provider.observeSession('s-lite');
     expect(full?.observation.eventCount).toBe(2);
     // 破坏完整 surface 快照但保留轻量 meta：lite 路径仍应返回正确 identity
-    writeFileSync(snapshotPathForSession(kernelRoot, 's-lite'), '{broken', 'utf-8');
+    writeFileSync(
+      snapshotPathForSession(kernelRoot, 's-lite'),
+      '{broken',
+      'utf-8'
+    );
 
     const lite = await provider.observeSessionLite('s-lite');
     expect(lite?.observation).toEqual({
@@ -72,3 +76,4 @@ describe('KernelRuntimeProvider.observeSessionLite', () => {
     await provider.close();
   });
 });
+

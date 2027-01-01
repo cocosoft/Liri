@@ -11,7 +11,7 @@ import {
   DEFAULT_SESSION_CANARY_POLICY,
   SESSION_FACT_SOURCE,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import {
   KERNEL_RUNTIME_REASON,
   KernelSessionRuntime,
@@ -277,5 +277,6 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await runtime.close();
   });
 });
+
 
 

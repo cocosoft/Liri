@@ -10,7 +10,7 @@ import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRunti
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -108,3 +108,4 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
     await runtime.close();
   });
 });
+

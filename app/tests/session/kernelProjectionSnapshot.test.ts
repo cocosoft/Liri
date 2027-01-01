@@ -10,7 +10,7 @@ import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRunti
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import {
   KERNEL_METRIC,
   kernelMetrics,
@@ -152,3 +152,4 @@ describe('内核投影快照（T6）', () => {
     await runtime.close();
   });
 });
+

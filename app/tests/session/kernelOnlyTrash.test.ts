@@ -7,7 +7,7 @@ import { kernelSessionDirPath } from '@modules/session/kernel/JsonlSessionPersis
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import { SessionGateway } from '@modules/session';
 import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
 import { computeCanonicalSessionDigest } from '@modules/session/kernel/SessionCanonicalDigest';
@@ -102,3 +102,4 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     await provider.close();
   });
 });
+

@@ -10,7 +10,7 @@ import {
   DEFAULT_SESSION_CANARY_POLICY,
   SESSION_FACT_SOURCE,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import {
   SESSION_KERNEL_COMMAND,
   runSessionKernelMaintenance,
@@ -126,3 +126,4 @@ describe('会话内核维护命令入口（P3）', () => {
   });
 
 });
+

@@ -10,7 +10,7 @@ import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRunti
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -70,3 +70,4 @@ describe('投影缓存有界 LRU', () => {
     await runtime.close();
   }, 30000);
 });
+

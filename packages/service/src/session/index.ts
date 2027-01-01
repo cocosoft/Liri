@@ -94,7 +94,10 @@ export {
   extractSessionProjectionOverlayFromEvents,
   type SessionProjectionOverlay,
 } from './kernel/SessionMessageProjectionOverlay.js';
-export { SESSION_FACT_SOURCE } from './kernel/SessionCanaryPolicy.js';
+export {
+  SESSION_FACT_SOURCE,
+  type SessionFactSource,
+} from './kernel/SessionFactSource.js';
 export {
   makeEventRevision,
   type SessionObservation,

@@ -13,7 +13,7 @@ import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPer
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import { setSessionGatewayKernelProjectionProvider } from '@modules/session/gateway/kernelProjection';
 import { MessageMutation } from '@openliri/service/runtime/api/messageMutation';
 import {
@@ -210,3 +210,4 @@ describe('内核消息投影事件化（W4）', () => {
     ]);
   });
 });
+

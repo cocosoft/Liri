@@ -10,7 +10,7 @@ import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRunti
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -92,3 +92,4 @@ describe('增量投影缓存', () => {
     await runtime.close();
   });
 });
+

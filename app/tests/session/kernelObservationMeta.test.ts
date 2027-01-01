@@ -10,7 +10,7 @@ import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRunti
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -96,10 +96,7 @@ describe('KernelSessionRuntime.observeMeta 轻量元数据', () => {
     expect(first.openCalls()).toBe(0);
     await first.runtime.close();
 
-    const sessionDir = join(
-      kernelRoot,
-      `s_${encodeURIComponent('s-meta')}`
-    );
+    const sessionDir = join(kernelRoot, `s_${encodeURIComponent('s-meta')}`);
     const metaFiles = readdirSync(sessionDir).filter((name) =>
       name.includes('projection.meta')
     );
@@ -162,3 +159,4 @@ describe('KernelSessionRuntime.observeMeta 轻量元数据', () => {
     await withSnapshot.close();
   });
 });
+

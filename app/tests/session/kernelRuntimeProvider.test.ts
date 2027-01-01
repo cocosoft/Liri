@@ -21,7 +21,7 @@ import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRunti
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import {
   SessionGateway,
   SessionMessageSnapshotStore,
@@ -864,4 +864,5 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 });
+
 

@@ -16,7 +16,7 @@ import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRunti
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+} from '../helpers/canaryPolicyFixture';
 import { snapshotPathForSession } from '@modules/session/kernel/SessionProjectionSnapshot';
 import {
   KERNEL_METRIC,
@@ -144,3 +144,4 @@ describe('Task 13 SessionObservation', () => {
     await runtime.close();
   });
 });
+

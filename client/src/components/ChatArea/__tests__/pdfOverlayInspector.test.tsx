@@ -185,6 +185,8 @@ describe("PdfOverlayInspector", () => {
         textStroke: true,
         textShadowColor: "#123456",
         textShadowOffset: 4,
+        textStrokeColor: "#654321",
+        textStrokeWidth: 1.5,
       }),
     ).toMatchObject({
       action: "stamp",
@@ -203,6 +205,8 @@ describe("PdfOverlayInspector", () => {
       text_stroke: true,
       text_shadow_color: "#123456",
       text_shadow_offset: 4,
+      text_stroke_color: "#654321",
+      text_stroke_width: 1.5,
     });
     expect(
       overlayCreateOperation({
@@ -398,6 +402,28 @@ describe("PdfOverlayInspector", () => {
     fireEvent.change(offset, { target: { value: "4" } });
     fireEvent.blur(offset);
     expect(onUpdate).toHaveBeenCalledWith({ text_shadow_offset: 4 });
+  });
+
+  it("启用文字描边后可设置描边颜色与宽度", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PdfOverlayInspector
+        overlay={{ ...stamp, text: "APPROVED", textStroke: true }}
+        onUpdate={onUpdate}
+      />,
+    );
+    const color = screen.getByTestId(
+      "pdf-overlay-inspector-text-stroke-color",
+    ) as HTMLInputElement;
+    fireEvent.change(color, { target: { value: "#ff0000" } });
+    fireEvent.blur(color);
+    expect(onUpdate).toHaveBeenCalledWith({ text_stroke_color: "#ff0000" });
+    const width = screen.getByTestId(
+      "pdf-overlay-inspector-text-stroke-width",
+    ) as HTMLInputElement;
+    fireEvent.change(width, { target: { value: "1.5" } });
+    fireEvent.blur(width);
+    expect(onUpdate).toHaveBeenCalledWith({ text_stroke_width: 1.5 });
   });
 
   it("文本叠加不显示宽高输入", () => {

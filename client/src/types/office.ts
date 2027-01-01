@@ -454,6 +454,8 @@ export interface OfficePdfOverlayInfo {
   textStroke?: boolean;
   textShadowColor?: string;
   textShadowOffset?: number;
+  textStrokeColor?: string;
+  textStrokeWidth?: number;
   reference?: string;
 }
 

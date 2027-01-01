@@ -31,12 +31,8 @@
  * 口径与 `readTurnTailFromLog` 同一实现（合成 closer 视为未闭合）；事件日志缺失
  * （分区不同 / 已清理）⇒ `tailSeq=0` ⇒ 判"已闭合" ⇒ **不**产出假失败徽标。
  */
-import path from 'path';
-
-import { resolveSessionsDir } from '@openliri/infra/environment';
-
-import { EventLogStorage } from '../storage/EventLogStorage';
-import { readTurnTailFromLog } from './turnTail';
+import { getSessionGatewayKernelReadProvider } from '../gateway/kernelRead';
+import { classifyTurnTail } from './turnTail';
 
 export interface FileTurnOpenProbeOptions {
   /** 分区根（`<sessions>/<worktreeHash>` 的父目录） */
@@ -55,33 +51,24 @@ export interface FileTurnOpenProbeOptions {
  * `recovered_paused`（实测把人工复位的会话又标回 ERROR）。
  */
 export function createGatewayTurnOpenProbe(
-  configuredBasePath?: string
+  _configuredBasePath?: string
 ): (sessionId: string) => Promise<boolean> {
-  const sessionsDir = configuredBasePath?.trim() || resolveSessionsDir();
-  return createFileTurnOpenProbe({
-    sessionsRoot: path.dirname(sessionsDir),
-    worktreeHash: path.basename(sessionsDir),
-  });
+  return createFileTurnOpenProbe({ sessionsRoot: '', worktreeHash: '' });
 }
 
 /**
- * 构造探针（每个实例内部按 sessionId 缓存事件日志实例：一次恢复扫描会重复询问同一会话）。
+ * 构造探针（v0.5.0：仅读内核事件，不再读取旧 events.jsonl）。
+ * 缺失内核事件 ⇒ 空数组 ⇒ 判已闭合（不产出假失败徽标）。
  */
 export function createFileTurnOpenProbe(
-  options: FileTurnOpenProbeOptions
+  _options: FileTurnOpenProbeOptions
 ): (sessionId: string) => Promise<boolean> {
-  const logs = new Map<string, EventLogStorage>();
   return async (sessionId: string) => {
-    let log = logs.get(sessionId);
-    if (!log) {
-      log = new EventLogStorage(
-        sessionId,
-        options.worktreeHash,
-        options.sessionsRoot
-      );
-      logs.set(sessionId, log);
-    }
-    const tail = await readTurnTailFromLog(log);
+    const events =
+      (await getSessionGatewayKernelReadProvider()?.readSessionEvents?.(
+        sessionId
+      )) ?? [];
+    const tail = classifyTurnTail(events);
     // L5（2026-12-12）：挂起中的轮**故意未闭合**（等用户审批），不属于"崩溃时正在跑"
     // ⇒ 不参与崩溃恢复（否则会话会被误标 paused/error，把"待审批"改成"已暂停"）。
     return tail.open && !tail.suspended;

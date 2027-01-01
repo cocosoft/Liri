@@ -422,6 +422,9 @@ describe("PdfPreview 办公草稿协同", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),
     } as unknown as CanvasRenderingContext2D);
+    const scrollSpy = vi
+      .spyOn(HTMLElement.prototype, "scrollIntoView")
+      .mockImplementation(() => {});
     applyInlineEditMock.mockResolvedValue({ ok: true });
     getDocumentMock.mockReturnValue({
       promise: Promise.resolve({
@@ -509,6 +512,7 @@ describe("PdfPreview 办公草稿协同", () => {
           .getAttribute("data-highlighted"),
       ).toBe("true"),
     );
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
   });
 
   it("PDF 表单字段：写回失败时恢复服务端值并提示错误", async () => {

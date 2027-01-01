@@ -538,6 +538,20 @@ export default function PdfPreview({
     clearFailedFieldPage();
   }, [pdfFormFailedPage, goToPage, clearFailedFieldPage]);
 
+  /** 表单填写成功后滚动高亮字段到可视区域 */
+  useEffect(() => {
+    if (!highlightedPdfFormField) return;
+    const timer = window.setTimeout(() => {
+      const field = containerRef.current?.querySelector<HTMLElement>(
+        `[data-testid="pdf-form-field-${highlightedPdfFormField}"]`,
+      );
+      if (typeof field?.scrollIntoView === "function") {
+        field.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [highlightedPdfFormField]);
+
   /** 办公模块：上报 PDF 当前页/选区/区域锚点供 AI 文件上下文使用 */
   useEffect(() => {
     if (!isOfficePreview || state.kind !== "ready") return;

@@ -1191,17 +1191,33 @@ export default function PdfPreview({
                 </select>
               </label>
               {missingRequiredFields.length > 0 && (
-                <span
+                <button
+                  type="button"
                   data-testid="pdf-form-required-missing"
                   title={missingRequiredFields.join(", ")}
-                  className="max-w-[180px] truncate text-[10px] text-amber-600 dark:text-amber-400"
+                  onClick={() => {
+                    const first = missingRequiredFields[0];
+                    if (!first) return;
+                    const control =
+                      containerRef.current?.querySelector<HTMLElement>(
+                        `[data-testid="pdf-form-field-control-${first}"]`,
+                      );
+                    if (typeof control?.scrollIntoView === "function") {
+                      control.scrollIntoView({
+                        block: "center",
+                        behavior: "smooth",
+                      });
+                    }
+                    control?.focus?.();
+                  }}
+                  className="max-w-[180px] truncate rounded border border-amber-300 px-1 text-[10px] text-amber-600 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40"
                 >
                   {t(
                     "office.pdfFormRequiredMissing",
                     "还有 {{count}} 个必填字段未填写",
                     { count: missingRequiredFields.length },
                   )}
-                </span>
+                </button>
               )}
               {pdfInlineError && (
                 <span

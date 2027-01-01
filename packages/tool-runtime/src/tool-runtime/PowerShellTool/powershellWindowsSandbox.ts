@@ -15,11 +15,13 @@
  *
  * 只做**写**隔离：读与网络不受限（与 bash 同口径）。
  */
+import { mkdirSync } from 'node:fs';
 import {
   resolveAttachmentsDir,
   resolveDownloadsDir,
   resolveOutputDir,
 } from '@openliri/infra/environment';
+import { resolveManagedSessionTempDir } from '../bash/bashLandlockExec';
 import { getLogger } from '@openliri/infra/monitoring';
 import { readLandlockConfig, recordSandboxViolation } from '@openliri/sandbox';
 // 与 bash 同一输出上限（16MB），避免 powershell 侧再写一份常量
@@ -115,6 +117,8 @@ export interface PowerShellRunInput {
    * Windows Low IL 下既有子目录标签不随 cwd 继承 ⇒ 需显式列入 writableDirs。
    */
   writeTargetDirs?: string[];
+  /** #2813：会话级 temp 叶子目录 */
+  sessionId?: string;
   /** 注入真实 icacls / helper（离线用例不需要改真实 ACL） */
   sandboxDeps?: WindowsWriteIsolationDeps;
 }
@@ -337,6 +341,19 @@ export async function runPowerShellInWindowsSandbox(
         // 2026-11-26：附件目录同为受管落点（与 bash 策略同口径）
         resolveAttachmentsDir(),
         windowsTemp,
+        ...(input.sessionId
+          ? [
+              (() => {
+                const leaf = resolveManagedSessionTempDir(input.sessionId!);
+                try {
+                  mkdirSync(leaf, { recursive: true });
+                } catch {
+                  // @ignore-catch 叶子创建失败时仍由写隔离 fail-closed
+                }
+                return leaf;
+              })(),
+            ]
+          : []),
         ...config.extraWritablePaths,
         // 2026-12-15（P0-5）：工作区内既有子目录（output/01_work 等）显式授权
         ...(input.writeTargetDirs ?? []),

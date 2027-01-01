@@ -21,14 +21,11 @@
  * 返回结果对象（不抛错，对齐网关既有模式）；HTTP 层据此映射 4xx/201。
  */
 
-import path from 'path';
 
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
-import { resolveWorktreeHash } from '@openliri/infra/environment';
 
-import { EventLogStorage } from '../storage/EventLogStorage';
 import { planKernelFork } from '../kernel/SessionFork';
 import {
   buildSideChatQueueCleanupEvents,
@@ -47,12 +44,6 @@ import {
 } from '../lineage/sessionLineage';
 // fork 前置的**源会话**解析与校验（边界解析 / 未闭合轮次校验 / 前缀同构校验；
 // 一律分页读全前缀，免受 read() 的 1000 条窗口截断）
-import {
-  resolveBoundaryBeforeMessage,
-  findOpenTurnInPrefix,
-  comparePrefixIsomorphic,
-  readForkPrefixEvents,
-} from './ForkBoundary.js';
 import type {
   CreateSessionParams,
   UnifiedSession,
@@ -168,9 +159,6 @@ export interface ForkSessionDeps {
   ): Promise<UnifiedSession>;
   deleteSession(sessionId: string): Promise<void>;
   /** #2899：回滚时物理清理子会话（含回收站条目），避免失败产物出现在用户回收站 */
-  purgeForkedChild?: (sessionId: string) => Promise<void>;
-  /** 存储 basePath（事件日志分区派生用）；缺省 ⇒ 回退 worktreeHash 单一真源 */
-  storageBasePath?: string;
   /** 可选：新内核 fork 能力（源会话由内核承载时使用） */
   kernelFork?: SessionGatewayKernelFork;
 }
@@ -208,269 +196,28 @@ export async function forkSessionFrom(
       };
     }
 
-    if (deps.kernelFork && (await deps.kernelFork.isKernelSession(sourceId))) {
-      return await forkKernelSessionFrom(
-        sourceId,
-        options,
-        deps,
-        deps.kernelFork,
-        source
-      );
-    }
-
-    // 事件日志路径与存储层对齐：从 storageConfig.basePath（<root>/sessions/<hash>）
-    // 派生 sessionsRoot=<root>/sessions + worktreeHash=<hash>；未配置 basePath 时回退到
-    // **worktreeHash 单一真源**（N-52 同族修复，2026-09-22）—— 原为字面量 `'default'`，
-    // 会让 sourceLog 指向空分区 ⇒ `read()` 空、`tailSeq=0` ⇒ fork 恒被 `invalid boundary` 拒绝。
-    const basePath = deps.storageBasePath;
-    const sessionsRoot = basePath ? path.dirname(basePath) : undefined;
-    const worktreeHash = basePath
-      ? path.basename(basePath)
-      : resolveWorktreeHash();
-    const sourceLog = new EventLogStorage(sourceId, worktreeHash, sessionsRoot);
-    const tailSeq = await sourceLog.getTailSeq();
-
-    // boundary 的两条来源：① 显式 seq（缺省 = tailSeq，须在 [1..tailSeq] 内）；
-    // ② 「编辑点之前」—— 按源事件解析（优先），`0` = 截断点之前无历史 ⇒ 零种子 fork。
-    // 两处解析/校验一律**分页读全前缀**（`read()` 缺省 limit=1000 会截断 ⇒ 长会话误判，
-    // 见 gateway/ForkBoundary.ts 头注与台账 FORK-PREFIX-WINDOW）。
-    let boundary: number;
-    if (options.truncateBeforeMessageId) {
-      const resolved = await resolveBoundaryBeforeMessage(
-        sourceLog,
-        options.truncateBeforeMessageId
-      );
-      if (resolved === null) {
-        return {
-          success: false,
-          error: `truncate-before message not in event log: ${options.truncateBeforeMessageId}`,
-        };
-      }
-      boundary = resolved;
-      logger.debug('forkSession:截断边界由源事件解析', {
-        sourceId,
-        truncateBeforeMessageId: options.truncateBeforeMessageId,
-        boundary,
-        tailSeq,
-      });
-    } else {
-      boundary = options.boundary ?? tailSeq;
-      if (!Number.isInteger(boundary) || boundary <= 0 || boundary > tailSeq) {
-        return {
-          success: false,
-          error: `invalid boundary: ${boundary} (tailSeq=${tailSeq})`,
-        };
-      }
-    }
-
-    // 2026-12-25（对标 DSH fork）：boundary 落在未闭合 turn 内时，子会话前缀复制后
-    // 追加 turn/end closer 收尾，不再直接拒绝。
-    const openTurn =
-      boundary > 0 ? await findOpenTurnInPrefix(sourceLog, boundary) : null;
-
-    // P1-10（C 判据，2026-09-25）：建边**前置**校验 —— 防血缘环与超深链。
-    // 环的两个来源：① 显式 `childId` 已是 source 的**祖先** ⇒ 新边让两者互为祖先
-    // （控制面 Tier1 会互相授予控制权）；② 自环（`childId === sourceId`）。
-    // 深链：新边后深度超过 `MAX_LINEAGE_HOPS` ⇒ `isAncestorSession` 会判否，
-    // 与其建一条"查不到"的边，不如建边即拒绝。
-    if (options.childId && wouldCreateLineageCycle(options.childId, sourceId)) {
+    if (!deps.kernelFork) {
       return {
         success: false,
-        error: `fork would create lineage cycle: child=${options.childId} parent=${sourceId}`,
+        error: 'kernel fork provider unavailable',
       };
     }
-    const sourceDepth = getLineageDepth(sourceId);
-    if (sourceDepth + 1 > MAX_LINEAGE_HOPS) {
+    if (!(await deps.kernelFork.isKernelSession(sourceId))) {
       return {
         success: false,
-        error: `fork exceeds max lineage hops: ${sourceDepth} + 1 > ${MAX_LINEAGE_HOPS}`,
+        error: `source session is not kernel-backed: ${sourceId}`,
       };
     }
-
-    // 创建子会话（血缘注入 metadata，复用 createSession 的落盘 + session:created 事件）
-    //
-    // 2026-10-16：**显式给标题起名时锁标题**（「另存为分支」的 `分支：X`）。子会话若不带
-    // 任何标题标记，`SessionTitling.shouldAutoTitle()` 判其可自动命名 ⇒ 首轮先被**占位标题**
-    // （取首条用户消息）覆盖、再被 **LLM 精化**覆盖 ⇒ 分支身份在标题上消失（真机三段标题链：
-    // `分支：边界终验需求澄清` → `你好-边界终验-分支B` → `边界终验分支B验证`）。
-    // 口径**复用** `SessionTitling.renameSession(source='user')` 的字段组合（titleStage='manual'
-    // + titleLocked=true + titleAutoGenerated=true + metadata.title），不新增机制（CS01）。
-    // 未给 childTitle 的 fork（如程序化建分支）保持原行为，不锁。
-    const branchTitle =
-      typeof options.childTitle === 'string' && options.childTitle.trim() !== ''
-        ? options.childTitle
-        : undefined;
-    const forkedAttachments = copySessionAttachmentsForFork(source.metadata);
-    const forkedPlanState = copyPlanStateForForkMetadata(source.metadata);
-    const child = await deps.createSession({
-      id: options.childId,
-      title: options.childTitle ?? options.defaultChildTitle,
-      metadata: {
-        parentSessionId: sourceId,
-        seedLength: boundary,
-        ...inheritForkWorkspaceMetadata(source.metadata),
-        ...forkedPlanState,
-        ...(options.sideChat ? { sideChat: true } : {}),
-        ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
-        ...(branchTitle
-          ? {
-              titleStage: 'manual',
-              titleLocked: true,
-              titleAutoGenerated: true,
-              title: branchTitle,
-            }
-          : {}),
-      },
-    });
-
-    // 复制前缀事件到子会话（保留原 seq）
-    const childLog = new EventLogStorage(child.id, worktreeHash, sessionsRoot);
-    const copy = await sourceLog.copyPrefixTo(childLog, boundary);
-    if (!copy.ok) {
-      // H9 修复：复制失败时回滚已创建的子会话（deleteSession 软删除），
-      // 避免孤儿子会话残留（无血缘事件、后续 fork 校验不一致）。
-      // 血缘此时**尚未登记**（M-2 后置）⇒ 不产生悬挂边。
-      await rollbackForkedChild(deps, child.id, 'copy-failed');
-      return {
-        success: false,
-        session: child,
-        boundary,
-        copied: copy.copied,
-        error: `copy prefix failed: ${copy.reason ?? 'unknown'}`,
-      };
-    }
-
-    // P1-10（A 判据，2026-09-25）：**声明 = 事实** —— 实际复制上界必须等于请求边界。
-    // 严格口径（用户裁定）：不一致即回滚拒绝。触发场景：源存在 seq 空洞、
-    // 损坏行被 repair 跳过、或源在复制期间被截断 ⇒ 子会话的实际种子长度短于声明。
-    if (copy.maxCopiedSeq !== boundary) {
-      await rollbackForkedChild(deps, child.id, 'boundary-mismatch');
-      return {
-        success: false,
-        session: child,
-        boundary,
-        copied: copy.copied,
-        error: `fork boundary mismatch: requested=${boundary} actual=${copy.maxCopiedSeq}`,
-      };
-    }
-
-    // P1-10（A-③④）：落盘血缘（`metadata`）必须与真实来源/边界一致 —— 在登记内存血缘
-    // **之前**校验。二者是两处独立写入（createSession 落盘 vs 本模块 Map 登记），
-    // 一旦漂移，内存血缘**无撤销 API** ⇒ 必须前置失败（fail-closed）。
-    const childMeta = child.metadata as
-      | { parentSessionId?: string; seedLength?: number }
-      | undefined;
-    if (
-      childMeta?.parentSessionId !== sourceId ||
-      childMeta?.seedLength !== copy.maxCopiedSeq
-    ) {
-      await rollbackForkedChild(deps, child.id, 'metadata-mismatch');
-      return {
-        success: false,
-        session: child,
-        boundary,
-        copied: copy.copied,
-        error:
-          `fork metadata mismatch: parentSessionId=${childMeta?.parentSessionId ?? 'null'}` +
-          ` seedLength=${childMeta?.seedLength ?? 'null'}`,
-      };
-    }
-
-    // P1-10（B 判据）：前缀**逐条同构** —— 内容一致，而非仅"上界一致"。
-    // 两侧**重读磁盘**（不复用入口的内存快照）：`copyPrefixTo` 内部先
-    // `ensureRepairChecked()` 修复源（torn-tail 截断），重读才与复制时的真实内容对齐。
-    // 2026-10-16：改为两侧惰性游标**分页**比对 —— 原实现各读一份 `read()` 窗口（默认 1000）
-    // ⇒ 长前缀下"比较"退化为对截断片段的自比（校验失效），见 ForkBoundary.ts 头注。
-    const iso = await comparePrefixIsomorphic(sourceLog, childLog, boundary);
-    if (!iso.ok) {
-      await rollbackForkedChild(deps, child.id, 'prefix-not-isomorphic');
-      return {
-        success: false,
-        session: child,
-        boundary,
-        copied: copy.copied,
-        error: `fork prefix mismatch: ${iso.detail ?? 'unknown'}`,
-      };
-    }
-
-    if (openTurn) {
-      const turnNo =
-        typeof openTurn.turn === 'number' &&
-        Number.isInteger(openTurn.turn) &&
-        openTurn.turn > 0
-          ? openTurn.turn
-          : 1;
-      const closer = await childLog.append({
-        type: 'turn/end',
-        seq: 0,
-        time: Date.now(),
-        sessionId: child.id,
-        data: { turn: turnNo, finishReason: 'canceled' },
-      } as LiriEvent);
-      if (!closer.ok) {
-        await rollbackForkedChild(deps, child.id, 'closer-failed');
-        return {
-          success: false,
-          session: child,
-          boundary,
-          copied: copy.copied,
-          error: `fork closer append failed: ${closer.reason ?? 'unknown'}`,
-        };
-      }
-    }
-
-    // 2026-12-27 Issue #63（对标 DSH sidechat inbox.clear）：sidechat 不继承父会话
-    // queued 输入；在子日志追加 canceled 事件，避免首轮 collectDurableSteering 消费父输入。
-    if (options.sideChat) {
-      const prefixEvents = await readForkPrefixEvents(sourceLog, boundary);
-      const cleanupEvents = [
-        ...buildSideChatQueueCleanupEvents(prefixEvents),
-        ...buildSideChatTodoCleanupEvents(prefixEvents),
-      ];
-      for (const event of cleanupEvents) {
-        const appended = await childLog.append({
-          ...event,
-          seq: 0,
-          time: Date.now(),
-          sessionId: child.id,
-        } as LiriEvent);
-        if (!appended.ok) {
-          await rollbackForkedChild(deps, child.id, 'cleanup-failed');
-          return {
-            success: false,
-            session: child,
-            boundary,
-            copied: copy.copied,
-            error: `fork queue cleanup failed: ${appended.reason ?? 'unknown'}`,
-          };
-        }
-      }
-    }
-
-    // O10b / **M-2（2026-09-22）**：血缘登记**后置到复制成功之后**。
-    //
-    // 修复前登记在 `copyPrefixTo` **之前**（原 `:746`），而失败分支只 `deleteSession(child.id)`
-    // 回滚会话、**不撤销血缘**（全仓亦无 `unregisterSessionLineage`）⇒ 留下
-    // "子会话已软删、血缘仍指向它"的**悬挂边**：控制面 Tier1 祖先判定会据此把
-    // 一个已不存在的会话当成合法祖先链的一环。
-    //
-    // 现口径：**只有 fork 真正成功才建立血缘** ⇒ 失败即无血缘、无悬挂边。
-    registerSessionLineage(child.id, sourceId);
-
-    logger.info('会话 fork 完成', {
+    const kernelResult = await forkKernelSessionFrom(
       sourceId,
-      childId: child.id,
-      boundary,
-      copied: copy.copied,
-      costMs: Date.now() - startedAt,
-    });
+      options,
+      deps,
+      deps.kernelFork,
+      source
+    );
     otel.endSpanSafe(span);
-    return {
-      success: true,
-      session: child,
-      boundary,
-      copied: copy.copied,
-    };
+    return kernelResult;
+
   } catch (e) {
     logger.warn('forkSession:失败', {
       sourceId,
@@ -734,7 +481,7 @@ async function rollbackForkedChild(
   childId: string,
   reason: string
 ): Promise<void> {
-  const rollback = deps.purgeForkedChild ?? deps.deleteSession;
+  const rollback = deps.deleteSession;
   await rollback(childId).catch((rollbackErr) => {
     logger.warn('forkSession:回滚子会话失败', {
       childId,
@@ -746,3 +493,4 @@ async function rollbackForkedChild(
     });
   });
 }
+

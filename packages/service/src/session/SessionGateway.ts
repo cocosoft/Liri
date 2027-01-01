@@ -732,30 +732,14 @@ export class SessionGateway {
         },
       };
 
-      // 多租户 P1：按当前身份选存储实例（本地 ⇒ this.storage）
-      const store = await this.store();
-      // 落盘前：检查是否重复创建（同 id 已存在）
-      const preExists = await store.sessionIdExists(sessionId);
-      // R1-3 修复：preExists 时升级 warn——存储层 createSession 对同 id 静默覆盖
-      // （sessions.set + persistSession，且清空消息缓存）。若调用方重复提交同一 id
-      // 会覆盖既有会话，warn 便于排查（不做行为变更，避免破坏既有幂等语义）。
+      // metadata 仅写内核 sidecar（不再创建 legacy session.json / 消息投影目录）
+      const preExists = (await this.getSession(sessionId)) !== null;
       if (preExists) {
         logger.warn('createSession:检测到同 id 会话已存在，即将覆盖', {
           sessionId,
         });
-      } else {
-        logger.debug('createSession:落盘前存在性检查通过', {
-          sessionId,
-          preExists,
-        });
       }
-      await store.createSession(session);
-      // #2933：新会话 metadata 同步写入 kernel sidecar（后续移除 legacy session.json 前置项）
       writeSessionMetadataSidecar(this.metadataKernelRoot(), session);
-      logger.debug('createSession:storage.createSession 完成', {
-        sessionId,
-        costMs: Date.now() - startedAt,
-      });
 
       this.eventBus?.emit(
         createSessionLifecycleEvent('session:created', session.id, {
@@ -804,21 +788,10 @@ export class SessionGateway {
     sourceId: string,
     options: ForkSessionOptions = {}
   ): Promise<ForkSessionResult> {
-    // P1-12（2026-12-22）：fork 的事件日志必须与当前身份的 scoped store 同分区；
-    // 此前只用构造期 storageConfig.basePath（租户请求下为空）⇒ 源/子事件落到本地共享分区。
-    const store = await this.store();
-    const scopedBasePath = store.getStorageInfo?.()?.basePath;
     return forkSessionFrom(sourceId, options, {
       getSession: (id) => this.getSession(id),
       createSession: (params) => this.createSession(params),
       deleteSession: (id) => this.deleteSession(id),
-      // #2899：fork 失败回滚：先走删除（含内核数据清理），再物理清理回收站条目
-      purgeForkedChild: async (id) => {
-        await this.deleteSession(id);
-        const store = await this.store();
-        await store.purgeTrashSession?.(id);
-      },
-      storageBasePath: scopedBasePath ?? this.config.storageConfig?.basePath,
       kernelFork: getSessionGatewayKernelForkProvider() ?? undefined,
     });
   }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PdfOverlayLayer } from "../PdfOverlayLayer";
 import {
+  clampOverlayToPage,
   computeAlignPatches,
   computeGroupScalePatches,
   isBoxOutOfPage,
@@ -660,6 +661,17 @@ describe("PdfOverlayLayer", () => {
       { revision: 1, patch: { y: 300 } },
       { revision: 2, patch: { y: 300 } },
     ]);
+  });
+
+  it("旋转后的叠加对象按旋转包围盒判断越界并可夹取回页面内", () => {
+    const box = { x: 580, y: 100, width: 5, height: 50 };
+    const pageSize = { width: 600, height: 800 };
+    expect(isBoxOutOfPage(box, pageSize, 0)).toBe(false);
+    expect(isBoxOutOfPage(box, pageSize, -45)).toBe(true);
+    const clamped = clampOverlayToPage(box, pageSize, -45);
+    expect(
+      isBoxOutOfPage({ ...box, ...clamped }, pageSize, -45),
+    ).toBe(false);
   });
 
   it("页面尺寸推断兼容 90 度旋转并计算边界越界", () => {

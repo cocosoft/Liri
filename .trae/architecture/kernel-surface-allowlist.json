@@ -19,12 +19,6 @@
       "note": "「预期中断」判据的单一事实源，零依赖叶子"
     },
     {
-      "id": "AppCoreConfig.ts",
-      "kind": "file",
-      "domain": "ports-assembly",
-      "note": "AppCore 装配所需的配置类型"
-    },
-    {
       "id": "data-models.ts",
       "kind": "file",
       "domain": "state-events",

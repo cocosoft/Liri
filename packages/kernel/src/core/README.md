@@ -19,7 +19,7 @@
 | 事件与身份 | `events/`（EventBus / UiEventBus / TokenTracker / OrchestrationMetrics）、`identity/`（principal / requestScope / scopedResources）、`connections/` |
 | 横切关注点 | `errors` / `errorCodes` / `errorHandler`、`featureFlags`、`loggerFacade` / `tracingFacade` / `profilerFacade`、`abortReason`、`SimpleMutex`、`taskStatus`、`sandboxPermission`、`deprecationNotice`、`orchestrationEvents` |
 | 观测与健康 | `health/`、`systemgraph/`、`outputGuard/`（类型与注册表，不含实现）、`sleep/`、`protocol/`、`utils/` |
-| 唯一事实源常量 | `ids`、`endpoints`、`productIdentity`、`pricing`、`AppCoreConfig`、`httpPortFallback` |
+| 唯一事实源常量 | `ids`、`endpoints`、`productIdentity`、`pricing`、`httpPortFallback` |
 
 ## K0：ServiceContext 原语（2026-12-31）
 

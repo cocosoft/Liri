@@ -1227,7 +1227,6 @@
       "packages/sandbox/src/sandbox/ProcessRegistry.ts",
       "packages/sandbox/src/sandbox/PTYSandbox.ts",
       "packages/sandbox/src/sandbox/SSHSandbox.ts",
-      "packages/sandbox/src/sandbox/worker-script.ts",
       "packages/service/src/bridge/api/BridgeApi.ts",
       "packages/service/src/bridge/api/BridgeApiClient.ts",
       "packages/service/src/bridge/error/BridgeErrorHandler.ts",

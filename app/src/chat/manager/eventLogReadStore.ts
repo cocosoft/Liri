@@ -340,19 +340,11 @@ export abstract class EventLogReadStoreBase {
   ): Promise<SessionSummaryRecord[]> {
     try {
       const kernelEvents = await this.readKernelSessionEvents(sessionId);
-      if (kernelEvents !== null) {
-        const summaryEvents = kernelEvents
-          .filter((e) => e.type === 'session/summary')
-          .slice(0, Math.min(limit, 1000));
-        return parseSessionSummaries(summaryEvents);
-      }
-      const eventLog = this.getOrCreateEventLog(sessionId);
-      if (!eventLog.exists()) return [];
-      const events = await eventLog.read({
-        types: ['session/summary'],
-        limit: Math.min(limit, 1000),
-      });
-      return parseSessionSummaries(events);
+      if (kernelEvents === null) return [];
+      const summaryEvents = kernelEvents
+        .filter((e) => e.type === 'session/summary')
+        .slice(0, Math.min(limit, 1000));
+      return parseSessionSummaries(summaryEvents);
     } catch (err) {
       await handleError(err, {
         module: 'chat:manager',

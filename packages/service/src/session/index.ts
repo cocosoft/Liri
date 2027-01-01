@@ -511,6 +511,13 @@ export {
   type TranscriptExportResult,
 } from './kernel/SessionTranscriptExport.js';
 export {
+  evaluateCanonicalBaselines,
+  type CanonicalBaselineKind,
+  type CanonicalBaselineInput,
+  type CanonicalBaselineResult,
+  type CanonicalBaselineSummary,
+} from './kernel/SessionCanonicalBaseline.js';
+export {
   CANONICAL_DIGEST_SCHEMA_VERSION,
   redactSensitiveText,
   stableStringify,

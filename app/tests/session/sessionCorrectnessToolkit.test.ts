@@ -6,6 +6,7 @@ import {
   redactSensitiveText,
   renderSessionDiffReportHtml,
 } from '@modules/session/kernel/SessionCanonicalDigest';
+import { evaluateCanonicalBaselines } from '@modules/session/kernel/SessionCanonicalBaseline';
 import {
   generateLegalSessionEvents,
   verifyGeneratedSessionEvents,
@@ -93,6 +94,46 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<script>x</script>');
     expect(redactSensitiveText('Authorization: Bearer abcdef123456')).not.toContain('abcdef123456');
+  });
+
+  test('基线 fast→slow 短路：首个相等即跳过后续慢路径，否则保留首个 fail 报告', () => {
+    const same = digest('world');
+    const changed = digest('changed');
+    const fastPass = evaluateCanonicalBaselines([
+      { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: same },
+      { name: 'kernel-vs-legacy', kind: 'kernel-vs-legacy', left: same, right: changed },
+      { name: 'cold-vs-incremental', kind: 'cold-vs-incremental', left: same, right: changed },
+    ]);
+    expect(fastPass.passedBaseline).toBe('cache-vs-cold');
+    expect(fastPass.passedKind).toBe('cache-vs-cold');
+    expect(fastPass.results.map((r) => r.status)).toEqual([
+      'pass',
+      'skipped',
+      'skipped',
+    ]);
+    expect(fastPass.results[1]?.report).toBeUndefined();
+
+    const secondPass = evaluateCanonicalBaselines([
+      { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: changed },
+      { name: 'kernel-vs-legacy', kind: 'kernel-vs-legacy', left: same, right: same },
+      { name: 'cold-vs-incremental', kind: 'cold-vs-incremental', left: same, right: changed },
+    ]);
+    expect(secondPass.passedBaseline).toBe('kernel-vs-legacy');
+    expect(secondPass.results.map((r) => r.status)).toEqual([
+      'fail',
+      'pass',
+      'skipped',
+    ]);
+    expect(secondPass.results[0]?.report?.firstDivergence?.kind).toBe(
+      'content-mismatch'
+    );
+
+    const allFail = evaluateCanonicalBaselines([
+      { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: changed },
+      { name: 'kernel-vs-legacy', kind: 'kernel-vs-legacy', left: same, right: changed },
+    ]);
+    expect(allFail.passedBaseline).toBeUndefined();
+    expect(allFail.results.every((r) => r.status === 'fail')).toBe(true);
   });
 
   test('标题/计数 header 不一致也被识别', () => {

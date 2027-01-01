@@ -618,6 +618,7 @@
       "statement": "会话正确性检查必须使用规范化 digest（忽略时间戳/UI-only 字段、脱敏）与只读 diff 报告；不得写回事件/投影/缓存，分歧定位需支持前缀二分并输出首个分歧消息/字段。",
       "sources": [
         "packages/service/src/session/kernel/SessionCanonicalDigest.ts",
+        "packages/service/src/session/kernel/SessionCanonicalBaseline.ts",
         "packages/service/src/session/kernel/SessionEventGenerator.ts"
       ],
       "tests": ["app/tests/session/sessionCorrectnessToolkit.test.ts"],

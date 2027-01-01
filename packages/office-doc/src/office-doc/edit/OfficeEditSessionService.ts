@@ -904,7 +904,9 @@ export class OfficeEditSessionService {
               primaryFilePath: session.filePath,
             }
           );
-          storedRawOperation = { ...operation };
+          storedRawOperation = pdfResult.normalizedOperation ?? {
+            ...operation,
+          };
           appliedOpName = opRaw;
         }
       } catch (err) {

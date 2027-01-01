@@ -633,6 +633,74 @@ export interface PdfImageOverlayOptions {
 }
 
 /** 在指定页叠加一张 PNG/JPEG 图片；可指定位置与宽高（pt）。 */
+/**
+ * 计算图片叠加未显式指定宽高时的最终绘制尺寸（与 addPdfImageOverlayBuffer 保持同一规则）。
+ */
+export async function computePdfImageOverlaySize(
+  buffer: Buffer,
+  options: {
+    imagePath: string;
+    page?: number;
+    width?: number;
+    height?: number;
+  }
+): Promise<{ width: number; height: number }> {
+  const imagePath = (options.imagePath ?? '').trim();
+  const lower = imagePath.toLowerCase();
+  if (!existsSync(imagePath)) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `图片文件不存在：${imagePath}`
+    );
+  }
+  if (
+    !lower.endsWith('.png') &&
+    !lower.endsWith('.jpg') &&
+    !lower.endsWith('.jpeg')
+  ) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '图片叠加仅支持 PNG / JPEG'
+    );
+  }
+  const doc = await loadPdf(buffer);
+  const imageBytes = readFileSync(imagePath);
+  const embedded = lower.endsWith('.png')
+    ? await doc.embedPng(imageBytes)
+    : await doc.embedJpg(imageBytes);
+  let width = options.width;
+  let height = options.height;
+  if (width !== undefined && height !== undefined) {
+    return { width, height };
+  }
+  if (width === undefined && height === undefined) {
+    const page = doc.getPage(Math.max(1, options.page ?? 1) - 1);
+    const pageSize = page.getSize();
+    const maxWidth = Math.max(24, pageSize.width * 0.5);
+    const maxHeight = Math.max(24, pageSize.height * 0.5);
+    const scale = Math.min(
+      1,
+      maxWidth / embedded.width,
+      maxHeight / embedded.height
+    );
+    return {
+      width: embedded.width * scale,
+      height: embedded.height * scale,
+    };
+  }
+  if (width !== undefined) {
+    return {
+      width,
+      height: width * (embedded.height / embedded.width),
+    };
+  }
+  const resolvedHeight = height!;
+  return {
+    width: resolvedHeight * (embedded.width / embedded.height),
+    height: resolvedHeight,
+  };
+}
+
 export async function addPdfImageOverlayBuffer(
   buffer: Buffer,
   options: PdfImageOverlayOptions

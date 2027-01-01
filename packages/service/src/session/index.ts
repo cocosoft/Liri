@@ -511,6 +511,15 @@ export {
   type TranscriptExportResult,
 } from './kernel/SessionTranscriptExport.js';
 export {
+  segmentSessionEvents,
+  summarizeSessionEventSegments,
+  bisectFirstDivergentEventSegment,
+  type SegmentableEvent,
+  type SessionEventSegment,
+  type SessionEventSegmentSummary,
+  type EventPrefixBisectionResult,
+} from './kernel/SessionEventSegmentation.js';
+export {
   evaluateCanonicalBaselines,
   type CanonicalBaselineKind,
   type CanonicalBaselineInput,

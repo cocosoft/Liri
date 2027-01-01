@@ -4,7 +4,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveLegacySessionsDir } from '@openliri/infra/environment';
+import { join } from 'node:path';
+import { resolveDataDir } from '@openliri/infra/environment';
 import type { LiriEvent } from '@modules/session/types/events';
 
 interface ReadQuery {
@@ -22,7 +23,7 @@ export class TestEventLog {
     private readonly worktreeHash = 'default',
     sessionsRoot?: string
   ) {
-    const root = sessionsRoot ?? resolveLegacySessionsDir();
+    const root = sessionsRoot ?? join(resolveDataDir(), 'sessions');
     this.filePath = path.join(root, this.worktreeHash, sessionId, 'events.jsonl');
   }
 

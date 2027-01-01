@@ -27,7 +27,6 @@ import {
 import {
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   realpathSync,
 } from 'fs';
@@ -453,18 +452,6 @@ export function resolveScopedDataDir(
   return scopedDataRoot(resolveDataDir(env), principal);
 }
 
-/** 该身份的会话分区根（本地 ⇒ `resolveSessionsDir()`） */
-export function resolveScopedSessionsDir(
-  principal: Principal = getRequestPrincipal(),
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  return join(
-    resolveScopedDataDir(principal, env),
-    'sessions',
-    resolveWorktreeHash(env)
-  );
-}
-
 /** 该身份的数据库文件（本地 ⇒ `resolveDbPath()`，即共享 `app.db`） */
 export function resolveScopedDbPath(
   principal: Principal = getRequestPrincipal(),
@@ -526,70 +513,6 @@ export function resolveScopedWorkspaceRoot(
   return isLocalPrincipal(principal)
     ? resolveProjectRoot(env)
     : join(resolveScopedDataDir(principal, env), 'workspace');
-}
-
-/**
- * 旧版会话存储路径（无 worktree 隔离），用于兼容迁移
- */
-export function resolveLegacySessionsDir(
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  return join(resolveDataDir(env), 'sessions');
-}
-
-/**
- * P0'（2026-09-18）：历史会话分区清单（兼容读多分区聚合）
- *
- * 返回 `sessions/` 下所有含会话数据（session_* 目录内存在 session.json）的分区目录（绝对路径）。
- * - 白名单 `LIRI_SESSION_LEGACY_ROOTS`（逗号分隔）显式指定兼容根，设置后跳过自动扫描；
- * - 缺省扫描 `dirname(resolveSessionsDir())` 一级子目录（深度 1 层），正向内容判据：
- *   仅含会话数据（session_* 目录内存在 session.json）的目录视为会话分区（`default`
- *   非 hex 也纳入，测试/备份目录天然排除）。
- */
-export function resolveLegacySessionPartitionRoots(
-  env: NodeJS.ProcessEnv = process.env
-): string[] {
-  const legacyEnv = env[envKey('SESSION_LEGACY_ROOTS')]?.trim();
-  if (legacyEnv) {
-    return legacyEnv
-      .split(',')
-      .map((r) => r.trim())
-      .filter((r) => r.length > 0)
-      .map((r) => resolve(r));
-  }
-
-  const sessionsRoot = resolveLegacySessionsDir(env);
-  const current = resolveSessionsDir(env);
-  let entries: { name: string; isDirectory: () => boolean }[];
-  try {
-    entries = readdirSync(sessionsRoot, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const partitions: string[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const dir = join(sessionsRoot, entry.name);
-    if (dir === current) continue;
-    // 正向内容判据：含 session_*/session.json 才算会话分区
-    let hasPayload = false;
-    try {
-      const sub = readdirSync(dir);
-      for (const name of sub) {
-        if (
-          name.startsWith('session_') &&
-          existsSync(join(dir, name, 'session.json'))
-        ) {
-          hasPayload = true;
-          break;
-        }
-      }
-    } catch {
-      hasPayload = false;
-    }
-    if (hasPayload) partitions.push(dir);
-  }
-  return partitions;
 }
 
 /**

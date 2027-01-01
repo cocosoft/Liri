@@ -22,9 +22,10 @@ import {
 import type { PdcaLauncher } from '../../src/chat/launchers/PdcaLauncher';
 import type { ChatSession } from '@modules/session/types/session.js';
 
+let sessionSeq = 0;
 function makeSession(): ChatSession {
   return {
-    id: 'sess-gate',
+    id: `sess-gate-${++sessionSeq}`,
     metadata: {},
     messages: [{ id: 'u-1', role: 'user', content: '把这次复核做完' }],
   } as unknown as ChatSession;
@@ -62,6 +63,14 @@ function makeDeps(calls: string[], opts?: { hang?: boolean }): PdcaLaunchDeps {
 const flush = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0));
 
+async function waitForCalls(calls: string[], n: number): Promise<void> {
+  const start = Date.now();
+  while (calls.length < n && Date.now() - start < 500) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+}
+
 describe('maybeLaunch：同一请求只放行一次（S1 唯一门）', () => {
   it('同一用户消息重复启动 ⇒ 第二次被拦（不产生第二张卡/第二份项目）', async () => {
     const calls: string[] = [];
@@ -69,7 +78,7 @@ describe('maybeLaunch：同一请求只放行一次（S1 唯一门）', () => {
     const session = makeSession();
 
     coordinator.maybeLaunch(session, '复核结论', 'proj-1', '把这次复核做完');
-    await flush();
+    await waitForCalls(calls, 1);
     coordinator.maybeLaunch(session, '复核结论', 'proj-1', '把这次复核做完');
     await flush();
 
@@ -82,7 +91,7 @@ describe('maybeLaunch：同一请求只放行一次（S1 唯一门）', () => {
     const session = makeSession();
 
     coordinator.maybeLaunch(session, '复核结论', 'proj-1', '把这次复核做完');
-    await flush();
+    await waitForCalls(calls, 1);
     session.messages.push({
       id: 'u-2',
       role: 'user',
@@ -94,7 +103,7 @@ describe('maybeLaunch：同一请求只放行一次（S1 唯一门）', () => {
       'proj-1',
       '继续把剩下的两步做完'
     );
-    await flush();
+    await waitForCalls(calls, 2);
 
     expect(calls).toHaveLength(2);
   });
@@ -113,7 +122,7 @@ describe('maybeLaunch：同一请求只放行一次（S1 唯一门）', () => {
       content: '另一个请求',
     } as never);
     coordinator.maybeLaunch(session, '复核结论', 'proj-1', '另一个请求');
-    await flush();
+    await waitForCalls(calls, 1);
 
     expect(calls).toHaveLength(1);
   });

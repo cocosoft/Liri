@@ -392,6 +392,8 @@ export class PdcaLaunchCoordinator {
         this.maybeLaunch(session, description, projectId, lastUserContent, {
           forceDecompose: params.forceDecompose,
           routingUserContent,
+          // 本入口已在 escalateViaBareSession 外层领取 durable launch effect ⇒ 内层不重复领取
+          skipDurableLaunchGuard: true,
         });
       }
     } finally {
@@ -490,6 +492,11 @@ export class PdcaLaunchCoordinator {
       requestKey?: string;
       /** S1：请求类别（缺省 `auto`：同一请求只放行一次） */
       requestKind?: LaunchRequestKind;
+      /**
+       * O1-3：外层入口（escalateViaBareSession）已领取 durable launch effect 时置 true，
+       * 避免同一 session+message 重复领取导致内层误跳过。
+       */
+      skipDurableLaunchGuard?: boolean;
     }
   ): void {
     const launcher = this.deps.getPdcaLauncher();
@@ -642,14 +649,24 @@ export class PdcaLaunchCoordinator {
         // 研究分流的决策轨迹不写审计库（与改动前逐字一致）
         writeAudit: false,
       });
-      launcher!
-        .launchResearch(projectId, description, session.id, lastUserContent)
-        .catch(() => {
-          /* 研究模式失败不阻塞消息流 */
-        })
-        .finally(() => {
-          this._releaseLaunch(session.id);
-        });
+      this._launchWithDurableGuard({
+        sessionId: session.id,
+        requestKey,
+        payload: {
+          sessionId: session.id,
+          source: 'maybeLaunch',
+          mode: 'research',
+          projectId,
+        },
+        skip: opts?.skipDurableLaunchGuard === true,
+        launch: () =>
+          launcher!.launchResearch(
+            projectId,
+            description,
+            session.id,
+            lastUserContent
+          ),
+      });
       return;
     }
     // P0-1（2026-11-10，demand 准入门）：demand **不再无条件**走经典阶段链。
@@ -682,24 +699,68 @@ export class PdcaLaunchCoordinator {
       reasons: decisionReasons,
       writeAudit: true,
     });
-    launcher!
-      .launch(
+    this._launchWithDurableGuard({
+      sessionId: session.id,
+      requestKey,
+      payload: {
+        sessionId: session.id,
+        source: 'maybeLaunch',
+        mode: usePlanDriven ? 'pdl' : 'stage-chain',
         projectId,
-        description,
-        session.id,
-        lastUserContent || undefined,
-        // S3（P1-5 §5 S3）：两层分流决策（复杂度门 + 危险工具 + message 粒度 hash 10%）
-        usePlanDriven,
-        // LRO-11：长任务信号升级 ⇒ 强制分解（压过消息长度门）；
-        // B2（2026-11-09）：demand 会话把自主度交给启动器（阶段审批自动放行）
-        { ...opts, demand: demandMode }
-      )
-      .catch(() => {
+      },
+      skip: opts?.skipDurableLaunchGuard === true,
+      launch: () =>
+        launcher!.launch(
+          projectId,
+          description,
+          session.id,
+          lastUserContent || undefined,
+          // S3（P1-5 §5 S3）：两层分流决策（复杂度门 + 危险工具 + message 粒度 hash 10%）
+          usePlanDriven,
+          // LRO-11：长任务信号升级 ⇒ 强制分解（压过消息长度门）；
+          // B2（2026-11-09）：demand 会话把自主度交给启动器（阶段审批自动放行）
+          { ...opts, demand: demandMode }
+        ),
+    });
+  }
+
+  /**
+   * O1-3：直接 maybeLaunch 路径的 durable launch effect 闸门（跨重启 at-most-once）。
+   * 外层 escalateViaBareSession 已领取时传 `skip:true`；队列不可用时 fail-open。
+   */
+  private _launchWithDurableGuard(params: {
+    sessionId: string;
+    requestKey?: string;
+    payload: Record<string, unknown>;
+    skip: boolean;
+    launch: () => Promise<void>;
+  }): void {
+    void (async () => {
+      let claim: LaunchEffectClaim | null = null;
+      if (!params.skip && params.requestKey) {
+        claim = await claimLaunchEffect({
+          sessionId: params.sessionId,
+          requestKey: params.requestKey,
+          payload: params.payload,
+        });
+        if (!claim.claimed) {
+          logger.info('pdca:launch_skip_duplicate_durable', {
+            sessionId: params.sessionId,
+            requestKey: params.requestKey,
+          });
+          this._releaseLaunch(params.sessionId);
+          return;
+        }
+      }
+      try {
+        await params.launch();
+      } catch {
         /* 隐性引擎失败不阻塞消息流 */
-      })
-      .finally(() => {
-        this._releaseLaunch(session.id);
-      });
+      } finally {
+        if (claim) await settleLaunchEffect(claim);
+        this._releaseLaunch(params.sessionId);
+      }
+    })();
   }
 
   /**

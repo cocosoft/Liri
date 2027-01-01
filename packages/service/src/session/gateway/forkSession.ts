@@ -2,7 +2,7 @@
  * gateway/forkSession.ts — 事件级 fork 的实现外移（2026-11-28，R04-001 行数门禁）
  *
  * **来源**：`SessionGateway.forkSession` + 私有 `rollbackForkedChild`（**逐字搬迁**；唯一改动是把
- * `this.getSession/createSession/deleteSession` 换成 `deps.*`、`this.config.storageConfig.basePath`
+ * `this.getSession/createSession/deleteSession` 换成 `deps.*`、`this.config.metadataBasePath`
  * 换成 `deps.storageBasePath`）。
  *
  * **行为不变红线**：边界解析 / 未闭合轮次校验 / 血缘环与深度闸 / 元数据对账 / 前缀同构校验 /
@@ -491,3 +491,4 @@ async function rollbackForkedChild(
     });
   });
 }
+

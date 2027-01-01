@@ -33,7 +33,6 @@ import { tmpdir } from 'os';
 // 避免 error → monitoring → core → session 循环 TDZ
 import '@openliri/kernel';
 import { SessionGateway } from '@modules/session/SessionGateway';
-import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   MessageType,
   MessageRole,
@@ -42,7 +41,7 @@ import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 
 function makeGateway(basePath: string): SessionGateway {
   return new SessionGateway({
-    storageConfig: { type: StorageType.FILESYSTEM, basePath },
+    metadataBasePath: basePath,
   });
 }
 

@@ -16,7 +16,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { SessionGateway } from '@modules/session/SessionGateway';
-import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   getSessionParent,
   isAncestorSession,
@@ -62,10 +61,7 @@ afterEach(async () => {
 
 function makeFsGateway(): SessionGateway {
   const gw = new SessionGateway({
-    storageConfig: {
-      type: StorageType.FILESYSTEM,
-      basePath: join(dataDir, 'sessions', WORKTREE_HASH),
-    },
+    metadataBasePath: join(dataDir, 'sessions', WORKTREE_HASH),
   });
   gateways.push(gw);
   return gw;
@@ -173,6 +169,7 @@ describe('P2-4: 并发 initialize 的 in-flight 去重', () => {
     spy.mockRestore();
   });
 });
+
 
 
 

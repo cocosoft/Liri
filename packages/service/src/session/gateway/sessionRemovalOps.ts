@@ -9,7 +9,7 @@ import type { SessionsWebSocket } from '../websocket/SessionsWebSocket.js';
 import type {
   TrashSessionEntry,
   RestoreTrashResult,
-} from '../storage/UnifiedStorage.js';
+} from '../types/TrashSession.js';
 import { getSessionGatewayKernelReadProvider } from './kernelRead.js';
 
 const logger = getLogger('session:gateway');

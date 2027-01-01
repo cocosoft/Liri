@@ -86,7 +86,6 @@ import type {
   SessionsWebSocketConfig,
   SessionsWebSocketCallbacks,
 } from './websocket/SessionsWebSocket.js';
-import type { StorageConfig } from './storage/UnifiedStorage.js';
 
 // 确保 FILESYSTEM 存储实现被注册（SessionGateway 默认使用）
 
@@ -185,7 +184,8 @@ import {
  * 网关配置
  */
 export interface SessionGatewayConfig {
-  storageConfig?: StorageConfig;
+  /** metadata sidecar 基路径（测试隔离用；缺省按 sessions 目录解析） */
+  metadataBasePath?: string;
   remoteConfig?: {
     wsUrl?: string;
     orgUuid?: string;
@@ -252,10 +252,10 @@ export class SessionGateway {
 
     // P0-0-2：打印 SessionGateway 构造处 basePath 冻结点实例值（评审#3 增量一）
     // P2-3：basePath 空串不生效（?? 不拦截空串），统一回退默认目录。
-    const gatewayBasePath = this.config.storageConfig?.basePath;
+    const gatewayBasePath = this.config.metadataBasePath;
     logger.info('SessionGateway:构造 basePath 实例值', {
       basePath:
-        this.config.storageConfig?.basePath?.trim() || resolveSessionsDir(),
+        this.config.metadataBasePath?.trim() || resolveSessionsDir(),
     });
     // P0-0-1：启动日志打印分区键 hash 实际值（评审#3 增量一），
     // 与 resolveSessionsDir() 实际值对照，根治"分区错位"类问题排查无证据。
@@ -272,7 +272,7 @@ export class SessionGateway {
           this.updateSession(session, { touch: false }),
       },
       isTurnOpen: createGatewayTurnOpenProbe(
-        this.config.storageConfig?.basePath
+        this.config.metadataBasePath
       ),
     });
 
@@ -704,7 +704,7 @@ export class SessionGateway {
    * 获取会话
    */
   private metadataKernelRoot(): string {
-    const configured = this.config.storageConfig?.basePath?.trim();
+    const configured = this.config.metadataBasePath?.trim();
     if (configured) {
       const normalized = configured.replace(/[\\/]+$/, '');
       const parent = dirname(normalized);
@@ -807,7 +807,7 @@ export class SessionGateway {
 
   /** 2026-12-26（Phase 35）：列出会话回收站条目 */
   async listTrashSessions(): Promise<
-    import('./storage/UnifiedStorage.js').TrashSessionEntry[]
+    import('./types/TrashSession.js').TrashSessionEntry[]
   > {
     return listTrashSessionsFromGateway(this.sessionRemovalHost());
   }
@@ -816,7 +816,7 @@ export class SessionGateway {
   async restoreTrashSession(
     sessionId: string,
     trashId?: string
-  ): Promise<import('./storage/UnifiedStorage.js').RestoreTrashResult> {
+  ): Promise<import('./types/TrashSession.js').RestoreTrashResult> {
     return restoreTrashSessionFromGateway(
       this.sessionRemovalHost(),
       sessionId,

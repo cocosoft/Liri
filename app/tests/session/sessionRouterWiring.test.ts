@@ -25,7 +25,6 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SessionGateway } from '@modules/session/SessionGateway';
-import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import { SessionRouter } from '@modules/session/key/SessionRouter';
 import { SessionKeyFactory } from '@modules/session/key/SessionKeyFactory';
 import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
@@ -101,10 +100,7 @@ afterEach(async () => {
 
 function makeGateway(config: Record<string, unknown> = {}): SessionGateway {
   const gw = new SessionGateway({
-    storageConfig: {
-      type: StorageType.FILESYSTEM,
-      basePath: join(dataDir, 'sessions', WORKTREE_HASH),
-    },
+    metadataBasePath: join(dataDir, 'sessions', WORKTREE_HASH),
     ...config,
   } as never);
   gateways.push(gw);
@@ -160,4 +156,5 @@ describe('SessionRouter 接线（U7/§21.6）', () => {
     expect(router.resolve(k1)?.userId).toBe('alice');
   });
 });
+
 

@@ -7,7 +7,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { SessionGateway } from '@modules/session/SessionGateway';
 import { setSessionGatewayKernelReadProvider } from '@modules/session';
-import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   MessageRole,
   MessageType,
@@ -66,7 +65,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     const root = newRoot();
     const seen: Array<{ sessionId: string; options?: unknown }> = [];
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         getMessages: async (sessionId, options) => {
           seen.push({ sessionId, options });
@@ -87,7 +86,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
       getMessages: async () => [msg('g1', 'from-global-provider')],
     }));
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
     });
     const list = await gateway.getMessages('s-any');
     expect(list.map((m) => [m.id, m.content])).toEqual([
@@ -99,7 +98,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     const root = newRoot();
     const kernelSession = kernelSessionFixture('s-kernel-idle');
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: { listSessions: async () => [kernelSession] },
     });
     const all = await gateway.listSessions();
@@ -125,7 +124,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
       metadata: { title: 'Kernel Title', messageCount: 2, roundCount: 1 },
     };
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         listSessions: async () => [
           kernelSession,
@@ -149,7 +148,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(kernelEntry?.lastActivityAt).toBe(200);
 
     const badGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         listSessions: async () => {
           throw new Error('kernel list boom');
@@ -160,7 +159,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(fallback.some((s) => s.id === 's-kernel')).toBe(false);
 
     const nullGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: { listSessions: async () => null },
     });
     const legacyOnly = await nullGateway.listSessions();
@@ -171,7 +170,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
   test('listLiteSessions 内核钩子：合并内核轻量摘要、排序与异常回退', async () => {
     const root = newRoot();
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         listLiteSessions: async () => [
           {
@@ -190,7 +189,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     );
 
     const badGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         listLiteSessions: async () => {
           throw new Error('lite boom');
@@ -201,7 +200,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(fallback.some((s) => s.id === 's-lite-kernel')).toBe(false);
 
     const nullGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: { listLiteSessions: async () => null },
     });
     const legacyOnly = await nullGateway.listLiteSessions();
@@ -211,7 +210,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
   test('searchSessions 内核钩子：命中合并、异常/null 回退旧存储', async () => {
     const root = newRoot();
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         searchSessions: async (query) =>
           query === 'kernel-hit' ? [kernelSessionFixture('s-kernel-hit')] : [],
@@ -221,7 +220,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(hits.map((s) => s.id)).toEqual(['s-kernel-hit']);
 
     const badGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         searchSessions: async () => {
           throw new Error('search boom');
@@ -232,7 +231,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(fallback.some((s) => s.id === 's-kernel-hit')).toBe(false);
 
     const nullGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: { searchSessions: async () => null },
     });
     const legacyOnly = await nullGateway.searchSessions('kernel-hit');
@@ -254,7 +253,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
       snippet: 'kernel message',
     };
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         searchMessagesFTS: async (query) =>
           query === 'kernel'
@@ -278,7 +277,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(await gateway.searchMessagesFTS('miss')).toEqual([]);
 
     const badGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         searchMessagesFTS: async () => {
           throw new Error('fts boom');
@@ -294,7 +293,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
   test('内核承载会话的陈旧旧搜索命中被剔除（会话搜索与消息 FTS）', async () => {
     const root = newRoot();
     const legacy = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
     });
     const session = await legacy.createSession({ title: 'legacy stale title' });
     await legacy.sendMessage(session.id, {
@@ -307,7 +306,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(await legacy.searchMessagesFTS('stale unique')).toEqual([]);
 
     const kernel = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         searchSessions: async () => [],
         searchMessagesFTS: async () => ({
@@ -326,7 +325,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     let searchKernel = false;
     let createdId = '';
     const gateway: SessionGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         searchSessions: async (query) => {
           if (!searchKernel || query !== 'new-kernel-title') return [];
@@ -365,7 +364,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     const root = newRoot();
     let capturedAllowed: Set<string> | undefined;
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         searchMessagesFTS: async (_query, options) => {
           capturedAllowed = options?.allowedSessionIds;
@@ -423,7 +422,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
   test('getSessionStats 内核钩子：单会话优先内核统计，全局避免双计', async () => {
     const root = newRoot();
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         getSessionStats: async (sessionId) =>
           sessionId === undefined || sessionId === 's-k'
@@ -448,7 +447,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
   test('Transcript 查询内核兜底：无旧 transcript 时从内核消息统计/搜索', async () => {
     const root = newRoot();
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         isKernelSession: async (id) => id === 's-tr',
         getMessages: async () => [
@@ -471,13 +470,13 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: { getMessages: async () => null },
     });
     expect(await nullGateway.getMessages('s-none')).toEqual([]);
 
     const throwGateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      metadataBasePath: root,
       kernelRead: {
         getMessages: async () => {
           throw new Error('kernel read boom');

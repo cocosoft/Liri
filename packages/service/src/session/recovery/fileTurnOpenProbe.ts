@@ -42,7 +42,7 @@ export interface FileTurnOpenProbeOptions {
 }
 
 /**
- * 网关构造期用：由 `storageConfig.basePath`（`<sessions>/<worktreeHash>`）派生探针分区；
+ * 网关构造期用：由 `metadataBasePath`（`<sessions>/<worktreeHash>`）派生探针分区；
  * 未配置时回退 `resolveSessionsDir()`（同样含 hash 段）。
  *
  * 2026-11-25（真机 `sess-goal-start-1794938528619` / `session_mwpj4amge75a67ec4f`）：
@@ -74,3 +74,4 @@ export function createFileTurnOpenProbe(
     return tail.open && !tail.suspended;
   };
 }
+

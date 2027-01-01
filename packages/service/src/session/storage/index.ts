@@ -4,5 +4,4 @@
 export * from './EventMessageDeriver.js';
 export * from './MessageToEventMigrator.js';
 export * from './eventSanitize.js';
-export type { StorageConfig } from './UnifiedStorage.js';
 

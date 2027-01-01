@@ -7,7 +7,6 @@ import { kernelSessionDirPath } from '@modules/session/kernel/JsonlSessionPersis
 import { SessionGateway } from '@modules/session';
 import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
 import { computeCanonicalSessionDigest } from '@modules/session/kernel/SessionCanonicalDigest';
-import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   KERNEL_SESSIONS_DIR_NAME,
   createGatewayKernelRead,
@@ -49,7 +48,7 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     ).resolves.toBeUndefined();
     const basePath = join(dataDir, 'sessions', hash);
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath },
+      metadataBasePath: basePath,
       kernelRead: createGatewayKernelRead(provider) ?? undefined,
     });
     const digestOf = (events: readonly unknown[]) => {

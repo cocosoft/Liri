@@ -466,7 +466,7 @@ export class KernelRuntimeProvider {
    * trashId 使用内核目录名，restoreKernelSession 按尾部时间戳即可精确恢复。
    */
   async listKernelTrashSessions(): Promise<
-    import('@modules/session/storage/UnifiedStorage').TrashSessionEntry[]
+    import('@modules/session/types/TrashSession').TrashSessionEntry[]
   > {
     const { dataDir } = this.resolveContext();
     const trashRoot = join(

@@ -10,7 +10,6 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SessionGateway } from '@modules/session/SessionGateway';
-import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import { CrashRecoveryManager } from '@modules/session/recovery/CrashRecoveryManager';
 const WORKTREE_HASH = 'testhash';
 const gateways: SessionGateway[] = [];
@@ -39,10 +38,7 @@ afterEach(async () => {
 
 function makeFsGateway(): SessionGateway {
   const gw = new SessionGateway({
-    storageConfig: {
-      type: StorageType.FILESYSTEM,
-      basePath: join(dataDir, 'sessions', WORKTREE_HASH),
-    },
+    metadataBasePath: join(dataDir, 'sessions', WORKTREE_HASH),
   });
   gateways.push(gw);
   return gw;
@@ -128,3 +124,4 @@ describe('P2-7: rebuildDerivedState（派生状态重建入口）', () => {
     expect(stats.scopes).toBe(1);
   });
 });
+

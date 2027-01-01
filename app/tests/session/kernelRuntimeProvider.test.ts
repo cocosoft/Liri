@@ -22,7 +22,6 @@ import {
   SessionMessageSnapshotStore,
   SessionStatus,
 } from '@modules/session';
-import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   KERNEL_SESSIONS_DIR_NAME,
   createGatewayKernelFork,
@@ -325,7 +324,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await writer.close();
     const basePath = join(dataDir, 'sessions', hash);
     const gateway = new SessionGateway({
-      storageConfig: { type: StorageType.FILESYSTEM, basePath },
+      metadataBasePath: basePath,
       kernelRead: createGatewayKernelRead(provider) ?? undefined,
     });
     await gateway.createSession({ id: 's-gw-trash', title: 'kernel trash' });

@@ -17,7 +17,7 @@ import type {
   FTSSearchResult,
 } from '../persistence/ftsTypes.js';
 import type { SessionProjectionOverlay } from '../kernel/SessionMessageProjectionOverlay.js';
-import type { TrashSessionEntry } from '../storage/UnifiedStorage.js';
+import type { TrashSessionEntry } from '../types/TrashSession.js';
 
 export interface SessionGatewayKernelRead {
   getMessages?: (

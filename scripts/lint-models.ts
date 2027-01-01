@@ -94,7 +94,6 @@ const IGNORE_PATH_FRAGMENTS = [
   // `utils/TiktokenEstimator.ts`（`ai/tokenizer/TiktokenEstimator.ts` 仅剩转出）⇒ 原 `ai/tokenizer/`
   // 白名单不再覆盖实现体，`encodingForModel('gpt-4o')`（tiktoken **库 API 限制**，model-usage.md 明列为合法项）被误报。
   'utils/TiktokenEstimator.ts',
-  'ai/health/ModelHealthCheck.ts',
   'ai/index.ts',
   'ai/services/aiService.ts',
   'plugin-sdk/providers/',

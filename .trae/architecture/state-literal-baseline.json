@@ -2627,7 +2627,6 @@
     "unknown": [
       "app/src/acp/AcpWebSocketServer.ts",
       "app/src/ai/embedding/EmbeddingManager.ts",
-      "app/src/ai/health/ModelHealthCheck.ts",
       "app/src/ai/middleware/Pipeline.ts",
       "app/src/ai/providers/AsyncVideoTaskProvider.ts",
       "app/src/ai/providers/BalanceChecker.ts",

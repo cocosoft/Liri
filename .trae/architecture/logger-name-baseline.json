@@ -125,9 +125,6 @@
     "ErrorHandler": [
       "packages/kernel/src/core/utils/ErrorHandler.ts"
     ],
-    "FeatureCommandLoader": [
-      "app/src/commands/loader/FeatureCommandLoader.ts"
-    ],
     "Feedback": [
       "app/src/components/Feedback.tsx"
     ],
@@ -242,9 +239,6 @@
     ],
     "ToolHookManager": [
       "packages/hooks/src/hooks/managers/ToolHookManager.ts"
-    ],
-    "ToolUseSummaryGenerator": [
-      "app/src/chat/services/ToolUseSummaryGenerator.ts"
     ],
     "UndoManager": [
       "packages/infra/src/security/rollback/UndoManager.ts"

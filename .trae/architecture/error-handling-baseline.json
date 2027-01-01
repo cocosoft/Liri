@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8662,
-    "reported": 4975,
+    "catchTotal": 8651,
+    "reported": 4970,
     "rethrow": 500,
     "structured": 462,
     "ignoreCatch": 962,
-    "silent": 1763
+    "silent": 1757
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -28,7 +28,6 @@
     "app/src/ai/credentials/CredentialStore.ts": 1,
     "app/src/ai/formatters/AnthropicFormatter.ts": 1,
     "app/src/ai/formatters/GeminiFormatter.ts": 1,
-    "app/src/ai/health/ModelHealthCheck.ts": 1,
     "app/src/ai/local/llama/HardwareDetector.ts": 7,
     "app/src/ai/local/llama/llamaCppConfigBase.ts": 1,
     "app/src/ai/local/llama/llamaCppManagerCore.ts": 3,
@@ -77,7 +76,6 @@
     "app/src/ai/translation/TranslateHistoryStore.ts": 2,
     "app/src/ai/utils/LLMOutputValidator.ts": 1,
     "app/src/appState/AppStateStore.ts": 1,
-    "app/src/appState/PYAppStateStore.ts": 2,
     "app/src/bootstrap/modelRuntimeSteps.ts": 1,
     "app/src/bootstrap/pipeline/BootPipelineIntegrator.ts": 6,
     "app/src/bootstrap/shutdownHooks.ts": 1,
@@ -112,11 +110,9 @@
     "app/src/chat/services/sessionWorkspaceInfo.ts": 1,
     "app/src/chat/services/ToolExecutionService.ts": 1,
     "app/src/chat/services/ToolTimeoutWrapper.ts": 2,
-    "app/src/chat/services/ToolUseSummaryGenerator.ts": 1,
     "app/src/chat/textualToolCalls.ts": 1,
     "app/src/chat/tool/SmartToolIntegrator.ts": 1,
     "app/src/chat/toolResultPostProcess.ts": 1,
-    "app/src/cli/aliasManager.ts": 1,
     "app/src/cli/cli.ts": 3,
     "app/src/cli/deps/index.ts": 2,
     "app/src/cli/handlers/configHandler.ts": 1,
@@ -787,7 +783,7 @@
     "packages/service/src/services/voice/services/ttsProvider.ts": 1,
     "packages/service/src/services/voice/services/voiceService.ts": 5,
     "packages/service/src/session/activity/SessionActivityTracker.ts": 1,
-    "packages/service/src/session/archive/ArchiveStorage.ts": 2,
+    "packages/service/src/session/archive/ArchiveStorage.ts": 1,
     "packages/service/src/session/compaction/ServiceAdapters.ts": 1,
     "packages/service/src/session/compaction/SessionCompactionBridge.ts": 1,
     "packages/service/src/session/gateway/CombinedSessionGateway.ts": 3,

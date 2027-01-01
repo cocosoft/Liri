@@ -47,4 +47,46 @@ describe('#2915 生产工厂装配 SessionPruner 且走统一内核清理', () =
     expect(await gateway.getSession(created.id)).toBeNull();
     await gateway.close();
   });
+
+  test('#2915 prune 后 list/search 不可见且 kernelRead 清理一致', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'prune-kernel-list-'));
+    roots.push(dataDir);
+    process.env.LIRI_DATA_DIR = dataDir;
+    const kernelIds = new Set<string>();
+    const trashed: string[] = [];
+    const gateway = createSessionGateway({
+      kernelRead: {
+        trashSession: async (id) => {
+          trashed.push(id);
+          kernelIds.delete(id);
+        },
+        listSessions: async () => [],
+        searchSessions: async (query) => {
+          void query;
+          return [];
+        },
+      },
+    });
+    const old = Date.now() - 40 * DAY;
+    const created = await gateway.createSession({
+      title: 'prune-list-search-session',
+    });
+    kernelIds.add(created.id);
+    await gateway.updateSession(
+      { ...created, updatedAt: old, lastActivityAt: old },
+      { touch: false }
+    );
+    expect((await gateway.listSessions()).some((s) => s.id === created.id)).toBe(
+      true
+    );
+    const pruned = await gateway.pruneNow();
+    expect(pruned?.deletedIds).toContain(created.id);
+    expect(trashed).toContain(created.id);
+    expect(kernelIds.has(created.id)).toBe(false);
+    const listed = await gateway.listSessions();
+    expect(listed.some((s) => s.id === created.id)).toBe(false);
+    const hits = await gateway.searchSessions('prune-list-search');
+    expect(hits.some((s) => s.id === created.id)).toBe(false);
+    await gateway.close();
+  });
 });

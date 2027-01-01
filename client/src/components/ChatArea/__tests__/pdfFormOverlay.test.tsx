@@ -177,6 +177,54 @@ describe("mapPdfRectToPercent", () => {
     ]);
   });
 
+  it("必填复选框/单选组未填时外层显示红色描边", () => {
+    render(
+      <PdfFormOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        fields={[
+          {
+            name: "agree",
+            type: "checkbox",
+            value: false,
+            required: true,
+            widgets: [{ pageIndex: 0, x: 50, y: 300, width: 16, height: 16 }],
+          },
+          {
+            name: "theme",
+            type: "radio",
+            value: "",
+            required: true,
+            options: ["A", "B"],
+            widgets: [
+              {
+                pageIndex: 0,
+                x: 50,
+                y: 250,
+                width: 16,
+                height: 16,
+                option: "A",
+              },
+            ],
+          },
+        ]}
+        values={{}}
+        onChange={() => {}}
+        onCommit={() => {}}
+      />,
+    );
+    expect(
+      screen.getByTestId("pdf-form-field-agree").className,
+    ).toContain("ring-red-400");
+    expect(
+      screen.getByTestId("pdf-form-field-theme").className,
+    ).toContain("ring-red-400");
+  });
+
   it("只读字段禁用控件，other 类型字段不渲染", () => {
     render(
       <PdfFormOverlayLayer

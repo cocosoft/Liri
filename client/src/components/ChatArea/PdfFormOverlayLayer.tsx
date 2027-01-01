@@ -154,10 +154,12 @@ export function PdfFormOverlayLayer({
             key={`${field.name}:${widget.pageIndex}:${widget.x}:${widget.y}`}
             data-testid={`pdf-form-field-${field.name}`}
             data-highlighted={highlightedField === field.name ? true : undefined}
-            className={`absolute z-10 box-border max-w-full ${
+            className={`absolute z-10 box-border max-w-full rounded-sm ${
               highlightedField === field.name
-                ? "rounded-sm ring-2 ring-blue-500 ring-offset-1"
-                : ""
+                ? "ring-2 ring-blue-500 ring-offset-1"
+                : missingRequired
+                  ? "ring-1 ring-red-400"
+                  : ""
             }`}
             style={style}
             onMouseDown={stop}

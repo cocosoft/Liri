@@ -371,6 +371,14 @@ function formatContextBlock(ref: OfficeContextRef): string {
         `  overlays: ${neutralizeContextDelimiters(overlays.join(" | "))}${more}`,
       );
     }
+    if (ref.anchor.kind === "pdf" && ref.anchor.selectedOverlays?.length) {
+      lines.push(
+        `  selectedOverlays: ${ref.anchor.selectedOverlays
+          .slice(0, 12)
+          .map((revision) => `#${revision}`)
+          .join(", ")}`,
+      );
+    }
   }
   if (ref.excerpt) {
     lines.push("  excerpt:");

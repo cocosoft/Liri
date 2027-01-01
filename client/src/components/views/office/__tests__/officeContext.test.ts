@@ -152,12 +152,14 @@ describe("officeContext 文件上下文（Phase A）", () => {
               text: "APPROVED",
             },
           ],
+          selectedOverlays: [2],
         },
       },
     ]);
     expect(out).toContain(
       'overlays: #2 text_overlay p1 "NEW-TEXT" | #4 stamp p2 "APPROVED"',
     );
+    expect(out).toContain("selectedOverlays: #2");
   });
 
   it("PDF 锚点与定位标记：页码标签、上下文 view 与 [[office:...#pdf:page=N]] 解析", () => {

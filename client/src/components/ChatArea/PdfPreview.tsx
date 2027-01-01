@@ -530,6 +530,9 @@ export default function PdfPreview({
             })),
           }
         : {}),
+      ...(selectedOverlayRevisions.length > 0
+        ? { selectedOverlays: selectedOverlayRevisions }
+        : {}),
     });
   }, [
     currentPage,
@@ -540,6 +543,7 @@ export default function PdfPreview({
     pdfRegionAnchor,
     pdfFormFields,
     pdfOverlays,
+    selectedOverlayRevisions,
   ]);
 
   /** 切换页码时清理旧页选区/区域锚点 */

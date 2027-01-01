@@ -13,6 +13,7 @@ describe('清空全部会话同步项目 session ledger（Issue #1729）', () =>
   let clearThrows = false;
   const detached: Array<[string, string]> = [];
   const broadcasts: string[] = [];
+  const broadcastEvents: Array<{ event: string; payload: unknown }> = [];
   const coreAPIStub = {
     ensureSessionsLoaded: async () => {},
     listSessions: async () => remainingAfterClear,
@@ -39,6 +40,7 @@ describe('清空全部会话同步项目 session ledger（Issue #1729）', () =>
     clearThrows = false;
     detached.length = 0;
     broadcasts.length = 0;
+    broadcastEvents.length = 0;
   });
 
   function harness(url = '/v1/sessions') {
@@ -46,8 +48,9 @@ describe('清空全部会话同步项目 session ledger（Issue #1729）', () =>
     let payload = '';
     const ctx = {
       readRequestBody: async () => '',
-      broadcastEvent: (event: string) => {
+      broadcastEvent: (event: string, payload?: unknown) => {
         broadcasts.push(event);
+        broadcastEvents.push({ event, payload });
       },
       sendError: () => {
         status = 500;
@@ -94,6 +97,32 @@ describe('清空全部会话同步项目 session ledger（Issue #1729）', () =>
     expect(h.getStatus()).toBe(200);
     expect(detached).toEqual([['proj-1', 'p1']]);
     expect(broadcasts).toContain('session:cleared');
+  });
+
+  test('#2865 清空包含临时会话：listSessions 使用 includeTemporary，session:cleared.sessionIds 含临时会话', async () => {
+    const listArgs: Array<Record<string, unknown> | undefined> = [];
+    let listCalls = 0;
+    coreAPIStub.listSessions = async (opts?: Record<string, unknown>) => {
+      listArgs.push(opts);
+      listCalls++;
+      return listCalls === 1
+        ? [
+            { id: 't1', metadata: { temporary: true, moduleType: 'chat' } },
+            { id: 'n1', metadata: { moduleType: 'chat' } },
+          ]
+        : [];
+    };
+    const h = harness();
+    await handleClearAllSessions(h.ctx, h.req, h.res);
+    expect(h.getStatus()).toBe(200);
+    expect(listArgs.length).toBeGreaterThanOrEqual(2);
+    expect(listArgs.every((a) => a?.includeTemporary === true)).toBe(true);
+    const cleared = broadcastEvents.find((e) => e.event === 'session:cleared');
+    const clearedIds = (cleared?.payload as { sessionIds?: string[] })
+      ?.sessionIds ?? [];
+    expect(clearedIds).toContain('t1');
+    expect(clearedIds).toContain('n1');
+    expect(clearedIds).toHaveLength(2);
   });
 
   test('部分失败：仍存在列表中的目标不 detach', async () => {

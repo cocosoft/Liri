@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   deriveSessionInputQueue,
+  findQueuedInputByIdempotencyKey,
   nextQueuedInput,
   validateQueueTransition,
 } from '../../../packages/service/src/session/kernel/SessionInputQueue';
@@ -74,6 +75,30 @@ describe('持久化运行中输入队列', () => {
         ])
       )?.inputId
     ).toBe('in-1');
+  });
+
+  it('#2868 同一 idempotencyKey 下旧 admitted 不遮蔽新 queued 重试项', () => {
+    const events: LiriEvent[] = [
+      ev(1, {
+        message: '重试输入',
+        source: 'user',
+        inputId: 'in-old',
+        idempotencyKey: 'idem-1',
+        status: 'admitted',
+        createdAt: 100,
+      }),
+      ev(2, {
+        message: '重试输入',
+        source: 'user',
+        inputId: 'in-retry',
+        idempotencyKey: 'idem-1',
+        status: 'queued',
+        createdAt: 200,
+      }),
+    ];
+    const found = findQueuedInputByIdempotencyKey(events, 'idem-1');
+    expect(found?.inputId).toBe('in-retry');
+    expect(found?.status).toBe('queued');
   });
 
   it('非法状态迁移被拒绝：admitted/canceled 不可再次 queued', () => {

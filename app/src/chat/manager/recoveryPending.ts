@@ -23,7 +23,6 @@ export interface PendingRecoveryHost {
       correctedSeq?: number;
     }>;
   };
-  getOrCreateEventLog(sessionId: string): EventLogStorage;
   appendEventChecked?: (
     sessionId: string,
     event: LiriEvent

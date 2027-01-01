@@ -377,7 +377,6 @@ export abstract class ChatManagerStateBase {
     getToolCallSeqMapRebuilt: () => this._toolCallSeqMapRebuilt,
     getToolResultCallIds: () => this._toolResultCallIds,
     getToolCallNameMap: () => this._toolCallNameMap,
-    getOrCreateEventLog: (sid: string) => this._getOrCreateEventLog(sid),
     getChatSessions: () => this._chatSessions,
     getContextTracker: () => this.contextTracker,
     getToolRound: (sid: string) => this.getToolRound(sid),

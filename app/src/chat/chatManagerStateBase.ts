@@ -562,6 +562,10 @@ export abstract class ChatManagerStateBase {
     this.messageService = createMessageService();
     this.streamService = createStreamService();
     this.sessionGateway = createSessionGateway();
+    // 2027-01-01 issue #2864：修剪时排除权威活跃会话，探针与运行态同源
+    this.sessionGateway.setSessionActiveProbe((sessionId) =>
+      this.isSessionStreaming(sessionId)
+    );
     // 2026-11-21（真机 52 paused / 4 error）：崩溃恢复只应处理"真的被中断"的会话。
     // `active` 的语义是"可继续对话"（一轮正常结束后不改），旧口径每次硬重启都会把所有
     // 用过的会话标成 paused/error ⇒ 这里把「最后一个 turn 是否未闭合」接事件日志。

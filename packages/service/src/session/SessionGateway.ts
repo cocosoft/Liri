@@ -258,6 +258,8 @@ export class SessionGateway {
   // Phase A: 从 SessionManager 收敛的组件
   private sessionStore: SessionStore | null = null;
   private pruner: SessionPruner | null = null;
+  /** 权威活跃态探针（app 组合根注入 ChatManager.isSessionStreaming） */
+  private sessionActiveProbe: ((id: string) => boolean | Promise<boolean>) | null = null;
   private prunerInterval: ReturnType<typeof setInterval> | null = null;
   private lock: SessionLock | null = null;
   private priorityManager: PriorityManager | null = null;
@@ -437,6 +439,10 @@ export class SessionGateway {
     this.pruner = pruner;
   }
 
+  /** 注入权威活跃态探针（修剪时排除运行中的会话，#2864） */
+  setSessionActiveProbe(probe: ((id: string) => boolean | Promise<boolean>) | null): void {
+    this.sessionActiveProbe = probe;
+  }
   /**
    * 设置并发锁
    */
@@ -530,7 +536,11 @@ export class SessionGateway {
         adapter,
         options?.prunerOptions,
         // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
-        (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id)
+        (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id),
+        {
+          getStorage: async () => new UnifiedStorageAdapter(await this.store()),
+          isSessionActive: (id) => this.sessionActiveProbe?.(id) ?? false,
+        }
       )
     );
     this.setSessionLock(new SessionLock());

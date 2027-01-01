@@ -5,6 +5,11 @@ import type { SessionStorage } from './SessionStorage';
 import { getToolScopeDisposer } from './toolScopePort';
 import { getToolResultSessionDisposer } from './toolResultSessionPort';
 import { getPrunedSessionCleanup } from './prunedSessionCleanupPort';
+import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import {
+  canAccessSession,
+  type SessionOwner,
+} from '@openliri/infra/security/identity';
 
 const logger = getLogger('session:pruner');
 
@@ -23,6 +28,25 @@ export interface PruneResult {
   reason: 'count' | 'age' | 'both' | 'none';
 }
 
+export interface SessionPrunerDeps {
+  /** 每次执行时解析当前 principal 作用域存储；缺省使用构造期 storage */
+  getStorage?: () => Promise<SessionStorage>;
+  /** 权威活跃态探针（如 ChatManager.isSessionStreaming）；错误按 fail-closed 视为活跃 */
+  isSessionActive?: (sessionId: string) => boolean | Promise<boolean>;
+}
+
+function readSessionOwner(
+  metadata?: Record<string, unknown>
+): SessionOwner | undefined {
+  const raw = metadata?.owner;
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { tenantId, userId } = raw as Partial<SessionOwner>;
+  if (typeof tenantId !== 'string' || typeof userId !== 'string') {
+    return undefined;
+  }
+  return { tenantId, userId };
+}
+
 const DEFAULT_MAX_SESSIONS = 1000;
 const DEFAULT_MAX_AGE_DAYS = 30;
 const DEFAULT_ACTIVE_BUFFER_MINUTES = 60;
@@ -35,11 +59,13 @@ export class SessionPruner {
   private excludeActive: boolean;
   /** 按会话清理检查点的回调（联动清理，避免被剪枝会话留下孤儿检查点） */
   private cleanupSessionCheckpoints?: (sessionId: string) => Promise<void>;
+  private deps: SessionPrunerDeps;
 
   constructor(
     storage: SessionStorage,
     options: PrunerOptions = {},
-    cleanupSessionCheckpoints?: (sessionId: string) => Promise<void>
+    cleanupSessionCheckpoints?: (sessionId: string) => Promise<void>,
+    deps: SessionPrunerDeps = {}
   ) {
     this.storage = storage;
     this.maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
@@ -48,6 +74,34 @@ export class SessionPruner {
       options.activeBufferMinutes ?? DEFAULT_ACTIVE_BUFFER_MINUTES;
     this.excludeActive = options.excludeActive ?? true;
     this.cleanupSessionCheckpoints = cleanupSessionCheckpoints;
+    this.deps = deps;
+  }
+
+  private async resolveStorage(): Promise<SessionStorage> {
+    return this.deps.getStorage ? await this.deps.getStorage() : this.storage;
+  }
+
+  /**
+   * 活跃判定：时间窗口只是快速路径，权威运行态（isSessionActive）优先。
+   * 探针异常按 fail-closed 视为活跃，宁可保留也不误删。
+   */
+  private async resolveSessionActive(
+    sessionId: string,
+    updatedAt: number,
+    activeCutoff: number
+  ): Promise<boolean> {
+    if (!this.excludeActive) return false;
+    if (updatedAt >= activeCutoff) return true;
+    if (!this.deps.isSessionActive) return false;
+    try {
+      return (await this.deps.isSessionActive(sessionId)) === true;
+    } catch (err) {
+      handleError(err, {
+        module: 'sessions:pruner',
+        action: '检查会话活跃态失败，按活跃保留',
+      });
+      return true;
+    }
   }
 
   async prune(): Promise<PruneResult> {
@@ -55,7 +109,9 @@ export class SessionPruner {
     const span = otel.startSpanSafe('SessionPruner.prune');
 
     try {
-      const sessionIds = await this.storage.listSessions();
+      const storage = await this.resolveStorage();
+      const principal = getRequestPrincipal();
+      const sessionIds = await storage.listSessions();
       if (sessionIds.length === 0) {
         otel.endSpanSafe(span);
         return {
@@ -79,20 +135,29 @@ export class SessionPruner {
       }[] = [];
 
       for (const id of sessionIds) {
-        const session = await this.storage.loadSession(id);
+        const session = await storage.loadSession(id);
         if (!session) continue;
+
+        const rawMetadata = (session as { metadata?: unknown }).metadata;
+        const metadata =
+          rawMetadata && typeof rawMetadata === 'object'
+            ? (rawMetadata as Record<string, unknown>)
+            : undefined;
+        // 租户边界：只处理当前 principal 可访问的会话（本地身份恒放行）
+        if (!canAccessSession(readSessionOwner(metadata), principal)) {
+          continue;
+        }
 
         const updatedAt =
           session.updatedAt instanceof Date
             ? session.updatedAt.getTime()
             : new Date(session.updatedAt).getTime();
 
-        const isActive = this.excludeActive && updatedAt >= activeCutoff;
-        const rawMetadata = (session as { metadata?: unknown }).metadata;
-        const metadata =
-          rawMetadata && typeof rawMetadata === 'object'
-            ? (rawMetadata as Record<string, unknown>)
-            : undefined;
+        const isActive = await this.resolveSessionActive(
+          id,
+          updatedAt,
+          activeCutoff
+        );
         sessionsWithTime.push({ id, updatedAt, isActive, metadata });
       }
 
@@ -131,7 +196,7 @@ export class SessionPruner {
       const deletedIds: string[] = [];
       for (const id of toDelete) {
         try {
-          await this.storage.deleteSession(id);
+          await storage.deleteSession(id);
           deletedIds.push(id);
           // 2026-10-23：本路径只删**存储**、不经 `ChatSessionTeardown` ⇒ 会话级工具作用域
           // （MCP 长连接等长生命周期副作用）须在此单独回收，否则被剪枝会话的 scope
@@ -239,7 +304,9 @@ export class SessionPruner {
     countCandidates: number;
     activeSessions: number;
   }> {
-    const sessionIds = await this.storage.listSessions();
+    const storage = await this.resolveStorage();
+    const principal = getRequestPrincipal();
+    const sessionIds = await storage.listSessions();
     if (sessionIds.length === 0) {
       return {
         total: 0,
@@ -257,34 +324,45 @@ export class SessionPruner {
     let ageCandidates = 0;
     let activeSessions = 0;
 
-    const allWithTime: { id: string; updatedAt: number }[] = [];
+    const allWithTime: { id: string; updatedAt: number; isActive: boolean }[] =
+      [];
 
     for (const id of sessionIds) {
-      const session = await this.storage.loadSession(id);
+      const session = await storage.loadSession(id);
       if (!session) continue;
+
+      const rawMetadata = (session as { metadata?: unknown }).metadata;
+      const metadata =
+        rawMetadata && typeof rawMetadata === 'object'
+          ? (rawMetadata as Record<string, unknown>)
+          : undefined;
+      if (!canAccessSession(readSessionOwner(metadata), principal)) {
+        continue;
+      }
 
       total++;
       const updatedAt =
         session.updatedAt instanceof Date
           ? session.updatedAt.getTime()
           : new Date(session.updatedAt).getTime();
+      const isActive = await this.resolveSessionActive(
+        id,
+        updatedAt,
+        activeCutoff
+      );
 
-      if (updatedAt < cutoffTime) {
+      if (isActive) {
+        activeSessions++;
+      } else if (updatedAt < cutoffTime) {
         ageCandidates++;
       }
 
-      if (this.excludeActive && updatedAt >= activeCutoff) {
-        activeSessions++;
-      }
-
-      allWithTime.push({ id, updatedAt });
+      allWithTime.push({ id, updatedAt, isActive });
     }
 
     allWithTime.sort((a, b) => a.updatedAt - b.updatedAt);
 
-    const nonActive = allWithTime.filter(
-      (s) => !(this.excludeActive && s.updatedAt >= activeCutoff)
-    );
+    const nonActive = allWithTime.filter((s) => !s.isActive);
 
     let countCandidates = 0;
     if (nonActive.length > this.maxSessions) {

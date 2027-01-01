@@ -196,12 +196,14 @@ export async function handleListSessions(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
-    await coreAPI.ensureSessionsLoaded();
     const url = new URL(
       req.url || '/',
       `http://${req.headers.host || LOCAL_SERVICE_HOST}`
     );
     const lite = url.searchParams.get('lite') === 'true';
+    // lite 列表直接走磁盘/内核 metadata 投影，不依赖内存全量会话加载；
+    // 仅非 lite（含完整 paginated 页查询）需要 ensureSessionsLoaded 填充内存列表。
+    if (!lite) await coreAPI.ensureSessionsLoaded();
     const moduleType = url.searchParams.get('moduleType');
     const projectId = url.searchParams.get('projectId');
     const scope: SessionScopeFilter = {

@@ -77,6 +77,7 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'borderColor',
   'fill_color',
   'fillColor',
+  'bold',
   'annotation_type',
   'type',
   'kind',
@@ -512,6 +513,7 @@ export async function applyPdfEditOperation(
         opacity: num(operation, ['opacity'], 1),
         rotation: num(operation, ['rotation'], 0),
         fontPath: resolveFontPath(operation, options),
+        bold: bool(operation, ['bold'], false),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'text overlay';
@@ -638,6 +640,7 @@ export async function applyPdfEditOperation(
         borderColor:
           str(operation, ['border_color', 'borderColor']) || undefined,
         fillColor: str(operation, ['fill_color', 'fillColor']) || undefined,
+        bold: bool(operation, ['bold'], false),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'stamp';
@@ -676,6 +679,7 @@ export async function applyPdfEditOperation(
         text: str(operation, ['text']),
         fontSize: num(operation, ['font_size', 'fontSize']),
         fontPath: resolveFontPath(operation, options),
+        bold: bool(operation, ['bold'], false),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'annotation';

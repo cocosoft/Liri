@@ -445,6 +445,7 @@ export interface OfficePdfOverlayInfo {
   borderWidth?: number;
   borderColor?: string;
   fillColor?: string;
+  bold?: boolean;
   reference?: string;
 }
 

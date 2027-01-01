@@ -138,6 +138,7 @@ export interface OfficePdfOverlayInfo {
   annotationType?: string;
   borderRadius?: number;
   borderStyle?: string;
+  textShadow?: boolean;
   reference?: string;
 }
 
@@ -547,6 +548,12 @@ export class OfficeEditSessionService {
           : typeof raw['kind'] === 'string'
             ? raw['kind']
             : undefined;
+    const textShadow =
+      typeof raw['text_shadow'] === 'boolean'
+        ? raw['text_shadow']
+        : typeof raw['textShadow'] === 'boolean'
+          ? raw['textShadow']
+          : undefined;
     return {
       revision,
       action,
@@ -570,6 +577,7 @@ export class OfficeEditSessionService {
       ...(annotationType !== undefined ? { annotationType } : {}),
       ...(borderRadius !== undefined ? { borderRadius } : {}),
       ...(borderStyle !== undefined ? { borderStyle } : {}),
+      ...(textShadow !== undefined ? { textShadow } : {}),
       ...(record.reference ? { reference: record.reference } : {}),
     };
   }

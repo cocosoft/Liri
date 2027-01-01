@@ -84,6 +84,8 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'borderRadius',
   'border_style',
   'borderStyle',
+  'text_shadow',
+  'textShadow',
   'annotation_type',
   'type',
   'kind',
@@ -520,6 +522,7 @@ export async function applyPdfEditOperation(
         rotation: num(operation, ['rotation'], 0),
         fontPath: resolveFontPath(operation, options),
         bold: bool(operation, ['bold'], false),
+        textShadow: bool(operation, ['text_shadow', 'textShadow'], false),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'text overlay';
@@ -647,6 +650,7 @@ export async function applyPdfEditOperation(
           str(operation, ['border_color', 'borderColor']) || undefined,
         fillColor: str(operation, ['fill_color', 'fillColor']) || undefined,
         bold: bool(operation, ['bold'], false),
+        textShadow: bool(operation, ['text_shadow', 'textShadow'], false),
         borderRadius: num(operation, ['border_radius', 'borderRadius']),
         borderStyle: (() => {
           const raw = str(operation, ['border_style', 'borderStyle']);
@@ -709,6 +713,7 @@ export async function applyPdfEditOperation(
         fontSize: num(operation, ['font_size', 'fontSize']),
         fontPath: resolveFontPath(operation, options),
         bold: bool(operation, ['bold'], false),
+        textShadow: bool(operation, ['text_shadow', 'textShadow'], false),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'annotation';

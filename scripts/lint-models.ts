@@ -80,6 +80,9 @@ const IGNORE_PATH_FRAGMENTS = [
   'ai/providers/BedrockProvider.ts',
   'ai/providers/ModelFetcher.ts',
   'ai/providers/providerPresetsData.ts',
+  // DSH 兼容层：Liri Provider → DSH/pi-ai 环境变量与 catalog route 映射（协议/生态兼容）
+  'dsh-compat/src/dsh-compat/providerEnv.ts',
+  'dsh-compat/src/dsh-compat/providerPatch.ts',
   'ai/providers/ProviderFactory.ts',
   'ai/providers/ProviderSyncService.ts',
   'ai/providers/detectUnifiedProviders.ts',

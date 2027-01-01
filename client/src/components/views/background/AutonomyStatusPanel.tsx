@@ -106,6 +106,8 @@ export default function AutonomyStatusPanel({
   const [data, setData] = useState<AutonomyStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [triggeringId, setTriggeringId] = useState<string | null>(null);
+  const [triggerError, setTriggerError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -127,6 +129,28 @@ export default function AutonomyStatusPanel({
   useEffect(() => {
     void load();
   }, [load, refreshToken]);
+
+  const triggerProject = useCallback(
+    async (projectId: string) => {
+      setTriggeringId(projectId);
+      setTriggerError(null);
+      try {
+        await http.post(
+          `/v1/autonomy/projects/${encodeURIComponent(projectId)}/run`
+        );
+        await load();
+      } catch (e) {
+        handleClientError(e, {
+          module: "views:background:AutonomyStatus",
+          action: "trigger",
+        });
+        setTriggerError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setTriggeringId(null);
+      }
+    },
+    [load]
+  );
 
   return (
     <section className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
@@ -159,6 +183,13 @@ export default function AutonomyStatusPanel({
       {error && !loading && (
         <div className="py-4 text-sm text-red-500">
           {t("backgroundStatus.loadFailed", { error })}
+        </div>
+      )}
+      {triggerError && !loading && (
+        <div className="py-2 text-sm text-red-500">
+          {t("backgroundStatus.autonomyTriggerFailed", {
+            error: triggerError,
+          })}
         </div>
       )}
 
@@ -204,6 +235,21 @@ export default function AutonomyStatusPanel({
                     {project.lastGate.detail}
                   </span>
                 )}
+                <button
+                  type="button"
+                  disabled={
+                    !data.available ||
+                    !project.registered ||
+                    !project.enabled ||
+                    triggeringId === project.projectId
+                  }
+                  onClick={() => void triggerProject(project.projectId)}
+                  className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  {triggeringId === project.projectId
+                    ? t("backgroundStatus.autonomyTriggering")
+                    : t("backgroundStatus.autonomyRunNow")}
+                </button>
               </li>
             );
           })}

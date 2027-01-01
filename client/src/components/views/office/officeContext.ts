@@ -333,6 +333,26 @@ function formatContextBlock(ref: OfficeContextRef): string {
   if (ref.anchor) {
     const view = formatViewLine(ref.anchor);
     if (view) lines.push(`  view: ${view}`);
+    if (ref.anchor.kind === "pdf" && ref.anchor.formFields?.length) {
+      const fields = ref.anchor.formFields
+        .slice(0, 12)
+        .map((field) => {
+          const flags = `${field.required ? ",required" : ""}${field.readOnly ? ",read-only" : ""}`;
+          const value = Array.isArray(field.value)
+            ? field.value.join("/")
+            : field.value === undefined
+              ? ""
+              : String(field.value);
+          return `${field.name}:${field.type}${flags}${value ? `=${JSON.stringify(value)}` : ""}`;
+        });
+      const more =
+        ref.anchor.formFields.length > 12
+          ? ` | ...+${ref.anchor.formFields.length - 12}`
+          : "";
+      lines.push(
+        `  formFields: ${neutralizeContextDelimiters(fields.join(" | "))}${more}`,
+      );
+    }
   }
   if (ref.excerpt) {
     lines.push("  excerpt:");

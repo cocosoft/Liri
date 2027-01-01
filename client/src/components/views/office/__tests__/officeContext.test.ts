@@ -84,6 +84,43 @@ describe("officeContext 文件上下文（Phase A）", () => {
     expect(out).toContain("expected_revision=revision");
   });
 
+  it("PDF 锚点携带表单字段摘要：输出字段名、类型、值、必填与只读标记", () => {
+    const out = buildMessageWithContext("帮我填表", [
+      {
+        id: "ctx-form.pdf",
+        file: { id: "form.pdf", name: "form.pdf", ext: "pdf" },
+        source: "current-file",
+        anchor: {
+          kind: "pdf",
+          page: 1,
+          pageCount: 2,
+          formFields: [
+            {
+              name: "name",
+              type: "text",
+              value: "Alice",
+              required: true,
+            },
+            {
+              name: "agree",
+              type: "checkbox",
+              value: true,
+            },
+            {
+              name: "locked",
+              type: "text",
+              value: "RO",
+              readOnly: true,
+            },
+          ],
+        },
+      },
+    ]);
+    expect(out).toContain(
+      'formFields: name:text,required="Alice" | agree:checkbox="true" | locked:text,read-only="RO"',
+    );
+  });
+
   it("PDF 锚点与定位标记：页码标签、上下文 view 与 [[office:...#pdf:page=N]] 解析", () => {
     expect(formatAnchorLabel({ kind: "pdf", page: 2, pageCount: 5 })).toBe(
       "第 2 页",

@@ -38,6 +38,7 @@ import type {
 } from '@openliri/service/runtime/api/workspaceOpsPorts';
 import { LOCAL_REQUEST_BASE_URL, globalEventBus } from '@openliri/kernel';
 import { isSafePathSegment as isSafeProjectId } from '@openliri/infra/environment';
+import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 
 const logger = getLogger('http:workspaces');
 

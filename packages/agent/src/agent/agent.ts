@@ -638,7 +638,6 @@ export class AIAgentImpl implements AIAgent {
       version: '1.0',
     };
   }
-
 }
 
 /**

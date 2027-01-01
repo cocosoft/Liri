@@ -9,7 +9,10 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolveMemoryDir, resolveSessionsDir } from '@openliri/infra/environment';
+import {
+  resolveMemoryDir,
+  resolveSessionsDir,
+} from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
 import { SessionMemoryManager } from '../memory/SessionMemoryManager';
 // 2026-10-01 D-222（子批 F `ai` 组）：原静态导入 app 层 `@modules/ai` 的 `globalEmbeddingManager`
@@ -119,4 +122,3 @@ export function trackSessionEnd(sessionId: string): void {
     activityTracker.stopActivity(sessionId);
   }
 }
-

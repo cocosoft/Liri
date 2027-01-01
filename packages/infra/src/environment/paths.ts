@@ -24,12 +24,7 @@ import {
   win32,
   isAbsolute,
 } from 'path';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-} from 'fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'fs';
 import * as os from 'os';
 // 注意：经 **core 侧日志门面**取值（core/spi 的 Logger SPI），不再直接 import monitoring 层。
 // 2026-09-30（台账 D-70）：core/modules 对 monitoring 的 87 对倒挂收口；门面内是**延迟绑定**

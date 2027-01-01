@@ -5,7 +5,11 @@
  * 默认在开发/测试环境 fail-fast（抛 ContractViolationError），生产调用方可仅记录告警。
  */
 import { FILE_READ_TOOL_NAMES } from '../constants/toolKinds';
-import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/kernel/errors.js';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+} from '@openliri/kernel/errors.js';
 
 export class ContractViolationError extends AppError {
   constructor(

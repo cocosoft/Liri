@@ -173,4 +173,3 @@ export function sidecarToUnifiedSession(
     metadata: { ...sidecar.metadata } as never,
   };
 }
-

@@ -14,10 +14,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 import { SessionStatus } from '../types/UnifiedSession';
-import type {
-  UnifiedSession,
-  SessionFilter,
-} from '../types/UnifiedSession';
+import type { UnifiedSession, SessionFilter } from '../types/UnifiedSession';
 
 export interface CrashRecoveryStoragePort {
   listSessions(filter?: SessionFilter): Promise<UnifiedSession[]>;

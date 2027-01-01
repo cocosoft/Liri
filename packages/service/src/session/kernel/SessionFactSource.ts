@@ -7,4 +7,3 @@ export const SESSION_FACT_SOURCE = {
 
 export type SessionFactSource =
   (typeof SESSION_FACT_SOURCE)[keyof typeof SESSION_FACT_SOURCE];
-

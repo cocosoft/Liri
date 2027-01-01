@@ -16,10 +16,7 @@ import { join } from 'path';
 import { KERNEL_SESSIONS_DIR_NAME } from '../../constants/index.js';
 import { existsSync } from 'fs';
 import type { Dirent } from 'fs';
-import {
-  resolveDataDir,
-  resolveMemoryDir,
-} from '@openliri/infra/environment';
+import { resolveDataDir, resolveMemoryDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 
@@ -134,7 +131,6 @@ export async function rollbackConsolidationLock(
     });
   }
 }
-
 
 /**
  * 列出 `sinceMs` 之后被触碰的内核会话 id。

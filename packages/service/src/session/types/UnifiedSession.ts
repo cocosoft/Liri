@@ -349,4 +349,3 @@ export interface RequiresActionDetails {
   actionType: string;
   options?: Record<string, unknown>;
 }
-

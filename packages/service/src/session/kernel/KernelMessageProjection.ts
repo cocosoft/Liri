@@ -67,6 +67,3 @@ export function projectKernelEventsToMessages(
     return out;
   });
 }
-
-
-

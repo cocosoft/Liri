@@ -910,7 +910,6 @@ export class SessionMessagesRead {
     return hook.readSessionEvents(sessionId);
   }
 
-
   private async _loadDerivationHead(sessionId: string): Promise<{
     kernelEvents: LiriEvent[];
     tailSeq: number;
@@ -1015,12 +1014,7 @@ export class SessionMessagesRead {
     }
     const head = await this._loadDerivationHead(sessionId);
     if (!head) return null;
-    const {
-      tailSeq,
-      projections,
-      mappedProjections,
-      compactionRanges,
-    } = head;
+    const { tailSeq, projections, mappedProjections, compactionRanges } = head;
 
     // N-55（2026-09-20，长会话读性能）：**派生结果缓存**。
     // 实测：3847 事件 / 192 消息的长会话，热读 ~34ms —— 其中"读 events"已被 内核事件日志 的
@@ -1633,4 +1627,3 @@ export class SessionMessagesRead {
     return { events: [], tailSeq: 0, hasEarlier: false, hasMore: false };
   }
 }
-

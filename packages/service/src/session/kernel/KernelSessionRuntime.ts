@@ -653,5 +653,3 @@ export class KernelSessionRuntime {
     this.searchIndexes.clear();
   }
 }
-
-

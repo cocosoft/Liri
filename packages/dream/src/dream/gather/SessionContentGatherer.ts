@@ -39,7 +39,6 @@ import { projectKernelSessionById } from '@modules/session/kernel/SessionCatalog
 import type { DerivedMessage } from '@modules/session/storage/EventMessageDeriver';
 import type { SessionDigest } from '../types.js';
 
-
 interface ReadSessionOpts {
   maxTokens?: number;
   strategy?: 'recent' | 'summary' | 'full';

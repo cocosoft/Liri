@@ -56,7 +56,7 @@ export interface SessionKernelMaintenanceOptions {
   /** rollback-generation 专用：目标旧代际 */
   targetGeneration?: number;
   /** soak 专用：运行中服务的 GET /v1/health/report JSON 文件 */
-  runtimeHealthFilePath?: string;  /** upgrade-format 专用：显式允许目标代高于当前默认代（仅演练/测试） */
+  runtimeHealthFilePath?: string; /** upgrade-format 专用：显式允许目标代高于当前默认代（仅演练/测试） */
   allowTargetAheadOfDefault?: boolean;
   /** upgrade-format 专用：单批最多处理待升级会话数 */
   limit?: number;
@@ -313,4 +313,3 @@ export async function runSessionKernelMaintenance(
   }
   throw new Error(`unsupported maintenance command: ${options.command}`);
 }
-

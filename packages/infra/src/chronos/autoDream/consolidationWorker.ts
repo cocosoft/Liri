@@ -183,7 +183,6 @@ async function phase2GatherSignal(): Promise<void> {
     25,
     `扫描了 ${logDirs.length} 个日志目录, ${recentLogEntries} 条近期记录`
   );
-
 }
 
 async function phase3Consolidate(): Promise<number> {

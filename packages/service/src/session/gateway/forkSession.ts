@@ -491,4 +491,3 @@ async function rollbackForkedChild(
     });
   });
 }
-

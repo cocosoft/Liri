@@ -254,8 +254,7 @@ export class SessionGateway {
     // P2-3：basePath 空串不生效（?? 不拦截空串），统一回退默认目录。
     const gatewayBasePath = this.config.metadataBasePath;
     logger.info('SessionGateway:构造 basePath 实例值', {
-      basePath:
-        this.config.metadataBasePath?.trim() || resolveSessionsDir(),
+      basePath: this.config.metadataBasePath?.trim() || resolveSessionsDir(),
     });
     // P0-0-1：启动日志打印分区键 hash 实际值（评审#3 增量一），
     // 与 resolveSessionsDir() 实际值对照，根治"分区错位"类问题排查无证据。
@@ -271,9 +270,7 @@ export class SessionGateway {
         updateSession: (session) =>
           this.updateSession(session, { touch: false }),
       },
-      isTurnOpen: createGatewayTurnOpenProbe(
-        this.config.metadataBasePath
-      ),
+      isTurnOpen: createGatewayTurnOpenProbe(this.config.metadataBasePath),
     });
 
     if (this.config.keyFactoryConfig) {
@@ -300,7 +297,6 @@ export class SessionGateway {
   /**
    * 设置修剪决策器
    */
-
 
   /**
    * 设置压缩桥接
@@ -1446,8 +1442,6 @@ export class SessionGateway {
   getTokenUsage(sessionId: string) {
     return this.tokenTracker?.getUsage(sessionId) ?? null;
   }
-
-
 
   /**
    * 执行会话压缩

@@ -795,6 +795,48 @@ export async function handleDeleteProject(
     // 2026-11-03：删项目必须通知进程内订阅者（`alwaysOnEntry` 据此注销该项目的自主执行运行时）。
     // 此前只删实体 ⇒ 运行时继续每 5 分钟 tick 一个已删项目（工作项/报告仍产出）。
     if (deleted) {
+      // #2836：项目删除保留会话但清空其 projectId/workspaceId 并转回普通会话，
+      // 避免保留的会话指向已删项目而在 UI 中不可见。
+      try {
+        const coreAPI = getCoreAPI();
+        const sessions = await coreAPI.listSessions({
+          includeTemporary: true,
+        });
+        const affected = sessions.filter((session) => {
+          const meta = session.metadata as Record<string, unknown> | undefined;
+          return (
+            meta?.projectId === projectId || meta?.workspaceId === projectId
+          );
+        });
+        for (const session of affected) {
+          try {
+            await coreAPI.updateSessionMeta(session.id, {
+              projectId: null,
+              workspaceId: null,
+              moduleType: 'chat',
+            });
+            broadcastEvent?.('session:meta_updated', { id: session.id });
+          } catch (err) {
+            logger.warn('project:session_detach_failed', {
+              projectId,
+              sessionId: session.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+        if (affected.length > 0) {
+          logger.info('project:sessions_detached_on_delete', {
+            projectId,
+            count: affected.length,
+            sessionIds: affected.map((s) => s.id),
+          });
+        }
+      } catch (err) {
+        logger.warn('project:sessions_detach_on_delete_failed', {
+          projectId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
       globalEventBus.publish('project:deleted', { projectId });
       // P2-5：中止在飞编排；checkpoint/workitem 保留为审计记录（不物理删除）
       try {

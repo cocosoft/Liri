@@ -193,6 +193,12 @@ function applySessionMetaTailFields(
   metadata: Record<string, unknown>,
   meta: Record<string, unknown>
 ): void {
+  // #2836：项目作用域字段支持 null 清除（项目删除后会话 detach）
+  for (const key of ['workspaceId', 'projectId', 'moduleType'] as const) {
+    if (meta[key] === undefined) continue;
+    if (meta[key] === null) delete metadata[key];
+    else metadata[key] = meta[key];
+  }
   if (meta.autonomy !== undefined) metadata.autonomy = meta.autonomy;
   if (meta.toolProfile !== undefined) metadata.toolProfile = meta.toolProfile;
   if (meta.approvalMode !== undefined)
@@ -607,7 +613,9 @@ export class SessionTitling {
     sessionId: string,
     meta: {
       model?: string;
-      workspaceId?: string;
+      workspaceId?: string | null;
+      projectId?: string | null;
+      moduleType?: string | null;
       providerId?: string;
       tasksOverride?: Record<string, string>;
       pinned?: boolean;
@@ -715,6 +723,8 @@ export class SessionTitling {
     const hasMetaField =
       meta.model !== undefined ||
       meta.workspaceId !== undefined ||
+      meta.projectId !== undefined ||
+      meta.moduleType !== undefined ||
       meta.providerId !== undefined ||
       meta.tasksOverride !== undefined ||
       meta.workMode !== undefined ||
@@ -790,8 +800,6 @@ export class SessionTitling {
       nextRevision = nextMetadataRevision(base);
       session.metadata.metadataRevision = nextRevision;
       if (meta.model !== undefined) session.metadata.model = meta.model;
-      if (meta.workspaceId !== undefined)
-        session.metadata.workspaceId = meta.workspaceId;
       if (meta.providerId !== undefined)
         session.metadata.providerId = meta.providerId;
       if (meta.tasksOverride !== undefined)
@@ -853,8 +861,6 @@ export class SessionTitling {
         if (storedSession) {
           if (meta.model !== undefined)
             storedSession.metadata.model = meta.model;
-          if (meta.workspaceId !== undefined)
-            storedSession.metadata.workspaceId = meta.workspaceId;
           if (meta.providerId !== undefined)
             storedSession.metadata.providerId = meta.providerId;
           if (meta.tasksOverride !== undefined)

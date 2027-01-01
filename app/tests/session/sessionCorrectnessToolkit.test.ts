@@ -9,6 +9,8 @@ import {
 import {
   generateLegalSessionEvents,
   verifyGeneratedSessionEvents,
+  generateLegalSessionOperations,
+  verifyGeneratedSessionOperations,
 } from '@modules/session/kernel/SessionEventGenerator';
 import {
   compareSelfCheckRuns,
@@ -124,6 +126,43 @@ describe('Phase B 合法事件生成器', () => {
       expect(events.filter((e) => e.type === 'turn/end').length).toBe(3);
       expect(events.some((e) => e.type === 'context/compaction')).toBe(true);
     }
+  });
+
+  test('合法边界模板：空会话/标题/工作区/工具失败/中断/操作脚本', () => {
+    expect(verifyGeneratedSessionEvents(generateLegalSessionEvents({ seed: 1, turns: 0 }))).toEqual({ ok: true, violations: [] });
+    const boundary = generateLegalSessionEvents({
+      seed: 7,
+      turns: 1,
+      includeTitleRename: true,
+      includeWorkspaceMeta: true,
+      includeToolFailure: true,
+      includeInterrupt: true,
+    });
+    expect(verifyGeneratedSessionEvents(boundary).ok).toBe(true);
+    expect(boundary.some((e) => e.type === 'session/title')).toBe(true);
+    expect(boundary.some((e) => e.type === 'session/workspace_changed')).toBe(true);
+    expect(
+      boundary.some(
+        (e) =>
+          e.type === 'tool/result' &&
+          (e.data as { isError?: boolean }).isError === true
+      )
+    ).toBe(true);
+    const end = boundary.find((e) => e.type === 'turn/end');
+    expect((end?.data as { finishReason?: string } | undefined)?.finishReason).toBe('canceled');
+
+    const ops = generateLegalSessionOperations({ seed: 42, includeAll: true });
+    expect(verifyGeneratedSessionOperations(ops)).toEqual({ ok: true, violations: [] });
+    expect(ops.map((o) => o.kind)).toEqual([
+      'title',
+      'workspace',
+      'work_mode',
+      'approval',
+      'compaction',
+      'fork',
+      'delete',
+      'restore',
+    ]);
   });
 });
 

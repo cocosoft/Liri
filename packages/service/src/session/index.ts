@@ -531,7 +531,11 @@ export {
 export {
   generateLegalSessionEvents,
   verifyGeneratedSessionEvents,
+  generateLegalSessionOperations,
+  verifyGeneratedSessionOperations,
   type SessionEventGeneratorOptions,
+  type SessionOperationKind,
+  type SessionOperationTemplate,
   type GeneratedSessionViolation,
 } from './kernel/SessionEventGenerator.js';
 export {

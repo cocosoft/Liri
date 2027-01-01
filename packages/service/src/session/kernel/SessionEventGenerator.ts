@@ -13,7 +13,89 @@ export interface SessionEventGeneratorOptions {
   turns?: number;
   includeApproval?: boolean;
   includeCompaction?: boolean;
+  /** 合法边界模板：标题改名/工作区/工作模式/工具失败/中断取消 */
+  includeTitleRename?: boolean;
+  includeWorkspaceMeta?: boolean;
+  includeToolFailure?: boolean;
+  includeInterrupt?: boolean;
   startTime?: number;
+}
+
+export type SessionOperationKind =
+  | 'title'
+  | 'workspace'
+  | 'work_mode'
+  | 'approval'
+  | 'compaction'
+  | 'fork'
+  | 'delete'
+  | 'restore';
+
+export interface SessionOperationTemplate {
+  kind: SessionOperationKind;
+  sessionId: string;
+  targetSessionId?: string;
+}
+
+/**
+ * 合法会话/操作生成器：生成确定性操作序列模板，覆盖标题/工作区、审批、压缩、
+ * fork 血缘、删除与回收站恢复；调用方可按模板组合事件或维护操作测试。
+ */
+export function generateLegalSessionOperations(options: {
+  seed: number;
+  sessionId?: string;
+  includeAll?: boolean;
+}): SessionOperationTemplate[] {
+  const sessionId = options.sessionId ?? `sess-ops-${options.seed}`;
+  const rng = mulberry32(options.seed);
+  const ops: SessionOperationTemplate[] = [
+    { kind: 'title', sessionId },
+    { kind: 'workspace', sessionId },
+    { kind: 'work_mode', sessionId },
+  ];
+  if (options.includeAll !== false || rng() > 0.3) {
+    ops.push({ kind: 'approval', sessionId });
+  }
+  if (options.includeAll !== false || rng() > 0.4) {
+    ops.push({ kind: 'compaction', sessionId });
+  }
+  const childId = `${sessionId}-fork-${options.seed}`;
+  ops.push({ kind: 'fork', sessionId, targetSessionId: childId });
+  ops.push({ kind: 'delete', sessionId });
+  ops.push({ kind: 'restore', sessionId });
+  return ops;
+}
+
+export function verifyGeneratedSessionOperations(
+  operations: readonly SessionOperationTemplate[]
+): { ok: boolean; violations: Array<{ index: number; rule: string; detail: string }> } {
+  const violations: Array<{ index: number; rule: string; detail: string }> = [];
+  const deleted = new Set<string>();
+  const createdFork = new Set<string>();
+  operations.forEach((op, index) => {
+    if (!op.sessionId) {
+      violations.push({ index, rule: 'session-id-missing', detail: '' });
+    }
+    if (op.kind === 'fork') {
+      if (!op.targetSessionId) {
+        violations.push({ index, rule: 'fork-target-missing', detail: '' });
+      } else {
+        createdFork.add(op.targetSessionId);
+      }
+    }
+    if (op.kind === 'delete') deleted.add(op.sessionId);
+    if (op.kind === 'restore') {
+      if (!deleted.has(op.sessionId)) {
+        violations.push({ index, rule: 'restore-before-delete', detail: op.sessionId });
+      }
+      deleted.delete(op.sessionId);
+    }
+    if (op.kind === 'fork' && deleted.has(op.sessionId)) {
+      violations.push({ index, rule: 'fork-deleted-source', detail: op.sessionId });
+    }
+  });
+  void createdFork;
+  return { ok: violations.length === 0, violations };
 }
 
 function mulberry32(seed: number): () => number {
@@ -32,7 +114,7 @@ export function generateLegalSessionEvents(
 ): LiriEvent[] {
   const rng = mulberry32(options.seed);
   const sessionId = options.sessionId ?? `sess-gen-${options.seed}`;
-  const turns = Math.max(1, options.turns ?? 2);
+  const turns = Math.max(0, options.turns ?? 2);
   const events: LiriEvent[] = [];
   let seq = 0;
   let time = options.startTime ?? 1700000000000;
@@ -56,7 +138,21 @@ export function generateLegalSessionEvents(
       messageId: userId,
     });
     const assistantId = `msg-a-${turn}`;
-    const useTool = rng() > 0.25;
+    const useTool = options.includeToolFailure === true || rng() > 0.25;
+    const toolFails =
+      options.includeToolFailure === true && turn === Math.max(1, turns);
+    if (options.includeTitleRename && turn === 1) {
+      push('session/title', {
+        title: `合成会话标题 seed=${options.seed}`,
+        source: 'manual',
+      });
+    }
+    if (options.includeWorkspaceMeta && turn === 1) {
+      push('session/workspace_changed', {
+        workspacePath: `workspace-${options.seed}`,
+      });
+      push('session/work_mode_changed', { mode: 'plan' });
+    }
     if (useTool) {
       const toolCallId = `call-${turn}-${Math.floor(rng() * 1e6)}`;
       push('assistant/thinking', {
@@ -108,8 +204,11 @@ export function generateLegalSessionEvents(
           callSeq: seq,
           toolCallId,
           toolName: 'bash',
-          result: `[OK]\nturn-${turn}\n`,
-          isError: false,
+          result: toolFails
+            ? `[FAILED:tool_error] synthetic failure turn-${turn}`
+            : `[OK]\nturn-${turn}\n`,
+          isError: toolFails,
+          ...(toolFails ? { failureKind: 'tool_error' } : {}),
           messageId: assistantId,
         });
       }
@@ -129,10 +228,12 @@ export function generateLegalSessionEvents(
         savingPercent: 50,
       });
     }
+    const interrupted =
+      options.includeInterrupt === true && turn === Math.max(1, turns);
     push('turn/end', {
       turn,
-      finishReason: 'stop',
-      terminationReason: 'completed',
+      finishReason: interrupted ? 'canceled' : 'stop',
+      terminationReason: interrupted ? 'system_aborted' : 'completed',
       callSeq: seq + 1,
     });
   }

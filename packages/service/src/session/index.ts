@@ -540,6 +540,8 @@ export {
   verifyGeneratedSessionEvents,
   generateLegalSessionOperations,
   verifyGeneratedSessionOperations,
+  createHermeticSessionFixture,
+  type HermeticSessionFixture,
   type SessionEventGeneratorOptions,
   type SessionOperationKind,
   type SessionOperationTemplate,

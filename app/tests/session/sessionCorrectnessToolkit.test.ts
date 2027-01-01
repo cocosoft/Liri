@@ -12,6 +12,7 @@ import {
   verifyGeneratedSessionEvents,
   generateLegalSessionOperations,
   verifyGeneratedSessionOperations,
+  createHermeticSessionFixture,
 } from '@modules/session/kernel/SessionEventGenerator';
 import {
   compareSelfCheckRuns,
@@ -204,6 +205,18 @@ describe('Phase B 合法事件生成器', () => {
       'delete',
       'restore',
     ]);
+    const fixture = createHermeticSessionFixture(
+      generateLegalSessionEvents({ seed: 9, sessionId: 's-fixture', turns: 2 })
+    );
+    expect(fixture.schemaVersion).toBe(1);
+    expect(fixture.sessionId).toBe('s-fixture');
+    expect(fixture.eventCount).toBe(fixture.events.length);
+    expect(fixture.digest).toMatch(/^[a-f0-9]{64}$/);
+    expect(
+      createHermeticSessionFixture(
+        generateLegalSessionEvents({ seed: 9, sessionId: 's-fixture', turns: 2 })
+      ).digest
+    ).toBe(fixture.digest);
   });
 });
 

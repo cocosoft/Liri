@@ -6,6 +6,8 @@
  * 用于影子扫描、差分预言机与自检回归的确定性种子输入。
  */
 import type { LiriEvent } from '../types/events';
+import { createHash } from 'node:crypto';
+import { stableStringify } from './SessionCanonicalDigest';
 
 export interface SessionEventGeneratorOptions {
   seed: number;
@@ -238,6 +240,36 @@ export function generateLegalSessionEvents(
     });
   }
   return events;
+}
+
+export interface HermeticSessionFixture {
+  schemaVersion: 1;
+  generatedBy: 'SessionEventGenerator';
+  sessionId: string;
+  eventCount: number;
+  digest: string;
+  events: LiriEvent[];
+}
+
+/**
+ * 将生成器事件包装为可直接落盘的 hermetic fixture（带 digest，可复现/校验）。
+ * 纯函数；调用方负责写入受管 temp 或测试夹具目录。
+ */
+export function createHermeticSessionFixture(
+  events: readonly LiriEvent[]
+): HermeticSessionFixture {
+  const sessionId = events[0]?.sessionId ?? '';
+  const digest = createHash('sha256')
+    .update(stableStringify(events))
+    .digest('hex');
+  return {
+    schemaVersion: 1,
+    generatedBy: 'SessionEventGenerator',
+    sessionId,
+    eventCount: events.length,
+    digest,
+    events: [...events],
+  };
 }
 
 export interface GeneratedSessionViolation {

@@ -1,8 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createNativeDocx, createNativePptx, createNativeXlsx } from '@openliri/tool-office';
+import {
+  createNativeDocx,
+  createNativePptx,
+  createNativeXlsx,
+} from '@openliri/tool-office';
 import {
   OfficeEditSessionError,
   OfficeEditSessionService,
@@ -48,7 +59,10 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     expect(existsSync(session.draftPath)).toBe(true);
     expect(readFileSync(session.draftPath).equals(before)).toBe(true);
     expect(readFileSync(source).equals(before)).toBe(true);
-    expect(await service.get('sess-1')).toMatchObject({ id: 'sess-1', revision: 0 });
+    expect(await service.get('sess-1')).toMatchObject({
+      id: 'sess-1',
+      revision: 0,
+    });
   });
 
   it('applyOperation：编辑草稿并递增 revision；stale revision 冲突且不改草稿', async () => {
@@ -73,7 +87,11 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     try {
       await service.applyOperation('sess-1', {
         origin: 'ai',
-        operation: { op: 'set', path: '/body/p[1]', props: { text: '过期修改' } },
+        operation: {
+          op: 'set',
+          path: '/body/p[1]',
+          props: { text: '过期修改' },
+        },
         expectedRevision: 0,
       });
     } catch (e) {
@@ -82,7 +100,9 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     expect(err).toBeInstanceOf(OfficeEditSessionError);
     expect((err as OfficeEditSessionError).code).toBe('REVISION_CONFLICT');
     expect((err as OfficeEditSessionError).currentRevision).toBe(1);
-    expect(readFileSync(session.draftPath).equals(draftBeforeConflict)).toBe(true);
+    expect(readFileSync(session.draftPath).equals(draftBeforeConflict)).toBe(
+      true
+    );
     expect((await service.get('sess-1'))?.operations).toHaveLength(1);
   });
 
@@ -112,7 +132,11 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     const session2 = await service2.create(source);
     await service2.applyOperation('sess-2', {
       origin: 'ai',
-      operation: { op: 'set', path: '/body/p[1]', props: { text: '冲突前草稿' } },
+      operation: {
+        op: 'set',
+        path: '/body/p[1]',
+        props: { text: '冲突前草稿' },
+      },
       expectedRevision: 0,
     });
     const conflictDraft = readFileSync(session2.draftPath);
@@ -136,7 +160,9 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     expect(conflictCopy.mode).toBe('copy');
     expect(conflictCopy.savedAsCopy).toBe(true);
     expect(conflictCopy.filePath).toBe(join(outDir, '冲突副本.docx'));
-    expect(readFileSync(conflictCopy.filePath).equals(conflictDraft)).toBe(true);
+    expect(readFileSync(conflictCopy.filePath).equals(conflictDraft)).toBe(
+      true
+    );
     expect(readFileSync(source).equals(Buffer.from('external-change'))).toBe(
       true
     );
@@ -209,7 +235,11 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     const session = await service.create(source);
     await service.applyOperation('sess-1', {
       origin: 'user',
-      operation: { op: 'set', path: '/body/p[1]', props: { text: '待发布标题' } },
+      operation: {
+        op: 'set',
+        path: '/body/p[1]',
+        props: { text: '待发布标题' },
+      },
       expectedRevision: 0,
     });
     const committed = await service.commit('sess-1', 1);
@@ -225,7 +255,11 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     const sourceAfterCommit = readFileSync(source);
     await service2.applyOperation('sess-2', {
       origin: 'ai',
-      operation: { op: 'set', path: '/body/p[1]', props: { text: '放弃的修改' } },
+      operation: {
+        op: 'set',
+        path: '/body/p[1]',
+        props: { text: '放弃的修改' },
+      },
       expectedRevision: 0,
     });
     await service2.discard('sess-2');
@@ -238,7 +272,11 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     const service = makeService();
     const session = await service.create(source);
     // 外部程序把源文件替换成另一份合法文档
-    const replacement = createNativeDocx('外部修改', '# 外部\n\n外部正文', dir).filePath;
+    const replacement = createNativeDocx(
+      '外部修改',
+      '# 外部\n\n外部正文',
+      dir
+    ).filePath;
     writeFileSync(source, readFileSync(replacement));
 
     let err: unknown;
@@ -312,7 +350,11 @@ describe('OfficeEditSessionService 共享草稿会话', () => {
     await pptxService.create(pptxSource);
     const pptxResult = await pptxService.applyOperation('pptx-1', {
       origin: 'user',
-      operation: { op: 'set', path: '/slide[1]/shape[1]', props: { text: '新标题' } },
+      operation: {
+        op: 'set',
+        path: '/slide[1]/shape[1]',
+        props: { text: '新标题' },
+      },
       expectedRevision: 0,
     });
     expect(pptxResult.applied).toBe(true);

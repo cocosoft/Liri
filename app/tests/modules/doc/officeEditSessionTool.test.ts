@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createNativeDocx } from '@openliri/tool-office';
@@ -162,10 +168,7 @@ describe('office:edit 会话感知（host in-process）', () => {
       sessionToolPort: readService,
       resolveOutputDir: () => outDir,
     });
-    const result = await tool.execute(
-      { file_path: source, op: 'view' },
-      CTX
-    );
+    const result = await tool.execute({ file_path: source, op: 'view' }, CTX);
     expect(result.status).toBe('success');
     const data = result.data as Record<string, unknown>;
     expect(data.editSessionId).toBe(session.id);

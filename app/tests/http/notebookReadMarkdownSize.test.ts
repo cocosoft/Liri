@@ -30,10 +30,7 @@ afterAll(() => {
 describe('readMarkdownDetail 体积上限', () => {
   it('超过 MAX_MARKDOWN_DETAIL_BYTES 的 Markdown 详情被拒绝（413）', async () => {
     const filePath = join(notesDir, 'oversized.md');
-    writeFileSync(
-      filePath,
-      Buffer.alloc(MAX_MARKDOWN_DETAIL_BYTES + 1, 0x61)
-    );
+    writeFileSync(filePath, Buffer.alloc(MAX_MARKDOWN_DETAIL_BYTES + 1, 0x61));
     let error: unknown;
     try {
       await readMarkdownDetail(filePath);

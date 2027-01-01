@@ -1,0 +1,2 @@
+# 独立服务测试配置：不加载仓库根 app 测试 preload；测试使用内存 SQLite。
+[test]

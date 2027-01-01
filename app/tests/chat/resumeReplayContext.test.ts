@@ -13,7 +13,11 @@ type M = {
   role?: string;
   content?: unknown;
   tool_call_id?: string;
-  tool_calls?: Array<{ id?: string; type?: string; function?: { name: string; arguments: string } }>;
+  tool_calls?: Array<{
+    id?: string;
+    type?: string;
+    function?: { name: string; arguments: string };
+  }>;
   metadata?: { toolCallId?: string; tool_calls?: unknown };
 };
 
@@ -27,7 +31,11 @@ describe('#2823 审批续跑上下文', () => {
   it('同一 assistant 声明被重复快照时（messages.jsonl 重复行）只保留一条', () => {
     const rows: M[] = [
       { role: 'user', content: 'hi' },
-      { role: 'assistant', content: 'waiting', tool_calls: [call('c1'), call('c2')] },
+      {
+        role: 'assistant',
+        content: 'waiting',
+        tool_calls: [call('c1'), call('c2')],
+      },
       { role: 'assistant', content: '', tool_calls: [call('c1'), call('c2')] },
       { role: 'tool', tool_call_id: 'c2', content: 'done' },
       { role: 'tool', tool_call_id: 'c1', content: 'awaiting' },
@@ -37,7 +45,9 @@ describe('#2823 审批续跑上下文', () => {
       new Set(['c1'])
     );
     expect(out.filter((m) => m.role === 'assistant')).toHaveLength(1);
-    expect(out.filter((m) => m.role === 'tool').map((m) => (m as M).tool_call_id)).toEqual(['c2']);
+    expect(
+      out.filter((m) => m.role === 'tool').map((m) => (m as M).tool_call_id)
+    ).toEqual(['c2']);
   });
 
   it('重放结果合并回已声明 owner：不新增重复 assistant 且 tool 结果按声明顺序排列', () => {
@@ -53,19 +63,20 @@ describe('#2823 审批续跑上下文', () => {
     // 模拟 deps.buildToolRoundMessages 追加了 assistant(todo) + tool(todo)
     const built = [
       ...base,
-      { role: 'assistant', content: '', tool_calls: [call('todo', 'todo_write')] },
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [call('todo', 'todo_write')],
+      },
       { role: 'tool', tool_call_id: 'todo', content: 'todo-ok' },
     ];
-    const merged = appendReplayResultsWithoutDuplicateAssistant(
-      base,
-      built,
-      ['todo']
-    );
-    expect(merged.filter((m) => m.role === 'assistant')).toHaveLength(1);
-    expect(merged.filter((m) => m.role === 'tool').map((m) => (m as M).tool_call_id)).toEqual([
+    const merged = appendReplayResultsWithoutDuplicateAssistant(base, built, [
       'todo',
-      'ps',
     ]);
+    expect(merged.filter((m) => m.role === 'assistant')).toHaveLength(1);
+    expect(
+      merged.filter((m) => m.role === 'tool').map((m) => (m as M).tool_call_id)
+    ).toEqual(['todo', 'ps']);
   });
 
   it('#2823 持久化 tool_result JSON 包裹还原为原始正文，已完成工具结果可读', () => {

@@ -957,6 +957,24 @@ export const FEATURE_FLAGS = {
    *     （`usedUsd` 偏低会让限额远晚触发）；② `applyRelief` 补留痕（放行可追溯）。
    */
   USD_BUDGET_GATE: true,
+
+  // ───── Cloud Account / Sync（Phase 2；默认关闭）─────
+  /**
+   * 云账号入口（Phase 2，默认 `false`）。
+   *
+   * 开 ⇒ Liri 客户端可显示并启用云账号登录、租户切换与云端入口；
+   * 关（默认）⇒ 本地离线功能完全不受影响，不显示强制登录入口（LF01/LF02）。
+   * 运维/灰度覆盖：`FEATURE_CLOUD_ACCOUNT=true`。
+   */
+  CLOUD_ACCOUNT: false,
+  /**
+   * 云同步入口（Phase 2/3，默认 `false`）。
+   *
+   * 开 ⇒ 允许显式上传/同步入口（仍须遵守 LF07 默认不上传、可撤回与预览脱敏）；
+   * 关（默认）⇒ 不暴露任何云同步入口，本地数据不离开本机。
+   * 运维/灰度覆盖：`FEATURE_CLOUD_SYNC=true`（须同时开启 `CLOUD_ACCOUNT`）。
+   */
+  CLOUD_SYNC: false,
 } as const;
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

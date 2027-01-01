@@ -118,8 +118,8 @@ describe('清空全部会话同步项目 session ledger（Issue #1729）', () =>
     expect(listArgs.length).toBeGreaterThanOrEqual(2);
     expect(listArgs.every((a) => a?.includeTemporary === true)).toBe(true);
     const cleared = broadcastEvents.find((e) => e.event === 'session:cleared');
-    const clearedIds = (cleared?.payload as { sessionIds?: string[] })
-      ?.sessionIds ?? [];
+    const clearedIds =
+      (cleared?.payload as { sessionIds?: string[] })?.sessionIds ?? [];
     expect(clearedIds).toContain('t1');
     expect(clearedIds).toContain('n1');
     expect(clearedIds).toHaveLength(2);

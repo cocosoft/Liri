@@ -77,8 +77,7 @@ function makeCoordinator(
     shouldUsePlanDrivenLoop: () => true,
     shouldUseCodeMode: () => false,
     appendStreamEvent: async () => undefined,
-    persistSessionMetadata:
-      options.onPersist ?? (async () => undefined),
+    persistSessionMetadata: options.onPersist ?? (async () => undefined),
     recentUserText: () => '帮我做个超级玛丽两关',
     notifyUser: (_sid, text, metadata) => {
       hints.push(text);

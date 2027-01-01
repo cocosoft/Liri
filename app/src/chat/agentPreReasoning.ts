@@ -476,248 +476,254 @@ export async function runBeforeReasoning(
   let meterEval: { rawInputTokens?: number; maxTokens?: number } | undefined;
   // #2823：seeded 直通轮不调用 LLM；跳过会误删待重放 owner 的上下文守卫。
   if (!deps.skipContextGuards) {
-  // P0-2（#1817）：模型主动请求的受控压缩——工具批次收口后、下一轮 reason 前执行
-  try {
-    await maybeRunModelRequestedCompaction(deps);
-  } catch (err) {
-    logger.warn('reactToolLoop:model_compaction_failed', {
-      sessionId: deps.sessionId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-  try {
-    const session = deps.session;
-    const model = (deps.options?.model as string | undefined) ?? '';
-    // 分层窗口压缩触发（2026-09-02，C 单轮长任务残留风险收口）：
-    // 工具轮内压缩原按模型 ctx 触发（deepseek-v4-flash 1M → ~60-75% ≈ 600-750K），
-    // 单轮长任务（无 user 边界、computePaginationPoint 禁止头部切窗）在该点之前
-    // 上下文/构建分配已很大。此处估算超 REACT_LAYER_WINDOW_TOKENS（默认 45K，
-    // 设 0 关闭）时提前对旧轮做分层压缩（Tier2 snip + 既有后台摘要链兜底），
-    // 把单请求封顶在 ~45K 附近，降低重复构建/分配对 RSS 与 GC STW 的压力。
-    // 经统一出入口（R05-012）
-    const baseWindow = Number(
-      configManager.env('REACT_LAYER_WINDOW_TOKENS', '45000')
-    );
-    // 内存水位 tick（工具轮边界驱动；零日志除非级别变化）
-    getMemoryPressureMonitor().tick();
-    // 压力（L1+）下收紧分层窗口（缩小工作集，OS kswapd 式提前收缩）
-    const layerWindowTokens =
-      baseWindow > 0
-        ? getMemoryPressureMonitor().effectiveLayerWindow(baseWindow)
-        : 0;
-    // R2（2026-09-16）：路径①分层窗口压缩也接入 consecutiveCompactNoEffect 退避——
-    // 基础 30s 间隔按 no_effect 次数指数（2^n，n 封顶 4）递增，上限 LAYER_COMPACT_BACKOFF_CAP，
-    // 避免"context 恒超窗口 → 每 30s 必触 + 无退避"的高频空转白跑（no_effect 计数见 L467-479）。
-    const layerNoEffect = deps.loopState.consecutiveCompactNoEffect ?? 0;
-    const layerMinIntervalMs = Math.min(
-      LAYER_COMPACT_MIN_INTERVAL_MS * (1 << Math.min(layerNoEffect, 4)),
-      deps.consts.layerCompactBackoffCapMs
-    );
-    if (
-      layerWindowTokens > 0 &&
-      deps.loopState.messages.length > 0 &&
-      Date.now() - deps.getLastLayerCompactAt() > layerMinIntervalMs
-    ) {
-      const estLayer = deps.estimateMessagesTokens(deps.loopState.messages);
-      const overflowRatio =
-        layerWindowTokens > 0
-          ? (estLayer - layerWindowTokens) / layerWindowTokens
+    // P0-2（#1817）：模型主动请求的受控压缩——工具批次收口后、下一轮 reason 前执行
+    try {
+      await maybeRunModelRequestedCompaction(deps);
+    } catch (err) {
+      logger.warn('reactToolLoop:model_compaction_failed', {
+        sessionId: deps.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    try {
+      const session = deps.session;
+      const model = (deps.options?.model as string | undefined) ?? '';
+      // 分层窗口压缩触发（2026-09-02，C 单轮长任务残留风险收口）：
+      // 工具轮内压缩原按模型 ctx 触发（deepseek-v4-flash 1M → ~60-75% ≈ 600-750K），
+      // 单轮长任务（无 user 边界、computePaginationPoint 禁止头部切窗）在该点之前
+      // 上下文/构建分配已很大。此处估算超 REACT_LAYER_WINDOW_TOKENS（默认 45K，
+      // 设 0 关闭）时提前对旧轮做分层压缩（Tier2 snip + 既有后台摘要链兜底），
+      // 把单请求封顶在 ~45K 附近，降低重复构建/分配对 RSS 与 GC STW 的压力。
+      // 经统一出入口（R05-012）
+      const baseWindow = Number(
+        configManager.env('REACT_LAYER_WINDOW_TOKENS', '45000')
+      );
+      // 内存水位 tick（工具轮边界驱动；零日志除非级别变化）
+      getMemoryPressureMonitor().tick();
+      // 压力（L1+）下收紧分层窗口（缩小工作集，OS kswapd 式提前收缩）
+      const layerWindowTokens =
+        baseWindow > 0
+          ? getMemoryPressureMonitor().effectiveLayerWindow(baseWindow)
           : 0;
-      if (shouldTriggerLayerCompaction(estLayer, layerWindowTokens)) {
-        deps.setLastLayerCompactAt(Date.now());
-        logger.warn('reactToolLoop:分层窗口压缩触发（提前压缩点）', {
+      // R2（2026-09-16）：路径①分层窗口压缩也接入 consecutiveCompactNoEffect 退避——
+      // 基础 30s 间隔按 no_effect 次数指数（2^n，n 封顶 4）递增，上限 LAYER_COMPACT_BACKOFF_CAP，
+      // 避免"context 恒超窗口 → 每 30s 必触 + 无退避"的高频空转白跑（no_effect 计数见 L467-479）。
+      const layerNoEffect = deps.loopState.consecutiveCompactNoEffect ?? 0;
+      const layerMinIntervalMs = Math.min(
+        LAYER_COMPACT_MIN_INTERVAL_MS * (1 << Math.min(layerNoEffect, 4)),
+        deps.consts.layerCompactBackoffCapMs
+      );
+      if (
+        layerWindowTokens > 0 &&
+        deps.loopState.messages.length > 0 &&
+        Date.now() - deps.getLastLayerCompactAt() > layerMinIntervalMs
+      ) {
+        const estLayer = deps.estimateMessagesTokens(deps.loopState.messages);
+        const overflowRatio =
+          layerWindowTokens > 0
+            ? (estLayer - layerWindowTokens) / layerWindowTokens
+            : 0;
+        if (shouldTriggerLayerCompaction(estLayer, layerWindowTokens)) {
+          deps.setLastLayerCompactAt(Date.now());
+          logger.warn('reactToolLoop:分层窗口压缩触发（提前压缩点）', {
+            sessionId: session.id,
+            toolTurn: deps.loopState.toolTurnCount,
+            messageCount: deps.loopState.messages.length,
+            estimatedTokens: estLayer,
+            layerWindow: layerWindowTokens,
+            overflowRatio: Number(overflowRatio.toFixed(3)),
+            minOverflowRatio: LAYER_COMPACT_MIN_OVERFLOW_RATIO,
+            // INV-EC-B4（2026-12-01）：**标明本次判定用的尺子** —— 分层工作集窗口，
+            // 不是模型窗口；两把尺子不得相减/相除算节省率（节省率只用同一估值器的前后值）。
+            windowBasis: 'layer',
+          });
+          // 反向信号（2026-09-02 v1.1 §3.2）：压力下窗口收紧导致同一任务内
+          // 反复分层压缩（可能过度收紧/重做）→ 上报 monitor，60s 内 ≥2 次放宽窗口
+          getMemoryPressureMonitor().recordReverseSignal(
+            session.id,
+            'react 分层窗口压缩触发'
+          );
+          // B19 P1-A（2026-12-15）：分层窗口只允许**确定性压缩**（Tier2 snip，毫秒级），
+          // 不再同步升级 Tier3 LLM 摘要（真机单会话 Tier3 累计数分钟 / 60s 超时 9 次）。
+          // Tier3 只由模型窗口真实超限驱动（由 streamMessageFlow / 后台压缩承担）。
+          const layered = await compactionOrchestrator.compact(
+            deps.loopState.messages as unknown as ChatMessage[],
+            { model, sessionId: session.id },
+            {
+              skipTier3Sync: true,
+              // INV-EC-B4：本次决策按分层窗口（layer）尺子
+              windowBasis: 'layer',
+              preEvaluated: {
+                decision: 'trigger',
+                // G2（2026-11-18）：口径自解释 —— 本处 estLayer 是原始 input 估值，
+                // 不涉及校准因子（未走 tracker），三值同源。
+                rawInputTokens: estLayer,
+                uncalibratedTotal: estLayer,
+                calibratedTotal: estLayer,
+                estimateLowerBound: false,
+                maxTokens: layerWindowTokens,
+                ratio: layerWindowTokens > 0 ? estLayer / layerWindowTokens : 0,
+              },
+            }
+          );
+          if (layered.applied) {
+            deps.loopState.messages = layered.messages as unknown as Record<
+              string,
+              unknown
+            >[];
+            const afterTokens = estimateMessagesTokens(
+              layered.messages as unknown as ChatMessage[]
+            );
+            const effective = isEffectiveCompactionReduction(
+              estLayer,
+              afterTokens,
+              {
+                maxTokens: layerWindowTokens,
+              }
+            );
+            if (effective) {
+              deps.loopState.consecutiveCompactNoEffect = 0;
+              deps.loopState.noEffectNoticeEmitted = false;
+            } else {
+              deps.loopState.consecutiveCompactNoEffect =
+                (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
+              logger.warn('reactToolLoop:分层窗口压缩低收益（计入退避）', {
+                sessionId: session.id,
+                toolTurn: deps.loopState.toolTurnCount,
+                beforeTokens: estLayer,
+                afterTokens,
+                savingRatio:
+                  estLayer > 0
+                    ? Number(((estLayer - afterTokens) / estLayer).toFixed(4))
+                    : 0,
+                layerWindow: layerWindowTokens,
+                consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
+              });
+              maybeNotifyNoEffect(deps);
+            }
+            logger.info('reactToolLoop:分层窗口压缩完成', {
+              sessionId: session.id,
+              toolTurn: deps.loopState.toolTurnCount,
+              afterMessageCount: layered.messages.length,
+              effective,
+            });
+          } else {
+            // R2（2026-09-16）：路径①压缩未生效也递增 no_effect —— 与路径②行为对齐，
+            // 触发指数退避（见 L422-429），避免高频白跑；计数与路径②共享，稳态豁免判据见 L493-499。
+            deps.loopState.consecutiveCompactNoEffect =
+              (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
+            logger.warn('reactToolLoop:分层窗口压缩未生效（触发退避）', {
+              sessionId: session.id,
+              toolTurn: deps.loopState.toolTurnCount,
+              consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
+            });
+            // S4/B2：达阈值且吃紧 ⇒ 告知一次（不中断；占用取上一轮实测比）
+            maybeNotifyNoEffect(deps);
+          }
+        }
+      }
+      if (deps.loopState.messages.length > 0) {
+        const evalResult = await deps.checkBeforeRequest(
+          deps.loopState.messages as unknown as ChatMessage[],
+          model
+        );
+        meterEval = {
+          rawInputTokens: evalResult.rawInputTokens,
+          maxTokens: evalResult.maxTokens,
+        };
+        // 压缩失败暂停续接（2026-09-22）：记录本轮**实测**占用比 —— `onIncompleteTurn`
+        // 据此区分"压不动且吃紧"（该停续接）与"低占用会话里的输出截断"（该照常续接）。
+        deps.loopState.lastCompactRatio = Number(evalResult.ratio ?? 0);
+        if (evalResult.decision !== 'skip') {
+          const ratio = Number(evalResult.ratio ?? 0);
+          // R2（2026-09-16）：压缩稳态豁免——上下文占用远低于模型窗口（容量充足）且压缩已连续 no_effect，
+          // 说明当前场景"压不动但也没有爆窗风险"；跳过本轮压缩尝试，避免每轮白跑全量 token 重估/大请求构造。
+          const steadySkip =
+            ratio < deps.consts.compactSteadyRatio &&
+            (deps.loopState.consecutiveCompactNoEffect ?? 0) >=
+              deps.consts.compactNoEffectSkipThreshold;
+          if (steadySkip) {
+            logger.info('reactToolLoop:compact_steady_state_skip', {
+              sessionId: session.id,
+              ratio: Number(ratio.toFixed(3)),
+              // INV-EC-B4：本判定按**模型窗口**（`checkBeforeRequest` 的 maxTokens）算占用比
+              windowBasis: 'model',
+              windowTokens: evalResult.maxTokens,
+              calibratedTotal: evalResult.calibratedTotal,
+              consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
+              toolTurn: deps.loopState.toolTurnCount,
+            });
+          } else {
+            logger.info('reactToolLoop:工具轮内压缩评估触发', {
+              sessionId: session.id,
+              decision: evalResult.decision,
+              // INV-EC-B4：本判定按**模型窗口**（不是 45K 分层窗口）
+              windowBasis: 'model',
+              rawInputTokens: evalResult.rawInputTokens,
+              calibratedTotal: evalResult.calibratedTotal,
+              maxTokens: evalResult.maxTokens,
+              ratio: Number(evalResult.ratio.toFixed(3)),
+              messageCount: deps.loopState.messages.length,
+              toolTurn: deps.loopState.toolTurnCount,
+            });
+            const compactResult = await compactionOrchestrator.compact(
+              deps.loopState.messages as unknown as ChatMessage[],
+              { model, sessionId: session.id },
+              { skipTier3Sync: true, preEvaluated: evalResult }
+            );
+            if (compactResult.applied) {
+              deps.loopState.messages =
+                compactResult.messages as unknown as Record<string, unknown>[];
+              deps.loopState.consecutiveCompactNoEffect = 0;
+              deps.loopState.noEffectNoticeEmitted = false;
+              logger.info('reactToolLoop:工具轮内上下文压缩完成', {
+                sessionId: session.id,
+                beforeTokens: evalResult.rawInputTokens,
+                afterMessageCount: compactResult.messages.length,
+                toolTurn: deps.loopState.toolTurnCount,
+              });
+            } else if (compactResult.noopReason === 'protected_only') {
+              // 2026-12-26（Phase 34）：warn 阶段仅剩受保护小结果属预期无操作，
+              // 不计 no_effect、不触发用户告知（否则每轮刷屏「压缩无效」）。
+              logger.debug('reactToolLoop:compact_protected_noop', {
+                sessionId: session.id,
+                toolTurn: deps.loopState.toolTurnCount,
+                ratio: Number(evalResult.ratio.toFixed(3)),
+              });
+            } else {
+              deps.loopState.consecutiveCompactNoEffect =
+                (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
+              // S4/B2：达阈值且吃紧 ⇒ 告知一次（不中断；本轮有同源实测比）
+              maybeNotifyNoEffect(deps, evalResult.ratio);
+            }
+          }
+        }
+        // 兜底：无论压缩是否生效，发送前强制截断（估算超窗口-输出预留才截断，否则零开销早退）
+        await truncateApiMessages(
+          deps.loopState.messages as unknown as Record<string, unknown>[],
+          evalResult.maxTokens,
+          new Map([[session.id, session]]),
+          session.id,
+          (deps.options?.maxTokens as number | undefined) ?? undefined
+        );
+        // PAIR-GUARD（2026-08-30）：发送前无条件配对清理——truncateApiMessages 未超限时
+        // 早退（不执行内部 sanitize），历史残留/事件派生可能产生"assistant tool_calls 无配对
+        // tool 消息"→ OpenAI 400 "insufficient tool messages following tool_calls"。
+        // 删除不完整 assistant 而非补占位，保守且与 OpenAI 配对约束一致（sanitize 幂等）。
+        sanitizeApiMessages(
+          deps.loopState.messages as unknown as Record<string, unknown>[]
+        );
+        // 内存画像（MEM_PROFILE=1）：压缩评估/截断后采样，观察工具轮消息累积对
+        // RSS/堆的影响（排查 agentic 运行期 RSS 2-4.4GB 尖峰与 GC STW）
+        memProfile('react-toolloop:presend', {
           sessionId: session.id,
           toolTurn: deps.loopState.toolTurnCount,
           messageCount: deps.loopState.messages.length,
-          estimatedTokens: estLayer,
-          layerWindow: layerWindowTokens,
-          overflowRatio: Number(overflowRatio.toFixed(3)),
-          minOverflowRatio: LAYER_COMPACT_MIN_OVERFLOW_RATIO,
-          // INV-EC-B4（2026-12-01）：**标明本次判定用的尺子** —— 分层工作集窗口，
-          // 不是模型窗口；两把尺子不得相减/相除算节省率（节省率只用同一估值器的前后值）。
-          windowBasis: 'layer',
         });
-        // 反向信号（2026-09-02 v1.1 §3.2）：压力下窗口收紧导致同一任务内
-        // 反复分层压缩（可能过度收紧/重做）→ 上报 monitor，60s 内 ≥2 次放宽窗口
-        getMemoryPressureMonitor().recordReverseSignal(
-          session.id,
-          'react 分层窗口压缩触发'
-        );
-        // B19 P1-A（2026-12-15）：分层窗口只允许**确定性压缩**（Tier2 snip，毫秒级），
-        // 不再同步升级 Tier3 LLM 摘要（真机单会话 Tier3 累计数分钟 / 60s 超时 9 次）。
-        // Tier3 只由模型窗口真实超限驱动（由 streamMessageFlow / 后台压缩承担）。
-        const layered = await compactionOrchestrator.compact(
-          deps.loopState.messages as unknown as ChatMessage[],
-          { model, sessionId: session.id },
-          {
-            skipTier3Sync: true,
-            // INV-EC-B4：本次决策按分层窗口（layer）尺子
-            windowBasis: 'layer',
-            preEvaluated: {
-              decision: 'trigger',
-              // G2（2026-11-18）：口径自解释 —— 本处 estLayer 是原始 input 估值，
-              // 不涉及校准因子（未走 tracker），三值同源。
-              rawInputTokens: estLayer,
-              uncalibratedTotal: estLayer,
-              calibratedTotal: estLayer,
-              estimateLowerBound: false,
-              maxTokens: layerWindowTokens,
-              ratio: layerWindowTokens > 0 ? estLayer / layerWindowTokens : 0,
-            },
-          }
-        );
-        if (layered.applied) {
-          deps.loopState.messages = layered.messages as unknown as Record<
-            string,
-            unknown
-          >[];
-          const afterTokens = estimateMessagesTokens(
-            layered.messages as unknown as ChatMessage[]
-          );
-          const effective = isEffectiveCompactionReduction(estLayer, afterTokens, {
-            maxTokens: layerWindowTokens,
-          });
-          if (effective) {
-            deps.loopState.consecutiveCompactNoEffect = 0;
-            deps.loopState.noEffectNoticeEmitted = false;
-          } else {
-            deps.loopState.consecutiveCompactNoEffect =
-              (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
-            logger.warn('reactToolLoop:分层窗口压缩低收益（计入退避）', {
-              sessionId: session.id,
-              toolTurn: deps.loopState.toolTurnCount,
-              beforeTokens: estLayer,
-              afterTokens,
-              savingRatio:
-                estLayer > 0 ? Number(((estLayer - afterTokens) / estLayer).toFixed(4)) : 0,
-              layerWindow: layerWindowTokens,
-              consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
-            });
-            maybeNotifyNoEffect(deps);
-          }
-          logger.info('reactToolLoop:分层窗口压缩完成', {
-            sessionId: session.id,
-            toolTurn: deps.loopState.toolTurnCount,
-            afterMessageCount: layered.messages.length,
-            effective,
-          });
-        } else {
-          // R2（2026-09-16）：路径①压缩未生效也递增 no_effect —— 与路径②行为对齐，
-          // 触发指数退避（见 L422-429），避免高频白跑；计数与路径②共享，稳态豁免判据见 L493-499。
-          deps.loopState.consecutiveCompactNoEffect =
-            (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
-          logger.warn('reactToolLoop:分层窗口压缩未生效（触发退避）', {
-            sessionId: session.id,
-            toolTurn: deps.loopState.toolTurnCount,
-            consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
-          });
-          // S4/B2：达阈值且吃紧 ⇒ 告知一次（不中断；占用取上一轮实测比）
-          maybeNotifyNoEffect(deps);
-        }
       }
+    } catch {
+      // 压缩/截断失败不阻断工具循环（@ignore-catch，CS03）
     }
-    if (deps.loopState.messages.length > 0) {
-      const evalResult = await deps.checkBeforeRequest(
-        deps.loopState.messages as unknown as ChatMessage[],
-        model
-      );
-      meterEval = {
-        rawInputTokens: evalResult.rawInputTokens,
-        maxTokens: evalResult.maxTokens,
-      };
-      // 压缩失败暂停续接（2026-09-22）：记录本轮**实测**占用比 —— `onIncompleteTurn`
-      // 据此区分"压不动且吃紧"（该停续接）与"低占用会话里的输出截断"（该照常续接）。
-      deps.loopState.lastCompactRatio = Number(evalResult.ratio ?? 0);
-      if (evalResult.decision !== 'skip') {
-        const ratio = Number(evalResult.ratio ?? 0);
-        // R2（2026-09-16）：压缩稳态豁免——上下文占用远低于模型窗口（容量充足）且压缩已连续 no_effect，
-        // 说明当前场景"压不动但也没有爆窗风险"；跳过本轮压缩尝试，避免每轮白跑全量 token 重估/大请求构造。
-        const steadySkip =
-          ratio < deps.consts.compactSteadyRatio &&
-          (deps.loopState.consecutiveCompactNoEffect ?? 0) >=
-            deps.consts.compactNoEffectSkipThreshold;
-        if (steadySkip) {
-          logger.info('reactToolLoop:compact_steady_state_skip', {
-            sessionId: session.id,
-            ratio: Number(ratio.toFixed(3)),
-            // INV-EC-B4：本判定按**模型窗口**（`checkBeforeRequest` 的 maxTokens）算占用比
-            windowBasis: 'model',
-            windowTokens: evalResult.maxTokens,
-            calibratedTotal: evalResult.calibratedTotal,
-            consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
-            toolTurn: deps.loopState.toolTurnCount,
-          });
-        } else {
-          logger.info('reactToolLoop:工具轮内压缩评估触发', {
-            sessionId: session.id,
-            decision: evalResult.decision,
-            // INV-EC-B4：本判定按**模型窗口**（不是 45K 分层窗口）
-            windowBasis: 'model',
-            rawInputTokens: evalResult.rawInputTokens,
-            calibratedTotal: evalResult.calibratedTotal,
-            maxTokens: evalResult.maxTokens,
-            ratio: Number(evalResult.ratio.toFixed(3)),
-            messageCount: deps.loopState.messages.length,
-            toolTurn: deps.loopState.toolTurnCount,
-          });
-          const compactResult = await compactionOrchestrator.compact(
-            deps.loopState.messages as unknown as ChatMessage[],
-            { model, sessionId: session.id },
-            { skipTier3Sync: true, preEvaluated: evalResult }
-          );
-          if (compactResult.applied) {
-            deps.loopState.messages =
-              compactResult.messages as unknown as Record<string, unknown>[];
-            deps.loopState.consecutiveCompactNoEffect = 0;
-            deps.loopState.noEffectNoticeEmitted = false;
-            logger.info('reactToolLoop:工具轮内上下文压缩完成', {
-              sessionId: session.id,
-              beforeTokens: evalResult.rawInputTokens,
-              afterMessageCount: compactResult.messages.length,
-              toolTurn: deps.loopState.toolTurnCount,
-            });
-          } else if (compactResult.noopReason === 'protected_only') {
-            // 2026-12-26（Phase 34）：warn 阶段仅剩受保护小结果属预期无操作，
-            // 不计 no_effect、不触发用户告知（否则每轮刷屏「压缩无效」）。
-            logger.debug('reactToolLoop:compact_protected_noop', {
-              sessionId: session.id,
-              toolTurn: deps.loopState.toolTurnCount,
-              ratio: Number(evalResult.ratio.toFixed(3)),
-            });
-          } else {
-            deps.loopState.consecutiveCompactNoEffect =
-              (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
-            // S4/B2：达阈值且吃紧 ⇒ 告知一次（不中断；本轮有同源实测比）
-            maybeNotifyNoEffect(deps, evalResult.ratio);
-          }
-        }
-      }
-      // 兜底：无论压缩是否生效，发送前强制截断（估算超窗口-输出预留才截断，否则零开销早退）
-      await truncateApiMessages(
-        deps.loopState.messages as unknown as Record<string, unknown>[],
-        evalResult.maxTokens,
-        new Map([[session.id, session]]),
-        session.id,
-        (deps.options?.maxTokens as number | undefined) ?? undefined
-      );
-      // PAIR-GUARD（2026-08-30）：发送前无条件配对清理——truncateApiMessages 未超限时
-      // 早退（不执行内部 sanitize），历史残留/事件派生可能产生"assistant tool_calls 无配对
-      // tool 消息"→ OpenAI 400 "insufficient tool messages following tool_calls"。
-      // 删除不完整 assistant 而非补占位，保守且与 OpenAI 配对约束一致（sanitize 幂等）。
-      sanitizeApiMessages(
-        deps.loopState.messages as unknown as Record<string, unknown>[]
-      );
-      // 内存画像（MEM_PROFILE=1）：压缩评估/截断后采样，观察工具轮消息累积对
-      // RSS/堆的影响（排查 agentic 运行期 RSS 2-4.4GB 尖峰与 GC STW）
-      memProfile('react-toolloop:presend', {
-        sessionId: session.id,
-        toolTurn: deps.loopState.toolTurnCount,
-        messageCount: deps.loopState.messages.length,
-      });
-    }
-  } catch {
-    // 压缩/截断失败不阻断工具循环（@ignore-catch，CS03）
-  }
   }
 
   // X8（2026-09-23，Spec §5.5）：**主会话预算触顶 ⇒ 下一轮请求前经 steering 注入收尾指令**。

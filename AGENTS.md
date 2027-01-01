@@ -36,6 +36,7 @@
 | 部署/安全 | [operations.md](.trae/rules/operations.md) | 运维 Checklist |
 | 工具/命令治理 | [tool-governance.md](.trae/rules/tool-governance.md) | 审批-权限关系不变量、三轴分档、逐工具隔离自证、ask 出口登记、拦截结果归因、声明枚举覆盖（TG01–TG09） |
 | 对标分析 | [benchmark-rules.md](.trae/rules/benchmark-rules.md) | 对标分析规范 |
+| 本地/云端边界 | [local-first-boundary.md](.trae/rules/local-first-boundary.md) | 本地单用户优先、本机不强制登录、云端 token 不直通本地 API、静态官网不承载认证、凭据/缓存/同步边界（LF01–LF12） |
 
 ### 第三层：项目全局规则（始终生效）
 
@@ -59,6 +60,8 @@
 | 日志怎么写？ | [project_rules.md §1.8](.trae/rules/project_rules.md) — 唯一入口 Logger.ts |
 | 错误怎么处理？ | [project_rules.md §1.9](.trae/rules/project_rules.md) — 唯一入口 handleError() |
 | 路径怎么获取？ | [paths.md](.trae/rules/paths.md) — 唯一入口 `@openliri/infra/environment` |
+| 本机功能要不要登录/接租户？ | [LF01–LF03](.trae/rules/local-first-boundary.md) — 本机默认单用户、登录不阻断、云 token 不入本地 API |
+| 改云账号/同步/官网入口？ | [LF04–LF12](.trae/rules/local-first-boundary.md) — 凭据/刷新/同步/租户/缓存/静态官网/Issue 范围规则 |
 | 模型名能硬编码吗？ | [model-usage.md](.trae/rules/model-usage.md) — 禁止 |
 | 新增通道怎么注册？ | [project_rules.md §1.14](.trae/rules/project_rules.md) |
 | 技能怎么加？ | [project_rules.md §1.15](.trae/rules/project_rules.md) |
@@ -96,6 +99,16 @@
 | R08-001 | 跨重启状态必须持久化（后台任务禁止纯内存计数） | architecture-compliance.md |
 | R08-002 | 后台任务必须记录 4 类事件（start/skip/fail/complete） | architecture-compliance.md |
 | R49 | 视觉能力域边界：工具不互依 / 云端视觉单实现点 / 可选引擎适配器+诊断 / 能力包开关 / 非 Skill | architecture-compliance.md |
+| LF01 | 本机默认不登录、本地功能不被云端依赖阻断 | local-first-boundary.md |
+| LF02 | 云端 token 不得进入本地管理面 | local-first-boundary.md |
+| LF03 | 本地默认路径保持单用户语义 | local-first-boundary.md |
+| LF04 | 静态官网不承载认证/租户后端 | local-first-boundary.md |
+| LF05 | 凭据最小暴露，禁止明文回退 | local-first-boundary.md |
+| LF06 | 单一 token owner 与串行刷新 | local-first-boundary.md |
+| LF07 | 默认不上传，同步必须显式且可撤回 | local-first-boundary.md |
+| LF08 | 租户权限服务端权威 | local-first-boundary.md |
+| LF09 | 缓存与切换隔离，防止串号与迟到响应 | local-first-boundary.md |
+| LF10 | 模型供应商 OAuth 与云账号分离 | local-first-boundary.md |
 | TE01 | 单轮工具调用 ≤ 5 次 | task-execution.md |
 | TE08 | 工具结果完整性校验 | task-execution.md |
 | TE09 | 路径解析 2 次内收敛 | task-execution.md |
@@ -106,7 +119,7 @@
 ## 规则体系说明
 
 - **规则分级**：MUST（违反即阻断）> SHOULD（需登记例外）> MAY（建议）
-- **规则文件总数**：19 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11、`tool-governance.md` TG01–TG09 与 `readme-maintenance.md` RM01–RM08）
+- **规则文件总数**：20 个（`.trae/rules/`；新增 `local-first-boundary.md` LF01–LF12；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11、`tool-governance.md` TG01–TG09 与 `readme-maintenance.md` RM01–RM08）
 - **可执行检查**：`bun run lint:arch`（`scripts/lint-architecture.ts`，20+ 项检查，含 R48）+ `bun run lint:infra`（物理包边界 **R1–R47**，逐包边界项编号见 R9–R28）
 - **CI 门禁**：`.github/workflows/ci.yml`（`lint:gate-parity` 实测 **86 条** ci 门禁：85 覆盖 + 1 登记豁免 `test:guarded`；数值以门禁实跑输出为准）
 - **例外管理**：`scripts/layer-exceptions.json`（带过期衰减机制）

@@ -4,13 +4,16 @@
 import { describe, expect, it } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { resolveTempDir } from '@openliri/infra/environment';
-import { buildShellManagedWritableDirs, resolveManagedSessionTempDir } from '@openliri/tool-runtime/bash/bashLandlockExec';
+import {
+  buildShellManagedWritableDirs,
+  resolveManagedSessionTempDir,
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 
 describe('会话级 temp 写入授权（#2813）', () => {
   it('resolveManagedSessionTempDir 返回 temp/sessions/<sid> 叶子', () => {
     const sid = 'session_leaf_test';
     expect(resolveManagedSessionTempDir(sid)).toBe(
-      resolve(join(resolveTempDir(), 'sessions', sid)),
+      resolve(join(resolveTempDir(), 'sessions', sid))
     );
   });
 

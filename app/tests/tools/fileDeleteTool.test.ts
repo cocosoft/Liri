@@ -26,10 +26,7 @@ describe('FileDeleteTool', () => {
   it('删除工作区内的普通文件并返回实际绝对路径', async () => {
     const file = join(dir, 'victim.txt');
     writeFileSync(file, 'x');
-    const result = await tool.execute(
-      { file_path: 'victim.txt' },
-      ctx
-    );
+    const result = await tool.execute({ file_path: 'victim.txt' }, ctx);
     expect(result.success).not.toBe(false);
     expect(String(result.data ?? '')).toContain(file);
     expect(existsSync(file)).toBe(false);

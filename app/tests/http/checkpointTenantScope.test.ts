@@ -59,11 +59,7 @@ describe('FileCheckpointStorage 租户隔离（#2869）', () => {
     ).toEqual([]);
     await runWithPrincipal(BOB, () => storage.deleteCheckpoint('cp-a'));
     expect(
-      (
-        await runWithPrincipal(ALICE, () =>
-          storage.loadCheckpoint('cp-a')
-        )
-      )?.id
+      (await runWithPrincipal(ALICE, () => storage.loadCheckpoint('cp-a')))?.id
     ).toBe('cp-a');
     // Alice 目录下存在检查点文件，Bob 目录无该文件
     const filesAlice = await fs.readdir(dirAlice);

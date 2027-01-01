@@ -2,7 +2,15 @@
  * Issue #2863：外部导入 ledger 串行化 + 原子写回归。
  * 并发导入同一 source 只创建 1 个会话；并发导入不同 source 两条 ledger 都保留。
  */
-import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  spyOn,
+  test,
+} from 'bun:test';
 import type http from 'http';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -62,7 +70,11 @@ describe('外部会话导入 ledger 并发安全（Issue #2863）', () => {
       broadcastEvent: () => {},
       sendError: () => {},
     } as unknown as HandlerCtx;
-    const req = { method: 'POST', headers: {}, url: '/' } as unknown as http.IncomingMessage;
+    const req = {
+      method: 'POST',
+      headers: {},
+      url: '/',
+    } as unknown as http.IncomingMessage;
     const res = {
       headersSent: false,
       writeHead: (code: number) => {

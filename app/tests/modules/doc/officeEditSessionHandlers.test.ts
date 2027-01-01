@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -26,7 +33,9 @@ function mockReq(
 ): http.IncomingMessage {
   const bodyText =
     options.body === undefined ? '' : JSON.stringify(options.body);
-  const req = Readable.from(bodyText ? [bodyText] : []) as unknown as http.IncomingMessage;
+  const req = Readable.from(
+    bodyText ? [bodyText] : []
+  ) as unknown as http.IncomingMessage;
   req.url = options.url ?? '/';
   req.method = options.method ?? 'POST';
   req.headers = { host: '127.0.0.1:18990' } as http.IncomingHttpHeaders;
@@ -52,7 +61,10 @@ function mockRes() {
   return {
     res,
     read(): { status: number; body: Record<string, unknown> } {
-      return { status, body: body ? (JSON.parse(body) as Record<string, unknown>) : {} };
+      return {
+        status,
+        body: body ? (JSON.parse(body) as Record<string, unknown>) : {},
+      };
     },
   };
 }
@@ -67,7 +79,11 @@ describe('office edit-session HTTP handlers', () => {
     dir = mkdtempSync(join(tmpdir(), 'office-edit-session-http-'));
     outDir = join(dir, 'out');
     mkdirSync(outDir, { recursive: true });
-    source = createNativeDocx('HTTP 文档', '# 旧标题\n\n旧正文', outDir).filePath;
+    source = createNativeDocx(
+      'HTTP 文档',
+      '# 旧标题\n\n旧正文',
+      outDir
+    ).filePath;
     let tick = 1_000;
     service = new OfficeEditSessionService({
       resolveOutputDir: () => outDir,
@@ -96,7 +112,10 @@ describe('office edit-session HTTP handlers', () => {
     expect(existsSync(session.draftPath)).toBe(true);
     expect(readFileSync(source).equals(before)).toBe(true);
 
-    req = mockReq({ url: `/v1/doc/edit-sessions/${session.id}`, method: 'GET' });
+    req = mockReq({
+      url: `/v1/doc/edit-sessions/${session.id}`,
+      method: 'GET',
+    });
     out = mockRes();
     await handleDocEditSessionGet(req, out.res);
     expect(out.read().status).toBe(200);
@@ -123,15 +142,19 @@ describe('office edit-session HTTP handlers', () => {
       body: {
         origin: 'ai',
         expectedRevision: 0,
-        operation: { op: 'set', path: '/body/p[1]', props: { text: '冲突修改' } },
+        operation: {
+          op: 'set',
+          path: '/body/p[1]',
+          props: { text: '冲突修改' },
+        },
       },
     });
     out = mockRes();
     await handleDocEditSessionApplyOperation(req, out.res);
     expect(out.read().status).toBe(409);
-    expect(
-      (out.read().body.error as { code?: string } | undefined)?.code
-    ).toBe('REVISION_CONFLICT');
+    expect((out.read().body.error as { code?: string } | undefined)?.code).toBe(
+      'REVISION_CONFLICT'
+    );
 
     req = mockReq({
       url: `/v1/doc/edit-sessions/${session.id}/undo`,
@@ -151,7 +174,9 @@ describe('office edit-session HTTP handlers', () => {
     await handleDocEditSessionRedo(req, out.res);
     payload = out.read();
     expect(payload.status).toBe(200);
-    expect((payload.body.result as { revision: number; redone?: boolean }).revision).toBe(1);
+    expect(
+      (payload.body.result as { revision: number; redone?: boolean }).revision
+    ).toBe(1);
     expect((payload.body.result as { redone?: boolean }).redone).toBe(true);
 
     req = mockReq({
@@ -167,7 +192,11 @@ describe('office edit-session HTTP handlers', () => {
       body: {
         origin: 'ai',
         expectedRevision: 0,
-        operation: { op: 'set', path: '/body/p[1]', props: { text: 'AI 修改' } },
+        operation: {
+          op: 'set',
+          path: '/body/p[1]',
+          props: { text: 'AI 修改' },
+        },
       },
     });
     out = mockRes();
@@ -183,11 +212,16 @@ describe('office edit-session HTTP handlers', () => {
     payload = out.read();
     expect(payload.status).toBe(200);
     expect(payload.body.success).toBe(true);
-    expect((payload.body.commit as { historyEntryId?: string }).historyEntryId).toBeTruthy();
+    expect(
+      (payload.body.commit as { historyEntryId?: string }).historyEntryId
+    ).toBeTruthy();
     expect(readFileSync(source).equals(before)).toBe(false);
     expect(existsSync(session.draftPath)).toBe(false);
 
-    req = mockReq({ url: `/v1/doc/edit-sessions/${session.id}`, method: 'GET' });
+    req = mockReq({
+      url: `/v1/doc/edit-sessions/${session.id}`,
+      method: 'GET',
+    });
     out = mockRes();
     await handleDocEditSessionGet(req, out.res);
     expect(out.read().status).toBe(404);
@@ -198,7 +232,11 @@ describe('office edit-session HTTP handlers', () => {
     await service.create(source);
     await service.applyOperation('http-sess-1', {
       origin: 'user',
-      operation: { op: 'set', path: '/body/p[1]', props: { text: 'HTTP 副本' } },
+      operation: {
+        op: 'set',
+        path: '/body/p[1]',
+        props: { text: 'HTTP 副本' },
+      },
       expectedRevision: 0,
     });
     let req = mockReq({
@@ -237,10 +275,16 @@ describe('office edit-session HTTP handlers', () => {
 
   it('discard 清理草稿且不改原文件；错误输入返回 400/404', async () => {
     const before = readFileSync(source);
-    const req = mockReq({ url: '/v1/doc/edit-sessions', body: { file: source } });
+    const req = mockReq({
+      url: '/v1/doc/edit-sessions',
+      body: { file: source },
+    });
     let out = mockRes();
     await handleDocEditSessionCreate(req, out.res);
-    const session = out.read().body.session as { id: string; draftPath: string };
+    const session = out.read().body.session as {
+      id: string;
+      draftPath: string;
+    };
 
     const bad = mockReq({ url: '/v1/doc/edit-sessions', body: {} });
     out = mockRes();
@@ -257,7 +301,10 @@ describe('office edit-session HTTP handlers', () => {
     expect(existsSync(session.draftPath)).toBe(false);
     expect(readFileSync(source).equals(before)).toBe(true);
 
-    const missing = mockReq({ url: '/v1/doc/edit-sessions/no-such-session', method: 'GET' });
+    const missing = mockReq({
+      url: '/v1/doc/edit-sessions/no-such-session',
+      method: 'GET',
+    });
     out = mockRes();
     await handleDocEditSessionGet(missing, out.res);
     expect(out.read().status).toBe(404);
@@ -288,15 +335,18 @@ describe('office edit-session HTTP handlers', () => {
       required?: boolean;
     }>;
     expect(fields.some((field) => field.name === 'name')).toBe(true);
-    expect(fields.some((field) => field.name === 'email' && field.required)).toBe(
-      true
-    );
+    expect(
+      fields.some((field) => field.name === 'email' && field.required)
+    ).toBe(true);
     // 不创建草稿目录/会话
     expect(existsSync(join(outDir, '.office-drafts'))).toBe(false);
   });
 
   it('office route facade 分发 /v1/doc/edit-sessions 路径', async () => {
-    const req = mockReq({ url: '/v1/doc/edit-sessions', body: { file: source } });
+    const req = mockReq({
+      url: '/v1/doc/edit-sessions',
+      body: { file: source },
+    });
     const out = mockRes();
     const handled = await dispatchOfficeRoutes(
       'POST',

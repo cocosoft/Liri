@@ -1,0 +1,13 @@
+{
+  "name": "@openliri/cloud-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "openliri 云端认证与租户服务 MVP（Phase 1）；独立可部署，不依赖桌面端构建",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
+    "start": "bun run src/server.ts",
+    "smoke": "bun run src/smoke.ts"
+  }
+}

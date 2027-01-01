@@ -33,7 +33,7 @@ describe('PDF 表单填写（类型化字段）', () => {
     expect(byName.theme?.value).toBe('Dark');
     expect(byName.theme?.options).toEqual(['Light', 'Dark']);
     expect(
-      byName.theme?.widgets?.map((widget) => widget.option).sort(),
+      byName.theme?.widgets?.map((widget) => widget.option).sort()
     ).toEqual(['Dark', 'Light']);
     expect(byName.name?.widgets?.[0]?.pageIndex).toBe(0);
     expect(byName.name?.widgets?.[0]?.width).toBeGreaterThan(0);
@@ -56,19 +56,19 @@ describe('PDF 表单填写（类型化字段）', () => {
     const unchecked = await fillPdfFormBuffer(fixture, { agree: false });
     const fields = await getPdfFormFieldsBuffer(unchecked);
     expect(fields.find((f) => f.name === 'agree')?.value).toBe(false);
+    await expect(fillPdfFormBuffer(fixture, { missing: 'x' })).rejects.toThrow(
+      /不存在字段/
+    );
     await expect(
-      fillPdfFormBuffer(fixture, { missing: 'x' }),
-    ).rejects.toThrow(/不存在字段/);
-    await expect(
-      fillPdfFormBuffer(fixture, { locked: 'changed' }),
+      fillPdfFormBuffer(fixture, { locked: 'changed' })
     ).rejects.toThrow(/只读/);
     await expect(
-      fillPdfFormBuffer(fixture, { name: 'Alice' }, true),
+      fillPdfFormBuffer(fixture, { name: 'Alice' }, true)
     ).rejects.toThrow(/必填表单字段未填写：email/);
     const flattened = await fillPdfFormBuffer(
       fixture,
       { name: 'Alice', email: 'alice@example.com' },
-      true,
+      true
     );
     expect(flattened.length).toBeGreaterThan(0);
   });

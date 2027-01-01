@@ -1,0 +1,10 @@
+{
+  "name": "openliri-cloud-auth-client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
+    "cli": "bun run src/cli.ts"
+  }
+}

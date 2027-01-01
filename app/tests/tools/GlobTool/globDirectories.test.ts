@@ -61,6 +61,8 @@ describe('glob 目录项匹配（#2799）', () => {
     const root = makeRoot();
     const r = await globAsync('sessions', root);
     expect(r.filenames).toHaveLength(1);
-    expect(r.filenames[0].replace(/\\/g, '/').endsWith('/sessions/')).toBe(true);
+    expect(r.filenames[0].replace(/\\/g, '/').endsWith('/sessions/')).toBe(
+      true
+    );
   });
 });

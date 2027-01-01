@@ -21,7 +21,10 @@ describe('stripThinkOnlyProjectedText (#2817)', () => {
     const events = [
       {
         type: 'assistant/thinking',
-        data: { messageId: 'a1', content: '为了效率,我先并行 todo_write + bash。' },
+        data: {
+          messageId: 'a1',
+          content: '为了效率,我先并行 todo_write + bash。',
+        },
       },
       {
         type: 'assistant/tool_call',
@@ -42,8 +45,14 @@ describe('stripThinkOnlyProjectedText (#2817)', () => {
       blocks: [{ id: 'tx', type: 'text', content: '正常答复' }],
     };
     const events = [
-      { type: 'assistant/thinking', data: { messageId: 'a2', content: '内部思考' } },
-      { type: 'assistant/text', data: { messageId: 'a2', content: '正常答复' } },
+      {
+        type: 'assistant/thinking',
+        data: { messageId: 'a2', content: '内部思考' },
+      },
+      {
+        type: 'assistant/text',
+        data: { messageId: 'a2', content: '正常答复' },
+      },
     ];
     const out = stripThinkOnlyProjectedText([msg], events);
     expect(out[0].content).toBe('正常答复');

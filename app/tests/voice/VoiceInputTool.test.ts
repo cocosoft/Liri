@@ -795,7 +795,6 @@ describe('voice_input 命名与可见性（G4/G1/G5）', () => {
   it('chat 任务面裁剪后包含 voice_input', () => {
     expect(getRealToolNamesForTask('chat')).toContain('voice_input');
   });
-
 });
 
 describe('voice_input transcribeFile（G2/G3/G8）', () => {

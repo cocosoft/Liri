@@ -50,8 +50,16 @@ describe('#2823 seeded 续跑轮上下文守卫', () => {
         role: 'assistant',
         content: '',
         tool_calls: [
-          { id: 'c-done', type: 'function', function: { name: 'powershell', arguments: '{}' } },
-          { id: 'c-pending', type: 'function', function: { name: 'todo_write', arguments: '{}' } },
+          {
+            id: 'c-done',
+            type: 'function',
+            function: { name: 'powershell', arguments: '{}' },
+          },
+          {
+            id: 'c-pending',
+            type: 'function',
+            function: { name: 'todo_write', arguments: '{}' },
+          },
         ],
       },
       { role: 'tool', tool_call_id: 'c-done', content: 'ps-ok' },

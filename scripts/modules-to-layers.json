@@ -120,6 +120,7 @@
     "cost":     { "layer": "infra", "description": "成本追踪" },
     "analytics":{ "layer": "infra", "description": "数据分析" },
     "constants":{ "layer": "infra", "description": "常量定义" },
+    "contracts":{ "layer": "infra", "description": "跨模块可执行契约断言（#2912）" },
     "common":   { "layer": "infra", "description": "公共工具" },
     "types":    { "layer": "core", "description": "类型定义（纯类型、无出向依赖；归 core 后各层引用自动合法）" },
     "utils":    { "layer": "infra", "description": "通用工具" },

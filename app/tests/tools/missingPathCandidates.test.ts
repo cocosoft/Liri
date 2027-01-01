@@ -12,7 +12,10 @@ const root = mkdtempSync(join(tmpdir(), 'missing-path-candidates-'));
 const ctx = { options: { cwd: root } } as unknown as ToolUseContext;
 
 mkdirSync(join(root, 'app', 'src', 'chat'), { recursive: true });
-writeFileSync(join(root, 'app', 'src', 'chat', 'toolTurnBudget.ts'), 'export {};');
+writeFileSync(
+  join(root, 'app', 'src', 'chat', 'toolTurnBudget.ts'),
+  'export {};'
+);
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
@@ -32,7 +35,10 @@ describe('missing path basename candidates', () => {
 
   it('grep 搜索路径不存在时也给出候选', async () => {
     const result = await new GrepTool().execute(
-      { pattern: 'x', searchPath: 'packages/query/src/query/toolTurnBudget.ts' },
+      {
+        pattern: 'x',
+        searchPath: 'packages/query/src/query/toolTurnBudget.ts',
+      },
       ctx
     );
     expect(JSON.stringify(result)).toContain('toolTurnBudget.ts');

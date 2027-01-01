@@ -226,143 +226,143 @@ export async function handleSteerSession(
       } else {
         // #2875：幂等判重→容量检查→写 queued 事件放入同一会话串行临界区
         await withSteerSessionLock(sessionId, async () => {
-        // 2026-12-25：无活跃 loop 时不再 503；落持久化 queued 事件（重启可恢复）
-        const append = (
-          chatManager as unknown as {
-            appendStreamEvent?: (
-              sid: string,
-              event: Record<string, unknown>
-            ) => Promise<{ ok?: boolean; reason?: string } | undefined>;
-            ensureDurabilityBarrier?: (
-              sid: string,
-              boundary: string
-            ) => Promise<void>;
-          }
-        ).appendStreamEvent;
-        if (typeof append !== 'function') {
-          sendApiError(res, {
-            status: 503,
-            code: 'service_unavailable',
-            message: '会话事件写入不可用',
-          });
-          return;
-        }
-        // #2841：同一次 steer 的幂等检查与容量检查共享一次 readSessionQueueEvents
-        let cachedQueueEvents: Awaited<
-          ReturnType<typeof readSessionQueueEvents>
-        > | null = null;
-        const loadQueueEvents = async (): Promise<
-          Awaited<ReturnType<typeof readSessionQueueEvents>>
-        > => {
-          if (cachedQueueEvents === null) {
-            const core = await import('@modules/runtime/api/CoreAPIImpl');
-            cachedQueueEvents = await readSessionQueueEvents(
-              core.getCoreAPI(),
-              sessionId
-            );
-          }
-          return cachedQueueEvents;
-        };
-        if (idempotencyKey) {
-          try {
-            const events = await loadQueueEvents();
-            const existing = findQueuedInputByIdempotencyKey(
-              events,
-              idempotencyKey
-            );
-            if (existing) {
-              res.writeHead(202, { 'Content-Type': 'application/json' });
-              res.end(
-                JSON.stringify({
-                  queued: existing.status === 'queued',
-                  sessionId,
-                  inputId: existing.inputId,
-                })
-              );
-              return;
+          // 2026-12-25：无活跃 loop 时不再 503；落持久化 queued 事件（重启可恢复）
+          const append = (
+            chatManager as unknown as {
+              appendStreamEvent?: (
+                sid: string,
+                event: Record<string, unknown>
+              ) => Promise<{ ok?: boolean; reason?: string } | undefined>;
+              ensureDurabilityBarrier?: (
+                sid: string,
+                boundary: string
+              ) => Promise<void>;
             }
-          } catch (err) {
-            logger.warn('Steer 幂等键检查失败，继续按新输入入队', {
-              sessionId,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }
-        }
-        // 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：待消费输入达到上限时拒绝入队
-        // #2841：容量/入队失败同样不应消耗限流配额，故限流放到校验之后
-        try {
-          const queueEvents = await loadQueueEvents();
-          const cap = planSessionInputEnqueue(queueEvents);
-          if (!cap.ok) {
+          ).appendStreamEvent;
+          if (typeof append !== 'function') {
             sendApiError(res, {
-              status: 429,
-              code: 'queue_full',
-              message: `输入队列已满（上限 ${cap.limit} 条）`,
+              status: 503,
+              code: 'service_unavailable',
+              message: '会话事件写入不可用',
             });
             return;
           }
-        } catch (capErr) {
-          logger.warn('输入队列容量检查失败，继续按新输入入队', {
-            sessionId,
-            error: capErr instanceof Error ? capErr.message : String(capErr),
-          });
-        }
-        if (!checkRateLimit(sessionId)) {
-          respondRateLimited();
-          return;
-        }
-        const now = Date.now();
-        const inputId = `in_${now.toString(36)}_${Math.random()
-          .toString(36)
-          .slice(2, 8)}`;
-        const appended = await append.call(chatManager, sessionId, {
-          type: 'context/steering',
-          schemaVersion: 1,
-          seq: 0,
-          time: now,
-          sessionId,
-          data: {
-            message: rawMessage,
-            text: rawMessage,
-            source: 'user',
-            inputId,
-            status: 'queued',
-            createdAt: now,
-            ...(idempotencyKey ? { idempotencyKey } : {}),
-          },
-        });
-        if (!appended?.ok) {
-          sendApiError(res, {
-            status: 500,
-            code: 'session_persist_failed',
-            message: '排队输入落盘失败',
-          });
-          return;
-        }
-        const barrier = (
-          chatManager as unknown as {
-            ensureDurabilityBarrier?: (
-              sid: string,
-              boundary: string
-            ) => Promise<void>;
+          // #2841：同一次 steer 的幂等检查与容量检查共享一次 readSessionQueueEvents
+          let cachedQueueEvents: Awaited<
+            ReturnType<typeof readSessionQueueEvents>
+          > | null = null;
+          const loadQueueEvents = async (): Promise<
+            Awaited<ReturnType<typeof readSessionQueueEvents>>
+          > => {
+            if (cachedQueueEvents === null) {
+              const core = await import('@modules/runtime/api/CoreAPIImpl');
+              cachedQueueEvents = await readSessionQueueEvents(
+                core.getCoreAPI(),
+                sessionId
+              );
+            }
+            return cachedQueueEvents;
+          };
+          if (idempotencyKey) {
+            try {
+              const events = await loadQueueEvents();
+              const existing = findQueuedInputByIdempotencyKey(
+                events,
+                idempotencyKey
+              );
+              if (existing) {
+                res.writeHead(202, { 'Content-Type': 'application/json' });
+                res.end(
+                  JSON.stringify({
+                    queued: existing.status === 'queued',
+                    sessionId,
+                    inputId: existing.inputId,
+                  })
+                );
+                return;
+              }
+            } catch (err) {
+              logger.warn('Steer 幂等键检查失败，继续按新输入入队', {
+                sessionId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
           }
-        ).ensureDurabilityBarrier;
-        if (typeof barrier === 'function') {
-          await barrier.call(chatManager, sessionId, 'before_next_step');
-        }
-        logger.info('Steering message queued durably', {
-          sessionId,
-          inputId,
-          length: rawMessage.length,
-        });
-        res.writeHead(202, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            queued: true,
+          // 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：待消费输入达到上限时拒绝入队
+          // #2841：容量/入队失败同样不应消耗限流配额，故限流放到校验之后
+          try {
+            const queueEvents = await loadQueueEvents();
+            const cap = planSessionInputEnqueue(queueEvents);
+            if (!cap.ok) {
+              sendApiError(res, {
+                status: 429,
+                code: 'queue_full',
+                message: `输入队列已满（上限 ${cap.limit} 条）`,
+              });
+              return;
+            }
+          } catch (capErr) {
+            logger.warn('输入队列容量检查失败，继续按新输入入队', {
+              sessionId,
+              error: capErr instanceof Error ? capErr.message : String(capErr),
+            });
+          }
+          if (!checkRateLimit(sessionId)) {
+            respondRateLimited();
+            return;
+          }
+          const now = Date.now();
+          const inputId = `in_${now.toString(36)}_${Math.random()
+            .toString(36)
+            .slice(2, 8)}`;
+          const appended = await append.call(chatManager, sessionId, {
+            type: 'context/steering',
+            schemaVersion: 1,
+            seq: 0,
+            time: now,
+            sessionId,
+            data: {
+              message: rawMessage,
+              text: rawMessage,
+              source: 'user',
+              inputId,
+              status: 'queued',
+              createdAt: now,
+              ...(idempotencyKey ? { idempotencyKey } : {}),
+            },
+          });
+          if (!appended?.ok) {
+            sendApiError(res, {
+              status: 500,
+              code: 'session_persist_failed',
+              message: '排队输入落盘失败',
+            });
+            return;
+          }
+          const barrier = (
+            chatManager as unknown as {
+              ensureDurabilityBarrier?: (
+                sid: string,
+                boundary: string
+              ) => Promise<void>;
+            }
+          ).ensureDurabilityBarrier;
+          if (typeof barrier === 'function') {
+            await barrier.call(chatManager, sessionId, 'before_next_step');
+          }
+          logger.info('Steering message queued durably', {
             sessionId,
             inputId,
-          })
-        );
+            length: rawMessage.length,
+          });
+          res.writeHead(202, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              queued: true,
+              sessionId,
+              inputId,
+            })
+          );
         });
       }
     } catch (loopErr) {

@@ -18,10 +18,13 @@ export interface RuntimeSessionGatewayRef {
     sessionId: string,
     options?: { limit?: number; offset?: number }
   ): Promise<UnifiedMessage[]>;
-  updateSession(
-    session: unknown,
-    options?: { touch?: boolean }
+  updateMessage?(
+    sessionId: string,
+    messageId: string,
+    message: UnifiedMessage
   ): Promise<void>;
+  foldMessageProjection?(sessionId: string): Promise<void>;
+  updateSession(session: unknown, options?: { touch?: boolean }): Promise<void>;
   deleteMessages(sessionId: string, messageIds: string[]): Promise<void>;
 }
 

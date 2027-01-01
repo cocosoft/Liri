@@ -30,9 +30,7 @@ export function resolveExternalImportAllowedRoots(): string[] {
   if (isLocalPrincipal(principal)) {
     roots.push(resolveTempDir(), resolveDownloadsDir(), resolveOutputDir());
   }
-  return [
-    ...new Set(roots.map((root) => canonicalizeWorkspacePath(root))),
-  ];
+  return [...new Set(roots.map((root) => canonicalizeWorkspacePath(root)))];
 }
 
 export type ExternalImportPathResult =

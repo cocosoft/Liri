@@ -118,7 +118,10 @@ describe('项目 worktrees —— sandboxPath 租户边界（#2834）', () => {
       const root = resolveScopedWorkspaceRoot(principal);
       mkdirSync(root, { recursive: true });
       projectStub = { id: 'proj_x', sandboxPath: outside };
-      const payload = JSON.stringify({ path: join(outside, 'wt'), action: 'test' });
+      const payload = JSON.stringify({
+        path: join(outside, 'wt'),
+        action: 'test',
+      });
 
       const list = makeRes();
       await runWithPrincipal(principal, () =>

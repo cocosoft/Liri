@@ -125,6 +125,11 @@ export abstract class CoreAPIImplBase {
         }
         return sharedMessageSnapshotStore;
       },
+      persistClearedApprovalMarkers: (sessionId, messageIds) =>
+        this.messageMutation.persistClearedApprovalMarkers(
+          sessionId,
+          messageIds
+        ),
     });
 
   /** B3（2026-10-05）：消息编辑 / 回滚实现（外迁 `messageMutation.ts`） */

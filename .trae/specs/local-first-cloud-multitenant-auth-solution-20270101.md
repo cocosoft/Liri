@@ -300,11 +300,12 @@ liri-website 不持有密钥、不存租户数据、不实现认证后端
 - 实现独立云端 `auth-service`（OIDC/OAuth2 PKCE + Device Code、refresh 轮换/重放检测、登出撤销、JWKS/密钥轮换、限流）与 `tenant-service`（租户/成员/邀请/RBAC/租户切换授权/审计）。
 - 部署到 staging（按 §5.3 的域名/反向代理规划），完成服务端租户隔离测试、负向安全测试与审计落盘。
 - 完成 Liri 客户端登录契约联调（先 CLI/开发版）；不对本地功能引入登录依赖。
-- **实施进度（2027-01-01）**：首个可运行切片已落盘于 [services/cloud-auth/README.md](../../services/cloud-auth/README.md)（认证/租户核心、OIDC/Device Flow/refresh 轮换、持久签名密钥、限流、HTTP API；28 项测试通过、类型检查通过；详见 [Phase 1 执行计划](./local-first-cloud-phase1-plan-20270101.md)）。staging 部署、KMS 适配器、共享限流、邮件发送与控制台/CLI 联调尚未完成。
+- **实施进度（2027-01-01）**：首个可运行切片已落盘于 [services/cloud-auth/README.md](../../services/cloud-auth/README.md)（认证/租户核心、OIDC/Device Flow/refresh 轮换、持久签名密钥、限流、请求体上限、HTTP API、容器部署产物，并完成首轮独立审查修复；101 项测试通过、类型检查通过；详见 [Phase 1 执行计划](./local-first-cloud-phase1-plan-20270101.md)）。staging 部署、KMS 适配器、共享限流、邮件发送与控制台/CLI 联调尚未完成。
 - **退出条件**：授权码/PKCE/state/nonce/重定向校验、Device Flow、refresh 重放撤销、跨租户访问拒绝、越权角色/最后 owner 不变量、令牌与日志脱敏测试通过；契约测试与 OIDC 配置校验通过。
 
 ### Phase 2 — Liri 客户端云账号模块
 
+- 进展（2027-01-01）：客户端核心 SDK 已落地于 `services/cloud-auth-client`（PKCE 登录 URL/换码、刷新令牌串行 single-flight、租户切换、Device Flow 含 `slow_down`、CloudApiClient 401 单次刷新重试与错误信封映射；`PlatformTokenStore` 提供 Linux `secret-tool`、macOS `security`、Windows DPAPI 适配；`CloudAccountManager` 按账号隔离存储、切换账号中止在途请求并丢弃迟到响应；`redactForCloudUpload` 本机脱敏预览（凭据字段/本地路径/令牌/循环引用）与 `CloudSyncClient` 显式确认上传/撤回（更新需 version）；`CloudResourceApi` 类型化封装 workspace/session/配额/用量接口；`ScopedCloudCache` 按账号/租户/用户分桶并通过租约拒绝迟到写入；Device Flow 联调 CLI 只打印账号摘要不输出 token；16 项测试通过）；`CLOUD_ACCOUNT`/`CLOUD_SYNC` 已在 `packages/kernel/src/core/featureFlags.ts` 登记（默认 false，env 覆盖契约测试通过）；认证服务提供部署自检 `smoke.ts`（77 项服务测试通过）；Liri 客户端模块接入、登录/账号/租户切换 UI 与跨进程 token owner 约束验证待后续。
 - 新增 Cloud Account/Auth 模块、OS 安全存储、单一 token owner/跨进程刷新约束、Cloud API Client、登录/登出/刷新/账号与租户切换 UI。
 - 保持本地功能默认离线可用；完成认证失败/网络失败/离线/取消/多账号隔离/切换代次测试；feature flag 可关闭云端入口。
 - **退出条件**：无明文 token/配置/日志泄露；并发刷新单飞与跨进程约束验证通过；云端 token 被本地 `/v1/*` 拒绝；登出/切换清凭据、取消请求、隔离缓存；模型供应商 OAuth 不回归。
@@ -398,7 +399,7 @@ liri-website 不持有密钥、不存租户数据、不实现认证后端
 | MFA/Passkey/密码找回/邮箱验证 | 不纳入 Phase 1 首切片，Phase 2/3 补齐；公开发布前必须具备邮箱验证与密码找回，MFA/Passkey 按合规要求启用（建议默认启用） | 后续阶段；未实现 |
 | 数据驻留/合规 | 默认中国大陆境内（`cn`）部署与存储，默认禁止跨境传输；上线前完成 PIPL/隐私告知/留存/导出删除评审；其他区域需单独评估后按单区域驻留配置 | 上线门禁；不在方案中虚构法律结论 |
 | 部署形态 | 单容器/进程 + SQLite 持久卷 + 密钥文件卷（或 KMS），TLS 在反向代理终止；服务默认绑定 `127.0.0.1`，健康检查 `/health`；多实例前先替换限流/会话共享存储 | 部署清单与镜像构建为后续工作 |
-| Feature flag 名称 | Phase 2 在 `packages/kernel/src/core/featureFlags.ts` 单一事实源登记 `CLOUD_ACCOUNT`（默认 false）与 `CLOUD_SYNC`（默认 false）；env 覆盖按既有 `FEATURE_<NAME>` 约定；Phase 1 不修改客户端 | 名称已定；Phase 2 登记 |
+| Feature flag 名称 | Phase 2 在 `packages/kernel/src/core/featureFlags.ts` 单一事实源登记 `CLOUD_ACCOUNT`（默认 false）与 `CLOUD_SYNC`（默认 false）；env 覆盖按既有 `FEATURE_<NAME>` 约定；Phase 1 不修改客户端 | 已登记（默认 false，env 覆盖 true-only，契约测试通过） |
 | 契约/威胁模型评审 | 以当前契约 + Phase 1 实现/负向测试为基线，进入 staging 前完成独立评审并登记结论；不阻塞本地开发 | 待签核 |
 | 存量 Issue 范围标注 | 维持需 GitHub 权限的 Phase 0 尾项；不在无权限环境下伪造完成 | 待执行 |
 
@@ -421,4 +422,59 @@ liri-website 不持有密钥、不存租户数据、不实现认证后端
 | 2027-01-01 | 初版：固化 Liri 本机单用户 + openliri.com 云端多租户 + 统一认证边界；评估 liri-website 为静态 Astro 官网，不建议在其中实现多租户认证后端；给出云端模块、客户端接入、数据边界、Issue 分类与分阶段路线 |
 | 2027-01-01 | v2 优化：新增核心不变量/非目标；明确 public/confidential 客户端凭据边界、系统浏览器与 loopback/Device Flow 安全要求、单一 token owner 与跨进程刷新约束；明确 access token 绑定 active tenant、租户切换重签与服务端权限不变量；补齐凭据存储/登出/切换代次/缓存隔离、数据删除导出与合规边界；收敛域名/部署/令牌/同步冲突等默认决策；补齐负向安全验收矩阵、阶段退出条件与风险缓解 |
 | 2027-01-01 | Phase 1 首切片：新增独立服务 `services/cloud-auth`（ES256 JWT/JWKS、PKCE 授权码、refresh 轮换/重放撤销、Device Flow、租户/RBAC/邀请/审计、HTTP API），24 项测试与类型检查通过；staging/生产密钥管理/限流/CLI 联调仍待完成 |
-| 2027-01-01 | Phase 1 尾项裁决与实现：固化签名密钥托管、限流、邀请/邮件、MFA、数据驻留、部署形态、feature flag 名称等待决策项；实现持久化文件签名密钥库与登录/OAuth/租户端点限流（28 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 尾项裁决与实现：固化签名密钥托管、限流、邀请/邮件、MFA、数据驻留、部署形态、feature flag 名称等待决策项；实现持久化文件签名密钥库、登录/OAuth/租户端点限流、请求体上限与容器部署产物（30 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 独立审查修复：浏览器授权登录接续、可信代理 IP/限流修复、scope 强制、OAuth 错误码、nonce 强制、`/device` 确认页、邀请撤销端点、CSRF 防护、租户不变量与会话撤销、统一 policy、refresh/audit 异常语义、审计 requestId 与哈希链、流式请求体限制、CORS 配置（44 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 生命周期与运维补齐：过期数据清理任务、账户级 `revoke-all`、access token 单 `jti` 撤销、admin token 触发的签名密钥轮换端点（47 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 邀请邮件投递：`WebhookEmailSender`、`exposeInvitationToken` 默认关闭、未配置邮件返回 503、投递失败撤销邀请并返回 502（50 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 邮箱验证与密码找回：验证/重置 token、注册自动发验证邮件、密码重置撤销全部会话、邀请接受前校验邮箱已验证（54 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 TOTP MFA：加密 secret 存储、恢复码、enroll/confirm/disable/status、API 与浏览器登录二次验证（58 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 共享限流：SQLite `StoreRateLimiter` 重启持久化/同机多实例共享，服务端默认 sqlite 可配 memory（59 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 邮件 outbox：加密载荷落库、后台 flush、指数退避重试与失败标记，服务端 webhook 默认走 outbox（60 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 Passkey/WebAuthn：CBOR/COSE 解析、注册/断言验签、passkey 第二因素登录与 signCount 回归保护（62 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 Idempotency-Key：租户创建/邀请创建/邀请接受支持 24h 幂等重放与冲突检测（64 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 游标分页：租户/成员/审计列表支持 limit/cursor/nextCursor 与非法参数校验（66 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 outbox 运维与部署产物：admin outbox 查询/重试端点、docker-compose 与 nginx 示例（67 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 密钥保留/轮换与审计导出：按年龄裁剪非 active 签名密钥、定时轮换配置、admin 审计分页导出（含哈希链字段）（69 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 Passkey 无密码首因素登录：通用挑战选项（不泄露账号存在性）+ 断言登录会话创建（70 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 数据生命周期：账号数据导出与 owner 确认删除租户并清理关联会话/邀请/令牌（71 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 账号注销：密码/MFA/确认串校验、共享租户唯一 owner 冲突保护、个人租户与用户数据清理（73 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 浏览器 Passkey 胶水：`/login` 无密码登录与 `/login/mfa` 第二因素 WebAuthn 脚本（74 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 outbox 失败告警：可选 webhook 上报失败批次最小摘要（无邮箱/token/载荷），5s 超时（75 项测试、类型检查通过） |
+| 2027-01-01 | Phase 1 签名密钥加密文件存储：可选 passphrase 文件，scrypt+AES-256-GCM 加密落盘并支持 legacy v1 读取（76 项测试、类型检查通过） |
+| 2027-01-01 | Phase 2 客户端核心 SDK：`services/cloud-auth-client` 实现 PKCE、刷新 single-flight、租户切换、Device Flow 与 CloudApiClient（3 项 SDK 测试通过） |
+| 2027-01-01 | Phase 2 OS 安全存储适配：`PlatformTokenStore` 支持 Linux secret-tool / macOS security / Windows DPAPI（加密文件），命令运行器可注入并覆盖跨平台单测（6 项 SDK 测试通过） |
+| 2027-01-01 | Phase 2 Feature flag 登记：`CLOUD_ACCOUNT`/`CLOUD_SYNC` 默认 false、`FEATURE_*` true-only 覆盖契约测试通过 |
+| 2027-01-01 | Phase 1 部署自检：`smoke.ts` 校验 health/discovery/JWKS（77 项服务测试通过） |
+| 2027-01-01 | Phase 2 CLI 联调：Device Flow CLI 打印用户码/账号摘要、不输出 token，调用 /v1/me 后撤销（7 项 SDK 测试通过） |
+| 2027-01-01 | Phase 2 多账号隔离：`CloudAccountManager` 按账号分桶存储凭据，切换账号中止在途请求并丢弃迟到响应（9 项 SDK 测试通过） |
+| 2027-01-01 | Phase 1 认证加固：Passkey 仅接受 none attestation（拒绝 packed 等未校验声明）；Passkey-only 账号注销不再误要求 TOTP code（79 项服务测试通过） |
+| 2027-01-01 | Phase 1 跨主机共享限流：零依赖 Redis RESP 客户端 + Lua 原子固定窗口 + 故障本地降级（81 项服务测试通过） |
+| 2027-01-01 | Phase 1 会话管理：`GET /v1/auth/sessions` 与 `DELETE /v1/auth/sessions/{sessionId}` 支持查看/撤销指定会话及刷新令牌（82 项服务测试通过） |
+| 2027-01-01 | Phase 1 KMS/Secret Manager 外部命令适配：`CommandSigningKeyStore` 以 load/save 子命令 + stdin/stdout JSON 对接密钥管理 CLI（84 项服务测试通过） |
+| 2027-01-01 | Phase 1 运维稳定性：限流存储配置校验、SIGTERM/SIGINT 优雅关闭（flush outbox 后停监听/关库），本地进程 smoke 自检通过 |
+| 2027-01-01 | Phase 1 云端资源契约：`GET/POST /v1/workspaces` 与 `/v1/sessions`，租户+用户隔离、角色权限、审计与幂等键（85 项服务测试通过） |
+| 2027-01-01 | Phase 3 配额/用量基础：30 天窗口租户配额、`GET/PUT /v1/quota`、`GET /v1/usage`、服务端用量记账与超配额 429（86 项服务测试通过） |
+| 2027-01-01 | Phase 3 同步冲突基础：workspace/cloud session 版本号乐观并发更新（`409 VERSION_CONFLICT`）与删除接口（86 项服务测试通过，764 expect） |
+| 2027-01-01 | Phase 3 上传预览脱敏：客户端 `redactForCloudUpload` 本机遮蔽凭据/本地路径/令牌/循环引用，不修改原对象（11 项 SDK 测试通过） |
+| 2027-01-01 | Phase 3 显式上传/撤回：cloud session 支持 32KiB `content` 与版本冲突，`CloudSyncClient` 强制确认、脱敏后上传、更新带 version、可撤回（13 项 SDK 测试通过，86 项服务测试/766 expect） |
+| 2027-01-01 | Phase 1 密码修改：`POST /v1/auth/password/change` 重新验证当前密码、撤销全部会话（含 Web 会话）与刷新令牌并审计（87 项服务测试通过/775 expect） |
+| 2027-01-01 | Phase 3 模型代理：`POST /v1/model-proxy/chat/completions` 服务端凭据转发、角色权限、配额预检与上游 usage 记账（89 项服务测试通过/793 expect） |
+| 2027-01-01 | Phase 1 审计外部留存：按 rowid 游标批量 webhook 导出、失败不推进游标可重试、可配周期任务（91 项服务测试通过/811 expect） |
+| 2027-01-01 | Phase 3 配额补偿：模型代理响应后超配额仍记账避免丢账，后续调用配额预检 429 拦截（92 项服务测试通过/820 expect） |
+| 2027-01-01 | Phase 1 MFA 恢复码轮换：密码 + 有效 MFA 码校验后替换旧恢复码并审计（93 项服务测试通过/830 expect） |
+| 2027-01-01 | Phase 2 浏览器账户页：`/account` 展示资料/会话并提供撤销、改密、登出入口，CSRF 双提交、不持久化 token（94 项服务测试通过/841 expect） |
+| 2027-01-01 | Phase 3 用量汇总接口：`GET /v1/usage/summary?from=&to=` 按指标聚合数量/事件数并校验范围与权限（95 项服务测试通过/851 expect） |
+| 2027-01-01 | Phase 3 用量成本账本：按配置单价估算 `costMicros` 并随事件/汇总统计（95 项服务测试通过/853 expect） |
+| 2027-01-01 | Phase 2/3 类型化资源 API：`CloudResourceApi` 封装资料、workspace/session、配额与用量查询（15 项 SDK 测试通过/109 expect） |
+| 2027-01-01 | Phase 2 作用域缓存：`ScopedCloudCache` 按账号/租户/用户隔离，失效后拒绝迟到写入（16 项 SDK 测试通过/124 expect） |
+| 2027-01-01 | Phase 3 账单基础：按周期生成用量成本快照账单、列表与标记已支付（owner/admin 权限、跨租户隔离、审计）（96 项服务测试通过/873 expect） |
+| 2027-01-01 | Phase 2/3 账单客户端接入与幂等：发票创建支持 Idempotency-Key，SDK `CloudResourceApi` 增加账单生成/列表/支付方法（96 项服务/876 expect，17 项 SDK/130 expect） |
+| 2027-01-01 | Phase 3 账单作废：`POST /v1/billing/invoices/{id}/void` 仅 issued 可作废并幂等、审计，SDK 增加 `voidInvoice`（96 项服务/881 expect，17 项 SDK/132 expect） |
+| 2027-01-01 | Phase 1 运维统计：admin token 保护的 `GET /admin/stats` 汇总核心资源计数（97 项服务测试通过/896 expect） |
+| 2027-01-01 | Phase 1 TOTP 防重放：持久化已用时间步并拒绝同一步重复验证码（97 项服务测试通过/898 expect） |
+| 2027-01-01 | Phase 1 管理目录：admin 用户/租户分页检索（关键字过滤、游标分页、安全字段）（98 项服务测试通过/915 expect） |
+| 2027-01-01 | Phase 3 账单退款：已支付账单退款记录、累计退款上限校验、退款列表与 SDK 方法（98 项服务/926 expect，17 项 SDK/135 expect） |
+| 2027-01-01 | Phase 1 租户数据导出：owner 导出成员/邀请/工作区/云端会话/配额用量/账单（去敏感字段）（99 项服务测试通过/945 expect） |
+| 2027-01-01 | Phase 2 邮件链接页面：`/verify-email` 与 `/reset-password` 使用 URL hash token 调用验证/重置接口（100 项服务测试通过/955 expect） |
+| 2027-01-01 | Phase 2 认证入口页面：`/register`、`/forgot-password` 与登录页链接，`/account` 纳入 return_to 白名单（101 项服务测试通过/964 expect） |
+| 2027-01-01 | Phase 2 账户页 Passkey 管理：`/account` 支持列出/注册/删除 Passkey（96 项服务/885 expect） |

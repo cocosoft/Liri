@@ -41,10 +41,7 @@ describe('第一批过时/已废弃代码清理守卫', () => {
   it('未挂载聊天胶囊与旧客户端 Project 类型已移除；ApprovalModeToggle 按 CD07 保留', () => {
     expect(
       existsSync(
-        join(
-          REPO_ROOT,
-          'client/src/components/ChatArea/ApprovalModeToggle.tsx'
-        )
+        join(REPO_ROOT, 'client/src/components/ChatArea/ApprovalModeToggle.tsx')
       )
     ).toBe(true);
     expect(

@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -45,9 +40,7 @@ describe('sandbox integrity session scope', () => {
     expect('error' in relativeParsed).toBe(false);
     if (!('error' in relativeParsed)) {
       expect(relativeParsed.scan).toBe(true);
-      expect(relativeParsed.cwd?.toLowerCase()).toContain(
-        'worktrees'
-      );
+      expect(relativeParsed.cwd?.toLowerCase()).toContain('worktrees');
     }
     expect(
       parseIntegrityScopeQuery(
@@ -75,7 +68,9 @@ describe('sandbox integrity session scope', () => {
         // 无权限创建 junction/symlink 的平台跳过该用例（生产仍需 realpath 校验）
         return;
       }
-      expect(parseIntegrityScopeQuery(`?cwd=${encodeURIComponent(link)}`, repo)).toEqual({
+      expect(
+        parseIntegrityScopeQuery(`?cwd=${encodeURIComponent(link)}`, repo)
+      ).toEqual({
         error: 'cwd 必须位于项目根目录内',
       });
       expect(

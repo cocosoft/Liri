@@ -14,7 +14,9 @@ describe('resolveSessionTitle (#2824)', () => {
   });
 
   it('顶层 title 优先；均缺失返回空串', () => {
-    expect(resolveSessionTitle('真实标题', { title: '旧标题' })).toBe('真实标题');
+    expect(resolveSessionTitle('真实标题', { title: '旧标题' })).toBe(
+      '真实标题'
+    );
     expect(resolveSessionTitle(undefined, undefined)).toBe('');
   });
 });

@@ -217,9 +217,8 @@ export async function registerSandboxSpis(
         const { getLogger: getSandboxLogger } =
           await import('@openliri/infra/monitoring/logs/Logger');
         try {
-          const {
-            cleanupStaleWindowsSandboxTempDirs,
-          } = await import('@openliri/tool-runtime/shell/windowsShellSandbox');
+          const { cleanupStaleWindowsSandboxTempDirs } =
+            await import('@openliri/tool-runtime/shell/windowsShellSandbox');
           const removedTemps = cleanupStaleWindowsSandboxTempDirs();
           if (removedTemps.length > 0) {
             getSandboxLogger('sandbox:posture').info(

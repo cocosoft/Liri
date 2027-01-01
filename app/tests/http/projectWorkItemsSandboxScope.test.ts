@@ -16,8 +16,11 @@ import {
 } from '../../src/infrastructure/http/handlers/project-work-items-handler';
 
 const roots: string[] = [];
-let projectStub: { id: string; sandboxPath: string; workspaceId?: string } | null =
-  null;
+let projectStub: {
+  id: string;
+  sandboxPath: string;
+  workspaceId?: string;
+} | null = null;
 let getWorkspaceContextCalls = 0;
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
@@ -110,11 +113,7 @@ describe('项目工作项 —— sandboxPath 租户边界（#2831）', () => {
 
       const listCall = makeRes();
       await runWithPrincipal(principal, () =>
-        handleListProjectWorkItems(
-          makeReq(),
-          listCall.res,
-          'proj_x'
-        )
+        handleListProjectWorkItems(makeReq(), listCall.res, 'proj_x')
       );
       expect(listCall.read().status).toBe(403);
 

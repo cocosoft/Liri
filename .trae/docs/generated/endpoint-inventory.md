@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**504** ｜ 后端路径：**582**
+> 客户端端点：**515** ｜ 后端路径：**586**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（504）
+## 客户端端点（515）
 
 | key | 路径 |
 |---|---|
@@ -96,8 +96,19 @@
 | `doc.delete` | `/v1/doc/delete` |
 | `doc.download` | `/v1/doc/download` |
 | `doc.edit` | `/v1/doc/edit` |
+| `doc.editSessions` | `/v1/doc/edit-sessions` |
+| `doc.editSession` | `/v1/doc/edit-sessions/%3Ap` |
+| `doc.editSessionCommit` | `/v1/doc/edit-sessions/%3Ap/commit` |
+| `doc.editSessionDiscard` | `/v1/doc/edit-sessions/%3Ap/discard` |
+| `doc.editSessionFormFields` | `/v1/doc/edit-sessions/%3Ap/form-fields` |
+| `doc.editSessionOperations` | `/v1/doc/edit-sessions/%3Ap/operations` |
+| `doc.editSessionOverlays` | `/v1/doc/edit-sessions/%3Ap/overlays` |
+| `doc.editSessionRebase` | `/v1/doc/edit-sessions/%3Ap/rebase` |
+| `doc.editSessionRedo` | `/v1/doc/edit-sessions/%3Ap/redo` |
+| `doc.editSessionUndo` | `/v1/doc/edit-sessions/%3Ap/undo` |
 | `doc.export` | `/v1/doc/export` |
 | `doc.history` | `/v1/doc/history` |
+| `doc.pdfFormFieldsByPath` | `/v1/doc/pdf-form-fields?path=%3Ap` |
 | `doc.print` | `/v1/doc/print` |
 | `doc.rename` | `/v1/doc/rename` |
 | `doc.status` | `/v1/doc/status` |
@@ -515,7 +526,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（582）
+## 后端路由（586）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -586,6 +597,7 @@
 | `/v1/checkpoints` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/checkpoints/:p` | `DELETE`, `GET` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/checkpoints/:p/rollback` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
+| `/v1/client-memory/report` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/cockpit` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/cockpit/:p/history` | — | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/cockpit/:p/takeover` | — | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
@@ -873,8 +885,11 @@
 | `/v1/projects/:p/worktrees/actions` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/worktrees/handoff` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/worktrees/remove` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/health` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/health/cleanup` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/migrate` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/migrate-files` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/reorder` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/providers` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/providers/:p` | `DELETE`, `GET`, `PUT` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/providers/:p/models` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
@@ -1104,7 +1119,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（132）：
+- 仅后端有、客户端未匹配路径（134）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1126,6 +1141,7 @@
 - `/v1/checkpoints`
 - `/v1/checkpoints/:p`
 - `/v1/checkpoints/:p/rollback`
+- `/v1/client-memory/report`
 - `/v1/cron/:p/history:p`
 - `/v1/cron/:p/pause`
 - `/v1/cron/:p/resume`
@@ -1191,6 +1207,7 @@
 - `/v1/projects/:p/worktrees/actions`
 - `/v1/projects/:p/worktrees/handoff`
 - `/v1/projects/:p/worktrees/remove`
+- `/v1/projects/health/cleanup`
 - `/v1/sandbox/integrity`
 - `/v1/sandbox/integrity/repair`
 - `/v1/sessions/:p/continue`
@@ -1237,7 +1254,7 @@
 - `/v1/workspaces/:p/projects/:p/items`
 - `/v1/workspaces/:p/projects/:p/rules`
 - `/v1/workspaces/:p/templates`
-- 仅客户端有、后端未匹配路径（33）：
+- 仅客户端有、后端未匹配路径（44）：
 - `/v1/calendar/events`
 - `/v1/calendar/events/:p`
 - `/v1/calendar/events/:p/status`
@@ -1249,8 +1266,19 @@
 - `/v1/doc/delete`
 - `/v1/doc/download`
 - `/v1/doc/edit`
+- `/v1/doc/edit-sessions`
+- `/v1/doc/edit-sessions/%3Ap`
+- `/v1/doc/edit-sessions/%3Ap/commit`
+- `/v1/doc/edit-sessions/%3Ap/discard`
+- `/v1/doc/edit-sessions/%3Ap/form-fields`
+- `/v1/doc/edit-sessions/%3Ap/operations`
+- `/v1/doc/edit-sessions/%3Ap/overlays`
+- `/v1/doc/edit-sessions/%3Ap/rebase`
+- `/v1/doc/edit-sessions/%3Ap/redo`
+- `/v1/doc/edit-sessions/%3Ap/undo`
 - `/v1/doc/export`
 - `/v1/doc/history`
+- `/v1/doc/pdf-form-fields?path=%3Ap`
 - `/v1/doc/print`
 - `/v1/doc/rename`
 - `/v1/doc/status`

@@ -269,7 +269,10 @@ describe('searchMemory（统一服务）', () => {
     expect(out.degraded).toBe(true);
     expect(out.mode).toBe('keyword-only');
     expect(out.degradedReasons).toEqual(
-      expect.arrayContaining(['semantic-search-unavailable', 'llm-select-fallback'])
+      expect.arrayContaining([
+        'semantic-search-unavailable',
+        'llm-select-fallback',
+      ])
     );
   });
 

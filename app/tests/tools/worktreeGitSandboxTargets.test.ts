@@ -131,9 +131,12 @@ describe('linked worktree gitdir 写授权', () => {
           (target) => resolve(target).startsWith(resolve(outsideRepo))
         )
       ).toBe(false);
-      expect(collectSessionIntegrityRoots({ projectRoot: project, sessionCwd: project })).not.toContain(
-        resolve(outsideGitDir)
-      );
+      expect(
+        collectSessionIntegrityRoots({
+          projectRoot: project,
+          sessionCwd: project,
+        })
+      ).not.toContain(resolve(outsideGitDir));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

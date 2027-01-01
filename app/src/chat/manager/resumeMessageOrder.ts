@@ -316,7 +316,11 @@ function dedupeAssistantDeclarations<T extends OrderableChatMessage>(
 
 /** #2823：同一 owner 下的 tool 结果按 assistant tool_calls 声明顺序重排。 */
 export function reorderToolResultsByDeclaration<
-  T extends OrderableChatMessage & { tool_call_id?: string; toolCallId?: string; metadata?: { toolCallId?: unknown } },
+  T extends OrderableChatMessage & {
+    tool_call_id?: string;
+    toolCallId?: string;
+    metadata?: { toolCallId?: unknown };
+  },
 >(messages: readonly T[]): readonly T[] {
   const out = [...messages];
   for (let i = 0; i < out.length; i++) {

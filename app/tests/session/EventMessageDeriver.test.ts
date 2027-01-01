@@ -343,7 +343,9 @@ describe('deriveMessagesFromEvents', () => {
     const a = messages.find((m) => m.id === 'a1');
     expect(a?.content).toBe('SWITCH5_OK');
     expect(a?.blocks?.find((b) => b.type === 'status')?.content).toBe('准备中');
-    expect(a?.blocks?.find((b) => b.type === 'text')?.content).toBe('SWITCH5_OK');
+    expect(a?.blocks?.find((b) => b.type === 'text')?.content).toBe(
+      'SWITCH5_OK'
+    );
   });
   it('投影正文更完整时保持投影优先（不误伤正常路径）', () => {
     const events: LiriEvent[] = [
@@ -576,4 +578,3 @@ describe('deriveSessionStats', () => {
     expect(stats.compactedSourceEventCount).toBe(3);
   });
 });
-

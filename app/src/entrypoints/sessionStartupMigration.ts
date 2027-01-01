@@ -29,6 +29,10 @@ export interface StartupOneWayMigrationReport {
   migrated: number;
   skippedExisting: number;
   failed: number;
+  /** #2929：有损迁移会话数与受影响会话（坏行/非法字段/跳号等） */
+  lossy: number;
+  lossySessionIds: string[];
+  lossyWarnings: Array<{ sessionId: string; warnings: string[] }>;
   items: LegacyMigrationBatchItemResult[];
 }
 
@@ -192,12 +196,50 @@ export async function runStartupOneWayMigration(options?: {
       });
     }
   }
+  const lossyItems = items.filter((i) => i.lossy === true);
+  // #2929：为有损迁移会话落盘可诊断标记（内核会话目录旁车文件）
+  for (const item of lossyItems) {
+    try {
+      const kernelSessionDir = path.join(
+        kernelRoot,
+        `s_${encodeURIComponent(item.sessionId)}`
+      );
+      await fs.mkdir(kernelSessionDir, { recursive: true });
+      await fs.writeFile(
+        path.join(kernelSessionDir, 'migration-lossy.json'),
+        JSON.stringify(
+          {
+            sessionId: item.sessionId,
+            lossy: true,
+            status: item.status,
+            warnings: item.warnings,
+            backupDir,
+            recordedAt: new Date().toISOString(),
+          },
+          null,
+          2
+        ),
+        'utf-8'
+      );
+    } catch (error) {
+      logger.warn('写有损迁移标记失败（不阻断启动）', {
+        sessionId: item.sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
   return {
     backupDir,
     total: items.length,
     migrated: items.filter((i) => i.status === 'migrated').length,
     skippedExisting: items.filter((i) => i.status === 'skipped-existing').length,
     failed: items.filter((i) => i.status === 'migration-failed').length,
+    lossy: lossyItems.length,
+    lossySessionIds: lossyItems.map((i) => i.sessionId),
+    lossyWarnings: lossyItems.map((i) => ({
+      sessionId: i.sessionId,
+      warnings: i.warnings.slice(0, 5),
+    })),
     items,
   };
 }

@@ -258,11 +258,26 @@ export async function runDeferredPrefetches(
             './sessionStartupMigration.js'
           );
           const report = await runStartupOneWayMigration();
-          if (report.migrated > 0 || report.failed > 0) {
+          if (
+            report.migrated > 0 ||
+            report.failed > 0 ||
+            report.lossy > 0
+          ) {
             logger.info('启动期旧会话单向迁移完成', {
               migrated: report.migrated,
               skippedExisting: report.skippedExisting,
               failed: report.failed,
+              // #2929：有损迁移可观测（数量 + 受影响 sessionId + warnings 摘要）
+              lossy: report.lossy,
+              lossySessionIds: report.lossySessionIds,
+              lossyWarnings: report.lossyWarnings,
+              backupDir: report.backupDir,
+            });
+          }
+          if (report.lossy > 0) {
+            logger.warning('启动期旧会话迁移存在内容损失（部分历史可能缺失）', {
+              lossy: report.lossy,
+              lossySessionIds: report.lossySessionIds,
               backupDir: report.backupDir,
             });
           }

@@ -193,6 +193,30 @@
       "note": "核心类型定义"
     },
     {
+      "id": "capabilitySeam.ts",
+      "kind": "file",
+      "domain": "ports-assembly",
+      "note": "K1 capability seam 与可回放事件日志原语（ScopedRegistry / EventLog）"
+    },
+    {
+      "id": "seamContracts.ts",
+      "kind": "file",
+      "domain": "ports-assembly",
+      "note": "K2-0 tools/llm/agent/session capability seam 契约与 key"
+    },
+    {
+      "id": "serviceContext.ts",
+      "kind": "file",
+      "domain": "ports-assembly",
+      "note": "K0 最小 ServiceContext 原语（服务键 / 作用域 / effect / 插件）"
+    },
+    {
+      "id": "sessionSeam.ts",
+      "kind": "file",
+      "domain": "state-events",
+      "note": "K2-0 内存 SessionSeam provider（基于 EventLog，零持久化）"
+    },
+    {
       "id": "cache",
       "kind": "dir",
       "domain": "state-events",

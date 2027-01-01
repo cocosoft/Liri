@@ -1,12 +1,12 @@
 {
   "version": 3,
   "kernelRoot": "packages/kernel/src/core",
-  "fileCount": 87,
-  "symbolCount": 640,
+  "fileCount": 91,
+  "symbolCount": 678,
   "levelCounts": {
-    "stable": 204,
+    "stable": 208,
     "experimental": 126,
-    "internal": 310
+    "internal": 344
   },
   "entries": [
     {
@@ -22,6 +22,18 @@
       "file": "cache/SessionCache.ts",
       "symbols": [
         "SessionCache"
+      ]
+    },
+    {
+      "file": "capabilitySeam.ts",
+      "symbols": [
+        "CapabilityKey",
+        "EventLog",
+        "EventProjector",
+        "LoggedEvent",
+        "RegistryEntry",
+        "ScopedRegistry",
+        "defineCapability"
       ]
     },
     {
@@ -600,6 +612,51 @@
       ]
     },
     {
+      "file": "seamContracts.ts",
+      "symbols": [
+        "AGENT_SEAM",
+        "AgentCreateRequest",
+        "AgentHandle",
+        "AgentResult",
+        "AgentRunRequest",
+        "AgentSeam",
+        "FailureKind",
+        "LLM_SEAM",
+        "LlmMessage",
+        "LlmRequest",
+        "LlmSeam",
+        "LlmStreamEvent",
+        "SEAM_CAPABILITIES",
+        "SESSION_SEAM",
+        "SessionEventInput",
+        "SessionEventRecord",
+        "SessionProjection",
+        "SessionSeam",
+        "TOOLS_SEAM",
+        "ToolDescriptor",
+        "ToolInvocation",
+        "ToolSeam",
+        "ToolSeamResult"
+      ]
+    },
+    {
+      "file": "serviceContext.ts",
+      "symbols": [
+        "Disposer",
+        "ServiceContext",
+        "ServiceKey",
+        "ServicePlugin",
+        "ServicePluginContext",
+        "defineService"
+      ]
+    },
+    {
+      "file": "sessionSeam.ts",
+      "symbols": [
+        "InMemorySessionSeam"
+      ]
+    },
+    {
       "file": "SessionSpanTracer.ts",
       "symbols": [
         "SPAN_ATTRIBUTE_KEYS",
@@ -919,6 +976,7 @@
         "ISandboxPort",
         "SANDBOX_SERVICE_ID",
         "SandboxIntegrityHealReport",
+        "SandboxIntegrityInspectOptions",
         "SandboxIntegrityRepairOptions",
         "SandboxIntegrityReport",
         "SandboxRuntimeStatus",
@@ -1096,6 +1154,13 @@
     "abortReason.ts#isAbortReason": "stable",
     "abortReason.ts#markAsExpectedAbort": "stable",
     "cache/SessionCache.ts#SessionCache": "internal",
+    "capabilitySeam.ts#CapabilityKey": "internal",
+    "capabilitySeam.ts#EventLog": "internal",
+    "capabilitySeam.ts#EventProjector": "internal",
+    "capabilitySeam.ts#LoggedEvent": "internal",
+    "capabilitySeam.ts#RegistryEntry": "internal",
+    "capabilitySeam.ts#ScopedRegistry": "internal",
+    "capabilitySeam.ts#defineCapability": "internal",
     "connections/ConnectionRegistry.ts#connectionRegistry": "experimental",
     "data-models.ts#DataAttachment": "stable",
     "data-models.ts#DataAuditEvent": "internal",
@@ -1419,6 +1484,36 @@
     "providerEndpoints.ts#VOLCENGINE_ARK_V3_BASE_URL": "stable",
     "providerEndpoints.ts#XAI_API_V1_BASE_URL": "stable",
     "sandboxPermission.ts#SandboxPermission": "stable",
+    "seamContracts.ts#AGENT_SEAM": "internal",
+    "seamContracts.ts#AgentCreateRequest": "internal",
+    "seamContracts.ts#AgentHandle": "internal",
+    "seamContracts.ts#AgentResult": "internal",
+    "seamContracts.ts#AgentRunRequest": "internal",
+    "seamContracts.ts#AgentSeam": "internal",
+    "seamContracts.ts#FailureKind": "internal",
+    "seamContracts.ts#LLM_SEAM": "internal",
+    "seamContracts.ts#LlmMessage": "internal",
+    "seamContracts.ts#LlmRequest": "internal",
+    "seamContracts.ts#LlmSeam": "internal",
+    "seamContracts.ts#LlmStreamEvent": "internal",
+    "seamContracts.ts#SEAM_CAPABILITIES": "internal",
+    "seamContracts.ts#SESSION_SEAM": "internal",
+    "seamContracts.ts#SessionEventInput": "internal",
+    "seamContracts.ts#SessionEventRecord": "internal",
+    "seamContracts.ts#SessionProjection": "internal",
+    "seamContracts.ts#SessionSeam": "internal",
+    "seamContracts.ts#TOOLS_SEAM": "internal",
+    "seamContracts.ts#ToolDescriptor": "stable",
+    "seamContracts.ts#ToolInvocation": "stable",
+    "seamContracts.ts#ToolSeam": "stable",
+    "seamContracts.ts#ToolSeamResult": "stable",
+    "serviceContext.ts#Disposer": "internal",
+    "serviceContext.ts#ServiceContext": "internal",
+    "serviceContext.ts#ServiceKey": "internal",
+    "serviceContext.ts#ServicePlugin": "internal",
+    "serviceContext.ts#ServicePluginContext": "internal",
+    "serviceContext.ts#defineService": "internal",
+    "sessionSeam.ts#InMemorySessionSeam": "internal",
     "sleep/SleepMonitor.ts#SLEEP_EVENTS": "stable",
     "sleep/SleepMonitor.ts#SleepInfo": "internal",
     "sleep/SleepMonitor.ts#SleepMonitor": "internal",
@@ -1514,6 +1609,7 @@
     "spi/SandboxService.ts#ISandboxPort": "internal",
     "spi/SandboxService.ts#SANDBOX_SERVICE_ID": "internal",
     "spi/SandboxService.ts#SandboxIntegrityHealReport": "internal",
+    "spi/SandboxService.ts#SandboxIntegrityInspectOptions": "internal",
     "spi/SandboxService.ts#SandboxIntegrityRepairOptions": "internal",
     "spi/SandboxService.ts#SandboxIntegrityReport": "internal",
     "spi/SandboxService.ts#SandboxRuntimeStatus": "internal",

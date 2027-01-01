@@ -77,14 +77,14 @@ describe('CoreAPIImpl.updateSessionMeta 置顶契约（M1-T1.3）', () => {
     expect(storedSession.updatedAt.getTime()).toBe(before);
   });
 
-  it('② meta 字段（model）更新：updatedAt 刷新', async () => {
+  it('② meta 字段（model）更新：不推进 updatedAt（#2873 防误触未读）', async () => {
     const { api, memSession } = makeFixture(true);
     const before = memSession.updatedAt.getTime();
 
     await api.updateSessionMeta('sess-1', { model: 'm-1' });
 
     expect(memSession.metadata.model).toBe('m-1');
-    expect(memSession.updatedAt.getTime()).toBeGreaterThan(before);
+    expect(memSession.updatedAt.getTime()).toBe(before);
   });
 
   it('③ pinned=false 明确取消：pinned 置 false 且 updatedAt 不变', async () => {
@@ -98,14 +98,14 @@ describe('CoreAPIImpl.updateSessionMeta 置顶契约（M1-T1.3）', () => {
     expect(memSession.updatedAt.getTime()).toBe(before);
   });
 
-  it('④ pinned + model 同时更新：updatedAt 刷新（pinned 不抑制 touch）', async () => {
+  it('④ pinned + model 同时更新：不推进 updatedAt（#2873）', async () => {
     const { api, memSession } = makeFixture(true);
     const before = memSession.updatedAt.getTime();
 
     await api.updateSessionMeta('sess-1', { pinned: true, model: 'm-1' });
 
     expect(memSession.metadata.pinned).toBe(true);
-    expect(memSession.updatedAt.getTime()).toBeGreaterThan(before);
+    expect(memSession.updatedAt.getTime()).toBe(before);
   });
 
   it('⑤ 会话不在内存（未持久化）：不抛错、静默跳过', async () => {
@@ -113,7 +113,7 @@ describe('CoreAPIImpl.updateSessionMeta 置顶契约（M1-T1.3）', () => {
     await api.updateSessionMeta('sess-missing', { pinned: true });
   });
 
-  it('⑥ toolProfile：内存 + 存储双侧同步写入，且 touch updatedAt', async () => {
+  it('⑥ toolProfile：内存 + 存储双侧同步写入，不推进 updatedAt（#2873）', async () => {
     const { api, memSession, storedSession, updateSessionCalls } =
       makeFixture(true);
     const before = memSession.updatedAt.getTime();
@@ -122,8 +122,8 @@ describe('CoreAPIImpl.updateSessionMeta 置顶契约（M1-T1.3）', () => {
 
     // 内存侧
     expect(memSession.metadata.toolProfile).toEqual(['media']);
-    // 配置类字段 ⇒ touch updatedAt（同 workMode 口径）
-    expect(memSession.updatedAt.getTime()).toBeGreaterThan(before);
+    // #2873：所有 metadata 更新均不推进 updatedAt（防误触未读判定）
+    expect(memSession.updatedAt.getTime()).toBe(before);
     // 存储侧（缺此行即为"落库时被静默丢弃"的复发形态）
     expect(updateSessionCalls.length).toBe(1);
     expect(storedSession.metadata.toolProfile).toEqual(['media']);
@@ -144,7 +144,7 @@ describe('CoreAPIImpl.updateSessionMeta 置顶契约（M1-T1.3）', () => {
    * P1（2026-11-04，UI 第三层）：会话级权限模式写入口。
    * 落库键是 `permission_mode`（snake_case，与 `ChatManager.getSessionPermissionMode` 同一契约）。
    */
-  it('⑧ permissionMode：内存 + 存储双侧写 permission_mode，且 touch updatedAt', async () => {
+  it('⑧ permissionMode：内存 + 存储双侧写 permission_mode，不推进 updatedAt（#2873）', async () => {
     const { api, memSession, storedSession, updateSessionCalls } =
       makeFixture(true);
     const before = memSession.updatedAt.getTime();
@@ -152,7 +152,7 @@ describe('CoreAPIImpl.updateSessionMeta 置顶契约（M1-T1.3）', () => {
     await api.updateSessionMeta('sess-1', { permissionMode: 'dontAsk' });
 
     expect(memSession.metadata.permission_mode).toBe('dontAsk');
-    expect(memSession.updatedAt.getTime()).toBeGreaterThan(before);
+    expect(memSession.updatedAt.getTime()).toBe(before);
     expect(updateSessionCalls.length).toBe(1);
     expect(storedSession.metadata.permission_mode).toBe('dontAsk');
   });

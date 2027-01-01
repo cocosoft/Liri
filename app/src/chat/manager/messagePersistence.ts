@@ -421,29 +421,7 @@ export class ChatMessagePersistence {
     message: Message
   ): Promise<void> {
     const deps = this.deps;
-    const kernelSession = deps.isKernelSession
-      ? await deps.isKernelSession(sessionId)
-      : false;
     const eventLog = deps.getOrCreateEventLog(sessionId);
-
-    // 首次使用时检测是否需要迁移旧数据（内核承载会话不得反向写旧 events.jsonl）
-    if (!kernelSession && !eventLog.exists()) {
-      const migrator = new MessageToEventMigrator(
-        eventLog,
-        sessionId,
-        resolveWorktreeHash()
-      );
-      if (migrator.needsMigration()) {
-        logger.info('chat:manager 自动触发事件日志迁移', { sessionId });
-        const result = await migrator.migrate();
-        logger.info('chat:manager 迁移完成', {
-          sessionId,
-          migrated: result.migrated,
-          generated: result.generated,
-          errors: result.errors.length,
-        });
-      }
-    }
 
     // 2026-12-05：重放幂等前置 —— 先把已落盘事件里的 toolCallId / 终态结果集合重建出来，
     // 供下方过滤使用。该重建按会话只扫一次（`_toolCallSeqMapRebuilt` 去重）。

@@ -73,6 +73,11 @@ export class ChatManagerImpl
     return this._sessionAbortControllers.size > 0;
   }
 
+  /** #2819：当前活跃流会话 id 列表（退出排空超时前保存检查点用） */
+  public getActiveStreamSessionIds(): string[] {
+    return [...this._sessionAbortControllers.keys()];
+  }
+
   /**
    * S1: 中止指定会话的流式请求
    * （issue #19 · Cut H：实现体已外移到 `manager/streamAbort.ts`，三条纪律逐字保留）

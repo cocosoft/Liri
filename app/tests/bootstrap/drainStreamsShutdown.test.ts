@@ -58,6 +58,35 @@ describe('#2784 drainActiveStreamsForShutdown', () => {
     expect(ticks).toBe(1);
   });
 
+  it('#2819 排空超时先保存检查点，再以 daemon_restart 原因中止', async () => {
+    const order: string[] = [];
+    const result = await drainActiveStreamsForShutdown(
+      {
+        hasActiveStreams: () => true,
+        saveCheckpoints: async () => {
+          order.push('checkpoint');
+        },
+        abortAllActiveStreams: (reason?: string) => {
+          order.push(`abort:${reason}`);
+          return 1;
+        },
+      },
+      {
+        timeoutMs: 10,
+        intervalMs: 1,
+        abortSettleTimeoutMs: 10,
+        sleep: async () => {},
+        now: (() => {
+          let t = 0;
+          return () => (t += 100);
+        })(),
+      }
+    );
+    expect(order).toEqual(['checkpoint', 'abort:daemon_restart']);
+    expect(result.abortReason).toBe('daemon_restart');
+    expect(result.checkpointed).toBe(true);
+  });
+
   it('无 abortAllActiveStreams / 未中止任何流 ⇒ 保留 timeout 结果且不抛错', async () => {
     const result = await drainActiveStreamsForShutdown(
       { hasActiveStreams: () => true },

@@ -1243,21 +1243,39 @@ class ArchitectureLinter {
   async checkExceptionExpiry(): Promise<void> {
     const now = new Date();
     const warningDays = 7;
-    const allExceptions = [
+    type ExpiryEntry = { id?: string; expiresAt?: string };
+    const allExceptions: ExpiryEntry[] = [
       ...this.exceptionData.bulk,
       ...this.exceptionData.perModule,
     ];
+    try {
+      const data = JSON.parse(
+        readFileSync(resolve(__dirname, 'layer-exceptions.json'), 'utf-8')
+      ) as {
+        fileSizeExceptions?: ExpiryEntry[];
+        barrelExceptions?: ExpiryEntry[];
+        tinyFileExceptions?: ExpiryEntry[];
+      };
+      allExceptions.push(
+        ...(data.fileSizeExceptions ?? []),
+        ...(data.barrelExceptions ?? []),
+        ...(data.tinyFileExceptions ?? [])
+      );
+    } catch {
+      // 读取失败沿用已加载的 bulk/perModule；异常细节由 loadLayerExceptions 暴露
+    }
 
     for (const ex of allExceptions) {
       if (!ex.expiresAt) continue;
       const expiresDate = new Date(ex.expiresAt);
+      const label = ex.id ?? '未命名例外';
 
       if (expiresDate < now) {
         this.violations.push({
           ruleId: 'EXC-EXPIRED',
           severity: 'error',
           file: 'scripts/layer-exceptions.json',
-          message: `例外 ${ex.id} 已过期（${ex.expiresAt}），请及时修复或申请续期`,
+          message: `例外 ${label} 已过期（${ex.expiresAt}），请及时修复或申请续期`,
           suggestion: `修复对应违规代码后从 layer-exceptions.json 移除，或联系 Arch Lead 续期`,
         });
       } else {
@@ -1269,7 +1287,7 @@ class ArchitectureLinter {
             ruleId: 'EXC-EXPIRING',
             severity: 'warning',
             file: 'scripts/layer-exceptions.json',
-            message: `例外 ${ex.id} 将在 ${daysLeft} 天后过期（${ex.expiresAt}），请安排修复`,
+            message: `例外 ${label} 将在 ${daysLeft} 天后过期（${ex.expiresAt}），请安排修复`,
             suggestion: `修复对应违规代码后从 layer-exceptions.json 移除，或联系 Arch Lead 续期`,
           });
         }

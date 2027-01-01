@@ -58,19 +58,11 @@
     {"id":"FSZ-M036","ruleId":"R04-001","file":"packages/service/src/session/storage/FileSystemUnifiedStorage.ts","lines":2011,"reason":"并行 #2693 会话删除轻量查询新增逻辑后略超 2000 行，待拆分存储查询辅助函数后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M037","ruleId":"R04-001","file":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts","lines":2041,"reason":"并行 #2711 只读 foreach 判定修复新增约 50 行后超 2000 行，待拆分只读判定辅助模块后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M038","ruleId":"R04-001","file":"packages/service/src/session/SessionGateway.ts","lines":2005,"reason":"并行 #2864/#2896 会话修剪与回收站恢复逻辑新增后略超 2000 行，待拆分回收站/内核接线辅助模块后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
-    {"id":"FSZ-M039","ruleId":"R04-001","file":"packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts","lines":2011,"reason":"并行 #2888 压缩无缩减结果保留新增逻辑后略超 2000 行，待拆分结果归因辅助模块后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"}
+    {"id":"FSZ-M039","ruleId":"R04-001","file":"packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts","lines":2011,"reason":"并行 #2888 压缩无缩减结果保留新增逻辑后略超 2000 行，待拆分结果归因辅助模块后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
+    {"id":"FSZ-M040","ruleId":"R04-001","file":"packages/service/src/session/storage/EventLogStorage.ts","lines":2097,"reason":"并行 #2919 添加事件快照归因与内存压力释放逻辑后超出 2000 行，待拆分归因/释放辅助模块后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"}
   ],
   "barrelExceptions": [],
   "tinyFileExceptions": [
-    {
-      "id": "TNY-001",
-      "ruleId": "R07-001",
-      "file": "app/src/context/types/SessionContext.ts",
-      "lines": 6,
-      "plan": "与 Context.ts 内同名 SessionContext 接口字段不同（Context.ts 含 userId/agentName/channelType），归并需先解决同名接口冲突，属预存问题待产品决策",
-      "expiresAt": "2026-11-30",
-      "owner": "@arch-lead"
-    },
     {
       "id": "TNY-002",
       "ruleId": "R06-009-1",

@@ -13,7 +13,8 @@
  * ChatManager 通过此门面与 session 子系统交互，减少直接依赖。
  */
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolveSessionsDir } from '@openliri/infra/environment';
+import { join } from 'node:path';
+import { resolveMemoryDir, resolveSessionsDir } from '@openliri/infra/environment';
 import { SessionMemoryManager } from '@modules/session';
 import { globalEmbeddingManager } from '@modules/ai';
 import { SessionActivityTracker } from '@modules/session';
@@ -87,7 +88,7 @@ export class SessionAccessFacade {
   getMemoryManager(): SessionMemoryManager {
     if (!this.memoryManager) {
       this.memoryManager = new SessionMemoryManager(
-        resolveSessionsDir(),
+        join(resolveMemoryDir(), 'sessions'),
         undefined,
         globalEmbeddingManager
       );
@@ -110,3 +111,4 @@ export class SessionAccessFacade {
     return MEMORY_TEMPLATE;
   }
 }
+

@@ -9,7 +9,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolveSessionsDir } from '@openliri/infra/environment';
+import { resolveMemoryDir, resolveSessionsDir } from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
 import { SessionMemoryManager } from '../memory/SessionMemoryManager';
 // 2026-10-01 D-222（子批 F `ai` 组）：原静态导入 app 层 `@modules/ai` 的 `globalEmbeddingManager`
@@ -21,7 +21,7 @@ import { getRuntimeCoreApi } from '@openliri/service/runtime/api/coreApiProvider
 import { SessionActivityTracker } from '../activity/SessionActivityTracker';
 import { SessionStateHydrator } from '../hydration/SessionStateHydrator';
 import type { ChatSession } from '@modules/session/types/session';
-import path from 'path';
+import path, { join } from 'path';
 
 const logger = getLogger('session:bootstrap');
 
@@ -52,7 +52,7 @@ export function getSessionStateHydrator(): SessionStateHydrator {
 export function getSessionMemoryManager(): SessionMemoryManager {
   if (!memoryManager) {
     memoryManager = new SessionMemoryManager(
-      resolveSessionsDir(),
+      join(resolveMemoryDir(), 'sessions'),
       undefined,
       getRuntimeCoreApi()?.getGlobalEmbeddingManager?.()
     );
@@ -119,3 +119,4 @@ export function trackSessionEnd(sessionId: string): void {
     activityTracker.stopActivity(sessionId);
   }
 }
+

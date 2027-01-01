@@ -230,7 +230,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
    * 获取会话记忆文件路径
    */
   getMemoryPath(sessionId: string): string {
-    // 路径格式: <sessionsDir>/<sessionId>/memory.md
+    // 路径格式: <memoryBaseDir>/<sessionId>/memory.md
     // 安全加固（GitHub #92）：sessionId 多来源于用户输入/通道 ID，可能包含 ../ 或
     // 绝对路径。用 path.resolve 归一化后，再用 path.relative 做严格包含判断：
     // 仅 startsWith 前缀会把兄弟目录（<memoryDir>-evil）误判为位于 memoryDir 内。
@@ -1204,3 +1204,4 @@ export class SessionMemoryManager implements SessionMemoryPort {
       : '';
   }
 }
+

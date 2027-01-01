@@ -48,17 +48,22 @@ export class SecurityIntegrationService {
   }
 
   /**
-   * 执行完整的安全检查
+   * 执行安全检查（命令安全分析 + 沙箱要求）。
+   *
+   * 注意：工具执行授权只由统一权限内核
+   * （`@openliri/infra/permission` 的 `authorizeToolCall` / `checkPermissionForTool`）负责；
+   * 本方法不再调用 `SecurityPermissionView` 做第二套工具权限判定。
+   *
    * @param command 命令字符串
-   * @param toolName 工具名称（可选）
-   * @param input 工具输入（可选）
+   * @param _toolName 工具名称（保留 API 兼容，不参与本方法判定）
+   * @param _input 工具输入（保留 API 兼容，不参与本方法判定）
    * @param cwd 命令工作目录（可选），用于信任工作区检测
    * @returns 安全决策
    */
   async checkSecurity(
     command: string,
-    toolName?: string,
-    input?: Record<string, unknown>,
+    _toolName?: string,
+    _input?: Record<string, unknown>,
     cwd?: string
   ): Promise<SecurityDecision> {
     // 0. 检测工作目录是否在信任工作区内，获取信任级别
@@ -104,31 +109,10 @@ export class SecurityIntegrationService {
     // 2. 检查沙箱要求
     const sandboxRequired = resolveSandbox().shouldUseSandbox({ command });
 
-    // 3. 执行权限检查
-    let permissionBehavior: 'allow' | 'deny' | 'ask' = 'allow';
-    let permissionReason: string | undefined;
-
-    if (toolName && input) {
-      const allowed = this.permissionManager.checkToolPermission(
-        toolName,
-        input as Record<string, unknown>
-      );
-      if (allowed) {
-        permissionBehavior = 'allow';
-      } else {
-        permissionBehavior = 'deny';
-        permissionReason = '权限拒绝';
-      }
-    }
-
-    // 综合决策
+    // 3. 工具执行授权不在此处重判（统一走 unified permission kernel）；
+    //    此处只汇总命令安全分析与沙箱要求。
     let allowed = true;
-    let reason: string[] = [];
-
-    if (permissionBehavior === 'deny') {
-      allowed = false;
-      reason.push(permissionReason || '权限拒绝');
-    }
+    const reason: string[] = [];
 
     if (securityAnalysis.behavior === 'ask') {
       allowed = false;
@@ -147,7 +131,7 @@ export class SecurityIntegrationService {
       reason: reason.length > 0 ? reason.join('; ') : undefined,
       securityAnalysis,
       sandboxRequired,
-      permissionBehavior,
+      permissionBehavior: 'allow',
     };
   }
 

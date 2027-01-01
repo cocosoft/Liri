@@ -1511,7 +1511,9 @@ export async function handleImportFromFile(
     }
     const { filePath, baseName, tags } = validation.value;
     // 沙箱权限检查
-    if (!checkFilePathPermission(filePath, SandboxPermission.READ_FILE)) {
+    if (
+      !(await checkFilePathPermission(filePath, SandboxPermission.READ_FILE))
+    ) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({

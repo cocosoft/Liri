@@ -198,15 +198,18 @@ const PERMISSION_DECISION_DEF_ALLOWLIST: Record<
   },
   'app/src/infrastructure/http/handlers/handler-utils.ts': {
     names: ['checkFilePathPermission'],
-    reason: 'HTTP 文件入口旧授权检查；待按 #2948 收敛到统一权限内核',
+    reason:
+      'HTTP 文件边界适配器（PERM-2b 已委托 authorizeToolCall，保留白名单/沙箱输入）；旧函数名待评估移除',
   },
   'app/src/infrastructure/http/LocalHTTPService.ts': {
     names: ['checkFilePathPermission'],
-    reason: '本地 HTTP 服务文件入口旧授权检查；待按 #2948 收敛到统一权限内核',
+    reason:
+      '本地 HTTP 服务文件入口薄委托（转 handler-utils 统一内核适配器）；待评估删除',
   },
   'packages/infra/src/security/SecurityPermissionView.ts': {
     names: ['checkToolPermission', 'checkResourcePermission'],
-    reason: 'security 旧权限体系入口；待按 #2947 统一/改名后移除',
+    reason:
+      'security 只读同步视图（#2947 已改名消歧；PERM-3 已移除唯一生产工具授权调用点，仅展示/兼容查询）',
   },
   'packages/infra/src/security/policy/ChannelPermission.ts': {
     names: ['checkToolPermission', 'checkResourcePermission'],

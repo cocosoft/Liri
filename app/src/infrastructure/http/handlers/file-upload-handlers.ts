@@ -171,7 +171,12 @@ export async function handleSendFileToAI(
     }
 
     // 沙箱权限检查
-    if (!ctx.checkFilePathPermission(filePath, SandboxPermission.READ_FILE)) {
+    if (
+      !(await ctx.checkFilePathPermission(
+        filePath,
+        SandboxPermission.READ_FILE
+      ))
+    ) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({

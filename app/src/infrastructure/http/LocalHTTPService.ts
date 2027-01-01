@@ -694,11 +694,11 @@ export class LocalHTTPService {
   /**
    * 检查文件路径是否在允许的白名单范围内 — 委托给 handler-utils
    */
-  private checkFilePathPermission(
+  private async checkFilePathPermission(
     filePath: string,
     permission: SandboxPermission
-  ): boolean {
-    return this._handlerCtx.checkFilePathPermission(filePath, permission);
+  ): Promise<boolean> {
+    return await this._handlerCtx.checkFilePathPermission(filePath, permission);
   }
 
   /**

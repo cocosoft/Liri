@@ -2,6 +2,7 @@
 
 - 来源：本轮与用户关于「统一日志 / 可观测 / 目录管理 / 严禁双轨」及「状态机 / 配置与环境变量 / 权限」的讨论
 - 性质：只读审计证据与候选清单；**不是最终定性，不代表已修复**
+- 2027-01-02 进展：PERM-01 已 fail-closed（#2936）；PERM-02 security 同名类已改名 `SecurityPermissionView`（#2947），且 `SecurityIntegration` 已移除对其 `checkToolPermission` 的唯一生产调用（PERM-3）；MCP stdio 与 HTTP 文件入口均已改走统一授权链并补测试；`hasPermissionsToUseTool` 已删除（#2948）。
 - 证据范围：当前仓库 `app/src`、`packages`、`client`、`scripts`、`.trae/rules`、`.trae/architecture`；只读 grep/源码阅读 + `lint:arch`
 - 限制：
   - 关键词命中包含测试、只读诊断、合理边界适配器，**必须分类**，不能按命中数直接判违规；
@@ -81,25 +82,27 @@ Liri 的多个核心骨架**存在统一模块与规则，但没有成为“绕�
 
 - `packages/infra/src/permission/PermissionManager.ts` 的 `checkPermissionForTool` 与 `authorizeToolCall.ts` 是工具调用的统一授权链；
 - `app/src/chat/services/permissionGate.ts` 从其抽出，注释明确 `authorizeToolCall` 为“唯一判定入口”；
-- `scripts/lint-permission-single-source.ts` 已校验：危险/只读命令表唯一来源、`PermissionManager.getInstance()` 单例、审批可执行性、Bash deny 顺序等。
+- `scripts/lint-permission-single-source.ts` 已校验：危险/只读命令表唯一来源、`PermissionManager.getInstance()` 单例、审批可执行性、Bash deny 顺序、恒允许桩与决策定义白名单等（①–⑨）；
+- MCP stdio 入口 `app/src/entrypoints/mcp.ts` 已改经 `handleMcpCallTool` → `executeMcpToolCall` → `ToolManager.executeTool` → `authorizeToolCall`（2027-01-02），不再直调 `tool.call`；
+- HTTP 文件入口 `handler-utils.checkFilePathPermission` 已保留白名单/沙箱前置校验并委托 `authorizeToolCall`（2027-01-02 PERM-2b，`ask` fail-closed）。
 
 **仍存在的并行/逃逸面**：
 
-- `packages/infra/src/security/PermissionManager.ts`：另一套同名 `PermissionManager`（546 行，`PermissionType`/工具/功能/资源/操作权限），配套 `PermissionWrapper`、`CompleteSecuritySystem`、`SecurityIntegration`、`checkResourcePermission/checkToolPermission`、`ChannelPermission`；
-- HTTP 文件类入口（`file-upload-handlers`、`knowledge-handlers`、`knowledgeDocHandlers`、`memoryHandlersSupport`）通过 `handler-utils.ts` 的 `checkFilePathPermission` + `SandboxPermission` 做访问控制，与工具权限链分离；`SandboxService` 注释明确不可互相替代；
-- `app/src/entrypoints/mcp.ts` 使用 `hasPermissionsToUseTool`（另一函数入口）；
-- `app/src/tools/security/ToolPermissionManager.ts`：**零调用点且 `validatePermission` 恒 `allowed: true` 的“假权限门面”**，注释承认是放行桩（按 CD07 暂留）；
-- 调用面统计（只读）：`PermissionManager.getInstance` 31 处/19 文件、`SandboxPermission` 122 处/34 文件、`checkFilePathPermission` 13 处/7 文件、`checkResourcePermission` 9 处/6 文件、`checkToolPermission` 10 处/7 文件；
+- `packages/infra/src/security/SecurityPermissionView.ts`（原 `security/PermissionManager.ts`，#2947 改名消歧）：只读同步视图/兼容查询（只同步主模块 deny 规则、默认 `allow`，无 ask/审批）；`SecurityIntegration.checkSecurity` 已移除对其 `checkToolPermission` 的唯一生产调用（PERM-3 2027-01-02），仅 `Security` 命令展示/测试兼容；
+- HTTP 文件类入口（`file-upload-handlers`、`knowledge-handlers`、`memoryHandlersSupport`；`knowledgeDocHandlers` 已不存在）已改为 `await checkFilePathPermission`：`handler-utils.ts` 保留白名单/沙箱前置约束并委托 `authorizeToolCall`，不再自成 allow/deny 规则（PERM-2b 2027-01-02）；
+- `app/src/tools/security/ToolPermissionManager.ts`：已退役兼容门面，`validatePermission` 已 fail-closed（#2936），`validatePermission` 零调用（`getConfig` 仍用于工具系统状态上报），待 #2963 删除；
+- `hasPermissionsToUseTool` 已删除（#2948），`packages/infra/src/permission/permissions.ts` 现仅保留空权限上下文辅助；
+- 调用面统计（保留 2027-01-01 只读基线，实施前需复核）：`PermissionManager.getInstance` 31 处/19 文件、`SandboxPermission` 122 处/34 文件、`checkFilePathPermission` 13 处/7 文件、`checkResourcePermission` 9 处/6 文件、`checkToolPermission` 10 处/7 文件；
 - `ChannelPermission`、`TeamStore.hasPermission`、`SecurityManager.validatePath` 等属于通道/团队/计划/钩子等领域权限，和工具授权职责不同，但目前没有统一文档/接口边界说明。
 
 ### 3.2 逃逸项（v0）
 
 | ID | 逃逸面 | 分类 | 风险 |
 |---|---|---|---|
-| PERM-01 | `ToolPermissionManager` 是恒允许的死门面，未来接线即静默放行 | 安全逃逸点（已确认） | 任何新调用方误用即绕过真实授权 |
-| PERM-02 | 两个同名 `PermissionManager`（`permission/` 与 `security/`）及两套安全权限 API | 双轨/分层模糊 | 规则、审批、审计口径分裂；新人/新入口容易接错 |
-| PERM-03 | HTTP 文件权限走 `SandboxPermission/checkFilePathPermission`，工具走 `permissionGate`，MCP 走 `hasPermissionsToUseTool` | 多入口授权（需统一契约） | 同一文件/操作不同入口结论可能不同 |
-| PERM-04 | `lint-permission-single-source` 只覆盖命令表/实例/部分审批，不校验“第二决策入口/放行桩” | 门禁覆盖盲区 | 新建权限入口不被阻止 |
+| PERM-01 | ✅ 已缓解：`ToolPermissionManager.validatePermission` 已 fail-closed（#2936），不再恒 `allowed:true` | 安全逃逸点（已修复） | 调用即拒绝；待 #2963 删除 |
+| PERM-02 | ✅ 工具授权双轨已移除：`SecurityPermissionView` 已改名（#2947）且 `SecurityIntegration` 不再调用 `checkToolPermission`（PERM-3 2027-01-02）；只读同步视图保留待评估删除 | 双轨/分层模糊（基本收口） | 只读视图与 ChannelPermission 领域边界仍需最终归位 |
+| PERM-03 | ✅ 入口已收敛：工具、MCP stdio、HTTP 文件入口均统一到 `authorizeToolCall`（HTTP 文件适配器保留白名单/沙箱前置约束，ask fail-closed） | 多入口授权（已统一内核） | 真实端到端跨入口一致性仍以单测覆盖为主 |
+| PERM-04 | 🚧 已扩展：`lint-permission-single-source` 已覆盖 ①–⑨（含放行桩/决策定义白名单），仍不校验 md 引用与入口接线 | 门禁覆盖盲区（缩小） | 新建权限入口（非白名单定义）仍可能漏过；已补 MCP/HTTP/SecurityIntegration 回归测试 |
 | PERM-05 | 领域权限（Channel/Team/Identity）与工具授权未显式分层 | 命名/边界风险 | 误把成员权限当工具授权，或遗漏租户边界 |
 
 ---

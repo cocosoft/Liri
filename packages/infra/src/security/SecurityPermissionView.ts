@@ -117,8 +117,10 @@ export interface PermissionContext {
  * 权限管理视图（T-①05 D1 改名消歧）
  *
  * 原名 `PermissionManager`，与 `permission/PermissionManager.ts`（主权限管理器）**同名**易混。
- * 本类自述定位为 **SecurityIntegration 的同步补充视图**（与主模块共用同一规则存储，
- * 见 `syncRulesFromMainModule()`），故改名以体现该语义。
+ * 边界（PERM-3，2027-01-02）：本类仅是安全模块的**只读同步视图/兼容查询**
+ * （与主模块共用同一规则存储，见 `syncRulesFromMainModule()`），**不是工具执行授权入口**；
+ * 工具/文件/MCP 执行授权必须走 `@openliri/infra/permission` 的
+ * `authorizeToolCall` / `checkPermissionForTool`。
  */
 export class SecurityPermissionView {
   private static instance: SecurityPermissionView;

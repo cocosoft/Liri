@@ -217,7 +217,7 @@ export async function executeToolWithManager(
             ? `工具 ${name} 需要人工审批：已提交审批卡${
                 inboxId ? `（inboxId: ${inboxId}）` : ''
               }；请在收件箱批准后重试`
-            : `工具 ${name} 需要人工审批：${outcome.reason ?? '等待批准'}（请批准后重试）`,
+            : `工具 ${name} 需要人工审批：${outcome.reason ?? '等待批准'}（当前入口未提交审批卡；请配置放行规则或改用可审批入口后重试）`,
           // F28（2026-11-22）：机器可读拦截码；审批已提交时带 pendingApproval/inboxId
           metadata: {
             reason: 'permission_ask',

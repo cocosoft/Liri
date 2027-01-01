@@ -33,13 +33,12 @@ import {
   type ListToolsResult,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
-import { findToolByName } from '../tools/types/Tool';
 // 2026-11-30：`tools/list` 的定义转换抽出（单工具失败只跳过该工具，不整表塌空）
 import { buildMcpToolList } from './mcpToolList.js';
 // OFF-20：内置文档模板作为 MCP Resource 暴露（resources/list + resources/read）
 import { registerTemplateResourceHandlers } from './mcpTemplateResources.js';
-import { getEmptyToolPermissionContext } from '@openliri/infra/utils/toolContract/PermissionContext';
 import { ToolUseContext } from '../tools/types/ToolUseContext';
+import { handleMcpCallTool } from './mcpToolCall.js';
 import { createToolManager } from '@modules/tools';
 // PR-3a（2026-10-23）：本次执行的沙箱信号（唯一解析点 = sandbox/sandboxExecutionSignal）
 import { resolveSandboxExecutionSignal } from '@modules/sandbox';
@@ -66,7 +65,6 @@ export function isMCPFastPathArgv(argv: string[]): boolean {
 }
 
 import { modelManager } from '@modules/ai';
-import { jsonStringify } from '@openliri/infra/performance';
 import { getErrorParts } from '@openliri/infra/utils/toolErrors';
 import { getDefaultAppState } from '../appState/AppState.js';
 import { reviewCommand as review } from '@modules/commands';
@@ -145,21 +143,7 @@ export async function startMCPServer(
     CallToolRequestSchema,
     async ({ params: { name, arguments: args } }): Promise<CallToolResult> => {
       profileCheckpoint('mcp_call_tool_start');
-      const toolPermissionContext = getEmptyToolPermissionContext();
       const tools = toolManager.getAllTools();
-      const tool = findToolByName(tools, name);
-
-      if (!tool) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: 'text',
-              text: `Tool ${name} not found`,
-            },
-          ],
-        };
-      }
 
       // 假设MCP服务器不会从工具调用参数中单独读取消信号
       const toolUseContext: ToolUseContext = {
@@ -189,46 +173,13 @@ export async function startMCPServer(
       };
 
       try {
-        if (!tool?.isEnabled()) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: `Tool ${name} is not enabled`,
-              },
-            ],
-          };
-        }
-
-        // 验证输入类型
-        const validationResult = tool?.validateInput?.(args);
-        if (validationResult && !validationResult.result) {
-          return {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: `Tool ${name} input is invalid: ${validationResult.message}`,
-              },
-            ],
-          };
-        }
-
-        // 调用工具
-        const finalResult = await tool?.call?.(args, toolUseContext);
-
-        return {
-          content: [
-            {
-              type: 'text',
-              text:
-                typeof finalResult === 'string'
-                  ? finalResult
-                  : jsonStringify(finalResult?.data),
-            },
-          ],
-        };
+        // 经统一授权链执行（ToolManager.executeTool → authorizeToolCall），
+        // 非交互 MCP 入口不得绕过权限/审批收口。
+        return await handleMcpCallTool(
+          { toolManager, tools, toolUseContext },
+          name,
+          (args ?? {}) as Record<string, unknown>
+        );
       } catch (error) {
         const e = error instanceof Error ? error : new Error(String(error));
         logger.error(`Error executing tool ${name}`, { error: e });

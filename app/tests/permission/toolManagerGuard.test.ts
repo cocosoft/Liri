@@ -100,6 +100,8 @@ describe('ToolManager.executeTool：执行入口统一授权', () => {
     expect(calls.count).toBe(0);
     expect(result.success).toBe(false);
     expect(result.error).toContain('需要人工审批');
+    expect(result.error).toContain('未提交审批卡');
+    expect(result.error).not.toContain('请批准后重试');
     expect(result.metadata?.reason).toBe('permission_ask');
     expect(result.metadata?.pendingApproval).toBeUndefined();
   });

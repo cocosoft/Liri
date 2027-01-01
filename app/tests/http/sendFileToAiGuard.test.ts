@@ -18,7 +18,7 @@ function harness(filePath: string) {
   let payload = '';
   const ctx = {
     readRequestBody: async () => JSON.stringify({ filePath }),
-    checkFilePathPermission: () => true,
+    checkFilePathPermission: async () => true,
     sendError: () => {
       status = 500;
     },

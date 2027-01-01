@@ -35,6 +35,7 @@ import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { sendJsonPayload } from '../jsonResponse';
 import { handleEvents } from '../../LocalHTTPServiceSSE';
+import { ensureSessionControlInitialized } from '../sessionControl';
 import {
   handleAttachStream,
   handleChatCompletions,
@@ -91,6 +92,7 @@ async function dispatchEventsRoute(
 ): Promise<boolean> {
   if (url !== '/v1/events') return false;
   if (req.method === 'GET') {
+    ensureSessionControlInitialized();
     await handleEvents(req, res);
     return true;
   }
@@ -174,7 +176,7 @@ async function dispatchSessionMessageRoutes(
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/restore$/)) {
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/restore$/, res);
     if (sid === null) return true;
-    await handleRestoreSessionTrash(req, res, sid);
+    await handleRestoreSessionTrash(req, res, sid, handlerCtx);
     return true;
   }
   // 2026-11-11：立即复位启动期崩溃恢复标记（failed_stale ⇒ ERROR）
@@ -505,7 +507,8 @@ export async function handleListSessionTrash(
 export async function handleRestoreSessionTrash(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  sessionId: string
+  sessionId: string,
+  ctx?: HandlerCtx
 ): Promise<void> {
   try {
     let trashId: string | undefined;
@@ -538,6 +541,9 @@ export async function handleRestoreSessionTrash(
       trashId
     );
     if (result.ok) {
+      // #2854：恢复后广播，其他窗口/客户端立即刷新列表；路由侧监听 session:created
+      ctx?.broadcastEvent('session:created', { id: sessionId });
+      ctx?.broadcastEvent('session:restored', { id: sessionId });
       sendJsonPayload(req, res, { ok: true, sessionId }, 200);
       return;
     }

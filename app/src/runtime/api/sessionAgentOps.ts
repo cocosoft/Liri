@@ -1362,10 +1362,31 @@ export class SessionAgentOps {
     sessionId: string;
     reason?: 'not_found' | 'already_exists' | 'invalid';
   }> {
-    return this.deps
+    const result = await this.deps
       .getChatManager()
       .getSessionGateway()
       .restoreTrashSession(sessionId, trashId);
+    if (result.ok) {
+      // #2854：恢复成功后回注内存 chatSessions，后续 listSessions/getSession 立即可见
+      try {
+        const chatManager = this.deps.getChatManager() as unknown as {
+          getOrLoadSession?: (id: string) => Promise<unknown>;
+          getSessionGateway?: () => {
+            getSession?: (id: string) => Promise<unknown>;
+          };
+        };
+        const stored = await chatManager.getSessionGateway?.().getSession?.(sessionId);
+        if (stored && typeof chatManager.getOrLoadSession === 'function') {
+          await chatManager.getOrLoadSession(sessionId);
+        }
+      } catch (err) {
+        logger.warn('restoreSessionFromTrash:回注内存会话失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return result;
   }
 
   async switchSession(sessionId: string): Promise<void> {

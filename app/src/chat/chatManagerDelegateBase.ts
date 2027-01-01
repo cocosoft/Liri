@@ -460,6 +460,11 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
     return this.sessionLifecycle.loadSession(sessionId);
   }
 
+  /** #2854：从持久层回注会话到内存 chatSessions（回收站恢复后调用） */
+  async getOrLoadSession(sessionId: string): Promise<ChatSession> {
+    return this.sessionLifecycle.getOrLoadSession(sessionId);
+  }
+
   getSessionMessages(sessionId: string): Message[] {
     return this.sessionLifecycle.getSessionMessages(sessionId);
   }

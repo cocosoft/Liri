@@ -1510,6 +1510,9 @@ export default function PdfPreview({
                 onResizeOverlay={(revision, width, height) =>
                   void resizeOverlay(revision, width, height)
                 }
+                onResizeGroupOverlay={(revisions, factor) =>
+                  void scaleOverlaysBy(revisions, factor)
+                }
                 onRotateOverlay={(revision, rotation) =>
                   void rotateOverlay(revision, rotation)
                 }

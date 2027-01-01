@@ -81,7 +81,13 @@ export function shouldPersistStreamFallback(input: {
   errorCode?: string;
 }): boolean {
   if (input.fullContent || !input.sessionId) return false;
-  return input.errorCode === undefined;
+  // #2887：'1000'/'UNKNOWN' 是通用 Provider/传输错误码（如 ECONNREFUSED），
+  // 不属于已分类业务错误；零产出时必须保留 Write-Ahead fallback，避免空白会话。
+  return (
+    input.errorCode === undefined ||
+    input.errorCode === '1000' ||
+    input.errorCode === 'UNKNOWN'
+  );
 }
 
 /** 2026-12-27（P1-2 切片 10）：chatStream 运行时能力端口（由组合根注入） */
@@ -762,11 +768,16 @@ export class ChatStreamOps {
     });
     if (!persistFallback) {
       if (!fullContent && sessionId) {
-        // D-l：撞限场景**抑制**落盘 —— 只留日志/审计，不写进对话上下文
-        logger.warn('chatStream:fallback 落盘已抑制（日预算撞限，D-l）', {
-          sessionId,
-          errorCode,
-        });
+        // #2887：仅按真实业务码记录抑制原因，不再把通用错误误报为日预算撞限
+        logger.warn(
+          errorCode === 'DAILY_BUDGET_EXCEEDED'
+            ? 'chatStream:fallback 落盘已抑制（日预算撞限，D-l）'
+            : 'chatStream:fallback 落盘已抑制（已分类业务错误，避免与 error chunk 重复）',
+          {
+            sessionId,
+            errorCode,
+          }
+        );
       }
       return undefined;
     }

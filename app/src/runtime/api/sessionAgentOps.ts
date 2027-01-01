@@ -1124,9 +1124,17 @@ export class SessionAgentOps {
 
     let filteredCount = 0;
     const result = visible
-      // 过滤空壳会话：崩溃残留，有 session.json 但无消息
+      // #2902：优先使用持久层计数判断空壳，避免每个会话全量扫描 messages
       .filter((session) => {
-        const msgCount = countConversationMessages(session.messages);
+        const persistedMeta = persistedById.get(session.id)?.metadata as
+          | Record<string, unknown>
+          | undefined;
+        const persistedMsgCount =
+          typeof persistedMeta?.messageCount === 'number'
+            ? persistedMeta.messageCount
+            : undefined;
+        const msgCount =
+          persistedMsgCount ?? countConversationMessages(session.messages);
         if (msgCount > 0) return true;
         // 有消息的会话一定保留；无消息但有崩溃标记的是空壳，过滤掉
         const crashRecovery = (
@@ -1137,10 +1145,6 @@ export class SessionAgentOps {
         return keep;
       })
       .map((session) => {
-        // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面消息数/轮次
-        const visibleMessages = session.messages.filter(
-          (m) => !isTaskPartitionMessage(m)
-        );
         // P1-5（2026-11-05）：**优先取持久化计数**（存储层写/删消息时维护；取持久层而非内存
         // 快照）—— 内存数组对未打开/已卸载会话只是切片，按它计数会偏小甚至为 0（真机 7 vs 698）。
         const metadata = persistedCountsMeta.get(session.id);
@@ -1152,10 +1156,20 @@ export class SessionAgentOps {
           typeof metadata?.roundCount === 'number'
             ? metadata.roundCount
             : undefined;
-        const fallbackCounts = computeConversationCounts(visibleMessages);
-        const messageCount =
-          persistedMessageCount ?? fallbackCounts.messageCount;
-        const roundCount = persistedRoundCount ?? fallbackCounts.roundCount;
+        let messageCount = persistedMessageCount;
+        let roundCount = persistedRoundCount;
+        // #2902：仅持久计数缺失时才扫描内存消息做 fallback
+        if (messageCount === undefined || roundCount === undefined) {
+          // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面消息数/轮次
+          const visibleMessages = session.messages.filter(
+            (m) => !isTaskPartitionMessage(m)
+          );
+          const fallbackCounts = computeConversationCounts(visibleMessages);
+          messageCount ??= fallbackCounts.messageCount;
+          roundCount ??= fallbackCounts.roundCount;
+        }
+        messageCount ??= 0;
+        roundCount ??= 0;
         return {
           id: session.id,
           title: resolveSessionTitle(session.title, session.metadata),

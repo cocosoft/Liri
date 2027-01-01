@@ -21,7 +21,7 @@ export function usePdfOverlayEditing({
 }) {
   const { t } = useTranslation();
   const [overlays, setOverlays] = useState<OfficePdfOverlayInfo[]>([]);
-  const [selectedRevision, setSelectedRevision] = useState<number | null>(null);
+  const [selectedRevisions, setSelectedRevisions] = useState<number[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,10 +34,10 @@ export function usePdfOverlayEditing({
       .then((res) => {
         if (cancelled || !res.ok) return;
         setOverlays(res.overlays);
-        setSelectedRevision((prev) =>
-          prev !== null && res.overlays.some((item) => item.revision === prev)
-            ? prev
-            : null,
+        setSelectedRevisions((prev) =>
+          prev.filter((revision) =>
+            res.overlays.some((item) => item.revision === revision),
+          ),
         );
       })
       .catch(() => {
@@ -49,8 +49,20 @@ export function usePdfOverlayEditing({
   }, [enabled, activeSession?.id, activeSession?.revision]);
 
   useEffect(() => {
-    setSelectedRevision(null);
+    setSelectedRevisions([]);
   }, [selectedFile?.id, activeSession?.id]);
+
+  const selectOverlay = useCallback(
+    (revision: number, additive = false) => {
+      setSelectedRevisions((prev) => {
+        if (!additive) return [revision];
+        return prev.includes(revision)
+          ? prev.filter((item) => item !== revision)
+          : [...prev, revision];
+      });
+    },
+    [],
+  );
 
   const moveOverlay = useCallback(
     async (revision: number, x: number, y: number) => {
@@ -92,30 +104,41 @@ export function usePdfOverlayEditing({
     [selectedFile, onError, t],
   );
 
-  const deleteOverlay = useCallback(
-    async (revision: number) => {
-      if (!selectedFile) return;
-      const result = await useOfficeStore
-        .getState()
-        .applyDraftOperation(selectedFile.id, {
-          action: "delete_overlay",
-          target_revision: revision,
-        });
-      if (!result.ok) {
-        onError(result.error ?? t("office.pdfOverlayDeleteFailed", "删除叠加对象失败"));
-        return;
+  const deleteOverlays = useCallback(
+    async (revisions: number[]) => {
+      if (!selectedFile || revisions.length === 0) return;
+      for (const revision of revisions) {
+        const result = await useOfficeStore
+          .getState()
+          .applyDraftOperation(selectedFile.id, {
+            action: "delete_overlay",
+            target_revision: revision,
+          });
+        if (!result.ok) {
+          onError(
+            result.error ?? t("office.pdfOverlayDeleteFailed", "删除叠加对象失败"),
+          );
+          return;
+        }
       }
-      setSelectedRevision(null);
+      setSelectedRevisions([]);
       onError(null);
     },
     [selectedFile, onError, t],
   );
 
+  const deleteOverlay = useCallback(
+    async (revision: number) => {
+      await deleteOverlays([revision]);
+    },
+    [deleteOverlays],
+  );
+
   useEffect(() => {
-    if (selectedRevision === null) return;
+    if (selectedRevisions.length === 0) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setSelectedRevision(null);
+        setSelectedRevisions([]);
         return;
       }
       if (event.key !== "Delete" && event.key !== "Backspace") return;
@@ -130,16 +153,16 @@ export function usePdfOverlayEditing({
         return;
       }
       event.preventDefault();
-      void deleteOverlay(selectedRevision);
+      void deleteOverlays(selectedRevisions);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedRevision, deleteOverlay]);
+  }, [selectedRevisions, deleteOverlays]);
 
   return {
     overlays,
-    selectedRevision,
-    selectOverlay: setSelectedRevision,
+    selectedRevisions,
+    selectOverlay,
     moveOverlay,
     resizeOverlay,
     deleteOverlay,

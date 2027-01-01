@@ -5,7 +5,6 @@
  * 新内核影子扫描与兼容读路径必须应用同一投影，避免把已删除/已改写内容
  * 重新暴露给影子门禁或搜索/列表读取。
  */
-import fs from 'fs/promises';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   addDeletedRange,
@@ -86,49 +85,4 @@ export function mergeSessionProjectionOverlays(
       ...(next?.messageOverrides ?? {}),
     },
   };
-}
-
-/**
- * 从旧会话 `session.json` 读取 metadata 中的读时投影覆盖（缺省/无覆盖返回 null）。
- */
-export async function readSessionProjectionOverlayFromMetadataFile(
-  metadataPath: string
-): Promise<SessionProjectionOverlay | null> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(metadataPath, 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw err;
-  }
-  try {
-    const parsed = JSON.parse(raw) as { metadata?: unknown };
-    const metadata =
-      parsed && typeof parsed === 'object' ? parsed.metadata : undefined;
-    if (!metadata || typeof metadata !== 'object') return null;
-    const record = metadata as Record<string, unknown>;
-    const overlay: SessionProjectionOverlay = {
-      ...(Array.isArray(record.deletedMessageRanges)
-        ? {
-            deletedMessageRanges:
-              record.deletedMessageRanges as SessionProjectionOverlay['deletedMessageRanges'],
-          }
-        : {}),
-      ...(record.messageOverrides && typeof record.messageOverrides === 'object'
-        ? {
-            messageOverrides:
-              record.messageOverrides as SessionProjectionOverlay['messageOverrides'],
-          }
-        : {}),
-    };
-    return overlay.deletedMessageRanges || overlay.messageOverrides
-      ? overlay
-      : null;
-  } catch (err) {
-    logger.warn('session.json 无法解析，忽略读时投影覆盖', {
-      metadataPath,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return null;
-  }
 }

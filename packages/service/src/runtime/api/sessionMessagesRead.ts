@@ -282,7 +282,7 @@ export interface SessionMessagesReadDeps {
   getMessageSnapshotStore?: () => SessionMessageSnapshotStore | null;
   /**
    * #2918：无 pending 审批时，把读路径清理掉陈旧 awaiting_approval 标记的消息一次性落盘
-   * （metadata 读时覆盖 + 旧链投影清理）；缺失/失败时仅读时清理，不阻断读取。
+   * （metadata 读时覆盖）；缺失/失败时仅读时清理，不阻断读取。
    */
   persistClearedApprovalMarkers?: (
     sessionId: string,
@@ -862,7 +862,7 @@ export class SessionMessagesRead {
   }>(32);
 
   /**
-   * #2849：热读轻量指纹 —— 仅依赖 generation/size/metadata 与兼容 overlay，
+   * #2849：热读轻量指纹 —— 仅依赖 generation/size/metadata，
    * 不读取全量 kernel events / 投影消息，命中时可直接返回缓存副本。
    */
   private async _computeLightDerivationFingerprint(
@@ -876,14 +876,12 @@ export class SessionMessagesRead {
       const generation = await hook.readSessionGeneration(sessionId);
       const sizeBytes = await hook.readSessionSizeBytes(sessionId);
       if (generation === undefined || sizeBytes === undefined) return null;
-      const overlay = await this._readKernelProjectionOverlay(sessionId);
       const sessionMeta = this.deps
         .getSessionManager()
         .getSession(sessionId)?.metadata;
       const metaHash = createHash('sha256')
         .update(
           JSON.stringify({
-            overlay: overlay ?? null,
             metadata: sessionMeta ?? null,
           })
         )
@@ -903,7 +901,7 @@ export class SessionMessagesRead {
    *
    * @returns `null` = 无事件日志（未落盘 / 已删除）⇒ 无法派生
    */
-  /** 读取内核承载会话的事件（非内核/未启用返回 null，调用方回退旧日志）。 */
+  /** 读取内核承载会话的事件（非内核/未启用返回 null）。 */
   private async _readKernelEvents(
     sessionId: string
   ): Promise<LiriEvent[] | null> {
@@ -912,25 +910,9 @@ export class SessionMessagesRead {
     return hook.readSessionEvents(sessionId);
   }
 
-  private async _readKernelProjectionOverlay(
-    sessionId: string
-  ): Promise<SessionProjectionOverlay | null> {
-    const hook = getSessionGatewayKernelReadProvider();
-    if (!hook?.readProjectionOverlay) return null;
-    try {
-      return await hook.readProjectionOverlay(sessionId);
-    } catch (err) {
-      logger.warn('读取内核兼容投影覆盖失败，按无覆盖处理', {
-        sessionId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return null;
-    }
-  }
 
   private async _loadDerivationHead(sessionId: string): Promise<{
     kernelEvents: LiriEvent[];
-    legacyOverlay?: SessionProjectionOverlay | null;
     tailSeq: number;
     projections: UnifiedMessage[];
     mappedProjections: DerivedMessage[];
@@ -942,7 +924,6 @@ export class SessionMessagesRead {
   } | null> {
     const kernelEvents = await this._readKernelEvents(sessionId);
     if (kernelEvents === null) return null;
-    const legacyOverlay = await this._readKernelProjectionOverlay(sessionId);
 
     const gateway = this.deps.getChatManager().getSessionGateway();
     const projections: UnifiedMessage[] = gateway
@@ -978,7 +959,6 @@ export class SessionMessagesRead {
 
     return {
       kernelEvents,
-      legacyOverlay,
       tailSeq,
       projections,
       mappedProjections,
@@ -1040,7 +1020,6 @@ export class SessionMessagesRead {
       projections,
       mappedProjections,
       compactionRanges,
-      legacyOverlay,
     } = head;
 
     // N-55（2026-09-20，长会话读性能）：**派生结果缓存**。
@@ -1054,7 +1033,6 @@ export class SessionMessagesRead {
     const overlayFingerprint = createHash('sha256')
       .update(
         JSON.stringify({
-          legacyOverlay: legacyOverlay ?? null,
           sessionMeta: sessionMeta ?? null,
           compactionRanges: compactionRanges ?? [],
           projections: projections.map((projection) => ({
@@ -1142,12 +1120,6 @@ export class SessionMessagesRead {
       this.deps.getFilterDeletedRanges()(sessionId, derived),
       sessionMeta?.messageOverrides
     ) as typeof derived;
-    if (legacyOverlay) {
-      derived = applySessionProjectionOverlay(
-        derived,
-        legacyOverlay
-      ) as typeof derived;
-    }
     const eventOverlay = extractSessionProjectionOverlayFromEvents(events);
     if (eventOverlay) {
       derived = applySessionProjectionOverlay(
@@ -1661,3 +1633,4 @@ export class SessionMessagesRead {
     return { events: [], tailSeq: 0, hasEarlier: false, hasMore: false };
   }
 }
+

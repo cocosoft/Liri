@@ -110,21 +110,6 @@ describe('UI 读取接入内核事件（W4）', () => {
     expect(messages?.[0]?.content).toBe('hello edited');
   });
 
-  test('冷会话派生路径应用旧 metadata 投影覆盖（删除/编辑兼容桥）', async () => {
-    setSessionGatewayKernelReadProvider(() => ({
-      readSessionEvents: async (sessionId) =>
-        sessionId === 's-ui' ? kernelEvents.slice(0, 4) : null,
-      readProjectionOverlay: async () => ({
-        deletedMessageRanges: [{ startSeq: 3, endSeq: 3 }],
-        messageOverrides: { u1: { content: 'hello from metadata' } },
-      }),
-    }));
-    const messages =
-      await makeReader()._deriveSessionMessagesFromEvents('s-ui');
-    expect(messages?.map((m) => m.id)).toEqual(['u1']);
-    expect(messages?.[0]?.content).toBe('hello from metadata');
-  });
-
   test('getSessionMessages 中事件投影快照覆盖 stale metadata 覆盖', async () => {
     setSessionGatewayKernelReadProvider(() => ({
       readSessionEvents: async (sessionId) =>

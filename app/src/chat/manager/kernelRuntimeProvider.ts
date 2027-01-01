@@ -47,7 +47,6 @@ import {
 import {
   extractSessionProjectionOverlayFromEvents,
   mergeSessionProjectionOverlays,
-  readSessionProjectionOverlayFromMetadataFile,
   type SessionProjectionOverlay,
 } from '@modules/session/kernel/SessionMessageProjectionOverlay';
 import {
@@ -116,7 +115,6 @@ const logger = getLogger('chat:kernelRuntimeProvider');
 
 import {
   appendProjectionEventImpl,
-  readProjectionOverlayImpl,
   readEventsForForkImpl,
   readSessionEventsForKernelImpl,
   deleteForkSessionImpl,
@@ -144,10 +142,6 @@ export class KernelRuntimeProvider {
     key: string;
     session: UnifiedSession;
   }>({ maxSize: 64, defaultTTL: 0, enableAutoCleanup: false });
-  private projectionOverlayCache = new CacheService<{
-    key: string;
-    overlay: SessionProjectionOverlay | null;
-  }>({ maxSize: 128, defaultTTL: 0, enableAutoCleanup: false });
 
   constructor(private readonly options: KernelRuntimeProviderOptions = {}) {}
 
@@ -275,9 +269,8 @@ export class KernelRuntimeProvider {
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
-        const overlay = await this.readProjectionOverlay(sessionId);
         const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
-        const key = `${events.length}:${lastSeq}:${overlay ? JSON.stringify(overlay) : ''}`;
+        const key = `${events.length}:${lastSeq}`;
         const cached = messageCache.get(sessionId);
         if (cached && cached.key === key) {
           // LRU touch：命中后移到最近使用端
@@ -290,7 +283,7 @@ export class KernelRuntimeProvider {
               : {}),
           }));
         }
-        const derived = deriveKernelMessages(events, overlay);
+        const derived = deriveKernelMessages(events);
         messageCache.delete(sessionId);
         messageCache.set(sessionId, { key, messages: derived });
         while (messageCache.size > MAX_KERNEL_MESSAGE_CACHE) {
@@ -432,7 +425,6 @@ export class KernelRuntimeProvider {
       await this.runtime.releaseSession(sessionId);
     }
     this.sessionByIdCache.delete(sessionId);
-    this.projectionOverlayCache.delete(sessionId);
     const source = kernelSessionDirPath(kernelRoot, sessionId);
     try {
       const st = await fsStat(source);
@@ -568,7 +560,6 @@ export class KernelRuntimeProvider {
       await this.runtime.releaseSession(sessionId);
     }
     this.sessionByIdCache.delete(sessionId);
-    this.projectionOverlayCache.delete(sessionId);
     const target = kernelSessionDirPath(kernelRoot, sessionId);
     if (existsSync(target)) return true;
     const trashRoot = join(kernelRoot, KERNEL_TRASH_DIR_NAME);
@@ -658,8 +649,6 @@ export class KernelRuntimeProvider {
       getRuntime: () => this.runtime,
       isKernelSession: (sessionId) => this.isKernelSession(sessionId),
       deleteKernelSession: (sessionId) => this.deleteKernelSession(sessionId),
-      resolveContext: () => this.resolveContext(),
-      getProjectionOverlayCache: () => this.projectionOverlayCache,
     };
   }
 
@@ -675,15 +664,7 @@ export class KernelRuntimeProvider {
     return result;
   }
 
-  async readProjectionOverlay(
-    sessionId: string
-  ): Promise<SessionProjectionOverlay | null> {
-    const overlay = await readProjectionOverlayImpl(
-      this._projectionHost(),
-      sessionId
-    );
-    return overlay;
-  }
+
 
   async getKernelSessionList(): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
@@ -836,9 +817,7 @@ export class KernelRuntimeProvider {
 
   async searchKernelSessions(query: string): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    return searchKernelSessionList(this.kernelPort, query, {
-      overlayForSession: (sessionId) => this.readProjectionOverlay(sessionId),
-    });
+    return searchKernelSessionList(this.kernelPort, query);
   }
 
   async getKernelSessionById(
@@ -846,7 +825,6 @@ export class KernelRuntimeProvider {
   ): Promise<UnifiedSession | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
     const port = this.kernelPort;
-    const overlay = await this.readProjectionOverlay(sessionId);
     let stat: Awaited<ReturnType<JsonlSessionPersistence['stat']>>;
     try {
       stat = await port.stat(sessionId);
@@ -857,7 +835,7 @@ export class KernelRuntimeProvider {
       }
       throw err;
     }
-    const cacheKey = `${stat.generation}:${stat.lastSeq}:${stat.sizeBytes ?? 0}:${overlay ? JSON.stringify(overlay) : ''}`;
+    const cacheKey = `${stat.generation}:${stat.lastSeq}:${stat.sizeBytes ?? 0}`;
     const cached = this.sessionByIdCache.get(sessionId);
     if (cached && cached.key === cacheKey) {
       return {
@@ -865,9 +843,7 @@ export class KernelRuntimeProvider {
         metadata: { ...cached.session.metadata },
       };
     }
-    const session = await projectKernelSessionById(port, sessionId, {
-      overlayForSession: async () => overlay,
-    });
+    const session = await projectKernelSessionById(port, sessionId);
     if (!session) {
       this.sessionByIdCache.delete(sessionId);
       return null;
@@ -926,10 +902,7 @@ export class KernelRuntimeProvider {
     }
   ) {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    return searchKernelMessages(this.kernelPort, query, {
-      ...options,
-      overlayForSession: (sessionId) => this.readProjectionOverlay(sessionId),
-    });
+    return searchKernelMessages(this.kernelPort, query, options);
   }
 
   async close(): Promise<void> {
@@ -1051,8 +1024,6 @@ export function createGatewayKernelRead(
     isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
     getSession: (sessionId) => provider.getKernelSessionById(sessionId),
     getSessionStats: (sessionId) => provider.getKernelSessionStats(sessionId),
-    readProjectionOverlay: (sessionId) =>
-      provider.readProjectionOverlay(sessionId),
   };
 }
 

@@ -16,7 +16,6 @@ import type {
   FTSSearchMeta,
   FTSSearchResult,
 } from '../persistence/ftsTypes.js';
-import type { SessionProjectionOverlay } from '../kernel/SessionMessageProjectionOverlay.js';
 import type { TrashSessionEntry } from '../types/TrashSession.js';
 
 export interface SessionGatewayKernelRead {
@@ -65,10 +64,6 @@ export interface SessionGatewayKernelRead {
   getSession?: (sessionId: string) => Promise<UnifiedSession | null>;
   /** 会话统计（内核投影计数；null = 未启用/无数据） */
   getSessionStats?: (sessionId?: string) => Promise<SessionStats | null>;
-  /** 读取旧 session.json 中的读时投影覆盖（删除墓碑/消息编辑；兼容桥） */
-  readProjectionOverlay?: (
-    sessionId: string
-  ) => Promise<SessionProjectionOverlay | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

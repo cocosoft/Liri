@@ -82,8 +82,7 @@ function setupPaths() {
   const dataDir = newRoot();
   const hash = 'hash-test';
   const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
-  const legacyDirFor = (id: string) => join(dataDir, 'sessions', hash, id);
-  return { dataDir, hash, kernelRoot, legacyDirFor };
+  return { dataDir, hash, kernelRoot };
 }
 
 describe('内核运行时生产提供器（P3）', () => {
@@ -146,79 +145,6 @@ describe('内核运行时生产提供器（P3）', () => {
     });
     await provider.close();
   });
-
-  test('内核读取/搜索应用旧 metadata 删除墓碑与消息编辑覆盖', async () => {
-    const { dataDir, hash, kernelRoot, legacyDirFor } =
-      setupPaths();
-        const port = new JsonlSessionPersistence(kernelRoot);
-    const writer = await port.openForWrite('s-overlay');
-    await writer.append({
-      type: 'user/message',
-      time: 1,
-      data: { content: 'keep me', messageId: 'u1' },
-      schemaVersion: 1,
-    });
-    await writer.append({
-      type: 'assistant/text',
-      time: 2,
-      data: { content: 'deleted-secret', messageId: 'a1' },
-      schemaVersion: 1,
-    });
-    await writer.append({
-      type: 'assistant/text',
-      time: 3,
-      data: { content: 'old text', messageId: 'a2' },
-      schemaVersion: 1,
-    });
-    await writer.close();
-    mkdirSync(legacyDirFor('s-overlay'), { recursive: true });
-    writeFileSync(
-      join(legacyDirFor('s-overlay'), 'session.json'),
-      JSON.stringify({
-        metadata: {
-          deletedMessageRanges: [{ startSeq: 2, endSeq: 2 }],
-          messageOverrides: { a2: { content: 'edited text' } },
-        },
-      }),
-      'utf-8'
-    );
-
-    const provider = createKernelRuntimeProvider({
-      dataDir,
-      worktreeHash: hash,
-    });
-    const hook = provider.getKernelStreamRead();
-    expect(hook).not.toBeNull();
-    const messages = await hook!.readSessionMessages('s-overlay');
-    expect(messages).not.toBeNull();
-    expect(messages!.map((m) => m.id)).toEqual(['u1', 'a2']);
-    expect(messages!.find((m) => m.id === 'a2')?.content).toBe('edited text');
-
-    const deletedSearch = await provider.searchKernelMessages('deleted-secret');
-    expect(deletedSearch?.results ?? []).toEqual([]);
-    const editedSearch = await provider.searchKernelMessages('edited text');
-    expect(editedSearch?.results.length ?? 0).toBeGreaterThan(0);
-
-    // 旧 metadata overlay 变化必须使 provider 缓存失效并重新派生
-    writeFileSync(
-      join(legacyDirFor('s-overlay'), 'session.json'),
-      JSON.stringify({
-        metadata: {
-          deletedMessageRanges: [{ startSeq: 2, endSeq: 2 }],
-          messageOverrides: { a2: { content: 'edited again' } },
-        },
-      }),
-      'utf-8'
-    );
-    const messagesAfterOverlayChange =
-      await hook!.readSessionMessages('s-overlay');
-    expect(
-      messagesAfterOverlayChange?.find((m) => m.id === 'a2')?.content
-    ).toBe('edited again');
-    await provider.close();
-  });
-
-
 
   test('删除持有打开写句柄的内核会话：先释放 pool 句柄再删内核数据', async () => {
     const { dataDir, hash } = setupPaths();
@@ -394,6 +320,7 @@ describe('内核运行时生产提供器（P3）', () => {
   });
 
 });
+
 
 
 

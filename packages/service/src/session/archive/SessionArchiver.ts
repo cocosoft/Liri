@@ -1,7 +1,5 @@
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolveWorktreeHash } from '@openliri/infra/environment';
-import { promises as fs } from 'fs';
 import { ArchiveStorage } from './ArchiveStorage';
 import type {
   ArchiveConfig,
@@ -13,7 +11,6 @@ import type {
 import { DEFAULT_ARCHIVE_CONFIG } from './ArchiveTypes';
 import type { UnifiedSession } from '../types/UnifiedSession';
 import type { UnifiedMessage } from '../types/UnifiedMessage';
-import { EventLogStorage } from '../storage/EventLogStorage';
 import { getSessionGatewayKernelReadProvider } from '../gateway/kernelRead';
 
 const logger = getLogger('session:archiver');
@@ -74,18 +71,6 @@ export class SessionArchiver {
             kernelEvents.length > 0
               ? `${kernelEvents.map((e) => JSON.stringify(e)).join('\n')}\n`
               : '';
-        } else {
-          // N-52 同族修复（2026-09-22）：**必须传 worktreeHash 单一真源**。省略该参会落到
-          // `<sessionsRoot>/default/<sessionId>/`，而真实分区为 `<worktreeHash>`（如 `57971aa3`）
-          // ⇒ `exists()` 恒 false ⇒ **D-2 的"打包完整 events.jsonl"从未生效**（且 `exists()` 为假时
-          // 不进 if 分支、不写任何日志 ⇒ 静默降级为"只归档消息投影"）。
-          const eventLog = new EventLogStorage(
-            session.id,
-            resolveWorktreeHash()
-          );
-          if (eventLog.exists()) {
-            events = await fs.readFile(eventLog.getFilePath(), 'utf-8');
-          }
         }
       } catch (e) {
         // @ignore-catch — 事件日志缺失/读取失败不影响消息归档

@@ -29,7 +29,6 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 interface Harness {
   persistence: ChatMessagePersistence;
   updates: UnifiedMessage[];
-  folds: number;
 }
 
 const BLOCKS = [
@@ -67,7 +66,6 @@ function makeHarness(options: {
   const harness: Harness = {
     persistence: undefined as unknown as ChatMessagePersistence,
     updates,
-    folds: 0,
   };
   harness.persistence = new ChatMessagePersistence({
     chatSessions: new Map([[options.sessionId, session]]),
@@ -79,9 +77,6 @@ function makeHarness(options: {
         message: UnifiedMessage
       ) => {
         updates.push(message);
-      },
-      foldMessageProjection: async () => {
-        harness.folds += 1;
       },
     },
     appendEventChecked: async () => ({ ok: true, tailSeq: 0 }),
@@ -141,43 +136,5 @@ describe('updateMessageBlocks：唯一构造点不丢字段', () => {
     expect(h.updates[0]!.finishReason).toBe('stop');
     expect(h.updates[0]!.startedAt).toBe(1_700_000_000_000);
     expect(h.updates[0]!.lastEventSeq).toBe(15);
-  });
-});
-
-describe('updateMessageBlocks：收尾折叠只发生在流结束后', () => {
-  it('非流式回写 ⇒ 立即折叠重复快照', async () => {
-    const h = makeHarness({
-      sessionId: 'sess-blocks-fold',
-      isStreaming: false,
-      tailSeq: () => 15,
-    });
-
-    await h.persistence.updateMessageBlocks(
-      'sess-blocks-fold',
-      'msg-1',
-      BLOCKS as Array<Record<string, unknown>>
-    );
-    // 折叠是 fire-and-forget，让出一次微任务
-    await Promise.resolve();
-
-    expect(h.updates).toHaveLength(1);
-    expect(h.folds).toBe(1);
-  });
-
-  it('流式中回写 ⇒ 不折叠（避免去抖回写反复全量重写）', async () => {
-    const h = makeHarness({
-      sessionId: 'sess-blocks-stream',
-      isStreaming: true,
-      tailSeq: () => 15,
-    });
-
-    await h.persistence.updateMessageBlocks(
-      'sess-blocks-stream',
-      'msg-1',
-      BLOCKS as Array<Record<string, unknown>>
-    );
-
-    expect(h.updates).toHaveLength(1);
-    expect(h.folds).toBe(0);
   });
 });

@@ -23,7 +23,6 @@ export interface RuntimeSessionGatewayRef {
     messageId: string,
     message: UnifiedMessage
   ): Promise<void>;
-  foldMessageProjection?(sessionId: string): Promise<void>;
   updateSession(session: unknown, options?: { touch?: boolean }): Promise<void>;
   deleteMessages(sessionId: string, messageIds: string[]): Promise<void>;
 }

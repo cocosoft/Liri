@@ -755,9 +755,6 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       });
     },
     flushPendingPersists: () => host.flushPendingPersists(),
-    // P2-4①（2026-11-28）：回合收尾折叠投影重复快照（底层无该能力即 no-op）
-    foldMessageProjection: (sid) =>
-      host.sessionGateway.foldMessageProjection(sid),
     // P2-6（2026-11-28，台账 L16030①）：渠道绑定在统一收尾点落盘（跨重启可恢复）
     persistSessionMetadata: (session) => host.persistSessionMetadata(session),
     incToolRound: (sid) => host.incToolRound(sid),
@@ -810,9 +807,6 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       persistChatMessage(host.sessionGateway, sid, msg),
     // 2026-12-25：续跑收尾的跨轮摘要与会话 metadata 合并落盘
     persistSessionMetadata: (session) => host.persistSessionMetadata(session),
-    // #2825：续跑收尾折叠重复消息投影
-    foldMessageProjection: (sid) =>
-      host.sessionGateway.foldMessageProjection(sid),
     // N-6（2026-11-06）：续跑轮实时写 assistant/tool_call 事件（回放能生成工具卡）
     appendStreamEvent: (sid, event, options) =>
       host.appendStreamEvent(sid, event, options),

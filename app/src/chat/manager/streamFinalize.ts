@@ -142,7 +142,6 @@ export interface StreamFinalizeDeps {
    * P2-4①（2026-11-28，真机 `session_mwz477wj251057474e`）：**回合收尾折叠投影重复快照**
    *（同一 messageId 的整行快照折叠为一行）。底层无该能力时为 no-op。
    */
-  foldMessageProjection: (sessionId: string) => Promise<void>;
   /**
    * P2-6（2026-11-28，台账 L16030①）：把会话内存 metadata 合并持久化。
    *
@@ -625,17 +624,6 @@ export class ChatStreamFinalize {
         });
       }
     }
-
-    // P2-4①（2026-11-28，真机 `session_mwz477wj251057474e`）：回合收尾折叠投影重复快照 ——
-    // 实测同一条助手消息在单轮内被整行追加 42 份（≈630 KB，会话投影 2.83 MB / 328 行），
-    // 既有阈值（100 次/2 MB、单消息 1 MB）都够不着。此处只在**有重复快照**时重写一次，
-    // 异步执行、不阻塞本轮返回；无重复则 no-op（不产生额外 O(n) 写）。
-    void deps.foldMessageProjection(session.id).catch((err: unknown) => {
-      logger.warn('foldMessageProjection 失败（不影响本轮结果）', {
-        sessionId: session.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
 
     // 修复：每完成一次完整 turn 递增计数，确保 turn 编号唯一（否则恒为 turn=1）
     // 设计三：per-session 计数，并发会话互不干扰

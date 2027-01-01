@@ -45,7 +45,6 @@ function makeHarness(initialMessages: Message[] = []) {
         sent.push(message);
       },
       updateMessage: async () => {},
-      foldMessageProjection: async () => {},
     },
     appendEventChecked: async () => ({ ok: true, tailSeq: 0 }),
     rebuildToolCallSeqMap: async () => {},

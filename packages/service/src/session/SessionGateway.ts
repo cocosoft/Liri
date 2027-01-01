@@ -1154,11 +1154,6 @@ export class SessionGateway {
     // v0.5.0：消息事实源为内核事件（投影事件由内核消息变更路径追加），不再写旧投影。
   }
 
-  /** 投影折叠旧入口：旧 messages.jsonl 投影已退休，保留 no-op 契约。 */
-  async foldMessageProjection(_sessionId: string): Promise<void> {
-    // no-op
-  }
-
   /** 替换投影旧入口：旧 messages.jsonl 投影已退休，保留 no-op 契约。 */
   async replaceMessages(
     _sessionId: string,

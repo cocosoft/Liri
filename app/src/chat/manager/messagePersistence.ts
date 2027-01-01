@@ -767,21 +767,6 @@ export class ChatMessagePersistence {
         requestedId: messageId,
         blockCount: blocks.length,
       });
-      // 2026-12-11：增量写语义 = 同 id 追加新快照（旧行仍在文件里），读侧后写覆盖
-      // 保证正确性；但**回合收尾后的回写**（流已结束）不会再触达 `streamFinalize`
-      // 的折叠入口 ⇒ 磁盘永久留着同 id 多行。此处按"非流式才折叠"补齐收尾：
-      // `foldMessageProjection` 在无重复快照时是 no-op，不产生额外全量重写。
-      if (!deps.isStreaming(sessionId)) {
-        void deps.sessionGateway
-          .foldMessageProjection(sessionId)
-          .catch((err: unknown) => {
-            logger.warn('updateMessageBlocks: 折叠重复快照失败（不影响回写）', {
-              sessionId,
-              messageId: message.id,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          });
-      }
     } catch (err) {
       // 更新失败不应影响主消息流
       handleError(err, {

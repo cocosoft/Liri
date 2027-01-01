@@ -166,7 +166,6 @@ export interface StreamResumeDeps {
   /** 把内存会话 metadata（含跨轮摘要）合并落盘；缺省跳过（旧测试替身） */
   persistSessionMetadata?: (session: ChatSession) => Promise<void>;
   /** 续跑收尾折叠消息投影重复快照（#2825；缺省跳过，旧测试替身） */
-  foldMessageProjection?: (sessionId: string) => Promise<void>;
   /**
    * N-6（2026-11-06 真机）：续跑轮实时写 `assistant/tool_call` 事件。
    *
@@ -402,16 +401,6 @@ export async function persistResumeFinalMessage(
     message: assistantMessage,
   });
   persistTurnSummary(session);
-  // #2825：续跑收尾与普通回合收尾同口径折叠重复快照，避免 messages.jsonl 同 id 多行。
-  try {
-    await deps.foldMessageProjection?.(sessionId);
-  } catch (err) {
-    // @ignore-catch — 折叠失败不影响续跑结果（下次收尾/读取快照仍正确）
-    logger.warn('续跑：折叠消息投影失败（继续收尾）', {
-      sessionId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
   try {
     await deps.persistSessionMetadata?.(session);
   } catch (err) {

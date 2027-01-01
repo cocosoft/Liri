@@ -461,7 +461,7 @@
 {"id":"MODE-A3","k":"source","i":0,"c":"21 模式对标复查报告 09"}
 {"id":"MODE-A3","k":"reopenWhen","i":0,"c":"合并两域裁决入口时"}
 {"id":"MODE-A3","k":"notes","i":0,"c":"报告判定 🟢 同名消除（security 侧类改名 SecurityPermissionView）。"}
-{"id":"MODE-A3","k":"code#0","i":0,"c":"packages/infra/src/security/PermissionManager.ts"}
+{"id":"MODE-A3","k":"code#0","i":0,"c":"packages/infra/src/security/SecurityPermissionView.ts"}
 {"id":"MODE-A3","k":"code#1","i":0,"c":"packages/infra/src/permission/PermissionManager.ts"}
 {"id":"MODE-A4","k":"title","i":0,"c":"21 模式 A4：Loop/Orchestrator 家族失控"}
 {"id":"MODE-A4","k":"source","i":0,"c":"21 模式对标复查报告 11 §2.7"}
@@ -1214,9 +1214,6 @@
 {"id":"DEBT1-T310","k":"notes","i":3,"c":"events.jsonl`）⇒ 改动前 **4 fail**（seek 起点未走 idx）/ 1 pass（边界语义本就等价）→ 改动后 **6 pass / 0 fail**；回归 `EventLogStorage` + `eventLogRepairChain` + `eventLogCacheLru` + `"}
 {"id":"DEBT1-T310","k":"notes","i":4,"c":"externalDeleteReadPaths` + `messageProjectionAppendSkip` **49 pass / 0 fail**。**基准（F1c，实测）**：规模 ×10 ⇒ `getTailSeq` P50 ×1.2、`readBySeq` P50 ×1.0（改动前末条 `readBySeq` 为 ×11.8 全扫）⇒ 与规模解"}
 {"id":"DEBT1-T310","k":"notes","i":5,"c":"耦；两条目标路径均已纳入 `app/scripts/bench-longrun.ts`。**如实残余**：`getTailSeq` 现会读整份 `events.idx`（≈N/256 行）以定位末区间 ⇒ 严格为 **O(N/256)** 而非纯 O(log N)（与 `read` 既有路径同源）；「跨进程 idx 大幅落后」分支无专测。"}
-{"id":"DEBT1-T310","k":"code#0","i":0,"c":"packages/service/src/session/storage/EventLogStorage.ts"}
-{"id":"DEBT1-T310","k":"code#1","i":0,"c":"app/scripts/bench-longrun.ts"}
-{"id":"DEBT1-T310","k":"tests#0","i":0,"c":"app/tests/session/eventLogIndexedTailReads.test.ts"}
 {"id":"DEBT1-T310","k":"changelog#0","i":0,"c":"CHANGELOG.md"}
 {"id":"TOOLGOV-SIDECAR-S1","k":"title","i":0,"c":"侧车化 S0+S1：前置校验（轨 B 动态 thunk 取证）+ 侧车骨架与双跑开关（**默认关 ⇒ 零行为变更**）"}
 {"id":"TOOLGOV-SIDECAR-S1","k":"source","i":0,"c":".trae/specs/tool-sidecar-isolation.md（v1.0 定案稿）+ .trae/specs/tool-sidecar-isolation-plan-20261013.md（S0/S1）；用户 2026-10-13 批准并授权开工 S0+S1"}
@@ -3630,12 +3627,11 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#2","i":0,"c":"app/src/ai/modelRouter.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#3","i":0,"c":"app/src/ai/models/orphanModels.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#4","i":0,"c":"app/src/infrastructure/http/handlers/chat-handlers.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#5","i":0,"c":"packages/service/src/session/key/LegacyKeyAdapter.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#6","i":0,"c":"packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#7","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationRouter.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#8","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#9","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#10","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#5","i":0,"c":"packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#6","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationRouter.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#7","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#8","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"code#9","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-31-UUID-RE","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-32-MAX-POLL-TIME","k":"title","i":0,"c":"硬编码治理 · 「同名常量」B5-2 第三十二项：`MAX_POLL_TIME` **3 处同名按域消歧**（FAL 5min / SiliconFlow 30min / OpenAI 兼容 5min；取值一字未改）"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-32-MAX-POLL-TIME","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（同名常量）+ CS01/CS05（归一化 / 根因优先）+ 模型使用规则（provider 域独立）"}
@@ -4444,7 +4440,6 @@
 {"id":"BRANCH-EDIT-ZERO-HISTORY","k":"notes","i":5,"c":"`tsc --noEmit` 0。⑤ 清理：复验的 4 个测试会话已用 API 删除。⑥ **证据路径更新（2026-10-16，同批 `FORK-BOUNDARY-BEFORE-MESSAGE`）**：客户端启发式 `client/src/stores/chat/branchBoundary.ts` 与其 4 例测试已随「判据下沉后端」**删除** ⇒ 本"}
 {"id":"BRANCH-EDIT-ZERO-HISTORY","k":"notes","i":6,"c":"条 `code` 收敛为 `client/src/components/ChatArea/ChatInput.tsx`，`tests` 指针**改指承接该类的后端测试** `app/tests/session/forkBoundaryBeforeMessage.test.ts`（其用例 2「首轮编辑 ⇒ 零种子分支」正是本条「首条 ⇒ 零历史」的直接回归）。"}
 {"id":"BRANCH-EDIT-ZERO-HISTORY","k":"code#0","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
-{"id":"BRANCH-EDIT-ZERO-HISTORY","k":"tests#0","i":0,"c":"app/tests/session/forkBoundaryBeforeMessage.test.ts"}
 {"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"title","i":0,"c":"「编辑并另存为分支」非首条编辑的分支截断层（承接 BRANCH-EDIT-ZERO-HISTORY 的 reopenWhen ①）：边界改由后端在**源会话事件**上解析（`fork { truncateBeforeMessageId }`，取编辑点之前**最后一个已闭合轮次**的 `turn/end`）；编辑点在首轮 ⇒ 零种子分支"}
 {"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"source","i":0,"c":"用户 2026-10-16「好的，按 boundary 方向修复截断层」；收口 BRANCH-EDIT-ZERO-HISTORY 的 reopenWhen ①（当时判定：边界只能由后端在源会话上解析）"}
 {"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"reopenWhen","i":0,"c":"① **降级路径仍在**：消息不在源会话事件日志（如纯投影的存量会话）⇒ 后端返回失败 ⇒ `ChatInput` 退回「fork 全量 + 事后 `editTruncate`」，该路径**已知可能回显旧消息**（本期未修；要修需让 `truncateMessages` 走事件派生读路径，或给 fork 加投影侧边界回退）。② **分支标题被覆盖**：创建时"}
@@ -4467,16 +4462,14 @@
 {"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"notes","i":11,"c":"，触发 R04-001「单文件 ≤2000 行」**error** ⇒ 把边界解析助手外迁为 `packages/service/src/session/gateway/ForkBoundary.ts`（与 `LiteSessionLister` / `GatewayFtsIndex` 同批外迁惯例，「只搬不改」），宿主回到 **1988 行**、`lint:arch` 复绿（错误 "}
 {"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"notes","i":12,"c":"0 / 警告 5，警告均为存量）。⑧ **2026-10-16 补记（本批 `FORK-PREFIX-WINDOW`）**：本条 ①（降级路径可能回显旧消息）的**实际可达性**经实测修正 —— 85 个会话中 24 个无 `events.jsonl` 的会话 user 消息数全为 0（空壳）；61 个双存会话里仅 `sess_001` 存在「user 消息"}
 {"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"notes","i":13,"c":"缺事件」，且其回退也因窗口误判被拒 ⇒ 当时**未复现**「回显旧消息」；真正命中并可证的是两类窗口误判（详见 `FORK-PREFIX-WINDOW`）。"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#0","i":0,"c":"packages/service/src/session/gateway/ForkBoundary.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#1","i":0,"c":"packages/service/src/session/SessionGateway.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#2","i":0,"c":"app/src/chat/ChatManager.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#3","i":0,"c":"app/src/runtime/api/sessionAgentOps.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#4","i":0,"c":"app/src/runtime/api/CoreAPI.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#5","i":0,"c":"app/src/runtime/api/CoreAPIImpl.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#6","i":0,"c":"app/src/infrastructure/http/handlers/session-handlers.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#7","i":0,"c":"client/src/services/sessionService.ts"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#8","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
-{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"tests#0","i":0,"c":"app/tests/session/forkBoundaryBeforeMessage.test.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#0","i":0,"c":"packages/service/src/session/SessionGateway.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#1","i":0,"c":"app/src/chat/ChatManager.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#2","i":0,"c":"app/src/runtime/api/sessionAgentOps.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#3","i":0,"c":"app/src/runtime/api/CoreAPI.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#4","i":0,"c":"app/src/runtime/api/CoreAPIImpl.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#5","i":0,"c":"app/src/infrastructure/http/handlers/session-handlers.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#6","i":0,"c":"client/src/services/sessionService.ts"}
+{"id":"FORK-BOUNDARY-BEFORE-MESSAGE","k":"code#7","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
 {"id":"FORK-PREFIX-WINDOW","k":"title","i":0,"c":"挂账 ①/② 收口（承 FORK-BOUNDARY-BEFORE-MESSAGE）：fork 三项前置判据改**分页读全前缀**（原用 `read()` 默认 1000 条**窗口** ⇒ 长会话误报未闭合轮次、边界解析漏检）；「另存为分支」标题落 `titleStage=manual`/`titleLocked` 锁（不再被占位标题与 LLM 精化覆盖）"}
 {"id":"FORK-PREFIX-WINDOW","k":"source","i":0,"c":"用户 2026-10-16「请排查挂账问题①和②」；AskUserQuestion 裁定「连 fork 的窗口校验一起修」+「锁分支标题」"}
 {"id":"FORK-PREFIX-WINDOW","k":"reopenWhen","i":0,"c":"① `iterEvents` 页大小 `PREFIX_PAGE=2000`、成本 O(n) 流式（内存 O(page)）；若将来出现**数十万条事件**的会话，需复看分页读的累积耗时（本轮实测最大会话 `session_mujh93m0ozq1ctj9s6f` tail=24650，探针正常）。② 客户端「解析失败 ⇒ 中止发送」是 "}
@@ -4500,11 +4493,8 @@
 {"id":"FORK-PREFIX-WINDOW","k":"notes","i":13,"c":"]` 漂移必被发现 / 截在轮边界 ⇒ ended early / 缺末条 turn/end 被修复合成 ⇒ 内容漂移仍判否）；扩展 `forkBoundaryBeforeMessage.test.ts` +4 例（长会话全量 fork、长会话 truncateBeforeMessageId、标题锁落/不落）。**负向对照**：临时把 `iterEvents"}
 {"id":"FORK-PREFIX-WINDOW","k":"notes","i":14,"c":"` 降级为旧的窗口读 ⇒ **7 例转红**（三项判据全部命中），改回即绿。`bun test tests/session` **329 例绿**；app + client `tsc --noEmit` 均 0。⑧ 探针产生的分支会话已全部用 API 删除。⑨ **本批自身的一次工具失误（如实记录）**：追加写入点行时用了 `-NoNewline`，而上一行"}
 {"id":"FORK-PREFIX-WINDOW","k":"notes","i":15,"c":"末尾（上批留下）本无换行 ⇒ 两行 JSON 被粘连、`readJsonl` 解析失败；已按「在最后一个对象前补换行 + 文件末尾补换行」修复（本条即修复后写入）。另：本明细首版在 JSON 字符串里裸写了 ASCII 双引号（CS08 老坑，`退化为\"截断片段自比\"` 处）⇒ 整体重写为中文引号「」。"}
-{"id":"FORK-PREFIX-WINDOW","k":"code#0","i":0,"c":"packages/service/src/session/gateway/ForkBoundary.ts"}
-{"id":"FORK-PREFIX-WINDOW","k":"code#1","i":0,"c":"packages/service/src/session/SessionGateway.ts"}
-{"id":"FORK-PREFIX-WINDOW","k":"code#2","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
-{"id":"FORK-PREFIX-WINDOW","k":"tests#0","i":0,"c":"app/tests/session/forkPrefixPaging.test.ts"}
-{"id":"FORK-PREFIX-WINDOW","k":"tests#1","i":0,"c":"app/tests/session/forkBoundaryBeforeMessage.test.ts"}
+{"id":"FORK-PREFIX-WINDOW","k":"code#0","i":0,"c":"packages/service/src/session/SessionGateway.ts"}
+{"id":"FORK-PREFIX-WINDOW","k":"code#1","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
 {"id":"CLIENT-EVENT-TYPE-SET-SINGLE-SOURCE","k":"title","i":0,"c":"客户端 derive 的「已知事件类型」判据去手写副本（承 D-57 单一事实源）：消掉每轮刷屏的「遇到未知事件类型」误报（真机 61 会话累计 ≈3775 条）并补守则测试"}
 {"id":"CLIENT-EVENT-TYPE-SET-SINGLE-SOURCE","k":"source","i":0,"c":"用户 2026-10-16「请排查前端未识别 session/title 事件类型的告警」（承 FORK-PREFIX-WINDOW 的 reopenWhen ③）"}
 {"id":"CLIENT-EVENT-TYPE-SET-SINGLE-SOURCE","k":"reopenWhen","i":0,"c":"① 本轮只治**客户端 derive 这一处**手写副本：后端早已是派生口径（`packages/service/src/session/types/knownEventTypes.ts` 用 `satisfies` + 穷尽断言）。若将来别处再引入「事件名清单」，应直接 import `LIRI_EVENT_NAMES`；新守则测试只覆盖 derive 这一处，不构成全局门禁。② "}
@@ -4767,7 +4757,6 @@
 {"id":"TOOLVIS-P4B-TOOLPROFILE","k":"code#10","i":0,"c":".trae/docs/api-spec.md"}
 {"id":"TOOLVIS-P4B-TOOLPROFILE","k":"tests#0","i":0,"c":"app/tests/tools/toolProfile.test.ts"}
 {"id":"TOOLVIS-P4B-TOOLPROFILE","k":"tests#1","i":0,"c":"app/tests/runtime/coreapi-session-meta.test.ts"}
-{"id":"TOOLVIS-P4B-TOOLPROFILE","k":"tests#2","i":0,"c":"app/tests/session/SessionStore.test.ts"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"title","i":0,"c":"根目录清理：7 篇未被引用报告移出仓外 + 2 个调试脚本删除 + .gitignore 死规则收敛"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"source","i":0,"c":"用户 2026-10-16 裁定「执行根目录保留项清理」；执行前按 .trae/rules/code-deletion.md 走 CD01/CD02 引用取证（穷尽 tracked + 被忽略目录，含 --no-ignore 检索）"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"reopenWhen","i":0,"c":"① 若被移出的 7 篇报告需要回来：仓外备份仍在 `E:\\PY\\Documents\\CODES\\_pyapp_root_reports_backup_20261016\\`（7 个文件，逐一列名于本条 notes），可原样放回根目录；② 若日后要删**被保留的 7 篇根报告**（04/06/11/12/第四次架构复查报告"}
@@ -5074,7 +5063,6 @@
 {"id":"SESSION-ADAPTER-METADATA-BRIDGE","k":"notes","i":9,"c":"**缓存路径**上也是安全的（`models/SessionMetadata.ts` 的构造器与 `toJSON` 均含 `pinned`），本桥是唯一缺口且无消费者；③ 本片**不改行为**（纯注释）⇒ 零风险。【验证】`bun run typecheck` 0 错 · `bun test tests/session` **332 pass / 0 "}
 {"id":"SESSION-ADAPTER-METADATA-BRIDGE","k":"notes","i":10,"c":"fail**（受扰域回归）· 门禁 `consts`/`arch`/`unref`/`exit`/`refs`/`models` + `lint:fix-evidence` / `evidence-linewidth` / `evidence-views-drift` / `doc-code` 全绿。【如实边界】无单测改动（改的是注释，且**不该**为「无消"}
 {"id":"SESSION-ADAPTER-METADATA-BRIDGE","k":"notes","i":11,"c":"费者的桥」新写断言 —— 那会把死面固化成期望）；本条目**不**主张该桥可删（明确反对：CD07）。"}
-{"id":"SESSION-ADAPTER-METADATA-BRIDGE","k":"code#0","i":0,"c":"packages/service/src/session/storage/UnifiedStorageAdapter.ts"}
 {"id":"LINTCAPS-CONSISTENCY-GATE","k":"title","i":0,"c":"新建能力声明静态一致性门禁 lint:capabilities（C1–C7）；并修 capabilities.default.yaml 4 处废弃 token（code→coding）"}
 {"id":"LINTCAPS-CONSISTENCY-GATE","k":"source","i":0,"c":"兑现 `LINTMODELS-CAPABILITY-SCOPE` 的 reopenWhen ② ——「应另立一个按 tracked 事实源（`capabilities.default.yaml`）做静态一致性检查的门禁，而不是复活 `lint:models` 的能力覆盖子检查」（后者输入是用户启用模型 ⇒ CI 恒未执行）"}
 {"id":"LINTCAPS-CONSISTENCY-GATE","k":"reopenWhen","i":0,"c":"① 若 `ALL_TASK_TYPES` 新增任务类型而 `taskMappings` 未登记 ⇒ C7 变红 —— **这是设计意图**（不是缺陷）：补一条映射行即可（`requiredCapabilities` 可为空数组，参 `knowledge_compile`）；② 若把 `capabilities[].taskTypes` 从「描述性 / UI "}
@@ -5776,7 +5764,6 @@
 {"id":"MIGRATOR-READ-FAILURE-SPLIT","k":"reopenWhen","i":0,"c":"迁移改为事件源直读或不再读取 messages.jsonl 时重开"}
 {"id":"MIGRATOR-READ-FAILURE-SPLIT","k":"notes","i":0,"c":"空文件提示检查内容；读取失败提示权限/磁盘；均跳过迁移且不产生半成品事件。"}
 {"id":"MIGRATOR-READ-FAILURE-SPLIT","k":"code#0","i":0,"c":"packages/service/src/session/storage/MessageToEventMigrator.ts"}
-{"id":"MIGRATOR-READ-FAILURE-SPLIT","k":"tests#0","i":0,"c":"app/tests/session/MessageToEventMigrator.test.ts"}
 {"id":"STREAM-FALLBACK-DEDUPE","k":"title","i":0,"c":"P8：带业务码的失败只保留 error chunk，避免与「未能生成回复」重复"}
 {"id":"STREAM-FALLBACK-DEDUPE","k":"source","i":0,"c":"dev_docs/20261011/token日限额全面排查与前端管理页优化方案-20261011.md §2.8"}
 {"id":"STREAM-FALLBACK-DEDUPE","k":"reopenWhen","i":0,"c":"错误呈现改为持久化错误消息或前端需要 fallback 兜底时重开"}
@@ -6159,7 +6146,6 @@
 {"id":"U13-T13A-TOOL-ERROR-STATE","k":"source","i":0,"c":"dev_docs/20261017/U-13-编排可观测量化口径与实测-20261017.md §5（T-13-a）"}
 {"id":"U13-T13A-TOOL-ERROR-STATE","k":"notes","i":0,"c":"读路径（MessageToEventMigrator.isToolError）早已认 status===FAILED / metadata.isError，但写路径（MessageService.createToolResultMessage）从不落这两个位 ⇒ 事件 isError 恒 false。修复在唯一构造点按 toolResult.error 落位，并保留调用方 metadata；新增 6 条守卫测试（构造端 3 + 投影端 3）。"}
 {"id":"U13-T13A-TOOL-ERROR-STATE","k":"code#0","i":0,"c":"app/src/chat/services/MessageService.ts"}
-{"id":"U13-T13A-TOOL-ERROR-STATE","k":"code#1","i":1,"c":"app/tests/session/MessageToEventMigrator.test.ts"}
 {"id":"U13-T13B-ORCH-LATENCY","k":"title","i":0,"c":"T-13-b：编排事件按起止配对派生链路耗时（P50/P95 不再恒 0）"}
 {"id":"U13-T13B-ORCH-LATENCY","k":"source","i":0,"c":"dev_docs/20261017/U-13-编排可观测量化口径与实测-20261017.md §5（T-13-b）"}
 {"id":"U13-T13B-ORCH-LATENCY","k":"notes","i":0,"c":"修复前：startTracking 只传 recordEvent(eventType, undefined, payload)，全仓无调用方注入 latencyMs ⇒ latencies 恒空。修复：订阅端按「起始事件 → 终止事件」配对派生（关联键 planId/chainId/taskId+stepName/stepIndex/sessionId/ruleId；同键 FIFO 支持嵌套；缺键仅在唯一待配对桶时退化配对，避免跨会话错配）；耗时记在起始事件类型上（与 OTel span 同语义）；窗口与待配对均设上限防无界增长。样本为进程内，需真实编排流量重采。"}
@@ -6741,7 +6727,6 @@
 {"id":"FAILURE-KIND-PERSISTED","k":"code#0","i":0,"c":"app/src/chat/services/MessageService.ts"}
 {"id":"FAILURE-KIND-PERSISTED","k":"code#1","i":0,"c":"packages/service/src/session/storage/MessageToEventMigrator.ts"}
 {"id":"FAILURE-KIND-PERSISTED","k":"code#2","i":0,"c":"packages/service/src/session/types/eventPayloads.ts"}
-{"id":"FAILURE-KIND-PERSISTED","k":"tests#0","i":0,"c":"app/tests/session/MessageToEventMigrator.test.ts"}
 {"id":"PS-READONLY-METHOD-ALLOWLIST","k":"title","i":0,"c":"PS 方法调用收窄到只读字符串白名单"}
 {"id":"PS-READONLY-METHOD-ALLOWLIST","k":"source","i":0,"c":"排查计划 §12.4（需安全评审项；Liri R2 的 83 次拒绝）"}
 {"id":"PS-READONLY-METHOD-ALLOWLIST","k":"reopenWhen","i":0,"c":"再现只读字符串方法仍被整脚本拒绝，或白名单方法被用于有副作用场景"}
@@ -7150,9 +7135,6 @@
 {"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"reopenWhen","i":0,"c":"若引入真正跨进程的在飞租约（写者心跳文件），可把进程内登记表替换为该租约；届时需重估 60 分钟窗口。"}
 {"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"notes","i":0,"c":"口径 A（用户裁定）：EventLogStorage.append 成功后 trackTurnLifecycle（turn/start 记、turn/end 清）；commitInterruptedRepair 见窗口内未闭合轮即跳过（debug 留痕）。进程崩溃 ⇒ 表随进程消失 ⇒ 下次启动照常修复；超 60 分钟的未闭合轮按泄漏处理（异常中断不写 "}
 {"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"notes","i":1,"c":"end），避免永久不修。torn-tail 截断不受影响（独立方法）。"}
-{"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"code#0","i":0,"c":"packages/service/src/session/storage/EventLogRepair.ts"}
-{"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"code#1","i":0,"c":"packages/service/src/session/storage/EventLogStorage.ts"}
-{"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"tests#0","i":0,"c":"app/tests/session/eventLogRepairInFlight.test.ts"}
 {"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"changelog#0","i":0,"c":"修复：崩溃修复不再给在飞会话补 canceled 结束事件（消除同一 turn 双 end）"}
 {"id":"FILEREAD-CHAR-CAP","k":"title","i":0,"c":"file_read 增加单次返回字符闸（超长单行不再把请求推到百万 tokens）"}
 {"id":"FILEREAD-CHAR-CAP","k":"source","i":0,"c":"取证 2026-10-31 真机：maximum context length 400 单日 155 次、请求体普遍 1.79M tokens（provider 上限 1.05M）；既有分页只按行（默认 2000 行）⇒ 压缩 JS / 单行 JSON 整份返回时行数上限失效（10MiB 单行 ≈250 万 tokens）。"}
@@ -7366,8 +7348,6 @@
 {"id":"PRUNE-THINKING-TEST-TIMEBOMB","k":"source","i":0,"c":"2026-11-01 全量回归（bun test tests，9553 例）唯一失败项；系统日期晚于硬编码 now 后稳定假红"}
 {"id":"PRUNE-THINKING-TEST-TIMEBOMB","k":"reopenWhen","i":0,"c":"若该脚本改为不支持注入 now（只能读系统时钟）时重开"}
 {"id":"PRUNE-THINKING-TEST-TIMEBOMB","k":"notes","i":0,"c":"原用例 ageFile(...,1) 用 Date.now() 推导 mtime，却又把 now 固定成 2026-10-30T12:00Z ⇒ 系统日期一过 2026-10-30 13:00 文件就被判最近写入、applied 恒 0。改为相对 now 的绝对 mtime（utimesSync），与注入时钟同源。生产代码未改。"}
-{"id":"PRUNE-THINKING-TEST-TIMEBOMB","k":"code#0","i":0,"c":"app/scripts/prune-event-thinking.ts"}
-{"id":"PRUNE-THINKING-TEST-TIMEBOMB","k":"tests#0","i":0,"c":"app/tests/scripts/pruneEventThinking.test.ts"}
 {"id":"PRUNE-THINKING-TEST-TIMEBOMB","k":"changelog#0","i":0,"c":"修 pruneEventThinking 用例的时间炸弹（固定时钟与真实 mtime 混用）"}
 {"id":"EVAL-STALLED-REPEAT","k":"title","i":0,"c":"评测行为指标新增第④项「空转重复次数」+ 工具参数归一化收敛单一实现"}
 {"id":"EVAL-STALLED-REPEAT","k":"source","i":0,"c":"dev_docs/20261031/deepseek建议.md 建议把「卡死」做成可判定信号（复用事件回放/评测链路，不新增框架）"}
@@ -7544,7 +7524,7 @@
 {"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"code#0","i":0,"c":"packages/infra/src/common/permissionRule.ts"}
 {"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"code#1","i":0,"c":"packages/infra/src/common/permissionMode.ts"}
 {"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"code#2","i":0,"c":"packages/infra/src/security/permissionRuleSource.ts"}
-{"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"code#3","i":0,"c":"packages/infra/src/security/PermissionManager.ts"}
+{"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"code#3","i":0,"c":"packages/infra/src/security/SecurityPermissionView.ts"}
 {"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"code#4","i":0,"c":"app/src/bootstrap/preflight.ts"}
 {"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"tests#0","i":0,"c":"app/tests/security"}
 {"id":"INFRA-CYCLE-B7-PERMISSION-SECURITY","k":"tests#1","i":0,"c":"app/tests/permission"}
@@ -7916,9 +7896,8 @@
 {"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#3","i":0,"c":"packages/infra/src/oauth/services/OAuthStorage.ts"}
 {"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#4","i":0,"c":"app/tests/oauth/OAuthProviderStore.test.ts"}
 {"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#5","i":0,"c":"packages/infra/src/system/auth/AuthManager.ts"}
-{"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#6","i":0,"c":"packages/infra/src/system/auth/CoreOAuthProvider.ts"}
-{"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#7","i":0,"c":"app/tsconfig.json"}
-{"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#8","i":0,"c":"packages/infra/package.json"}
+{"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#6","i":0,"c":"app/tsconfig.json"}
+{"id":"INFRA-PACKAGE-P20-OAUTH","k":"code#7","i":0,"c":"packages/infra/package.json"}
 {"id":"INFRA-PACKAGE-P20-OAUTH","k":"tests#0","i":0,"c":"app/tests/oauth/OAuthProviderStore.test.ts"}
 {"id":"INFRA-PACKAGE-P20-OAUTH","k":"tests#1","i":0,"c":"app/tests/tools/mcpAuthTool.test.ts"}
 {"id":"INFRA-PACKAGE-P20-OAUTH","k":"tests#2","i":0,"c":"app/tests/http/verifyRequestAuth.test.ts"}
@@ -7963,15 +7942,14 @@
 {"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#1","i":0,"c":"packages/infra/src/chronos/CronTasks.ts"}
 {"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#2","i":0,"c":"packages/infra/src/chronos/cron.ts"}
 {"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#3","i":0,"c":"packages/infra/src/chronos/CronInjectionScanner.ts"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#4","i":0,"c":"packages/infra/src/chronos/cli/ChronosCLI.ts"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#5","i":0,"c":"packages/infra/src/chronos/maintenance/ChronosBackgroundHousekeeping.ts"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#6","i":0,"c":"app/src/entrypoints/init.ts"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#7","i":0,"c":"app/src/tasks/cron/CronScheduler.ts"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#8","i":0,"c":"app/src/bootstrap/generatedLazyLoaders.ts"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#9","i":0,"c":"app/scripts/build-variant.ts"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#10","i":0,"c":"app/tsconfig.json"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#11","i":0,"c":"packages/infra/tsconfig.json"}
-{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#12","i":0,"c":"packages/infra/package.json"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#4","i":0,"c":"packages/infra/src/chronos/maintenance/ChronosBackgroundHousekeeping.ts"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#5","i":0,"c":"app/src/entrypoints/init.ts"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#6","i":0,"c":"app/src/tasks/cron/CronScheduler.ts"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#7","i":0,"c":"app/src/bootstrap/generatedLazyLoaders.ts"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#8","i":0,"c":"app/scripts/build-variant.ts"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#9","i":0,"c":"app/tsconfig.json"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#10","i":0,"c":"packages/infra/tsconfig.json"}
+{"id":"INFRA-PACKAGE-P22-CHRONOS","k":"code#11","i":0,"c":"packages/infra/package.json"}
 {"id":"INFRA-PACKAGE-P22-CHRONOS","k":"tests#0","i":0,"c":"app/tests/chronos/cron.test.ts"}
 {"id":"INFRA-PACKAGE-P22-CHRONOS","k":"tests#1","i":0,"c":"app/tests/security/invisibleUnicode.test.ts"}
 {"id":"INFRA-PACKAGE-P22-CHRONOS","k":"tests#2","i":0,"c":"app/tests/tools/SecurityTools.test.ts"}

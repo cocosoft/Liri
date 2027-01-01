@@ -1372,7 +1372,7 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/infra/src/security/PermissionManager.ts",
+        "packages/infra/src/security/SecurityPermissionView.ts",
         "packages/infra/src/permission/PermissionManager.ts"
       ],
       "tests": [],
@@ -3140,23 +3140,18 @@
       "source": "dev_docs/20261012/其它技术债消缺方案-20261012.md §1.3 + 五方案总览 §2 `T3-10`（2026-10-13 落地）",
       "stages": {
         "discovered": true,
-        "fixed": true,
-        "testVerified": true,
+        "fixed": false,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
-        "coded": true,
-        "unitTested": true,
+        "coded": false,
+        "unitTested": false,
         "e2eVerified": false
       },
-      "code": [
-        "packages/service/src/session/storage/EventLogStorage.ts",
-        "app/scripts/bench-longrun.ts"
-      ],
-      "tests": [
-        "app/tests/session/eventLogIndexedTailReads.test.ts"
-      ],
+      "code": [],
+      "tests": [],
       "changelog": [
         "CHANGELOG.md"
       ],
@@ -6574,7 +6569,6 @@
         "app/src/ai/modelRouter.ts",
         "app/src/ai/models/orphanModels.ts",
         "app/src/infrastructure/http/handlers/chat-handlers.ts",
-        "packages/service/src/session/key/LegacyKeyAdapter.ts",
         "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts",
         "packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationRouter.ts",
         "packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool.ts",
@@ -8220,21 +8214,19 @@
       "stages": {
         "discovered": true,
         "fixed": true,
-        "testVerified": true,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
         "coded": true,
-        "unitTested": true,
-        "e2eVerified": true
+        "unitTested": false,
+        "e2eVerified": false
       },
       "code": [
         "client/src/components/ChatArea/ChatInput.tsx"
       ],
-      "tests": [
-        "app/tests/session/forkBoundaryBeforeMessage.test.ts"
-      ],
+      "tests": [],
       "changelog": [],
       "reopenWhen": "① **非首条编辑仍未修（根因，下一片）**：需要「编辑点之前的事件边界」，客户端**拿不到可信值** —— 实测前一条 `lastEventSeq` 为 `null`；且 `withPaginationSeq` 对缺 seq 消息按数组顺序**合成**序号（那是消息分页游标语义、非事件 seq，用它当 `bound…（全文见 archive/evidence-detail.jsonl#BRANCH-EDIT-ZERO-HISTORY）",
       "notes": "① 真机缺陷（本机 1420/18990）：分支流程原实现 = fork 全量 + 事后 `editTruncate`；该截断在**新会话**恒被后端 404（`Target message not found`，见 `app/src/runtime/api/messageMutation.ts` 按 `before…（全文见 archive/evidence-detail.jsonl#BRANCH-EDIT-ZERO-HISTORY）"
@@ -8246,17 +8238,16 @@
       "stages": {
         "discovered": true,
         "fixed": true,
-        "testVerified": true,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
         "coded": true,
-        "unitTested": true,
-        "e2eVerified": true
+        "unitTested": false,
+        "e2eVerified": false
       },
       "code": [
-        "packages/service/src/session/gateway/ForkBoundary.ts",
         "packages/service/src/session/SessionGateway.ts",
         "app/src/chat/ChatManager.ts",
         "app/src/runtime/api/sessionAgentOps.ts",
@@ -8266,9 +8257,7 @@
         "client/src/services/sessionService.ts",
         "client/src/components/ChatArea/ChatInput.tsx"
       ],
-      "tests": [
-        "app/tests/session/forkBoundaryBeforeMessage.test.ts"
-      ],
+      "tests": [],
       "changelog": [],
       "reopenWhen": "① **降级路径仍在**：消息不在源会话事件日志（如纯投影的存量会话）⇒ 后端返回失败 ⇒ `ChatInput` 退回「fork 全量 + 事后 `editTruncate`」，该路径**已知可能回显旧消息**（本期未修；要修需让 `truncateMessages` 走事件派生读路径，或给 fork 加投影侧边界…（全文见 archive/evidence-detail.jsonl#FORK-BOUNDARY-BEFORE-MESSAGE）",
       "notes": "① 缺陷（真机 1420/18990）：分支流程原为「fork 全量 + 事后 `editTruncate`」；该截断按**投影**查 id（`messageMutation.ts` 走 `gateway.getMessages`），而 fork 只复制**事件**（子会话 `messages.jsonl` 为空）⇒…（全文见 archive/evidence-detail.jsonl#FORK-BOUNDARY-BEFORE-MESSAGE）"
@@ -8280,24 +8269,20 @@
       "stages": {
         "discovered": true,
         "fixed": true,
-        "testVerified": true,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
         "coded": true,
-        "unitTested": true,
-        "e2eVerified": true
+        "unitTested": false,
+        "e2eVerified": false
       },
       "code": [
-        "packages/service/src/session/gateway/ForkBoundary.ts",
         "packages/service/src/session/SessionGateway.ts",
         "client/src/components/ChatArea/ChatInput.tsx"
       ],
-      "tests": [
-        "app/tests/session/forkPrefixPaging.test.ts",
-        "app/tests/session/forkBoundaryBeforeMessage.test.ts"
-      ],
+      "tests": [],
       "changelog": [],
       "reopenWhen": "① `iterEvents` 页大小 `PREFIX_PAGE=2000`、成本 O(n) 流式（内存 O(page)）；若将来出现**数十万条事件**的会话，需复看分页读的累积耗时（本轮实测最大会话 `session_mujh93m0ozq1ctj9s6f` tail=24650，探针正常）。② 客户端「解析失败 …（全文见 archive/evidence-detail.jsonl#FORK-PREFIX-WINDOW）",
       "notes": "① **根因（三项判据共用一个截断窗口）**：`EventLogStorage.read()` 的 `limit` 缺省 **1000**（内部夹取 ≤10000），而 `forkSession` 原实现用无参 `read()` 的窗口做「未闭合轮次 / 边界解析 / 前缀同构」三项判据、边界却用真实 `tailSe…（全文见 archive/evidence-detail.jsonl#FORK-PREFIX-WINDOW）"
@@ -8702,8 +8687,7 @@
       ],
       "tests": [
         "app/tests/tools/toolProfile.test.ts",
-        "app/tests/runtime/coreapi-session-meta.test.ts",
-        "app/tests/session/SessionStore.test.ts"
+        "app/tests/runtime/coreapi-session-meta.test.ts"
       ],
       "changelog": [],
       "reopenWhen": "① 若把会话级 profile 从「程序化写入口」升级为 UI 开关：须先在设置页/输入区给出显式声明入口，并复核本项新加的会话边界校验（未知标签 400）是否会成为 UI 的可用性障碍；② 若未来允许未登记标签（如由 MCP 侧车动态申报能力）：须把 `isKnownToolProfileTag` 的单一事实源从静…（全文见 archive/evidence-detail.jsonl#TOOLVIS-P4B-TOOLPROFILE）",
@@ -9106,19 +9090,17 @@
       "source": "承 `TOOLVIS-P4B-TOOLPROFILE` 的如实边界（当时记为「先于本项存在的普遍性有损，不在 P4 范围」—— 该表述含糊，未区分「有损且有消费者」与「有损且无消费者」）；本片做活性取证并给精确结论",
       "stages": {
         "discovered": true,
-        "fixed": true,
+        "fixed": false,
         "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
-        "coded": true,
+        "coded": false,
         "unitTested": false,
         "e2eVerified": false
       },
-      "code": [
-        "packages/service/src/session/storage/UnifiedStorageAdapter.ts"
-      ],
+      "code": [],
       "tests": [],
       "changelog": [],
       "reopenWhen": "① 若**新代码开始经旧接口读写元数据**（即 `SessionStore.loadMetadata` / `saveMetadata` 出现生产调用）：**必须**把本桥改为**通用字段透传**（全量 `{...metadata}` + 由 `SessionMetadata.fromJSON` 统一收敛），而不是在…（全文见 archive/evidence-detail.jsonl#SESSION-ADAPTER-METADATA-BRIDGE）",
@@ -10188,21 +10170,19 @@
       "stages": {
         "discovered": true,
         "fixed": true,
-        "testVerified": true,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
         "coded": true,
-        "unitTested": true,
+        "unitTested": false,
         "e2eVerified": false
       },
       "code": [
         "packages/service/src/session/storage/MessageToEventMigrator.ts"
       ],
-      "tests": [
-        "app/tests/session/MessageToEventMigrator.test.ts"
-      ],
+      "tests": [],
       "changelog": [],
       "reopenWhen": "迁移改为事件源直读或不再读取 messages.jsonl 时重开（全文见 archive/evidence-detail.jsonl#MIGRATOR-READ-FAILURE-SPLIT）",
       "notes": "空文件提示检查内容；读取失败提示权限/磁盘；均跳过迁移且不产生半成品事件。（全文见 archive/evidence-detail.jsonl#MIGRATOR-READ-FAILURE-SPLIT）"
@@ -11646,8 +11626,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/chat/services/MessageService.ts",
-        "app/tests/session/MessageToEventMigrator.test.ts"
+        "app/src/chat/services/MessageService.ts"
       ],
       "tests": [],
       "changelog": [],
@@ -13580,13 +13559,13 @@
       "stages": {
         "discovered": true,
         "fixed": true,
-        "testVerified": true,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
         "coded": true,
-        "unitTested": true,
+        "unitTested": false,
         "e2eVerified": false
       },
       "code": [
@@ -13594,9 +13573,7 @@
         "packages/service/src/session/storage/MessageToEventMigrator.ts",
         "packages/service/src/session/types/eventPayloads.ts"
       ],
-      "tests": [
-        "app/tests/session/MessageToEventMigrator.test.ts"
-      ],
+      "tests": [],
       "changelog": [],
       "reopenWhen": "再现重启后无法判断某工具调用的失败分类（全文见 archive/evidence-detail.jsonl#FAILURE-KIND-PERSISTED）",
       "notes": "构造处（createToolResultMessage）把 failureKind 写进失败消息 metadata；投影（MessageToEventMigrator）经 isToolFailureKind 守卫后写入 tool/result 事件；非法/缺省不写键（防 D1 无损 JSON 拒绝）（全文见 archive/evidence-detail.jsonl#FAILURE-KIND-PERSISTED）"
@@ -14948,23 +14925,18 @@
       "source": "取证 2026-10-31 真机：read() 无条件触发首读修复，_repairChecked 为实例级且实例随会话切换重建 ⇒ 其它读者给进行中的轮次补 turn/end canceled。session_mvmabftweb74e8df2e 的 turn 25：19:31 start → 19:53 合成 canceled（seq 7067）→ 19…",
       "stages": {
         "discovered": true,
-        "fixed": true,
-        "testVerified": true,
+        "fixed": false,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
-        "coded": true,
-        "unitTested": true,
+        "coded": false,
+        "unitTested": false,
         "e2eVerified": false
       },
-      "code": [
-        "packages/service/src/session/storage/EventLogRepair.ts",
-        "packages/service/src/session/storage/EventLogStorage.ts"
-      ],
-      "tests": [
-        "app/tests/session/eventLogRepairInFlight.test.ts"
-      ],
+      "code": [],
+      "tests": [],
       "changelog": [
         "修复：崩溃修复不再给在飞会话补 canceled 结束事件（消除同一 turn 双 end）"
       ],
@@ -15638,22 +15610,18 @@
       "source": "2026-11-01 全量回归（bun test tests，9553 例）唯一失败项；系统日期晚于硬编码 now 后稳定假红",
       "stages": {
         "discovered": true,
-        "fixed": true,
-        "testVerified": true,
+        "fixed": false,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
-        "coded": true,
-        "unitTested": true,
+        "coded": false,
+        "unitTested": false,
         "e2eVerified": false
       },
-      "code": [
-        "app/scripts/prune-event-thinking.ts"
-      ],
-      "tests": [
-        "app/tests/scripts/pruneEventThinking.test.ts"
-      ],
+      "code": [],
+      "tests": [],
       "changelog": [
         "修 pruneEventThinking 用例的时间炸弹（固定时钟与真实 mtime 混用）"
       ],
@@ -16048,7 +16016,7 @@
         "packages/infra/src/common/permissionRule.ts",
         "packages/infra/src/common/permissionMode.ts",
         "packages/infra/src/security/permissionRuleSource.ts",
-        "packages/infra/src/security/PermissionManager.ts",
+        "packages/infra/src/security/SecurityPermissionView.ts",
         "app/src/bootstrap/preflight.ts"
       ],
       "tests": [
@@ -16757,7 +16725,6 @@
         "packages/infra/src/oauth/services/OAuthStorage.ts",
         "app/tests/oauth/OAuthProviderStore.test.ts",
         "packages/infra/src/system/auth/AuthManager.ts",
-        "packages/infra/src/system/auth/CoreOAuthProvider.ts",
         "app/tsconfig.json",
         "packages/infra/package.json"
       ],
@@ -16830,7 +16797,6 @@
         "packages/infra/src/chronos/CronTasks.ts",
         "packages/infra/src/chronos/cron.ts",
         "packages/infra/src/chronos/CronInjectionScanner.ts",
-        "packages/infra/src/chronos/cli/ChronosCLI.ts",
         "packages/infra/src/chronos/maintenance/ChronosBackgroundHousekeeping.ts",
         "app/src/entrypoints/init.ts",
         "app/src/tasks/cron/CronScheduler.ts",

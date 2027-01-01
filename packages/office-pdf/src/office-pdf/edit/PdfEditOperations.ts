@@ -19,6 +19,7 @@ import {
   addPdfStampBuffer,
   addPdfTextOverlayBuffer,
   addPdfWatermarkBuffer,
+  computePdfImageOverlaySize,
   cropPdfPagesBuffer,
   deletePdfPagesBuffer,
   duplicatePdfPagesBuffer,
@@ -131,6 +132,8 @@ export interface PdfEditOperationResult {
   summary: string;
   pageCount: number;
   referencePage?: number;
+  /** 补充默认参数后的规范化操作（如未指定宽高的图片叠加计算后的尺寸） */
+  normalizedOperation?: Record<string, unknown>;
 }
 
 function pick(operation: Record<string, unknown>, keys: string[]): unknown {
@@ -308,6 +311,7 @@ export async function applyPdfEditOperation(
   const totalPages = await getPdfPageCount(buffer);
   let resultBuffer: Buffer;
   let referencePage: number | undefined;
+  let normalizedOperation: Record<string, unknown> | undefined;
   let detail = action;
 
   switch (action) {
@@ -516,17 +520,33 @@ export async function applyPdfEditOperation(
       const pages = hasPagesProp
         ? await resolvePages(operation['pages'], totalPages, false)
         : undefined;
+      const rawWidth = num(operation, ['width']);
+      const rawHeight = num(operation, ['height']);
       resultBuffer = await addPdfImageOverlayBuffer(buffer, {
         imagePath,
         ...(page !== undefined ? { page } : {}),
         ...(pages !== undefined ? { pages } : {}),
         x: num(operation, ['x'], 72),
         y: num(operation, ['y'], 72),
-        width: num(operation, ['width']),
-        height: num(operation, ['height']),
+        width: rawWidth,
+        height: rawHeight,
         opacity: num(operation, ['opacity'], 1),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
+      if (rawWidth === undefined || rawHeight === undefined) {
+        const resolvedPage = hasPagesProp ? firstPageOf(pages) : (page ?? 1);
+        const size = await computePdfImageOverlaySize(buffer, {
+          imagePath,
+          page: resolvedPage,
+          ...(rawWidth !== undefined ? { width: rawWidth } : {}),
+          ...(rawHeight !== undefined ? { height: rawHeight } : {}),
+        });
+        normalizedOperation = {
+          ...operation,
+          width: Math.round(size.width * 100) / 100,
+          height: Math.round(size.height * 100) / 100,
+        };
+      }
       detail = 'image overlay';
       break;
     }
@@ -689,5 +709,6 @@ export async function applyPdfEditOperation(
     summary: `PDF ${detail} 已应用到草稿（${totalPages} → ${pageCount} 页）`,
     pageCount,
     ...(referencePage !== undefined ? { referencePage } : {}),
+    ...(normalizedOperation ? { normalizedOperation } : {}),
   };
 }

@@ -362,6 +362,33 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     const restoreText = await extractDocument(session.draftPath);
     expect(restoreText.pagesText?.[1] ?? '').toContain('KEEP-ME');
 
+    // 图片叠加：未指定宽高时仍记录自动缩放后的精确热区尺寸
+    const pngPath = join(outDir, 'dot.png');
+    writeFileSync(
+      pngPath,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z9ZsAAAAASUVORK5CYII=',
+        'base64'
+      )
+    );
+    await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'image_overlay',
+        page: 1,
+        image_path: pngPath,
+        x: 20,
+        y: 20,
+      },
+      expectedRevision: 3,
+    });
+    const withImage = await service.listPdfOverlays('pdf-sess-1');
+    const imageOverlay = withImage.find(
+      (item) => item.action === 'image_overlay'
+    );
+    expect(imageOverlay?.width).toBeGreaterThan(0);
+    expect(imageOverlay?.height).toBeGreaterThan(0);
+
     await expect(
       service.applyOperation('pdf-sess-1', {
         origin: 'user',
@@ -370,7 +397,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
           target_revision: 99,
           x: 10,
         },
-        expectedRevision: 3,
+        expectedRevision: 4,
       })
     ).rejects.toThrow(/不存在/);
   });

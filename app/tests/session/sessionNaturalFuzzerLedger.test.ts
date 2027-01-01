@@ -1,4 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { seedKernelFork } from '@modules/session/kernel/SessionFork';
 import {
   generateLegalSessionEvents,
   verifyGeneratedSessionEvents,
@@ -20,12 +25,27 @@ function digest(events: readonly unknown[], sessionId: string) {
   });
 }
 
+const roots: string[] = [];
+afterEach(() => {
+  while (roots.length > 0) {
+    const dir = roots.pop()!;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  }
+});
+
 /**
  * Phase P1 自然 fuzzer verifier 台账：
- * 固定种子族 + 时间戳/内容/截断/压缩变异，记录每次验证结果，全部必须通过。
+ * 固定种子族 + 时间戳/内容/截断/压缩/fork 变异，记录每次验证结果，全部必须通过。
  */
 describe('Phase P1 自然 fuzzer verifier 台账', () => {
-  test('固定种子族：合法流/时间戳忽略/内容分歧/截断分歧/压缩合法', () => {
+  test('固定种子族：合法流/时间戳忽略/内容分歧/截断分歧/压缩合法/fork 合法', async () => {
+    const kernelRoot = mkdtempSync(join(tmpdir(), 'fuzzer-ledger-'));
+    roots.push(kernelRoot);
+    const port = new JsonlSessionPersistence(kernelRoot);
     const ledger: Array<{
       seed: number;
       caseName: string;
@@ -101,9 +121,32 @@ describe('Phase P1 自然 fuzzer verifier 台账', () => {
         ok: compactionOk,
         detail: `events=${withCompaction.length}`,
       });
+
+      const childId = `fork-child-${seed}`;
+      const seeded = await seedKernelFork(port, childId, base);
+      let forkOk = seeded.ok && seeded.copied === base.length;
+      if (seeded.ok) {
+        const reader = await port.openReadOnly(childId);
+        const childEvents = [];
+        try {
+          for await (const event of reader.readAll()) childEvents.push(event);
+        } finally {
+          await reader.close();
+        }
+        forkOk = forkOk && verifyGeneratedSessionEvents(childEvents).ok;
+      }
+      ledger.push({
+        seed,
+        caseName: 'fork-legal',
+        ok: forkOk,
+        detail: seeded.ok ? `copied=${seeded.copied}` : seeded.error ?? '',
+      });
+      if (seeded.ok) {
+        await port.delete(childId);
+      }
     }
     const failures = ledger.filter((entry) => !entry.ok);
     expect(failures).toEqual([]);
-    expect(ledger.length).toBe(25);
+    expect(ledger.length).toBe(30);
   });
 });

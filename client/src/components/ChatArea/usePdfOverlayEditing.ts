@@ -111,6 +111,31 @@ export function usePdfOverlayEditing({
     [selectedFile, onError, t],
   );
 
+  useEffect(() => {
+    if (selectedRevision === null) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedRevision(null);
+        return;
+      }
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      void deleteOverlay(selectedRevision);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedRevision, deleteOverlay]);
+
   return {
     overlays,
     selectedRevision,

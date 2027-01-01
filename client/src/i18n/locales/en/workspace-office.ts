@@ -291,6 +291,8 @@ export const enWorkspaceOffice = {
   pdfOverlayDuplicate: "Duplicate",
   pdfOverlayDuplicateFailed: "Failed to duplicate overlay object",
   pdfOverlayDuplicateUnsupported: "This overlay type cannot be duplicated yet",
+  pdfOverlayDuplicateSelected: "Duplicate selected",
+  pdfOverlayDeleteSelected: "Delete selected",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

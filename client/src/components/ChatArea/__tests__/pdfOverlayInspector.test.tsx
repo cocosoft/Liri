@@ -376,6 +376,26 @@ describe("PdfOverlayInspector", () => {
     expect(screen.getByTestId("pdf-overlay-multi-height")).toBeTruthy();
   });
 
+  it("多选面板支持复制所选与删除所选", () => {
+    const onDuplicate = vi.fn();
+    const onDelete = vi.fn();
+    render(
+      <PdfOverlayMultiInspector
+        overlays={[
+          { ...stamp, revision: 1 },
+          { ...stamp, revision: 2 },
+        ]}
+        onUpdate={() => {}}
+        onDuplicate={onDuplicate}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("pdf-overlay-multi-duplicate"));
+    expect(onDuplicate).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("pdf-overlay-multi-delete"));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
   it("多选包含文本叠加时隐藏批量宽高输入", () => {
     render(
       <PdfOverlayMultiInspector

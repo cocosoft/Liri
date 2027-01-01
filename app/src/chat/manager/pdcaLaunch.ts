@@ -21,6 +21,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 import { patternFeatureFlag, selectPattern } from '@modules/query/patterns';
 import { instantiatePattern, resolveFeatureGate } from '@modules/query';
 import type { ChatSession } from '@modules/session/types/session.js';
@@ -31,7 +32,12 @@ import {
   isConsultOnlyIntent,
   isConversationalClosing,
 } from '../taskIntent';
-import { shouldEscalateLongTask } from '../longTaskEscalation';
+import {
+  isLongTaskAutoEscalationEnabled,
+  LONG_TASK_AUTO_ESCALATION_METADATA_KEY,
+  LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
+  shouldEscalateLongTask,
+} from '../longTaskEscalation';
 import { lastAssistantTextInCurrentTurn } from './sessionAccessors';
 import { isDemandSession } from '../autonomy';
 import {
@@ -126,6 +132,25 @@ export class PdcaLaunchCoordinator {
     fact: { pendingTodoCount: number; consumedTurns: number }
   ): Promise<void> {
     const lastUserContent = this.deps.recentUserText(session, 3);
+    // #2934：自动接管 opt-out（会话级覆盖 > 设置级 > 默认开启）—— 关闭时静默跳过，不再催办
+    const metadata = session.metadata as
+      | Record<string, unknown>
+      | undefined;
+    const autoEscalationEnabled = isLongTaskAutoEscalationEnabled({
+      sessionValue: metadata?.[LONG_TASK_AUTO_ESCALATION_METADATA_KEY],
+      settingValue: configManager.getConfigValue(
+        LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY
+      ),
+    });
+    if (!autoEscalationEnabled) {
+      logger.info('pdca:long_task_signal_skipped', {
+        sessionId: session.id,
+        reason: 'auto_escalation_disabled',
+        pendingTodoCount: fact.pendingTodoCount,
+        consumedTurns: fact.consumedTurns,
+      });
+      return;
+    }
     const userMessageCount = (
       session.messages?.filter((m) => m.role === 'user') ?? []
     ).length;

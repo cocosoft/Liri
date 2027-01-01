@@ -22,7 +22,11 @@ import {
   PDCA_EXPLICIT_ENTRY,
 } from '../../src/commands/builtin/onboard/OnboardHints.js';
 import { isExecutionTaskIntent } from '../../src/chat/taskIntent.js';
-import { shouldEscalateLongTask } from '../../src/chat/longTaskEscalation.js';
+import {
+  isLongTaskAutoEscalationEnabled,
+  LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
+  shouldEscalateLongTask,
+} from '../../src/chat/longTaskEscalation.js';
 
 const BASE_TURNS = 6;
 
@@ -241,6 +245,37 @@ describe('D3 长任务信号 ⇒ 自动升级闸门', () => {
 
   it('无长任务信号 ⇒ 不升级', () => {
     expect(shouldEscalateLongTask({ ...base, longTask: false })).toBe(false);
+  });
+
+  it('自动接管 opt-out：默认开启；会话值覆盖全局设置；仅布尔值生效', () => {
+    expect(isLongTaskAutoEscalationEnabled({})).toBe(true);
+    expect(isLongTaskAutoEscalationEnabled({ settingValue: undefined })).toBe(
+      true
+    );
+    expect(isLongTaskAutoEscalationEnabled({ settingValue: false })).toBe(
+      false
+    );
+    expect(
+      isLongTaskAutoEscalationEnabled({
+        sessionValue: true,
+        settingValue: false,
+      })
+    ).toBe(true);
+    expect(
+      isLongTaskAutoEscalationEnabled({
+        sessionValue: false,
+        settingValue: true,
+      })
+    ).toBe(false);
+    expect(
+      isLongTaskAutoEscalationEnabled({
+        sessionValue: 'false',
+        settingValue: 'true',
+      })
+    ).toBe(true);
+    expect(LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY).toBe(
+      'settings.longTaskAutoEscalation'
+    );
   });
 
   it('loop.getLongTaskSignal() 公开读数与 G3 判定同源（宿主据此分流）', async () => {

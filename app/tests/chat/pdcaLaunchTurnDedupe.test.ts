@@ -15,11 +15,13 @@
  * 记账点在唯一门 `_acquireLaunch`（S1），本文件按真实链路驱动到 `maybeLaunch`；
  * 只把文件系统副作用（自动建项目）替换为固定项目 id。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { configManager } from '@openliri/infra/config';
 import {
   PdcaLaunchCoordinator,
   lastUserMessageId,
 } from '../../src/chat/manager/pdcaLaunch.js';
+import { LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY } from '../../src/chat/longTaskEscalation.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 
 function makeCoordinator(launches: string[]): PdcaLaunchCoordinator {
@@ -131,5 +133,92 @@ describe('onLongTaskSignal：同一用户请求只接管一次', () => {
     await flush();
 
     expect(launches).toHaveLength(2);
+  });
+
+  it('项目归属会话：允许接管并复用既有项目（同 turn 只接管一次、不重复建项目）', async () => {
+    const launches: string[] = [];
+    const coordinator = makeCoordinator(launches);
+    const createCalls: string[] = [];
+    (
+      coordinator as unknown as {
+        autoCreateProject: () => Promise<string>;
+      }
+    ).autoCreateProject = async () => {
+      createCalls.push('call');
+      return 'proj-existing';
+    };
+    const session = makeSession();
+    session.metadata = { projectId: 'proj-existing' } as never;
+
+    await coordinator.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 3,
+    });
+    await flush();
+    await coordinator.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 4,
+    });
+    await flush();
+
+    expect(createCalls).toHaveLength(1);
+    expect(launches).toEqual(['proj-existing']);
+    expect((session.metadata as { projectId?: string }).projectId).toBe(
+      'proj-existing'
+    );
+  });
+});
+
+describe('onLongTaskSignal：自动接管 opt-out（会话级 / 设置级）', () => {
+  afterEach(() => {
+    configManager.setConfigValue(
+      LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
+      undefined
+    );
+  });
+
+  it('设置级关闭 ⇒ 不启动接管', async () => {
+    const launches: string[] = [];
+    const coordinator = makeCoordinator(launches);
+    configManager.setConfigValue(
+      LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
+      false
+    );
+    await coordinator.onLongTaskSignal(makeSession(), {
+      pendingTodoCount: 4,
+      consumedTurns: 3,
+    });
+    await flush();
+    expect(launches).toHaveLength(0);
+  });
+
+  it('会话级关闭 ⇒ 不启动接管', async () => {
+    const launches: string[] = [];
+    const coordinator = makeCoordinator(launches);
+    const session = makeSession();
+    session.metadata = { longTaskAutoEscalation: false } as never;
+    await coordinator.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 3,
+    });
+    await flush();
+    expect(launches).toHaveLength(0);
+  });
+
+  it('会话级开启可覆盖设置级关闭', async () => {
+    const launches: string[] = [];
+    const coordinator = makeCoordinator(launches);
+    configManager.setConfigValue(
+      LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY,
+      false
+    );
+    const session = makeSession();
+    session.metadata = { longTaskAutoEscalation: true } as never;
+    await coordinator.onLongTaskSignal(session, {
+      pendingTodoCount: 4,
+      consumedTurns: 3,
+    });
+    await flush();
+    expect(launches).toHaveLength(1);
   });
 });

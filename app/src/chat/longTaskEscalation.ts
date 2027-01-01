@@ -9,7 +9,8 @@
  * 本模块只提供该通道的**闸门判定**（纯函数，可单测）；真正的动作（建项目 + `_maybeLaunchPdca`）
  * 仍由 `ChatManager` 用**既有**实现完成（不新建第二套升级链路 —— CS01）。
  *
- * 闸门口径与既有"裸会话 + 执行意图"分支保持一致：裸会话 + 轮次闸 ≥2 + 非 Code Mode。
+ * 闸门口径与既有"裸会话 + 执行意图"分支保持一致：长任务信号 + 轮次闸 ≥2 + 非 Code Mode；
+ * #2934 项目归属会话同等适用（升级时复用既有项目），并支持会话/设置级 opt-out。
  */
 
 /** 输入（全部为**事实**，判定方不自行取数 —— 便于单测与复用） */
@@ -26,6 +27,26 @@ export interface LongTaskEscalationInput {
 
 /** 轮次闸：≥2 轮才允许按"运行中信号"自动升级（防"首条消息即被自动建项目 + 起编排"） */
 export const LONG_TASK_ESCALATION_MIN_USER_TURNS = 2;
+
+/** 自动接管开关（C5 / #2934）：默认开启，允许用户按会话或全局设置 opt-out */
+export const LONG_TASK_AUTO_ESCALATION_SETTINGS_KEY =
+  'settings.longTaskAutoEscalation';
+/** 会话级覆盖键（`session.metadata.longTaskAutoEscalation: boolean`） */
+export const LONG_TASK_AUTO_ESCALATION_METADATA_KEY =
+  'longTaskAutoEscalation';
+
+/**
+ * 自动接管是否开启：会话级布尔值 > 设置级布尔值 > 默认开启（true）。
+ * 非布尔值视为未配置（不臆造 opt-out）。
+ */
+export function isLongTaskAutoEscalationEnabled(input: {
+  sessionValue?: unknown;
+  settingValue?: unknown;
+}): boolean {
+  if (typeof input.sessionValue === 'boolean') return input.sessionValue;
+  if (typeof input.settingValue === 'boolean') return input.settingValue;
+  return true;
+}
 
 /**
  * 是否应按运行中长任务信号升级到 PDCA 编排。

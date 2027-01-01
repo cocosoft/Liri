@@ -12,8 +12,9 @@
  * 本文件锁定：
  *  1. `decideSimplePath`：长任务信号（`forceDecompose`）**压过**长度门；
  *  2. `formatPdcaModeHint`：三种执行模式（simple/decomposed/direct）都有可见文案；
- *  3. `PdcaLaunchCoordinator.onLongTaskSignal`：项目会话跳过升级时**告知用户**（每会话一次），
- *     裸会话升级时**透传 forceDecompose=true**。
+ *  3. `PdcaLaunchCoordinator.onLongTaskSignal`：跳过升级（Code Mode 等）时**告知用户**
+ *     （每会话一次），升级时**透传 forceDecompose=true**。
+ *     #2934：项目归属会话不再跳过升级（复用既有项目）；跳过分支改用 Code Mode 覆盖。
  */
 import { describe, it, expect } from 'bun:test';
 import { decideSimplePath } from '../../src/tasks/PlanDrivenLoop.js';
@@ -69,13 +70,14 @@ function makeCoordinator(
   options: {
     onPersist?: (session: ChatSession) => Promise<void>;
     metas?: Array<Record<string, unknown> | undefined>;
+    codeMode?: boolean;
   } = {}
 ) {
   const coordinator = new PdcaLaunchCoordinator({
     launchingSessions: new Set<string>(),
     getPdcaLauncher: () => null,
     shouldUsePlanDrivenLoop: () => true,
-    shouldUseCodeMode: () => false,
+    shouldUseCodeMode: () => options.codeMode === true,
     appendStreamEvent: async () => undefined,
     persistSessionMetadata: options.onPersist ?? (async () => undefined),
     recentUserText: () => '帮我做个超级玛丽两关',
@@ -99,9 +101,9 @@ function makeSession(metadata: Record<string, unknown>): ChatSession {
 }
 
 describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
-  it('项目会话跳过升级 ⇒ 告知对话循环并给出「继续 / /goal / 收尾」选择，且每会话只提示一次', async () => {
+  it('Code Mode 跳过升级 ⇒ 告知对话循环并给出「继续 / /goal / 收尾」选择，且每会话只提示一次', async () => {
     const hints: string[] = [];
-    const coordinator = makeCoordinator(hints);
+    const coordinator = makeCoordinator(hints, { codeMode: true });
     const session = makeSession({ projectId: 'proj_1' });
 
     await coordinator.onLongTaskSignal(session, {
@@ -122,7 +124,7 @@ describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
 
   it('#1874：未完成待办为 0 ⇒ 不再发出「请选择下一步」提示', async () => {
     const hints: string[] = [];
-    const coordinator = makeCoordinator(hints);
+    const coordinator = makeCoordinator(hints, { codeMode: true });
     const session = makeSession({ projectId: 'proj_1' });
 
     await coordinator.onLongTaskSignal(session, {
@@ -136,6 +138,7 @@ describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
     const hints1: string[] = [];
     const persisted: ChatSession[] = [];
     const coordinator1 = makeCoordinator(hints1, {
+      codeMode: true,
       onPersist: async (session) => {
         persisted.push(session);
       },
@@ -154,7 +157,7 @@ describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
 
     // 模拟 daemon 重启：新协调器（内存 Set 为空）读取同一会话 metadata 不应再提示
     const hints2: string[] = [];
-    const coordinator2 = makeCoordinator(hints2);
+    const coordinator2 = makeCoordinator(hints2, { codeMode: true });
     await coordinator2.onLongTaskSignal(session, {
       pendingTodoCount: 4,
       consumedTurns: 42,
@@ -165,7 +168,7 @@ describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
   it('提示以任务消息投递（isTaskMessage=true，不进入正文/模型上下文）', async () => {
     const hints: string[] = [];
     const metas: Array<Record<string, unknown> | undefined> = [];
-    const coordinator = makeCoordinator(hints, { metas });
+    const coordinator = makeCoordinator(hints, { metas, codeMode: true });
     await coordinator.onLongTaskSignal(makeSession({ projectId: 'proj_1' }), {
       pendingTodoCount: 3,
       consumedTurns: 20,

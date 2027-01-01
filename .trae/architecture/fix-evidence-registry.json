@@ -5615,7 +5615,6 @@
         "packages/tasks/src/tasks/CrossProcessLock.ts",
         "packages/kernel/src/core/cache/SessionCache.ts",
         "packages/infra/src/memory/FrozenSnapshotService.ts",
-        "packages/infra/src/media/image/TempFileManager.ts",
         "packages/infra/src/permission/ApprovedCommandRegistry.ts",
         "packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationCache.ts",
         "packages/service/src/services/file/FileStatsService.ts",
@@ -5936,7 +5935,6 @@
       },
       "code": [
         "packages/infra/src/chronos/maintenance/cleanup.ts",
-        "packages/infra/src/media/image/TempFileManager.ts",
         "packages/tool-media/src/tool-media/CanvasTool.ts",
         "packages/infra/src/permission/ApprovedCommandRegistry.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",

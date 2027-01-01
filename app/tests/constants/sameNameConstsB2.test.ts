@@ -564,11 +564,6 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
         '60 * 60 * 1000',
       ],
       [
-        '../packages/infra/src/media/image/TempFileManager.ts',
-        'TEMP_FILE_TTL_MS',
-        '30 * 60 * 1000',
-      ],
-      [
         '../packages/infra/src/permission/ApprovedCommandRegistry.ts',
         'APPROVED_COMMAND_TTL_MS',
         '300_000',
@@ -911,11 +906,6 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
         '../packages/infra/src/chronos/maintenance/cleanup.ts',
         'CHRONOS_CLEANUP_INTERVAL_MS',
         '24 * 60 * 60 * 1000',
-      ],
-      [
-        '../packages/infra/src/media/image/TempFileManager.ts',
-        'TEMP_FILE_CLEANUP_INTERVAL_MS',
-        '5 * 60 * 1000',
       ],
       [
         '../packages/tool-media/src/tool-media/CanvasTool.ts',

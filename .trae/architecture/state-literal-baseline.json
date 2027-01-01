@@ -71,6 +71,7 @@
       "packages/service/src/services/voice/services/cloudSTTProvider.ts",
       "packages/service/src/services/voice/services/openAITTSProvider.ts",
       "packages/service/src/session/ArtifactRetention.ts",
+      "packages/service/src/session/kernel/SessionEventGenerator.ts",
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/service/src/session/types/UnifiedSession.ts",
       "packages/service/src/voice/STTStreamServer.ts",
@@ -238,6 +239,7 @@
       "packages/query/src/query/taor/helpers.ts",
       "packages/query/src/query/terminationReason.ts",
       "packages/service/src/runtime/api/approvalBlockSelection.ts",
+      "packages/service/src/session/kernel/SessionEventGenerator.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts"
     ],
     "blocked": [
@@ -1364,7 +1366,6 @@
       "packages/channels/src/channels/DevicePairingService.ts",
       "packages/evals/src/evals/tasks/learning-cases.ts",
       "packages/infra/src/config/enterprise/audit/ApprovalWorkflow.ts",
-      "packages/infra/src/media/image/TempFileManager.ts",
       "packages/knowledge/src/knowledge/jsonlRotation.ts",
       "packages/proactive/src/proactive/ProactiveNotificationGate.ts",
       "packages/proactive/src/proactive/ProactivePushQueue.ts",

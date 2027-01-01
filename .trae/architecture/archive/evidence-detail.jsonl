@@ -3136,12 +3136,11 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#1","i":0,"c":"packages/tasks/src/tasks/CrossProcessLock.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#2","i":0,"c":"packages/kernel/src/core/cache/SessionCache.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#3","i":0,"c":"packages/infra/src/memory/FrozenSnapshotService.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#4","i":0,"c":"packages/infra/src/media/image/TempFileManager.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#5","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#6","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationCache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#7","i":0,"c":"packages/service/src/services/file/FileStatsService.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#8","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#9","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#4","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#5","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationCache.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#6","i":0,"c":"packages/service/src/services/file/FileStatsService.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#7","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#8","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"title","i":0,"c":"硬编码治理 · **「同名常量」B5-2 第二项**：`SCHEMA` ×6 按域消歧（6 处各为**不同表的 SQL DDL**；含 `tasks/db/schema.ts` 的**公开导出面** ⇒ 5 处消费面同步）⇒ `lint:consts` **254 → 253 键（−1）**"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（①同名常量，**异值类** ⇒ 按域重命名消歧）+ CS01/CS05 + B5-1①②③④⑤ / B5-2①（同批次判定口径）"}
@@ -3375,11 +3374,10 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"notes","i":9,"c":"⇒ **仅改名**；`chronos/**`（后台维护）、`media/**`、`tools/**` 同属敏感面，处理同上；② **未做真机走查**（四类清理器的真实触发节奏**未验**）⇒ `e2eVerified=false`；③ 未跑全量 `bun test`（app 侧仅相关域）；④ **未跑 client**（无 client 侧改动）；⑤ 本片是"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"notes","i":10,"c":" B5-2 **第十一项**。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#0","i":0,"c":"packages/infra/src/chronos/maintenance/cleanup.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#1","i":0,"c":"packages/infra/src/media/image/TempFileManager.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#2","i":0,"c":"packages/tool-media/src/tool-media/CanvasTool.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#3","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#4","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#5","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#1","i":0,"c":"packages/tool-media/src/tool-media/CanvasTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#2","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#3","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-11-CLEANUP-INTERVAL-MS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-12-DEFAULT-IDLE-TIMEOUT-MS","k":"title","i":0,"c":"硬编码治理 · 「同名常量」B5-2 第十二项（**代为收尾**）：`DEFAULT_IDLE_TIMEOUT_MS` ×2 按域消歧 ⇒ `lint:consts` 244 → 243 键（−1）"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-12-DEFAULT-IDLE-TIMEOUT-MS","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（同名常量）+ CS01/CS05 + SB03/SB05 + 原切片会话（已静止）产物"}

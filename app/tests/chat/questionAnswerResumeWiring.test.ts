@@ -12,7 +12,7 @@ import { describe, expect, it, beforeEach } from 'bun:test';
 
 import { ChatRollback } from '../../src/chat/manager/rollback';
 import type { SessionGateway } from '@modules/session/SessionGateway';
-import type { EventLogStorage } from '@modules/session';
+import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import type { MessageService } from '../../src/chat/services/MessageService';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';

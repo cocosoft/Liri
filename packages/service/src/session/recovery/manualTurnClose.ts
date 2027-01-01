@@ -35,7 +35,7 @@
  */
 
 import type { LiriEvent } from '../types/events';
-import type { EventLogQuery } from '../storage/EventLogStorage';
+import type { EventLogQuery } from '../storage/eventLogStorageTypes';
 import { classifyTurnTail, type TurnTailEvent } from './turnTail';
 
 /**

@@ -12,7 +12,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EventLogStorage } from '@modules/session/storage/EventLogStorage.js';
+import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';

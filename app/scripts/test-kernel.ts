@@ -33,7 +33,7 @@ export const KERNEL_TEST_SETS: readonly KernelTestSet[] = [
   {
     dir: 'tests/session',
     match:
-      /^(eventLog|EventLogStorage|EventMessageDeriver|MessageToEventMigrator)/,
+      /^kernel/,
   },
 ];
 
@@ -187,3 +187,4 @@ function resolveBudgetSeconds(): number {
 if (import.meta.main) {
   main();
 }
+

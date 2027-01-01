@@ -8,7 +8,6 @@ import { join } from 'path';
 import { setBroadcastHandler } from '@openliri/infra/utils/eventBroadcast';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -58,34 +57,5 @@ describe('Task 21 会话事件广播', () => {
     expect(recovered).toBeDefined();
     await runtime.close();
   });
-
-  test('旧 EventLogStorage append 成功广播 session:event', async () => {
-    const root = newRoot();
-    const calls: Array<{ event: string; data: Record<string, unknown> }> = [];
-    setBroadcastHandler((event, data) => {
-      calls.push({ event, data: data ?? {} });
-    });
-    mkdirSync(join(root, 'hashA', 's-legacy-broadcast'), { recursive: true });
-    const log = new EventLogStorage('s-legacy-broadcast', 'hashA', root);
-    const result = await log.append({
-      type: 'turn/start',
-      schemaVersion: 1,
-      seq: 1,
-      time: 10,
-      sessionId: 's-legacy-broadcast',
-      data: { turn: 1 },
-    } as never);
-    expect(result.ok).toBe(true);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.event).toBe('session:event');
-    expect(calls[0]?.data.sessionId).toBe('s-legacy-broadcast');
-    expect((calls[0]?.data.event as { type?: string } | undefined)?.type).toBe(
-      'turn/start'
-    );
-  });
 });
-
-
-
-
 

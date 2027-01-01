@@ -57,7 +57,7 @@ import type { LiriEvent } from '@modules/session/types/events';
 import { ReconcileService } from '@modules/session/reconcile/ReconcileService';
 import type { ReconcileDeps } from '@modules/session/reconcile/ReconcileService';
 import type { DerivedMessage } from '@modules/session/storage/EventMessageDeriver';
-import type { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 
 const HASH = 'default';
 const createdDirs: string[] = [];

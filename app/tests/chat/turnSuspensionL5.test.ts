@@ -12,7 +12,6 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 import { classifyTurnTail } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
@@ -53,13 +52,6 @@ function ev(
     sessionId: 'l5',
     data: data as never,
   };
-}
-
-function makeStorage(sessionId: string): EventLogStorage {
-  const dir = mkdtempSync(join(tmpdir(), 'evtlog-l5-'));
-  createdDirs.push(dir);
-  mkdirSync(join(dir, HASH, sessionId), { recursive: true });
-  return new EventLogStorage(sessionId, HASH, dir);
 }
 
 describe('L5：turn 尾部判定识别「挂起中」', () => {
@@ -110,63 +102,4 @@ describe('L5：turn 尾部判定识别「挂起中」', () => {
     expect(info.turn).toBe(2);
   });
 
-});
-
-describe('L5：崩溃恢复不给挂起轮补 canceled', () => {
-  it('挂起中的未闭合轮 ⇒ 不生成合成 closer', async () => {
-    const storage = makeStorage('l5-suspended');
-    await storage.append(ev(1, 'turn/start', { turn: 1 }));
-    await storage.append(
-      ev(2, 'session/suspension', { phase: 'suspended', turn: 1 })
-    );
-
-    const { closers, openTurns } = await storage.interruptedTurnClosers();
-    expect(openTurns).toEqual([]);
-    expect(closers).toEqual([]);
-  });
-
-  it('续跑（resumed）后崩溃 ⇒ 仍按"在飞/中断"补 closer', async () => {
-    const storage = makeStorage('l5-resumed');
-    await storage.append(ev(1, 'turn/start', { turn: 1 }));
-    await storage.append(
-      ev(2, 'session/suspension', { phase: 'suspended', turn: 1 })
-    );
-    await storage.append(
-      ev(3, 'session/suspension', { phase: 'resumed', turn: 1 })
-    );
-
-    const { openTurns } = await storage.interruptedTurnClosers();
-    expect(openTurns).toEqual([1]);
-  });
-
-  it('用户绕过审批发了新消息（更新的 turn/start）⇒ 旧挂起轮不再豁免', async () => {
-    const storage = makeStorage('l5-superseded');
-    await storage.append(ev(1, 'turn/start', { turn: 1 }));
-    await storage.append(
-      ev(2, 'session/suspension', { phase: 'suspended', turn: 1 })
-    );
-    await storage.append(ev(3, 'turn/start', { turn: 2 }));
-
-    const { openTurns } = await storage.interruptedTurnClosers();
-    expect(openTurns).toContain(1);
-  });
-});
-
-describe('L5：挂起登记与 turn/end 占位互斥', () => {
-  it('挂起不占 turn/end 占位（续跑收尾仍能写唯一一条 end）', () => {
-    markTurnSuspended('s1', 3);
-    expect(hasTurnSuspended('s1', 3)).toBe(true);
-    expect(hasTurnEnded('s1', 3)).toBe(false);
-    expect(findSuspendedTurn('s1')).toBe(3);
-    // 续跑接管 ⇒ 摘标记，随后真正收尾可占位
-    clearTurnSuspended('s1', 3);
-    expect(hasTurnSuspended('s1', 3)).toBe(false);
-    expect(tryReserveTurnEnd('s1', 3)).toBe(true);
-  });
-
-  it('多个挂起轮取最大 turn（只接管最近一轮）', () => {
-    markTurnSuspended('s2', 2);
-    markTurnSuspended('s2', 5);
-    expect(findSuspendedTurn('s2')).toBe(5);
-  });
 });

@@ -3,7 +3,7 @@
  * 不再绕过统一内核入口直写旧 EventLogStorage.append。
  */
 import { describe, expect, test } from 'bun:test';
-import type { EventLogStorage } from '@modules/session';
+import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events';
 import { RequestSnapshotService } from '../../src/chat/services/RequestSnapshotService';
 

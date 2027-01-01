@@ -12,7 +12,7 @@ import { afterEach, describe, it, expect } from 'bun:test';
 
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
 import { setSessionGatewayKernelReadProvider } from '@modules/session';
-import type { EventLogStorage } from '@modules/session';
+import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session.js';
 import type { Principal } from '@openliri/kernel/identity/principal';

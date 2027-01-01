@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LiriEvent } from '@modules/session/types/events';
-import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import type { Message } from '@modules/session/types/message';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 import {

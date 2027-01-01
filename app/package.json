@@ -223,7 +223,6 @@
     "stats:unknown-commands": "bun run scripts/report-unknown-commands.ts",
     "migrate:permission-rules": "bun run scripts/migrate-permission-rules.ts",
     "stats:demand": "bun run scripts/report-demand-convergence.ts",
-    "stats:session-usage": "bun run scripts/report-session-usage.ts",
     "handoff": "bun run ../scripts/gen-handoff.ts",
     "prompts:export": "bun run scripts/export-prompts.ts",
     "prompts:check": "bun run scripts/export-prompts.ts --check",
@@ -298,7 +297,6 @@
     "native:check": "cd native && cargo check",
     "preview:project-backfill": "bun run scripts/preview-session-project-backfill.ts",
     "split:session-messages": "bun run scripts/split-session-messages.ts",
-    "prune:event-thinking": "bun run scripts/prune-event-thinking.ts",
     "split:session-events": "bun run scripts/split-session-events.ts",
     "prune:empty-sessions": "bun run scripts/prune-empty-sessions.ts",
     "prune:alwayson-notifications": "bun run scripts/prune-alwayson-notifications.ts",
@@ -401,6 +399,7 @@
     "dingtalk-stream@2.1.5": "patches/dingtalk-stream@2.1.5.patch"
   }
 }
+
 
 
 

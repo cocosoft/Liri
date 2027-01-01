@@ -10,7 +10,7 @@ import { setSessionGatewayKernelReadProvider } from '@modules/session';
 import { AWAITING_APPROVAL_NOTICE } from '@shared/types';
 import { inboxManager } from '@openliri/service/runtime/InboxManager';
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
-import type { EventLogStorage } from '@modules/session';
+import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session.js';

@@ -27,7 +27,7 @@ import {
 import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator.js';
 import { DocOrchestratorProvider } from '@openliri/office/doc/orchestration/DocOrchestratorProvider.js';
 import { MessageToEventMigrator } from '@modules/session/storage/MessageToEventMigrator.js';
-import { EventLogStorage } from '@modules/session/storage/EventLogStorage.js';
+import { TestEventLog as EventLogStorage } from '../../helpers/TestEventLog';
 import { deriveMessagesFromEvents } from '@modules/session/storage/EventMessageDeriver.js';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message';

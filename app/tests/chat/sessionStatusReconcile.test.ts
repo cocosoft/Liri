@@ -16,7 +16,8 @@ import {
   reconcileInterruptedSessionStatuses,
 } from '../../src/chat/manager/sessionStatusReconcile';
 import { SessionStatus } from '@modules/session/types/UnifiedSession';
-import type { EventLogStorage, SessionGateway } from '@modules/session';
+import type { SessionGateway } from '@modules/session';
+import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import type { UnifiedSession } from '@modules/session/types/UnifiedSession';
 
 function makeSession(

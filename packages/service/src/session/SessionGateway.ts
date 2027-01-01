@@ -9,7 +9,6 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import {
-  resolveLegacySessionsDir,
   resolveSessionsDir,
   resolveDataDir,
   resolveScopedDataDir,
@@ -177,7 +176,6 @@ import type {
 } from './archive/ArchiveTypes.js';
 import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
 import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine.js';
-import { repairEventLogIdxInSessionsRoot } from './storage/eventLogIdxRepair.js';
 
 import { basename, dirname, join } from 'path';
 
@@ -600,37 +598,6 @@ export class SessionGateway {
     await this.executePrune();
     this.startPruneInterval();
     ensureArtifactRetentionScheduler();
-    // #2786：启动时清扫会话目录下过期的超大行隔离产物（不阻塞初始化）
-    void cleanupQuarantinedEventArtifactsInSessionsRoot(
-      resolveLegacySessionsDir()
-    )
-      .then((cleaned) => {
-        if (cleaned.removedFiles > 0) {
-          logger.info('SessionGateway: 过期隔离产物已清理', {
-            removedFiles: cleaned.removedFiles,
-            freedBytes: cleaned.freedBytes,
-          });
-        }
-      })
-      .catch((err) => {
-        logger.warn('SessionGateway: 过期隔离产物清理失败', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-
-    // #2801：启动期一次性巡检修复历史 events.idx 断档（不阻塞初始化）。
-    void repairEventLogIdxInSessionsRoot(resolveLegacySessionsDir())
-      .then((sweep) => {
-        if (sweep.repaired > 0) {
-          logger.info('SessionGateway: 启动巡检修复 events.idx 断档', sweep);
-        }
-      })
-      .catch((err) => {
-        logger.warn('SessionGateway: events.idx 启动巡检失败', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-
     // 初始化归档器
     if (this.archiver) {
       await this.archiver.initialize();
@@ -1965,4 +1932,5 @@ export function createSessionGateway(
   // #2915：生产网关必须装配默认修剪器，否则 pruneNow/定时修剪恒空转且剪不掉内核会话
   return new SessionGateway(config).wireDefaultPruner();
 }
+
 

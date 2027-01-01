@@ -12,7 +12,7 @@ import type { Message } from '@modules/session/types/message';
 import type { ChatSession } from '@modules/session/types/session';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { DataSessionStatus } from '@openliri/kernel';
-import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 

@@ -16,6 +16,7 @@ import { useToastStore } from "@/stores/toastStore";
 import { WORKSPACE_STATUS_ARCHIVED } from "@/stores/root-store/types";
 import { useChatStore } from "@/stores/chat";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
+import { useSessionControlStore } from "@/stores/sessionControlStore";
 import { ProjectArchiveGuardDialog } from "@/components/projects/ProjectArchiveGuardDialog";
 import { findActiveSessionIdsForProject } from "@/utils/projectArchiveGuard";
 import { stopSessionStream } from "@/services/sessionRuntimeService";
@@ -418,10 +419,19 @@ export default function ProjectsPage() {
   };
 
   const requestArchive = (projectId: string) => {
+    // #2828：合并 daemon 权威 sessionControl 运行态，覆盖其它标签页/后台会话
+    const controlStreamingIds = Object.values(
+      useSessionControlStore.getState().sessions,
+    )
+      .filter((entry) => entry.streaming)
+      .map((entry) => entry.sessionId);
     const activeSessionIds = findActiveSessionIdsForProject(
       projectId,
       chatSessions,
-      Object.keys(streamControllers),
+      [
+        ...Object.keys(streamControllers),
+        ...controlStreamingIds,
+      ],
       Object.keys(pausedStreams),
     );
     void Promise.all([

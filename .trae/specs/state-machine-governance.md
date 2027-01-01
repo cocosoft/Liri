@@ -531,6 +531,5 @@ interface StateMachineEntry {
 **P1 批次（2027-01-02 第二批）**：`to-migrate` P1 6 条全部收口 —— `CapabilityPackState` / `ChannelSessionStatus` / `VoiceSessionState` / `MCPClientState` / `StageStatus` 迁入引擎 + 目录 + Registry（新增 5 台，目录 24→29）；`BackgroundTaskStatus` 归 `derived-vocabulary`；豁免清单 188→181（`to-migrate` 39→33，全部 P2，到期 2026-06-30 口径不变为 2027-06-30）；状态字面量基线随新词汇 `--reason` 重生成。
 
 **P2 批次 1（2027-01-02 第三批）**：新增 7 台目录（`dshRuntime` / `bridgePoll` / `bridgeHeartbeat` / `bridgeWebSocket` / `wakeWordEngine` / `audioPlayer` / `knowledgeScheduler`，目录 29→36）；3 条 `derived-vocabulary` + 3 条 `protocol-contract` 证据降类；豁免清单 181→174（`to-migrate` 33→21，全部 P2）。
-- 2027-01-02 | **P2 批次 2（`to-migrate` 收口）**：剩余 21 条全部登记目录并导出规则表（目录 36→57 台），`WorkbenchExtensionState` / `CliState` 接入 StateMachine 实例；豁免清单 174→153，**`to-migrate` 归零**；state-literal 基线 92 值 / 3303 对。
 
 **P2 批次 2（2027-01-02 第四批 · 收口）**：剩余 21 条 `to-migrate` 全部登记目录并导出规则表（目录 36→57 台，边界 9）；`WorkbenchExtensionState` / `CliState` 接入 `StateMachine` 实例；豁免清单 174→153（`to-migrate` **0**，type-union 109）；状态字面量基线重生成（92 值 / 3303 对 / 幽灵 0）。

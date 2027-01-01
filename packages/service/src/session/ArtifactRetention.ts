@@ -441,7 +441,7 @@ async function pruneDirsByAgeAndCount(params: {
   return stats;
 }
 
-/** 2026-12-26：按龄清理 `migrations/` 下顶层旧备份目录（仅目录，不碰普通文件） */
+/** 2026-12-26：按龄清理手动备份根下的顶层备份目录（仅目录，不碰普通文件） */
 async function pruneOldSubdirectories(params: {
   dir: string;
   cutoffMs: number;
@@ -462,9 +462,9 @@ async function pruneOldSubdirectories(params: {
       stats.bytesFreed += bytes;
     } catch (err) {
       if (isArtifactRetentionEnoent(err)) {
-        logger.debug('制品保留：旧迁移备份已不存在（跳过）', { dir: full });
+        logger.debug('制品保留：备份已不存在（跳过）', { dir: full });
       } else {
-        logger.warn('制品保留：删除旧迁移备份失败（跳过）', {
+        logger.warn('制品保留：删除备份失败（跳过）', {
           dir: full,
           error: String(err),
         });

@@ -17,7 +17,6 @@ import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
 
 const roots: string[] = [];
 let sandboxPath = '';
-let artifactDeleted = false;
 let itemDeleteCalls = 0;
 let itemArtifacts: Array<Record<string, unknown> & { id: string }> = [];
 let projectStub: { id: string; sandboxPath: string } | null = null;
@@ -32,11 +31,6 @@ const itemStore = {
   },
   close: async () => {},
 };
-const artifactStore = {
-  list: () => [],
-  save: () => {},
-  delete: () => artifactDeleted,
-};
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   getWorkspaceOpsPort: async () => ({
@@ -45,7 +39,6 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
     listProjectItemArtifacts: async () => itemArtifacts,
   }),
   getProjectOpsPort: async () => ({
-    getProjectArtifactStore: async () => artifactStore,
     getProjectHistory: async () => {
       historyCalls++;
       return [
@@ -73,7 +66,6 @@ const {
 
 afterEach(() => {
   sandboxPath = '';
-  artifactDeleted = false;
   itemDeleteCalls = 0;
   itemArtifacts = [];
   projectStub = null;
@@ -139,7 +131,6 @@ describe('handleDeleteArtifact — 不存在构件 404', () => {
   test('两侧均不存在时返回 404 且不误报删除成功', async () => {
     sandboxPath = makeRoot();
     projectStub = { id: 'proj_x', sandboxPath };
-    artifactDeleted = false;
     itemArtifacts = [];
     const { res, read } = makeRes();
     await handleDeleteArtifact(
@@ -155,7 +146,6 @@ describe('handleDeleteArtifact — 不存在构件 404', () => {
   test('items.db 存在该构件时删除并返回 200', async () => {
     sandboxPath = makeRoot();
     projectStub = { id: 'proj_x', sandboxPath };
-    artifactDeleted = false;
     itemArtifacts = [{ id: 'a1' }];
     const { res, read } = makeRes();
     await handleDeleteArtifact(

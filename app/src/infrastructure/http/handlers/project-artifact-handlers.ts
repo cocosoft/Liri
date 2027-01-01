@@ -178,11 +178,7 @@ export async function handleListArtifacts(
   json(res, 200, merged);
 }
 
-/**
- * P0-1 修复：从 items.db（S2 迁移目标存储）回退读取构件。
- * S2 迁移把旧格式 artifacts.json 迁入 project_items kind='artifact'，
- * type='artifact_input' 保留 input 分类，其余映射为 output。
- */
+/** 从 ProjectItemStore（items.db）读取项目构件；type=artifact_input 映射为 input。 */
 async function listArtifactsFromItemsDb(
   projectId: string
 ): Promise<ProjectArtifactDto[]> {

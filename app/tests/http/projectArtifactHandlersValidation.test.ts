@@ -9,7 +9,6 @@ import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
 
 let projectExists = true;
 let itemStoreCalls = 0;
-let artifactStoreCalls = 0;
 let upsertCalls = 0;
 const sandboxDir = mkdtempSync(join(tmpdir(), 'liri-proj-handler-'));
 
@@ -21,11 +20,6 @@ const itemStore = {
   delete: async () => {},
   list: async () => [],
   close: async () => {},
-};
-const artifactStore = {
-  list: () => [],
-  save: () => {},
-  delete: () => true,
 };
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
@@ -40,10 +34,6 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
     },
   }),
   getProjectOpsPort: async () => ({
-    getProjectArtifactStore: async () => {
-      artifactStoreCalls++;
-      return artifactStore;
-    },
     persistImplicitEngine: async () => ({
       contexts: 0,
       deliverables: 0,
@@ -65,7 +55,6 @@ const {
 afterEach(() => {
   projectExists = true;
   itemStoreCalls = 0;
-  artifactStoreCalls = 0;
   upsertCalls = 0;
 });
 
@@ -136,7 +125,6 @@ describe('project-artifact-handlers — 项目存在性校验', () => {
 
     expect(read().status).toBe(404);
     expect(itemStoreCalls).toBe(0);
-    expect(artifactStoreCalls).toBe(0);
   });
 
   test('未知项目 DELETE /artifacts/:id 返回 404 且不触碰存储', async () => {
@@ -151,7 +139,6 @@ describe('project-artifact-handlers — 项目存在性校验', () => {
 
     expect(read().status).toBe(404);
     expect(itemStoreCalls).toBe(0);
-    expect(artifactStoreCalls).toBe(0);
   });
 
   test('已有项目合法保存仍返回 200', async () => {

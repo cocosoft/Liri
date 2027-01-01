@@ -306,7 +306,7 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     (store as unknown as { save: () => void }).save = originalSave;
   });
 
-  it('verifyAsync 异步校验存在/缺失/legacy 用户且不阻塞事件循环（issue #298）', async () => {
+  it('verifyAsync 异步校验存在/缺失用户且不阻塞事件循环（issue #298）', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);
     const store = new AuthUserStore(join(tmpDir, 'users.json'));

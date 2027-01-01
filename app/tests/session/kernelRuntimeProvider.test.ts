@@ -29,7 +29,6 @@ import {
 } from '@modules/session';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
-  KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
   createGatewayKernelFork,
   createGatewayKernelRead,
@@ -88,7 +87,7 @@ function ev(
 function setupPaths() {
   const dataDir = newRoot();
   const hash = 'hash-test';
-  const policyPath = join(dataDir, KERNEL_POLICY_FILE_NAME);
+  const policyPath = join(dataDir, 'session-kernel-canary.json');
   const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
   const legacyDirFor = (id: string) => join(dataDir, 'sessions', hash, id);
   return { dataDir, hash, policyPath, kernelRoot, legacyDirFor };
@@ -864,5 +863,6 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 });
+
 
 

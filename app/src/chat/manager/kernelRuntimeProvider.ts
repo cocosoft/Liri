@@ -63,8 +63,6 @@ import {
   type KernelSessionReadHook,
 } from './kernelStreamRead';
 
-/** @deprecated 金丝雀策略已退休；仅保留名称供旧测试/迁移工具识别历史残留文件 */
-export const KERNEL_POLICY_FILE_NAME = 'session-kernel-canary.json';
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 const KERNEL_TRASH_DIR_NAME = '.trash';
 const KERNEL_TRASH_PREFIX = 'trash_';
@@ -571,16 +569,14 @@ export class KernelRuntimeProvider {
   }
 
   /**
-   * 删除内核承载会话的数据与策略标记（幂等；运行时删除失败会上抛，供会话删除 fail-closed）。
+   * 删除内核承载会话的数据（幂等；运行时删除失败会上抛，供会话删除 fail-closed）。
    */
   async deleteKernelSession(sessionId: string): Promise<void> {
     const { dataDir } = this.resolveContext();
-    // 若策略文件存在，确保 runtime/policyStore 已初始化（用于关闭写句柄与清理策略标记）
     this.getKernelStreamAppend();
     if (this.runtime) {
       await this.runtime.delete(sessionId);
     } else {
-      // 策略文件缺失/从未启用时仍须清理已存在的内核数据，避免日后重建策略时会话复活。
       const port = new JsonlSessionPersistence(
         join(dataDir, KERNEL_SESSIONS_DIR_NAME)
       );

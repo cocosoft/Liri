@@ -25,7 +25,6 @@ import {
   MessageToEventMigrator,
   parseSessionSummaries,
   findSummaryByKeyword,
-  KERNEL_RUNTIME_REASON,
   classifyTurnTail,
   readTurnTailFromLog,
   type EventLogQuery,
@@ -583,27 +582,15 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
       }
       if (kernelResult.ok) {
         this._kernelStreamSessionCache.set(sessionId, true);
-      } else if (
-        kernelResult.reason === KERNEL_RUNTIME_REASON.factSourceLegacy
-      ) {
-        this._kernelStreamSessionCache.set(sessionId, false);
       }
-      if (
-        kernelResult.ok ||
-        kernelResult.reason !== KERNEL_RUNTIME_REASON.factSourceLegacy
-      ) {
-        if (
-          !kernelResult.ok &&
-          kernelResult.reason !== 'STALE_EXECUTION_COMMIT'
-        ) {
-          logger.warn('chat:manager 新内核流式事件追加失败', {
-            sessionId,
-            type: event.type,
-            reason: kernelResult.reason,
-          });
-        }
-        return kernelResult;
+      if (!kernelResult.ok && kernelResult.reason !== 'STALE_EXECUTION_COMMIT') {
+        logger.warn('chat:manager 新内核流式事件追加失败', {
+          sessionId,
+          type: event.type,
+          reason: kernelResult.reason,
+        });
       }
+      return kernelResult;
     }
     // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：turn/end **原子占位**。
     // 检查与写入之间若被另一写者插入，会出现同一 turn 两条 end（synthetic canceled +

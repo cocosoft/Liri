@@ -9,7 +9,6 @@ import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPer
 import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
 import type { ChatEventLogStoreDeps } from '../../src/chat/manager/eventLogStore';
 import {
-  KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
   createGatewayKernelRead,
   createKernelRuntimeProvider,
@@ -57,7 +56,7 @@ async function seedKernelSession(root: string, sessionId: string) {
   const hash = 'hash-read';
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(
-    join(dataDir, KERNEL_POLICY_FILE_NAME),
+    join(dataDir, 'session-kernel-canary.json'),
     JSON.stringify({ mode: 'all', allowlist: [], disableList: [] }),
     'utf-8'
   );
@@ -213,3 +212,4 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
     await provider.close();
   });
 });
+

@@ -51,17 +51,7 @@ const MAX_SESSION_SEARCH_INDEXES = 32;
 const DEFAULT_MAX_EVENT_CACHE_BYTES = 48 * 1024 * 1024;
 const DEFAULT_MAX_PROJECTION_CACHE_BYTES = 48 * 1024 * 1024;
 
-export const KERNEL_RUNTIME_REASON = {
-  factSourceLegacy: 'FACT_SOURCE_LEGACY',
-} as const;
-
-export type KernelRuntimeAppendResult =
-  | SessionAppendResult
-  | {
-      ok: false;
-      code: typeof KERNEL_RUNTIME_REASON.factSourceLegacy;
-      message: string;
-    };
+export type KernelRuntimeAppendResult = SessionAppendResult;
 
 export interface KernelSessionRuntimeOptions {
   port: SessionPersistencePort;

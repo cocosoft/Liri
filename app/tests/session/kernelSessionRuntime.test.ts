@@ -13,7 +13,6 @@ import {
   SessionCanaryPolicyStore,
 } from '../helpers/canaryPolicyFixture';
 import {
-  KERNEL_RUNTIME_REASON,
   KernelSessionRuntime,
 } from '@modules/session/kernel/KernelSessionRuntime';
 
@@ -128,7 +127,7 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.code).toBe(KERNEL_RUNTIME_REASON.factSourceLegacy);
+      expect(result.code).toBe('FACT_SOURCE_LEGACY');
     }
     const events = await runtime.readAllEvents('s1');
     expect(

@@ -9,7 +9,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
 import {
-  KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
   createKernelRuntimeProvider,
   type KernelRuntimeProvider,
@@ -77,7 +76,7 @@ describe('内核流式正文缓冲（W5）', () => {
     const root = newRoot();
     const dataDir = join(root, 'data');
     const hash = 'hash-text';
-    const policyPath = join(dataDir, KERNEL_POLICY_FILE_NAME);
+    const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
     void mkdirSync(dataDir, { recursive: true });
     const store = new SessionCanaryPolicyStore(policyPath);
@@ -185,4 +184,5 @@ describe('内核流式正文缓冲（W5）', () => {
     expect(legacyExistsChecked).toBe(false);
   });
 });
+
 

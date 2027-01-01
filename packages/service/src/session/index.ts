@@ -322,7 +322,6 @@ export { SessionStateHydrator } from './hydration/SessionStateHydrator.js';
 export { SessionNotFoundError } from './contracts/sessionPersistenceContract.js';
 export {
   KernelSessionRuntime,
-  KERNEL_RUNTIME_REASON,
 } from './kernel/KernelSessionRuntime.js';
 export type {
   KernelSessionRuntimeOptions,

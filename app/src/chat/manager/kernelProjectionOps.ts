@@ -53,7 +53,7 @@ export async function appendProjectionEventImpl(
       return {
         ok: true,
         skipped: true,
-        reason: 'FACT_SOURCE_LEGACY',
+        reason: 'not-kernel-session',
       };
     }
     // 合并事件日志内已有投影快照：避免冷会话/旧 metadata 缺失时用不完整快照
@@ -85,9 +85,6 @@ export async function appendProjectionEventImpl(
     if (result.ok) {
       await runtime.flush(sessionId);
       return { ok: true };
-    }
-    if (result.code === 'FACT_SOURCE_LEGACY') {
-      return { ok: true, skipped: true, reason: result.code };
     }
     return { ok: false, reason: result.code };
   } catch (err) {

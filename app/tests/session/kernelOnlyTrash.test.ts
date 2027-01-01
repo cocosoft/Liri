@@ -13,7 +13,6 @@ import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProj
 import { computeCanonicalSessionDigest } from '@modules/session/kernel/SessionCanonicalDigest';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
-  KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
   createGatewayKernelRead,
   createKernelRuntimeProvider,
@@ -36,7 +35,7 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'kernel-only-trash-'));
     roots.push(dataDir);
     const hash = 'hash-only';
-    const policyPath = join(dataDir, KERNEL_POLICY_FILE_NAME);
+    const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
     const store = new SessionCanaryPolicyStore(policyPath);
     await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
@@ -102,4 +101,5 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     await provider.close();
   });
 });
+
 

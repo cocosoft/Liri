@@ -11,7 +11,6 @@
 import {
   parseSessionSummaries,
   findSummaryByKeyword,
-  KERNEL_RUNTIME_REASON,
   classifyTurnTail,
   readTurnTailFromLog,
   type EventLogStorage,
@@ -128,14 +127,11 @@ export interface ChatEventLogStoreDeps {
    * 来源 `assistant/tool_call.name`，供 `tool/result` 事件回填缺失的 `toolName`。
    */
   getToolCallNameMap: () => Map<string, string>;
-  /**
-   * 可选：新内核 canary 写入适配（阶段 P2/P3）。
-   * 返回 `FACT_SOURCE_LEGACY` 时回退旧事件日志链；undefined/null 时保持纯旧链。
-   */
+  /** 内核写入适配（v0.5.0 起运行时唯一事实源；未注入时仅用于单元测试回退旧链）。 */
   getKernelStreamAppend?: () => ScopedStreamAppend | null | undefined;
   /** 语义耐久屏障：flush 内核写句柄（失败向上抛，由耐久屏障 fail-closed） */
   flushKernelDurability?: (sessionId: string) => Promise<void>;
-  /** 可选：新内核 canary 读取钩子；返回 null 表示该会话继续走旧读取 */
+  /** 内核读取钩子（返回 null 表示会话尚未写入/仅测试回退旧读取）。 */
   getKernelStreamRead?: () => KernelSessionReadHook | null | undefined;
 }
 

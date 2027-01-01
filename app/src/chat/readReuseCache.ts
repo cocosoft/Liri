@@ -18,6 +18,7 @@ import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
 import { FILE_READ_TOOL_NAMES } from '@openliri/infra/constants/toolKinds';
+import { isPaginatedReadInput } from '@openliri/infra/contracts';
 
 /** 复用命中时返回的最小 ToolResult 形状（与 session `ToolResult` 同形） */
 export interface ReusedReadResult {
@@ -48,13 +49,8 @@ function resolveStableTarget(
   if (!REUSABLE_READ_TOOL_NAMES.has(call.name)) return null;
   const raw = call.input['file_path'];
   if (typeof raw !== 'string' || raw.trim().length === 0) return null;
-  // #2904：分页读取的"内容"与 offset/limit/page/pageRange 绑定 ⇒ 不复用
-  if (
-    call.input['offset'] !== undefined ||
-    call.input['limit'] !== undefined ||
-    call.input['page'] !== undefined ||
-    call.input['pageRange'] !== undefined
-  ) {
+  // #2904/#2912：分页读取的"内容"与 offset/limit/page/pageRange 绑定 ⇒ 不复用（契约统一判定）
+  if (isPaginatedReadInput(call.input)) {
     return null;
   }
   const filePath = raw.trim();

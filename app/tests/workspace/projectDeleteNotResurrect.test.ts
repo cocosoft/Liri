@@ -62,27 +62,3 @@ describe('ProjectStore.delete — 删除后列表不复活', () => {
   });
 
 });
-    writeFileSync(
-      join(storeDir, `${id}.json`),
-      JSON.stringify({
-        id,
-        workspaceId: 'default',
-        name: 'legacy',
-        description: '',
-        status: 'active',
-        phase: 'active',
-        createdAt: now,
-        updatedAt: now,
-      }),
-      'utf-8'
-    );
-    expect(existsSync(join(storeDir, `${id}.json`))).toBe(true);
-
-    expect(store.delete(id)).toBe(true);
-
-    // 旧文件必须一并删除，否则 list 的惰性迁移会把它重新写回新布局
-    expect(existsSync(join(storeDir, `${id}.json`))).toBe(false);
-    expect(store.list().map((p) => p.id)).not.toContain(id);
-    expect(existsSync(join(storeDir, id, 'project.json'))).toBe(false);
-  });
-});

@@ -68,11 +68,7 @@ function setupEngine(executor?: ToolExecutor): WorkflowEngine {
 
 /** 把 run 记录经真实 migrator 投影为事件（seq 归一为 0 ⇒ 由 append 原子分配） */
 function projectRun(record: WorkflowRunRecord): LiriEvent[] {
-  const migrator = new MessageToEventMigrator(
-    {} as unknown as ConstructorParameters<typeof MessageToEventMigrator>[0],
-    'integration',
-    WORKTREE
-  );
+  const migrator = new MessageToEventMigrator('integration');
   const { events } = migrator.convertMessage(
     {
       id: 'm1',
@@ -313,3 +309,4 @@ describe('工作流运行期集成（真实 seam + 真实落盘 + 真实派生�
     expect(steps.map((s) => s.status)).toEqual(['pending', 'pending']);
   });
 });
+

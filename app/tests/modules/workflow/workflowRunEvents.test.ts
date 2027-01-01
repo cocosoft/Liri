@@ -105,11 +105,7 @@ describe('工作流成员级事件实时化（P1-19 ①）', () => {
     expect(events).toHaveLength(6);
 
     // 工具消息携带同一份 record（liveEmitted=true）→ 批末投影跳过
-    const migrator = new MessageToEventMigrator(
-      {} as unknown as ConstructorParameters<typeof MessageToEventMigrator>[0],
-      's1',
-      'default'
-    );
+    const migrator = new MessageToEventMigrator('s1');
     const { events: projected } = migrator.convertMessage(
       {
         id: 'm1',
@@ -138,11 +134,7 @@ describe('工作流成员级事件实时化（P1-19 ①）', () => {
     expect(record.liveEmitted).toBeUndefined();
     expect(record.steps).toHaveLength(2);
 
-    const migrator = new MessageToEventMigrator(
-      {} as unknown as ConstructorParameters<typeof MessageToEventMigrator>[0],
-      's1',
-      'default'
-    );
+    const migrator = new MessageToEventMigrator('s1');
     const { events: projected } = migrator.convertMessage(
       {
         id: 'm1',
@@ -207,3 +199,4 @@ describe('账本结算即封闭（D11，实时化不得削弱）', () => {
     expect(emittedStarts).toHaveLength(1);
   });
 });
+

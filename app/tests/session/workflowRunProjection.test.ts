@@ -18,18 +18,10 @@ import type { Message } from '@modules/session/types/message';
 import type { LiriEvent } from '@modules/session/types/events';
 
 /** EventLogStorage 实例仅满足构造签名，convertMessage 不触达存储层 */
-const stubStorage = {} as unknown as ConstructorParameters<
-  typeof MessageToEventMigrator
->[0];
-
 const RUN_ID = 'wf_1700000000000_1';
 
 function convert(metadata: Record<string, unknown> | undefined) {
-  const migrator = new MessageToEventMigrator(
-    stubStorage,
-    'session_wf',
-    'default'
-  );
+  const migrator = new MessageToEventMigrator('session_wf');
   return migrator.convertMessage(
     {
       id: 'm1',
@@ -293,3 +285,4 @@ describe('workflowRun 落盘投影（MessageToEventMigrator）', () => {
     expect(data.steps.every((s) => s.status === 'completed')).toBe(true);
   });
 });
+

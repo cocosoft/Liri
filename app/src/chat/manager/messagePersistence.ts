@@ -437,11 +437,7 @@ export class ChatMessagePersistence {
     // P3-7a（2026-09-02）：批量事件在逐条 append 时统一归 0，由 append 在 mutex 内
     // 原子分配 seq——替换"getTailSeq + 1"起点，根治与实时流事件并发读同一 tailSeq 的 duplicate-seq。
     // convertMessage 生成的临时 seq（0 起）仅用于过滤与类型判定，不作为最终 seq。
-    const migrator = new MessageToEventMigrator(
-      undefined,
-      sessionId,
-      resolveWorktreeHash()
-    );
+    const migrator = new MessageToEventMigrator(sessionId);
     const { events } = migrator.convertMessage(message, 0, Date.now());
 
     // 2026-12-05：回填 `toolName` —— TAOR / 实时持久化路径创建的工具消息 metadata
@@ -813,3 +809,4 @@ import {
   turnEndReason,
   type MessagePersistenceDeps,
 } from './messagePersistenceSupport';
+

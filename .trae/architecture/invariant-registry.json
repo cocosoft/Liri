@@ -941,14 +941,23 @@
       "title": "外部来源工作按版本化 Policy 与 Mandate 准入",
       "statement": "外部/主动来源工作仅按版本化 Policy + Mandate 准入；显式/推断强度、允许名单/准入表、恢复前 revalidate；外部文本/提示词不得提升权限。",
       "sources": [
-        "app/src/entrypoints/spiWiringCore.ts",
-        "packages/kernel/src/core/spi/CollaborationService.ts",
-        "app/src/chat/manager/pdcaLaunch.ts"
+        "app/src/tasks/autonomy/policyConfig.ts",
+        "app/src/tasks/autonomy/gate.ts",
+        "app/src/tasks/autonomy/revalidate.ts",
+        "app/src/tasks/autonomy/policyChange.ts",
+        "app/src/tasks/sources/policyGatedSource.ts"
       ],
-      "tests": [],
-      "level": "e2e-security",
-      "status": "gap",
-      "reopenWhen": "启用外部/主动来源或被 P2 Source/Policy/Mandate 立项时；实现前保持 gap，不作为既有能力宣称。",
+      "tests": [
+        "app/tests/tasks/autonomy/policyConfig.test.ts",
+        "app/tests/tasks/autonomy/gate.test.ts",
+        "app/tests/tasks/autonomy/revalidate.test.ts",
+        "app/tests/tasks/autonomy/policyChange.test.ts",
+        "app/tests/tasks/sources/policyGatedSource.test.ts",
+        "app/tests/tasks/sources/externalEvent.test.ts"
+      ],
+      "level": "integration",
+      "status": "partial",
+      "reopenWhen": "修改版本化 Policy/准入表/Mandate 或来源门控、恢复前 revalidate 时；现有 P33/P35 已提供 observe/accept 模式、显式/推断强度、允许名单、policyId 版本化、Mandate 重校验与变更通知（测试见 tests）；若出现绕过 gate 的来源直连、外部文本可提权或未 revalidate 的恢复路径则回退 gap/partial。",
       "specs": [
         ".trae/specs/agent-orchestration-gap-remediation-20270101.md"
       ]

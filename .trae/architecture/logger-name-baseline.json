@@ -52,14 +52,8 @@
     "Chat": [
       "app/src/commands/builtin/chat/Chat.ts"
     ],
-    "ChronosCLI": [
-      "packages/infra/src/chronos/cli/ChronosCLI.ts"
-    ],
     "ChronosCleanup": [
       "packages/infra/src/chronos/maintenance/cleanup.ts"
-    ],
-    "ChronosMonitor": [
-      "packages/infra/src/chronos/maintenance/ChronosMonitor.ts"
     ],
     "CleanupManager": [
       "packages/infra/src/security/rollback/CleanupManager.ts"

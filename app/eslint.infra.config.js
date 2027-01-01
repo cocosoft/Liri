@@ -8,7 +8,6 @@ export default createPackageEslintConfig('infra', {
     {
       files: [
         'packages/infra/src/memory/cli/MemoryCLI.ts',
-        'packages/infra/src/chronos/cli/ChronosCLI.ts',
         'packages/infra/src/monitoring/performance/PerformanceAnalyzer.ts',
         'packages/infra/src/performance/test-performance.ts',
         'packages/infra/src/performance/StartupReportService.ts',

@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **113** 个 · pass 113 · accepted-gap 0 · gap 0
+> 实测工具 **114** 个 · pass 114 · accepted-gap 0 · gap 0
 
 ## shell（5）
 
@@ -95,7 +95,7 @@
 | `office:edit` | local | none | write / write / declared:module | no | — | — | — | pass |
 | `workflow:run-template` | local | none | write / write / declared:dynamic | no | — | — | — | pass |
 
-## read（35）
+## read（36）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -103,6 +103,7 @@
 | `audio_play` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `code_analysis` | none | none | read / read / declared:static | yes | — | — | yes | pass |
 | `cron` | local(op) | none | read / read / declared:dynamic | yes | — | — | — | pass |
+| `distill_repro` | local | none | read / read / declared:static | yes | — | — | yes | pass |
 | `file_convert` | local(target_format) | none | read / read / declared:dynamic | yes | — | — | — | pass |
 | `file_read` | none | none | — / read / derived:effects | yes | 50000 | — | — | pass |
 | `glob` | none | none | — / read / derived:effects | yes | — | — | yes | pass |

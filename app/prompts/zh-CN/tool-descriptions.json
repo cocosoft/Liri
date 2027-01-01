@@ -3,7 +3,7 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-tool-descriptions.ts",
   "counts": {
-    "tools": 84
+    "tools": 85
   },
   "descriptions": {
     "agent": "创建一个专用子代理来执行特定任务",
@@ -26,13 +26,14 @@
     "context_compact": "请求压缩当前会话的较早历史并交出一份结构化交接摘要（在下一轮推理前生效）。仅当上下文占用较高或需要整理历史时使用。需长期保留的事实先写入文件或 knowledge_save/笔记/todo_write，再把阶段结论交给本工具的 summary（建议包含：目标/约束/已完成/进行中/阻塞/关键决策/下一步/关键上下文）。不传 summary 则由系统生成摘要。",
     "create_project": "创建一个新项目，用于跟踪复杂任务。当用户明确表达\"创建项目/管理任务/追踪进度\"意图时调用。",
     "cron": "定时任务统一入口（op 分派）：op=\"create\" 新建任务；op=\"list\" 列出任务；op=\"view\" 查看详情；op=\"edit\" 修改任务（可带 expected_updated_at 乐观并发）；op=\"stop\" 暂停或恢复（需 action=pause|resume）；op=\"delete\" 删除任务；op=\"run\" 立即执行（不移动原计划）。省略 op 时按只读的 list 处理。 Only create or modify scheduled tasks at the user's explicit request; prior explicit user authorization for the running scheduled task remains valid.",
+    "distill_repro": "把失败会话转成最小可复现用例：提取失败前最后一条用户消息到首个异常事件的最小窗口，生成离线断言脚本与依赖文件哈希快照，产物写入受管 temp 目录（不修改生产测试）。",
     "doc_generate": "创建并填充 Office 文档（.docx/.xlsx/.pptx）或 HTML 页面（.html）。当用户要求\"创建文档\"、\"生成周报\"、\"写一份会议纪要\"、\"导出为 docx\"、\"导出为 html\"时必须调用此工具。传入 Markdown 格式的内容（标题 # ## ###、列表 -、段落、表格 |），自动生成格式化的文档。内容已存在于本地文件时（如用户给的 html/md/txt 文档），必须优先传 content_file 路径而非复述长内容，工具直接从文件读取，避免长内容截断与巨量 token 消耗。type 参数默认 docx；template 可为内置模板（weekly-report / meeting-minutes / tech-design / prd）或已安装的远程模板名。注意：产物落在**全局输出目录**（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该文档须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
     "file_convert": "Convert file to Markdown format, convert locally to .docx/.pdf/.pptx, convert PDF to Office (.docx/.xlsx/.pptx), or recalculate .xlsx formulas (no LLM involved). For local file conversion requests (e.g. html/md → Word, Office → PDF, xlsx formula recalculation), prefer this over doc_generate to avoid reciting long content through the model.注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该文件须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
     "file_delete": "删除单个文件（与 file_write 对称）。路径解析：绝对路径按原样使用；相对路径解析到会话工作目录。仅支持普通文件，不支持目录删除；受保护路径 / 越界路径由权限闸与审批控制。",
     "file_edit": "通过替换文本编辑文件",
     "file_read": "读取文件内容",
     "file_write": "把内容写入文件。当内容已存在于磁盘上（例如其它工具已产出本地文件）时，必须传入 source_file，而不是把完整内容作为字符串复述——这样可避免输出 token 爆炸、JSON 截断与内存膨胀。路径解析：绝对路径按原样使用；**相对路径/纯文件名解析到会话工作目录**（无工作目录时才回退全局输出目录 `~/.pyapp/output/`）。回执会给出**实际写入的绝对路径**——在回复里转述位置时请用它，不要自行改写为 `~/...` 或其它目录。若该文件须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
-    "glob": "查找匹配指定模式的文件（按路径模式，不列目录内容）。**递归要显式写 `**/`**：pattern 不含 `**/` 时只在 path 当层匹配（`*.ts` 不递归，`**/*.ts` 才递归）。不确定目录里有什么时，先用 `**/*` 或 `*` 探测，再按名精确匹配。",
+    "glob": "查找匹配指定模式的文件与目录（按路径模式；目录结果以路径分隔符结尾）。**递归要显式写 `**/`**：pattern 不含 `**/` 时只在 path 当层匹配（`*.ts` 不递归，`**/*.ts` 才递归）。不确定目录里有什么时，先用 `**/*` 或 `*` 探测，再按名精确匹配。",
     "grep": "基于 ripgrep 的强大搜索工具。在指定目录下搜索特定文本（通过 pattern 参数）。\n\n用法：\n- 精确的符号 / 字符串搜索优先用 grep；条件允许时用它替代终端 grep/rg —— 本工具更快，且遵循 .gitignore。\n- 支持完整正则语法，例如 \"log.*Error\"、\"function\\s+\\w+\"。需要精确匹配时请转义特殊字符，例如 \"functionCall\\(\"\n- 支持按文件类型过滤与上下文行。\n- **关键**：目录必须是绝对路径，不接受相对路径。\n- **关键**：pattern 参数必填，且需在其它参数之前给出。\n- **关键**：目录参数名为 searchPath（也接受别名 path）。传绝对路径，例如 searchPath=/abs/path。\n- headLimit：最大结果行数（默认 200，必须是正整数）。输出被截断时调大 headLimit 可取回更多。\n- 正则必须是合法的 JS 正则语法，否则工具降级为字面量搜索并返回 invalidRegex 提示。使用标准 JS 转义：中文范围用 [\\u4e00-\\u9fa5]，不要用 [\\x{4e00}-\\x{9fa5}]（后者在 JS 正则中非法，会触发降级）。",
     "http_probe": "探测本机/显式允许的开发 HTTP 服务（默认仅回环）。返回状态码、响应头与截断后的响应体；用于自测本地后端 API，替代被安全门拦截的 curl。",
     "image": "Edit images with operations: resize, crop, rotate, flip, add watermark, adjust brightness/contrast/saturation, convert format, or grayscale. Use when the user asks to modify or transform an existing image.",
@@ -57,7 +58,7 @@
     "monitor": "监控系统状态和性能",
     "music": "Edit and manipulate audio/music files. Supports format conversion, metadata info, trimming, and volume adjustment.",
     "notebook": "Notebook工具，支持创建、编辑和执行混合代码和文档",
-    "pdf": "Generate simple PDF documents from text content, or convert a local file directly to PDF, or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / duplicate_pages / text_overlay / image_overlay / fill_form / stamp / annotation) with vector page copy. When the source content already exists on disk (e.g. a markdown/html/text file), you MUST pass content_file instead of reciting the full content — avoids output token explosion and long-content JSON truncation.Reading an existing PDF is NOT supported here: use file_read (auto-converted to Markdown) or media_pdf_extract instead.注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该 PDF 须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
+    "pdf": "Generate simple PDF documents from text content, or convert a local file directly to PDF, or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / duplicate_pages / text_overlay / image_overlay / fill_form / stamp / annotation / list_overlays / update_overlay / delete_overlay) with vector page copy. When the source content already exists on disk (e.g. a markdown/html/text file), you MUST pass content_file instead of reciting the full content — avoids output token explosion and long-content JSON truncation.Reading an existing PDF is NOT supported here: use file_read (auto-converted to Markdown) or media_pdf_extract instead.注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该 PDF 须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
     "plan": "创建、管理和执行计划；在 Plan 模式提交计划审阅请用 action=\"submit\" 并提供以 # 标题开头的决策完备 plan Markdown（需含目标、范围、关键决策与假设、接口或数据变化、测试与验收、风险章节）",
     "powershell": "Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/for/while/switch/try）被拒，仅支持受限只读 foreach（循环体仅只读 cmdlet）；> 重定向、$()/反引号被拒；输出自动截断，勿用 head/tail。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道；写文件用 file_write，复杂逻辑用 node/python 脚本工具。",
     "read_project_file": "读取项目文件夹中的文件内容。传入项目 ID 和相对路径，返回文件内容。仅允许读取项目 sandbox 内的文件。",

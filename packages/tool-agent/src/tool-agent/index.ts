@@ -95,3 +95,11 @@ export {
 } from './memory/UnifiedSearchTool';
 export type { SearchTool, AdvancedSearchOptions } from './memory/SearchTool';
 export { RecallMemoryTool } from './RecallMemoryTool/RecallMemoryTool';
+export {
+  DistillReproTool,
+  distillRepro,
+  type DistillReproEvent,
+  type DistillReproFixture,
+  type DistillReproResult,
+  type DistillReproDeps,
+} from './DistillReproTool/DistillReproTool';

@@ -124,7 +124,7 @@ import { MCPResourceTool, McpAuthTool } from '@openliri/tool-mcp';
 // ── 门控 / 守卫 / KAIROS 委托 ──
 import { isToolEnabled } from '../utils/ToolFeatureFlags';
 // ── P1（2026-10-30）：同资源族合并工具（skill / vfs / worktree / sleep / cron / task_list 均已下沉对应 tool-* 包） ──
-import { createSkillFamilyTool, RecallMemoryTool } from '@openliri/tool-agent';
+import { createSkillFamilyTool, RecallMemoryTool, DistillReproTool } from '@openliri/tool-agent';
 import {
   createVfsFamilyTool,
   createWorktreeFamilyTool,
@@ -256,6 +256,22 @@ export const BUILTIN_TOOL_FACTORIES = {
   // #2802：注入 app 侧 searchMemory（SessionMemory + transcript），否则 scope=session 恒不可用
   createRecallMemoryTool: () =>
     RecallMemoryTool.create({ searchMemory: searchMemoryWithAppDeps }),
+  // #2907：失败会话转最小可复现用例（事件读取由 app 侧 CoreAPI 注入）
+  createDistillReproTool: () =>
+    DistillReproTool.create({
+      loadEvents: async (sessionId) => {
+        const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
+        const result = await getCoreAPI().getSessionEvents(sessionId, {
+          limit: 1_000_000_000,
+        });
+        return (result?.events ?? []) as Array<{
+          type: string;
+          seq: number;
+          time?: number;
+          data?: Record<string, unknown>;
+        }>;
+      },
+    }),
   // ── 媒体 ──
   createImageTool: () => new (getToolMediaModule().ImageTool)(),
   createImageAnalysisTool: () => new (getToolMediaModule().ImageAnalysisTool)(),

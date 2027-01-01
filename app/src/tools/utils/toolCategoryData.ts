@@ -183,6 +183,7 @@ export const TOOL_CATEGORY_ENTRIES = {
   knowledge_snapshots: 'knowledge',
   // 2026-11-23：`recall_memory` 接线（只读召回；与 knowledge_save 同域）
   recall_memory: 'knowledge',
+  distill_repro: 'knowledge',
 
   // ── mcp 三方 MCP 工具 ──
   // N-44：静态名归入 'mcp'；**动态名**（`McpToolWrapper` 的 `${server}__${tool}`）由

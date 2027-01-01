@@ -962,11 +962,15 @@
       ],
       "tests": [
         "app/tests/chat/longTaskRouting.test.ts",
-        "app/tests/chat/pdcaLaunchTurnDedupe.test.ts"
+        "app/tests/chat/pdcaLaunchTurnDedupe.test.ts",
+        "app/tests/tasks/orchestration/WorkerSlotManager.test.ts",
+        "app/tests/tasks/orchestration/WorkAssignmentCoordinator.test.ts",
+        "app/tests/tasks/ticketAssignmentOrphans.test.ts",
+        "app/tests/tasks/alwayson/alwaysOnAssignment.test.ts"
       ],
       "level": "fault-injection",
       "status": "partial",
-      "reopenWhen": "实现/修改工作项、Assignment、幂等门或 durable effects/outbox 时；P0 #2934 同 turn 幂等与项目复用已落测，P1 O1-2/O1-3 唯一 active Assignment 与 durable effects 落地后升 verified。",
+      "reopenWhen": "实现/修改工作项、Assignment、幂等门或 durable effects/outbox 时；P0 #2934 同 turn 幂等与项目复用、P1 O1-2 唯一 active Assignment/worker slot/workspace 恢复已落测，P1 O1-3 durable effects/outbox 落地后升 verified。",
       "specs": [".trae/specs/agent-orchestration-gap-remediation-20270101.md"]
     },
     {

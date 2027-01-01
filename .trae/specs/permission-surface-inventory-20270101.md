@@ -77,6 +77,14 @@
 
 ---
 
+## 3.1 PERM-2a 核对结论（2027-01-01）
+
+- `app/src/tools/ToolExecutor.ts#checkPermissions`：**合法**——工具自身 `checkPermissions` 只能收紧，随后仍经 `resolvePolicy(...)` 统一判定；`deny`/`ask` 分别拒绝/交回调用方，末尾 `allowed: true` 仅在两关通过后返回，不是独立放行链；
+- `app/src/tools/pipeline/PipelineBuilder.ts`：`ctx.allowed: true` 是中间件管线上下文初始字段，不是权限决策，不应误判为权限桩；
+- `app/src/acp/client-helpers.ts#resolvePermissionRequest`：ACP 协议的自动审批辅助判断，属外围协议/审批交互层；需在 PERM-2b/3 明确其与统一授权内核的边界（不应直接作为工具执行授权替代）；
+- `packages/agent/src/agent/tool-policy/index.ts#evaluate`：sender owner/deny/allow 的工具策略层，属 domain policy；需明确作为 `AuthorizeRequest` 输入或保留为独立预过滤层，禁止与统一内核各判一套；
+- 结论：目前未发现 ToolExecutor 绕过统一判定；PERM-2b/3 的迁移重点是 HTTP 文件入口、MCP `hasPermissionsToUseTool`、security 双 `PermissionManager`/ChannelPermission 与 ACP/tool-policy 边界。
+
 ## 4. 建议实施顺序（不碰活跃会话迭代文件优先）
 
 1. **PERM-0（本文件）**：冻结上述调用面/边界；

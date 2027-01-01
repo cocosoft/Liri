@@ -571,6 +571,76 @@ describe("PdfPreview 办公草稿协同", () => {
     expect(control.value).toBe("Alice");
   });
 
+  it("PDF 表单字段读取缓存：同路径同 mtime 不重复请求，mtime 变化重新读取", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    let formCalls = 0;
+    getMock.mockImplementation((url: unknown) => {
+      if (typeof url === "string" && url.includes("/pdf-form-fields")) {
+        formCalls += 1;
+        return Promise.resolve({
+          ok: true,
+          data: {
+            success: true,
+            fields: [
+              {
+                name: "name",
+                type: "text",
+                value: "Alice",
+                widgets: [
+                  { pageIndex: 0, x: 100, y: 100, width: 100, height: 20 },
+                ],
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ ok: true, data: fakePdfBlob() });
+    });
+    const selectedFile = {
+      id: "demo.pdf",
+      name: "demo.pdf",
+      path: "/docs/demo.pdf",
+      size: 100,
+      mtime: 1,
+    };
+    useOfficeStore.setState({
+      selectedFile,
+      editSessions: {},
+      composerRefs: [],
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    });
+    render(<PdfPreview file={FILE} />);
+    await screen.findByTestId("pdf-form-field-control-name");
+    expect(formCalls).toBe(1);
+
+    // 同路径同 mtime 的新对象引用：命中缓存不再请求
+    useOfficeStore.setState({
+      selectedFile: { ...selectedFile },
+    });
+    await waitFor(() =>
+      expect(useOfficeStore.getState().selectedFile).not.toBe(null),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(formCalls).toBe(1);
+
+    // mtime 变化：缓存失效重新请求
+    useOfficeStore.setState({
+      selectedFile: { ...selectedFile, mtime: 2 },
+    });
+    await waitFor(() => expect(formCalls).toBe(2));
+  });
+
   it("PDF 表单字段：写回失败时恢复服务端值并提示错误", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),

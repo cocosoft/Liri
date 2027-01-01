@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { officeEditSessionApi } from "../../services/officeEditSession";
 import type {
@@ -15,13 +15,28 @@ import {
  * 加载当前 PDF 草稿的 AcroForm 字段与控件位置，并负责页内填写的
  * 本地状态同步与 fill_form 草稿写回（失败时恢复服务端字段值）。
  */
+const FORM_FIELDS_CACHE_LIMIT = 20;
+
+function valuesFromFields(
+  fields: OfficePdfFormField[],
+): Record<string, PdfFormFieldValue> {
+  const next: Record<string, PdfFormFieldValue> = {};
+  for (const field of fields) {
+    next[field.name] = initialPdfFormFieldValue(field);
+  }
+  return next;
+}
+
 export function usePdfFormFields({
   selectedFile,
   activeSession,
   ready,
   onError,
 }: {
-  selectedFile: { id: string; name: string; path?: string } | null | undefined;
+  selectedFile:
+    | { id: string; name: string; path?: string; mtime?: number }
+    | null
+    | undefined;
   activeSession: Pick<OfficeEditSession, "id" | "revision"> | null | undefined;
   ready: boolean;
   onError: (message: string | null) => void;
@@ -32,6 +47,7 @@ export function usePdfFormFields({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadTick, setLoadTick] = useState(0);
   const retry = useCallback(() => setLoadTick((value) => value + 1), []);
+  const fieldsCacheRef = useRef<Map<string, OfficePdfFormField[]>>(new Map());
   const [failedFieldPage, setFailedFieldPage] = useState<number | null>(null);
   const [failedFieldName, setFailedFieldName] = useState<string | null>(null);
   const [highlightedField, setHighlightedField] = useState<string | null>(null);
@@ -49,11 +65,20 @@ export function usePdfFormFields({
       setLoadError(null);
       return;
     }
+    const path = selectedFile.path ?? selectedFile.name;
+    const cacheKey = `${path}:${selectedFile.mtime ?? ""}`;
+    if (!activeSession) {
+      const cached = fieldsCacheRef.current.get(cacheKey);
+      if (cached) {
+        setLoadError(null);
+        setFields(cached);
+        setValues(valuesFromFields(cached));
+        return;
+      }
+    }
     const request = activeSession
       ? officeEditSessionApi.formFields(activeSession.id)
-      : officeEditSessionApi.formFieldsByPath(
-          selectedFile.path ?? selectedFile.name,
-        );
+      : officeEditSessionApi.formFieldsByPath(path);
     void request
       .then((res) => {
         if (cancelled) return;
@@ -64,14 +89,15 @@ export function usePdfFormFields({
           return;
         }
         setLoadError(null);
-        setFields(res.fields);
-        setValues(() => {
-          const next: Record<string, PdfFormFieldValue> = {};
-          for (const field of res.fields) {
-            next[field.name] = initialPdfFormFieldValue(field);
+        if (!activeSession) {
+          if (fieldsCacheRef.current.size >= FORM_FIELDS_CACHE_LIMIT) {
+            const oldest = fieldsCacheRef.current.keys().next().value;
+            if (oldest !== undefined) fieldsCacheRef.current.delete(oldest);
           }
-          return next;
-        });
+          fieldsCacheRef.current.set(cacheKey, res.fields);
+        }
+        setFields(res.fields);
+        setValues(valuesFromFields(res.fields));
       })
       .catch((err) => {
         if (cancelled) return;

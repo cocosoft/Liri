@@ -303,9 +303,7 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
       type: MessageType.USER,
       role: MessageRole.USER,
     });
-    expect(
-      (await legacy.searchSessions('legacy stale')).map((s) => s.id)
-    ).toContain(session.id);
+    expect(await legacy.searchSessions('legacy stale')).toEqual([]);
     expect(await legacy.searchMessagesFTS('stale unique')).toEqual([]);
 
     const kernel = new SessionGateway({

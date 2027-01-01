@@ -161,7 +161,6 @@ import type {
 import { SessionArchiver } from './archive/SessionArchiver.js';
 import {
   matchesSessionFilter,
-  mergeKernelSessionSearchHits,
 } from './gateway/kernelSearchMerge.js';
 import { mergeKernelSessionStats } from './gateway/kernelStatsMerge.js';
 import {
@@ -1090,30 +1089,36 @@ export class SessionGateway {
    * 搜索会话
    */
   async searchSessions(query: string): Promise<UnifiedSession[]> {
-    const store = await this.store();
-    const hits = await store.searchSessions(query);
     const kernelRead =
       this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
     const kernelSearchHook = kernelRead?.searchSessions;
-    if (kernelSearchHook) {
-      try {
-        const kernelHits = await kernelSearchHook(query);
-        if (kernelHits !== null) {
-          await mergeKernelSessionSearchHits({
-            hits,
-            kernelHits,
-            isKernelSession: kernelRead?.isKernelSession,
-            getStoredSession: (id) => store.getSession(id),
-          });
-        }
-      } catch (err) {
-        logger.warn('SessionGateway: 内核会话搜索读取失败，回退旧存储', {
-          error: errText(err),
-        });
-      }
+    if (!kernelSearchHook) return [];
+    let kernelHits: UnifiedSession[] | null;
+    try {
+      kernelHits = await kernelSearchHook(query);
+    } catch (err) {
+      logger.warn('SessionGateway: 内核会话搜索读取失败', {
+        error: errText(err),
+      });
+      return [];
     }
-    // 多租户 P1：FTS 索引是**进程级单实例**（不按身份分桶）⇒ 非本地身份必须按归属过滤，
-    // 否则会搜到本机其他身份的会话标题。本地身份 ⇒ 原样返回（零行为变更）。
+    if (kernelHits === null) return [];
+    const store = await this.store();
+    const hits: UnifiedSession[] = [];
+    for (const kernelHit of kernelHits) {
+      // 当前会话 metadata 仍由 legacy session.json 承载；仅用于补齐内核命中的归属/
+      // 作用域字段，不再使用旧存储的搜索命中。
+      const stored = await store.getSession(kernelHit.id);
+      hits.push(
+        stored
+          ? {
+              ...stored,
+              ...kernelHit,
+              metadata: { ...stored.metadata, ...kernelHit.metadata },
+            }
+          : kernelHit
+      );
+    }
     const principal = getRequestPrincipal();
     if (isLocalPrincipal(principal)) return hits;
     return hits.filter((s) => canAccessSession(s.metadata?.owner, principal));

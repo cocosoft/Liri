@@ -1,8 +1,8 @@
 {
   "version": 1,
   "scope": "app/src/ink",
-  "generatedAt": "2026-12-28",
-  "baselineCommit": "4b23c7c46",
+  "generatedAt": "2027-01-01",
+  "baselineCommit": "c87cca5cd7",
   "upstream": {
     "lineage": "ink 5–6 代际源码派生（具体 major 与 tag 未确证）",
     "installedReference": "ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）",
@@ -12,9 +12,9 @@
     "mergeGuidance": "升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游**同代际**（5–6）同名文件人工判定；不要按 7.x/8.x 的目录结构合并（输入层与行更新模块已改名重构）"
   },
   "summary": {
-    "files": 137,
-    "lines": 24990,
-    "bytes": 996120,
+    "files": 128,
+    "lines": 24271,
+    "bytes": 971510,
     "largest": "app/src/ink/ink/components/App.tsx"
   },
   "files": {
@@ -278,55 +278,20 @@
       "lines": 28,
       "bytes": 1291
     },
-    "app/src/ink/ink/hooks/use-animation-frame.ts": {
-      "sha256": "1acc3fb78d10494d54262d489713adf3d6bf2677cf899854d1e1a74d2e991d63",
-      "lines": 158,
-      "bytes": 5822
-    },
     "app/src/ink/ink/hooks/use-app.ts": {
       "sha256": "5a11d7206dab65d36c1292cb778a86249760e6e490d87797bc3e2abf79d69dc1",
       "lines": 10,
       "bytes": 274
-    },
-    "app/src/ink/ink/hooks/use-declared-cursor.ts": {
-      "sha256": "82e930565c2c2e9591fad1e4dbb17edd28dab37b4e10fa89078bd2ed7e99cde2",
-      "lines": 74,
-      "bytes": 3014
     },
     "app/src/ink/ink/hooks/use-input.ts": {
       "sha256": "d26434e761fde383cb40f54b37c8af3c7770541d006fcf1e2877bd8f11d83289",
       "lines": 57,
       "bytes": 1357
     },
-    "app/src/ink/ink/hooks/use-interval.ts": {
-      "sha256": "b625641d12b8b3194923d421c807a77a863bf1991f320230925e8426c106f567",
-      "lines": 68,
-      "bytes": 1819
-    },
-    "app/src/ink/ink/hooks/use-search-highlight.ts": {
-      "sha256": "9d2d6a0d70df8fd653c82d3d6f60dfaffa21e734c389b21b1361d176e1332821",
-      "lines": 55,
-      "bytes": 2178
-    },
-    "app/src/ink/ink/hooks/use-selection.ts": {
-      "sha256": "f80c9b2776ceb3a61b51b5b7de401b81f2edaad9e4a5aa1cade7001682d179f3",
-      "lines": 106,
-      "bytes": 4461
-    },
     "app/src/ink/ink/hooks/use-stdin.ts": {
       "sha256": "ade083416a09f42773de3eea42beae59db5e5fe0e649085f1f9c391c12fdd355",
       "lines": 9,
       "bytes": 236
-    },
-    "app/src/ink/ink/hooks/use-tab-status.ts": {
-      "sha256": "da62340aaf1d5b57f13f8c4ec716048f564f4b369eb8c812c750eacb7228eda2",
-      "lines": 73,
-      "bytes": 2191
-    },
-    "app/src/ink/ink/hooks/use-terminal-title.ts": {
-      "sha256": "6f53ec86fd9ab8edc7d805160353bafc86496c8a93aee216e33d948706538935",
-      "lines": 32,
-      "bytes": 1030
     },
     "app/src/ink/ink/hooks/useApp.ts": {
       "sha256": "7dc1c385d6caac716ae77d7c6b4c28632041f7cb771c88e6519215662a113b10",
@@ -337,11 +302,6 @@
       "sha256": "b2e78a5e7a6863e9a0330d804f01b51946fd9fa357421ec41caffb2a2f0b8680",
       "lines": 55,
       "bytes": 1123
-    },
-    "app/src/ink/ink/hooks/useFocusManager.ts": {
-      "sha256": "a8e2cfc85849e1e3247165c407af4646204b29940f3ba65502f8e961c421230b",
-      "lines": 149,
-      "bytes": 3716
     },
     "app/src/ink/ink/hooks/useKeyboard.ts": {
       "sha256": "9271994c218c22a007da4de71f23fa822f2daaf052bf6da39eba39f7cd6fe767",
@@ -359,9 +319,9 @@
       "bytes": 2029
     },
     "app/src/ink/ink/ink.tsx": {
-      "sha256": "c2238d5d56afb9011f014c3fbd2844af25f3acaad3c04c30dbe3413cbe9f27fe",
+      "sha256": "9fd526c481c45e0840e12eb6e94332e26f258472225d6edf0ed500302cdcd971",
       "lines": 744,
-      "bytes": 26923
+      "bytes": 26915
     },
     "app/src/ink/ink/inkBase.ts": {
       "sha256": "25e8f17659dd21f6a1649c8bc79237cd7c8ece3451f098d21ac6a61cdde1e9e3",
@@ -407,11 +367,6 @@
       "sha256": "f60342979653a28b090056e9fa25077fcab522d9f15d06d87e82d3fe9ca3bbc1",
       "lines": 779,
       "bytes": 27503
-    },
-    "app/src/ink/ink/measure-element.ts": {
-      "sha256": "abbc52649484bb0897872ee34f94680cffd2b023dba1e566781aa69e4d793abc",
-      "lines": 24,
-      "bytes": 425
     },
     "app/src/ink/ink/node-cache.ts": {
       "sha256": "58acd5b1520c38221fddb5cc9ca8e729561217f12c1a7aa6972c8d64592dc0c4",
@@ -459,9 +414,9 @@
       "bytes": 7720
     },
     "app/src/ink/ink/renderInkBox.ts": {
-      "sha256": "699f057800b58eaf9abc2d0fd0aa5519183345347c8d3546089f2d0c7ed85add",
-      "lines": 645,
-      "bytes": 28966
+      "sha256": "ccbe736f035db4a9578d99a62a7f7c9c81c0d88127c8b22542762fce47f888c8",
+      "lines": 665,
+      "bytes": 29020
     },
     "app/src/ink/ink/renderNodeSupport.ts": {
       "sha256": "321b475301b02e45a49f86a27b3680faf32c99f6d25705ef519bab99cef1c4d4",

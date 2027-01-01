@@ -280,7 +280,6 @@
     ],
     "busy": [
       "app/src/infrastructure/http/handlers/memory-handlers.ts",
-      "app/src/ink/ink/hooks/use-tab-status.ts",
       "packages/agent/src/agent/models/types.ts",
       "packages/channels/src/channels/routing/messageRouter.ts",
       "packages/hooks/src/hooks/postSampling/NoteCaptureHook.ts",
@@ -1667,7 +1666,6 @@
       "app/src/infrastructure/http/handlers/orchestration-handlers.ts",
       "app/src/infrastructure/http/handlers/routes/dsh-compat-routes.ts",
       "app/src/infrastructure/http/handlers/voice-handlers.ts",
-      "app/src/ink/ink/hooks/use-tab-status.ts",
       "app/src/ink/repl/ConversationArea.tsx",
       "app/src/ink/repl/ReplApp.tsx",
       "app/src/ink/repl/StatusBar.tsx",

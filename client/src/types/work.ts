@@ -8,7 +8,7 @@
 // ========== 统一任务模型（Phase A 新增） ==========
 
 /**
- * 任务类型（合并 WorkItemType + ProjectNodeType）
+ * 任务类型（规划层 + 执行层）
  * - 规划层: project, phase, story
  * - 执行层: task, bug, feature, refactor, docs, decision
  */
@@ -54,7 +54,7 @@ export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
  * 统一任务节点
  *
  * 同时承载"规划分解"（parentId, dependsOn）和"执行跟踪"（sessionId, changeSet）两种视角。
- * Phase D 后将替代 WorkItem 和 ProjectNode。
+ * Phase D 后将替代 WorkItem。
  */
 export interface TaskNode {
   id: string;

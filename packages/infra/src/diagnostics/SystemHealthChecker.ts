@@ -16,6 +16,7 @@ import {
 import { configManager } from '@openliri/infra/config';
 import { getSystemCpuPercent, getDiskInfo } from '@openliri/infra/monitoring';
 import { probeExternalModule } from '@openliri/infra/utils/externalDeps';
+import { getMemoryDegradation } from '@openliri/infra/memory';
 
 const execAsync = promisify(exec);
 
@@ -103,6 +104,7 @@ export class SystemHealthChecker extends EventEmitter {
     checks.push(await this.checkDiskSpace());
     checks.push(await this.checkSystemUptime());
     checks.push(await this.checkEnvironmentVariables());
+    checks.push(await this.checkMemoryServices());
     checks.push(await this.checkPermissions());
     checks.push(await this.checkApplicationConfig());
     checks.push(await this.checkOptionalDependencies());
@@ -308,11 +310,24 @@ export class SystemHealthChecker extends EventEmitter {
     const warnings: string[] = [];
     const suggestions: string[] = [];
 
-    if (!configManager.env('OAUTH_ENCRYPTION_KEY')) {
+    const oauthKey = configManager.env('OAUTH_ENCRYPTION_KEY');
+    if (!oauthKey) {
       warnings.push('OAUTH_ENCRYPTION_KEY');
       suggestions.push(
-        '设置 OAUTH_ENCRYPTION_KEY 环境变量以确保 OAuth 令牌加密安全'
+        '设置 OAUTH_ENCRYPTION_KEY 环境变量（长度 ≥32）以确保 OAuth 令牌加密存储可用'
       );
+    } else if (oauthKey.length < 32) {
+      warnings.push('OAUTH_ENCRYPTION_KEY(长度不足32)');
+      suggestions.push('将 OAUTH_ENCRYPTION_KEY 配置为长度 ≥32 的密钥后重启');
+    }
+    const memoryDegradation = getMemoryDegradation();
+    if (memoryDegradation.degraded) {
+      for (const item of memoryDegradation.reasons) {
+        warnings.push(`记忆服务降级(${item.source})`);
+        suggestions.push(
+          `检查记忆/摘要模型凭证与网络配置（${item.source}: ${item.reason}）`
+        );
+      }
     }
 
     if (warnings.length > 0) {
@@ -328,6 +343,32 @@ export class SystemHealthChecker extends EventEmitter {
       name: '环境变量',
       status: 'healthy',
       message: '所有必需的环境变量都已设置',
+    };
+  }
+
+  /**
+   * #2890：检查记忆沉淀/向量化服务降级状态（凭证 401 等）
+   */
+  private async checkMemoryServices(): Promise<HealthCheckItem> {
+    const degradation = getMemoryDegradation();
+    if (!degradation.degraded) {
+      return {
+        name: '记忆服务（Dream/Embedding）',
+        status: 'healthy',
+        message: '记忆沉淀与向量化服务可用',
+      };
+    }
+    const details = degradation.reasons
+      .map((item) => `${item.source}: ${item.reason}`)
+      .join('; ');
+    return {
+      name: '记忆服务（Dream/Embedding）',
+      status: 'warning',
+      message: `记忆服务已降级：${details}`,
+      suggestions: [
+        '检查记忆/摘要模型 API Key 是否有效（401 会同时影响 Dream 与 Embedding）',
+        '确认配置后重启 daemon 以恢复记忆沉淀与向量检索',
+      ],
     };
   }
 

@@ -408,6 +408,48 @@ export function CenterPanel() {
     }
   }, [selectedFile, draftBusy, showActionError, setPreviewState, t]);
 
+  /** 草稿撤销/重做快捷键（焦点不在输入控件时生效） */
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!selectedFile) return;
+      const session =
+        useOfficeStore.getState().editSessions[selectedFile.id];
+      if (!session || session.status !== "active") return;
+      const key = event.key.toLowerCase();
+      const isRedo = key === "y" || (key === "z" && event.shiftKey);
+      const isUndo = key === "z" && !event.shiftKey;
+      if (!isUndo && !isRedo) return;
+      if (isUndo && (draftBusy || session.revision <= 0)) return;
+      if (
+        isRedo &&
+        (draftBusy || !(session.redoStack?.length ?? 0))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (isUndo) void handleDraftUndo();
+      else void handleDraftRedo();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    selectedFile,
+    draftBusy,
+    handleDraftUndo,
+    handleDraftRedo,
+  ]);
+
   const openDraftPublishDialog = useCallback(() => {
     if (!selectedFile || draftBusy) return;
     setDraftDialog({ mode: "overwrite", filename: "" });

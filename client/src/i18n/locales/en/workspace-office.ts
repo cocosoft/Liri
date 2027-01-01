@@ -220,6 +220,7 @@ export const enWorkspaceOffice = {
   draftHistoryDiff: "Diff",
   draftHistoryFilterAll: "All",
   draftHistoryCount: "Showing {{shown}} / {{total}}",
+  draftHistoryClearFilters: "Clear filters",
   draftHistoryNoMatch: "No matching operations",
   draftHistorySearchPlaceholder: "Search operations...",
   draftHistoryTimeFilter: "Time range",

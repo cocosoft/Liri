@@ -763,11 +763,17 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         { target: { value: "完全不存在" } },
       );
       expect(history).toHaveTextContent("没有匹配的操作");
-      fireEvent.change(
-        screen.getByTestId("office-draft-history-search"),
-        { target: { value: "" } },
+      fireEvent.click(
+        screen.getByTestId("office-draft-history-clear-filters"),
       );
       expect(screen.getByTestId("office-draft-history-step-1")).toBeTruthy();
+      expect(screen.getByTestId("office-draft-history-step-2")).toBeTruthy();
+      expect(screen.getByTestId("office-draft-history-count")).toHaveTextContent(
+        "2 / 2",
+      );
+      expect(
+        screen.queryByTestId("office-draft-history-clear-filters"),
+      ).toBeNull();
       expect(screen.getByTestId("office-draft-history-copy")).toBeTruthy();
       expect(screen.getByTestId("office-draft-history-export")).toBeTruthy();
       expect(

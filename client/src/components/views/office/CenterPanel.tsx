@@ -789,6 +789,10 @@ export function CenterPanel() {
     );
   }
 
+  const hasHistoryFilters =
+    historyOriginFilter !== "all" ||
+    historyTimeFilter !== "all" ||
+    historyKeyword.trim() !== "";
   const filteredHistoryOperations = activeSession
     ? filterDraftHistoryOperations(activeSession.operations, {
         origin: historyOriginFilter,
@@ -1153,6 +1157,21 @@ export function CenterPanel() {
                         {label}
                       </button>
                     ))}
+                    {hasHistoryFilters && (
+                      <button
+                        type="button"
+                        data-testid="office-draft-history-clear-filters"
+                        onClick={() => {
+                          setHistoryOriginFilter("all");
+                          setHistoryTimeFilter("all");
+                          setHistoryKeyword("");
+                          setLocatedHistoryRevision(null);
+                        }}
+                        className="ml-1 shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 dark:border-blue-800 dark:hover:bg-blue-900/40"
+                      >
+                        {t("office.draftHistoryClearFilters", "清除筛选")}
+                      </button>
+                    )}
                     <span
                       data-testid="office-draft-history-count"
                       className="ml-1 shrink-0 text-[10px] text-gray-500 dark:text-gray-400"

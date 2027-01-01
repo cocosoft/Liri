@@ -109,6 +109,36 @@ import {
 
 const logger = getLogger('runtime:api:CoreAPIImpl');
 
+/** #2886：纯 tool 回退告警按会话/窗口节流，避免同一会话重复读取刷屏 */
+const pureToolFallbackWarnAt = new Map<string, number>();
+const PURE_TOOL_FALLBACK_WARN_INTERVAL_MS = 5 * 60_000;
+
+function warnPureToolFallbackOnce(
+  sessionId: string,
+  meta: {
+    total: number;
+    requestedStart: number;
+    fallbackStart: number;
+    kept: number;
+  }
+): void {
+  const key = `${sessionId}|${meta.total}|${meta.requestedStart}|${meta.fallbackStart}`;
+  const now = Date.now();
+  const last = pureToolFallbackWarnAt.get(key);
+  if (last !== undefined && now - last < PURE_TOOL_FALLBACK_WARN_INTERVAL_MS) {
+    return;
+  }
+  pureToolFallbackWarnAt.set(key, now);
+  if (pureToolFallbackWarnAt.size > 500) {
+    for (const [k, at] of pureToolFallbackWarnAt) {
+      if (now - at >= PURE_TOOL_FALLBACK_WARN_INTERVAL_MS) {
+        pureToolFallbackWarnAt.delete(k);
+      }
+    }
+  }
+  logger.warn('pagination:pure-tool-fallback', meta);
+}
+
 /** 可见条目分页的绝对行数上限，防止工具密集单轮把响应体无界放大 */
 const MAX_VISIBLE_PAGE_ROWS = 80;
 
@@ -322,7 +352,7 @@ export class SessionMessagesRead {
           sessionId,
           effectiveQuery,
           visible,
-          this._paginateMessages(visible, effectiveQuery)
+          this._paginateMessages(sessionId, visible, effectiveQuery)
         );
         // N-55 分段计时：日志级别为 DEBUG（2026-09-20 由 INFO 降级）—— 常规会话读
         // 每次都打计时行属噪音，需要观测时把日志级别调到 DEBUG 即可。
@@ -379,7 +409,7 @@ export class SessionMessagesRead {
             sessionId,
             effectiveQuery,
             fallbackMapped,
-            this._paginateMessages(fallbackMapped, effectiveQuery)
+            this._paginateMessages(sessionId, fallbackMapped, effectiveQuery)
           );
         }
       }
@@ -450,7 +480,7 @@ export class SessionMessagesRead {
       sessionId,
       effectiveQuery,
       memoryMapped,
-      this._paginateMessages(memoryMapped, effectiveQuery)
+      this._paginateMessages(sessionId, memoryMapped, effectiveQuery)
     );
   }
 
@@ -508,10 +538,11 @@ export class SessionMessagesRead {
         }
       | undefined,
     allMessages: T[],
-    page: { messages: T[]; hasMore: boolean }
+    page: { messages: T[]; hasMore: boolean; windowExtended?: boolean }
   ): {
     messages: T[];
     hasMore: boolean;
+    windowExtended?: boolean;
     nextCursor?: string;
     backwardsCursor?: string;
     projectionRevision?: string;
@@ -603,7 +634,7 @@ export class SessionMessagesRead {
       cursorBoundaryId?: string;
       cursorExclusive?: boolean;
     }
-  ): { messages: T[]; hasMore: boolean } {
+  ): { messages: T[]; hasMore: boolean; windowExtended?: boolean } {
     // P0-4（2026-11-05）：**任务分区过滤**放在分页之前 —— 分页预算只算用户面消息，
     // 否则 PDCA 步骤消息会挤占 `limit` / `maxVisible` 名额，导致"翻页后仍然看不到历史"。
     const visible = filterTaskPartitionMessages(
@@ -685,7 +716,7 @@ export class SessionMessagesRead {
       });
       const readable = ensureReadablePageStart(filtered, start);
       if (readable.fallbackApplied) {
-        logger.warn('pagination:pure-tool-fallback', {
+        warnPureToolFallbackOnce(sessionId, {
           total: filtered.length,
           requestedStart: start,
           fallbackStart: readable.start,
@@ -693,7 +724,16 @@ export class SessionMessagesRead {
         });
         start = readable.start;
       }
-      return { messages: filtered.slice(start), hasMore: start > 0 };
+      // #2886：回退扩展窗口有界（最多 2× hardCap），避免无界放大响应体
+      const maxExtendedRows = Math.max(hardCap * 2, 1);
+      if (filtered.length - start > maxExtendedRows) {
+        start = filtered.length - maxExtendedRows;
+      }
+      return {
+        messages: filtered.slice(start),
+        hasMore: start > 0,
+        ...(readable.fallbackApplied ? { windowExtended: true } : {}),
+      };
     }
 
     const hasMoreByCount = filtered.length > limit!;
@@ -710,7 +750,7 @@ export class SessionMessagesRead {
     start = alignPageStartToTurn(filtered, start, limit!);
     const readable = ensureReadablePageStart(filtered, start);
     if (readable.fallbackApplied) {
-      logger.warn('pagination:pure-tool-fallback', {
+      warnPureToolFallbackOnce(sessionId, {
         total: filtered.length,
         requestedStart: start,
         fallbackStart: readable.start,
@@ -718,8 +758,17 @@ export class SessionMessagesRead {
       });
       start = readable.start;
     }
+    // #2886：非 maxVisible 分支回退同样设上限（最多 2× limit）
+    const maxRows = Math.max((limit ?? 0) * 2, 60);
+    if (filtered.length - start > maxRows) {
+      start = filtered.length - maxRows;
+    }
     const page = filtered.slice(start);
-    return { messages: page, hasMore: start > 0 };
+    return {
+      messages: page,
+      hasMore: start > 0,
+      ...(readable.fallbackApplied ? { windowExtended: true } : {}),
+    };
   }
 
   /**

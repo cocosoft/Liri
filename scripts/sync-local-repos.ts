@@ -11,7 +11,7 @@
  * 不自动 merge/rebase/commit/push；检测到分叉/脏工作区/无 upstream 时只报告。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 interface RepoSpec {

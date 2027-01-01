@@ -22,6 +22,11 @@ export interface SessionRemovalHost {
   config: {
     kernelRead?: {
       deleteSession?: (sessionId: string) => Promise<void>;
+      trashSession?: (sessionId: string) => Promise<void>;
+      restoreTrashSession?: (
+        sessionId: string,
+        trashId?: string
+      ) => Promise<boolean>;
     };
   };
   sessionStore: SessionStore | null;
@@ -49,6 +54,25 @@ export async function restoreTrashSessionFromGateway(
   }
   const result = await store.restoreTrashSession(sessionId, trashId);
   if (result.ok) {
+    // #2895：内核数据同样软删进回收站；恢复旧链后同步恢复内核目录，失败则回滚旧链恢复
+    const kernelRestore =
+      host.config.kernelRead?.restoreTrashSession ??
+      getSessionGatewayKernelReadProvider()?.restoreTrashSession;
+    if (kernelRestore) {
+      try {
+        await kernelRestore(sessionId, trashId);
+      } catch (error) {
+        try {
+          await store.deleteSession(sessionId);
+        } catch (rollbackError) {
+          logger.error('restoreTrashSession:内核恢复失败且旧链回滚失败', {
+            sessionId,
+            rollbackError,
+          });
+        }
+        throw error;
+      }
+    }
     host.sessionStore?.invalidate(sessionId);
     host.eventBus?.emit(
       createSessionLifecycleEvent('session:created', sessionId, {
@@ -93,13 +117,22 @@ export async function deleteSessionFromGateway(
     sessionId,
     costMs: Date.now() - startedAt,
   });
-  // 新内核承载会话的数据独立存放在内核根目录；必须一并删除，否则列表/读取会复活。
-  const kernelDelete =
-    host.config.kernelRead?.deleteSession ??
-    getSessionGatewayKernelReadProvider()?.deleteSession;
-  if (kernelDelete) {
-    await kernelDelete(sessionId);
-    logger.debug('deleteSession:内核会话数据已删除', { sessionId });
+  // #2895：内核承载会话的数据独立存放在内核根目录；用户删除优先移入内核回收站，
+  // 否则恢复 legacy 后内核数据已被物理删除，会静默退化为 legacy 并永久丢数据。
+  const kernelTrash =
+    host.config.kernelRead?.trashSession ??
+    getSessionGatewayKernelReadProvider()?.trashSession;
+  if (kernelTrash) {
+    await kernelTrash(sessionId);
+    logger.debug('deleteSession:内核会话数据已移入回收站', { sessionId });
+  } else {
+    const kernelDelete =
+      host.config.kernelRead?.deleteSession ??
+      getSessionGatewayKernelReadProvider()?.deleteSession;
+    if (kernelDelete) {
+      await kernelDelete(sessionId);
+      logger.debug('deleteSession:内核会话数据已删除', { sessionId });
+    }
   }
   // M2：直写 storage 删除后失效 SessionStore 缓存对应 key
   host.sessionStore?.invalidate(sessionId);

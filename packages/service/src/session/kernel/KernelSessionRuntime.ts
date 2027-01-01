@@ -485,12 +485,17 @@ export class KernelSessionRuntime {
     return exportKernelEventsToLegacyMessages(events);
   }
 
-  /** 安全删除会话：先释放句柄与缓存，再删除内核端口数据（幂等） */
-  async delete(sessionId: string): Promise<void> {
+  /** 释放会话写句柄与内存缓存（不删除持久数据；软删除/恢复前清理状态用） */
+  async releaseSession(sessionId: string): Promise<void> {
     await this.pool.closeSession(sessionId);
     this.deleteProjectionCache(sessionId);
     this.deleteEventsCache(sessionId);
     this.searchIndexes.delete(sessionId);
+  }
+
+  /** 安全删除会话：先释放句柄与缓存，再删除内核端口数据（幂等） */
+  async delete(sessionId: string): Promise<void> {
+    await this.releaseSession(sessionId);
     await this.projectionSnapshots?.remove(sessionId);
     await this.port.delete(sessionId);
   }

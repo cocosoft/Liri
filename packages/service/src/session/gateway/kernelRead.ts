@@ -38,8 +38,15 @@ export interface SessionGatewayKernelRead {
     results: FTSSearchResult[];
     meta: FTSSearchMeta;
   } | null>;
-  /** 删除内核会话数据（幂等；会话删除时调用，失败上抛由网关 fail-closed） */
+  /** 删除内核会话数据（幂等；硬删除路径调用，失败上抛由网关 fail-closed） */
   deleteSession?: (sessionId: string) => Promise<void>;
+  /** #2895：软删除内核会话数据到内核回收站（用户删除会话时优先于硬删） */
+  trashSession?: (sessionId: string) => Promise<void>;
+  /** #2895：从内核回收站恢复会话数据（返回是否恢复；无内核条目时返回 false） */
+  restoreTrashSession?: (
+    sessionId: string,
+    trashId?: string
+  ) => Promise<boolean>;
   /** 读取内核承载会话的完整事件日志（null 表示未启用/非内核事实源，回退旧日志） */
   readSessionEvents?: (sessionId: string) => Promise<LiriEvent[] | null>;
   /** 读取内核会话当前格式 generation（null 表示未启用/不存在） */

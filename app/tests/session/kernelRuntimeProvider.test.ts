@@ -2,17 +2,32 @@
  * 阶段 P3：生产内核运行时懒构造提供器测试。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import {
+  JsonlSessionPersistence,
+  kernelSessionDirPath,
+} from '@modules/session/kernel/JsonlSessionPersistence';
 import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
 } from '@modules/session/kernel/SessionCanaryPolicy';
-import { SessionStatus } from '@modules/session';
+import {
+  SessionGateway,
+  SessionMessageSnapshotStore,
+  SessionStatus,
+} from '@modules/session';
+import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
@@ -485,6 +500,119 @@ describe('内核运行时生产提供器（P3）', () => {
     await expect(
       provider.readEventsForFork('s-open-handle')
     ).resolves.toBeNull();
+    await provider.close();
+  });
+
+  test('#2895：内核会话软删除进回收站，恢复后事件/快照与策略标记保留', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const append = provider.getKernelStreamAppend();
+    expect(append).not.toBeNull();
+    const appended = await append!(
+      's-trash-keep',
+      ev(
+        0,
+        'user/message',
+        { content: 'keep kernel data', messageId: 'u1' },
+        's-trash-keep'
+      ),
+      { isNewSession: true }
+    );
+    expect(appended.ok).toBe(true);
+    await store.markSwitched('s-trash-keep');
+    const snapshotStore = new SessionMessageSnapshotStore(kernelRoot);
+    await snapshotStore.save(
+      's-trash-keep',
+      {
+        formatGeneration: 1,
+        lastSeq: 0,
+        sizeBytes: 1,
+        overlayFingerprint: '',
+      },
+      [{ id: 'u1', content: 'snapshot' }]
+    );
+    const sessionDir = kernelSessionDirPath(kernelRoot, 's-trash-keep');
+    expect(existsSync(join(sessionDir, '.messages.v1.json'))).toBe(true);
+    const gatewayRead = createGatewayKernelRead(provider);
+    expect(await gatewayRead!.isKernelSession!('s-trash-keep')).toBe(true);
+
+    await provider.trashKernelSession('s-trash-keep');
+    expect(existsSync(sessionDir)).toBe(false);
+    const trashRoot = join(kernelRoot, '.trash');
+    const trashEntries = readdirSync(trashRoot).filter((name) =>
+      name.startsWith(`trash_${encodeURIComponent('s-trash-keep')}_`)
+    );
+    expect(trashEntries).toHaveLength(1);
+    expect(await gatewayRead!.isKernelSession!('s-trash-keep')).toBe(false);
+    // 软删除必须保留 switched/allowlist 等策略标记，避免恢复后静默退化 legacy
+    expect((await store.load()).switched).toContain('s-trash-keep');
+
+    await expect(provider.restoreKernelSession('s-trash-keep')).resolves.toBe(
+      true
+    );
+    expect(existsSync(sessionDir)).toBe(true);
+    expect(existsSync(join(sessionDir, '.messages.v1.json'))).toBe(true);
+    expect(await gatewayRead!.isKernelSession!('s-trash-keep')).toBe(true);
+    const events = await gatewayRead!.readSessionEvents!('s-trash-keep');
+    expect(events?.some((e) => e.type === 'user/message')).toBe(true);
+    // 已存在会话再恢复：幂等返回 true
+    await expect(provider.restoreKernelSession('s-trash-keep')).resolves.toBe(
+      true
+    );
+    // legacy-only 会话没有内核回收站条目：返回 false 且不报错
+    await expect(provider.restoreKernelSession('s-legacy-only')).resolves.toBe(
+      false
+    );
+    await provider.close();
+  });
+
+  test('#2895：网关删除/恢复成对移动内核会话，恢复后仍走内核读取', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-gw-trash');
+    await writer.append({
+      type: 'user/message',
+      time: 1,
+      data: { content: 'kernel restored content', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    await store.markSwitched('s-gw-trash');
+    const basePath = join(dataDir, 'sessions', hash);
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath },
+      kernelRead: createGatewayKernelRead(provider) ?? undefined,
+    });
+    await gateway.createSession({ id: 's-gw-trash', title: 'kernel trash' });
+    await gateway.deleteSession('s-gw-trash');
+    expect(existsSync(kernelSessionDirPath(kernelRoot, 's-gw-trash'))).toBe(
+      false
+    );
+    const listed = await gateway.listTrashSessions();
+    expect(listed.some((item) => item.sessionId === 's-gw-trash')).toBe(true);
+
+    const restored = await gateway.restoreTrashSession('s-gw-trash');
+    expect(restored.ok).toBe(true);
+    expect(existsSync(kernelSessionDirPath(kernelRoot, 's-gw-trash'))).toBe(
+      true
+    );
+    expect((await store.load()).switched).toContain('s-gw-trash');
+    const messages = await gateway.getMessages('s-gw-trash');
+    expect(messages.find((m) => m.id === 'u1')?.content).toBe(
+      'kernel restored content'
+    );
+    await gateway.close();
     await provider.close();
   });
 

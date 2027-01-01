@@ -246,6 +246,34 @@ export function usePdfOverlayEditing({
     [selectedFile, onError, t],
   );
 
+  const rotateOverlaysBy = useCallback(
+    async (revisions: number[], delta: number) => {
+      if (!selectedFile || revisions.length === 0) return;
+      for (const revision of revisions) {
+        const overlay = overlays.find(
+          (item) => item.revision === revision,
+        );
+        if (!overlay) continue;
+        const next = (((overlay.rotation ?? 0) + delta) % 360 + 360) % 360;
+        const result = await useOfficeStore
+          .getState()
+          .applyDraftOperation(selectedFile.id, {
+            action: "update_overlay",
+            target_revision: revision,
+            rotation: next,
+          });
+        if (!result.ok) {
+          onError(
+            result.error ?? t("office.pdfOverlayUpdateFailed", "更新叠加对象失败"),
+          );
+          return;
+        }
+      }
+      onError(null);
+    },
+    [selectedFile, overlays, onError, t],
+  );
+
   const updateOverlays = useCallback(
     async (revisions: number[], patch: Record<string, unknown>) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -468,6 +496,7 @@ export function usePdfOverlayEditing({
     moveOverlaysBy,
     resizeOverlay,
     rotateOverlay,
+    rotateOverlaysBy,
     updateOverlay,
     updateOverlays,
     duplicateOverlay,

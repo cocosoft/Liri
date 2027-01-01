@@ -58,11 +58,13 @@ function commonOptionalNumber(
 export function PdfOverlayMultiInspector({
   overlays,
   onUpdate,
+  onRotate,
   onDuplicate,
   onDelete,
 }: {
   overlays: OfficePdfOverlayInfo[];
   onUpdate: (patch: Record<string, unknown>) => void;
+  onRotate?: (delta: number) => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
 }) {
@@ -186,6 +188,30 @@ export function PdfOverlayMultiInspector({
               className={inputClass}
             />
           </label>
+        </>
+      )}
+      {canRotate && onRotate && (
+        <>
+          <button
+            type="button"
+            data-testid="pdf-overlay-multi-rotate-left"
+            title={t("office.pdfOverlayRotateLeft", "逆时针旋转 15°")}
+            aria-label={t("office.pdfOverlayRotateLeft", "逆时针旋转 15°")}
+            onClick={() => onRotate(-15)}
+            className="rounded border border-gray-300 px-1 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+          >
+            ↺
+          </button>
+          <button
+            type="button"
+            data-testid="pdf-overlay-multi-rotate-right"
+            title={t("office.pdfOverlayRotateRight", "顺时针旋转 15°")}
+            aria-label={t("office.pdfOverlayRotateRight", "顺时针旋转 15°")}
+            onClick={() => onRotate(15)}
+            className="rounded border border-gray-300 px-1 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+          >
+            ↻
+          </button>
         </>
       )}
       {canRotate && (

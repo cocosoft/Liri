@@ -299,6 +299,13 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+### v0.5.0 会话存储双轨退休（待发布）
+
+- ✅ **events.jsonl v2 唯一会话存储**：运行时 100% 以 `session-kernel` 为事实源，移除 canary 策略/`disableList`/影子写门禁/反向导出回滚与 `session-kernel-canary.json` 读取（#2920）
+- ✅ **首次启动单向升级**：旧 v0/v1 会话先备份到 `<dataDir>/backups/legacy-v0.4-*`，再迁移为 v2 `events.jsonl`，成功后移除活动旧目录；无 `session.json` 的孤儿/测试目录跳过；不再支持回退旧格式
+- ✅ **健壮性与诊断**：单会话损坏/格式不支持不再阻塞会话列表；保留只读 `diff`/`bisect`/`replay` 诊断（canonical digest/分段前缀二分/零写回），不保留旧双轨运行分支
+- ✅ **台账与不变量**：新增 `INV-SESSION-KERNEL-ONLY-001`；退役的 canary/shadow/rollback/preflight/cleanup 模块与 CLI 命令已物理清理并同步架构基线/测试
+
 ### 待并入 v0.4.1（未发布）
 
 - ⏳ **PR #50 · 项目自动命名清洗（待合入）** - `fix(chat)`：清洗 `【…】` 引用块 / 被截断的 Windows 路径 / 纯路径分隔符输入，超长截断不留下未闭合括号或末尾反斜杠（Fixes #42）；本地 `projectNameSanitize` 9 pass；**不包含在 v0.4.0，计划合入并发布于 v0.4.1**（PR 合并后改为 ✅）

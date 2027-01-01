@@ -54,8 +54,8 @@ export interface Workspace {
   path: string;
   description?: string;
 
-  /** 项目状态：active=活跃, completed=已完成, archived=已归档 */
-  status?: "active" | "completed" | "archived";
+  /** 项目状态：active=活跃, paused=已暂停, completed=已完成, archived=已归档 */
+  status?: "active" | "paused" | "completed" | "archived";
 
   /** 置顶标记 */
   pinned?: boolean;
@@ -101,12 +101,10 @@ export interface Workspace {
 }
 
 /** 项目状态终态取值（唯一字面量来源；消费方用常量，避免新增状态字面量出现点） */
-export const WORKSPACE_STATUS_ACTIVE: NonNullable<Workspace["status"]> =
-  "active";
-export const WORKSPACE_STATUS_COMPLETED: NonNullable<Workspace["status"]> =
-  "completed";
-export const WORKSPACE_STATUS_ARCHIVED: NonNullable<Workspace["status"]> =
-  "archived";
+type PersistedProjectStatus = "active" | "completed" | "archived";
+export const WORKSPACE_STATUS_ACTIVE: PersistedProjectStatus = "active";
+export const WORKSPACE_STATUS_COMPLETED: PersistedProjectStatus = "completed";
+export const WORKSPACE_STATUS_ARCHIVED: PersistedProjectStatus = "archived";
 
 export interface WorkspaceLayout {
   activeModuleId: string | null;

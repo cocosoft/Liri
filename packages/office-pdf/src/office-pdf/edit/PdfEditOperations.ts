@@ -531,6 +531,7 @@ export async function applyPdfEditOperation(
         width: rawWidth,
         height: rawHeight,
         opacity: num(operation, ['opacity'], 1),
+        rotation: num(operation, ['rotation'], 0),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       if (rawWidth === undefined || rawHeight === undefined) {

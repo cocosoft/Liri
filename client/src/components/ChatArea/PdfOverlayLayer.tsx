@@ -87,7 +87,9 @@ function canRotateOverlay(overlay: OfficePdfOverlayInfo): boolean {
   return (
     action === "text_overlay" ||
     action === "text" ||
-    action === "stamp"
+    action === "stamp" ||
+    action === "image_overlay" ||
+    action === "image"
   );
 }
 

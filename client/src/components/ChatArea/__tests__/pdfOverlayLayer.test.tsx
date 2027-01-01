@@ -232,6 +232,23 @@ describe("PdfOverlayLayer", () => {
     expect(onRotateCommit).toHaveBeenCalledWith(1, 345);
   });
 
+  it("图片叠加选中时也提供旋转按钮", () => {
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[{ ...overlay, action: "image_overlay" }]}
+        selectedRevision={1}
+      />,
+    );
+    expect(screen.getByTestId("pdf-overlay-rotate-1")).toBeTruthy();
+  });
+
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
     expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
     expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });

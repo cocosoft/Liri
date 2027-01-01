@@ -194,3 +194,7 @@
   - 定向回归（AI modelRouter/embedding + context compactionAntiJitter + monitoring 全部 + GlobTool skip dirs/globDirectories）：**214 pass / 0 fail**（39 files）；
   - `app` / `packages/infra` / `packages/tool-base` typecheck 通过；`bun run scripts/lint-architecture.ts` 通过（0 错误 0 警告）；
   - 工作区临时脚本/截图已删除并加入根 `.gitignore`。
+  - 真机重启验证（2027-01-01 09:05 本地，buildCommit `9e80105eb`，`drift.drifted=false`，后端 18990 / 前端 1420 均 200）：
+    - #2804：`01:05:06.488 ModelRouter: DB 初始化完成` 先于 `01:05:06.490 嵌入任务解析为远端 OpenAI-compat Provider {modelId:"BAAI/bge-m3", providerId:"siliconflow", baseUrl:"https://api.siliconflow.cn/v1", hasApiKey:true}`；`EmbeddingManager 初始化完成 {resolvedType:"openai", defaultProviderId:"openai"}`，启动不再出现 Ollama ECONNREFUSED；
+    - #2805：同 pattern `v1/system/shutdown|system/shutdown` 搜索 `.pyapp` 实测 `durationMs=13, stats={entries:3, files:2}`（修复前 `25965ms / entries:77952 / files:29122`）；
+    - #2806：`01:05:36 健康检查: 系统状态正常 {memory:"959.02 MB", heapUsed:"588.19 MB"}`，`memory` 与告警/RuntimeHealth 同用 RSS。

@@ -193,6 +193,43 @@ describe('O1-2 WorkAssignmentCoordinator', () => {
     expect(after.slots.snapshot().activeTotal).toBe(1);
   });
 
+  it('finish 排队中（pending）派工：取消队列项，不复活为 running、不泄漏槽位', async () => {
+    const coordinator = new WorkAssignmentCoordinator({ maxWorkers: 1 });
+    const a = await coordinator.beginAssignment({
+      workItemId: 'w-a-pending-test',
+      executor: 'pdl',
+    });
+    const b = await coordinator.beginAssignment({
+      workItemId: 'w-b-pending-test',
+      executor: 'pdl',
+    });
+    expect(a.status).toBe('started');
+    expect(b.status).toBe('queued');
+    if (b.status !== 'queued') throw new Error('unreachable');
+
+    // 排队中的 B 在尚未获得槽位时就被结束
+    const endedB = await coordinator.finishAssignment(
+      b.assignment.assignmentId,
+      { reportState: 'ready', reportText: 'cancelled before start' }
+    );
+    expect(endedB.assignment?.state).toBe('ended');
+    expect((await listTicketAssignments('w-b-pending-test'))[0]!.state).toBe(
+      'ended'
+    );
+
+    // 释放 A 后不得把已结束的 B 复活/占用槽位
+    if (a.status !== 'started') throw new Error('unreachable');
+    const finishedA = await coordinator.finishAssignment(
+      a.assignment.assignmentId,
+      { reportState: 'ready' }
+    );
+    expect(finishedA.promoted).toEqual([]);
+    expect((await listTicketAssignments('w-b-pending-test'))[0]!.state).toBe(
+      'ended'
+    );
+    expect(coordinator.slots.snapshot().activeTotal).toBe(0);
+  });
+
   it('finish 幂等：重复结束不重复释放/不重复唤醒', async () => {
     const coordinator = new WorkAssignmentCoordinator({ maxWorkers: 1 });
     const a = await coordinator.beginAssignment({

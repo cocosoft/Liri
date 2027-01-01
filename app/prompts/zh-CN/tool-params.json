@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 85,
-    "params": 559
+    "params": 560
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -26,6 +26,7 @@
     "agent.tasks.items.name": "子代理名称（可选）",
     "agent.tasks.items.prompt": "子任务提示词",
     "agent.tasks.items.subagent_type": "该子任务使用的代理类型（可选）",
+    "agent.timeoutMs": "可选的执行超时预算（毫秒；缺省读 settings.agentTimeoutMs / AGENT_TOOL_TIMEOUT_MS / 600000，受宿主上限约束）",
     "agent.verify": "并行执行后，对每个 worker 的结果运行验证关卡（每个 worker 的 verified + allPassed）。默认 false。",
     "agents_list.limit": "本页最大条数（默认 50，上限 200）",
     "agents_list.offset": "分页偏移量（默认 0）",

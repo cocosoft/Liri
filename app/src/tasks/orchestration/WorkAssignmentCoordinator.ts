@@ -156,6 +156,7 @@ export class WorkAssignmentCoordinator {
     const current = await getTicketAssignment(assignmentId);
     if (!current) {
       this.pendingByLease.delete(assignmentId);
+      this.slots.cancelQueued(assignmentId);
       const granted = this.slots.release(assignmentId);
       return {
         assignment: undefined,
@@ -180,6 +181,8 @@ export class WorkAssignmentCoordinator {
       updatedAt: endedAt,
     });
     this.pendingByLease.delete(assignmentId);
+    // 排队中（pending）的派工被取消：必须同时移除队列项，否则 release 时会把它复活为 running
+    this.slots.cancelQueued(assignmentId);
     const granted = this.slots.release(assignmentId);
     const promoted = await this.promoteLeases(granted, endedAt);
     return { assignment: ended, promoted };
@@ -190,11 +193,18 @@ export class WorkAssignmentCoordinator {
     now: number
   ): Promise<TicketAssignmentRecord[]> {
     const promoted: TicketAssignmentRecord[] = [];
-    for (const lease of leases) {
+    const queue = [...leases];
+    while (queue.length > 0) {
+      const lease = queue.shift()!;
       const pending =
         this.pendingByLease.get(lease.leaseId) ??
         (await getTicketAssignment(lease.leaseId));
-      if (!pending) continue;
+      if (!pending || pending.state === ASSIGNMENT_STATE_ENDED) {
+        // 防御：已结束/不存在的排队项不得被复活；释放该租约并推进后续队列
+        this.pendingByLease.delete(lease.leaseId);
+        queue.push(...this.slots.release(lease.leaseId));
+        continue;
+      }
       this.pendingByLease.delete(lease.leaseId);
       const updated = await updateTicketAssignment(lease.leaseId, {
         state: ASSIGNMENT_STATE_RUNNING,

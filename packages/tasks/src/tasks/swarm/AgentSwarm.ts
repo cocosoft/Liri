@@ -42,7 +42,7 @@ import {
   SWARM_AGENT_STATUS_RUNNING,
   type AgentIsolation,
   type SwarmAgentStatusData,
-} from '@modules/agent';
+} from '@openliri/agent';
 import { randomIdSuffix } from '@openliri/kernel';
 import { globalEventBus } from '@openliri/kernel/events/EventBus';
 import { getOrchestrationMetrics } from '@openliri/kernel/events/OrchestrationMetrics';

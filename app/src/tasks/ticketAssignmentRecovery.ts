@@ -17,7 +17,7 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 
-import { closeOrphanRunningAssignments } from './ticketAssignmentStore';
+import { recoverOrphanRunningAssignments } from './ticketAssignmentStore';
 
 const logger = getLogger('tasks:ticket-assignment-recovery');
 
@@ -28,14 +28,24 @@ const logger = getLogger('tasks:ticket-assignment-recovery');
  */
 export async function sweepOrphanAssignments(): Promise<number> {
   try {
-    const closed = await closeOrphanRunningAssignments();
-    if (closed > 0) {
+    const note =
+      '进程重启恢复：上一进程的 running 派工已收尾为 dropped；' +
+      '请先检查 workspace/git/外部状态（避免重复外部动作）后再继续同一工作项。';
+    const recovered = await recoverOrphanRunningAssignments(Date.now(), note);
+    if (recovered.length > 0) {
       logger.warn('启动期收尾遗留派工（上次进程未交还）', {
-        closed,
+        closed: recovered.length,
         reportState: 'dropped',
+        recoveryNote: note,
+        workItems: recovered.map((row) => ({
+          assignmentId: row.assignmentId,
+          workItemId: row.workItemId,
+          ...(row.workspacePath ? { workspacePath: row.workspacePath } : {}),
+          ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+        })),
       });
     }
-    return closed;
+    return recovered.length;
   } catch (error) {
     // @ignore-catch — 收尾失败不阻断启动（与修复前行为一致，不把观测面失败升级为启动失败）
     logger.warn('启动期派工收尾失败（不阻断启动）', {

@@ -348,6 +348,7 @@
       "name": "@openliri/tasks",
       "version": "0.1.0",
       "dependencies": {
+        "@openliri/agent": "file:../agent",
         "@openliri/context-engine": "file:../context-engine",
         "@openliri/infra": "file:../infra",
         "@openliri/kernel": "file:../kernel",
@@ -1250,6 +1251,8 @@
 
     "@openliri/subagent/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
+    "@openliri/tasks/@openliri/agent": ["@openliri/agent@file:packages/agent", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel", "@openliri/plugins": "file:../plugins", "@openliri/service": "file:../service", "@openliri/tool-base": "file:../tool-base" } }],
+
     "@openliri/tasks/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/token-budget/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
@@ -1362,6 +1365,16 @@
 
     "@openliri/office-pdf/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
+    "@openliri/tasks/@openliri/agent/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/plugins": ["@openliri/plugins@file:packages/plugins", {}],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service": ["@openliri/service@file:packages/service", { "dependencies": { "@growthbook/growthbook": "^1.6.5", "@modelcontextprotocol/sdk": "^1.29.0", "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel", "@openliri/mcp": "file:../mcp", "@opentelemetry/api": "^1.9.1", "axios": "^1.15.0", "chalk": "^5.3.0", "commander": "^12.1.0", "uuid": "^13.0.0", "zod": "^3.23.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/tool-base": ["@openliri/tool-base@file:packages/tool-base", {}],
+
     "axios/https-proxy-agent/agent-base": ["agent-base@6.0.2", "", { "dependencies": { "debug": "4" } }, "sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ=="],
 
     "form-data/mime-types/mime-db": ["mime-db@1.52.0", "", {}, "sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg=="],
@@ -1386,10 +1399,26 @@
 
     "@openliri/office-mail/@openliri/service/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
+    "@openliri/tasks/@openliri/agent/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service/@openliri/mcp": ["@openliri/mcp@file:packages/mcp", { "dependencies": { "@openliri/infra": "file:../infra", "@openliri/kernel": "file:../kernel" } }],
+
     "@openliri/office-calendar/@openliri/service/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/office-doc/@openliri/service/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/office-mail/@openliri/service/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service/@openliri/mcp/@openliri/infra": ["@openliri/infra@file:packages/infra", { "dependencies": { "@napi-rs/canvas": "^0.1.100", "@openliri/kernel": "file:../kernel", "@opentelemetry/api": "^1.9.1", "@opentelemetry/context-async-hooks": "^2.7.0", "@opentelemetry/core": "^2.7.0", "@opentelemetry/exporter-metrics-otlp-http": "^0.215.0", "@opentelemetry/exporter-metrics-otlp-proto": "^0.215.0", "@opentelemetry/exporter-trace-otlp-http": "^0.215.0", "@opentelemetry/exporter-trace-otlp-proto": "^0.215.0", "@opentelemetry/resources": "^2.7.0", "@opentelemetry/sdk-metrics": "^2.7.0", "@opentelemetry/sdk-trace-base": "^2.7.0", "@opentelemetry/semantic-conventions": "^1.40.0", "@pdf-lib/fontkit": "^1.1.1", "chalk": "^5.3.0", "commander": "^12.1.0", "croner": "^10.0.1", "glob": "^13.0.6", "gray-matter": "^4.0.3", "https-proxy-agent": "^7.0.4", "js-tiktoken": "^1.0.21", "js-yaml": "^4.2.0", "lru-cache": "^11.3.5", "mammoth": "^1.12.0", "pdf-lib": "^1.17.1", "pdfjs-dist": "^5.7.284", "sharp": "^0.34.5", "uuid": "^13.0.0", "xlsx": "file:../../vendor/xlsx-0.20.2.tgz", "zod": "^3.23.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service/@openliri/mcp/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
+
+    "@openliri/tasks/@openliri/agent/@openliri/service/@openliri/mcp/@openliri/infra/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
   }
 }

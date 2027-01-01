@@ -699,6 +699,11 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
     );
   };
 
+  // O1-2：所有项目 bridge 共享一个派工协调器（全局 maxWorkers 生效；项目级串行 1）
+  const assignmentCoordinator = new WorkAssignmentCoordinator({
+    maxWorkers: getTaskConcurrencyLimits().agentConcurrency,
+    projectMaxWorkers: 1,
+  });
   const result = bootstrapAlwaysOn({
     enabled: true,
     projects,
@@ -714,10 +719,6 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
       // 根里只有 `app\src\ai\router`，而模型要读 `app\src\tasks\…`）。
       // 找不到 `.git`（含目录不存在）⇒ 退回 `project.path`，行为与改造前逐字一致。
       const targetRoot = findEnclosingRepoRoot(project.path) ?? project.path;
-      // O1-2：每个 bridge 持有最小派工协调器（唯一 active Assignment + 幂等 + 槽位）
-      const assignmentCoordinator = new WorkAssignmentCoordinator({
-        maxWorkers: getTaskConcurrencyLimits().agentConcurrency,
-      });
       return createAlwaysOnBridge({
         projectId: project.id,
         projectName: project.name,
@@ -794,6 +795,7 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
               executor: record.executor,
               projectId: project.id,
               origin: 'alwayson',
+              idempotencyKey: `alwayson:${record.workItemId}:${record.assignmentId}`,
               ...(record.sessionId ? { sessionId: record.sessionId } : {}),
               ...(record.workspacePath
                 ? { workspacePath: record.workspacePath }

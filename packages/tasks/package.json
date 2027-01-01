@@ -15,6 +15,7 @@
     }
   },
   "dependencies": {
+    "@openliri/agent": "file:../agent",
     "@openliri/context-engine": "file:../context-engine",
     "@openliri/infra": "file:../infra",
     "@openliri/kernel": "file:../kernel",

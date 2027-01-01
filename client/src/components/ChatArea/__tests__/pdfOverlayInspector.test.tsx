@@ -82,6 +82,12 @@ describe("PdfOverlayInspector", () => {
     expect(onUpdate).toHaveBeenCalledWith({ fill_color: "#ffffff" });
     fireEvent.click(fillEnabled);
     expect(onUpdate).toHaveBeenCalledWith({ fill_color: "" });
+
+    const bold = screen.getByTestId(
+      "pdf-overlay-inspector-bold",
+    ) as HTMLInputElement;
+    fireEvent.click(bold);
+    expect(onUpdate).toHaveBeenCalledWith({ bold: true });
   });
 
   it("图片叠加隐藏颜色与字号，仅显示透明度与旋转", () => {

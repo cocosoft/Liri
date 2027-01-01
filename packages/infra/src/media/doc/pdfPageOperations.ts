@@ -567,6 +567,7 @@ export interface PdfTextOverlayOptions {
   opacity?: number;
   rotation?: number;
   fontPath?: string;
+  bold?: boolean;
 }
 
 /** 在指定页的坐标位置叠加一段文字（矢量文字，不修改原页面内容流）。 */
@@ -606,9 +607,10 @@ export async function addPdfTextOverlayBuffer(
     throw new PdfPageOperationError('INVALID_ARGUMENT', 'PDF 没有任何页面');
   }
   const font = await loadOverlayFont(doc, text, options.fontPath);
+  const boldOffset = Math.max(0.2, fontSize * 0.03);
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
-    page.drawText(text, {
+    const textOptions = {
       x,
       y,
       size: fontSize,
@@ -616,7 +618,11 @@ export async function addPdfTextOverlayBuffer(
       color,
       opacity,
       rotate: degrees(rotation),
-    });
+    };
+    page.drawText(text, textOptions);
+    if (options.bold) {
+      page.drawText(text, { ...textOptions, x: x + boldOffset });
+    }
   }
   return savePdf(doc);
 }
@@ -941,6 +947,7 @@ export interface PdfStampOptions {
   borderWidth?: number;
   borderColor?: string;
   fillColor?: string;
+  bold?: boolean;
 }
 
 /** 在指定页叠加矢量印章框（边框 + 文字，不修改原页面内容流）。 */
@@ -1019,15 +1026,24 @@ export async function addPdfStampBuffer(
       opacity,
       rotate: degrees(rotation),
     });
-    page.drawText(text, {
-      x: x + (width - textWidth) / 2,
-      y: y + (height - textHeight) / 2,
+    const textX = x + (width - textWidth) / 2;
+    const textY = y + (height - textHeight) / 2;
+    const textOptions = {
+      x: textX,
+      y: textY,
       size: fontSize,
       font,
       color,
       opacity,
       rotate: degrees(rotation),
-    });
+    };
+    page.drawText(text, textOptions);
+    if (options.bold) {
+      page.drawText(text, {
+        ...textOptions,
+        x: textX + Math.max(0.2, fontSize * 0.03),
+      });
+    }
   }
   return savePdf(doc);
 }
@@ -1046,6 +1062,7 @@ export interface PdfAnnotationOptions {
   text?: string;
   fontSize?: number;
   fontPath?: string;
+  bold?: boolean;
 }
 
 /** 在指定页叠加基础批注（高亮矩形或便签文本框）。 */
@@ -1143,15 +1160,22 @@ export async function addPdfAnnotationBuffer(
       borderWidth: 1,
       opacity,
     });
+    const boldOffset = Math.max(0.2, fontSize * 0.03);
     lines.forEach((line, index) => {
-      page.drawText(line, {
-        x: x + 8,
-        y: y + height - 8 - fontSize - index * lineHeight,
+      const lineX = x + 8;
+      const lineY = y + height - 8 - fontSize - index * lineHeight;
+      const textOptions = {
+        x: lineX,
+        y: lineY,
         size: fontSize,
         font,
         color: textColor,
         opacity,
-      });
+      };
+      page.drawText(line, textOptions);
+      if (options.bold) {
+        page.drawText(line, { ...textOptions, x: lineX + boldOffset });
+      }
     });
   }
   return savePdf(doc);

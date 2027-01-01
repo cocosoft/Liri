@@ -401,6 +401,18 @@ export function PdfOverlayInspector({
           </datalist>
         </label>
       )}
+      {supportsFont && (
+        <label className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            data-testid="pdf-overlay-inspector-bold"
+            checked={Boolean(overlay.bold)}
+            onChange={(event) => onUpdate({ bold: event.target.checked })}
+            className="h-3 w-3"
+          />
+          {t("office.pdfOverlayBold", "加粗")}
+        </label>
+      )}
       {supportsFontSize && (
         <label className="flex items-center gap-1">
           {t("office.editFieldFontSize", "字号")}

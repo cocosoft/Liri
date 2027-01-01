@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   downloadDraftHistoryJson,
   downloadDraftHistoryText,
+  filterDraftHistoryOperations,
   formatDraftHistoryJson,
   formatDraftHistoryText,
 } from "../officeDraftHistoryExport";
@@ -53,6 +54,43 @@ describe("formatDraftHistoryText", () => {
       operations: [],
     });
     expect(text).toBe("a.pdf · 草稿修订历史 (revision 0)");
+  });
+
+  it("按来源与时间范围叠加过滤操作", () => {
+    const now = new Date(2027, 0, 1, 12, 0, 0).getTime();
+    const ops = [
+      { revision: 1, origin: "user" as const, timestamp: now - 30 * 60 * 1000 },
+      { revision: 2, origin: "ai" as const, timestamp: now - 2 * 60 * 60 * 1000 },
+      { revision: 3, origin: "ai" as const, timestamp: now - 3 * 24 * 60 * 60 * 1000 },
+    ];
+    expect(
+      filterDraftHistoryOperations(ops, {
+        origin: "ai",
+        time: "1h",
+        now,
+      }).map((op) => op.revision),
+    ).toEqual([]);
+    expect(
+      filterDraftHistoryOperations(ops, {
+        origin: "ai",
+        time: "today",
+        now,
+      }).map((op) => op.revision),
+    ).toEqual([2]);
+    expect(
+      filterDraftHistoryOperations(ops, {
+        origin: "ai",
+        time: "7d",
+        now,
+      }).map((op) => op.revision),
+    ).toEqual([2, 3]);
+    expect(
+      filterDraftHistoryOperations(ops, {
+        origin: "all",
+        time: "all",
+        now,
+      }).map((op) => op.revision),
+    ).toEqual([1, 2, 3]);
   });
 
   it("JSON 导出保留操作元数据字段", () => {

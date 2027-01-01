@@ -714,6 +714,16 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       );
       expect(screen.getByTestId("office-draft-history-step-1")).toBeTruthy();
       expect(screen.getByTestId("office-draft-history-step-2")).toBeTruthy();
+      fireEvent.change(
+        screen.getByTestId("office-draft-history-time-filter"),
+        { target: { value: "today" } },
+      );
+      expect(history).toHaveTextContent("没有匹配的操作");
+      fireEvent.change(
+        screen.getByTestId("office-draft-history-time-filter"),
+        { target: { value: "all" } },
+      );
+      expect(screen.getByTestId("office-draft-history-step-1")).toBeTruthy();
       expect(screen.getByTestId("office-draft-history-copy")).toBeTruthy();
       expect(screen.getByTestId("office-draft-history-export")).toBeTruthy();
       expect(

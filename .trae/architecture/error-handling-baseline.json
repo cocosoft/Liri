@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8664,
+    "catchTotal": 8662,
     "reported": 4975,
     "rethrow": 500,
     "structured": 462,
     "ignoreCatch": 962,
-    "silent": 1765
+    "silent": 1763
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -478,7 +478,6 @@
     "packages/evals/src/evals/trace.ts": 2,
     "packages/governance/src/governance/managers/GovernanceConfigManager.ts": 1,
     "packages/governance/src/governance/managers/GovernanceManager.ts": 1,
-    "packages/infra/src/analytics/PerformanceMonitoringService.ts": 2,
     "packages/infra/src/cache/CacheSystem.ts": 5,
     "packages/infra/src/chronos/autoDream/ConsolidationLock.ts": 5,
     "packages/infra/src/chronos/maintenance/cleanup.ts": 1,

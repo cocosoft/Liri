@@ -289,7 +289,6 @@ export default [
       // ⇒ 该文件不再属于本 override 的作用域，条目随迁包删除以免留下死路径）
       'src/utils/errorHintManager.ts',
       'src/analytics/AnalyticsService.ts',
-      'src/analytics/PerformanceMonitoringService.ts',
     ],
     rules: {
       'no-console': 'off'

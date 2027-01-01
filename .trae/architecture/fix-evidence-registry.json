@@ -16646,7 +16646,6 @@
         "packages/infra/src/analytics/index.ts",
         "packages/infra/src/analytics/AnalyticsService.ts",
         "packages/infra/src/analytics/CostAnalyticsTracker.ts",
-        "packages/infra/src/analytics/PerformanceMonitoringService.ts",
         "packages/infra/src/analytics/pricingSource.ts",
         "packages/infra/src/cost/index.ts",
         "packages/query/src/query/QueryEngine.ts",

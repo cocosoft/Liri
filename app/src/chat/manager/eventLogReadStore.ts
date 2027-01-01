@@ -111,11 +111,11 @@ export interface ChatEventLogStoreDeps {
    * 来源 `assistant/tool_call.name`，供 `tool/result` 事件回填缺失的 `toolName`。
    */
   getToolCallNameMap: () => Map<string, string>;
-  /** 内核写入适配（v0.5.0 起运行时唯一事实源；未注入时仅用于单元测试回退旧链）。 */
+  /** 内核写入适配（v0.5.0 起运行时唯一事实源；未注入时仅用于未接入内核的单元测试替身）。 */
   getKernelStreamAppend?: () => ScopedStreamAppend | null | undefined;
   /** 语义耐久屏障：flush 内核写句柄（失败向上抛，由耐久屏障 fail-closed） */
   flushKernelDurability?: (sessionId: string) => Promise<void>;
-  /** 内核读取钩子（返回 null 表示会话尚未写入/仅测试回退旧读取）。 */
+  /** 内核读取钩子（返回 null 表示会话尚未写入或仅测试替身路径）。 */
   getKernelStreamRead?: () => KernelSessionReadHook | null | undefined;
 }
 
@@ -351,7 +351,7 @@ export abstract class EventLogReadStoreBase {
       this._kernelStreamSessionCache.set(sessionId, result);
       return result;
     } catch (err) {
-      logger.warn('chat:manager 判断内核承载会话失败，按旧链处理', {
+      logger.warn('chat:manager 判断内核承载会话失败，视为非内核承载', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });

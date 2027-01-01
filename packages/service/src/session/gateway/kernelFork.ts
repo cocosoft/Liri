@@ -38,7 +38,7 @@ export function getSessionGatewayKernelForkProvider(): SessionGatewayKernelFork 
   try {
     return globalProvider();
   } catch {
-    // @ignore-catch — 提供器异常不阻断旧链 fork
+    // @ignore-catch — 提供器异常不阻断 fork 回退逻辑
     return null;
   }
 }

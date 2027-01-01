@@ -1,7 +1,7 @@
 /**
  * 阶段 P3（2026-12-22）：新内核会读路径钩子类型与纯函数助手。
  *
- * `readSessionEvents(sessionId)` 返回 null 表示该会话仍由旧链承载（调用方回退旧读取）；
+ * `readSessionEvents(sessionId)` 返回 null 表示未注入内核读取或测试替身；
  * 返回事件数组表示内核接管读取（可为空数组）。
  */
 import type { LiriEvent } from '@modules/session/types/events';

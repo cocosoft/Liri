@@ -109,7 +109,7 @@ function toLiteSessionSummary(session: UnifiedSession): LiteSessionSummary {
     ...(lastReadAt !== undefined ? { lastReadAt } : {}),
   };
 }
-/** #2903：内核回收站条目 TTL（与旧链回收站 7 天口径一致） */
+/** #2903：内核回收站条目 TTL（7 天） */
 export const KERNEL_TRASH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const logger = getLogger('chat:kernelRuntimeProvider');
@@ -967,7 +967,7 @@ export function getSharedKernelRuntimeProvider(): KernelRuntimeProvider {
 
 /**
  * 将运行时提供器适配为 SessionGateway 内核读取钩子；
- * 策略未启用/无内核会话时返回 null（网关继续走旧存储）。
+ * 策略未启用/无内核会话时返回 null。
  */
 export function createGatewayKernelFork(
   provider: KernelRuntimeProvider
@@ -1022,7 +1022,7 @@ export function createGatewayKernelRead(
     listSessions: async (filter) => {
       const sessions = await provider.getKernelSessionList();
       if (!filter || sessions === null) return sessions;
-      // 与旧存储 SessionFilter 口径一致：内核会话合并后也必须遵守筛选条件
+      // 与 SessionFilter 口径一致：内核会话合并后也必须遵守筛选条件
       return sessions.filter((session) => {
         if (filter.type && session.type !== filter.type) return false;
         if (filter.status && session.status !== filter.status) return false;

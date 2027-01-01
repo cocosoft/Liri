@@ -166,7 +166,7 @@ const logger = getLogger('session:gateway');
 
 /**
  * 网关可选内核读取钩子（阶段 P3）：
- * `getMessages` 返回 null 表示会话仍由旧存储承载（回退旧链）；返回数组表示内核接管。
+ * `getMessages` 经内核读取钩子返回消息数组；钩子未启用时返回空数组。
  */
 export type { SessionGatewayKernelRead } from './gateway/kernelRead.js';
 import {

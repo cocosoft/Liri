@@ -2,7 +2,7 @@
  * 阶段 P3（2026-12-22）：会话内核维护命令入口（CLI/HTTP 共用编排）。
  *
  * 支持：migrate/status/verify/doctor/compress/soak/recover/rollback-generation/upgrade-format/diff/bisect/replay。
- * 双轨 canary/shadow 写路径已退休；仅保留只读诊断（diff/bisect/replay）。
+ * 双轨 canary/shadow 写路径已退休；仅保留只读诊断（health/replay）。
  */
 import fs from 'fs/promises';
 import path from 'path';

@@ -37,7 +37,7 @@ export interface KernelProjectionHost {
 }
 /**
  * 把删除墓碑/消息编辑覆盖追加为内核事件快照（事件化投影事实源）；
- * 非内核承载会话返回 skipped，旧链 metadata 仍为权威。
+ * 非内核承载会话返回 skipped，不写内核投影事件。
  */
 export async function appendProjectionEventImpl(
   host: KernelProjectionHost,

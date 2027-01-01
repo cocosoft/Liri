@@ -62,7 +62,7 @@ export function writeSessionMetadataSidecar(
     fs.renameSync(tmpPath, sidecarPath(kernelRoot, session.id));
   } catch {
     // @ignore-catch — sidecar 属迁移前置增强，失败不阻断旧链写入
-    // sidecar 属迁移前置增强，失败不阻断旧链写入主流程
+    // sidecar 写入失败不阻断内核主流程
   }
 }
 

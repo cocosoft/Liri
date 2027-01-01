@@ -304,4 +304,4 @@ Liri 已有「修复后补回归 + Issue 证据 + 独立审查」的习惯，可
 | Phase P2 会话列表性能 | ✅ 已落地 | `lite`/完整列表 ETag/`X-Session-Revision`/304；`paginated=1` 仅对页内条目计算 `hasUnread`；`lite=true&paginated=1` 与完整 `paginated=1` 的作用域/归档/分区/排序/分页已收口到 `SessionGateway.listLiteSessionsPage` / `listSessionsPage`（`queryLiteSessions` / `querySessions`）；内核 lite 列表新增持久化轻量 metadata 索引 `lite-sessions.v1.json`（按 `generation:lastSeq` 失效、单会话损坏跳过、删除清理），重启后命中索引避免逐会话事件回放；仍保留完整投影重建回退 |
 | v0.5.0 双轨退休 | ✅ 已落地 | kernel-only 运行时 + 启动期单向迁移（备份/孤儿跳过/迁移后移除旧目录）；删除 canary policy/router/promotion/rollback/gate/preflight/cleanup/reverse-export/死 legacy fallback 模块与 CLI；测试夹具清理；`INV-SESSION-KERNEL-ONLY-001`；#2920/#2921/#2922/#2923 均关闭；CHANGELOG v0.5.0 条目 |
 
-> 后续大版本可选清理（已登记 #2927）：旧链存储兼容壳（`SessionGateway`/`SessionMessagesRead` fallback、legacy `session.json` 元数据写入与 44 个 legacy 目录）不属于 canary 路由，需先完成 session metadata 事件化/sidecar 迁移；`SessionShadowScanner/Compare` 仅保留只读诊断。
+> 后续大版本可选清理（已登记 #2931）：旧链存储兼容壳（`SessionGateway`/`SessionMessagesRead` fallback、legacy `session.json` 元数据写入与 44 个 legacy 目录）不属于 canary 路由，需先完成 session metadata 事件化/sidecar 迁移；`SessionShadowScanner/Compare` 仅保留只读诊断。

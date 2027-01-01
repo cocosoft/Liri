@@ -753,8 +753,22 @@ describe("PdfPreview 办公草稿协同", () => {
       clientX: 0,
       clientY: 0,
     });
-    const deleteButton = await screen.findByTestId("pdf-overlay-delete-1");
-    fireEvent.click(deleteButton);
+    await screen.findByTestId("pdf-overlay-delete-1");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("pdf-overlay-delete-1")).toBeNull();
+    fireEvent.pointerDown(overlayNode, {
+      button: 0,
+      pointerId: 2,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(overlayNode, {
+      pointerId: 2,
+      clientX: 0,
+      clientY: 0,
+    });
+    await screen.findByTestId("pdf-overlay-delete-1");
+    fireEvent.keyDown(window, { key: "Delete" });
     await waitFor(() =>
       expect(postMock).toHaveBeenCalledWith(
         "/v1/doc/edit-sessions/sess-overlay/operations",

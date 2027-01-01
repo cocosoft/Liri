@@ -195,6 +195,9 @@ export function CenterPanel() {
     setHistoryTimeFilter("all");
     setHistoryKeyword("");
   }, [selectedFile?.id]);
+  useEffect(() => {
+    setLocatedHistoryRevision(null);
+  }, [activeSession?.revision]);
   const validatedDraftRef = useRef<string | null>(null);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{

@@ -129,30 +129,6 @@ describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
     await runtime.close();
   });
 
-  test.skip('策略 legacy：适配器返回 FACT_SOURCE_LEGACY 后回退旧事件日志链', async () => {
-    const { root, runtime, append } = await setup();
-        const logStore = new ChatEventLogStore(deps(() => append));
-    const sessionId = `s-legacy-${Date.now()}`;
-    const sessionDir = join(
-      resolveScopedDataDir(),
-      'sessions',
-      resolveWorktreeHash(),
-      sessionId
-    );
-    mkdirSync(sessionDir, { recursive: true });
-    const r = await logStore.appendStreamEvent(
-      sessionId,
-      ev(0, 'turn/start', { turn: 1 }, sessionId)
-    );
-    expect(r.ok).toBe(true);
-    expect(r.tailSeq).toBe(1);
-    // 旧链写入，新内核无该会话
-    await expect(runtime.readAllEvents(sessionId)).rejects.toThrow();
-    const eventLog = logStore.getOrCreateEventLog(sessionId);
-    expect(eventLog.exists()).toBe(true);
-    await runtime.close();
-    void root;
-  });
 });
 
 

@@ -105,63 +105,7 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await external.close();
   });
 
-  test.skip('策略 off ⇒ append 返回 FACT_SOURCE_LEGACY 且不写入', async () => {
-    const root = newRoot();
-    const { runtime } = await setup(root);
-    const result = await runtime.append('s1', {
-      type: 'assistant/text',
-      time: 1700000000003,
-      data: { content: 'should not write', messageId: 'a2' },
-      schemaVersion: 1,
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.code).toBe('FACT_SOURCE_LEGACY');
-    }
-    const events = await runtime.readAllEvents('s1');
-    expect(
-      events.some(
-        (e) =>
-          e.type === 'assistant/text' &&
-          (e.data as { messageId?: string }).messageId === 'a2'
-      )
-    ).toBe(false);
-    await runtime.close();
-  });
 
-  test.skip('首次写入成功后标记 switched：旧投影失配不再阻断后续写入', async () => {
-    const root = newRoot();
-    const { runtime, legacyPath } = await setup(root);
-        const scope1 = await runtime.append('s1', {
-      type: 'assistant/text',
-      time: 1700000000003,
-      data: { content: 'switch me', messageId: 'a2' },
-      schemaVersion: 1,
-    });
-    expect(scope1.ok).toBe(true);
-    // 旧投影未更新 ⇒ 影子必然失配，但会话已 switched
-    writeFileSync(
-      legacyPath,
-      `${JSON.stringify({
-        id: 'u1',
-        role: 'user',
-        content: 'stale legacy',
-        timestamp: 1,
-      })}\n`,
-      'utf-8'
-    );
-    const second = await runtime.append('s1', {
-      type: 'assistant/text',
-      time: 1700000000004,
-      data: { content: 'still kernel', messageId: 'a3' },
-      schemaVersion: 1,
-    });
-    expect(second.ok).toBe(true);
-    const persisted = ({ switched: [] as string[], disableList: [] as string[], allowlist: [] as string[], mode: 'off' });
-    expect(persisted.switched).toContain('s1');
-    expect(persisted.disableList).toEqual([]);
-    await runtime.close();
-  });
 
   test('默认启用不变量校验：重复 turn/start 被拒且不落盘', async () => {
     const root = newRoot();

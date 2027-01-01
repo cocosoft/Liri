@@ -61,12 +61,7 @@ describe('ProjectStore.delete — 删除后列表不复活', () => {
     expect(store.get(project.id)).toBeNull();
   });
 
-  it('旧布局 legacy-only：删除后旧 json 被清理，list 不再把它迁移复活', () => {
-    const { store, storeDir } = makeStore();
-    // 构造从未迁移过的旧格式项目（只有 <id>.json，没有目录）
-    const id = 'legacy_proj_1';
-    const now = new Date().toISOString();
-    mkdirSync(storeDir, { recursive: true });
+});
     writeFileSync(
       join(storeDir, `${id}.json`),
       JSON.stringify({

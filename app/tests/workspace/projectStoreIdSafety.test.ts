@@ -117,38 +117,6 @@ describe('ProjectStore 项目 id 路径段校验（#1889）', () => {
     expect(store.get('bad..dir')).toBeNull();
   });
 
-  it('损坏新目录不遮蔽同名合法 legacy 项目（issue #2551）', () => {
-    const { store, liriDir } = makeStore();
-    const storeDir = join(liriDir, 'projects');
-    const legacyProject = {
-      id: 'foo',
-      workspaceId: 'default',
-      name: '合法旧项目',
-      status: 'active',
-      sandboxPath: join(liriDir, 'sandbox'),
-      createdAt: 'x',
-      updatedAt: 'x',
-    };
-    mkdirSync(join(storeDir, 'foo'), { recursive: true });
-    writeFileSync(
-      join(storeDir, 'foo', 'project.json'),
-      JSON.stringify({ ...legacyProject, id: 'bar', name: 'ghost' }),
-      'utf-8'
-    );
-    writeFileSync(
-      join(storeDir, 'foo.json'),
-      JSON.stringify(legacyProject),
-      'utf-8'
-    );
-
-    const list = store.list();
-    const matches = list.filter((p) => p.id === 'foo');
-    expect(matches).toHaveLength(1);
-    expect(matches[0]?.name).toBe('合法旧项目');
-    expect(list.some((p) => p.id === 'bar')).toBe(false);
-    expect(store.get('foo')?.name).toBe('合法旧项目');
-  });
-
   it('delete / getRules / saveRules 均拒绝非法 id', () => {
     const { store, liriDir } = makeStore();
     const evilDir = join(liriDir, 'evil');

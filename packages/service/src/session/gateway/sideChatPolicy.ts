@@ -64,6 +64,46 @@ export function isSideChatUnused(
   );
 }
 
+const SIDE_CHAT_USAGE_QUERY_TYPES: string[] = [
+  ...SIDE_CHAT_USAGE_EVENT_TYPES,
+  'context/steering',
+];
+
+/**
+ * #2882：按需小页查询 seed 之后是否存在 usage 事件，发现命中即停止；
+ * 只读取 usage 相关类型，避免为每个 sibling 全量读取事件日志。
+ */
+export async function hasSideChatUsageAfterSeed(
+  reader: {
+    getSessionEvents(
+      sessionId: string,
+      query?: { fromSeq?: number; limit?: number; types?: string[] }
+    ): Promise<{ events: LiriEvent[] }>;
+  },
+  sessionId: string,
+  seedLength: number
+): Promise<boolean> {
+  const seed = Number.isFinite(seedLength) && seedLength > 0 ? seedLength : 0;
+  const pageSize = 100;
+  let fromSeq = seed + 1;
+  for (let page = 0; page < 1000; page += 1) {
+    const { events } = await reader.getSessionEvents(sessionId, {
+      fromSeq,
+      types: SIDE_CHAT_USAGE_QUERY_TYPES,
+      limit: pageSize,
+    });
+    if (!events || events.length === 0) return false;
+    if (events.some((event) => event.seq > seed && isSideChatUsageEvent(event))) {
+      return true;
+    }
+    const lastSeq = events[events.length - 1]?.seq;
+    if (typeof lastSeq !== 'number' || lastSeq < fromSeq) return false;
+    fromSeq = lastSeq + 1;
+    if (events.length < pageSize) return false;
+  }
+  return false;
+}
+
 /** 2026-12-27 Issue #63：为 sidechat 子会话生成“取消继承 queued 输入”事件 */
 export function buildSideChatQueueCleanupEvents(
   prefixEvents: readonly LiriEvent[]

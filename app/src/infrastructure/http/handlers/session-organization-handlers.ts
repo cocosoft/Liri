@@ -8,7 +8,10 @@ import {
   validateReadSeq,
   type LineageSession,
 } from '@modules/session/kernel/SessionOrganization';
-import { isSideChatUnused, readMetadataRevision } from '@modules/session';
+import {
+  hasSideChatUsageAfterSeed,
+  readMetadataRevision,
+} from '@modules/session';
 import { sendApiError, type HandlerCtx } from './handler-utils';
 import {
   sendBadRequest,
@@ -252,11 +255,7 @@ export async function handleGetSessionLineage(
           ? seedRaw
           : 0;
       try {
-        const { events } = await coreAPI.getSessionEvents(child.id, {
-          fromSeq: seed + 1,
-          limit: 1_000_000_000,
-        });
-        child.used = !isSideChatUnused(events, seed);
+        child.used = await hasSideChatUsageAfterSeed(coreAPI, child.id, seed);
       } catch (err) {
         logger.warn('读取侧会话活动状态失败', {
           sessionId: child.id,

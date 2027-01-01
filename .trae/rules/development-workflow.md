@@ -69,7 +69,7 @@ description: 开发流程与模块管理规范。适用于开发任务、模块�
 
 ### 2.1 先设计原则
 
-新需求先编制设计文档到 `dev_docs/YYYYMMDD/`，用户确认后再实施。
+新需求先编制设计文档到 `dev_docs/YYYYMMDD/`（**仅本地草稿，禁止 `git add/commit/push`；需要长期跟踪的方案必须放 `.trae/specs/`**），用户确认后再实施。
 
 ### 2.2 禁止重复造轮子
 

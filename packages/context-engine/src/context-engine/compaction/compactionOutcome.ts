@@ -24,6 +24,10 @@ export type CompactionSummaryRouteSource =
 export interface CompactionSummaryEnvelope {
   /** 摘要调用使用的模型名 */
   model: string;
+  /** #2909：折叠前原始轨迹归档路径（仅路径索引，不注入全文） */
+  archivePath?: string;
+  /** #2909：归档对应的 seq 区间 */
+  archiveSeqRange?: { from: number | null; to: number | null };
   /** 2026-12-25：路由来源（configured summary 任务 / answered-route / fallback） */
   routeSource?: CompactionSummaryRouteSource;
   /** 路由回退原因（配置路由为空/解析失败时给出） */
@@ -126,6 +130,8 @@ export interface CompactionRequestReporter {
 export type CompactionOutcome = {
   messages: ChatMessage[];
   applied: boolean;
+  /** #2909：折叠前原始轨迹归档路径（可 file_read 回读） */
+  archivePath?: string;
   summaryEnvelope?: CompactionSummaryEnvelope;
   /**
    * B3-3：失败归因（仅失败时存在）。**存在即表示"这次压缩尝试失败"**，

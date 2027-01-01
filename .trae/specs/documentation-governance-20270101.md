@@ -7,7 +7,7 @@
   - spec 状态标记混乱：375 个 spec 中 231 个含“状态：”，但状态词混用 `Draft 3 / 草稿 9 / 待评审 40 / 待执行 15 / 待实施 13 / 实施中 16 / 已实施 150 / 已落地 99 / 已完成 190 / 已废弃 5 / Superseded 2 / 归档 30 / 规划中 1`（同一文档可命中多词），缺少统一枚举/owner/复审；
   - 文档门禁碎片化：`docs:gen/docs:check/doc:baseline/docs:baseline/lint:doc-links|commands|api|tauri|config|tools/readme-tree/doc-drift/doc-code/doc-alias/doc:stale/doc:release-check/lint:docs/lint:evidence-*` 等约 25 个相关脚本；
   - 规范与历史混写：`rules` 中出现历史订正、事故数字、过期例外（2026-Q2/Q3、2026-06-19/2026-11-30 日期字段）、`规划中` 条目；`architecture.md §4.1/4.4`、`readme-maintenance.md`、`development-workflow.md`、`benchmark-rules.md`、`versioning/version-consistency`、`paths.md` 之间存在文档职责重叠；
-  - 计数漂移：AGENTS 仍写 19 条执行契约/78 条 CI 门禁，而当前 invariant registry 为 EC 24 条、gate-parity 83 条。
+  - 计数漂移：AGENTS 仍写 19 条执行契约/78 条 CI 门禁，而当前 invariant registry 为 EC 24 条、gate-parity 85 条。
 
 ---
 

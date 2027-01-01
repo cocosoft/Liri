@@ -11,6 +11,7 @@ import {
 } from './session-handlers-utils';
 import { sendApiError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
+import { getCachedSessionEvents } from './sessionEventLogCache';
 
 const logger = getLogger('infra:http:session-turn-revert');
 
@@ -59,9 +60,7 @@ export async function handleRevertSessionTurn(
       });
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await getCachedSessionEvents(sessionId);
     const plan = planSessionTurnRevert(events, target);
     if (!plan.ok) {
       if (plan.reason === 'turn_not_found') {

@@ -10,6 +10,7 @@ import { sendBadRequest, sendNotFound } from '../session-handlers-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getCachedSessionEvents } from '../sessionEventLogCache';
 /**
  * 会话可观测路由分组与 sessionId 校验（P2 切片 16 / issue #1556 自 chat-session-routes.ts 抽出）
  */ import type http from 'http';
@@ -622,9 +623,7 @@ export async function handleGetSessionEventTrace(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await getCachedSessionEvents(sessionId);
     const trace = buildSessionEventTrace(events, seq);
     if (!trace) {
       sendNotFound(res, `Event not found: ${seq}`);
@@ -676,9 +675,7 @@ export async function handleGetSessionTelemetry(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await getCachedSessionEvents(sessionId);
     const exported = buildSessionTelemetryExport({
       sessionId,
       ...(session.title ? { title: session.title } : {}),
@@ -744,9 +741,7 @@ export async function handleSearchSessionOccurrences(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await getCachedSessionEvents(sessionId);
     const result = searchSessionOccurrences(events, q, {
       limit,
       ...(cursor ? { cursor } : {}),

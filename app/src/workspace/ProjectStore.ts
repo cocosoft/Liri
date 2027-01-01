@@ -56,6 +56,7 @@ import { SpanStatusCode } from '@opentelemetry/api';
 // 2026-11-03（缺口 #2）：新建项目通知进程内订阅者（AlwaysOn 运行期注册）
 import { globalEventBus } from '@openliri/kernel';
 import { handleError } from '@openliri/infra/error';
+import { CacheService } from '@openliri/infra/cache/CacheService';
 import {
   cloneWorkItemTemplate,
   findBuiltinTemplate,
@@ -77,10 +78,12 @@ export class ProjectStore {
   private storeDir: string;
 
   /** #2832：按文件 mtime+size 缓存已解析项目，列表热读不再逐个 readFileSync/JSON.parse */
-  private fileCache = new Map<
-    string,
+  private fileCache = new CacheService<
     { mtimeMs: number; size: number; project: Project }
-  >();
+  >({
+    enableAutoCleanup: false,
+    defaultTTL: 24 * 60 * 60 * 1000,
+  });
 
   /** 工作项存储（用于构建看板） */
   private workItemStore: WorkItemStore;

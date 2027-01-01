@@ -1,5 +1,8 @@
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
-import { sendNotFound } from '../session-handlers-utils';
+import {
+  sendNotFound,
+  updateWorkspaceSessionLedger,
+} from '../session-handlers-utils';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -541,9 +544,35 @@ export async function handleRestoreSessionTrash(
       trashId
     );
     if (result.ok) {
+      // #2898：恢复后把会话重新挂入项目 sessionIds 账本（计数/排序恢复）
+      let restoredProjectId: string | undefined;
+      try {
+        const restored = await getCoreAPI().getSession(sessionId, {
+          skipMessageCounts: true,
+        });
+        const meta = restored?.metadata as Record<string, unknown> | undefined;
+        await updateWorkspaceSessionLedger(sessionId, meta, 'attach');
+        const rawProjectId = meta?.projectId ?? meta?.workspaceId;
+        if (typeof rawProjectId === 'string' && rawProjectId.trim()) {
+          restoredProjectId = rawProjectId.trim();
+        }
+      } catch (err) {
+        await handleError(err, {
+          module: 'infra:http',
+          action: 'session_trash_restore_ledger',
+          context: { sessionId },
+          rethrow: false,
+        });
+      }
       // #2854：恢复后广播，其他窗口/客户端立即刷新列表；路由侧监听 session:created
       ctx?.broadcastEvent('session:created', { id: sessionId });
       ctx?.broadcastEvent('session:restored', { id: sessionId });
+      if (restoredProjectId) {
+        ctx?.broadcastEvent('project:changed', {
+          action: 'session_restored',
+          projectId: restoredProjectId,
+        });
+      }
       sendJsonPayload(req, res, { ok: true, sessionId }, 200);
       return;
     }

@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it, afterAll } from 'bun:test';
-import { createHash } from 'node:crypto';
+import { createHash, scryptSync } from 'node:crypto';
 import {
   existsSync,
   mkdtempSync,
@@ -23,6 +23,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AuthUserStore } from '../AuthUserStore';
+
+
+function scryptHash(password: string, salt = '0011223344556677'): string {
+  return scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString(
+    'hex'
+  );
+}
 
 const tmpDirs: string[] = [];
 
@@ -116,49 +123,12 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     }>;
     const dave = raw.find((u) => u.username === 'dave');
     expect(dave?.passwordAlgorithm).toBe('scrypt');
-    const legacyHash = createHash('sha256')
+    const fixtureHash = createHash('sha256')
       .update(`${dave!.salt}:secret-pass`)
       .digest('hex');
-    expect(dave?.passwordHash).not.toBe(legacyHash);
+    expect(dave?.passwordHash).not.toBe(fixtureHash);
     expect(store.verify('dave', 'secret-pass')).toBe(true);
     expect(store.verify('dave', 'wrong-pass')).toBe(false);
-  });
-
-  it('legacy sha256 记录仍可登录，并在成功后自动升级为 scrypt（issue #113）', () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
-    tmpDirs.push(tmpDir);
-    const filePath = join(tmpDir, 'users.json');
-    const salt = '0011223344556677';
-    const legacyHash = createHash('sha256')
-      .update(`${salt}:old-pass`)
-      .digest('hex');
-    writeFileSync(
-      filePath,
-      JSON.stringify([
-        {
-          username: 'legacy',
-          passwordHash: legacyHash,
-          salt,
-          role: 'user',
-          createdAt: 1,
-        },
-      ])
-    );
-
-    const store = new AuthUserStore(filePath);
-    expect(store.verify('legacy', 'old-pass')).toBe(true);
-    expect(store.verify('legacy', 'wrong-pass')).toBe(false);
-
-    const reloadedRaw = JSON.parse(readFileSync(filePath, 'utf8')) as Array<{
-      username: string;
-      passwordHash: string;
-      passwordAlgorithm?: string;
-    }>;
-    const upgraded = reloadedRaw.find((u) => u.username === 'legacy');
-    expect(upgraded?.passwordAlgorithm).toBe('scrypt');
-    expect(upgraded?.passwordHash).not.toBe(legacyHash);
-    const reloaded = new AuthUserStore(filePath);
-    expect(reloaded.verify('legacy', 'old-pass')).toBe(true);
   });
 
   it('损坏后修复文件并重新 load 可恢复读写（issue #204）', () => {
@@ -170,15 +140,14 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(() => store.addUser('blocked', 'pw')).toThrow();
 
     const salt = '0011223344556677';
-    const legacyHash = createHash('sha256')
-      .update(`${salt}:old-pass`)
-      .digest('hex');
+    const fixtureHash = scryptHash('old-pass', salt);
     writeFileSync(
       filePath,
       JSON.stringify([
         {
           username: 'recovered',
-          passwordHash: legacyHash,
+          passwordHash: fixtureHash,
+          passwordAlgorithm: 'scrypt',
           salt,
           role: 'user',
           createdAt: 1,
@@ -191,36 +160,6 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(store.verify('recovered', 'old-pass')).toBe(true);
     store.addUser('new-after-reload', 'pw');
     expect(store.getUser('new-after-reload')).toBeDefined();
-  });
-
-  it('legacy 口令升级写盘失败仍可完成本次登录（issue #188）', () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
-    tmpDirs.push(tmpDir);
-    const filePath = join(tmpDir, 'users.json');
-    const salt = '0011223344556677';
-    const legacyHash = createHash('sha256')
-      .update(`${salt}:old-pass`)
-      .digest('hex');
-    writeFileSync(
-      filePath,
-      JSON.stringify([
-        {
-          username: 'legacy-disk-fail',
-          passwordHash: legacyHash,
-          salt,
-          role: 'user',
-          createdAt: 1,
-        },
-      ])
-    );
-    const store = new AuthUserStore(filePath);
-    (store as unknown as { save: () => void }).save = () => {
-      throw new Error('disk full');
-    };
-
-    expect(store.verify('legacy-disk-fail', 'old-pass')).toBe(true);
-    expect(store.getUser('legacy-disk-fail')?.passwordAlgorithm).toBe('scrypt');
-    expect(store.verify('legacy-disk-fail', 'wrong-pass')).toBe(false);
   });
 
   it('损坏 users.json 不被 admin 播种覆盖，后续写入抛错（issue #125）', () => {
@@ -386,36 +325,6 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(timerFired).toBe(true);
   });
 
-  it('异步校验 legacy 记录成功后升级 scrypt（issue #298）', async () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
-    tmpDirs.push(tmpDir);
-    const filePath = join(tmpDir, 'users.json');
-    const salt = '0011223344556677';
-    const legacyHash = createHash('sha256')
-      .update(`${salt}:old-async-pass`)
-      .digest('hex');
-    writeFileSync(
-      filePath,
-      JSON.stringify([
-        {
-          username: 'legacy-async',
-          passwordHash: legacyHash,
-          salt,
-          role: 'user',
-          createdAt: 1,
-        },
-      ])
-    );
-    const store = new AuthUserStore(filePath);
-    expect(await store.verifyAsync('legacy-async', 'old-async-pass')).toBe(
-      true
-    );
-    expect(store.getUser('legacy-async')?.passwordAlgorithm).toBe('scrypt');
-    expect(await store.verifyAsync('legacy-async', 'old-async-pass')).toBe(
-      true
-    );
-  });
-
   it('损坏存储下 unbindAllFromTenant fail-closed 抛 AUTH_USER_STORE_CORRUPT（issue #879）', () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);
@@ -459,12 +368,11 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     tmpDirs.push(tmpDir);
     const filePath = join(tmpDir, 'users.json');
     const salt = '0011223344556677';
-    const legacyHash = createHash('sha256')
-      .update(`${salt}:dup-pass`)
-      .digest('hex');
+    const fixtureHash = scryptHash('dup-pass', salt);
     const record = (role: 'admin' | 'user') => ({
       username: 'dup-record',
-      passwordHash: legacyHash,
+      passwordHash: fixtureHash,
+      passwordAlgorithm: 'scrypt',
       salt,
       role,
       createdAt: 1,
@@ -493,15 +401,14 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(() => store.addUser('blocked-by-corrupt', 'pw')).toThrow();
 
     const salt = '0011223344556677';
-    const legacyHash = createHash('sha256')
-      .update(`${salt}:fixed-pass`)
-      .digest('hex');
+    const fixtureHash = scryptHash('fixed-pass', salt);
     writeFileSync(
       filePath,
       JSON.stringify([
         {
           username: 'fixed-user',
-          passwordHash: legacyHash,
+          passwordHash: fixtureHash,
+          passwordAlgorithm: 'scrypt',
           salt,
           role: 'user',
           createdAt: 1,
@@ -530,15 +437,14 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(() => store.addUser('blocked', 'pw')).toThrow();
 
     const salt = '0011223344556677';
-    const legacyHash = createHash('sha256')
-      .update(`${salt}:old-pass`)
-      .digest('hex');
+    const fixtureHash = scryptHash('old-pass', salt);
     writeFileSync(
       filePath,
       JSON.stringify([
         {
           username: 'stale',
-          passwordHash: legacyHash,
+          passwordHash: fixtureHash,
+          passwordAlgorithm: 'scrypt',
           salt,
           role: 'user',
           tenantId: 'tenant-a',

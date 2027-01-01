@@ -23,12 +23,11 @@
  * AuthUserStore — auth 用户持久化存储（演进项：真实用户体系基础）
  *
  * 将 auth-handlers 的内存 users Map 落盘到 {data}/auth/users.json，
- * 密码以 sha256(salt:password) 哈希存储（不落明文）。
+ * 密码以 scrypt 哈希存储（不落明文）。
  * tokens 保持内存（会话令牌重启失效属合理安全语义，需重新登录）。
  */
 
 import {
-  createHash,
   randomBytes,
   scrypt,
   scryptSync,
@@ -62,8 +61,8 @@ export interface StoredAuthUser {
   username: string;
   passwordHash: string;
   salt: string;
-  /** 口令哈希算法；缺省（存量 users.json）⇒ 旧 sha256(salt:password) */
-  passwordAlgorithm?: 'scrypt' | 'sha256';
+  /** 口令哈希算法（当前仅 scrypt） */
+  passwordAlgorithm: 'scrypt';
   role: AuthUserRole;
   createdAt: number;
   /**
@@ -77,11 +76,6 @@ export interface StoredAuthUser {
 
 const SCRYPT_KEY_LENGTH = 64;
 const SCRYPT_SALT_BYTES = 16;
-
-/** 旧算法：仅用于验证存量 users.json 记录（成功后升级为 scrypt） */
-function hashPasswordLegacy(password: string, salt: string): string {
-  return createHash('sha256').update(`${salt}:${password}`).digest('hex');
-}
 
 /** 新算法：scrypt 慢哈希（64 字节派生密钥） */
 function hashPasswordScrypt(password: string, salt: string): string {
@@ -162,14 +156,7 @@ function isValidStoredAuthUser(value: unknown): value is StoredAuthUser {
   ) {
     return false;
   }
-  const algorithm = record['passwordAlgorithm'];
-  if (
-    algorithm !== undefined &&
-    algorithm !== 'scrypt' &&
-    algorithm !== 'sha256'
-  ) {
-    return false;
-  }
+  if (record['passwordAlgorithm'] !== 'scrypt') return false;
   if (
     record['tenantId'] !== undefined &&
     typeof record['tenantId'] !== 'string'
@@ -472,37 +459,13 @@ export class AuthUserStore {
       return false;
     }
 
-    if (user.passwordAlgorithm === 'scrypt') {
-      return hashesEqual(
-        await hashPasswordScryptAsync(password, user.salt),
-        user.passwordHash
-      );
-    }
-
-    const legacyOk = hashesEqual(
-      hashPasswordLegacy(password, user.salt),
+    return hashesEqual(
+      await hashPasswordScryptAsync(password, user.salt),
       user.passwordHash
     );
-    if (!legacyOk) return false;
-
-    const newSalt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
-    const newHash = await hashPasswordScryptAsync(password, newSalt);
-    user.salt = newSalt;
-    user.passwordHash = newHash;
-    user.passwordAlgorithm = 'scrypt';
-    try {
-      this.save();
-      logger.info('auth:passwordHashUpgraded', { username });
-    } catch (error) {
-      logger.warn('auth:passwordHashUpgradePersistFailed', {
-        username,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-    return true;
   }
 
-  /** 校验用户密码（不存在/损坏存储返回 false）；存量 sha256 记录验证成功后自动升级为 scrypt */
+  /** 校验用户密码（不存在/损坏存储返回 false） */
   verify(username: string, password: string): boolean {
     if (this.loadFailed) return false;
     const user = this.users.get(username);
@@ -514,34 +477,10 @@ export class AuthUserStore {
       return false;
     }
 
-    if (user.passwordAlgorithm === 'scrypt') {
-      return hashesEqual(
-        hashPasswordScrypt(password, user.salt),
-        user.passwordHash
-      );
-    }
-
-    const legacyOk = hashesEqual(
-      hashPasswordLegacy(password, user.salt),
+    return hashesEqual(
+      hashPasswordScrypt(password, user.salt),
       user.passwordHash
     );
-    if (!legacyOk) return false;
-
-    const newSalt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
-    user.salt = newSalt;
-    user.passwordHash = hashPasswordScrypt(password, newSalt);
-    user.passwordAlgorithm = 'scrypt';
-    try {
-      this.save();
-      logger.info('auth:passwordHashUpgraded', { username });
-    } catch (error) {
-      // 升级是安全增强，落盘失败不阻断本次正确口令登录；下次成功写盘再持久化
-      logger.warn('auth:passwordHashUpgradePersistFailed', {
-        username,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-    return true;
   }
 
   get size(): number {

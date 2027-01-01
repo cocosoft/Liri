@@ -117,19 +117,6 @@ export async function handleSteerSession(
       }
     }
 
-    if (!checkRateLimit(sessionId)) {
-      sendApiError(res, {
-        status: 429,
-        code: 'rate_limited',
-        message: 'Rate limit exceeded',
-        details: {
-          maxPerSecond: STEERING_FILTER.maxPerSecond,
-          maxPerMinute: STEERING_FILTER.maxPerMinute,
-        },
-      });
-      return;
-    }
-
     // 注入 steering 消息到 TAORLoop
     // 2026-09-01 修复（T3.3 遗留）：createChatManager() 创建的是新实例（无运行中
     // TAORLoop），必须通过 getCoreAPI().getChatManager() 获取运行中的单例；
@@ -173,8 +160,19 @@ export async function handleSteerSession(
         typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
           ? body.idempotencyKey.trim()
           : undefined;
+      const respondRateLimited = (): void => {
+        sendApiError(res, {
+          status: 429,
+          code: 'rate_limited',
+          message: 'Rate limit exceeded',
+          details: {
+            maxPerSecond: STEERING_FILTER.maxPerSecond,
+            maxPerMinute: STEERING_FILTER.maxPerMinute,
+          },
+        });
+      };
       if (taorLoop?.injectSteering) {
-        // #2416：活跃 loop 分支同样按 idempotencyKey 幂等去重
+        // #2416/#2841：幂等去重必须早于限流，同 key 重试不消耗配额
         if (idempotencyKey) {
           const injected = getInjectedSteeringKeys(taorLoop);
           if (injected.has(idempotencyKey)) {
@@ -184,7 +182,14 @@ export async function handleSteerSession(
             );
             return;
           }
+          if (!checkRateLimit(sessionId)) {
+            respondRateLimited();
+            return;
+          }
           injected.add(idempotencyKey);
+        } else if (!checkRateLimit(sessionId)) {
+          respondRateLimited();
+          return;
         }
         // 2026-10-08（§1.6）：标注来源 ⇒ 注入时落 `context/steering` 事件（模型可见输入可重建）
         taorLoop.injectSteering(rawMessage, 'user');
@@ -216,13 +221,25 @@ export async function handleSteerSession(
           });
           return;
         }
-        if (idempotencyKey) {
-          try {
+        // #2841：同一次 steer 的幂等检查与容量检查共享一次 readSessionQueueEvents
+        let cachedQueueEvents: Awaited<
+          ReturnType<typeof readSessionQueueEvents>
+        > | null = null;
+        const loadQueueEvents = async (): Promise<
+          Awaited<ReturnType<typeof readSessionQueueEvents>>
+        > => {
+          if (cachedQueueEvents === null) {
             const core = await import('@modules/runtime/api/CoreAPIImpl');
-            const events = await readSessionQueueEvents(
+            cachedQueueEvents = await readSessionQueueEvents(
               core.getCoreAPI(),
               sessionId
             );
+          }
+          return cachedQueueEvents;
+        };
+        if (idempotencyKey) {
+          try {
+            const events = await loadQueueEvents();
             const existing = findQueuedInputByIdempotencyKey(
               events,
               idempotencyKey
@@ -246,12 +263,9 @@ export async function handleSteerSession(
           }
         }
         // 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：待消费输入达到上限时拒绝入队
+        // #2841：容量/入队失败同样不应消耗限流配额，故限流放到校验之后
         try {
-          const core = await import('@modules/runtime/api/CoreAPIImpl');
-          const queueEvents = await readSessionQueueEvents(
-            core.getCoreAPI(),
-            sessionId
-          );
+          const queueEvents = await loadQueueEvents();
           const cap = planSessionInputEnqueue(queueEvents);
           if (!cap.ok) {
             sendApiError(res, {
@@ -266,6 +280,10 @@ export async function handleSteerSession(
             sessionId,
             error: capErr instanceof Error ? capErr.message : String(capErr),
           });
+        }
+        if (!checkRateLimit(sessionId)) {
+          respondRateLimited();
+          return;
         }
         const now = Date.now();
         const inputId = `in_${now.toString(36)}_${Math.random()

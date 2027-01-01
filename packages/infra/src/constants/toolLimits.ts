@@ -107,8 +107,6 @@ export const DEFAULT_SHELL_COMMAND_TIMEOUT_MS = 60_000;
 
 /** 宿主允许的 shell 默认超时上限（毫秒）。 @kind B */
 export const DEFAULT_SHELL_TIMEOUT_CAP_MS = 300_000;
-/** #2935 / O0-2：agent 工具默认超时预算（与 SubAgentEngine 默认一致 = 600s） @kind A */
-export const DEFAULT_AGENT_TOOL_TIMEOUT_MS = 600_000;
 
 /** shell 绝对超时上限（毫秒，24h）。 @kind B */
 export const ABSOLUTE_SHELL_TIMEOUT_CAP_MS = 86_400_000;

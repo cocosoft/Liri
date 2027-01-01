@@ -914,18 +914,11 @@ export class SessionGateway {
     sessionId: string,
     trashId?: string
   ): Promise<import('./storage/UnifiedStorage.js').RestoreTrashResult> {
-    const result = await restoreTrashSessionFromGateway(
+    return restoreTrashSessionFromGateway(
       this.sessionRemovalHost(),
       sessionId,
       trashId
     );
-    if (result.ok) {
-      const restored = await (await this.store()).getSession(sessionId);
-      if (restored) {
-        writeSessionMetadataSidecar(this.metadataKernelRoot(), restored);
-      }
-    }
-    return result;
   }
 
   /** 删除会话 */
@@ -936,7 +929,6 @@ export class SessionGateway {
 
   private sessionRemovalHost(): SessionRemovalHost {
     return {
-      store: () => this.store(),
       config: this.config,
       sessionStore: this.sessionStore,
       eventBus: this.eventBus,

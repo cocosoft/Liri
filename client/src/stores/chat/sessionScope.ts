@@ -16,6 +16,8 @@ export interface ClientSessionScope {
 export interface ClientScopeState {
   /** 可选：root store 当前会话 id */
   sessionId?: string | null;
+  /** #2810：root store 当前会话 id（messages 为空时游标/归属仍以它为准） */
+  currentSessionId?: string | null;
   /** chat store 消息区（首条消息 session_id 作为当前消息区归属） */
   messages?: ReadonlyArray<{ session_id?: string }>;
 }
@@ -63,7 +65,10 @@ export function isScopeCurrent(
   state: ClientScopeState,
 ): boolean {
   const currentSessionId =
-    state.sessionId ?? state.messages?.[0]?.session_id ?? null;
+    state.sessionId ??
+    state.currentSessionId ??
+    state.messages?.[0]?.session_id ??
+    null;
   if (currentSessionId !== scope.sessionId) return false;
   return getClientSessionEpoch(scope.sessionId) === scope.epoch;
 }

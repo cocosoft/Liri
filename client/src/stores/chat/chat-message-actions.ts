@@ -1090,7 +1090,20 @@ export async function loadOlderMessagesImpl(
 ): Promise<void> {
   const state = get();
   if (state.loadingOlder || !state.hasOlder) return;
-  const sessionId = state.messages[0]?.session_id;
+  let sessionId: string | undefined =
+    state.messages[0]?.session_id ??
+    (state as typeof state & { currentSessionId?: string | null })
+      .currentSessionId ??
+    state.activeStreamSessionId ??
+    undefined;
+  if (!sessionId) {
+    try {
+      const { useRootStore } = await import("@/stores/root-store");
+      sessionId = useRootStore.getState().currentSessionId ?? undefined;
+    } catch {
+      // @ignore-catch — 根 store 不可用时保持缺失，下方给出 warn 返回
+    }
+  }
   // U-05/U-06-10：流式进行中不前插历史 —— 与流式写入/滚动争用会产生顺序抖动
   if (state.isStreaming) {
     logger.warn("[loadOlderMessages] 流式进行中，跳过加载更早消息", {

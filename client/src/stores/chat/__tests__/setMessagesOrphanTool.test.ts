@@ -179,6 +179,28 @@ describe("setMessagesImpl — 孤儿 tool 结果保留（N-48）", () => {
     expect(h.messages().some((m) => m.role === "tool")).toBe(false);
   });
 
+  it("整页全为 tool 结果（无任何非 tool 消息）⇒ 不清空，保留折叠组（#2810）", () => {
+    const h = harness();
+    h.run(
+      Array.from({ length: 60 }, (_, i) =>
+        msg({
+          id: `t${i}`,
+          role: "tool",
+          toolCallId: `call_${i}`,
+          timestamp: 2000 + i,
+          lastEventSeq: 100 + i,
+          content: `result-${i}`,
+        }),
+      ),
+    );
+    const out = h.messages();
+    expect(out).toHaveLength(1);
+    expect(out[0].role).toBe("tool");
+    expect(
+      (out[0].metadata?.groupedToolResults as unknown[] | undefined)?.length,
+    ).toBe(60);
+  });
+
   it("页内 user 消息之前的工具结果按边界残片丢弃（其后保留）", () => {
     const h = harness();
     h.run([

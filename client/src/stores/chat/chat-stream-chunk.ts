@@ -70,6 +70,14 @@ export interface ProcessChunkContext {
  * 当历史事件中存在多条同 ID 的 assistant 消息时，
  *  第一条匹配的是历史消息，最后一条才是当前流式消息。
  */
+function isTransientPersistBlock(block: {
+  type?: string;
+  status?: string;
+}): boolean {
+  // #2820：空 compaction 占位状态块仅执行期展示，不进入落盘 blocks
+  return block.type === "status" && block.status === "compaction";
+}
+
 function deriveAssistantBlocks(
   ctx: ProcessChunkContext,
 ): Message["blocks"] | undefined {
@@ -78,7 +86,9 @@ function deriveAssistantBlocks(
     .reverse()
     .find((m) => m.id === ctx.assistantId);
   if (!assistantMsg) return undefined;
-  return assistantMsg.blocks;
+  return (assistantMsg.blocks ?? []).filter(
+    (b) => !isTransientPersistBlock(b as { type?: string; status?: string }),
+  );
 }
 
 /**

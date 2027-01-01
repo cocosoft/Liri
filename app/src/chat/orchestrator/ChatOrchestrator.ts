@@ -795,6 +795,8 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
           content: `⏳ 已收到，正在准备本轮请求${
             options?.model ? `（${options.model}）` : ''
           }…`,
+          // #2820：结构化标记为内部过渡状态（AI_THINKING），前端据此丢弃、不落盘
+          statusType: STATUS_TYPE.AI_THINKING,
           sessionId,
         } as ChatStreamChunk;
       }

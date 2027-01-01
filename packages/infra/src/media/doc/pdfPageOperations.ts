@@ -570,6 +570,8 @@ export interface PdfTextOverlayOptions {
   bold?: boolean;
   textShadow?: boolean;
   textStroke?: boolean;
+  textShadowColor?: string;
+  textShadowOffset?: number;
 }
 
 /** 在指定页的坐标位置叠加一段文字（矢量文字，不修改原页面内容流）。 */
@@ -610,7 +612,8 @@ export async function addPdfTextOverlayBuffer(
   }
   const font = await loadOverlayFont(doc, text, options.fontPath);
   const boldOffset = Math.max(0.2, fontSize * 0.03);
-  const shadowOffset = Math.max(0.6, fontSize * 0.06);
+  const shadowOffset = validateShadowOffset(options.textShadowOffset, fontSize);
+  const shadowColor = parseColor(options.textShadowColor ?? '#000000');
   const strokeOffset = Math.max(0.4, fontSize * 0.04);
   const strokeDirections: Array<[number, number]> = [
     [-1, 0],
@@ -645,7 +648,7 @@ export async function addPdfTextOverlayBuffer(
         ...textOptions,
         x: x + shadowOffset,
         y: y - shadowOffset,
-        color: rgb(0, 0, 0),
+        color: shadowColor,
         opacity: Math.min(1, opacity * 0.35),
       });
     }
@@ -983,6 +986,22 @@ export interface PdfStampOptions {
   borderStyle?: 'solid' | 'dashed' | 'dotted';
   textShadow?: boolean;
   textStroke?: boolean;
+  textShadowColor?: string;
+  textShadowOffset?: number;
+}
+
+function validateShadowOffset(
+  value: number | undefined,
+  fontSize: number
+): number {
+  if (value === undefined) return Math.max(0.6, fontSize * 0.06);
+  if (!Number.isFinite(value) || value < 0 || value > 100) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'textShadowOffset 必须是 0–100 的数值（pt）'
+    );
+  }
+  return value;
 }
 
 function roundedRectSvgPath(
@@ -1146,7 +1165,11 @@ export async function addPdfStampBuffer(
       opacity,
       rotate: degrees(rotation),
     };
-    const shadowOffset = Math.max(0.6, fontSize * 0.06);
+    const shadowOffset = validateShadowOffset(
+      options.textShadowOffset,
+      fontSize
+    );
+    const shadowColor = parseColor(options.textShadowColor ?? '#000000');
     const strokeOffset = Math.max(0.4, fontSize * 0.04);
     if (options.textStroke) {
       for (const [ox, oy] of [
@@ -1169,7 +1192,7 @@ export async function addPdfStampBuffer(
         ...textOptions,
         x: textX + shadowOffset,
         y: textY - shadowOffset,
-        color: rgb(0, 0, 0),
+        color: shadowColor,
         opacity: Math.min(1, opacity * 0.35),
       });
     }
@@ -1201,6 +1224,8 @@ export interface PdfAnnotationOptions {
   bold?: boolean;
   textShadow?: boolean;
   textStroke?: boolean;
+  textShadowColor?: string;
+  textShadowOffset?: number;
 }
 
 /** 在指定页叠加基础批注（高亮矩形或便签文本框）。 */
@@ -1299,7 +1324,11 @@ export async function addPdfAnnotationBuffer(
       opacity,
     });
     const boldOffset = Math.max(0.2, fontSize * 0.03);
-    const shadowOffset = Math.max(0.6, fontSize * 0.06);
+    const shadowOffset = validateShadowOffset(
+      options.textShadowOffset,
+      fontSize
+    );
+    const shadowColor = parseColor(options.textShadowColor ?? '#000000');
     const strokeOffset = Math.max(0.4, fontSize * 0.04);
     lines.forEach((line, index) => {
       const lineX = x + 8;
@@ -1333,7 +1362,7 @@ export async function addPdfAnnotationBuffer(
           ...textOptions,
           x: lineX + shadowOffset,
           y: lineY - shadowOffset,
-          color: rgb(0, 0, 0),
+          color: shadowColor,
           opacity: Math.min(1, opacity * 0.35),
         });
       }

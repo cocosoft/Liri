@@ -88,6 +88,10 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'textShadow',
   'text_stroke',
   'textStroke',
+  'text_shadow_color',
+  'textShadowColor',
+  'text_shadow_offset',
+  'textShadowOffset',
   'annotation_type',
   'type',
   'kind',
@@ -526,6 +530,12 @@ export async function applyPdfEditOperation(
         bold: bool(operation, ['bold'], false),
         textShadow: bool(operation, ['text_shadow', 'textShadow'], false),
         textStroke: bool(operation, ['text_stroke', 'textStroke'], false),
+        textShadowColor:
+          str(operation, ['text_shadow_color', 'textShadowColor']) || undefined,
+        textShadowOffset: num(operation, [
+          'text_shadow_offset',
+          'textShadowOffset',
+        ]),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'text overlay';
@@ -655,6 +665,12 @@ export async function applyPdfEditOperation(
         bold: bool(operation, ['bold'], false),
         textShadow: bool(operation, ['text_shadow', 'textShadow'], false),
         textStroke: bool(operation, ['text_stroke', 'textStroke'], false),
+        textShadowColor:
+          str(operation, ['text_shadow_color', 'textShadowColor']) || undefined,
+        textShadowOffset: num(operation, [
+          'text_shadow_offset',
+          'textShadowOffset',
+        ]),
         borderRadius: num(operation, ['border_radius', 'borderRadius']),
         borderStyle: (() => {
           const raw = str(operation, ['border_style', 'borderStyle']);
@@ -719,6 +735,12 @@ export async function applyPdfEditOperation(
         bold: bool(operation, ['bold'], false),
         textShadow: bool(operation, ['text_shadow', 'textShadow'], false),
         textStroke: bool(operation, ['text_stroke', 'textStroke'], false),
+        textShadowColor:
+          str(operation, ['text_shadow_color', 'textShadowColor']) || undefined,
+        textShadowOffset: num(operation, [
+          'text_shadow_offset',
+          'textShadowOffset',
+        ]),
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'annotation';

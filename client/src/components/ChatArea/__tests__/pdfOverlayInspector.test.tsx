@@ -108,6 +108,9 @@ describe("PdfOverlayInspector", () => {
     ) as HTMLInputElement;
     fireEvent.click(textShadow);
     expect(onUpdate).toHaveBeenCalledWith({ text_shadow: true });
+    expect(
+      screen.queryByTestId("pdf-overlay-inspector-text-shadow-color"),
+    ).toBeNull();
 
     const textStroke = screen.getByTestId(
       "pdf-overlay-inspector-text-stroke",
@@ -180,6 +183,8 @@ describe("PdfOverlayInspector", () => {
         textAlign: "left",
         textShadow: true,
         textStroke: true,
+        textShadowColor: "#123456",
+        textShadowOffset: 4,
       }),
     ).toMatchObject({
       action: "stamp",
@@ -196,6 +201,8 @@ describe("PdfOverlayInspector", () => {
       text_align: "left",
       text_shadow: true,
       text_stroke: true,
+      text_shadow_color: "#123456",
+      text_shadow_offset: 4,
     });
     expect(
       overlayCreateOperation({
@@ -369,6 +376,28 @@ describe("PdfOverlayInspector", () => {
     fireEvent.change(input, { target: { value: "/docs/custom.ttf" } });
     fireEvent.blur(input);
     expect(onUpdate).toHaveBeenCalledWith({ font_path: "/docs/custom.ttf" });
+  });
+
+  it("启用文字阴影后可设置阴影颜色与偏移", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PdfOverlayInspector
+        overlay={{ ...stamp, text: "APPROVED", textShadow: true }}
+        onUpdate={onUpdate}
+      />,
+    );
+    const color = screen.getByTestId(
+      "pdf-overlay-inspector-text-shadow-color",
+    ) as HTMLInputElement;
+    fireEvent.change(color, { target: { value: "#ff0000" } });
+    fireEvent.blur(color);
+    expect(onUpdate).toHaveBeenCalledWith({ text_shadow_color: "#ff0000" });
+    const offset = screen.getByTestId(
+      "pdf-overlay-inspector-text-shadow-offset",
+    ) as HTMLInputElement;
+    fireEvent.change(offset, { target: { value: "4" } });
+    fireEvent.blur(offset);
+    expect(onUpdate).toHaveBeenCalledWith({ text_shadow_offset: 4 });
   });
 
   it("文本叠加不显示宽高输入", () => {

@@ -156,6 +156,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         border_radius: 8,
         border_style: 'dashed',
         text_shadow: true,
+        text_stroke: true,
       },
       expectedRevision: 0,
     });
@@ -171,6 +172,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(stampOverlay?.borderRadius).toBe(8);
     expect(stampOverlay?.borderStyle).toBe('dashed');
     expect(stampOverlay?.textShadow).toBe(true);
+    expect(stampOverlay?.textStroke).toBe(true);
     const annotation = await service.applyOperation('pdf-sess-1', {
       origin: 'user',
       operation: {

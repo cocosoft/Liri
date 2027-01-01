@@ -55,6 +55,9 @@ export function overlayCreateOperation(
       ...(overlay.textShadow !== undefined
         ? { text_shadow: overlay.textShadow }
         : {}),
+      ...(overlay.textStroke !== undefined
+        ? { text_stroke: overlay.textStroke }
+        : {}),
     };
   }
   if (action === "stamp") {
@@ -91,6 +94,9 @@ export function overlayCreateOperation(
       ...(overlay.textShadow !== undefined
         ? { text_shadow: overlay.textShadow }
         : {}),
+      ...(overlay.textStroke !== undefined
+        ? { text_stroke: overlay.textStroke }
+        : {}),
     };
   }
   if (action === "image_overlay" || action === "image") {
@@ -124,6 +130,9 @@ export function overlayCreateOperation(
       ...(overlay.bold !== undefined ? { bold: overlay.bold } : {}),
       ...(overlay.textShadow !== undefined
         ? { text_shadow: overlay.textShadow }
+        : {}),
+      ...(overlay.textStroke !== undefined
+        ? { text_stroke: overlay.textStroke }
         : {}),
     };
   }

@@ -451,6 +451,7 @@ export interface OfficePdfOverlayInfo {
   borderRadius?: number;
   borderStyle?: string;
   textShadow?: boolean;
+  textStroke?: boolean;
   reference?: string;
 }
 

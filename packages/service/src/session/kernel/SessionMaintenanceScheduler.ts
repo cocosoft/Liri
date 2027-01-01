@@ -26,6 +26,7 @@ const MAX_INTERVAL_MS = Math.pow(2, 31) - 1;
 export interface SessionMaintenanceSchedulerOptions {
   legacySessionsDir: string;
   kernelSessionsDir: string;
+  /** @deprecated 双轨金丝雀回滚已退休（忽略） */
   policyFilePath?: string;
   intervalMs: number;
   execute: boolean;
@@ -227,9 +228,6 @@ export class SessionMaintenanceScheduler {
         const recovery = await recover({
           legacySessionsDir: this.options.legacySessionsDir,
           kernelSessionsDir: this.options.kernelSessionsDir,
-          ...(this.options.policyFilePath
-            ? { policyFilePath: this.options.policyFilePath }
-            : {}),
           execute: this.options.execute,
         });
         report.recoveryPending = recovery.pending;

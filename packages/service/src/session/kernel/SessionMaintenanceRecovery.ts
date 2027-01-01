@@ -8,7 +8,6 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
-import { SessionCanaryPolicyStore } from './SessionCanaryPolicy';
 import {
   MAINTENANCE_JOURNAL_KIND,
   MAINTENANCE_JOURNAL_PHASE,
@@ -24,7 +23,6 @@ const logger = getLogger('session:kernel:maintenance-recovery');
 
 export type MaintenanceRecoveryAction =
   | 'verify-rollback-output'
-  | 'disable-policy'
   | 'cleanup-delete-journal'
   | 'report-only';
 
@@ -46,6 +44,7 @@ export interface MaintenanceRecoveryReport {
 export interface RunMaintenanceRecoveryOptions {
   legacySessionsDir: string;
   kernelSessionsDir: string;
+  /** @deprecated 双轨金丝雀回滚已退休，保留字段仅为兼容旧调用方 */
   policyFilePath?: string;
   execute?: boolean;
 }
@@ -88,10 +87,7 @@ function journalPathForKernelEntry(
 
 async function reportRollbackEntry(
   entry: MaintenanceJournalEntry,
-  journalPath: string,
-  options: RunMaintenanceRecoveryOptions,
-  policyStore: SessionCanaryPolicyStore | null,
-  policyIssue?: string
+  journalPath: string
 ): Promise<MaintenanceRecoveryEntryReport> {
   if (entry.phase !== MAINTENANCE_JOURNAL_PHASE.policyPending) {
     return {
@@ -102,65 +98,13 @@ async function reportRollbackEntry(
       reason: 'rollback-not-published',
     };
   }
-  if (!entry.outputPath) {
-    return {
-      journalPath,
-      sessionId: entry.sessionId,
-      action: 'report-only',
-      applied: false,
-      reason: 'rollback-output-missing',
-    };
-  }
-  const outputs = [entry.outputPath];
-  if (entry.eventsOutputPath) outputs.push(entry.eventsOutputPath);
-  for (const output of outputs) {
-    if (!(await pathExists(output))) {
-      return {
-        journalPath,
-        sessionId: entry.sessionId,
-        action: 'report-only',
-        applied: false,
-        reason: 'rollback-output-missing',
-      };
-    }
-  }
-  if (
-    !(await pathExists(
-      sessionDirFor(options.kernelSessionsDir, entry.sessionId)
-    ))
-  ) {
-    return {
-      journalPath,
-      sessionId: entry.sessionId,
-      action: 'report-only',
-      applied: false,
-      reason: 'session-dir-missing',
-    };
-  }
-  if (!policyStore) {
-    return {
-      journalPath,
-      sessionId: entry.sessionId,
-      action: 'report-only',
-      applied: false,
-      reason: policyIssue ?? 'policy-file-missing',
-    };
-  }
-  if (options.execute !== true) {
-    return {
-      journalPath,
-      sessionId: entry.sessionId,
-      action: 'disable-policy',
-      applied: false,
-    };
-  }
-  await policyStore.disableSession(entry.sessionId);
-  await clearMaintenanceJournal(journalPath);
+  // 双轨金丝雀回滚（反向导出 + disableList）已退休：旧 journal 仅报告，不再写策略/改旧投影
   return {
     journalPath,
     sessionId: entry.sessionId,
-    action: 'disable-policy',
-    applied: true,
+    action: 'report-only',
+    applied: false,
+    reason: 'rollback-retired',
   };
 }
 
@@ -207,28 +151,6 @@ export async function runMaintenanceRecovery(
   const kernelScan = await scanPendingKernelMaintenanceJournals(
     options.kernelSessionsDir
   );
-  let policyStore: SessionCanaryPolicyStore | null = null;
-  let policyIssue: string | undefined;
-  if (options.policyFilePath) {
-    if (!(await pathExists(options.policyFilePath))) {
-      policyIssue = 'policy-file-missing';
-    } else {
-      const candidate = new SessionCanaryPolicyStore(options.policyFilePath);
-      try {
-        await candidate.load();
-        policyStore = candidate;
-      } catch (err) {
-        // @ignore-catch — 损坏策略文件转为 report-only 结果，不中断其它 journal 报告
-        logger.warn('维护恢复：策略文件损坏，跳过执行', {
-          policyFilePath: options.policyFilePath,
-          error: err instanceof Error ? err.message : String(err),
-        });
-        policyIssue = 'policy-file-corrupt';
-      }
-    }
-  } else {
-    policyIssue = 'policy-file-missing';
-  }
   const entries: MaintenanceRecoveryEntryReport[] = [];
 
   for (const corruptPath of [...legacyScan.corrupt, ...kernelScan.corrupt]) {
@@ -248,15 +170,7 @@ export async function runMaintenanceRecovery(
       options.kernelSessionsDir
     );
     if (entry.kind === MAINTENANCE_JOURNAL_KIND.rollback) {
-      entries.push(
-        await reportRollbackEntry(
-          entry,
-          journalPath,
-          options,
-          policyStore,
-          policyIssue
-        )
-      );
+      entries.push(await reportRollbackEntry(entry, journalPath));
       continue;
     }
     entries.push({

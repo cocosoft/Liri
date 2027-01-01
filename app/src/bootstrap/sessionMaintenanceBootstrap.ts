@@ -48,7 +48,6 @@ export function startSessionMaintenanceBootstrap(
   const scheduler = new SessionMaintenanceScheduler({
     legacySessionsDir: join(dataDir, 'sessions'),
     kernelSessionsDir: join(dataDir, 'session-kernel'),
-    policyFilePath: join(dataDir, 'session-kernel-canary.json'),
     intervalMs,
     // 默认 dry-run；仅显式 LIRI_SESSION_MAINTENANCE_EXECUTE=1 才执行压缩/恢复写操作
     execute: isSessionMaintenanceExecuteEnabled(env),

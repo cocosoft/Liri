@@ -411,9 +411,6 @@ export async function runSessionKernelMaintenance(
       recovery: await runMaintenanceRecovery({
         legacySessionsDir: options.legacySessionsDir,
         kernelSessionsDir: options.kernelSessionsDir,
-        ...(options.policyFilePath
-          ? { policyFilePath: options.policyFilePath }
-          : {}),
         execute: options.execute === true,
       }),
     };

@@ -107,7 +107,7 @@ const ORCHESTRATION_CAPABILITIES: readonly Descriptor[] = [
   flagDescriptor(
     'COMPETITIVE_STRATEGY',
     [
-      'packages/query/src/query/patternAssembler.ts',
+      'packages/query/src/query/patterns/PatternSelector.ts',
       'app/src/chat/manager/pdcaLaunch.ts',
     ],
     ['research_intent'],
@@ -116,6 +116,7 @@ const ORCHESTRATION_CAPABILITIES: readonly Descriptor[] = [
   flagDescriptor(
     'SELF_VERIFY_PATTERN',
     [
+      'packages/query/src/query/patterns/PatternSelector.ts',
       'packages/query/src/query/patternAssembler.ts',
       'app/src/chat/manager/verifyRecipeTurn.ts',
     ],

@@ -14,7 +14,7 @@
  *  4. 预留能力（COLLABORATION）明确 reserved、enabled=null、无消费者，不宣称可用。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { configManager } from '@openliri/infra/config';
 import { FEATURE_FLAGS } from '@openliri/kernel';
@@ -76,7 +76,14 @@ describe('O1-1 编排能力/门控注册表（A6）', () => {
       expect(cap.consumers.length).toBeGreaterThan(0);
       expect(cap.entries.length).toBeGreaterThan(0);
       for (const consumer of cap.consumers) {
-        expect(existsSync(join(REPO_ROOT, consumer))).toBe(true);
+        const path = join(REPO_ROOT, consumer);
+        expect(existsSync(path)).toBe(true);
+        // 真实读取方：文件内容必须实际引用该开关/设置（而非仅路径存在）
+        const source = readFileSync(path, 'utf-8');
+        const referenced =
+          source.includes(cap.id) ||
+          (cap.settingsKey ? source.includes(cap.settingsKey) : false);
+        expect(referenced, `${consumer} 未引用 ${cap.id}`).toBe(true);
       }
       if (cap.kind === 'feature-flag') {
         expect(

@@ -10,6 +10,8 @@
  *  3. 幂等键透传且函数无副作用（两次调用同输入输出完全一致）。
  */
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { decideOrchestrationRoute } from '@openliri/infra/config/orchestrationDecision';
 
 describe('O1-1 统一编排决策表', () => {
@@ -257,5 +259,17 @@ describe('O1-1 统一编排决策表', () => {
     const b = decideOrchestrationRoute(input);
     expect(b).toEqual(a);
     expect(a.idempotencyKey).toBe('sess-1|u-9');
+  });
+
+  it('agent_tasks 入口由 AgentTool 真实消费（非仅单测分支）', () => {
+    const source = readFileSync(
+      join(
+        resolve(import.meta.dir, '../../..'),
+        'packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts'
+      ),
+      'utf-8'
+    );
+    expect(source).toContain('decideOrchestrationRoute');
+    expect(source).toContain("entry: 'agent_tasks'");
   });
 });

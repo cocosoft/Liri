@@ -8,7 +8,7 @@
  *  │           │                                     │ 生成操作按钮      │
  *  └───────────┴─────────────────────────────────────┴───────────────────┘
  */
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useRootStore } from "@/stores/root-store";
@@ -25,7 +25,13 @@ import {
   triggerEngineHook,
   deleteProject,
 } from "@/services/projectArtifactService";
-import { relocateProject, setProjectAutonomy } from "@/services/projectService";
+import {
+  cleanupProjectHealth,
+  fetchProjectHealth,
+  relocateProject,
+  setProjectAutonomy,
+  type ProjectHealthReport,
+} from "@/services/projectService";
 import { pdcaService } from "@/services/planService";
 import { isTerminalProjectPdcaTask } from "@/utils/projectPdca";
 import { agentService } from "@/services/agentService";
@@ -83,6 +89,15 @@ export default function ProjectsPage() {
   const [relocating, setRelocating] = useState(false);
   const [relocateError, setRelocateError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [health, setHealth] = useState<ProjectHealthReport | null>(null);
+  const [healthDismissed, setHealthDismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem("liri.projects.healthDismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [cleaningHealth, setCleaningHealth] = useState(false);
   /** P0：右栏常驻会挤压中栏（1047px 下溢出）⇒ 窄视口默认收起，宽屏默认展开 */
   const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
@@ -164,6 +179,48 @@ export default function ProjectsPage() {
     () => buildProjectSessionLedger(backendProjects),
     [backendProjects],
   );
+
+  // #2835：项目目录重复/失效健康诊断（进入项目首页时拉取一次）
+  useEffect(() => {
+    if (routeProjectId || healthDismissed) return;
+    let cancelled = false;
+    void fetchProjectHealth()
+      .then((report) => {
+        if (!cancelled) setHealth(report);
+      })
+      .catch(() => {
+        /* 诊断失败不打断项目首页 */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeProjectId, healthDismissed]);
+
+  const handleCleanupHealth = useCallback(async () => {
+    if (cleaningHealth) return;
+    setCleaningHealth(true);
+    try {
+      await cleanupProjectHealth();
+      await refreshBackendProjects();
+      window.location.reload();
+    } catch (e) {
+      handleClientError(e, {
+        module: "views:ProjectsPage",
+        action: "cleanupProjectHealth",
+      });
+    } finally {
+      setCleaningHealth(false);
+    }
+  }, [cleaningHealth, refreshBackendProjects]);
+
+  const dismissHealth = useCallback(() => {
+    setHealthDismissed(true);
+    try {
+      window.localStorage.setItem("liri.projects.healthDismissed", "1");
+    } catch {
+      // localStorage 不可用时仅本次忽略
+    }
+  }, []);
 
   useEffect(() => {
     // P2-1: 仅当 moduleType 不是 project 或 projectId 为空时才 enterModule，
@@ -606,19 +663,57 @@ export default function ProjectsPage() {
             </div>
           </>
         ) : (
-          <ProjectsHome
-            projects={allUserProjects}
-            loading={projectsLoading}
-            sessionLedger={projectSessionLedger}
-            onOpen={handleSelectProject}
-            onOpenSession={(projectId, sessionId) => {
-              void handleOpenProjectSession(projectId, sessionId);
-            }}
-            onCreate={() => setShowCreate(true)}
-            onArchive={requestArchive}
-            onRestore={(id) => void unarchiveWorkspace(id)}
-            onReorder={(orderedIds) => void reorderWorkspaces(orderedIds)}
-          />
+          <>
+            {health &&
+              !healthDismissed &&
+              (health.duplicateGroups.length > 0 ||
+                health.missing.length > 0) && (
+                <div
+                  className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+                  role="status"
+                >
+                  <span>
+                    {t("projects.healthSummary", {
+                      duplicates: health.duplicateGroups.reduce(
+                        (sum, g) => sum + g.duplicateIds.length,
+                        0,
+                      ),
+                      missing: health.missing.length,
+                    })}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="rounded bg-amber-600 px-3 py-1 text-white disabled:opacity-50"
+                      disabled={cleaningHealth}
+                      onClick={() => void handleCleanupHealth()}
+                    >
+                      {t("projects.healthCleanup")}
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded border border-amber-500 px-3 py-1"
+                      onClick={dismissHealth}
+                    >
+                      {t("projects.healthDismiss")}
+                    </button>
+                  </span>
+                </div>
+              )}
+            <ProjectsHome
+              projects={allUserProjects}
+              loading={projectsLoading}
+              sessionLedger={projectSessionLedger}
+              onOpen={handleSelectProject}
+              onOpenSession={(projectId, sessionId) => {
+                void handleOpenProjectSession(projectId, sessionId);
+              }}
+              onCreate={() => setShowCreate(true)}
+              onArchive={requestArchive}
+              onRestore={(id) => void unarchiveWorkspace(id)}
+              onReorder={(orderedIds) => void reorderWorkspaces(orderedIds)}
+            />
+          </>
         )}
       </main>
 

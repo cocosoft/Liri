@@ -1634,6 +1634,10 @@ const zhWorkspace = {
   },
   // 项目中心（Projects）页
   projects: {
+    healthSummary:
+      "发现项目目录异常：{{duplicates}} 个重复项目、{{missing}} 个失效目录项目（清理只移除重复/失效注册并保留会话与目录文件）",
+    healthCleanup: "清理重复/失效项目",
+    healthDismiss: "忽略",
     artifactFetchFailed: "获取构件失败: {{status}}",
     artifactSaveFailed: "保存构件失败: {{status}}",
     artifactDeleteFailed: "删除构件失败: {{status}}",

@@ -152,6 +152,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         border_color: '#00AA00',
         fill_color: '#FFFF00',
         bold: true,
+        text_align: 'left',
       },
       expectedRevision: 0,
     });
@@ -163,6 +164,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(stampOverlay?.borderColor).toBe('#00AA00');
     expect(stampOverlay?.fillColor).toBe('#FFFF00');
     expect(stampOverlay?.bold).toBe(true);
+    expect(stampOverlay?.textAlign).toBe('left');
     const annotation = await service.applyOperation('pdf-sess-1', {
       origin: 'user',
       operation: {

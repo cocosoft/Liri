@@ -948,6 +948,7 @@ export interface PdfStampOptions {
   borderColor?: string;
   fillColor?: string;
   bold?: boolean;
+  textAlign?: 'left' | 'center' | 'right';
 }
 
 /** 在指定页叠加矢量印章框（边框 + 文字，不修改原页面内容流）。 */
@@ -1013,6 +1014,19 @@ export async function addPdfStampBuffer(
   const fillColor = options.fillColor
     ? parseColor(options.fillColor)
     : undefined;
+  const textAlign = options.textAlign ?? 'center';
+  if (textAlign !== 'left' && textAlign !== 'center' && textAlign !== 'right') {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `印章 textAlign 非法：${String(textAlign)}`
+    );
+  }
+  const textXBase =
+    textAlign === 'left'
+      ? x + paddingX
+      : textAlign === 'right'
+        ? x + width - textWidth - paddingX
+        : x + (width - textWidth) / 2;
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
     page.drawRectangle({
@@ -1026,7 +1040,7 @@ export async function addPdfStampBuffer(
       opacity,
       rotate: degrees(rotation),
     });
-    const textX = x + (width - textWidth) / 2;
+    const textX = textXBase;
     const textY = y + (height - textHeight) / 2;
     const textOptions = {
       x: textX,

@@ -13,7 +13,7 @@ import { sendJsonPayload } from './jsonResponse';
 import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import {
   canUseSessionAsSideChatSource,
-  isSideChatUnused,
+  hasSideChatUsageAfterSeed,
   nextSideChatTitle,
 } from '@modules/session';
 
@@ -121,13 +121,9 @@ export async function handleCreateSideChat(
             ? seedRaw
             : 0;
         try {
-          const { events } = await coreAPI.getSessionEvents(session.id, {
-            fromSeq: seed + 1,
-            limit: 1_000_000_000,
-          });
           titleCandidates.push({
             ...session,
-            used: !isSideChatUnused(events, seed),
+            used: await hasSideChatUsageAfterSeed(coreAPI, session.id, seed),
           });
         } catch (err) {
           logger.warn('读取侧会话占用状态失败（标题序号保留计数）', {

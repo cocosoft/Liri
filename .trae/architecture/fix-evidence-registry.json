@@ -11583,19 +11583,17 @@
       "source": "dev_docs/20261012/长程任务编排链路优化方案-20261012.md §4 阶段 2",
       "stages": {
         "discovered": true,
-        "fixed": true,
+        "fixed": false,
         "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
-        "coded": true,
+        "coded": false,
         "unitTested": false,
         "e2eVerified": false
       },
-      "code": [
-        "scripts/measure-orchestration-metrics.ts"
-      ],
+      "code": [],
       "tests": [],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#U13-ORCH-METRICS-BASELINE）",
@@ -16951,7 +16949,6 @@
         "app/src/types/js-yaml.d.ts",
         "app/tests/config/ConfigModuleTest.test.ts",
         "app/tests/config/ConfigMigrationV3.test.ts",
-        "scripts/collect-baseline.ts",
         "app/tsconfig.json",
         "packages/infra/tsconfig.json",
         "packages/infra/package.json"

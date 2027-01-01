@@ -69,7 +69,7 @@
       "locale": "zh-CN",
       "source": "app/src/context/promptSections/builtinSections.ts",
       "file": "sections/taskNegotiation.md",
-      "sha256": "ce150c59697fe8789cb4bf483ea49ead42b8f544c29b6509cf0f6f4c6b48019e"
+      "sha256": "1bcb38cf664ed65d87687dc8222ce30b6944cb7d2df1d2ab2036341bc1786e19"
     },
     {
       "id": "section:pdcaThinking",

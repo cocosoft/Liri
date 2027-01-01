@@ -12,8 +12,17 @@ import {
   resolveLegacySessionsDir,
   resolveSessionsDir,
   resolveDataDir,
+  resolveScopedDataDir,
   resolveWorktreeHash,
 } from '@openliri/infra/environment';
+import {
+  kernelSidecarSessionDir,
+  listSessionMetadataSidecars,
+  mergeSessionSidecarInto,
+  readSessionMetadataSidecar,
+  sidecarToUnifiedSession,
+  writeSessionMetadataSidecar,
+} from './kernel/SessionMetadataSidecar.js';
 // 多租户 P1：按请求身份选择存储实例（本地身份 ⇒ 原实例，零变更）
 import {
   getRequestPrincipal,
@@ -176,6 +185,8 @@ import type {
 import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
 import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine.js';
 import { repairEventLogIdxInSessionsRoot } from './storage/eventLogIdxRepair.js';
+
+import { join } from 'path';
 
 const logger = getLogger('session:gateway');
 
@@ -765,6 +776,8 @@ export class SessionGateway {
         });
       }
       await store.createSession(session);
+      // #2933：新会话 metadata 同步写入 kernel sidecar（后续移除 legacy session.json 前置项）
+      writeSessionMetadataSidecar(this.metadataKernelRoot(), session);
       logger.debug('createSession:storage.createSession 完成', {
         sessionId,
         costMs: Date.now() - startedAt,
@@ -839,21 +852,33 @@ export class SessionGateway {
   /**
    * 获取会话
    */
+  private metadataKernelRoot(): string {
+    return join(resolveScopedDataDir(), 'session-kernel');
+  }
+
   async getSession(sessionId: string): Promise<UnifiedSession | null> {
+    const sidecar = readSessionMetadataSidecar(
+      this.metadataKernelRoot(),
+      sessionId
+    );
     const stored = await (await this.store()).getSession(sessionId);
-    if (stored) return stored;
+    if (stored) return mergeSessionSidecarInto(stored, sidecar);
     const kernelRead =
       this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
     const kernelGetSession = kernelRead?.getSession;
-    if (!kernelGetSession) return null;
+    if (!kernelGetSession) {
+      return sidecar ? sidecarToUnifiedSession(sidecar) : null;
+    }
     try {
-      return await kernelGetSession(sessionId);
+      const kernelSession = await kernelGetSession(sessionId);
+      if (kernelSession) return mergeSessionSidecarInto(kernelSession, sidecar);
+      return sidecar ? sidecarToUnifiedSession(sidecar) : null;
     } catch (err) {
       logger.warn('SessionGateway: 内核会话元数据读取失败，回退旧存储', {
         sessionId,
         error: errText(err),
       });
-      return null;
+      return sidecar ? sidecarToUnifiedSession(sidecar) : null;
     }
   }
 
@@ -904,6 +929,8 @@ export class SessionGateway {
       session.lastActivityAt = Date.now();
     }
     await (await this.store()).updateSession(session);
+    // #2933：metadata 更新同步落 kernel sidecar，写入路径逐步脱离 legacy session.json
+    writeSessionMetadataSidecar(this.metadataKernelRoot(), session);
     // M2：直写 storage 后失效 SessionStore 缓存对应 key（底层共用同一存储实例）
     this.sessionStore?.invalidate(session.id);
   }
@@ -1005,6 +1032,26 @@ export class SessionGateway {
         });
       }
     }
+    // #2933：合并 kernel metadata sidecar（覆盖 legacy session.json 的旧 metadata；含 sidecar-only）
+    try {
+      const kernelRoot = this.metadataKernelRoot();
+      const byId = new Map<string, UnifiedSession>();
+      for (const session of sessions) byId.set(session.id, session);
+      for (const sidecar of listSessionMetadataSidecars(kernelRoot)) {
+        const existing = byId.get(sidecar.sessionId);
+        byId.set(
+          sidecar.sessionId,
+          existing
+            ? mergeSessionSidecarInto(existing, sidecar)
+            : sidecarToUnifiedSession(sidecar)
+        );
+      }
+      sessions.splice(0, sessions.length, ...byId.values());
+    } catch (err) {
+      logger.warn('SessionGateway: 合并 kernel metadata sidecar 失败（继续旧链）', {
+        error: errText(err),
+      });
+    }
     // A1 临时对话：temporary 会话不入历史列表（仍可按 id 加载/恢复）
     // P3-1（2026-09-26）：显式 `includeTemporary: true` 时**不过滤** —— 启动期血缘重建需要全量会话。
     // （`includeTemporary` 是本层语义，存储层不消费未知键 ⇒ 直接透传即可，存储实现只读它认识的字段。）
@@ -1061,6 +1108,57 @@ export class SessionGateway {
           error: errText(err),
         });
       }
+    }
+    // #2933：lite 列表合并 kernel metadata sidecar（title/作用域/归档/已读等）
+    try {
+      const byId = new Map<string, LiteSessionSummary>();
+      for (const session of sessions) byId.set(session.id, session);
+      for (const sidecar of listSessionMetadataSidecars(
+        this.metadataKernelRoot()
+      )) {
+        const md = sidecar.metadata;
+        const summary: LiteSessionSummary = {
+          id: sidecar.sessionId,
+          ...(sidecar.title !== undefined ? { title: sidecar.title } : {}),
+          ...(sidecar.status !== undefined
+            ? { status: sidecar.status }
+            : {}),
+          updatedAt: new Date(
+            sidecar.updatedAt || Date.now()
+          ).toISOString(),
+          ...(typeof md['moduleType'] === 'string'
+            ? { moduleType: md['moduleType'] }
+            : {}),
+          ...(typeof md['projectId'] === 'string'
+            ? { projectId: md['projectId'] }
+            : {}),
+          ...(typeof md['workspaceId'] === 'string'
+            ? { workspaceId: md['workspaceId'] }
+            : {}),
+          ...(typeof md['archivedAt'] === 'string'
+            ? { archivedAt: md['archivedAt'] }
+            : {}),
+          ...(typeof md['section'] === 'string'
+            ? { section: md['section'] }
+            : {}),
+          ...(typeof md['lastReadAt'] === 'number'
+            ? { lastReadAt: md['lastReadAt'] }
+            : {}),
+          ...(md['temporary'] !== undefined
+            ? { temporary: md['temporary'] as boolean | string | null }
+            : {}),
+        };
+        const existing = byId.get(sidecar.sessionId);
+        byId.set(
+          sidecar.sessionId,
+          existing ? { ...existing, ...summary } : summary
+        );
+      }
+      sessions.splice(0, sessions.length, ...byId.values());
+    } catch (err) {
+      logger.warn('SessionGateway: 合并 kernel metadata sidecar 失败（继续旧链）', {
+        error: errText(err),
+      });
     }
     return sessions;
   }

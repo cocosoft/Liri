@@ -11,6 +11,7 @@
  */
 import { randomUUID } from 'crypto';
 import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
+import { resolveAgentToolTimeoutMs } from '@openliri/infra/config/shellTimeoutPolicy';
 import {
   Tool,
   ToolInfo,
@@ -234,6 +235,13 @@ const AGENT_PARAMS = [
     name: 'model',
     type: 'string' as const,
     description: '可选的模型覆盖：已注册的模型 ID',
+    required: false,
+  },
+  {
+    name: 'timeoutMs',
+    type: 'number' as const,
+    description:
+      '可选的执行超时预算（毫秒；缺省读 settings.agentTimeoutMs / AGENT_TOOL_TIMEOUT_MS / 600000，受宿主上限约束）',
     required: false,
   },
   {
@@ -715,6 +723,18 @@ export class AgentTool implements Tool {
     }
     if (input.model !== undefined && typeof input.model !== 'string') {
       return { result: false, message: 'model must be a string' };
+    }
+    if (input.timeoutMs !== undefined) {
+      if (
+        typeof input.timeoutMs !== 'number' ||
+        !Number.isFinite(input.timeoutMs) ||
+        input.timeoutMs <= 0
+      ) {
+        return {
+          result: false,
+          message: 'timeoutMs must be a positive number',
+        };
+      }
     }
     if (input.name !== undefined && typeof input.name !== 'string') {
       return { result: false, message: 'name must be a string' };
@@ -1204,6 +1224,10 @@ export class AgentTool implements Tool {
       subAgentPool
     );
 
+    // #2935 / O0-2：预算单一事实源（入参 > settings.agentTimeoutMs > env > 600s，夹紧 [1s,24h]）。
+    // 外层 ToolTimeoutWrapper 用同一解析结果 + 余量兜底 ⇒ 不会早于引擎自身超时截断。
+    const timeoutMs = resolveAgentToolTimeoutMs(input.timeoutMs);
+
     const engineInput = {
       agentId,
       systemPrompt,
@@ -1220,6 +1244,8 @@ export class AgentTool implements Tool {
       // P2-2（批次7）：轮次上限由 `SubAgentEngineConfig.defaultMaxTurns` 单一事实源
       //（`DEFAULT_SUBAGENT_MAX_TURNS`）决定；调用侧不再写 50 覆盖。
       model: input.model,
+      // #2935 / O0-2：与 AgentTool / 外层包装器同源的执行超时预算
+      timeoutMs,
       // 接线期③ ③-A（2026-09-24）：显式指派的角色（未指定 ⇒ 无分配边，不臆测）
       assignedRole: input.subagent_type,
       // BUG 5 修复（2026-08-27）：透传父级工具上下文（sessionId/权限域）给子代理内部工具调用

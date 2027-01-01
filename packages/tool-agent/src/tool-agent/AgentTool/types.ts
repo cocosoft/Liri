@@ -67,6 +67,8 @@ export interface AgentInput {
   subagent_type?: AgentType;
   /** 模型覆盖 */
   model?: string; // 模型 ID，由配置/模型体系提供（不硬编码）
+  /** 可选的执行超时预算（毫秒；受宿主上限裁剪，缺省读 settings.agentTimeoutMs/env/600s） */
+  timeoutMs?: number;
   /**
    * 内部执行关联标识（issue #136）：Coordinator 传入 taskId 作为台账/引擎 run id，
    * 使任务取消能命中同一条运行；不暴露给模型工具参数 schema。

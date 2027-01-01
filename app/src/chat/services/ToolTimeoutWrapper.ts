@@ -15,6 +15,7 @@ import {
   ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
   isToolWithModelTimeout,
   resolveAgentToolTimeoutMs,
+  resolveEffectiveToolTimeoutMs,
   resolveShellTimeoutPolicy,
   timeoutRemediationHint,
 } from '@openliri/infra/config/shellTimeoutPolicy';
@@ -95,7 +96,8 @@ export async function withToolTimeout(
   const effectiveTimeout = Math.min(
     timeoutMs ??
       (isAgentTool
-        ? resolveAgentToolTimeoutMs()
+        ? (resolveEffectiveToolTimeoutMs('agent', toolCall.arguments) ??
+          resolveAgentToolTimeoutMs())
         : envTimeout || policyCap),
     timeoutCap
   );
@@ -143,14 +145,18 @@ export async function withToolTimeout(
         const remediation = isToolWithModelTimeout(toolCall.name)
           ? `；${timeoutRemediationHint()}`
           : '';
+        // #2935：外层包装器超时与引擎自身超时在错误文案/元数据上双口径可区分
+        const layerTag = isAgentTool
+          ? '（timeoutSource=agent_tool_wrapper）'
+          : '';
         resolve({
           toolCallId: toolCall.id,
           toolName: toolCall.name,
           result: partial?.output ?? null,
           error: partial
             ? `工具执行超时（${effectiveTimeout}ms）；已返回超时前的部分进度` +
-              `（${partial.eventCount} 条，非最终结果）${remediation}`
-            : `工具执行超时（${effectiveTimeout}ms）${remediation}`,
+              `（${partial.eventCount} 条，非最终结果）${layerTag}${remediation}`
+            : `工具执行超时（${effectiveTimeout}ms）${layerTag}${remediation}`,
           // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：超时结果此前缺 `failureKind`
           // ⇒ 事件层 `isError=true` 但归因空（INV-EC-O2），熔断分型也无法区分执行失败。
           failureKind: 'tool_error',

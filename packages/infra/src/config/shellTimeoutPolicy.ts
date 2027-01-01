@@ -37,7 +37,7 @@ export const SHELL_TIMEOUT_SETTINGS_KEY = 'settings.shellTimeout';
 const SHELL_TIMEOUT_MAX_ENV = 'LIRI_SHELL_MAX_TIMEOUT_MS';
 
 export const AGENT_TOOL_TIMEOUT_ENV = 'AGENT_TOOL_TIMEOUT_MS';
-const AGENT_TIMEOUT_SETTINGS_KEY = 'settings.agentTimeoutMs';
+export const AGENT_TIMEOUT_SETTINGS_KEY = 'settings.agentTimeoutMs';
 
 export interface ShellTimeoutPolicy {
   /** 未显式传 timeout 时的默认超时（ms） */
@@ -192,7 +192,12 @@ export function resolveEffectiveToolTimeoutMs(
       args && typeof args === 'object'
         ? (args as Record<string, unknown>)['timeoutMs']
         : undefined;
-    return resolveAgentToolTimeoutMs(override);
+    // 外层包装器是**兜底**：必须晚于引擎自身预算（同源 + 余量），让引擎先以
+    // timeoutSource=agent_engine 自报超时并回传部分进度；绝不允许外层早于引擎截断。
+    return Math.min(
+      resolveAgentToolTimeoutMs(override) + SHELL_TIMEOUT_GRACE_MS,
+      ABSOLUTE_SHELL_TIMEOUT_CAP_MS
+    );
   }
   const requested = getRequestedToolTimeoutMs(toolName, args);
   if (requested === undefined) return undefined;

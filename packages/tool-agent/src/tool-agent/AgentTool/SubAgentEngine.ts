@@ -168,6 +168,8 @@ export interface SubAgentRequest {
   maxTurns?: number;
   /** 模型覆盖 */
   model?: string;
+  /** #2935 / O0-2：请求级执行超时预算（毫秒；缺省回退引擎配置/600s） */
+  timeoutMs?: number;
   /**
    * 接线期③ ③-A（2026-09-24）：本次执行**被指派的角色/类型**（如 `architect`）。
    *
@@ -359,7 +361,14 @@ export class SubAgentEngine {
     // 整体超时保护：超时后自动 abort，防止子代理永久挂起
     // O4：超时**单独置位**（`terminationReason` 只会是 'aborted'，无法与用户中止区分）
     let timedOut = false;
-    const timeoutMs = this.config.timeoutMs;
+    // #2935 / O0-2：请求级预算优先（由 AgentTool 同源解析并夹紧），缺省回退引擎配置
+    const requestedTimeoutMs = request.timeoutMs;
+    const timeoutMs =
+      typeof requestedTimeoutMs === 'number' &&
+      Number.isFinite(requestedTimeoutMs) &&
+      requestedTimeoutMs > 0
+        ? Math.max(1, Math.floor(requestedTimeoutMs))
+        : this.config.timeoutMs;
     const timeoutTimer = setTimeout(() => {
       if (!abortController.signal.aborted) {
         timedOut = true;

@@ -15,12 +15,16 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { configManager } from '@openliri/infra/config';
 import {
   ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
+  AGENT_TIMEOUT_SETTINGS_KEY,
+  AGENT_TOOL_TIMEOUT_ENV,
+  DEFAULT_AGENT_TOOL_TIMEOUT_MS,
   DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
   DEFAULT_SHELL_TIMEOUT_CAP_MS,
   SHELL_TIMEOUT_GRACE_MS,
   SHELL_TIMEOUT_SETTINGS_KEY,
   formatShellTimeoutError,
   normalizeShellTimeoutPolicy,
+  resolveAgentToolTimeoutMs,
   resolveEffectiveToolTimeoutMs,
   resolveShellTimeoutPolicy,
   timeoutRemediationHint,
@@ -94,7 +98,7 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     });
   });
 
-  test('有效超时 = min(自报 + 余量, 宿主上限)；仅对 shell/code_run 生效', () => {
+  test('有效超时 = min(自报 + 余量, 宿主上限)；shell/code_run 与 agent 各有预算', () => {
     configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, undefined);
     // 默认上限 300s：600s 自报被宿主上限封顶
     expect(resolveEffectiveToolTimeoutMs('bash', { timeout: 600_000 })).toBe(
@@ -110,12 +114,23 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     expect(resolveEffectiveToolTimeoutMs('bash', { timeout: 60_000 })).toBe(
       60_000 + SHELL_TIMEOUT_GRACE_MS
     );
+<<<<<<< HEAD
     // #2935：agent 走独立 600s 预算，不再被 shell 300s 上限截断
     expect(
       resolveEffectiveToolTimeoutMs('agent', { timeout: 600_000 })
     ).toBe(600_000);
     // 非 shell/code_run 工具 / 未自报 / 非法值 ⇒ undefined
     expect(resolveEffectiveToolTimeoutMs('writer', { timeout: 60_000 })).toBeUndefined();
+=======
+    // #2935：agent 独立预算（默认 600s），外层包装器 = 引擎预算 + 余量（保证不早于引擎自身超时）
+    expect(
+      resolveEffectiveToolTimeoutMs('agent', { timeout: 600_000 })
+    ).toBe(DEFAULT_AGENT_TOOL_TIMEOUT_MS + SHELL_TIMEOUT_GRACE_MS);
+    expect(
+      resolveEffectiveToolTimeoutMs('agent', { timeoutMs: 120_000 })
+    ).toBe(120_000 + SHELL_TIMEOUT_GRACE_MS);
+    // 未自报 / 非法值 ⇒ shell 工具仍 undefined
+>>>>>>> 7945813037 (fix(agent): align agent timeout budget across tool schema, wrapper and engine (#2935))
     expect(resolveEffectiveToolTimeoutMs('bash', {})).toBeUndefined();
     expect(
       resolveEffectiveToolTimeoutMs('bash', { timeout: -1 })
@@ -132,6 +147,33 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     expect(
       resolveEffectiveToolTimeoutMs('code_run', { timeoutMs: 600_000 })
     ).toBe(600_000 + SHELL_TIMEOUT_GRACE_MS);
+  });
+
+  test('#2935 agent 预算解析：入参 > settings.agentTimeoutMs > env > 600s，并夹在 [1s, 24h]', () => {
+    const prevSetting = configManager.getConfigValue(
+      AGENT_TIMEOUT_SETTINGS_KEY
+    );
+    const prevEnv = process.env[AGENT_TOOL_TIMEOUT_ENV];
+    try {
+      configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, undefined);
+      delete process.env[AGENT_TOOL_TIMEOUT_ENV];
+      expect(resolveAgentToolTimeoutMs()).toBe(DEFAULT_AGENT_TOOL_TIMEOUT_MS);
+
+      configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, 90_000);
+      expect(resolveAgentToolTimeoutMs()).toBe(90_000);
+      expect(resolveAgentToolTimeoutMs(120_000)).toBe(120_000);
+
+      // 低于下限 / 高于上限 / 非法值：夹紧或回落默认
+      expect(resolveAgentToolTimeoutMs(10)).toBe(1_000);
+      expect(resolveAgentToolTimeoutMs(999_999_999)).toBe(
+        ABSOLUTE_SHELL_TIMEOUT_CAP_MS
+      );
+      expect(resolveAgentToolTimeoutMs('abc')).toBe(90_000);
+    } finally {
+      configManager.setConfigValue(AGENT_TIMEOUT_SETTINGS_KEY, prevSetting);
+      if (prevEnv === undefined) delete process.env[AGENT_TOOL_TIMEOUT_ENV];
+      else process.env[AGENT_TOOL_TIMEOUT_ENV] = prevEnv;
+    }
   });
 
   test('validateShellTimeoutRequest：超限给可行动错误；调大上限后通过', () => {

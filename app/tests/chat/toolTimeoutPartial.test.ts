@@ -58,6 +58,8 @@ describe('withToolTimeout：超时回传部分进度', () => {
     expect(result.metadata?.partial).toBe(true);
     expect(result.metadata?.partialEventCount).toBe(2);
     expect(result.metadata?.retryable).toBe(false);
+    // #2935：外层包装器超时与引擎超时在归因上可区分
+    expect(result.metadata?.timeoutSource).toBe('agent_tool_wrapper');
   });
 
   it('无 getPartial ⇒ 保持原超时结果（result=null，不伪造部分结果）', async () => {

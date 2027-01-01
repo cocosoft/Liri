@@ -157,6 +157,8 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
         border_style: 'dashed',
         text_shadow: true,
         text_stroke: true,
+        text_shadow_color: '#112233',
+        text_shadow_offset: 4,
       },
       expectedRevision: 0,
     });
@@ -173,6 +175,8 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(stampOverlay?.borderStyle).toBe('dashed');
     expect(stampOverlay?.textShadow).toBe(true);
     expect(stampOverlay?.textStroke).toBe(true);
+    expect(stampOverlay?.textShadowColor).toBe('#112233');
+    expect(stampOverlay?.textShadowOffset).toBe(4);
     const annotation = await service.applyOperation('pdf-sess-1', {
       origin: 'user',
       operation: {

@@ -287,6 +287,8 @@ export const zhWorkspaceOffice = {
   pdfOverlayBorderDotted: "点线",
   pdfOverlayTextShadow: "文字阴影",
   pdfOverlayTextStroke: "文字描边",
+  pdfOverlayTextShadowColor: "阴影颜色",
+  pdfOverlayTextShadowOffset: "阴影偏移",
   pdfOverlayRotateLeft: "逆时针旋转 15°",
   pdfOverlayRotateRight: "顺时针旋转 15°",
   pdfFormFieldFailed: "填写表单字段失败",

@@ -89,6 +89,12 @@ export function PdfOverlayInspector({
   const [borderRadius, setBorderRadius] = useState(
     String(overlay.borderRadius ?? ""),
   );
+  const [textShadowColor, setTextShadowColor] = useState(
+    normalizeColor(overlay.textShadowColor ?? "#000000"),
+  );
+  const [textShadowOffset, setTextShadowOffset] = useState(
+    String(overlay.textShadowOffset ?? ""),
+  );
   const [text, setText] = useState(overlay.text ?? "");
 
   useEffect(() => {
@@ -107,6 +113,10 @@ export function PdfOverlayInspector({
     setFillEnabled(Boolean(overlay.fillColor));
     setFillColor(normalizeColor(overlay.fillColor ?? "#ffffff"));
     setBorderRadius(String(overlay.borderRadius ?? ""));
+    setTextShadowColor(
+      normalizeColor(overlay.textShadowColor ?? "#000000"),
+    );
+    setTextShadowOffset(String(overlay.textShadowOffset ?? ""));
     setText(overlay.text ?? "");
   }, [
     overlay.revision,
@@ -122,6 +132,8 @@ export function PdfOverlayInspector({
     overlay.borderColor,
     overlay.fillColor,
     overlay.borderRadius,
+    overlay.textShadowColor,
+    overlay.textShadowOffset,
     overlay.text,
     defaultWidth,
     defaultHeight,
@@ -145,6 +157,8 @@ export function PdfOverlayInspector({
         setBorderWidth(String(current));
       } else if (patchKey === "border_radius") {
         setBorderRadius(String(current));
+      } else if (patchKey === "text_shadow_offset") {
+        setTextShadowOffset(String(current));
       }
       return;
     }
@@ -554,6 +568,60 @@ export function PdfOverlayInspector({
             />
             {t("office.pdfOverlayTextShadow", "文字阴影")}
           </label>
+          {overlay.textShadow && (
+            <>
+              <label className="flex items-center gap-1">
+                {t("office.pdfOverlayTextShadowColor", "阴影颜色")}
+                <input
+                  type="color"
+                  data-testid="pdf-overlay-inspector-text-shadow-color"
+                  value={textShadowColor}
+                  onChange={(event) =>
+                    setTextShadowColor(event.target.value)
+                  }
+                  onBlur={() => {
+                    const next = normalizeColor(textShadowColor);
+                    if (
+                      next !==
+                      normalizeColor(overlay.textShadowColor ?? "#000000")
+                    ) {
+                      onUpdate({ text_shadow_color: next });
+                    }
+                  }}
+                  className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                {t("office.pdfOverlayTextShadowOffset", "阴影偏移")}
+                <input
+                  type="number"
+                  data-testid="pdf-overlay-inspector-text-shadow-offset"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={textShadowOffset}
+                  placeholder="auto"
+                  onChange={(event) =>
+                    setTextShadowOffset(event.target.value)
+                  }
+                  onBlur={() => {
+                    if (!textShadowOffset.trim()) return;
+                    commitNumber(
+                      textShadowOffset,
+                      0,
+                      100,
+                      "text_shadow_offset",
+                      overlay.textShadowOffset ?? 0,
+                    );
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                  className={inputClass}
+                />
+              </label>
+            </>
+          )}
           <label className="flex items-center gap-1">
             <input
               type="checkbox"

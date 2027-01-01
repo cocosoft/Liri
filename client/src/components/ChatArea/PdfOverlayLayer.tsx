@@ -191,12 +191,44 @@ export function PdfOverlayLayer({
     const current = dragRef.current;
     if (!current) return;
     event.stopPropagation();
-    const { dx, dy } = viewportDeltaToPdfDelta(
+    const rawDelta = viewportDeltaToPdfDelta(
       event.clientX - current.startClientX,
       event.clientY - current.startClientY,
       pageViewport,
       pageCssWidth,
     );
+    const groupRevisions = current.groupRevisions;
+    const selectedBoxes = overlays
+      .filter((item) =>
+        groupRevisions
+          ? groupRevisions.includes(item.revision)
+          : item.revision === current.revision,
+      )
+      .map((item) => overlayBox(item));
+    let dx = rawDelta.dx;
+    let dy = rawDelta.dy;
+    if (selectedBoxes.length > 0) {
+      const minX = Math.min(...selectedBoxes.map((item) => item.x));
+      const maxX = Math.max(
+        ...selectedBoxes.map((item) => item.x + item.width),
+      );
+      const minY = Math.min(...selectedBoxes.map((item) => item.y));
+      const maxY = Math.max(
+        ...selectedBoxes.map((item) => item.y + item.height),
+      );
+      const minDx = -minX;
+      const maxDx = pageSize.width - maxX;
+      const minDy = -minY;
+      const maxDy = pageSize.height - maxY;
+      dx =
+        minDx > maxDx
+          ? 0
+          : Math.min(Math.max(dx, minDx), maxDx);
+      dy =
+        minDy > maxDy
+          ? 0
+          : Math.min(Math.max(dy, minDy), maxDy);
+    }
     const next = {
       ...current,
       dx,

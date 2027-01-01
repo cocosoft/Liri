@@ -4,7 +4,7 @@
  * 用法（在 app/ 下运行）：
  *   bun run scripts/session-kernel-maintenance.ts <command> \
  *     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \
- *     [--policy=<canary 策略文件>] [--session-id=<会话ID>] [--execute]
+ *     [--session-id=<会话ID>] [--execute]
  *
  * 命令：
  *   migrate    批量迁移（默认 dry-run；--execute 才写入）
@@ -32,7 +32,7 @@ const HELP = `用法:
   bun run scripts/session-kernel-maintenance.ts <migrate|status|verify|rollback-generation|doctor|compress|soak|recover|upgrade-format|diff|bisect|replay> \\
     [--html] \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
-    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--limit=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
+    [--session-id=<会话ID>] [--target-generation=<N>] [--limit=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
 `;
 
 function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
@@ -122,7 +122,6 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command: command as SessionKernelCommand,
     legacySessionsDir: legacyDir,
     kernelSessionsDir: kernelDir,
-    ...(values['policy'] ? { policyFilePath: values['policy'] } : {}),
     ...(values['session-id'] ? { sessionId: values['session-id'] } : {}),
     ...(values['target-generation']
       ? { targetGeneration: Number.parseInt(values['target-generation'], 10) }

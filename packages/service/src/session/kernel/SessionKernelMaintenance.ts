@@ -76,7 +76,6 @@ export interface SessionKernelMaintenanceOptions {
   command: SessionKernelCommand;
   legacySessionsDir: string;
   kernelSessionsDir: string;
-  policyFilePath?: string;
   /** 会话 ID（rollback 专用） */
   sessionId?: string;
   /** migrate 专用：默认 false（dry-run） */

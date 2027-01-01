@@ -44,8 +44,6 @@ export interface MaintenanceRecoveryReport {
 export interface RunMaintenanceRecoveryOptions {
   legacySessionsDir: string;
   kernelSessionsDir: string;
-  /** @deprecated 双轨金丝雀回滚已退休，保留字段仅为兼容旧调用方 */
-  policyFilePath?: string;
   execute?: boolean;
 }
 

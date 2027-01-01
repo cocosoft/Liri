@@ -26,8 +26,6 @@ const MAX_INTERVAL_MS = Math.pow(2, 31) - 1;
 export interface SessionMaintenanceSchedulerOptions {
   legacySessionsDir: string;
   kernelSessionsDir: string;
-  /** @deprecated 双轨金丝雀回滚已退休（忽略） */
-  policyFilePath?: string;
   intervalMs: number;
   execute: boolean;
   coldAfterMs?: number;

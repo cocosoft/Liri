@@ -64,6 +64,9 @@ export function overlayCreateOperation(
       ...(overlay.textShadowOffset !== undefined
         ? { text_shadow_offset: overlay.textShadowOffset }
         : {}),
+      ...(overlay.textShadowAngle !== undefined
+        ? { text_shadow_angle: overlay.textShadowAngle }
+        : {}),
       ...(overlay.textStrokeColor
         ? { text_stroke_color: overlay.textStrokeColor }
         : {}),
@@ -115,6 +118,9 @@ export function overlayCreateOperation(
       ...(overlay.textShadowOffset !== undefined
         ? { text_shadow_offset: overlay.textShadowOffset }
         : {}),
+      ...(overlay.textShadowAngle !== undefined
+        ? { text_shadow_angle: overlay.textShadowAngle }
+        : {}),
       ...(overlay.textStrokeColor
         ? { text_stroke_color: overlay.textStrokeColor }
         : {}),
@@ -163,6 +169,9 @@ export function overlayCreateOperation(
         : {}),
       ...(overlay.textShadowOffset !== undefined
         ? { text_shadow_offset: overlay.textShadowOffset }
+        : {}),
+      ...(overlay.textShadowAngle !== undefined
+        ? { text_shadow_angle: overlay.textShadowAngle }
         : {}),
       ...(overlay.textStrokeColor
         ? { text_stroke_color: overlay.textStrokeColor }

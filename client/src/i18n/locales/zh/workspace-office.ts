@@ -289,6 +289,7 @@ export const zhWorkspaceOffice = {
   pdfOverlayTextStroke: "文字描边",
   pdfOverlayTextShadowColor: "阴影颜色",
   pdfOverlayTextShadowOffset: "阴影偏移",
+  pdfOverlayTextShadowAngle: "阴影角度",
   pdfOverlayTextStrokeColor: "描边颜色",
   pdfOverlayTextStrokeWidth: "描边宽度",
   pdfOverlayRotateLeft: "逆时针旋转 15°",

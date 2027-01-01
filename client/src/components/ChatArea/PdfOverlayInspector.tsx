@@ -95,6 +95,9 @@ export function PdfOverlayInspector({
   const [textShadowOffset, setTextShadowOffset] = useState(
     String(overlay.textShadowOffset ?? ""),
   );
+  const [textShadowAngle, setTextShadowAngle] = useState(
+    String(overlay.textShadowAngle ?? 45),
+  );
   const [textStrokeColor, setTextStrokeColor] = useState(
     normalizeColor(overlay.textStrokeColor ?? "#000000"),
   );
@@ -123,6 +126,7 @@ export function PdfOverlayInspector({
       normalizeColor(overlay.textShadowColor ?? "#000000"),
     );
     setTextShadowOffset(String(overlay.textShadowOffset ?? ""));
+    setTextShadowAngle(String(overlay.textShadowAngle ?? 45));
     setTextStrokeColor(
       normalizeColor(overlay.textStrokeColor ?? "#000000"),
     );
@@ -144,6 +148,7 @@ export function PdfOverlayInspector({
     overlay.borderRadius,
     overlay.textShadowColor,
     overlay.textShadowOffset,
+    overlay.textShadowAngle,
     overlay.textStrokeColor,
     overlay.textStrokeWidth,
     overlay.text,
@@ -171,6 +176,8 @@ export function PdfOverlayInspector({
         setBorderRadius(String(current));
       } else if (patchKey === "text_shadow_offset") {
         setTextShadowOffset(String(current));
+      } else if (patchKey === "text_shadow_angle") {
+        setTextShadowAngle(String(current));
       } else if (patchKey === "text_stroke_width") {
         setTextStrokeWidth(String(current));
       }
@@ -626,6 +633,34 @@ export function PdfOverlayInspector({
                       100,
                       "text_shadow_offset",
                       overlay.textShadowOffset ?? 0,
+                    );
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                {t("office.pdfOverlayTextShadowAngle", "阴影角度")}
+                <input
+                  type="number"
+                  data-testid="pdf-overlay-inspector-text-shadow-angle"
+                  min={0}
+                  max={360}
+                  step={5}
+                  value={textShadowAngle}
+                  onChange={(event) =>
+                    setTextShadowAngle(event.target.value)
+                  }
+                  onBlur={() => {
+                    if (!textShadowAngle.trim()) return;
+                    commitNumber(
+                      textShadowAngle,
+                      0,
+                      360,
+                      "text_shadow_angle",
+                      overlay.textShadowAngle ?? 45,
                     );
                   }}
                   onKeyDown={(event) => {

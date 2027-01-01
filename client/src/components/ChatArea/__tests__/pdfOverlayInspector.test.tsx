@@ -185,6 +185,7 @@ describe("PdfOverlayInspector", () => {
         textStroke: true,
         textShadowColor: "#123456",
         textShadowOffset: 4,
+        textShadowAngle: 120,
         textStrokeColor: "#654321",
         textStrokeWidth: 1.5,
       }),
@@ -205,6 +206,7 @@ describe("PdfOverlayInspector", () => {
       text_stroke: true,
       text_shadow_color: "#123456",
       text_shadow_offset: 4,
+      text_shadow_angle: 120,
       text_stroke_color: "#654321",
       text_stroke_width: 1.5,
     });
@@ -402,6 +404,12 @@ describe("PdfOverlayInspector", () => {
     fireEvent.change(offset, { target: { value: "4" } });
     fireEvent.blur(offset);
     expect(onUpdate).toHaveBeenCalledWith({ text_shadow_offset: 4 });
+    const angle = screen.getByTestId(
+      "pdf-overlay-inspector-text-shadow-angle",
+    ) as HTMLInputElement;
+    fireEvent.change(angle, { target: { value: "135" } });
+    fireEvent.blur(angle);
+    expect(onUpdate).toHaveBeenCalledWith({ text_shadow_angle: 135 });
   });
 
   it("启用文字描边后可设置描边颜色与宽度", () => {

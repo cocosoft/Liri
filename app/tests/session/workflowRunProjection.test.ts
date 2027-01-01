@@ -17,7 +17,7 @@ import { deriveMessagesFromEvents } from '@modules/session/storage/EventMessageD
 import type { Message } from '@modules/session/types/message';
 import type { LiriEvent } from '@modules/session/types/events';
 
-/** EventLogStorage 实例仅满足构造签名，convertMessage 不触达存储层 */
+/** TestEventLog 实例仅满足构造签名，convertMessage 不触达存储层 */
 const RUN_ID = 'wf_1700000000000_1';
 
 function convert(metadata: Record<string, unknown> | undefined) {
@@ -285,4 +285,5 @@ describe('workflowRun 落盘投影（MessageToEventMigrator）', () => {
     expect(data.steps.every((s) => s.status === 'completed')).toBe(true);
   });
 });
+
 

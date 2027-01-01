@@ -19,7 +19,7 @@ import { sanitizeEvent } from '@modules/session/storage/eventSanitize.js';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
 
-/** 用**真实**校验器走一遍（与落盘路径 `EventLogStorage.append` 同一函数） */
+/** 用**真实**校验器走一遍（与落盘路径 `TestEventLog.append` 同一函数） */
 function sanitize(data: LiriEventMap['context/compaction']): {
   ok: boolean;
   reason?: string;
@@ -101,3 +101,4 @@ describe('context/compaction 载荷可通过 D1 无损校验（2026-09-25）', (
     expect(sanitize(onlyEnvelope).ok).toBe(true);
   });
 });
+

@@ -59,7 +59,7 @@ describe('replayTimelineUntil：只读投影', () => {
 
   it('计数来自切片，不把被裁掉的事件算进去', () => {
     // 用切片函数直接断言计数口径（派生本身由既有 deriveMessagesFromEvents 的测试覆盖，
-    // 此处不构造半成品事件去喂派生器 —— 生产事件的 data 形状由 EventLogStorage 保证）
+    // 此处不构造半成品事件去喂派生器 —— 生产事件的 data 形状由 TestEventLog 保证）
     const slice = sliceEventsUntil(makeEvents(), 2);
     expect(slice.events).toHaveLength(2);
   });
@@ -86,3 +86,4 @@ describe('replayTimelineUntil：只读投影', () => {
     expect(computeIsHistoricalSlice(makeEvents(), 99)).toBe(false);
   });
 });
+

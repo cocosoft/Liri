@@ -30,7 +30,7 @@ import {
 } from '@modules/context-engine/compaction/StructuredCompactionPrompt';
 import type { ChatMessage } from '../../src/ai/models/types';
 
-/** 内存追加器：模拟 `EventLogStorage.append` 的 seq 原子分配（seq<=0 ⇒ 分配 tail+1） */
+/** 内存追加器：模拟 `TestEventLog.append` 的 seq 原子分配（seq<=0 ⇒ 分配 tail+1） */
 function makeAppender() {
   const written: LiriEvent[] = [];
   let tail = 0;
@@ -473,3 +473,4 @@ describe('endRequest — request/end（L3 尝试收口契约，2026-12-12）', (
     expect(res).toEqual({ ok: false, reason: 'seq-conflict', tailSeq: 0 });
   });
 });
+

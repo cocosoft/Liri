@@ -1,5 +1,5 @@
 /**
- * 测试用轻量事件日志（替代已退休的 legacy EventLogStorage）。
+ * 测试用轻量事件日志（替代已退休的 legacy TestEventLog）。
  * 仅提供测试需要的 append/read/getTailSeq/appendBatch/getFilePath/exists 语义。
  */
 import fs from 'node:fs';
@@ -112,3 +112,4 @@ export class TestEventLog {
   async flush(): Promise<void> {}
   async close(): Promise<void> {}
 }
+

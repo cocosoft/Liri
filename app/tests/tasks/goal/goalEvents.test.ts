@@ -48,7 +48,7 @@ function makeStore(): TaskGoalStore {
 }
 
 /**
- * 内存追加器：模拟 `EventLogStorage.append` 的 seq 原子分配（seq<=0 ⇒ 分配 tail+1）。
+ * 内存追加器：模拟 `TestEventLog.append` 的 seq 原子分配（seq<=0 ⇒ 分配 tail+1）。
  * 与 `tests/chat/requestBoundary.test.ts` 同法（只模拟 seq 分配，不模拟事件内容）。
  */
 function makeSink(): LiriEvent[] {
@@ -450,3 +450,4 @@ describe('不伪造：未装配追加器 / 追加器异常时的行为', () => {
     expect(text.length).toBeGreaterThan(0);
   });
 });
+

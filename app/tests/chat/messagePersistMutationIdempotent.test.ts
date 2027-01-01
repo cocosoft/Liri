@@ -12,7 +12,7 @@ import type { Message } from '@modules/session/types/message';
 import type { ChatSession } from '@modules/session/types/session';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { DataSessionStatus } from '@openliri/kernel';
-import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import { TestEventLog } from '../helpers/TestEventLog';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 
@@ -23,7 +23,7 @@ describe('SESS-15：载荷改写后仍保持落盘幂等', () => {
   it('assistant 补 model 后，同一消息对象再次落盘不再追加', async () => {
     const sid = 'sess-mutation';
     mkdirSync(join(dir, 'default', sid), { recursive: true });
-    const log = new EventLogStorage(sid, 'default', dir);
+    const log = new TestEventLog(sid, 'default', dir);
     const sent: UnifiedMessage[] = [];
     const session = {
       id: sid,
@@ -72,4 +72,5 @@ describe('SESS-15：载荷改写后仍保持落盘幂等', () => {
     expect(sent).toHaveLength(1);
   });
 });
+
 

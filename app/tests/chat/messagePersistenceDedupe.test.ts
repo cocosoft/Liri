@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LiriEvent } from '@modules/session/types/events';
-import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import { TestEventLog } from '../helpers/TestEventLog';
 import type { Message } from '@modules/session/types/message';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 import {
@@ -84,7 +84,7 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
   it('同一 toolCallId 已有终态结果 ⇒ 不再追加第二条', async () => {
     const sid = 'sess-dup';
     mkdirSync(join(dir, 'default', sid), { recursive: true });
-    const log = new EventLogStorage(sid, 'default', dir);
+    const log = new TestEventLog(sid, 'default', dir);
 
     await log.append({
       type: 'assistant/tool_call',
@@ -162,7 +162,7 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
   it('新 tool/result 事件回填 assistant/tool_call 的工具名', async () => {
     const sid = 'sess-name';
     mkdirSync(join(dir, 'default', sid), { recursive: true });
-    const log = new EventLogStorage(sid, 'default', dir);
+    const log = new TestEventLog(sid, 'default', dir);
 
     // 流式路径已实时写入 tool_call（带 name），TAOR 持久化的 tool 消息 metadata 无 toolName
     await log.append({
@@ -229,4 +229,5 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
     expect((result!.data as { toolName?: string }).toolName).toBe('glob');
   });
 });
+
 

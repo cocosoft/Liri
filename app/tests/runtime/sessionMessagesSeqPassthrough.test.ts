@@ -9,7 +9,7 @@ import { afterEach, describe, it, expect } from 'bun:test';
 
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
 import { setSessionGatewayKernelReadProvider } from '@modules/session';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session.js';
@@ -35,7 +35,7 @@ function makeSubject(events: LiriEvent[]): SessionMessagesRead {
     exists: () => true,
     getTailSeq: async () => events.at(-1)?.seq ?? 0,
     read: async () => events,
-  } as unknown as EventLogStorage;
+  } as unknown as TestEventLog;
   const chatManager = {
     _getOrCreateEventLog: () => eventLog,
     // 无投影 ⇒ 纯事件派生（不受 messages.jsonl 覆盖）
@@ -76,3 +76,4 @@ describe('getSessionMessages 的 seq 透传（H1 补漏）', () => {
     expect(result.messages.map((m) => m.id)).toEqual(['u1', 'a1']);
   });
 });
+

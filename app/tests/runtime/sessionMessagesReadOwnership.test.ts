@@ -12,7 +12,7 @@ import { afterEach, describe, it, expect } from 'bun:test';
 
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
 import { setSessionGatewayKernelReadProvider } from '@modules/session';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session.js';
 import type { Principal } from '@openliri/kernel/identity/principal';
@@ -51,7 +51,7 @@ function makeSubject(opts: {
       opts.onEventLogRead?.();
       return [];
     },
-  } as unknown as EventLogStorage;
+  } as unknown as TestEventLog;
 
   const chatManager = {
     _getOrCreateEventLog: () => eventLog,
@@ -147,3 +147,4 @@ describe('SessionMessagesRead 归属校验（多租户 P3 续）', () => {
     expect(verify.reason).toContain('无事件日志');
   });
 });
+

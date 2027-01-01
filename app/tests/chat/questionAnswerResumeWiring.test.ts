@@ -12,7 +12,7 @@ import { describe, expect, it, beforeEach } from 'bun:test';
 
 import { ChatRollback } from '../../src/chat/manager/rollback';
 import type { SessionGateway } from '@modules/session/SessionGateway';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 import type { MessageService } from '../../src/chat/services/MessageService';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
@@ -36,11 +36,11 @@ function ev(
 }
 
 /** 事件日志替身：按给定事件返回（`getTailSeq` 固定，便于验证窗口下界） */
-function fakeLog(events: LiriEvent[]): EventLogStorage {
+function fakeLog(events: LiriEvent[]): TestEventLog {
   return {
     getTailSeq: async () => 100,
     read: async () => events,
-  } as unknown as EventLogStorage;
+  } as unknown as TestEventLog;
 }
 
 interface Harness {
@@ -202,3 +202,4 @@ describe('ChatRollback.resolveInteraction — L4 答复触发续跑', () => {
     expect(getQuestionAnswerResumeRegistry().size()).toBe(0);
   });
 });
+

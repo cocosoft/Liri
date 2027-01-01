@@ -17,7 +17,7 @@ import type { Message } from '@modules/session/types/message';
 import type { ChatSession } from '@modules/session/types/session';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { DataSessionStatus } from '@openliri/kernel';
-import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import { TestEventLog } from '../helpers/TestEventLog';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 
@@ -26,7 +26,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 function makeHarness(sid: string) {
   mkdirSync(join(dir, 'default', sid), { recursive: true });
-  const log = new EventLogStorage(sid, 'default', dir);
+  const log = new TestEventLog(sid, 'default', dir);
   const sent: UnifiedMessage[] = [];
   const session = {
     id: sid,
@@ -101,4 +101,5 @@ describe('P0-1：工具轮早期快照后，终态正文仍能落盘', () => {
     expect(await log.getTailSeq()).toBe(tailBefore);
   });
 });
+
 

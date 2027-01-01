@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
 import { setSessionGatewayKernelReadProvider } from '@modules/session';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session.js';
@@ -36,7 +36,7 @@ function makeSubject(events: LiriEvent[] = EVENTS): SessionMessagesRead {
     exists: () => true,
     getTailSeq: async () => events.at(-1)?.seq ?? 0,
     read: async () => events,
-  } as unknown as EventLogStorage;
+  } as unknown as TestEventLog;
   const chatManager = {
     _getOrCreateEventLog: () => eventLog,
     getSessionGateway: () => ({ getMessages: async () => [] }),
@@ -100,3 +100,4 @@ describe('历史消息稳定分页 cursor（T7）', () => {
     ).rejects.toThrow(/invalid_cursor/);
   });
 });
+

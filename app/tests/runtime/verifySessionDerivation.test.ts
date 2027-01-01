@@ -15,7 +15,7 @@
 import { afterEach, describe, it, expect } from 'bun:test';
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
 import { setSessionGatewayKernelReadProvider } from '@modules/session';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session.js';
@@ -26,13 +26,13 @@ const SID = 'session_verify_test';
 function fakeEventLog(opts: {
   exists: boolean;
   events: LiriEvent[];
-}): EventLogStorage {
+}): TestEventLog {
   return {
     exists: () => opts.exists,
     events: opts.events,
     getTailSeq: async () => opts.events.at(-1)?.seq ?? 0,
     read: async () => opts.events,
-  } as unknown as EventLogStorage;
+  } as unknown as TestEventLog;
 }
 
 afterEach(() => setSessionGatewayKernelReadProvider(null));
@@ -47,7 +47,7 @@ function ev(
 
 /** 造被测实例（假 chatManager/sessionManager，零真盘） */
 function makeSubject(opts: {
-  eventLog?: EventLogStorage;
+  eventLog?: TestEventLog;
   messages?: unknown[];
 }): SessionMessagesRead {
   setSessionGatewayKernelReadProvider(() => ({
@@ -117,3 +117,4 @@ describe('SessionMessagesRead.verifySessionDerivation（P1-15）', () => {
     expect(r.diff).toBeDefined();
   });
 });
+

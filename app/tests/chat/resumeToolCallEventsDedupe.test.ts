@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import { TestEventLog } from '../helpers/TestEventLog';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';
 import type { Message } from '@modules/session/types/message';
@@ -18,12 +18,12 @@ import type { Message } from '@modules/session/types/message';
 const dir = mkdtempSync(join(tmpdir(), 'n6-resume-events-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** EventLogStorage.append 在会话目录不存在时跳过落盘 ⇒ 先建目录 */
+/** TestEventLog.append 在会话目录不存在时跳过落盘 ⇒ 先建目录 */
 function ensureSessionDir(sessionId: string): void {
   mkdirSync(join(dir, 'default', sessionId), { recursive: true });
 }
 
-function makePersistence(log: EventLogStorage): ChatMessagePersistence {
+function makePersistence(log: TestEventLog): ChatMessagePersistence {
   return new ChatMessagePersistence({
     chatSessions: new Map(),
     sessionGateway: {} as never,
@@ -80,7 +80,7 @@ function assistantWithToolCall(metadata: Record<string, unknown>): Message {
   } as unknown as Message;
 }
 
-async function readAll(log: EventLogStorage) {
+async function readAll(log: TestEventLog) {
   const events: Array<{ type: string; data: Record<string, unknown> }> = [];
   let fromSeq = 1;
   for (;;) {
@@ -99,7 +99,7 @@ async function readAll(log: EventLogStorage) {
 
 describe('N-6：续跑轮 tool_call 事件落盘去重', () => {
   it('已实时写过 tool_call ⇒ 落盘不再重复，但正文事件照常写', async () => {
-    const log = new EventLogStorage('sess-n6-a', 'default', dir);
+    const log = new TestEventLog('sess-n6-a', 'default', dir);
     ensureSessionDir('sess-n6-a');
     // 模拟续跑路径已实时写入的事件
     await log.append({
@@ -133,7 +133,7 @@ describe('N-6：续跑轮 tool_call 事件落盘去重', () => {
   });
 
   it('无标记（普通路径）⇒ tool_call 由落盘补齐（不能被误过滤）', async () => {
-    const log = new EventLogStorage('sess-n6-b', 'default', dir);
+    const log = new TestEventLog('sess-n6-b', 'default', dir);
     ensureSessionDir('sess-n6-b');
     const persistence = makePersistence(log);
     await persistence.appendEventsForMessage(
@@ -145,4 +145,5 @@ describe('N-6：续跑轮 tool_call 事件落盘去重', () => {
     expect(events.some((e) => e.type === 'assistant/tool_call')).toBe(true);
   });
 });
+
 

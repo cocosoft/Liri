@@ -29,14 +29,14 @@
  *   - 空输入 ⇒ 不产事件（CS04）
  *   - 按 refSeq **一跳**还原 ⇒ 与原始内容相等
  *
- * 全部使用真实 `EventLogStorage` 写入**临时目录**（不触碰 ~/.pyapp）。
+ * 全部使用真实 `TestEventLog` 写入**临时目录**（不触碰 ~/.pyapp）。
  */
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import { TestEventLog } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
   RequestSnapshotService,
@@ -91,7 +91,7 @@ function makeEnv() {
   // TB-14/E1-a（2026-09-24）契约变更：事件日志**不再自建会话目录**（防止把已被外部进程
   // 软删除的会话目录凭空建回来）。真实链路由存储层 `createSession` 先建目录 ⇒ 夹具同样预建。
   mkdirSync(join(root, WORKTREE, SESSION), { recursive: true });
-  const log = new EventLogStorage(SESSION, WORKTREE, root);
+  const log = new TestEventLog(SESSION, WORKTREE, root);
   const append = async (sessionId: string, event: LiriEvent) => {
     const r = await log.append(event);
     return {
@@ -107,7 +107,7 @@ function makeEnv() {
 }
 
 /** 读取全部 model-input 事件（含 seq），供引用断言 */
-async function readSnapshots(log: EventLogStorage) {
+async function readSnapshots(log: TestEventLog) {
   const events = await log.read({
     types: ['context/model-input'],
     limit: 100,
@@ -283,3 +283,4 @@ describe('RequestSnapshotService（模型输入快照 · 引用式去重）', ()
     expect(snaps[1].data.toolsRefSeq).toBe(snaps[0].seq);
   });
 });
+

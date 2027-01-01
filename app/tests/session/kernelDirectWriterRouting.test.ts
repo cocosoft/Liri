@@ -1,9 +1,9 @@
 /**
  * 直接事件写者（模型输入快照）在提供统一 appendEventChecked 时走内核路由，
- * 不再绕过统一内核入口直写旧 EventLogStorage.append。
+ * 不再绕过统一内核入口直写旧 TestEventLog.append。
  */
 import { describe, expect, test } from 'bun:test';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events';
 import { RequestSnapshotService } from '../../src/chat/services/RequestSnapshotService';
 
@@ -16,7 +16,7 @@ describe('会话直接写入统一入口（内核唯一事实源）', () => {
       append: async () => {
         throw new Error('should not write legacy log');
       },
-    } as unknown as EventLogStorage;
+    } as unknown as TestEventLog;
     void log;
     const service = new RequestSnapshotService(async (sessionId, event) => {
       calls.push({ sessionId, event });
@@ -47,7 +47,7 @@ describe('会话直接写入统一入口（内核唯一事实源）', () => {
       append: async () => {
         throw new Error('should not write legacy log');
       },
-    } as unknown as EventLogStorage;
+    } as unknown as TestEventLog;
     void legacyLog;
     const service1 = new RequestSnapshotService(append, reader);
     const input = { sections: [{ name: 'system', content: 'prompt' }] };
@@ -64,4 +64,5 @@ describe('会话直接写入统一入口（内核唯一事实源）', () => {
     expect(second.sections?.[0]?.refSeq).toBe(1);
   });
 });
+
 

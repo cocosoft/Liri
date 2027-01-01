@@ -12,7 +12,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import { TestEventLog } from '../helpers/TestEventLog';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 import { appendEventCheckedFor } from '../helpers/eventLogAppend';
@@ -25,12 +25,12 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 interface Harness {
   persistence: ChatMessagePersistence;
   sent: UnifiedMessage[];
-  log: EventLogStorage;
+  log: TestEventLog;
 }
 
 function makeHarness(sessionId: string): Harness {
   mkdirSync(join(dir, 'default', sessionId), { recursive: true });
-  const log = new EventLogStorage(sessionId, 'default', dir);
+  const log = new TestEventLog(sessionId, 'default', dir);
   const sent: UnifiedMessage[] = [];
   const session = {
     id: sessionId,
@@ -107,4 +107,5 @@ describe('投影版本戳：lastEventSeq 随消息落盘', () => {
     expect(sent[0].lastEventSeq).toBe(42);
   });
 });
+
 

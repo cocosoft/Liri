@@ -17,7 +17,7 @@ import {
 } from '../../src/chat/manager/sessionStatusReconcile';
 import { SessionStatus } from '@modules/session/types/UnifiedSession';
 import type { SessionGateway } from '@modules/session';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 import type { UnifiedSession } from '@modules/session/types/UnifiedSession';
 
 function makeSession(
@@ -39,7 +39,7 @@ function makeSession(
 
 function fakeLog(
   events: Array<{ type: string; data?: unknown }>
-): EventLogStorage {
+): TestEventLog {
   return {
     async getTailSeq() {
       return events.length;
@@ -47,7 +47,7 @@ function fakeLog(
     async read() {
       return events as never;
     },
-  } as unknown as EventLogStorage;
+  } as unknown as TestEventLog;
 }
 
 function fakeGateway(sessions: UnifiedSession[]) {
@@ -365,4 +365,5 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     expect(stats.reconciled).toBe(0);
   });
 });
+
 

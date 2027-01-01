@@ -4,7 +4,7 @@
  * 工作流运行期**集成**验证（P1-3 §10 + §12，2026-10-05 实建）
  *
  * 与单测的差别：使用**真实的** `DocOrchestrator` + `DocOrchestratorProvider` +
- * `WorkflowEngine` + `MessageToEventMigrator` + `EventLogStorage`（**真实文件落盘**）+
+ * `WorkflowEngine` + `MessageToEventMigrator` + `TestEventLog`（**真实文件落盘**）+
  * `EventMessageDeriver`；只有最外层"工具执行器"是边界替身（真实 doc/mail 工具依赖
  * MCP / OfficeCLI / 邮箱配置）。隔离：事件写入临时目录（`mkdtemp`），`afterAll` 清理。
  *
@@ -27,7 +27,7 @@ import {
 import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator.js';
 import { DocOrchestratorProvider } from '@openliri/office/doc/orchestration/DocOrchestratorProvider.js';
 import { MessageToEventMigrator } from '@modules/session/storage/MessageToEventMigrator.js';
-import { TestEventLog as EventLogStorage } from '../../helpers/TestEventLog';
+import { TestEventLog } from '../../helpers/TestEventLog';
 import { deriveMessagesFromEvents } from '@modules/session/storage/EventMessageDeriver.js';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message';
@@ -88,11 +88,11 @@ async function persistRun(
   sessionId: string,
   record: WorkflowRunRecord,
   anchorText: string
-): Promise<{ log: EventLogStorage; diskEvents: LiriEvent[] }> {
-  // EventLogStorage.append 对不存在的会话目录"跳过落盘"（不重建已删除会话）
+): Promise<{ log: TestEventLog; diskEvents: LiriEvent[] }> {
+  // TestEventLog.append 对不存在的会话目录"跳过落盘"（不重建已删除会话）
   // ⇒ 真实落盘前须先建目录（生产路径由 POST /v1/sessions 建目录）
   mkdirSync(join(ROOT, WORKTREE, sessionId), { recursive: true });
-  const log = new EventLogStorage(sessionId, WORKTREE, ROOT);
+  const log = new TestEventLog(sessionId, WORKTREE, ROOT);
   await log.append({
     type: 'assistant/text',
     schemaVersion: 1,
@@ -309,4 +309,5 @@ describe('工作流运行期集成（真实 seam + 真实落盘 + 真实派生�
     expect(steps.map((s) => s.status)).toEqual(['pending', 'pending']);
   });
 });
+
 

@@ -57,7 +57,7 @@ import type { LiriEvent } from '@modules/session/types/events';
 import { ReconcileService } from '@modules/session/reconcile/ReconcileService';
 import type { ReconcileDeps } from '@modules/session/reconcile/ReconcileService';
 import type { DerivedMessage } from '@modules/session/storage/EventMessageDeriver';
-import type { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import type { TestEventLog } from '../helpers/TestEventLog';
 
 const HASH = 'default';
 const createdDirs: string[] = [];
@@ -438,3 +438,4 @@ describe('ReconcileService 漂移检测（TB-10 仍开放项 1）', () => {
     expect(readFileSync(rawPath, 'utf-8')).toBe(rawBefore);
   });
 });
+

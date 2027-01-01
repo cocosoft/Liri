@@ -5,7 +5,7 @@
  * B4-1 验收：恢复通路（认领 / 恢复 / 放弃）**入审计且可回放**（方案 §5-B4-1）
  *
  * 通道复用结论：既有**会话级可回放通道** = 会话事件日志（`events.jsonl`），
- * 事件类型 `agent/recovery`（§1.6 三处同批登记）。本文件用**真实 `EventLogStorage`**
+ * 事件类型 `agent/recovery`（§1.6 三处同批登记）。本文件用**真实 `TestEventLog`**
  * 写入临时目录（不触碰 ~/.pyapp），再从盘上**按序读出**重建"这次恢复发生了什么"——
  * 即"可回放"的验收口径：不是断言"日志里有一行字"，而是断言**结构字段可判定 + 顺序可重建**。
  *
@@ -21,7 +21,7 @@ import { mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { TestEventLog as EventLogStorage } from '../helpers/TestEventLog';
+import { TestEventLog } from '../helpers/TestEventLog';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
   handleYieldSettlement,
@@ -39,18 +39,18 @@ const WORKTREE = 'wt-b4-1';
 
 let roots: string[] = [];
 
-function makeLog(): { log: EventLogStorage; root: string } {
+function makeLog(): { log: TestEventLog; root: string } {
   const root = mkdtempSync(join(tmpdir(), 'yield-audit-'));
   roots.push(root);
   // TB-14/E1-a（2026-09-24）契约变更：事件日志**不再自建会话目录**（防止把已被外部进程
   // 软删除的会话目录凭空建回来）。真实链路由存储层 `createSession` 先建目录 ⇒ 夹具同样预建。
   mkdirSync(join(root, WORKTREE, SESSION), { recursive: true });
-  return { log: new EventLogStorage(SESSION, WORKTREE, root), root };
+  return { log: new TestEventLog(SESSION, WORKTREE, root), root };
 }
 
 /** 新实例读同一盘（证明"可从**持久层**读出"，不是读内存） */
-function reopenLog(root: string): EventLogStorage {
-  return new EventLogStorage(SESSION, WORKTREE, root);
+function reopenLog(root: string): TestEventLog {
+  return new TestEventLog(SESSION, WORKTREE, root);
 }
 
 /** 读端重建的轨迹（结构字段，按 `seq` 升序 —— 即事件发生的顺序） */
@@ -64,7 +64,7 @@ interface RecoveryTraceRow {
   error?: string;
 }
 
-async function readTrace(log: EventLogStorage): Promise<RecoveryTraceRow[]> {
+async function readTrace(log: TestEventLog): Promise<RecoveryTraceRow[]> {
   const events = await log.read({ types: ['agent/recovery'], limit: 100 });
   return events.map((e: LiriEvent) => {
     const d = e.data as {
@@ -238,3 +238,4 @@ describe('B4-1：恢复事件入审计（会话事件通道，可回放）', () 
     ).resolves.toBeUndefined();
   });
 });
+

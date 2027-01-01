@@ -392,6 +392,8 @@ function buildBuiltinToolLoaders(
     byKey('createWriteProjectFileTool'),
     // 2026-11-23：记忆召回（系统提示词已引用，此前未注册）
     byKey('createRecallMemoryTool'),
+    // #2907：失败会话最小复现用例生成
+    byKey('createDistillReproTool'),
 
     // AI-VFS 系统调用工具：`vfs`（op=read|list|stat|write；旧名保留为 alias）。
     // ⚠️ 挂载点装配在 `entrypoints/vfsWiring.ts`（组合根）—— 未装配时 read/list/stat/write

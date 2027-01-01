@@ -99,6 +99,8 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
     byOperation: { list: NONE, view: NONE },
   },
   doc_generate: LOCAL,
+  // #2907：生成最小复现用例产物到受管 temp（本地写、非幂等）
+  distill_repro: LOCAL,
   // 2026-12-21：按 target_format 分档 —— md 只读提取（NONE，可复放）；
   // docx/pdf/xlsx 会在全局输出目录写产物（LOCAL，非幂等）。
   file_convert: {

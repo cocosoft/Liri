@@ -350,6 +350,41 @@ export interface RuntimeHealthLike {
   externalMb?: number;
   heapOverTotal?: boolean;
   eventLoopLagMs?: number;
+  memoryPressure?: string;
+  pressureSignals?: string[];
+}
+
+/** 结构化 sessions lite 探针：量化会话列表规模/归档/未读，避免自检靠全量日志猜测。 */
+export function evaluateSessionsLiteProbe(
+  sessions: readonly Record<string, unknown>[]
+): SelfCheckProbeResult {
+  let archived = 0;
+  let unread = 0;
+  let missingId = 0;
+  for (const s of sessions) {
+    if (typeof s.id !== 'string' || !s.id) missingId += 1;
+    const metadata = s.metadata;
+    const archivedAt =
+      typeof s.archivedAt === 'string'
+        ? s.archivedAt
+        : typeof (metadata as Record<string, unknown> | undefined)?.archivedAt ===
+            'string'
+          ? String((metadata as Record<string, unknown>).archivedAt)
+          : '';
+    if (archivedAt) archived += 1;
+    if (s.hasUnread === true) unread += 1;
+  }
+  return {
+    name: 'sessions.lite',
+    ok: missingId === 0,
+    summary: `sessions=${sessions.length} archived=${archived} unread=${unread} missingId=${missingId}`,
+    metrics: {
+      sessions: sessions.length,
+      archived,
+      unread,
+      missingId,
+    },
+  };
 }
 
 /** 将 runtime-health 采样转成结构化探针与 findings（纯函数，供自检 CLI/测试复用）。 */
@@ -360,6 +395,19 @@ export function evaluateRuntimeHealthProbes(health: RuntimeHealthLike): {
   const at = health.at ?? new Date().toISOString();
   const findings: SelfCheckFindingInput[] = [];
   const probes: SelfCheckProbeResult[] = [
+    {
+      name: 'runtime-health.pressure',
+      ok: (health.pressureSignals?.length ?? 0) === 0,
+      summary: `memoryPressure=${health.memoryPressure ?? 'unknown'} signals=${
+        health.pressureSignals?.join(',') ?? ''
+      }`,
+      metrics: {
+        signalCount: health.pressureSignals?.length ?? 0,
+        ...(health.memoryPressure
+          ? { memoryPressure: health.memoryPressure }
+          : {}),
+      },
+    },
     {
       name: 'runtime-health.rss',
       ok: (health.rssMb ?? 0) < 2000,
@@ -427,6 +475,8 @@ export async function runRuntimeHealthSelfCheck(input: {
   daemonBuildCommit?: string;
   window?: { start: string; end: string; afterCommit?: string };
   logScan?: BoundedLogScanOptions;
+  /** 可选：GET /v1/sessions?lite=true 的结构化结果（CLI 通过 --api 注入） */
+  sessionsLite?: readonly Record<string, unknown>[];
   now?: string;
 }): Promise<{
   run: SelfCheckRun;
@@ -440,6 +490,9 @@ export async function runRuntimeHealthSelfCheck(input: {
   const { probes, findings } = evaluateRuntimeHealthProbes(health);
   const window = input.window ?? { start: at, end: at };
   const allFindings = [...findings];
+  if (input.sessionsLite) {
+    probes.push(evaluateSessionsLiteProbe(input.sessionsLite));
+  }
   let logScanResult: BoundedLogScanResult | undefined;
   if (input.logScan) {
     logScanResult = await scanLogBounded(input.logScan);

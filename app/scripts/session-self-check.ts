@@ -25,11 +25,28 @@ const logPath = arg('log');
 const afterCommit = arg('after-commit');
 const maxLinesRaw = arg('max-lines');
 const maxBytesRaw = arg('max-bytes');
+const apiBase = arg('api');
 
-runRuntimeHealthSelfCheck({
-  healthFilePath,
-  repoCommit,
-  ...(baselinePath ? { baselinePath } : {}),
+async function fetchSessionsLite(): Promise<
+  Array<Record<string, unknown>> | undefined
+> {
+  if (!apiBase) return undefined;
+  const url = `${apiBase.replace(/\/$/, '')}/v1/sessions?lite=true&includeArchived=true`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`sessions probe HTTP ${res.status}`);
+  const json = (await res.json()) as unknown;
+  return Array.isArray(json)
+    ? (json as Array<Record<string, unknown>>)
+    : undefined;
+}
+
+fetchSessionsLite()
+  .then((sessionsLite) =>
+    runRuntimeHealthSelfCheck({
+      healthFilePath,
+      repoCommit,
+      ...(sessionsLite ? { sessionsLite } : {}),
+      ...(baselinePath ? { baselinePath } : {}),
   ...(afterCommit
     ? {
         window: {
@@ -48,7 +65,8 @@ runRuntimeHealthSelfCheck({
         },
       }
     : {}),
-})
+    })
+  )
   .then((result) => {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   })

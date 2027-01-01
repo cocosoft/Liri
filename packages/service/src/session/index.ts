@@ -556,6 +556,7 @@ export {
   filterFindingsAfterCommit,
   dedupeFindingsByFingerprint,
   evaluateRuntimeHealthProbes,
+  evaluateSessionsLiteProbe,
   runRuntimeHealthSelfCheck,
   scanLogBounded,
   type RuntimeHealthLike,

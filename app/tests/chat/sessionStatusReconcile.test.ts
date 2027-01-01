@@ -116,13 +116,13 @@ describe('classifyTurnTail：轮次闭合判定', () => {
 
 describe('createTurnOpenProbe', () => {
   it('尾部读不到 turn 事件 ⇒ false（无未闭合轮）', async () => {
-    const probe = createTurnOpenProbe(() => fakeLog([]));
+    const probe = createTurnOpenProbe(async () => classifyTurnTail([]));
     expect(await probe('s')).toBe(false);
   });
 
   it('尾部是 turn/start ⇒ true', async () => {
-    const probe = createTurnOpenProbe(() =>
-      fakeLog([{ type: 'turn/start', data: { turn: 3 } }])
+    const probe = createTurnOpenProbe(async () =>
+      classifyTurnTail([{ type: 'turn/start', data: { turn: 3 } }])
     );
     expect(await probe('s')).toBe(true);
   });
@@ -139,7 +139,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     const stats = await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () => fakeLog(closedCompleted),
+      getTurnTail: async () => classifyTurnTail((await fakeLog(closedCompleted).read()) as never),
     });
 
     const saved = byId.get('s1');
@@ -157,7 +157,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () => fakeLog(closedCompleted),
+      getTurnTail: async () => classifyTurnTail((await fakeLog(closedCompleted).read()) as never),
     });
     expect(byId.get('s2')?.status).toBe(SessionStatus.ACTIVE);
   });
@@ -170,8 +170,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () =>
-        fakeLog([
+      getTurnTail: async () => classifyTurnTail((await fakeLog([
           { type: 'turn/start', data: { turn: 1 } },
           {
             type: 'turn/end',
@@ -181,7 +180,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
               terminationReason: 'awaiting_approval',
             },
           },
-        ]),
+        ]).read()) as never),
     });
     expect(byId.get('s3')?.status).toBe(SessionStatus.REQUIRES_ACTION);
   });
@@ -195,11 +194,10 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     const stats = await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () =>
-        fakeLog([
+      getTurnTail: async () => classifyTurnTail((await fakeLog([
           { type: 'turn/start', data: { turn: 1 } },
           { type: 'session/suspension', data: { phase: 'suspended', turn: 1 } },
-        ]),
+        ]).read()) as never),
     });
     expect(byId.get('s3b')?.status).toBe(SessionStatus.REQUIRES_ACTION);
     expect(byId.get('s3b')?.metadata?.crashRecovery).toBeUndefined();
@@ -214,8 +212,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     const stats = await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () =>
-        fakeLog([{ type: 'turn/start', data: { turn: 9 } }]),
+      getTurnTail: async () => classifyTurnTail((await fakeLog([{ type: 'turn/start', data: { turn: 9 } }]).read()) as never),
     });
     expect(byId.get('s4')?.status).toBe(SessionStatus.PAUSED);
     expect(stats.reconciled).toBe(0);
@@ -230,10 +227,9 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () =>
-        fakeLog([
+      getTurnTail: async () => classifyTurnTail((await fakeLog([
           { type: 'turn/end', data: { turn: 1, terminationReason: 'timeout' } },
-        ]),
+        ]).read()) as never),
     });
     expect(byId.get('s5')?.status).toBe(SessionStatus.PAUSED);
   });
@@ -246,7 +242,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () => fakeLog([]),
+      getTurnTail: async () => classifyTurnTail((await fakeLog([]).read()) as never),
     });
     expect(byId.get('s8')?.status).toBe(SessionStatus.ACTIVE);
   });
@@ -259,14 +255,13 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () =>
-        fakeLog([
+      getTurnTail: async () => classifyTurnTail((await fakeLog([
           { type: 'turn/start', data: { turn: 1 } },
           {
             type: 'turn/end',
             data: { turn: 1, finishReason: 'canceled', synthetic: true },
           },
-        ]),
+        ]).read()) as never),
     });
     expect(byId.get('s9')?.status).toBe(SessionStatus.PAUSED);
   });
@@ -286,7 +281,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     const stats = await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () => fakeLog(closedCompleted),
+      getTurnTail: async () => classifyTurnTail((await fakeLog(closedCompleted).read()) as never),
     });
 
     const saved = byId.get('s10');
@@ -306,10 +301,9 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     const stats = await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () =>
-        fakeLog([
+      getTurnTail: async () => classifyTurnTail((await fakeLog([
           { type: 'turn/end', data: { turn: 1, terminationReason: 'timeout' } },
-        ]),
+        ]).read()) as never),
     });
 
     expect(byId.get('s11')?.status).toBe(SessionStatus.ACTIVE);
@@ -332,7 +326,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () => fakeLog(closedCompleted),
+      getTurnTail: async () => classifyTurnTail((await fakeLog(closedCompleted).read()) as never),
     });
 
     const saved = byId.get('s13');
@@ -349,7 +343,7 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () => fakeLog([]),
+      getTurnTail: async () => classifyTurnTail((await fakeLog([]).read()) as never),
     });
 
     expect(byId.get('s12')?.status).toBe(SessionStatus.ACTIVE);
@@ -363,10 +357,11 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     ]);
     const stats = await reconcileInterruptedSessionStatuses({
       gateway,
-      getOrCreateEventLog: () => fakeLog(closedCompleted),
+      getTurnTail: async () => classifyTurnTail((await fakeLog(closedCompleted).read()) as never),
     });
     expect(byId.get('s6')?.status).toBe(SessionStatus.PAUSED);
     expect(byId.get('s7')?.status).toBe(SessionStatus.ERROR);
     expect(stats.reconciled).toBe(0);
   });
 });
+

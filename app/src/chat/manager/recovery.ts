@@ -284,8 +284,12 @@ export class ChatRecovery {
     try {
       const stats = await reconcileInterruptedSessionStatuses({
         gateway,
-        getOrCreateEventLog: (sid) => this.deps.getOrCreateEventLog(sid),
-        getTurnTail: this.kernelRecovery?.getTurnTail,
+        getTurnTail:
+          this.kernelRecovery?.getTurnTail ??
+          (async () => ({
+            open: false,
+            hasTurn: false,
+          })),
       });
       if (stats.kept > 0) {
         logger.debug('会话状态对账：仍有在飞/不适用会话', {

@@ -31,7 +31,6 @@ function storage(root: string): FileSystemUnifiedStorage {
   return new FileSystemUnifiedStorage({
     type: StorageType.FILESYSTEM,
     basePath: root,
-    legacyRoots: [],
   });
 }
 

@@ -98,7 +98,6 @@ export class ScopedStorageRegistry {
       const store = StorageFactory.createStorage({
         type: StorageType.FILESYSTEM,
         basePath: resolveScopedSessionsDir(principal),
-        discoverLegacyRoots: false,
       });
       await store.initialize();
       this.scoped.set(key, store);

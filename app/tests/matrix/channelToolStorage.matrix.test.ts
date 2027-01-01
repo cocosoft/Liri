@@ -78,8 +78,6 @@ async function createStorage(
     store = new FileSystemUnifiedStorage({
       type: StorageType.FILESYSTEM,
       basePath: dir,
-      // 只测本实例：不去扫本机共享的 sessions/* 历史分区
-      discoverLegacyRoots: false,
     });
   }
   await store.initialize();

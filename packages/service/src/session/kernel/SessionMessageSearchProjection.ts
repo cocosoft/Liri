@@ -10,16 +10,11 @@ import type { LiriEvent } from '../types/events';
 import type { FTSSearchMeta, FTSSearchResult } from '../persistence/ftsTypes';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
 import { SessionEventSearchIndex } from './SessionEventSearchIndex';
-import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 
 export interface KernelMessageSearchOptions {
   sessionId?: string;
   limit?: number;
   allowedSessionIds?: Set<string>;
-  /** 可选：按会话读取旧 metadata 读时投影覆盖（删除墓碑/消息编辑） */
-  overlayForSession?: (
-    sessionId: string
-  ) => Promise<SessionProjectionOverlay | null>;
   /** 可选：仅纳入满足条件的会话（false = 已回退/非内核事实源） */
   sessionFilter?: (sessionId: string) => Promise<boolean>;
 }
@@ -75,13 +70,12 @@ export async function searchKernelMessages(
     }
     const events = await readEvents(port, item.sessionId);
     if (events === null || events.length === 0) continue;
-    const overlay = (await options.overlayForSession?.(item.sessionId)) ?? null;
-    const index = new SessionEventSearchIndex(events, overlay);
+    const index = new SessionEventSearchIndex(events);
     const hits = index.search(
       query,
       options.limit && options.limit > 0 ? { limit: options.limit } : {}
     );
-    const messages = deriveSessionSurface(events, overlay).messages;
+    const messages = deriveSessionSurface(events).messages;
     const messageById = new Map(messages.map((m) => [m.id, m]));
     for (const hit of hits) {
       const key = `${item.sessionId}:${hit.id}`;

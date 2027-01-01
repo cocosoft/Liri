@@ -16,7 +16,6 @@ import {
   type SessionSummaryProjection,
 } from './SessionQueryProjection';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
-import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 import {
   SessionStatus,
   SessionType,
@@ -79,10 +78,6 @@ export interface ProjectKernelCatalogOptions {
   keyword?: string;
   /** 默认 false：不返回 0 条事件的空会话 */
   includeEmpty?: boolean;
-  /** 可选：按会话读取旧 metadata 读时投影覆盖（删除墓碑/消息编辑） */
-  overlayForSession?: (
-    sessionId: string
-  ) => Promise<SessionProjectionOverlay | null>;
   /** 可选：仅纳入满足条件的会话（false = 已回退/非内核事实源，不进入内核目录） */
   sessionFilter?: (sessionId: string) => Promise<boolean>;
 }
@@ -130,8 +125,7 @@ export async function projectKernelSessionCatalog(
       throw err;
     }
     if (!options.includeEmpty && events.length === 0) continue;
-    const overlay = (await options.overlayForSession?.(item.sessionId)) ?? null;
-    const summary = projectSessionSummary(events, overlay);
+    const summary = projectSessionSummary(events);
     const entry: KernelCatalogEntry = {
       sessionId: item.sessionId,
       generation: item.generation,
@@ -184,8 +178,7 @@ export async function projectKernelSessionList(
  */
 export async function projectKernelSessionById(
   port: SessionPersistencePort,
-  sessionId: string,
-  options: Pick<ProjectKernelCatalogOptions, 'overlayForSession'> = {}
+  sessionId: string
 ): Promise<UnifiedSession | null> {
   let events: LiriEvent[];
   try {
@@ -195,8 +188,7 @@ export async function projectKernelSessionById(
     throw err;
   }
   if (events.length === 0) return null;
-  const overlay = (await options.overlayForSession?.(sessionId)) ?? null;
-  const summary = projectSessionSummary(events, overlay);
+  const summary = projectSessionSummary(events);
   let generation: SessionFormatGeneration = 1;
   if (typeof port.stat === 'function') {
     try {
@@ -231,10 +223,7 @@ export async function projectKernelSessionById(
 export async function searchKernelSessionList(
   port: SessionPersistencePort,
   query: string,
-  options: Pick<
-    ProjectKernelCatalogOptions,
-    'overlayForSession' | 'sessionFilter'
-  > = {}
+  options: Pick<ProjectKernelCatalogOptions, 'sessionFilter'> = {}
 ): Promise<UnifiedSession[]> {
   const keyword = query.trim().toLowerCase();
   if (!keyword) return [];
@@ -261,8 +250,7 @@ export async function searchKernelSessionList(
       throw err;
     }
     if (events.length === 0) continue;
-    const overlay = (await options.overlayForSession?.(item.sessionId)) ?? null;
-    const summary = projectSessionSummary(events, overlay);
+    const summary = projectSessionSummary(events);
     const haystack = [
       item.sessionId,
       summary.title ?? '',
@@ -272,7 +260,7 @@ export async function searchKernelSessionList(
       .toLowerCase();
     let matched = haystack.includes(keyword);
     if (!matched) {
-      const messages = deriveSessionSurface(events, overlay).messages;
+      const messages = deriveSessionSurface(events).messages;
       matched = messages.some((message) =>
         (message.content ?? '').toLowerCase().includes(keyword)
       );

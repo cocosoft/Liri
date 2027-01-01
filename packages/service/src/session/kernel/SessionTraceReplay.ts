@@ -15,7 +15,6 @@ import {
   computeCanonicalSessionDigest,
   type CanonicalSessionDigest,
 } from './SessionCanonicalDigest';
-import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 
 export interface SessionTraceReplayIssue {
   field: string;
@@ -53,7 +52,6 @@ export interface SessionTraceReplayReport {
 export async function replayKernelSessionTrace(options: {
   port: SessionPersistencePort;
   sessionId: string;
-  overlay?: SessionProjectionOverlay | null;
   /** 可选：内核会话根目录（存在 `.messages.v1.json` 时做只读快照一致性核对） */
   messageSnapshotRoot?: string;
 }): Promise<SessionTraceReplayReport> {
@@ -65,7 +63,7 @@ export async function replayKernelSessionTrace(options: {
   } finally {
     await reader.close();
   }
-  const surface = deriveSessionSurface(events, options.overlay ?? null);
+  const surface = deriveSessionSurface(events);
   const coldMeessages = surface.messages;
   const lastSeq = events.length > 0 ? events[events.length - 1]!.seq : 0;
   const coldDigest = computeCanonicalSessionDigest({
@@ -75,13 +73,8 @@ export async function replayKernelSessionTrace(options: {
     eventCount: events.length,
     messages: coldMeessages as unknown as Array<{ role: string }>,
   });
-  const derivedMessages = projectKernelEventsToMessages(
-    events,
-    options.overlay ?? null
-  );
-  const catalog = await projectKernelSessionById(port, sessionId, {
-    overlayForSession: async () => options.overlay ?? null,
-  });
+  const derivedMessages = projectKernelEventsToMessages(events);
+  const catalog = await projectKernelSessionById(port, sessionId);
   const issues: SessionTraceReplayIssue[] = [];
   const messageSnapshot: SessionTraceReplayReport['messageSnapshot'] = {
     found: false,

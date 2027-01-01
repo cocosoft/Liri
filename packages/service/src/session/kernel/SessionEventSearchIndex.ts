@@ -10,7 +10,6 @@ import {
   SessionFormatUnsupportedError,
 } from '../contracts/sessionPersistenceContract';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
-import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 
 export interface SessionSearchHit {
   id: string;
@@ -47,21 +46,12 @@ export class SessionEventSearchIndex {
   private events: LiriEvent[] = [];
   private documents: IndexedDocument[] | null = null;
   private postings: Map<string, Set<number>> | null = null;
-  private overlay: SessionProjectionOverlay | null = null;
 
-  constructor(
-    initialEvents: readonly LiriEvent[] = [],
-    overlay?: SessionProjectionOverlay | null
-  ) {
-    this.overlay = overlay ?? null;
+  constructor(initialEvents: readonly LiriEvent[] = []) {
     this.load(initialEvents);
   }
 
-  load(
-    events: readonly LiriEvent[],
-    overlay?: SessionProjectionOverlay | null
-  ): void {
-    if (overlay !== undefined) this.overlay = overlay;
+  load(events: readonly LiriEvent[]): void {
     let lastSeq = 0;
     for (const event of events) {
       if (event.seq <= lastSeq) {
@@ -114,7 +104,7 @@ export class SessionEventSearchIndex {
     if (this.documents && this.postings) {
       return { documents: this.documents, postings: this.postings };
     }
-    const projection = deriveSessionSurface(this.events, this.overlay);
+    const projection = deriveSessionSurface(this.events);
     const documents: IndexedDocument[] = [];
     const postings = new Map<string, Set<number>>();
     for (const message of projection.messages) {

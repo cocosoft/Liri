@@ -706,6 +706,11 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         fileId: "report.docx",
         target: { kind: "docx", paragraphIndex: 1 },
       });
+      expect(
+        screen
+          .getByTestId("office-draft-history-step-2")
+          .getAttribute("data-located"),
+      ).toBe("true");
 
       expect(
         screen.queryByTestId("office-draft-history-diff-2"),

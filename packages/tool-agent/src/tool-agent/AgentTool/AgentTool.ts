@@ -1271,6 +1271,11 @@ export class AgentTool implements Tool {
         ...engineInput,
         // 活跃 run 始终消费信箱（followup_task 直接投递；不再仅限已注册 teammate）
         messageSource: () => mailbox.splice(0, mailbox.length),
+        // #2809：把父级工具调用取消信号透传给引擎（超时/用户停止立即中止子代理，
+        // 不再等引擎自身 600s 超时；否则外层 Promise.race 已返回但子代理仍继续调工具）。
+        ...(toolContext?.abortController?.signal
+          ? { signal: toolContext.abortController.signal }
+          : {}),
       },
       engineOnProgress
     );

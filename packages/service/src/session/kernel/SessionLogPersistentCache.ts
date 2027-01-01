@@ -28,6 +28,8 @@ export interface SessionLogPersistentCacheOptions {
   compressThresholdBytes?: number;
   /** 派生缓存最大存活时间（默认 30 天，超期清理） */
   maxAgeMs?: number;
+  /** #2850：set 后触发 prune 的最小间隔（默认 30s，避免每次写入全目录扫描） */
+  pruneIntervalMs?: number;
 }
 
 interface Envelope<T> {
@@ -61,6 +63,8 @@ export class SessionLogPersistentCache<T> {
   private readonly maxTotalBytes: number;
   private readonly compressThresholdBytes: number;
   private readonly maxAgeMs: number;
+  private readonly pruneIntervalMs: number;
+  private lastPruneAt = 0;
 
   constructor(
     private readonly rootDir: string,
@@ -71,6 +75,7 @@ export class SessionLogPersistentCache<T> {
     this.compressThresholdBytes =
       options.compressThresholdBytes ?? DEFAULT_COMPRESS_THRESHOLD_BYTES;
     this.maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
+    this.pruneIntervalMs = options.pruneIntervalMs ?? 30_000;
   }
 
   private fileNameOf(
@@ -155,14 +160,20 @@ export class SessionLogPersistentCache<T> {
     const version = this.versionOf(identity);
     const fileName = this.fileNameOf(kind, identity);
     this.remember(`${kind}:${identity.sessionId}`, version, value, fileName);
-    const envelope: Envelope<T> = {
-      version: CACHE_VERSION,
-      identity,
-      checksum: checksumOf({ identity, value }),
-      value,
-    };
     const base = this.basePath(kind, identity);
-    const json = JSON.stringify(envelope);
+    // #2850：identity/value 各序列化一次，同时复用生成 checksum 与写入 envelope
+    const identityJson = JSON.stringify(identity);
+    const valueJson = JSON.stringify(value);
+    const checksum =
+      valueJson === undefined
+        ? checksumOf({ identity, value })
+        : createHash('sha256')
+            .update(`{"identity":${identityJson},"value":${valueJson}}`)
+            .digest('hex');
+    const json =
+      valueJson === undefined
+        ? JSON.stringify({ version: CACHE_VERSION, identity, checksum, value })
+        : `{"version":${CACHE_VERSION},"identity":${identityJson},"checksum":${JSON.stringify(checksum)},"value":${valueJson}}`;
     const compressed =
       Buffer.byteLength(json, 'utf8') >= this.compressThresholdBytes;
     const target = compressed ? `${base}.gz` : base;
@@ -194,7 +205,12 @@ export class SessionLogPersistentCache<T> {
       });
       return;
     }
-    if (this.maxTotalBytes > 0) {
+    // #2850：prune 按时间节流，连续写入不每次都全目录 readdir/stat
+    if (
+      this.maxTotalBytes > 0 &&
+      Date.now() - this.lastPruneAt >= this.pruneIntervalMs
+    ) {
+      this.lastPruneAt = Date.now();
       await this.prune();
     }
   }
@@ -231,6 +247,7 @@ export class SessionLogPersistentCache<T> {
 
   /** 按存活时间清理过期缓存，并超容量按 mtime 清理最旧文件（至少保留最新一个） */
   async prune(options: { maxAgeMs?: number } = {}): Promise<void> {
+    this.lastPruneAt = Date.now();
     try {
       const maxAgeMs = options.maxAgeMs ?? this.maxAgeMs;
       const names = await readdir(this.rootDir);

@@ -23,7 +23,6 @@
 
 import fs from 'fs';
 import path from 'path';
-import type { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { ChatSession } from '@modules/session/types/session.js';
 import { ContextTracker } from '@modules/query';
@@ -46,9 +45,7 @@ import { truncateApiMessages } from '../services/context/contextTruncation';
 
 /** 本模块所需的注入依赖（跨簇共享状态仍归宿主 `ChatManager` 所有，经 getter 访问） */
 export interface ChatRequestPrepDeps {
-  /** 宿主的事件日志访问器（快照服务必须复用同一 per-session 实例，禁止自建） */
-  getOrCreateEventLog: (sessionId: string) => EventLogStorage;
-  /** 统一事件追加入口（内核为唯一事实源 + 不变量校验）；未注入钩子时仅测试回退旧 EventLogStorage.append */
+  /** 统一事件追加入口（内核为唯一事实源 + 不变量校验） */
   appendEventChecked?: (
     sessionId: string,
     event: LiriEvent
@@ -92,7 +89,6 @@ export class ChatRequestPrep {
 
   private get requestSnapshot(): RequestSnapshotService {
     this._requestSnapshot ??= new RequestSnapshotService(
-      (sid) => this.deps.getOrCreateEventLog(sid),
       this.appendEventChecked ?? this.deps.appendEventChecked,
       this.readKernelEvents
     );

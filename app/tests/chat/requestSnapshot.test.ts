@@ -37,6 +37,7 @@ import { mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import type { LiriEvent } from '@modules/session/types/events';
 import {
   RequestSnapshotService,
   type ModelInputSnapshot,
@@ -91,8 +92,18 @@ function makeEnv() {
   // 软删除的会话目录凭空建回来）。真实链路由存储层 `createSession` 先建目录 ⇒ 夹具同样预建。
   mkdirSync(join(root, WORKTREE, SESSION), { recursive: true });
   const log = new EventLogStorage(SESSION, WORKTREE, root);
-  const svc = new RequestSnapshotService(() => log);
-  return { log, svc, root };
+  const append = async (sessionId: string, event: LiriEvent) => {
+    const r = await log.append(event);
+    return {
+      ok: r.ok,
+      reason: r.reason,
+      tailSeq: r.tailSeq,
+      correctedSeq: r.correctedSeq,
+    };
+  };
+  const read = async () => log.read({ limit: 10000 });
+  const svc = new RequestSnapshotService(append, read);
+  return { log, svc, root, append, read };
 }
 
 /** 读取全部 model-input 事件（含 seq），供引用断言 */
@@ -199,7 +210,18 @@ describe('RequestSnapshotService（模型输入快照 · 引用式去重）', ()
     await svc.record(SESSION, input);
 
     // 模拟进程重启：同一份事件日志，全新的服务实例（内存索引为空）
-    const restarted = new RequestSnapshotService(() => log);
+    const restarted = new RequestSnapshotService(
+      async (sid, event) => {
+        const r = await log.append(event);
+        return {
+          ok: r.ok,
+          reason: r.reason,
+          tailSeq: r.tailSeq,
+          correctedSeq: r.correctedSeq,
+        };
+      },
+      async () => log.read({ limit: 10000 })
+    );
     await restarted.record(SESSION, input);
 
     const snaps = await readSnapshots(log);

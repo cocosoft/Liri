@@ -17,13 +17,11 @@ describe('会话直接写入统一入口（内核唯一事实源）', () => {
         throw new Error('should not write legacy log');
       },
     } as unknown as EventLogStorage;
-    const service = new RequestSnapshotService(
-      () => log,
-      async (sessionId, event) => {
-        calls.push({ sessionId, event });
-        return { ok: true, tailSeq: 7 };
-      }
-    );
+    void log;
+    const service = new RequestSnapshotService(async (sessionId, event) => {
+      calls.push({ sessionId, event });
+      return { ok: true, tailSeq: 7 };
+    });
 
     await service.record('s-kernel', {
       sections: [{ name: 'system', content: 'prompt' }],
@@ -50,20 +48,13 @@ describe('会话直接写入统一入口（内核唯一事实源）', () => {
         throw new Error('should not write legacy log');
       },
     } as unknown as EventLogStorage;
-    const service1 = new RequestSnapshotService(
-      () => legacyLog,
-      append,
-      reader
-    );
+    void legacyLog;
+    const service1 = new RequestSnapshotService(append, reader);
     const input = { sections: [{ name: 'system', content: 'prompt' }] };
     await service1.record('s-snap', input);
 
     // 新实例从内核事件重建索引，同内容只落 refSeq
-    const service2 = new RequestSnapshotService(
-      () => legacyLog,
-      append,
-      reader
-    );
+    const service2 = new RequestSnapshotService(append, reader);
     await service2.record('s-snap', input);
     expect(kernelEvents).toHaveLength(2);
     const second = kernelEvents[1].data as {

@@ -42,7 +42,6 @@
  * 详见 `.trae/specs/model-input-snapshot-events.md`。
  */
 
-import type { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 import { hashContent } from '@openliri/infra/security';
@@ -93,9 +92,7 @@ export class RequestSnapshotService {
   private readonly _index = new Map<string, Map<string, UnitIndexEntry>>();
 
   constructor(
-    /** 复用 ChatManager 的 per-session 事件日志实例（禁止自建，避免 tailSeq 分裂） */
-    private readonly _getEventLog: (sessionId: string) => EventLogStorage,
-    /** 统一事件追加入口（内核为唯一事实源）；未注入钩子时仅测试回退旧 EventLogStorage.append */
+    /** 统一内核事件追加入口（v0.5.0 起唯一写入面） */
     private readonly _appendEventChecked?: (
       sessionId: string,
       event: LiriEvent
@@ -105,7 +102,7 @@ export class RequestSnapshotService {
       tailSeq: number;
       correctedSeq?: number;
     }>,
-    /** 可选内核事件读取（返回 null = 旧事实源回退旧日志读取） */
+    /** 内核事件读取入口 */
     private readonly _readKernelEvents?: (
       sessionId: string
     ) => Promise<LiriEvent[] | null>
@@ -168,10 +165,13 @@ export class RequestSnapshotService {
     };
 
     try {
-      const log = this._getEventLog(sessionId);
-      const result = this._appendEventChecked
-        ? await this._appendEventChecked(sessionId, event)
-        : await log.append(event);
+      if (!this._appendEventChecked) {
+        logger.warn('模型输入快照写入跳过：未注入内核事件写入钩子', {
+          sessionId,
+        });
+        return;
+      }
+      const result = await this._appendEventChecked(sessionId, event);
       if (
         !result.ok &&
         // TB-14/E1-a：会话已被外部进程删除 ⇒ 主动放弃落盘，非真实写失败
@@ -222,19 +222,10 @@ export class RequestSnapshotService {
       const kernelEvents = this._readKernelEvents
         ? await this._readKernelEvents(sessionId)
         : null;
-      let events: LiriEvent[];
-      if (kernelEvents !== null) {
-        events = kernelEvents
-          .filter((ev) => ev.type === 'context/model-input')
-          .slice(0, MAX_INDEX_SCAN);
-      } else {
-        const log = this._getEventLog(sessionId);
-        if (!log.exists()) return map;
-        events = await log.read({
-          types: ['context/model-input'],
-          limit: MAX_INDEX_SCAN,
-        });
-      }
+      if (kernelEvents === null) return map;
+      const events = kernelEvents
+        .filter((ev) => ev.type === 'context/model-input')
+        .slice(0, MAX_INDEX_SCAN);
       for (const ev of events) {
         const data = ev.data as ModelInputPayload;
         if (data.tools?.schemas) {

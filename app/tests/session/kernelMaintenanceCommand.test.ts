@@ -106,23 +106,6 @@ describe('会话内核维护命令入口（P3）', () => {
       expect(shadow.shadow.mismatchCount).toBe(0);
     }
 
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
-    const preflight = await runSessionKernelMaintenance({
-      command: SESSION_KERNEL_COMMAND.preflight,
-      legacySessionsDir: legacyDir,
-      kernelSessionsDir: kernelDir,
-      policyFilePath: policyPath,
-    });
-    expect(preflight.command).toBe('preflight');
-    if (preflight.command === 'preflight') {
-      expect(preflight.preflight.canSwitch).toBe(2);
-      expect(
-        preflight.preflight.items.every(
-          (i) => i.gate.source === SESSION_FACT_SOURCE.kernel
-        )
-      ).toBe(true);
-    }
   });
 
   test('rollback：反向导出旧投影并写 disableList；缺参数拒绝', async () => {
@@ -223,18 +206,4 @@ describe('会话内核维护命令入口（P3）', () => {
     }
   });
 
-  test('preflight 未给策略文件 ⇒ 默认 off 不切换', async () => {
-    const { legacyDir, kernelDir } = setupLegacy();
-    const report = await runSessionKernelMaintenance({
-      command: SESSION_KERNEL_COMMAND.preflight,
-      legacySessionsDir: legacyDir,
-      kernelSessionsDir: kernelDir,
-    });
-    expect(report.command).toBe('preflight');
-    if (report.command === 'preflight') {
-      expect(report.preflight.total).toBe(2);
-      expect(report.preflight.canSwitch).toBe(0);
-      expect(report.preflight.needsMigration).toBe(2);
-    }
-  });
 });

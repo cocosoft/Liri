@@ -7,7 +7,6 @@
  *     [--policy=<canary 策略文件>] [--session-id=<会话ID>] [--execute]
  *
  * 命令：
- *   preflight  只读预检（inventory + 影子 + canary 门禁）
  *   migrate    批量迁移（默认 dry-run；--execute 才写入）
  *   shadow     目录级只读影子扫描
  *   rollback   单会话回退（反向导出旧投影 + 写 disableList；需 --session-id 与 --policy）
@@ -32,7 +31,7 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format|diff> \\
+  bun run scripts/session-kernel-maintenance.ts <migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|upgrade-format|diff|bisect|replay> \\
     [--html] \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
     [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--limit=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
@@ -93,7 +92,6 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     throw new Error(`无法识别的参数: ${arg}`);
   }
   if (
-    command !== SESSION_KERNEL_COMMAND.preflight &&
     command !== SESSION_KERNEL_COMMAND.migrate &&
     command !== SESSION_KERNEL_COMMAND.shadow &&
     command !== SESSION_KERNEL_COMMAND.rollback &&
@@ -104,14 +102,13 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.compress &&
     command !== SESSION_KERNEL_COMMAND.soak &&
     command !== SESSION_KERNEL_COMMAND.recover &&
-    command !== SESSION_KERNEL_COMMAND.cleanupLegacy &&
     command !== SESSION_KERNEL_COMMAND.upgradeFormat &&
     command !== SESSION_KERNEL_COMMAND.diff &&
     command !== SESSION_KERNEL_COMMAND.bisect &&
     command !== SESSION_KERNEL_COMMAND.replay
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|cleanup-legacy|upgrade-format|diff|bisect|replay`
+      `未知命令: ${command || '(空)'}，可选: migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|upgrade-format|diff|bisect|replay`
     );
   }
   const legacyDir = values['legacy-dir'];
@@ -158,3 +155,4 @@ main().catch((err: unknown) => {
   );
   process.exitCode = 1;
 });
+

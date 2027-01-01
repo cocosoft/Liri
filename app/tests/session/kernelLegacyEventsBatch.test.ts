@@ -11,8 +11,7 @@ import {
   migrateLegacySessionsBatch,
 } from '@modules/session/kernel/LegacyMigrationBatch';
 import { scanSessionShadow } from '@modules/session/kernel/SessionShadowScanner';
-import { DEFAULT_SESSION_CANARY_POLICY } from '@modules/session/kernel/SessionCanaryPolicy';
-import { buildSessionMigrationPreflight } from '@modules/session/kernel/SessionMigrationPreflight';
+
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -128,15 +127,5 @@ describe('v1 events.jsonl 批量迁移/影子/预检（P3）', () => {
     expect(shadow.status).toBe('compared');
     expect(shadow.ok).toBe(true);
     expect(shadow.legacyMessages).toBe(2);
-
-    const preflight = await buildSessionMigrationPreflight({
-      legacySessionsDir: legacyDir,
-      port,
-      policy: { ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' },
-    });
-    expect(preflight.canSwitch).toBe(1);
-    expect(preflight.items.find((i) => i.sessionId === 's-v1')?.action).toBe(
-      'can-switch'
-    );
   });
 });

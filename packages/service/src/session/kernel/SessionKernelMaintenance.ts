@@ -19,10 +19,6 @@ import {
   type RollbackKernelSessionResult,
 } from './SessionCanaryRollback';
 import {
-  buildSessionMigrationPreflight,
-  type SessionMigrationPreflightReport,
-} from './SessionMigrationPreflight';
-import {
   migrateLegacySessionsBatch,
   type LegacyMigrationBatchReport,
 } from './LegacyMigrationBatch';
@@ -66,16 +62,11 @@ import {
   type MaintenanceRecoveryReport,
 } from './SessionMaintenanceRecovery';
 import {
-  executeLegacyCleanup,
-  type LegacyCleanupExecutionResult,
-} from './LegacySessionCleanup';
-import {
   upgradeKernelSessionFormats,
   type UpgradeSessionFormatsReport,
 } from './SessionFormatUpgrade';
 
 export const SESSION_KERNEL_COMMAND = {
-  preflight: 'preflight',
   migrate: 'migrate',
   shadow: 'shadow',
   rollback: 'rollback',
@@ -86,7 +77,6 @@ export const SESSION_KERNEL_COMMAND = {
   compress: 'compress',
   soak: 'soak',
   recover: 'recover',
-  cleanupLegacy: 'cleanup-legacy',
   upgradeFormat: 'upgrade-format',
   diff: 'diff',
   bisect: 'bisect',
@@ -122,10 +112,6 @@ export interface SessionKernelMaintenanceOptions {
 }
 
 export type SessionKernelMaintenanceResult =
-  | {
-      command: typeof SESSION_KERNEL_COMMAND.preflight;
-      preflight: SessionMigrationPreflightReport;
-    }
   | {
       command: typeof SESSION_KERNEL_COMMAND.migrate;
       migration: LegacyMigrationBatchReport;
@@ -172,10 +158,6 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.recover;
       recovery: MaintenanceRecoveryReport;
-    }
-  | {
-      command: typeof SESSION_KERNEL_COMMAND.cleanupLegacy;
-      cleanup: LegacyCleanupExecutionResult;
     }
   | {
       command: typeof SESSION_KERNEL_COMMAND.upgradeFormat;
@@ -226,23 +208,6 @@ export async function runSessionKernelMaintenance(
           ? { allowTargetAheadOfDefault: true }
           : {}),
         ...(options.limit !== undefined ? { limit: options.limit } : {}),
-      }),
-    };
-  }
-  if (options.command === SESSION_KERNEL_COMMAND.cleanupLegacy) {
-    if (!options.backupDir) {
-      throw new Error('cleanup-legacy requires backupDir');
-    }
-    return {
-      command: SESSION_KERNEL_COMMAND.cleanupLegacy,
-      cleanup: await executeLegacyCleanup({
-        legacySessionsDir: options.legacySessionsDir,
-        kernelSessionsDir: options.kernelSessionsDir,
-        ...(options.policyFilePath
-          ? { policyFilePath: options.policyFilePath }
-          : {}),
-        backupDir: options.backupDir,
-        execute: options.execute === true,
       }),
     };
   }
@@ -628,12 +593,5 @@ export async function runSessionKernelMaintenance(
       },
     };
   }
-  return {
-    command: SESSION_KERNEL_COMMAND.preflight,
-    preflight: await buildSessionMigrationPreflight({
-      legacySessionsDir: options.legacySessionsDir,
-      port,
-      policy,
-    }),
-  };
+  throw new Error(`unsupported maintenance command: ${options.command}`);
 }

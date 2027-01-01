@@ -59,12 +59,14 @@ export function PdfOverlayMultiInspector({
   overlays,
   onUpdate,
   onRotate,
+  onScale,
   onDuplicate,
   onDelete,
 }: {
   overlays: OfficePdfOverlayInfo[];
   onUpdate: (patch: Record<string, unknown>) => void;
   onRotate?: (delta: number) => void;
+  onScale?: (factor: number) => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
 }) {
@@ -242,6 +244,30 @@ export function PdfOverlayMultiInspector({
       >
         {t("office.pdfOverlayApplyColor", "应用颜色")}
       </button>
+      {onScale && (
+        <>
+          <button
+            type="button"
+            data-testid="pdf-overlay-multi-scale-down"
+            title={t("office.pdfOverlayScaleDown", "缩小 10%")}
+            aria-label={t("office.pdfOverlayScaleDown", "缩小 10%")}
+            onClick={() => onScale(0.9)}
+            className="rounded border border-gray-300 px-1 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+          >
+            −10%
+          </button>
+          <button
+            type="button"
+            data-testid="pdf-overlay-multi-scale-up"
+            title={t("office.pdfOverlayScaleUp", "放大 10%")}
+            aria-label={t("office.pdfOverlayScaleUp", "放大 10%")}
+            onClick={() => onScale(1.1)}
+            className="rounded border border-gray-300 px-1 py-0.5 hover:bg-gray-100 dark:border-neutral-600 dark:hover:bg-neutral-800"
+          >
+            +10%
+          </button>
+        </>
+      )}
       {onDuplicate && (
         <button
           type="button"

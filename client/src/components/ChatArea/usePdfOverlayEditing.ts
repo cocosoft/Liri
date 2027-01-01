@@ -328,6 +328,60 @@ export function usePdfOverlayEditing({
     [selectedFile, overlays, onError, t],
   );
 
+  const scaleOverlaysBy = useCallback(
+    async (revisions: number[], factor: number) => {
+      if (
+        !selectedFile ||
+        revisions.length === 0 ||
+        !Number.isFinite(factor) ||
+        factor <= 0
+      ) {
+        return;
+      }
+      for (const revision of revisions) {
+        const overlay = overlays.find(
+          (item) => item.revision === revision,
+        );
+        if (!overlay) continue;
+        const patch: Record<string, unknown> = {};
+        if (overlay.width !== undefined) {
+          patch.width = Math.max(
+            8,
+            Math.round(overlay.width * factor * 100) / 100,
+          );
+        }
+        if (overlay.height !== undefined) {
+          patch.height = Math.max(
+            8,
+            Math.round(overlay.height * factor * 100) / 100,
+          );
+        }
+        if (overlay.fontSize !== undefined) {
+          patch.font_size = Math.min(
+            200,
+            Math.max(4, Math.round(overlay.fontSize * factor * 100) / 100),
+          );
+        }
+        if (Object.keys(patch).length === 0) continue;
+        const result = await useOfficeStore
+          .getState()
+          .applyDraftOperation(selectedFile.id, {
+            action: "update_overlay",
+            target_revision: revision,
+            ...patch,
+          });
+        if (!result.ok) {
+          onError(
+            result.error ?? t("office.pdfOverlayUpdateFailed", "更新叠加对象失败"),
+          );
+          return;
+        }
+      }
+      onError(null);
+    },
+    [selectedFile, overlays, onError, t],
+  );
+
   const updateOverlays = useCallback(
     async (revisions: number[], patch: Record<string, unknown>) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -551,6 +605,7 @@ export function usePdfOverlayEditing({
     resizeOverlay,
     rotateOverlay,
     rotateOverlaysBy,
+    scaleOverlaysBy,
     updateOverlay,
     updateOverlays,
     duplicateOverlay,

@@ -1142,7 +1142,32 @@ export class CompactionOrchestrator {
     }
 
     // 计算节省（**前后同口径**：都用 `estimateMessagesTokens`）
-    const afterTokens = estimateMessagesTokens(result.messages);
+    let afterTokens = estimateMessagesTokens(result.messages);
+    // #2894：分层窗口压缩（layer）后仍超预算 ⇒ 继续确定性裁剪旧消息直到进入窗口，
+    // 避免仅记录 still_over_budget/rejected_no_reduction 后继续超预算运行。
+    if (
+      windowBasis === 'layer' &&
+      decision.maxTokens > 0 &&
+      afterTokens > decision.maxTokens
+    ) {
+      const trimmed = this.deterministicTrimToBudget(
+        result.messages,
+        decision.maxTokens
+      );
+      const trimmedTokens = estimateMessagesTokens(trimmed);
+      if (trimmedTokens < afterTokens) {
+        logger.warn('compaction:layer_deterministic_trim', {
+          sessionId: ctx.sessionId,
+          tier,
+          beforeTokens: afterTokens,
+          afterTokens: trimmedTokens,
+          maxTokens: decision.maxTokens,
+          droppedMessages: result.messages.length - trimmed.length,
+        });
+        result = { ...result, messages: trimmed };
+        afterTokens = trimmedTokens;
+      }
+    }
     // S4/B2（2026-11-30，INV-EC-B2）：**applied 必须真的变小**。
     // Tier3 已在上面按同一估值器拒绝"不降反升"；这里对 Tier1/2 及任何回退路径统一兜底：
     // 不变量是「采纳 ⇒ after < before」。宁可保留原上下文并如实归因，也不写回膨胀/等量结果。
@@ -1294,6 +1319,45 @@ export class CompactionOrchestrator {
     });
 
     return result;
+  }
+
+  /**
+   * #2894：确定性裁剪到 token 预算 —— 保留 system 消息与最新消息，按从旧到新丢弃非 system 消息；
+   * 若仍超限则截断最新文本消息内容，保证输出不超过 maxTokens（system 本身超限除外）。
+   */
+  private deterministicTrimToBudget(
+    messages: ChatMessage[],
+    maxTokens: number
+  ): ChatMessage[] {
+    const systemMessages = messages.filter((m) => m.role === 'system');
+    const nonSystem = messages.filter((m) => m.role !== 'system');
+    let kept = [...nonSystem];
+    const total = (list: ChatMessage[]): number =>
+      estimateMessagesTokens([...systemMessages, ...list] as never);
+    while (kept.length > 1 && total(kept) > maxTokens) {
+      kept.shift();
+    }
+    let out = [...systemMessages, ...kept];
+    if (total(kept) > maxTokens && kept.length > 0) {
+      const last = kept[kept.length - 1]!;
+      if (typeof last.content === 'string' && last.content.length > 0) {
+        let content = last.content;
+        // 二分缩短最新消息文本，保证最终 <= maxTokens
+        let lo = 0;
+        let hi = content.length;
+        while (lo < hi) {
+          const mid = Math.floor((lo + hi + 1) / 2);
+          const candidate = { ...last, content: content.slice(0, mid) };
+          const candidateList = [...kept.slice(0, -1), candidate];
+          if (total(candidateList) <= maxTokens) lo = mid;
+          else hi = mid - 1;
+        }
+        content = content.slice(0, Math.max(lo, 0));
+        kept = [...kept.slice(0, -1), { ...last, content }];
+        out = [...systemMessages, ...kept];
+      }
+    }
+    return out;
   }
 
   /**

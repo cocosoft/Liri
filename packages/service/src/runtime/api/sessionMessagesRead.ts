@@ -1281,7 +1281,7 @@ export class SessionMessagesRead {
 
   /**
    * 读时合成 pending 审批卡片 blocks（P0-2 审批链路）
-   * 提交期的 blocks 注入（InboxManager._injectInboxBlock）会被流式持久化覆盖，
+   * 提交期的 blocks 注入会被流式持久化覆盖，
    * 改为消息读取时按会话动态附加，确保前端实时拿到审批交互卡片。
    */
   private async _attachPendingApprovalBlocks(

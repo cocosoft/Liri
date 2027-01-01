@@ -2,10 +2,7 @@
  * 审批过期扫描（2026-11-24 从 `InboxManager._expireOnDb` 逐字外迁，FSZ-006 拆分步骤 ②）
  *
  * 行为零变更：判据（工具审批 30min / 工作区申请 24h / processing 10min 兜底）、审计落点、
- * 按行归属身份投递、卡片块回填、关联表清理，全部逐字保留。
- *
- * 端口注入：宿主给 `syncBlockStatuses`（会话卡片回填依赖 SessionGateway，属宿主私有能力），
- * 其余（行映射 / 终态监听 / 状态审计 / 策略常量）走同目录模块的单一实现。
+ * 按行归属身份投递、关联表清理，全部逐字保留。
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -26,12 +23,8 @@ import {
 
 const logger = getLogger('runtime:inbox');
 
-/** 宿主端口：把终态写回会话卡片块（实现留在宿主；失败只留痕，不影响过期主流程） */
+/** 宿主端口：超时自动放行策略（可选） */
 export interface ExpireScanPorts {
-  syncBlockStatuses(
-    sessionId: string,
-    updates: ReadonlyArray<{ inboxId: string; status: InboxItemStatus }>
-  ): Promise<void>;
   /**
    * 可选：超时低风险自动放行策略（默认未注入 ⇒ 全部按既有 TTL 过期拒绝）。
    * 返回 true ⇒ 该卡已落地 replied，不再过期。
@@ -216,37 +209,8 @@ export async function expireOnDb(
     else await emit();
   }
 
-  // P3-1（2026-11-06）：把 expired 写回会话卡片块（全历史可追溯）。
-  // 按「归属身份 + 会话」归组：同一会话只读一次消息，避免逐条回填放大 I/O。
-  const expiredGroups = new Map<
-    string,
-    { ownerKey?: string; sessionId: string; inboxIds: string[] }
-  >();
-  for (const { item, ownerKey } of expiringItems) {
-    if (!item.sessionId) continue;
-    const key = `${ownerKey ?? ''}|${item.sessionId}`;
-    const group = expiredGroups.get(key) ?? {
-      ownerKey,
-      sessionId: item.sessionId,
-      inboxIds: [],
-    };
-    group.inboxIds.push(item.id);
-    expiredGroups.set(key, group);
-  }
-  for (const group of expiredGroups.values()) {
-    const sync = (): Promise<void> =>
-      ports.syncBlockStatuses(
-        group.sessionId,
-        group.inboxIds.map((inboxId) => ({ inboxId, status: 'expired' }))
-      );
-    const principal = group.ownerKey ? principalFromKey(group.ownerKey) : null;
-    if (principal) await runWithPrincipal(principal, sync);
-    else await sync();
-  }
-
-  // 2026-12-21：旁路监听移到卡片块回填**之后** —— 监听器（`convergeSessionAfterApprovalExpiry`
-  // → `session:approval_expired`）会触发前端重拉消息；若先通知再回填，前端可能拿到仍是
-  // `pending` 的卡块（刷新竞态）。先回填再通知，保证过期广播到达时消息里的卡已同步。
+  // 2026-12-21：旁路监听（`convergeSessionAfterApprovalExpiry` → `session:approval_expired`）
+  // 触发前端重拉消息；在终态落库后通知。
   for (const { item, ownerKey } of expiringItems) {
     const principal = ownerKey ? principalFromKey(ownerKey) : null;
     const notify = (): void => notifyInboxTerminal(item);

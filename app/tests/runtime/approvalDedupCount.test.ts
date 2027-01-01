@@ -10,15 +10,14 @@
  * （architecture.md 双轨制禁止），且不提供增量能力。本文件只钉住真正缺的那一项：
  * **被合并了几次**（`metadata.dedupCount`）。
  */
-import { describe, it, expect, afterAll, spyOn } from 'bun:test';
+import { describe, it, expect, afterAll } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { InboxManager } from '@openliri/service/runtime/InboxManager';
 import { findPendingApprovalId } from '@openliri/infra/permission';
 
-// `bumpApprovalHit` 会把计数回填到会话卡片（经 session gateway）⇒ 测试必须隔离数据目录，
-// 不得读写用户真实 `~/.pyapp/data/sessions`。
+// 测试隔离数据目录，避免触碰真实数据目录。
 const dataDir = mkdtempSync(join(tmpdir(), 'p01-dedup-'));
 const prevDataDir = process.env['LIRI_DATA_DIR'];
 process.env['LIRI_DATA_DIR'] = dataDir;
@@ -88,26 +87,6 @@ describe('P0-1：审批合并计数（dedupCount）', () => {
     expect(await manager.bumpApprovalHit(item.id)).toBe(3);
   });
 
-  it('累加成功 ⇒ 把次数回填到会话卡片（走 _syncInboxBlockDedupCount）', async () => {
-    const manager = new InboxManager(':memory:');
-    const item = await manager.submit(approval('s1', 'file_write', 'h1'));
-    const seam = manager as unknown as {
-      _syncInboxBlockDedupCount: (
-        sessionId: string,
-        inboxId: string,
-        dedupCount: number
-      ) => Promise<void>;
-    };
-    const syncSpy = spyOn(seam, '_syncInboxBlockDedupCount').mockResolvedValue(
-      undefined
-    );
-    try {
-      await manager.bumpApprovalHit(item.id);
-      expect(syncSpy).toHaveBeenCalledWith('s1', item.id, 2);
-    } finally {
-      syncSpy.mockRestore();
-    }
-  });
 });
 
 describe('P0-1：findPendingApprovalId 命中即计数', () => {

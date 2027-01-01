@@ -27,15 +27,6 @@ import { registerScopedResource } from '@openliri/kernel/identity/scopedResource
 import { getSessionOwner } from '@openliri/service/execution';
 import { randomUUID } from 'crypto';
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
-import type { FrontendMessageBlock } from '@modules/session/types/UnifiedMessage.js';
-// P0-1（2026-11-04）：把合并次数回填到会话内的 Inbox 卡片块（显示 ×N）
-// P3-1（2026-11-06）：把审批终态（replied / expired）也写回卡片块 ⇒ 历史可追溯
-import {
-  patchInboxBlockDedupCount,
-  patchInboxBlockStatus,
-  type InboxBlockLike,
-} from './inboxBlockPatch.js';
-import { getRuntimeSessionGateway } from './sessionGatewayProvider.js';
 import { isPanelActionable, toInboxMetadata } from '@openliri/infra/attention';
 // 时间换算取常量真源（`lint:consts` D-2：不在业务文件里裸写 `n * 60 * 1000`）
 import { MS_PER_HOUR, MS_PER_MINUTE } from '@openliri/infra/constants';
@@ -48,7 +39,6 @@ import { notifyInboxTerminal } from './inbox/terminalListeners.js';
 import { mapInboxRow } from './inbox/rowMapper.js';
 import { auditInboxStatusChange } from './inbox/stateAudit.js';
 import { countExpiredApprovalsOn } from './inbox/expiredCount.js';
-import { _buildDefaultActions, _injectInboxBlock } from './inbox/inboxBlock.js';
 
 const logger = getLogger('runtime:inbox');
 
@@ -249,8 +239,6 @@ export class InboxManager {
    * ⇒ 以回调注入；扫描模块（`./inbox/expireScan`）因此无需回头 import 宿主运行时（无环）。
    */
   private readonly expirePorts: ExpireScanPorts = {
-    syncBlockStatuses: (sessionId, updates) =>
-      this._syncInboxBlockStatuses(sessionId, updates),
     tryAutoApprove: async (item) => {
       const { tryAutoApproveExpiringItem } =
         await import('./inbox/timeoutAutoApprove.js');
@@ -817,35 +805,6 @@ export class InboxManager {
 
       // P0-1: 移除桥接写入消息中心（approval/todo 决策类不再进消息中心，决策 100% 走会话流式 InboxBlock）
 
-      // 自动注入 Inbox block 到聊天消息（会话内可见交互卡片）
-      if (sessionId) {
-        const actions = _buildDefaultActions(item);
-        const cardMeta = (full.metadata ?? item.metadata) as
-          | Record<string, unknown>
-          | undefined;
-        void _injectInboxBlock(sessionId, messageId, {
-          inboxId: id,
-          type: item.type,
-          title: item.title,
-          content: item.message || '',
-          status: 'pending',
-          priority: 'normal',
-          actions,
-          channelSource: item.channelId,
-          // P0-1：合并次数（合并时由 `bumpApprovalHit` 回填，前端显示 ×N）
-          dedupCount: 1,
-          // 2026-12-19（P0 默认安全 · 危险操作可感知）：固定展示风险级与工作区内外标记
-          ...(typeof cardMeta?.risk === 'string'
-            ? { risk: cardMeta.risk }
-            : {}),
-          ...(typeof cardMeta?.workspaceMarker === 'string'
-            ? { workspaceMarker: cardMeta.workspaceMarker }
-            : {}),
-        }).catch(() => {
-          /* block 注入失败不影响主流程 */
-        });
-      }
-
       return full;
     } catch (e) {
       // 2026-10-23：唯一索引兜底 —— 并发竞态下已有同一指纹的 pending 卡，
@@ -948,12 +907,6 @@ export class InboxManager {
       void this._auditLog(id, 'replied', 'user', `Reply: ${reply}`, {
         selectedOption: _selectedOption,
       });
-
-      // P3-1（2026-11-06）：把终态写回会话卡片块 —— 否则读消息时的合成窗口（2h / 20 条）
-      // 一过，卡片就从历史里消失，只剩"请批准"的文字。
-      await this._syncInboxBlockStatuses(item.sessionId, [
-        { inboxId: id, status: 'replied' },
-      ]);
 
       // 异步回传审批结果到来源渠道（失败不阻塞主流程）
       if (item.channelSessionId && item.channelId) {
@@ -1404,8 +1357,6 @@ export class InboxManager {
     if (!row) return undefined;
 
     const dedupCount = typeof row.dedup === 'number' ? row.dedup : 1;
-    // 会话内卡片是**注入的静态块** ⇒ 持久化回填后由前端按 `inbox:update` 增量刷新
-    await this._syncInboxBlockDedupCount(row.session_id, id, dedupCount);
     try {
       broadcastEvent('inbox:update', {
         id,
@@ -1416,106 +1367,6 @@ export class InboxManager {
       // @ignore-catch — 广播失败不影响计数（下次刷新会话仍能看到）
     }
     return dedupCount;
-  }
-
-  /**
-   * 把合并次数写回该卡在会话消息里的块（`inboxData.dedupCount`）。
-   *
-   * 失败只留痕：计数已在 `inbox_items` 落盘，卡片下次刷新仍可对齐；**不得**因此让
-   * `findPendingApprovalId()` 抛错（那会导致去重退化成"新建卡"）。
-   */
-  private async _syncInboxBlockDedupCount(
-    sessionId: string,
-    inboxId: string,
-    dedupCount: number
-  ): Promise<void> {
-    try {
-      const gateway = getRuntimeSessionGateway();
-      if (!gateway) {
-        logger.warn('会话网关未注册，跳过审批合并次数回填', {
-          sessionId,
-          inboxId,
-        });
-        return;
-      }
-      const messages = await gateway.getMessages(sessionId);
-      for (const msg of messages) {
-        const blocks = (msg.blocks ?? []) as unknown as Parameters<
-          typeof patchInboxBlockDedupCount
-        >[0];
-        const { blocks: next, changed } = patchInboxBlockDedupCount(
-          blocks,
-          inboxId,
-          dedupCount
-        );
-        if (!changed) continue;
-        await gateway.updateMessage(sessionId, msg.id, {
-          ...msg,
-          blocks: next as unknown as FrontendMessageBlock[],
-        });
-        return;
-      }
-    } catch (e) {
-      logger.warn('审批合并次数回填到会话卡片失败（不影响去重与计数）', {
-        sessionId,
-        inboxId,
-        dedupCount,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
-
-  /**
-   * P3-1（2026-11-06）：把审批终态写回该会话消息里的 Inbox 块（全历史可追溯）。
-   *
-   * 与 {@link _syncInboxBlockDedupCount} 同型 —— 卡片是**静态块**，状态若只存在于
-   * `inbox_items`，读消息时的合成窗口（2h / 20 条）一过就再也挂不回去。
-   * 每个会话只读一遍消息、每条受影响消息只写一次。失败只留痕，不影响审批主流程。
-   */
-  private async _syncInboxBlockStatuses(
-    sessionId: string,
-    updates: ReadonlyArray<{ inboxId: string; status: InboxItemStatus }>
-  ): Promise<void> {
-    if (!sessionId || updates.length === 0) return;
-    try {
-      const gateway = getRuntimeSessionGateway();
-      if (!gateway) {
-        logger.warn('会话网关未注册，跳过审批状态回填', {
-          sessionId,
-          updates: updates.length,
-        });
-        return;
-      }
-      const messages = await gateway.getMessages(sessionId);
-      let patchedMessages = 0;
-      for (const msg of messages) {
-        let blocks = (msg.blocks ?? []) as unknown as InboxBlockLike[];
-        let changed = false;
-        for (const u of updates) {
-          const patched = patchInboxBlockStatus(blocks, u.inboxId, u.status);
-          if (!patched.changed) continue;
-          blocks = patched.blocks;
-          changed = true;
-        }
-        if (!changed) continue;
-        await gateway.updateMessage(sessionId, msg.id, {
-          ...msg,
-          blocks: blocks as unknown as FrontendMessageBlock[],
-        });
-        patchedMessages++;
-      }
-      logger.info('审批状态已回填到会话卡片', {
-        sessionId,
-        updates: updates.length,
-        patchedMessages,
-      });
-    } catch (e) {
-      logger.warn('审批状态回填到会话卡片失败（不影响审批主流程）', {
-        sessionId,
-        updates: updates.length,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    }
   }
 
   /** 重置审批项状态为 pending（用于审批撤销） */

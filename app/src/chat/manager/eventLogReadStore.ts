@@ -427,7 +427,8 @@ export abstract class EventLogReadStoreBase {
   }
 
   /**
-   * 公开只读内核事件访问（内核承载会话返回事件数组；尚未写入/仅测试时返回 null 回退旧日志）。
+   * 公开只读内核事件访问（v0.5.0：注入了内核读取钩子即只读内核，不再回退旧日志）。
+   * 无钩子仅用于未接入内核的单元测试替身，返回 null 走测试替身路径。
    * 供模型输入快照索引重建等直接读取者复用统一口径。
    */
   async readKernelSessionEvents(
@@ -448,13 +449,13 @@ export abstract class EventLogReadStoreBase {
       }
     }
     try {
-      return await hook.readSessionEvents(sessionId);
+      return (await hook.readSessionEvents(sessionId)) ?? [];
     } catch (err) {
-      logger.warn('chat:manager 新内核会话读取失败，回退旧事件日志', {
+      logger.warn('chat:manager 新内核会话读取失败', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
-      return null;
+      return [];
     }
   }
 

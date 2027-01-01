@@ -82,7 +82,6 @@ function makeHarness(options: {
       ({ getSession: async () => ({ id: SID }) }) as unknown as SessionGateway,
     ...(wired
       ? {
-          getOrCreateEventLog: () => fakeLog(options.events ?? []),
           isSessionExecuting: () => options.executing === true,
           resumeStreamForAnswer: (sessionId: string) => {
             resumeRuns.push(sessionId);
@@ -96,7 +95,7 @@ function makeHarness(options: {
           },
         }
       : {}),
-  });
+  }, async () => options.events ?? []);
 
   return { rollback, persistedMeta, resumeRuns };
 }

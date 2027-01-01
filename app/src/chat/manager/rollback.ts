@@ -45,13 +45,11 @@ import {
   type FileChange,
 } from '@openliri/infra/security';
 import type { SessionGateway } from '@modules/session';
-import type { EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message.js';
 // L4（2026-12-12）：提问「答复 ⇒ 续跑」—— 持久化定位 + 一次性答案注入
 import {
   QUESTION_SCAN_EVENT_WINDOW,
-  findPendingQuestionToolCallId,
   findPendingQuestionToolCallIdInEvents,
 } from './questionResume';
 import { getQuestionAnswerResumeRegistry } from '../services/questionAnswerResume';
@@ -85,7 +83,6 @@ export interface ChatRollbackDeps {
    *
    * 缺省 ⇒ 不自动续跑（退回"只落盘回答"的既有行为，见 `_locateResumableQuestion`）。
    */
-  getOrCreateEventLog?: (sessionId: string) => EventLogStorage;
   /** L4：该会话是否仍有在飞执行者（`ChatManager.isSessionStreaming`，同口径；缺省 ⇒ 视为在跑） */
   isSessionExecuting?: (sessionId: string) => boolean;
   /** L4：服务端内部续跑通道（与预算放行续跑同一入口：`ChatManager.resumeStream`） */
@@ -290,19 +287,7 @@ export class ChatRollback {
         return undefined;
       }
     }
-    const log = this.deps.getOrCreateEventLog?.(sessionId);
-    if (!log) return undefined;
-    try {
-      return await findPendingQuestionToolCallId(log, sessionId, questionId);
-    } catch (e) {
-      // @ignore-catch — 定位失败只影响"是否自动续跑"，不得让回答落盘失败（CS03）
-      logger.warn('定位待续跑提问失败', {
-        sessionId,
-        questionId,
-        error: e instanceof Error ? e.message : String(e),
-      });
-      return undefined;
-    }
+    return undefined;
   }
 
   /**

@@ -628,6 +628,46 @@ export function setMessagesImpl(
       }
     }
 
+    // #2817：存量污染清洗 —— 历史版本 think-only 兜底曾把 thinking 内容转写为 text 块并落盘。
+    // 读时若 assistant 的正文 text / content 与同消息 thinking 一致，则只保留折叠 thinking，
+    // 从正文过滤（不改原始事件与磁盘文件）。
+    const normalizeThinkCompare = (s: unknown) =>
+      String(s ?? "").replace(/\s+/g, " ").trim();
+    for (let i = 0; i < filteredMessages.length; i++) {
+      const msg = filteredMessages[i];
+      if (msg.role !== "assistant") continue;
+      const blocks = msg.blocks ?? [];
+      const thinkingText = blocks
+        .filter((b) => b.type === "thinking")
+        .map((b) => b.content ?? "")
+        .join("");
+      const normThink = normalizeThinkCompare(thinkingText);
+      if (!normThink) continue;
+      let removedTextBlocks = 0;
+      const nextBlocks = blocks.filter((b) => {
+        if (b.type !== "text") return true;
+        if (normalizeThinkCompare(b.content) === normThink) {
+          removedTextBlocks++;
+          return false;
+        }
+        return true;
+      });
+      const contentMatches =
+        typeof msg.content === "string" &&
+        normalizeThinkCompare(msg.content) === normThink;
+      if (removedTextBlocks === 0 && !contentMatches) continue;
+      logger.warn("[setMessages] 清理历史 thinking 误转正文污染", {
+        messageId: msg.id,
+        removedTextBlocks,
+        contentCleared: contentMatches,
+      });
+      filteredMessages[i] = {
+        ...msg,
+        blocks: nextBlocks,
+        ...(contentMatches ? { content: "" } : {}),
+      };
+    }
+
     // Phase 1.5（H-FIX-3 2026-08-21）：按消息 ID 去重，拦截磁盘 JSONL 重复写入行。
     // 后端流式异常/多次 flush 时可能把同 id 的消息写多行到 JSONL，
     // 导致 React Virtual 列表 key={message.id} 冲突——虚拟列表的测量缓存和

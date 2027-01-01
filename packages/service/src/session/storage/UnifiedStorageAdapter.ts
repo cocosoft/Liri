@@ -264,6 +264,10 @@ export class UnifiedStorageAdapter implements SessionStorage {
     });
   }
 
+  async purgeTrashSession(sessionId: string): Promise<void> {
+    await this.storage.purgeTrashSession?.(sessionId);
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     logger.debug('deleteSession:桥接 UnifiedSessionStorage（旧接口 → 新链）', {
       sessionId,

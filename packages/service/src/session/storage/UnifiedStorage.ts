@@ -116,6 +116,8 @@ export interface UnifiedSessionStorage {
    */
   touchSession(sessionId: string): Promise<boolean>;
   deleteSession(sessionId: string): Promise<void>;
+  /** #2899：物理清理该会话已软删的回收站条目（回滚产物不可见；可选能力） */
+  purgeTrashSession?(sessionId: string): Promise<void>;
   /** 2026-12-26（Phase 35）：列出软删除回收站条目（可选能力，内存存储可缺省） */
   listTrashSessions?(): Promise<TrashSessionEntry[]>;
   /** 2026-12-26（Phase 35）：按 sessionId 恢复最新软删除条目 */

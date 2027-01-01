@@ -167,6 +167,8 @@ export interface ForkSessionDeps {
     }
   ): Promise<UnifiedSession>;
   deleteSession(sessionId: string): Promise<void>;
+  /** #2899：回滚时物理清理子会话（含回收站条目），避免失败产物出现在用户回收站 */
+  purgeForkedChild?: (sessionId: string) => Promise<void>;
   /** 存储 basePath（事件日志分区派生用）；缺省 ⇒ 回退 worktreeHash 单一真源 */
   storageBasePath?: string;
   /** 可选：新内核 fork 能力（源会话由内核承载时使用） */
@@ -732,7 +734,8 @@ async function rollbackForkedChild(
   childId: string,
   reason: string
 ): Promise<void> {
-  await deps.deleteSession(childId).catch((rollbackErr) => {
+  const rollback = deps.purgeForkedChild ?? deps.deleteSession;
+  await rollback(childId).catch((rollbackErr) => {
     logger.warn('forkSession:回滚子会话失败', {
       childId,
       reason,

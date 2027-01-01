@@ -1412,6 +1412,32 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     }
   }
 
+  /** #2899：物理删除该会话在回收站中的条目（用于 fork 失败回滚，避免幽灵会话） */
+  async purgeTrashSession(sessionId: string): Promise<void> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) return;
+    const prefix = `${sessionId}_`;
+    for (const root of this.trashRoots()) {
+      const trashRoot = path.join(root, '.trash');
+      try {
+        const entries = await fs.readdir(trashRoot);
+        for (const name of entries) {
+          if (!name.startsWith(prefix)) continue;
+          await fs.rm(path.join(trashRoot, name), {
+            recursive: true,
+            force: true,
+          });
+        }
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          logger.warn('purgeTrashSession:清理回收站条目失败', {
+            sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     logger.debug('deleteSession:新链 FileSystemUnifiedStorage 软删除', {
       sessionId,

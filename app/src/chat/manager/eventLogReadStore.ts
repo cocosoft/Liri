@@ -553,64 +553,29 @@ export abstract class EventLogReadStoreBase {
     const resultCallIds = this.deps.getToolResultCallIds();
     const nameMap = this.deps.getToolCallNameMap();
     if (rebuilt.has(sessionId)) return;
+    const hook = this.deps?.getKernelStreamRead?.();
+    if (!hook) return;
     try {
-      const kernelEvents = await this.readKernelSessionEvents(sessionId);
-      if (kernelEvents !== null) {
-        for (const e of kernelEvents) {
-          if (e.type === 'assistant/tool_call') {
-            const d = e.data as { toolCallId?: string; name?: string };
-            if (d.toolCallId) {
-              seqMap.set(d.toolCallId, e.seq);
-              if (d.name) nameMap.set(d.toolCallId, d.name);
-            }
-          } else if (e.type === 'tool/result') {
-            const d = e.data as { toolCallId?: string; result?: unknown };
-            if (d.toolCallId && !isAwaitingApprovalPayload(d.result)) {
-              resultCallIds.add(d.toolCallId);
-            }
+      const kernelEvents = (await hook.readSessionEvents(sessionId)) ?? [];
+      for (const e of kernelEvents) {
+        if (e.type === 'assistant/tool_call') {
+          const d = e.data as { toolCallId?: string; name?: string };
+          if (d.toolCallId) {
+            seqMap.set(d.toolCallId, e.seq);
+            if (d.name) nameMap.set(d.toolCallId, d.name);
+          }
+        } else if (e.type === 'tool/result') {
+          const d = e.data as { toolCallId?: string; result?: unknown };
+          if (d.toolCallId && !isAwaitingApprovalPayload(d.result)) {
+            resultCallIds.add(d.toolCallId);
           }
         }
-        logger.debug('chat:manager 从新内核事件重建 _toolCallSeqMap', {
-          sessionId,
-          entries: seqMap.size,
-          resultCallIds: resultCallIds.size,
-        });
-        rebuilt.add(sessionId);
-        return;
       }
-      const eventLog = this.getOrCreateEventLog(sessionId);
-      if (!eventLog.exists()) {
-        rebuilt.add(sessionId);
-        return;
-      }
-      let fromSeq = 1;
-      for (;;) {
-        const batch = await eventLog.read({ fromSeq, limit: 10000 });
-        for (const e of batch) {
-          if (e.type === 'assistant/tool_call') {
-            const d = e.data as { toolCallId?: string; name?: string };
-            if (d.toolCallId) {
-              seqMap.set(d.toolCallId, e.seq);
-              // 2026-12-05：同步重建工具名映射（重启后回填 `toolName` 的依据）。
-              if (d.name) nameMap.set(d.toolCallId, d.name);
-            }
-          } else if (e.type === 'tool/result') {
-            // 2026-12-05：同步重建「已有终态结果」集合（重放幂等判据）。
-            const d = e.data as { toolCallId?: string; result?: unknown };
-            if (d.toolCallId && !isAwaitingApprovalPayload(d.result)) {
-              resultCallIds.add(d.toolCallId);
-            }
-          }
-        }
-        if (batch.length < 10000) break;
-        fromSeq = batch[batch.length - 1].seq + 1;
-      }
-      logger.debug('chat:manager 重建 _toolCallSeqMap', {
+      logger.debug('chat:manager 从新内核事件重建 _toolCallSeqMap', {
         sessionId,
         entries: seqMap.size,
         resultCallIds: resultCallIds.size,
       });
-      // 仅成功（或确认不存在 events 日志）才标记已重建；读失败保留重试机会
       rebuilt.add(sessionId);
     } catch {
       // @ignore-catch — 重建失败不影响主流程（回填走 -1 兜底，下次调用会重试）

@@ -90,34 +90,33 @@ describe('P2：rebuildToolCallSeqMap 读失败不标记已重建', () => {
     const resultCallIds = new Set<string>();
     const nameMap = new Map<string, string>();
     let readCalls = 0;
-    const fakeLog = {
-      exists: () => true,
-      read: async () => {
-        readCalls += 1;
-        if (readCalls === 1) throw new Error('io boom');
-        return [
-          {
-            seq: 5,
-            type: 'assistant/tool_call',
-            data: { toolCallId: 'call-1', name: 'bash' },
-          },
-        ];
-      },
-    };
     const host = Object.create(ChatEventLogStore.prototype) as {
       _eventLogCache: Map<string, EventLogStorage>;
+      _kernelTextBuffers: Map<string, unknown>;
       deps: unknown;
-      getOrCreateEventLog: () => unknown;
       rebuildToolCallSeqMap: (sid: string) => Promise<void>;
     };
     host._eventLogCache = new Map();
+    host._kernelTextBuffers = new Map();
     host.deps = {
+      getKernelStreamRead: () => ({
+        readSessionEvents: async () => {
+          readCalls += 1;
+          if (readCalls === 1) throw new Error('io boom');
+          return [
+            {
+              seq: 5,
+              type: 'assistant/tool_call',
+              data: { toolCallId: 'call-1', name: 'bash' },
+            },
+          ];
+        },
+      }),
       getToolCallSeqMapRebuilt: () => rebuilt,
       getToolCallSeqMap: () => seqMap,
       getToolResultCallIds: () => resultCallIds,
       getToolCallNameMap: () => nameMap,
     };
-    host.getOrCreateEventLog = () => fakeLog;
 
     await host.rebuildToolCallSeqMap('s-retry');
     expect(rebuilt.has('s-retry')).toBe(false);

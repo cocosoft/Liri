@@ -2,7 +2,7 @@
  * 新内核运行时生产提供器（v0.5.0 起唯一事实源）。
  *
  * 双轨金丝雀策略已退休：运行时无条件走 `session-kernel` 事件日志；
- * 旧会话由启动期一次性单向迁移（带备份）升级为 v2 events.jsonl。
+ * 内核事件日志为唯一事实源（v2 events.jsonl + metadata sidecar）。
  *
  * 目录约定：
  * - 内核事件根：`<dataDir>/session-kernel`
@@ -1026,6 +1026,7 @@ export function createGatewayKernelRead(
     getSessionStats: (sessionId) => provider.getKernelSessionStats(sessionId),
   };
 }
+
 
 
 

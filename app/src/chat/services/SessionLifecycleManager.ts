@@ -415,7 +415,7 @@ export class SessionLifecycleManager {
       }
     } catch (e) {
       // SESS-08（2026-12-20）：读取异常 ≠ 会话不存在 —— 原实现降级为 createSession(sameId)
-      // 会以 "New Session" 覆盖既有 session.json 并清空消息缓存；这里 fail-closed 上抛，
+      // 会以 "New Session" 覆盖既有内核侧会话与内存缓存；这里 fail-closed 上抛，
       // 只对「确实不存在」（getSession 返回空且无异常）走下方的自动新建。
       logger.warn('Gateway 加载会话失败（上抛，不自动新建覆盖）', {
         sessionId,

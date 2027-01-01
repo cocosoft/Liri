@@ -488,7 +488,7 @@ export interface CoreAPI {
   /**
    * M1 事件溯源：获取会话事件流
    *
-   * 首次访问时若 events.jsonl 不存在但 messages.jsonl 存在，自动触发迁移。
+   * 读取内核事件流；旧 messages.jsonl 懒迁移已随旧链清理移除。
    * 返回结果含 tailSeq 与 hasMore，支持增量拉取。
    */
   getSessionObservation(sessionId: string): Promise<{
@@ -715,3 +715,4 @@ export interface AgentTaskOpsFacade {
     coordinator: import('@openliri/service/runtime/coordinator').Coordinator
   ): Promise<AgentResult>;
 }
+

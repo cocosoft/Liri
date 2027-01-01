@@ -394,7 +394,7 @@ export class ChatMessagePersistence {
    *
    * 真机 `session_mwdcivrue74d4838ff`：`streamFinalize` 把
    * `terminationReason='awaiting_approval'` 挂到出口消息时，该消息多已由工具轮次落盘
-   * ⇒ 上面的状态同步不会执行，`session.json`/列表停在 `active`，审批期间看不到"待审批"。
+   * ⇒ 上面的状态同步不会执行，会话状态/列表停在 `active`，审批期间看不到"待审批"。
    */
   syncStateForMessage(sessionId: string, message: Message): void {
     const session = this.deps.chatSessions.get(sessionId);

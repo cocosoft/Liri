@@ -4,9 +4,9 @@
 /**
  * 启动期清扫陈旧临时会话（A1 临时对话的生命周期收口，2026-12-12）
  *
- * **问题（真机核对）**：`temporary` 只是**可见性标记** —— `LiteSessionLister` / FTS /
+ * **问题（真机核对）**：`temporary` 只是**可见性标记** —— 内核列表投影 / 搜索 /
  * 记忆提炼都会把它过滤掉，但会话本身照常落盘
- * （`sessions/<分区>/<id>/{session.json, events.jsonl, messages.jsonl}`）。
+ * （`session-kernel/s_<encodedId>/{format.json, events.v2.jsonl, ...}`）。
  * 历史列表（`?lite=true`）看不到它们 ⇒ UI 没有删除入口；运行期也**没有**定时剪枝
  * （`SessionPruner` 只挂在 `POST /v1/sessions/prune` 等手动路径）
  * ⇒ 被放弃的临时会话（切一次临时开关各建一个新会话）会永久留在磁盘，其 Inbox 审批项
@@ -151,4 +151,6 @@ export async function sweepStaleTemporarySessions(
 
   return stats;
 }
+
+
 

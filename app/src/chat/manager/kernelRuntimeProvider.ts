@@ -10,7 +10,7 @@
  * - 旧投影：`<dataDir>/sessions/<worktreeHash>/<sessionId>/messages.jsonl`
  */
 import { existsSync, readdirSync } from 'fs';
-import { mkdir, readdir, rename, stat as fsStat } from 'fs/promises';
+import { mkdir, readdir, rename, rm, stat as fsStat } from 'fs/promises';
 import { join } from 'path';
 import {
   resolveScopedDataDir,
@@ -72,6 +72,8 @@ export const KERNEL_POLICY_FILE_NAME = 'session-kernel-canary.json';
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 const KERNEL_TRASH_DIR_NAME = '.trash';
 const KERNEL_TRASH_PREFIX = 'trash_';
+/** #2903：内核回收站条目 TTL（与旧链回收站 7 天口径一致） */
+export const KERNEL_TRASH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const logger = getLogger('chat:kernelRuntimeProvider');
 
@@ -503,6 +505,58 @@ export class KernelRuntimeProvider {
       target = join(trashRoot, `${KERNEL_TRASH_PREFIX}${encodedId}_${ts}`);
     }
     await rename(source, target);
+    // #2903：顺带清理超过 7 天的内核回收站条目，防止 .trash 永久累积
+    await this.purgeExpiredKernelTrash().catch((err) => {
+      logger.warn('trashKernelSession:清理过期内核回收站失败', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
+
+  /**
+   * #2903：清理超过 TTL（默认 7 天）的内核回收站条目，返回删除数量。
+   * 以目录 mtime 判定；未过期条目保持可恢复。
+   */
+  async purgeExpiredKernelTrash(
+    maxAgeMs: number = KERNEL_TRASH_TTL_MS,
+    now: number = Date.now()
+  ): Promise<number> {
+    const { dataDir } = this.resolveContext();
+    const trashRoot = join(
+      dataDir,
+      KERNEL_SESSIONS_DIR_NAME,
+      KERNEL_TRASH_DIR_NAME
+    );
+    let entries: string[];
+    try {
+      entries = await readdir(trashRoot);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      throw err;
+    }
+    let removed = 0;
+    for (const name of entries) {
+      if (!name.startsWith(KERNEL_TRASH_PREFIX)) continue;
+      const target = join(trashRoot, name);
+      try {
+        const st = await fsStat(target);
+        if (now - st.mtimeMs <= maxAgeMs) continue;
+        await rm(target, { recursive: true, force: true });
+        removed += 1;
+      } catch (err) {
+        logger.warn('purgeExpiredKernelTrash:清理条目失败', {
+          name,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    if (removed > 0) {
+      logger.info('purgeExpiredKernelTrash:已清理过期内核回收站条目', {
+        trashRoot,
+        removed,
+      });
+    }
+    return removed;
   }
 
   /**

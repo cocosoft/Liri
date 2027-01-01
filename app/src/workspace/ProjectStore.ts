@@ -14,7 +14,6 @@ import {
   statSync,
   writeFileSync,
   readdirSync,
-  unlinkSync,
   rmSync,
   renameSync,
 } from 'fs';
@@ -108,7 +107,7 @@ export class ProjectStore {
   }
 
   /**
-   * 读取项目（兼容旧路径，惰性迁移到新路径）
+   * 读取项目
    */
   private _readProject(id: string): Project | null {
     // issue #1889：id 直接参与路径拼接，非法路径段一律按不存在处理
@@ -128,42 +127,7 @@ export class ProjectStore {
         }
         logger.warn('跳过 id 与目录名不一致的新格式项目文件', { dir: id });
       } catch {
-        logger.warn('新格式项目文件 JSON 损坏，尝试旧格式回退', { dir: id });
-      }
-    }
-
-    // 惰性迁移：旧路径存在则迁移到新路径
-    const legacyPath = join(this.storeDir, `${id}.json`);
-    if (existsSync(legacyPath)) {
-      try {
-        const parsed = JSON.parse(readFileSync(legacyPath, 'utf-8')) as unknown;
-        if (
-          !parsed ||
-          typeof parsed !== 'object' ||
-          Array.isArray(parsed) ||
-          (parsed as { id?: unknown }).id !== id
-        ) {
-          logger.warn('跳过 id 与文件名不一致的旧格式项目文件', {
-            file: `${id}.json`,
-          });
-          return null;
-        }
-        const project = parsed as Project;
-        // 补足可能缺失的 phase 字段
-        if (!project.phase) {
-          project.phase =
-            project.status === 'completed'
-              ? 'completed'
-              : project.status === 'archived'
-                ? 'archived'
-                : 'active';
-        }
-        this.save(project); // 写入新路径
-        // 不删除旧文件以保安全，后续版本清理
-        return project;
-      } catch {
-        // @ignore-catch 旧路径 JSON 损坏时按"不存在"处理，不阻断主流程
-        return null;
+        logger.warn('项目文件 JSON 损坏，跳过', { dir: id });
       }
     }
 
@@ -246,51 +210,6 @@ export class ProjectStore {
           }
         } catch {
           // @ignore-catch 单个项目 JSON 损坏时跳过，不阻断列表
-        }
-      }
-
-      // 旧路径：<id>.json 文件（惰性迁移）
-      for (const entry of entries) {
-        if (!(entry.isFile() && entry.name.endsWith('.json'))) continue;
-        {
-          const legacyPath = join(this.storeDir, entry.name);
-          const id = entry.name.replace(/\.json$/, '');
-          if (!isSafePathSegment(id)) continue;
-          // 新路径已有合法项目（或已迁移）不允许旧文件覆盖
-          if (existingNewDirs.has(id) || seen.has(id)) continue;
-
-          try {
-            const content = readFileSync(legacyPath, 'utf-8');
-            const parsed = JSON.parse(content) as unknown;
-            if (
-              !parsed ||
-              typeof parsed !== 'object' ||
-              Array.isArray(parsed) ||
-              (parsed as { id?: unknown }).id !== id
-            ) {
-              logger.warn('跳过 id 与文件名不一致的旧格式项目文件', {
-                file: entry.name,
-              });
-              continue;
-            }
-            const project = parsed as Project;
-            if (inWorkspace(project) && canAccessOwnerKey(project.ownerKey)) {
-              // 补足缺失字段并迁移
-              if (!project.phase) {
-                project.phase =
-                  project.status === 'completed'
-                    ? 'completed'
-                    : project.status === 'archived'
-                      ? 'archived'
-                      : 'active';
-              }
-              this.save(project); // 写入新路径
-              projects.push(project);
-              seen.add(project.id);
-            }
-          } catch {
-            // @ignore-catch 旧路径项目 JSON 损坏时跳过，不阻断列表与迁移
-          }
         }
       }
 
@@ -904,23 +823,6 @@ export class ProjectStore {
         });
       }
 
-      // BUG-4 修复：兼容旧格式（仅 <id>.json 未迁移的项目）。
-      // 原实现只删目录，legacy-only 项目返回 false → 404 且文件残留 → 项目永远删不掉。
-      try {
-        const legacyPath = join(this.storeDir, `${id}.json`);
-        if (existsSync(legacyPath)) {
-          unlinkSync(legacyPath);
-          deleted = true;
-          logger.info('旧格式项目文件已删除', { projectId: id });
-        }
-      } catch (e) {
-        // @ignore-catch legacy 文件删除失败仅记录，不阻断删除主流程
-        void handleError(e, {
-          module: 'workspace:ProjectStore',
-          action: 'deleteLegacyFile',
-        });
-      }
-
       // Phase 0.B：项目历史（data/history/<id>）、sandbox 文件与会话日志均保留。
       // 仅移除注册记录，供后续“移除工作区/归档工作区”语义使用。
 
@@ -1153,4 +1055,5 @@ export function createProjectStore(
   }
   return new ProjectStore(liriDir, workItemStore);
 }
+
 

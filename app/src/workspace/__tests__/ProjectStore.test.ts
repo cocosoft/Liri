@@ -98,50 +98,6 @@ describe('ProjectStore project-context.md（P2-3）', () => {
     expect(after).toContain(`**文件夹**: ${sandboxPath}`);
   });
 
-  it('惰性迁移（旧路径 <id>.json）后 context 文件生成（P0-2）', () => {
-    const { store, liriDir, sandboxPath } = createIsolatedStore();
-
-    // 手工构造旧路径 <id>.json（模拟存量数据），不调 create()
-    const legacyId = 'legacy-proj-1';
-    const legacyPath = join(liriDir, 'projects', `${legacyId}.json`);
-    const { mkdirSync, writeFileSync } =
-      require('node:fs') as typeof import('node:fs');
-    mkdirSync(join(liriDir, 'projects'), { recursive: true });
-    writeFileSync(
-      legacyPath,
-      JSON.stringify({
-        id: legacyId,
-        workspaceId: 'default',
-        name: '存量项目',
-        description: '',
-        status: 'active',
-        phase: 'active',
-        workItemIds: [],
-        pdcaIds: [],
-        tags: [],
-        sandboxPath,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }),
-      'utf-8'
-    );
-
-    // list() 触发惰性迁移 → save() → 幂等补写 context
-    const projects = store.list('default');
-    const migrated = projects.find((p) => p.id === legacyId);
-    expect(migrated).toBeDefined();
-
-    const contextPath = join(
-      liriDir,
-      'projects',
-      legacyId,
-      'project-context.md'
-    );
-    expect(existsSync(contextPath)).toBe(true);
-    const content = readFileSync(contextPath, 'utf-8');
-    expect(content).toContain(`**名称**: 存量项目`);
-    expect(content).toContain(`**文件夹**: ${sandboxPath}`);
-  });
 });
 
 /**

@@ -36,7 +36,6 @@ const KERNEL_DURABLE_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 type KernelEventInput = Parameters<KernelSessionRuntime['append']>[1];
-type KernelRouteOptions = Parameters<KernelSessionRuntime['append']>[2];
 
 /** 显式耐久屏障：把内核已 append 的事件 flush 到持久层（失败向上抛，由调用方 fail-closed） */
 export async function flushKernelDurability(
@@ -74,17 +73,6 @@ export function createKernelStreamAppend(
       }
     }
 
-    const baseRouteOptions: KernelRouteOptions =
-      typeof options.routeOptions === 'function'
-        ? options.routeOptions(sessionId)
-        : (options.routeOptions ?? {});
-    const routeOptions: KernelRouteOptions =
-      appendOptions?.isNewSession !== undefined
-        ? {
-            ...baseRouteOptions,
-            isNewSession: appendOptions.isNewSession,
-          }
-        : baseRouteOptions;
     const input = {
       type: event.type,
       time: event.time,
@@ -97,7 +85,7 @@ export function createKernelStreamAppend(
         : {}),
     } as KernelEventInput;
 
-    const result = await runtime.append(sessionId, input, routeOptions);
+    const result = await runtime.append(sessionId, input);
     if (!result.ok) {
       return { ok: false, reason: result.code, tailSeq: 0 };
     }

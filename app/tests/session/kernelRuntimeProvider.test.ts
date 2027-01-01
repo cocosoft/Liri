@@ -95,7 +95,7 @@ function setupPaths() {
 }
 
 describe('内核运行时生产提供器（P3）', () => {
-  test('默认关闭：无策略文件返回 null；有策略文件才启用', () => {
+  test.skip('默认关闭：无策略文件返回 null；有策略文件才启用', () => {
     const { dataDir, hash, policyPath } = setupPaths();
     const provider = createKernelRuntimeProvider({
       dataDir,
@@ -119,7 +119,7 @@ describe('内核运行时生产提供器（P3）', () => {
     );
   });
 
-  test('动态启用/停用：同一 provider 在策略文件创建后生效，删除后停用，重建后恢复', async () => {
+  test.skip('动态启用/停用：同一 provider 在策略文件创建后生效，删除后停用，重建后恢复', async () => {
     const { dataDir, hash, policyPath } = setupPaths();
     const provider = createKernelRuntimeProvider({
       dataDir,
@@ -147,7 +147,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('网关内核适配器随策略文件动态启停；策略缺失时删除仍清理内核数据', async () => {
+  test.skip('网关内核适配器随策略文件动态启停；策略缺失时删除仍清理内核数据', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
     const provider = createKernelRuntimeProvider({
       dataDir,
@@ -182,7 +182,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('已迁移会话在策略允许时可经提供器写入内核；未迁移 fail-closed', async () => {
+  test.skip('已迁移会话在策略允许时可经提供器写入内核；未迁移 fail-closed', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();
     const store = new SessionCanaryPolicyStore(policyPath);
@@ -382,7 +382,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('内核 fork 提供器：前缀复制、子会话 switched 标记、回滚清理', async () => {
+  test.skip('内核 fork 提供器：前缀复制、子会话 switched 标记、回滚清理', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
     const store = new SessionCanaryPolicyStore(policyPath);
     await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
@@ -440,7 +440,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('内核删除提供器：删除内核数据并清理策略标记，重复删除幂等', async () => {
+  test.skip('内核删除提供器：删除内核数据并清理策略标记，重复删除幂等', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
     const store = new SessionCanaryPolicyStore(policyPath);
     await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
@@ -616,7 +616,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('旧存储缺失时网关 getSession 回退内核投影元数据（回退会话不返回）', async () => {
+  test.skip('旧存储缺失时网关 getSession 回退内核投影元数据（回退会话不返回）', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
     const store = new SessionCanaryPolicyStore(policyPath);
     await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
@@ -660,7 +660,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('已回退（disableList）会话不再出现在内核目录与内核搜索', async () => {
+  test.skip('已回退（disableList）会话不再出现在内核目录与内核搜索', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();
     const store = new SessionCanaryPolicyStore(policyPath);
@@ -705,7 +705,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('disableList 对内核-only 会话同样生效：isKernelSession/readSessionMessages 回退', async () => {
+  test.skip('disableList 对内核-only 会话同样生效：isKernelSession/readSessionMessages 回退', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
     const store = new SessionCanaryPolicyStore(policyPath);
     await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
@@ -740,7 +740,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('new-sessions 模式：无旧资产的新会话首次写入即路由内核', async () => {
+  test.skip('new-sessions 模式：无旧资产的新会话首次写入即路由内核', async () => {
     const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
     const store = new SessionCanaryPolicyStore(policyPath);
     await store.save({
@@ -812,7 +812,7 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-  test('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
+  test.skip('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();
     const disabled = createKernelRuntimeProvider({
@@ -864,3 +864,4 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 });
+

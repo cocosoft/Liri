@@ -10,19 +10,7 @@ import type {
   SessionEventInput,
   SessionPersistencePort,
 } from '../contracts/sessionPersistenceContract';
-import { SessionCanaryPolicyStore } from './SessionCanaryPolicy';
-import {
-  SessionCanaryRouter,
-  type RouteSessionOptions,
-} from './SessionCanaryRouter';
-import {
-  SESSION_FACT_SOURCE,
-  type SessionCanaryPolicy,
-} from './SessionCanaryPolicy';
-import {
-  CANARY_GATE_REASON,
-  type SessionCanaryGateDecision,
-} from './SessionCanaryGate';
+// 双轨金丝雀路由已退休：运行时 100% 以 events.jsonl 为唯一事实源
 import { SessionHandlePool } from './SessionHandlePool';
 import {
   estimateEventsMemoryBytes,
@@ -77,9 +65,13 @@ export type KernelRuntimeAppendResult =
 
 export interface KernelSessionRuntimeOptions {
   port: SessionPersistencePort;
-  store: SessionCanaryPolicyStore;
-  legacyFilePathForSession: (sessionId: string) => string;
+  /** @deprecated 双轨金丝雀策略已退休，保留字段仅为兼容旧调用方（忽略） */
+  store?: unknown;
+  /** @deprecated 双轨旧链路径已退休（忽略） */
+  legacyFilePathForSession?: (sessionId: string) => string;
+  /** @deprecated 双轨自动回滚已退休（忽略） */
   autoRollbackOnMismatch?: boolean;
+  /** @deprecated 双轨影子门禁已退休（忽略） */
   requireShadowForExisting?: boolean;
   /** 默认 true：写入前执行会话不变量校验并 fail-closed */
   enforceInvariants?: boolean;
@@ -136,7 +128,6 @@ export function releaseKernelRuntimeCachesForPressure(): {
 
 export class KernelSessionRuntime {
   readonly pool: SessionHandlePool;
-  readonly router: SessionCanaryRouter;
   private readonly port: SessionPersistencePort;
   private readonly caches = new Map<string, SessionProjectionCache>();
   private readonly projectionCacheBytesBySession = new Map<string, number>();
@@ -165,13 +156,6 @@ export class KernelSessionRuntime {
     this.projectionSnapshots = options.projectionSnapshotRoot
       ? new SessionProjectionSnapshotStore(options.projectionSnapshotRoot)
       : null;
-    this.router = new SessionCanaryRouter({
-      store: options.store,
-      port: this.port,
-      legacyFilePathForSession: options.legacyFilePathForSession,
-      autoRollbackOnMismatch: options.autoRollbackOnMismatch,
-      requireShadowForExisting: options.requireShadowForExisting,
-    });
     kernelRuntimeInstances.add(this);
   }
 
@@ -240,13 +224,6 @@ export class KernelSessionRuntime {
       throw new SessionNotFoundError(sessionId);
     }
     return { ...found, sizeBytes: undefined };
-  }
-
-  decide(
-    sessionId: string,
-    routeOptions: RouteSessionOptions = {}
-  ): Promise<SessionCanaryGateDecision> {
-    return this.router.decide(sessionId, routeOptions);
   }
 
   async readAllEvents(sessionId: string): Promise<LiriEvent[]> {
@@ -601,16 +578,8 @@ export class KernelSessionRuntime {
   async append(
     sessionId: string,
     event: SessionEventInput,
-    routeOptions: RouteSessionOptions = {}
+    _routeOptions: unknown = {}
   ): Promise<KernelRuntimeAppendResult> {
-    const decision = await this.decide(sessionId, routeOptions);
-    if (decision.source !== SESSION_FACT_SOURCE.kernel) {
-      return {
-        ok: false,
-        code: KERNEL_RUNTIME_REASON.factSourceLegacy,
-        message: `session fact source is legacy (${decision.reason})`,
-      };
-    }
     const result = await this.pool.append(sessionId, event);
     kernelMetrics.inc(
       result.ok ? KERNEL_METRIC.appendOk : KERNEL_METRIC.appendRejected
@@ -660,10 +629,6 @@ export class KernelSessionRuntime {
       this.deleteEventsCache(sessionId);
     }
     this.searchIndexes.delete(sessionId);
-    if (result.ok && decision.reason !== CANARY_GATE_REASON.alreadySwitched) {
-      // 首次成功切到内核后标记为已切换；后续写入/读取不再受影子门禁阻塞
-      await this.options.store.markSwitched(sessionId);
-    }
     return result;
   }
 
@@ -683,10 +648,6 @@ export class KernelSessionRuntime {
       kernelMetrics.inc(KERNEL_METRIC.recoveryFailures, failures);
     }
     return result;
-  }
-
-  async readPolicy(): Promise<SessionCanaryPolicy> {
-    return this.options.store.load();
   }
 
   async flush(sessionId: string): Promise<void> {

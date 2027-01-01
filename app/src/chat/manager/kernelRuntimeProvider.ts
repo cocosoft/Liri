@@ -1,13 +1,12 @@
 /**
- * 阶段 P3（2026-12-22）：新内核运行时生产懒构造提供器。
+ * 新内核运行时生产提供器（v0.5.0 起唯一事实源）。
  *
- * 默认关闭：仅当 scoped data dir 下存在 `session-kernel-canary.json` 策略文件时
- * 才构造 `KernelSessionRuntime` 并返回写入适配器；否则返回 null，旧链行为零变化。
+ * 双轨金丝雀策略已退休：运行时无条件走 `session-kernel` 事件日志；
+ * 旧会话由启动期一次性单向迁移（带备份）升级为 v2 events.jsonl。
  *
  * 目录约定：
  * - 内核事件根：`<dataDir>/session-kernel`
- * - 策略文件：`<dataDir>/session-kernel-canary.json`
- * - 旧投影：`<dataDir>/sessions/<worktreeHash>/<sessionId>/messages.jsonl`
+ * - 旧链：`<dataDir>/sessions/<worktreeHash>/<sessionId>`（仅启动迁移输入）
  */
 import { existsSync, readdirSync } from 'fs';
 import { mkdir, readdir, rename, rm, stat as fsStat } from 'fs/promises';
@@ -52,11 +51,7 @@ import type {
   SessionGatewayKernelFork,
   SessionGatewayKernelProjection,
 } from '@modules/session';
-import {
-  SessionCanaryPolicyStore,
-  SESSION_FACT_SOURCE,
-  type SessionCanaryPolicy,
-} from '@modules/session/kernel/SessionCanaryPolicy';
+
 import {
   createKernelStreamAppend,
   flushKernelDurability as flushKernelRuntimeDurability,
@@ -68,6 +63,7 @@ import {
   type KernelSessionReadHook,
 } from './kernelStreamRead';
 
+/** @deprecated 金丝雀策略已退休；仅保留名称供旧测试/迁移工具识别历史残留文件 */
 export const KERNEL_POLICY_FILE_NAME = 'session-kernel-canary.json';
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 const KERNEL_TRASH_DIR_NAME = '.trash';
@@ -98,22 +94,15 @@ export interface KernelRuntimeProviderOptions {
 
 export class KernelRuntimeProvider {
   private cachedKey = '';
-  private disabledKey = '';
   private cachedAppend: ScopedStreamAppend | null = null;
   private cachedRead: KernelSessionReadHook | null = null;
   private kernelPort: JsonlSessionPersistence | null = null;
   private runtime: KernelSessionRuntime | null = null;
-  private policyStore: SessionCanaryPolicyStore | null = null;
   private shutdownRegistered = false;
   private sessionByIdCache = new CacheService<{
     key: string;
     session: UnifiedSession;
   }>({ maxSize: 64, defaultTTL: 0, enableAutoCleanup: false });
-  private policyReadCache: {
-    filePath: string;
-    key: string;
-    policy: SessionCanaryPolicy;
-  } | null = null;
   private projectionOverlayCache = new CacheService<{
     key: string;
     overlay: SessionProjectionOverlay | null;
@@ -207,44 +196,19 @@ export class KernelRuntimeProvider {
   }
 
   getKernelStreamAppend(): ScopedStreamAppend | null {
-    const { dataDir, hash, key } = this.resolveContext();
-    const policyPath = join(dataDir, KERNEL_POLICY_FILE_NAME);
-    // 每次检查策略文件存在性：支持维护命令在线启用（无文件→有文件）与停用（删除文件），
-    // 不再需要重启进程；沿用已有运行时（若曾启用）避免重复打开写句柄。
-    if (!existsSync(policyPath)) {
-      this.disabledKey = key;
-      return null;
-    }
+    const { dataDir, key } = this.resolveContext();
     if (this.cachedKey === key && this.cachedAppend) {
       return this.cachedAppend;
     }
-    this.disabledKey = '';
 
     const port = new JsonlSessionPersistence(
       join(dataDir, KERNEL_SESSIONS_DIR_NAME)
     );
-    const store = new SessionCanaryPolicyStore(policyPath);
     const runtime = new KernelSessionRuntime({
       port,
-      store,
-      // 影子门禁必须使用与迁移 inventory 相同的旧源优先级：events.jsonl 优先于 messages.jsonl，
-      // 否则有 v1 事件日志的会话会用陈旧旧投影对比而误判 mismatch 留在 legacy。
-      legacyFilePathForSession: (sessionId) => {
-        const legacyDir = join(dataDir, 'sessions', hash, sessionId);
-        const eventsPath = join(legacyDir, 'events.jsonl');
-        return existsSync(eventsPath)
-          ? eventsPath
-          : join(legacyDir, 'messages.jsonl');
-      },
       projectionSnapshotRoot: join(dataDir, KERNEL_SESSIONS_DIR_NAME),
     });
-    const append = createKernelStreamAppend(runtime, {
-      // 无旧事件/消息产物的会话按新会话参与路由（new-sessions 模式首次写入即可切内核）；
-      // 已存在旧资产（messages.jsonl/events*）的会话仍走影子门禁。
-      routeOptions: (sessionId) => ({
-        isNewSession: !this.hasLegacyArtifacts(sessionId, dataDir, hash),
-      }),
-    });
+    const append = createKernelStreamAppend(runtime);
     const readEventsForSession = async (sessionId: string) => {
       let events;
       try {
@@ -254,15 +218,7 @@ export class KernelRuntimeProvider {
         throw err;
       }
       if (events.length === 0) return null;
-      // 显式回退会话：即使没有旧日志产物也必须回退旧事实源，不再暴露内核读取
-      const policy = await this.loadPolicyCached();
-      if (policy.disableList.includes(sessionId)) return null;
-      // 已 switched 会话固定走内核（与 canary gate 口径一致），跳过 legacy 产物检查与路由决策
-      if (policy.switched.includes(sessionId)) return events;
-      // 无旧日志产物 ⇒ 该会话数据只存在于内核（如新建会话），直接读内核
-      if (!this.hasLegacyArtifacts(sessionId, dataDir, hash)) return events;
-      const decision = await runtime.decide(sessionId);
-      return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
+      return events;
     };
     const MAX_KERNEL_MESSAGE_CACHE = 8;
     const messageCache = new Map<
@@ -306,7 +262,6 @@ export class KernelRuntimeProvider {
     };
     this.runtime = runtime;
     this.kernelPort = port;
-    this.policyStore = store;
     this.cachedAppend = append;
     this.cachedRead = read;
     this.cachedKey = key;
@@ -317,22 +272,7 @@ export class KernelRuntimeProvider {
     return append;
   }
 
-  private hasLegacyArtifacts(
-    sessionId: string,
-    dataDir: string,
-    hash: string
-  ): boolean {
-    try {
-      const files = readdirSync(join(dataDir, 'sessions', hash, sessionId));
-      return (
-        files.includes('messages.jsonl') ||
-        files.some((name) => name.startsWith('events'))
-      );
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
-      throw err;
-    }
-  }
+
 
   getKernelStreamRead(): KernelSessionReadHook | null {
     if (!this.getKernelStreamAppend()) return null;
@@ -373,7 +313,6 @@ export class KernelRuntimeProvider {
     }
     const runtime = this.runtime;
     const port = this.kernelPort;
-    const { dataDir, hash } = this.resolveContext();
     let sessions;
     try {
       sessions = await port.list();
@@ -388,14 +327,6 @@ export class KernelRuntimeProvider {
     for (const summary of sessions) {
       const sessionId = summary.sessionId;
       try {
-        let kernelOwned = !this.hasLegacyArtifacts(sessionId, dataDir, hash);
-        if (!kernelOwned) {
-          const decision = await runtime.decide(sessionId, {
-            isNewSession: false,
-          });
-          kernelOwned = decision.source === SESSION_FACT_SOURCE.kernel;
-        }
-        if (!kernelOwned) continue;
         const result = await runtime.recover(sessionId, {
           terminationReason: 'interrupted',
         });
@@ -418,28 +349,16 @@ export class KernelRuntimeProvider {
     return { enabled: true, scanned: sessions.length, recovered, failures };
   }
 
-  /** 该会话当前是否由新内核事实源承载（policy 关闭/旧事实源会话返回 false） */
+  /** 该会话当前是否由新内核事实源承载（v0.5.0 起 events.jsonl 唯一事实源） */
   async isKernelSession(sessionId: string): Promise<boolean> {
     if (!this.getKernelStreamAppend() || !this.runtime) return false;
-    const { dataDir, hash } = this.resolveContext();
-    const policyStore =
-      this.policyStore ??
-      new SessionCanaryPolicyStore(join(dataDir, KERNEL_POLICY_FILE_NAME));
-    const policy = await policyStore.load();
-    if (policy.disableList.includes(sessionId)) return false;
-    let events;
     try {
-      events = await this.runtime.readAllEvents(sessionId);
+      const events = await this.runtime.readAllEvents(sessionId);
+      return events.length > 0;
     } catch (err) {
       if (err instanceof SessionNotFoundError) return false;
       throw err;
     }
-    if (events.length === 0) return false;
-    if (!this.hasLegacyArtifacts(sessionId, dataDir, hash)) return true;
-    const decision = await this.runtime.decide(sessionId, {
-      isNewSession: false,
-    });
-    return decision.source === SESSION_FACT_SOURCE.kernel;
   }
 
   async seedForkSession(
@@ -458,18 +377,6 @@ export class KernelRuntimeProvider {
       syntheticClosers,
       postSeedEvents
     );
-    if (!result.ok) return result;
-    if (this.policyStore) {
-      try {
-        await this.policyStore.markSwitched(childId);
-      } catch (err) {
-        return {
-          ok: false,
-          copied: result.copied,
-          error: `markSwitched failed: ${err instanceof Error ? err.message : String(err)}`,
-        };
-      }
-    }
     return result;
   }
 
@@ -682,28 +589,6 @@ export class KernelRuntimeProvider {
     await new SessionMessageSnapshotStore(
       join(dataDir, KERNEL_SESSIONS_DIR_NAME)
     ).remove(sessionId);
-    if (this.policyStore) {
-      try {
-        const policy = await this.policyStore.load();
-        if (
-          policy.switched.includes(sessionId) ||
-          policy.allowlist.includes(sessionId) ||
-          policy.disableList.includes(sessionId)
-        ) {
-          await this.policyStore.save({
-            ...policy,
-            switched: policy.switched.filter((id) => id !== sessionId),
-            allowlist: policy.allowlist.filter((id) => id !== sessionId),
-            disableList: policy.disableList.filter((id) => id !== sessionId),
-          });
-        }
-      } catch (err) {
-        logger.warn('kernel 会话删除：清理策略标记失败（不阻断删除）', {
-          sessionId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
   }
 
   async readEventsForFork(sessionId: string): Promise<LiriEvent[] | null> {
@@ -760,47 +645,12 @@ export class KernelRuntimeProvider {
     return overlay;
   }
 
-  private async loadPolicyCached(): Promise<SessionCanaryPolicy> {
-    const { dataDir } = this.resolveContext();
-    const filePath = join(dataDir, KERNEL_POLICY_FILE_NAME);
-    const store =
-      this.policyStore ??
-      (this.policyStore = new SessionCanaryPolicyStore(filePath));
-    let key = 'missing';
-    try {
-      const st = await fsStat(filePath);
-      key = `${st.mtimeMs}:${st.size}`;
-    } catch (err) {
-      // @ignore-catch — stat 失败（非 ENOENT）时退回直接加载策略文件，由 store.load 兜底
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        return store.load();
-      }
-    }
-    if (
-      this.policyReadCache &&
-      this.policyReadCache.filePath === filePath &&
-      this.policyReadCache.key === key
-    ) {
-      return this.policyReadCache.policy;
-    }
-    const policy = await store.load();
-    this.policyReadCache = { filePath, key, policy };
-    return policy;
-  }
-
-  private async getKernelDisabledSessionIds(): Promise<Set<string>> {
-    const policy = await this.loadPolicyCached();
-    return new Set(policy.disableList);
-  }
-
   async getKernelSessionList(): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
     const listed = await this.kernelPort.list();
-    const disabled = await this.getKernelDisabledSessionIds();
     const sessions: UnifiedSession[] = [];
     // 复用按会话 ID 的增量缓存：只对变更会话重放事件，避免列表每次全量回放所有会话。
     for (const item of listed) {
-      if (disabled.has(item.sessionId)) continue;
       const session = await this.getKernelSessionById(item.sessionId);
       if (session) sessions.push(session);
     }
@@ -814,10 +664,8 @@ export class KernelRuntimeProvider {
 
   async searchKernelSessions(query: string): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    const disabled = await this.getKernelDisabledSessionIds();
     return searchKernelSessionList(this.kernelPort, query, {
       overlayForSession: (sessionId) => this.readProjectionOverlay(sessionId),
-      sessionFilter: async (sessionId) => !disabled.has(sessionId),
     });
   }
 
@@ -825,8 +673,6 @@ export class KernelRuntimeProvider {
     sessionId: string
   ): Promise<UnifiedSession | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    const disabled = await this.getKernelDisabledSessionIds();
-    if (disabled.has(sessionId)) return null;
     const port = this.kernelPort;
     const overlay = await this.readProjectionOverlay(sessionId);
     let stat: Awaited<ReturnType<JsonlSessionPersistence['stat']>>;
@@ -908,11 +754,9 @@ export class KernelRuntimeProvider {
     }
   ) {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    const disabled = await this.getKernelDisabledSessionIds();
     return searchKernelMessages(this.kernelPort, query, {
       ...options,
       overlayForSession: (sessionId) => this.readProjectionOverlay(sessionId),
-      sessionFilter: async (sessionId) => !disabled.has(sessionId),
     });
   }
 

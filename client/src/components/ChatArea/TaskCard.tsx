@@ -105,6 +105,8 @@ export default function TaskCard({
     tasks.every((t) => t.status === "completed") &&
     // #2812：必须等 turn 终态；运行中/重连中不得提前显示「全部完成」
     !(turnEnded === false);
+  // #2822：todo 已 done 但回合仍在运行/重连 ⇒ 按进度态显示，不得落入「已结束」分支
+  const awaitingTurnEnd = turnEnded === false && status === "done";
   const total = tasks.length;
   const completed = tasks.filter((t) => t.status === "completed").length;
   const failed = tasks.filter((t) => t.status === "failed").length;
@@ -217,7 +219,8 @@ export default function TaskCard({
                 </span>
               )}
               {(status === "done" || status === "paused") &&
-                !isAllCompleted && (
+                !isAllCompleted &&
+                !awaitingTurnEnd && (
                   <span className="text-xs px-2 py-0.5 bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 rounded-full">
                     {failed > 0
                       ? t("chat.taskEndedWithFailed", {
@@ -237,7 +240,9 @@ export default function TaskCard({
                   })}
                 </span>
               )}
-              {isExecuting && !isPendingAcceptance && !endedUnfinished && (
+              {(isExecuting || awaitingTurnEnd) &&
+                !isPendingAcceptance &&
+                !endedUnfinished && (
                 <span className="text-xs px-2 py-0.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full">
                   {t("chat.taskProgressCompleted", {
                     completed,

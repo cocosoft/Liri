@@ -63,6 +63,21 @@ describe("TaskCard —— 回合结束但任务未收尾（RC-4）", () => {
     expect(screen.queryByText(/进度 1\/3/)).toBeNull();
   });
 
+  it("#2822：turnEnded=false 且任务卡 status=done ⇒ 不显示「全部完成」也不显示「已结束」", () => {
+    const card: TaskCardData = {
+      title: "计划",
+      status: "done",
+      tasks: [
+        { id: "1", name: "a", status: "completed", dependsOn: [] },
+        { id: "2", name: "b", status: "completed", dependsOn: [] },
+      ],
+    };
+    render(<TaskCard data={card} turnEnded={false} />);
+    expect(screen.queryByText("全部完成")).toBeNull();
+    expect(screen.queryByText(/已结束/)).toBeNull();
+    expect(screen.getByText(/进度 2\/2/)).toBeTruthy();
+  });
+
   it("#2812：turnEnded=false 时即使任务全 completed 也不显示「全部完成」", () => {
     const card: TaskCardData = {
       title: "计划",

@@ -27,7 +27,12 @@ import {
   getPdfPageCount,
   type PdfFormFieldInfo,
 } from '@openliri/infra/media/doc/pdfPageOperations';
-import { applyPdfEditOperation } from '@openliri/office-pdf/edit/PdfEditOperations';
+import {
+  applyPdfEditOperation,
+  isPdfOverlayOperation,
+  mergePdfOverlayOperation,
+  pdfOverlayPageNumber,
+} from '@openliri/office-pdf/edit/PdfEditOperations';
 import type {
   Tool,
   ToolUseContext,
@@ -103,6 +108,29 @@ export interface OfficeEditOperationRecord {
   changeSummary?: OfficeChangeSummary;
   reference?: string;
   sourceToolUseId?: string;
+  /** PDF 会话保留的原始操作参数（用于叠加对象重建/编辑） */
+  rawOperation?: Record<string, unknown>;
+  /** PDF 叠加对象更新/删除操作指向的原始叠加 revision */
+  overlayTargetRevision?: number;
+}
+
+export interface OfficePdfOverlayInfo {
+  /** 原始叠加操作 revision（update_overlay / delete_overlay 以此为目标） */
+  revision: number;
+  action: string;
+  summary: string;
+  page: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  text?: string;
+  color?: string;
+  opacity?: number;
+  fontSize?: number;
+  rotation?: number;
+  imagePath?: string;
+  reference?: string;
 }
 
 export interface OfficeEditRedoRecord {
@@ -390,6 +418,267 @@ export class OfficeEditSessionService {
     }
   }
 
+  private resolvePdfOverlayStates(session: OfficeEditSession): Map<
+    number,
+    {
+      record: OfficeEditOperationRecord;
+      raw: Record<string, unknown>;
+      deleted: boolean;
+    }
+  > {
+    const states = new Map<
+      number,
+      {
+        record: OfficeEditOperationRecord;
+        raw: Record<string, unknown>;
+        deleted: boolean;
+      }
+    >();
+    for (const record of session.operations) {
+      if (record.overlayTargetRevision !== undefined) {
+        const target = record.overlayTargetRevision;
+        const current = states.get(target);
+        if (!current) continue;
+        if (record.op === 'delete_overlay') {
+          states.set(target, { ...current, deleted: true });
+        } else if (
+          record.rawOperation &&
+          isPdfOverlayOperation(record.rawOperation)
+        ) {
+          states.set(target, {
+            ...current,
+            raw: { ...record.rawOperation },
+            deleted: false,
+          });
+        }
+        continue;
+      }
+      if (record.rawOperation && isPdfOverlayOperation(record.rawOperation)) {
+        states.set(record.revision, {
+          record,
+          raw: { ...record.rawOperation },
+          deleted: false,
+        });
+      }
+    }
+    return states;
+  }
+
+  private pdfOverlayInfo(
+    revision: number,
+    record: OfficeEditOperationRecord,
+    raw: Record<string, unknown>
+  ): OfficePdfOverlayInfo {
+    const numOf = (keys: string[]): number | undefined => {
+      for (const key of keys) {
+        const value = raw[key];
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (
+          typeof value === 'string' &&
+          value.trim() &&
+          Number.isFinite(Number(value))
+        ) {
+          return Number(value);
+        }
+      }
+      return undefined;
+    };
+    const action =
+      typeof raw['action'] === 'string'
+        ? raw['action']
+        : typeof raw['op'] === 'string'
+          ? raw['op']
+          : 'overlay';
+    const x = numOf(['x']);
+    const y = numOf(['y']);
+    const width = numOf(['width']);
+    const height = numOf(['height']);
+    const opacity = numOf(['opacity']);
+    const fontSize = numOf(['font_size', 'fontSize']);
+    const rotation = numOf(['rotation']);
+    const text = typeof raw['text'] === 'string' ? raw['text'] : undefined;
+    const color = typeof raw['color'] === 'string' ? raw['color'] : undefined;
+    const imagePath =
+      typeof raw['image_path'] === 'string'
+        ? raw['image_path']
+        : typeof raw['imagePath'] === 'string'
+          ? raw['imagePath']
+          : undefined;
+    return {
+      revision,
+      action,
+      summary: record.summary,
+      page: pdfOverlayPageNumber(raw),
+      ...(x !== undefined ? { x } : {}),
+      ...(y !== undefined ? { y } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(text !== undefined ? { text } : {}),
+      ...(color !== undefined ? { color } : {}),
+      ...(opacity !== undefined ? { opacity } : {}),
+      ...(fontSize !== undefined ? { fontSize } : {}),
+      ...(rotation !== undefined ? { rotation } : {}),
+      ...(imagePath !== undefined ? { imagePath } : {}),
+      ...(record.reference ? { reference: record.reference } : {}),
+    };
+  }
+
+  /** 列出 PDF 会话中当前仍存在的叠加对象（可据此 update_overlay / delete_overlay） */
+  async listPdfOverlays(sessionId: string): Promise<OfficePdfOverlayInfo[]> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      if (session.format !== 'pdf') {
+        throw new OfficeEditSessionError(
+          'UNSUPPORTED_FORMAT',
+          '仅 PDF 编辑会话支持叠加对象列表',
+          session.revision
+        );
+      }
+      const states = this.resolvePdfOverlayStates(session);
+      return [...states.entries()]
+        .filter(([, state]) => !state.deleted)
+        .map(([revision, state]) =>
+          this.pdfOverlayInfo(revision, state.record, state.raw)
+        )
+        .sort((a, b) => a.revision - b.revision);
+    });
+  }
+
+  private async replayPdfOperationsForOverlay(
+    session: OfficeEditSession,
+    states: Map<
+      number,
+      {
+        record: OfficeEditOperationRecord;
+        raw: Record<string, unknown>;
+        deleted: boolean;
+      }
+    >
+  ): Promise<Buffer> {
+    const baseSnapshot = this.snapshotPath(session, 0);
+    if (!existsSync(baseSnapshot)) {
+      throw new OfficeEditSessionError(
+        'EDIT_FAILED',
+        '缺少草稿初始快照，无法重建草稿以编辑叠加对象',
+        session.revision
+      );
+    }
+    let buffer: Buffer = readFileSync(baseSnapshot);
+    const options = {
+      allowedRoots: [this.outputDir()],
+      primaryFilePath: session.filePath,
+    };
+    for (const record of session.operations) {
+      if (record.overlayTargetRevision !== undefined) continue;
+      const raw = record.rawOperation;
+      if (!raw) {
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          `草稿历史 #${record.revision} 缺少原始操作参数，无法重建草稿以编辑叠加对象`,
+          session.revision
+        );
+      }
+      let operationToApply = raw;
+      if (isPdfOverlayOperation(raw)) {
+        const state = states.get(record.revision);
+        if (state?.deleted) continue;
+        if (state) operationToApply = state.raw;
+      }
+      try {
+        buffer = (
+          await applyPdfEditOperation(buffer, operationToApply, options)
+        ).buffer;
+      } catch (err) {
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          `重建草稿失败（历史 #${record.revision}）：${err instanceof Error ? err.message : String(err)}`,
+          session.revision
+        );
+      }
+    }
+    return buffer;
+  }
+
+  private async applyPdfOverlayMutation(
+    session: OfficeEditSession,
+    operation: Record<string, unknown>,
+    actionRaw: 'update_overlay' | 'delete_overlay'
+  ): Promise<
+    Awaited<ReturnType<typeof applyPdfEditOperation>> & {
+      storedRawOperation?: Record<string, unknown>;
+      overlayTargetRevision: number;
+    }
+  > {
+    const rawTarget =
+      operation['target_revision'] ?? operation['targetRevision'];
+    const targetRevision =
+      typeof rawTarget === 'number' && Number.isInteger(rawTarget)
+        ? rawTarget
+        : typeof rawTarget === 'string' && /^\d+$/.test(rawTarget.trim())
+          ? Number(rawTarget.trim())
+          : Number.NaN;
+    if (!Number.isInteger(targetRevision) || targetRevision < 1) {
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        'target_revision 必填且必须为正整数',
+        session.revision
+      );
+    }
+    const states = this.resolvePdfOverlayStates(session);
+    const target = states.get(targetRevision);
+    if (!target || target.deleted) {
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        `PDF 叠加对象不存在或已删除：#${targetRevision}`,
+        session.revision
+      );
+    }
+    const nextStates = new Map(states);
+    if (actionRaw === 'update_overlay') {
+      const patch: Record<string, unknown> = { ...operation };
+      delete patch['action'];
+      delete patch['op'];
+      delete patch['target_revision'];
+      delete patch['targetRevision'];
+      delete patch['file_path'];
+      delete patch['filepath'];
+      delete patch['editSessionId'];
+      const merged = mergePdfOverlayOperation(target.raw, patch);
+      if (JSON.stringify(merged) === JSON.stringify(target.raw)) {
+        throw new OfficeEditSessionError(
+          'INVALID_ARGUMENT',
+          '没有可更新的叠加对象参数',
+          session.revision
+        );
+      }
+      nextStates.set(targetRevision, { ...target, raw: merged });
+      const buffer = await this.replayPdfOperationsForOverlay(
+        session,
+        nextStates
+      );
+      return {
+        buffer,
+        summary: `更新 PDF 叠加对象 #${targetRevision}`,
+        pageCount: await getPdfPageCount(buffer),
+        referencePage: pdfOverlayPageNumber(merged),
+        storedRawOperation: merged,
+        overlayTargetRevision: targetRevision,
+      };
+    }
+    nextStates.set(targetRevision, { ...target, deleted: true });
+    const buffer = await this.replayPdfOperationsForOverlay(
+      session,
+      nextStates
+    );
+    return {
+      buffer,
+      summary: `删除 PDF 叠加对象 #${targetRevision}`,
+      pageCount: await getPdfPageCount(buffer),
+      referencePage: pdfOverlayPageNumber(target.raw),
+      overlayTargetRevision: targetRevision,
+    };
+  }
+
   findActiveByFile(filePath: string): OfficeEditSession | null {
     const target = resolve(filePath);
     let matched: OfficeEditSession | null = null;
@@ -588,18 +877,36 @@ export class OfficeEditSessionService {
     copyFileSync(session.draftPath, snapshot);
 
     let toolResult: Awaited<ReturnType<Tool['execute']>>;
+    let storedRawOperation: Record<string, unknown> | undefined;
+    let storedOverlayTargetRevision: number | undefined;
+    let appliedOpName: string | undefined;
     if (session.format === 'pdf') {
       const beforeBytes = statSync(session.draftPath).size;
       let pdfResult: Awaited<ReturnType<typeof applyPdfEditOperation>>;
+      const actionRaw = opRaw.toLowerCase();
       try {
-        pdfResult = await applyPdfEditOperation(
-          readFileSync(session.draftPath),
-          operation,
-          {
-            allowedRoots: [this.outputDir()],
-            primaryFilePath: session.filePath,
-          }
-        );
+        if (actionRaw === 'update_overlay' || actionRaw === 'delete_overlay') {
+          const mutation = await this.applyPdfOverlayMutation(
+            session,
+            operation,
+            actionRaw
+          );
+          pdfResult = mutation;
+          storedRawOperation = mutation.storedRawOperation;
+          storedOverlayTargetRevision = mutation.overlayTargetRevision;
+          appliedOpName = actionRaw;
+        } else {
+          pdfResult = await applyPdfEditOperation(
+            readFileSync(session.draftPath),
+            operation,
+            {
+              allowedRoots: [this.outputDir()],
+              primaryFilePath: session.filePath,
+            }
+          );
+          storedRawOperation = { ...operation };
+          appliedOpName = opRaw;
+        }
       } catch (err) {
         rmSync(snapshot, { force: true });
         throw new OfficeEditSessionError(
@@ -647,7 +954,7 @@ export class OfficeEditSessionService {
           draftPath: session.draftPath,
           draftRelativePath: session.draftRelativePath,
           editSessionId: session.id,
-          op: opRaw,
+          op: appliedOpName ?? opRaw,
           saveMode: 'draft',
           overwritten: false,
           changeSummary,
@@ -721,23 +1028,28 @@ export class OfficeEditSessionService {
       recursive: true,
       force: true,
     });
+    const appliedOp = appliedOpName ?? opRaw;
     session.operations.push({
       revision: session.revision,
       origin: input.origin,
-      op: opRaw,
-      summary: changeSummary?.summary ?? `${opRaw} 已应用`,
+      op: appliedOp,
+      summary: changeSummary?.summary ?? `${appliedOp} 已应用`,
       timestamp: now,
       ...(changeSummary ? { changeSummary } : {}),
       ...(reference ? { reference } : {}),
       ...(input.sourceToolUseId
         ? { sourceToolUseId: input.sourceToolUseId }
         : {}),
+      ...(storedRawOperation ? { rawOperation: storedRawOperation } : {}),
+      ...(storedOverlayTargetRevision !== undefined
+        ? { overlayTargetRevision: storedOverlayTargetRevision }
+        : {}),
     });
     this.persist(session);
 
     const summaryText = changeSummary
       ? formatOfficeChangeSummary(changeSummary)
-      : `${opRaw} 已应用`;
+      : `${appliedOp} 已应用`;
     const result: OfficeEditOperationResult = {
       sessionId: session.id,
       revision: session.revision,
@@ -745,7 +1057,7 @@ export class OfficeEditSessionService {
       ...(changeSummary ? { changeSummary } : {}),
       ...(reference ? { reference } : {}),
       output: [
-        `已在共享草稿应用 ${opRaw}（原文件未修改，待发布）：${session.fileName}`,
+        `已在共享草稿应用 ${appliedOp}（原文件未修改，待发布）：${session.fileName}`,
         summaryText,
         ...(reference ? [`引用：${reference}`] : []),
       ].join('\n'),

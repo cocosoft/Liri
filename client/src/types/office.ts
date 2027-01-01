@@ -425,6 +425,25 @@ export interface OfficePdfFormFieldWidget {
   option?: string;
 }
 
+export interface OfficePdfOverlayInfo {
+  /** 原始叠加操作 revision（update_overlay / delete_overlay 以此为目标） */
+  revision: number;
+  action: string;
+  summary: string;
+  page: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  text?: string;
+  color?: string;
+  opacity?: number;
+  fontSize?: number;
+  rotation?: number;
+  imagePath?: string;
+  reference?: string;
+}
+
 export interface OfficePdfFormField {
   name: string;
   type: "text" | "checkbox" | "dropdown" | "radio" | "optionList" | "other";

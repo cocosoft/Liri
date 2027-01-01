@@ -227,6 +227,40 @@ export async function handleDocEditSessionFormFields(
   }
 }
 
+export async function handleDocEditSessionOverlays(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const id = extractSessionId(req, 'overlays');
+    if (!id) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SESSION_NOT_FOUND',
+        message: '编辑会话不存在',
+      });
+      return;
+    }
+    const overlays =
+      await getOfficeEditSessionService().listPdfOverlays(id);
+    sendJson(res, { success: true, overlays });
+  } catch (err) {
+    if (err instanceof OfficeEditSessionError) {
+      sendSessionError(res, err);
+      return;
+    }
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'doc_edit_session_overlays',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '读取 PDF 叠加对象失败',
+    });
+  }
+}
+
 export async function handleDocPdfFormFieldsByPath(
   req: http.IncomingMessage,
   res: http.ServerResponse

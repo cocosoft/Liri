@@ -66,7 +66,9 @@ import {
 } from "./PdfFormOverlayLayer";
 import { usePdfFormFields } from "./usePdfFormFields";
 import { usePdfFormFieldFocus } from "./usePdfFormFieldFocus";
-import type { OfficePdfFormField } from "../../types/office";
+import { PdfOverlayLayer } from "./PdfOverlayLayer";
+import { usePdfOverlayEditing } from "./usePdfOverlayEditing";
+import type { OfficePdfFormField, OfficePdfOverlayInfo } from "../../types/office";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -202,6 +204,18 @@ export default function PdfPreview({
     selectedFile,
     activeSession: activePdfSession,
     ready: state.kind === "ready" && isOfficePreview,
+    onError: setPdfInlineError,
+  });
+  const {
+    overlays: pdfOverlays,
+    selectedRevision: selectedOverlayRevision,
+    selectOverlay,
+    moveOverlay,
+    deleteOverlay,
+  } = usePdfOverlayEditing({
+    selectedFile,
+    activeSession: activePdfSession,
+    enabled: state.kind === "ready" && isOfficePreview,
     onError: setPdfInlineError,
   });
   const highlightModeRef = useRef(false);
@@ -1422,6 +1436,15 @@ export default function PdfPreview({
                 onFormFieldCommit={(name, value) =>
                   void commitPdfFormField(name, value)
                 }
+                overlays={pdfOverlays}
+                selectedOverlayRevision={selectedOverlayRevision}
+                onSelectOverlay={selectOverlay}
+                onMoveOverlay={(revision, x, y) =>
+                  void moveOverlay(revision, x, y)
+                }
+                onDeleteOverlay={(revision) =>
+                  void deleteOverlay(revision)
+                }
               />
             ))}
           </div>
@@ -1469,6 +1492,11 @@ interface PdfPageProps {
   highlightedFormField?: string | null;
   onFormFieldChange?: (name: string, value: PdfFormFieldValue) => void;
   onFormFieldCommit?: (name: string, value: PdfFormFieldValue) => void;
+  overlays?: OfficePdfOverlayInfo[];
+  selectedOverlayRevision?: number | null;
+  onSelectOverlay?: (revision: number) => void;
+  onMoveOverlay?: (revision: number, x: number, y: number) => void;
+  onDeleteOverlay?: (revision: number) => void;
 }
 
 function PdfPage({
@@ -1492,6 +1520,11 @@ function PdfPage({
   highlightedFormField = null,
   onFormFieldChange,
   onFormFieldCommit,
+  overlays = [],
+  selectedOverlayRevision = null,
+  onSelectOverlay,
+  onMoveOverlay,
+  onDeleteOverlay,
 }: PdfPageProps) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -1891,6 +1924,16 @@ function PdfPage({
             ref={textLayerRef}
             className="pdf-text-layer"
             style={highlightMode ? { pointerEvents: "none" } : undefined}
+          />
+          <PdfOverlayLayer
+            pageNumber={pageNumber}
+            pageViewport={pageBaseViewport}
+            pageCssWidth={width}
+            overlays={overlays}
+            selectedRevision={selectedOverlayRevision}
+            onSelect={onSelectOverlay}
+            onMoveCommit={onMoveOverlay}
+            onDelete={onDeleteOverlay}
           />
           <PdfFormOverlayLayer
             pageNumber={pageNumber}

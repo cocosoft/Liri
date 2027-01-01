@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const createMock = vi.hoisted(() => vi.fn());
 const getMock = vi.hoisted(() => vi.fn());
+const applyMock = vi.hoisted(() => vi.fn());
 const undoMock = vi.hoisted(() => vi.fn());
 const redoMock = vi.hoisted(() => vi.fn());
 const commitMock = vi.hoisted(() => vi.fn());
@@ -10,6 +11,7 @@ vi.mock("../../../../services/officeEditSession", () => ({
   officeEditSessionApi: {
     create: createMock,
     get: getMock,
+    applyOperation: applyMock,
     undo: undoMock,
     redo: redoMock,
     commit: commitMock,
@@ -40,6 +42,7 @@ describe("officeStore 编辑草稿会话", () => {
   beforeEach(() => {
     createMock.mockReset();
     getMock.mockReset();
+    applyMock.mockReset();
     undoMock.mockReset();
     redoMock.mockReset();
     commitMock.mockReset();
@@ -92,6 +95,61 @@ describe("officeStore 编辑草稿会话", () => {
     expect(useOfficeStore.getState().editSessions["report.docx"]?.id).toBe(
       "sess-1",
     );
+  });
+
+  it("applyDraftOperation：应用后刷新会话、失效预览并进入 loading；冲突时刷新会话", async () => {
+    useOfficeStore.setState({
+      editSessions: { "report.docx": session({ revision: 1 }) },
+      previewCache: { "report.docx": { html: "<p>x</p>", timestamp: 1 } },
+    });
+    const operation = { action: "delete_overlay", target_revision: 1 };
+    applyMock.mockResolvedValueOnce({
+      ok: true,
+      result: {
+        sessionId: "sess-1",
+        revision: 2,
+        applied: true,
+        reference: "[[office:report.docx#pdf:page=1]]",
+      },
+    });
+    getMock.mockResolvedValueOnce({
+      ok: true,
+      session: session({ revision: 2, updatedAt: 2 }),
+    });
+    const ok = await useOfficeStore
+      .getState()
+      .applyDraftOperation("report.docx", operation);
+    expect(ok).toEqual({
+      ok: true,
+      reference: "[[office:report.docx#pdf:page=1]]",
+    });
+    expect(applyMock).toHaveBeenCalledWith("sess-1", {
+      origin: "user",
+      operation,
+      expectedRevision: 1,
+    });
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.revision).toBe(2);
+    expect(useOfficeStore.getState().previewCache["report.docx"]).toBeUndefined();
+    expect(useOfficeStore.getState().previewState).toBe("loading");
+
+    useOfficeStore.setState({
+      editSessions: { "report.docx": session({ revision: 1 }) },
+      previewState: "success",
+    });
+    applyMock.mockResolvedValueOnce({
+      ok: false,
+      error: "版本冲突",
+      code: "REVISION_CONFLICT",
+    });
+    getMock.mockResolvedValueOnce({
+      ok: true,
+      session: session({ revision: 2, updatedAt: 2 }),
+    });
+    const failed = await useOfficeStore
+      .getState()
+      .applyDraftOperation("report.docx", operation);
+    expect(failed).toMatchObject({ ok: false, code: "REVISION_CONFLICT" });
+    expect(useOfficeStore.getState().editSessions["report.docx"]?.revision).toBe(2);
   });
 
   it("refreshEditSession：revision 变化时更新并失效缓存；SESSION_NOT_FOUND 清理", async () => {

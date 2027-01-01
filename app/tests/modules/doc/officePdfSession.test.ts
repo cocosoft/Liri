@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { getPdfPageCount } from '@openliri/infra/media/doc/pdfPageOperations';
 import { OfficeEditSessionService, OfficeEditSessionError } from '@openliri/office-doc/edit/OfficeEditSessionService';
 import { PDFTool } from '@openliri/tool-office/PDFTool';
+import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
 function buildPdf(pageCount: number): Buffer {
   const bodies: Record<number, string> = {};
@@ -289,6 +290,89 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     await expect(service.getPdfFormFieldsByPath(txtPath)).rejects.toThrow(
       /仅 PDF/
     );
+  });
+
+  it('PDF 叠加对象模型：listPdfOverlays / update_overlay / delete_overlay 重建草稿并保留其它叠加', async () => {
+    const session = await service.create(source);
+    await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'text_overlay',
+        page: 1,
+        text: 'OLD-TEXT',
+        x: 20,
+        y: 200,
+        font_size: 14,
+      },
+      expectedRevision: 0,
+    });
+    await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'text_overlay',
+        page: 2,
+        text: 'KEEP-ME',
+        x: 20,
+        y: 200,
+        font_size: 14,
+      },
+      expectedRevision: 1,
+    });
+    const overlays = await service.listPdfOverlays('pdf-sess-1');
+    expect(overlays.map((item) => item.revision)).toEqual([1, 2]);
+    expect(overlays[0]?.text).toBe('OLD-TEXT');
+    expect(overlays[0]?.page).toBe(1);
+
+    const updated = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: {
+        action: 'update_overlay',
+        target_revision: 1,
+        text: 'NEW-TEXT',
+        x: 120,
+        y: 300,
+      },
+      expectedRevision: 2,
+    });
+    expect(updated.revision).toBe(3);
+    const afterUpdate = await service.listPdfOverlays('pdf-sess-1');
+    const firstOverlay = afterUpdate.find((item) => item.revision === 1);
+    expect(firstOverlay?.text).toBe('NEW-TEXT');
+    expect(firstOverlay?.x).toBe(120);
+    expect(firstOverlay?.y).toBe(300);
+    const updatedText = await extractDocument(session.draftPath);
+    expect(updatedText.pagesText?.[0] ?? '').toContain('NEW-TEXT');
+    expect(updatedText.pagesText?.[0] ?? '').not.toContain('OLD-TEXT');
+    expect(updatedText.pagesText?.[1] ?? '').toContain('KEEP-ME');
+
+    const deleted = await service.applyOperation('pdf-sess-1', {
+      origin: 'user',
+      operation: { action: 'delete_overlay', target_revision: 2 },
+      expectedRevision: 3,
+    });
+    expect(deleted.revision).toBe(4);
+    const afterDelete = await service.listPdfOverlays('pdf-sess-1');
+    expect(afterDelete.map((item) => item.revision)).toEqual([1]);
+    const deletedText = await extractDocument(session.draftPath);
+    expect(deletedText.pagesText?.[0] ?? '').toContain('NEW-TEXT');
+    expect(deletedText.pagesText?.[1] ?? '').not.toContain('KEEP-ME');
+
+    const undone = await service.undo('pdf-sess-1', 4);
+    expect(undone.revision).toBe(3);
+    const restoreText = await extractDocument(session.draftPath);
+    expect(restoreText.pagesText?.[1] ?? '').toContain('KEEP-ME');
+
+    await expect(
+      service.applyOperation('pdf-sess-1', {
+        origin: 'user',
+        operation: {
+          action: 'update_overlay',
+          target_revision: 99,
+          x: 10,
+        },
+        expectedRevision: 3,
+      })
+    ).rejects.toThrow(/不存在/);
   });
 
   it('PDFTool 会话感知：有活动会话时写入 PDF 草稿并返回 session/revision', async () => {

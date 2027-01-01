@@ -1,8 +1,9 @@
 import { describe, it, expect, afterAll } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { resolveDataSubDir } from '@openliri/infra/environment';
+import { resolveDataDir, resolveDataSubDir } from '@openliri/infra/environment';
+import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
 import { ImplicitEngineHook } from '@modules/project/ImplicitEngineHook';
 import { createProjectHistoryStore } from '@modules/project/ProjectHistoryStore';
 
@@ -19,6 +20,10 @@ afterAll(() => {
       force: true,
       recursive: true,
     });
+    rmSync(join(resolveDataDir(), 'projects', projectId), {
+      force: true,
+      recursive: true,
+    });
   } catch {
     /* 清理失败不阻断 */
   }
@@ -26,9 +31,22 @@ afterAll(() => {
 
 describe('ImplicitEngineHook.persist — 历史只记录实际新增上下文', () => {
   it('同消息包含已存在旧上下文与新上下文时，历史只写新增项', async () => {
-    const projectDir = join(root, projectId);
-    mkdirSync(projectDir, { recursive: true });
-    writeFileSync(join(projectDir, 'rules.md'), '### [goal] 旧目标\n', 'utf8');
+    const store = new ProjectItemStore(projectId);
+    try {
+      await store.initialize();
+      await store.upsert({
+        id: 'ctx-old-goal',
+        projectId,
+        kind: 'context',
+        type: 'goal',
+        title: '旧目标',
+        content: '旧目标',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+    } finally {
+      await store.close().catch(() => {});
+    }
 
     const result = await ImplicitEngineHook.persist(
       projectId,

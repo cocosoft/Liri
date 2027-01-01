@@ -2,19 +2,13 @@
  * 隐性引擎钩子
  *
  * 规则驱动的 post-process：分析 AI/用户消息文本，检测 Plan/Do/Check/Act 意图，
- * 自动写入 rules.md（Plan 类）或 artifacts（Do 类）。
+ * 自动写入项目内容存储 items.db（Plan 类上下文 / Do 类产物）。
  *
  * 触发策略：仅对"有产出意图"的消息触发（规则匹配命中），普通闲聊跳过。
  */
 
 import { join } from 'path';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from 'fs';
+import { existsSync, mkdirSync } from 'fs';
 import { isSafePathSegment, resolveDataDir } from '@openliri/infra/environment';
 import { randomUUID } from 'crypto';
 import type { ProjectContextType } from '@shared/types/project-context';
@@ -208,52 +202,6 @@ async function writeContextsToItemsDb(
   return written;
 }
 
-interface LegacyArtifactEntry {
-  id: string;
-  projectId: string;
-  kind: string;
-  title: string;
-  content: string;
-  createdAt: string;
-  /** D3/M5：关联的需求 ID（产物证据 → 需求映射） */
-  requirementId?: string;
-}
-
-/** 读取 legacy artifacts.json；损坏/非数组时先备份原始字节再返回空数组 */
-function readLegacyArtifacts(artifactsPath: string): LegacyArtifactEntry[] {
-  if (!existsSync(artifactsPath)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(artifactsPath, 'utf-8'));
-    if (!Array.isArray(parsed)) {
-      throw new Error('artifacts.json 内容不是数组');
-    }
-    return parsed as LegacyArtifactEntry[];
-  } catch (e) {
-    // 损坏文件先备份原始字节，避免后续写入直接覆盖丢失
-    const backupPath = `${artifactsPath}.corrupt-${Date.now()}.bak`;
-    try {
-      renameSync(artifactsPath, backupPath);
-      logger.warn('构件文件损坏，已备份原文件', {
-        path: artifactsPath,
-        backupPath,
-        error: String(e),
-      });
-    } catch (backupErr) {
-      logger.error('构件文件损坏且备份失败', {
-        path: artifactsPath,
-        error: String(e),
-        backupError: String(backupErr),
-      });
-      throw e;
-    }
-    void handleError(e, {
-      module: 'project:ImplicitEngine',
-      action: 'readLegacyArtifacts',
-    });
-    return [];
-  }
-}
-
 export class ImplicitEngineHook {
   /**
    * 分析消息文本，检测意图并提取内容
@@ -387,7 +335,7 @@ export class ImplicitEngineHook {
   }
 
   /**
-   * 分析消息并持久化到 rules.md 和 artifacts 文件
+   * 分析消息并持久化到 items.db
    *
    * @param projectId 项目 ID（worktree ID）
    * @param text 消息文本（助手回复；goal 上下文/产物均由此提取）
@@ -490,20 +438,13 @@ export class ImplicitEngineHook {
       }
       const primaryRequirementId = requirementIds[0];
 
-      // 写入 rules.md（迁移前）或 items.db（迁移后）
-      // BUG-5 修复：S2 迁移（rules.md → items.db，文件改名 .bak）后原逻辑仍直写
-      // rules.md → 重建文件 → needsMigration() 再次为 true → 重复迁移产生脏数据 + 数据分叉。
-      // 改为：legacy 文件存在（未迁移）写 rules.md；不存在（已迁移或全新项目）写 items.db。
-      const rulesPath = join(projectDir, 'rules.md');
-      const migrated = !existsSync(rulesPath);
+      // 写入 items.db（唯一项目内容存储）
       let writtenContexts: Array<{
         type: ProjectContextType;
         content: string;
       }> = [];
       let writtenDeliverables: string[] = [];
-
-      if (migrated) {
-        // D-1 修复：SQLite 连接用毕必须关闭。
+      {
         const itemStore = getProjectWorkspacePorts().createProjectItemStore(
           projectId,
           resolveDataDir()
@@ -518,28 +459,10 @@ export class ImplicitEngineHook {
         } finally {
           await itemStore.close().catch(() => {});
         }
-      } else {
-        let existingLines: string[] = [];
-        if (existsSync(rulesPath)) {
-          existingLines = readFileSync(rulesPath, 'utf-8').split('\n');
-        }
-        for (const ctx of contexts) {
-          const marker = `### [${ctx.type}] ${ctx.content}`;
-          if (!existingLines.some((l) => l.trim() === marker)) {
-            existingLines.push(marker);
-            writtenContexts.push(ctx);
-            result.contexts++;
-          }
-        }
-        if (result.contexts > 0) {
-          writeFileSync(rulesPath, existingLines.join('\n') + '\n', 'utf-8');
-        }
       }
 
-      // 写入 artifacts（迁移前 artifacts.json，迁移后 items.db）
-      const artifactsPath = join(projectDir, 'artifacts.json');
-      if (migrated) {
-        // D-1 修复：SQLite 连接用毕必须关闭。
+      // 写入 artifacts 到 items.db（唯一项目内容存储）
+      {
         const itemStore = getProjectWorkspacePorts().createProjectItemStore(
           projectId,
           resolveDataDir()
@@ -567,31 +490,6 @@ export class ImplicitEngineHook {
           }
         } finally {
           await itemStore.close().catch(() => {});
-        }
-      } else {
-        const artifacts = readLegacyArtifacts(artifactsPath);
-
-        for (const del of deliverables) {
-          const exists = artifacts.some((a) => a.title === del.slice(0, 80));
-          if (!exists) {
-            artifacts.push({
-              id: randomUUID(),
-              projectId,
-              kind: 'output',
-              title: del.slice(0, 80),
-              content: del,
-              createdAt: new Date().toISOString(),
-              requirementId: primaryRequirementId,
-            });
-            writtenDeliverables.push(del);
-            result.deliverables++;
-          }
-        }
-
-        if (result.deliverables > 0) {
-          const tmpPath = `${artifactsPath}.tmp`;
-          writeFileSync(tmpPath, JSON.stringify(artifacts, null, 2), 'utf-8');
-          renameSync(tmpPath, artifactsPath);
         }
       }
 

@@ -7,13 +7,16 @@
  * ImplicitEngineHook.persist：goal/requirement 上下文注册 + artifact 打标集成。
  */
 import { describe, it, expect, afterAll } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'fs';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
+import { resolveDataDir } from '@openliri/infra/environment';
+import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
 import { join } from 'path';
 import { RequirementTracker } from '@modules/project/RequirementTracker';
 import { ImplicitEngineHook } from '@modules/project/ImplicitEngineHook';
 
 const root = join(tmpdir(), `req-tracker-test-${Date.now()}`);
+const createdProjectIds: string[] = [];
 
 /** 每个用例一个独立项目目录：需求/产物落盘互不可见，断言与执行顺序无关 */
 let caseSeq = 0;
@@ -23,6 +26,7 @@ function freshProject(): {
 } {
   caseSeq++;
   const projectId = `p-req-test-${caseSeq}`;
+  createdProjectIds.push(projectId);
   const projectDir = join(root, projectId);
   mkdirSync(projectDir, { recursive: true });
   return { projectId, projectDir };
@@ -31,6 +35,12 @@ function freshProject(): {
 afterAll(() => {
   try {
     rmSync(root, { force: true, recursive: true });
+    for (const projectId of createdProjectIds) {
+      rmSync(join(resolveDataDir(), 'projects', projectId), {
+        force: true,
+        recursive: true,
+      });
+    }
   } catch {
     /* 清理失败不阻断 */
   }
@@ -127,10 +137,6 @@ describe('ImplicitEngineHook.persist — 需求注册集成（D3）', () => {
     const text =
       '项目目标：开发发票识别工具\n需求：支持 pdf 与图片两种输入\n产出：E:\\out\\invoice.pdf';
 
-    // E-9 修复后 persist 按"rules.md 是否存在"分流：无 rules.md（已迁移）走 items.db，
-    // 不写 artifacts.json。测试断言 artifacts.json 打标 → 先创建 rules.md 模拟未迁移项目。
-    writeFileSync(join(projectDir, 'rules.md'), '', 'utf-8');
-
     const result = await ImplicitEngineHook.persist(
       projectId,
       text,
@@ -147,9 +153,13 @@ describe('ImplicitEngineHook.persist — 需求注册集成（D3）', () => {
     const reqs = tracker.list();
     expect(reqs.length).toBeGreaterThanOrEqual(3); // 前置 2 条 + 本次 2 条（goal/requirement）
 
-    const artifacts = JSON.parse(
-      readFileSync(join(projectDir, 'artifacts.json'), 'utf-8')
-    ) as Array<{ title: string; requirementId?: string }>;
-    expect(artifacts.some((a) => a.requirementId)).toBe(true);
+    const store = new ProjectItemStore(projectId);
+    try {
+      await store.initialize();
+      const artifacts = await store.list('artifact');
+      expect(artifacts.some((a) => Boolean(a.requirementId))).toBe(true);
+    } finally {
+      await store.close().catch(() => {});
+    }
   });
 });

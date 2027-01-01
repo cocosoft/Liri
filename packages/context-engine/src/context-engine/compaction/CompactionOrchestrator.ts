@@ -73,6 +73,7 @@ import {
 import { compactionLockStore } from './CompactionLockStore';
 // P0-2（#1817）：模型提供交接摘要时的确定性折叠（抽到独立 leaf，控制本文件行数）
 import { applyModelSummaryCompaction } from './modelSummaryCompaction';
+import { archiveCompactionTrajectory } from './compactionArchive';
 // G-05（2026-10-19）：剩余 USD 水位的**影子观察**（纯函数；不改压缩决策）
 import { evaluateUsdWaterlineShadow } from './usdWaterlineShadow';
 // 2026-10-21（外部建议 §三）：预算低水位 × Schema 熵 ⇒ 压缩升级（纯判定；默认关）
@@ -1250,6 +1251,43 @@ export class CompactionOrchestrator {
       });
     }
     const durationMs = Date.now() - startTime;
+    // #2909：压缩生效前归档原始轨迹；摘要仅附带 archive 路径与 seq 区间索引
+    const archive = archiveCompactionTrajectory({
+      sessionId: ctx.sessionId,
+      beforeTokens: measuredBeforeTokens,
+      afterTokens,
+      messages,
+    });
+    if (archive) {
+      result = {
+        ...result,
+        archivePath: archive.path,
+        ...(result.summaryEnvelope
+          ? {
+              summaryEnvelope: {
+                ...result.summaryEnvelope,
+                archivePath: archive.path,
+                archiveSeqRange: {
+                  from: archive.seqFrom ?? null,
+                  to: archive.seqTo ?? null,
+                },
+              },
+            }
+          : {}),
+      };
+      logger.info('compaction:trajectory_archived', {
+        sessionId: ctx.sessionId,
+        tier,
+        archivePath: archive.path,
+        bytes: archive.bytes,
+        messageCount: messages.length,
+      });
+    } else if (ctx.sessionId) {
+      logger.debug('compaction:trajectory_archive_failed', {
+        sessionId: ctx.sessionId,
+        tier,
+      });
+    }
 
     // 记录反抖动数据（Tier 2 及以上）——C7 收敛：委托 UnifiedTokenTracker.recordCompaction
     if (tier >= 2) {

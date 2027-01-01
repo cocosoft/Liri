@@ -141,6 +141,11 @@ export {
   type LiteSessionPage,
 } from './gateway/LiteSessionQuery.js';
 export {
+  querySessions,
+  type SessionListQuery,
+  type SessionListPage,
+} from './gateway/SessionListQuery.js';
+export {
   ServerLiveTurnProjection,
   LIVE_TURN_STATUS,
   LIVE_ITEM_RETENTION,

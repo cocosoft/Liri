@@ -1316,6 +1316,15 @@ export class SessionAgentOps {
       });
   }
 
+  /** Phase P2：完整会话列表页查询（作用域/归档/分区/排序/分页） */
+  async listSessionsPage(
+    query?: import('@modules/session').SessionListQuery
+  ): Promise<import('@modules/session').SessionListPage<SessionInfo>> {
+    const { querySessions } = await import('@modules/session');
+    const all = await this.listSessions();
+    return querySessions(all, query ?? {});
+  }
+
   /** Phase P2：lite 会话列表页查询（作用域/归档/分区/分页下推到网关） */
   async listLiteSessionsPage(
     query?: import('@modules/session').LiteSessionQuery

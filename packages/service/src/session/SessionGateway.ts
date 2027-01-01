@@ -46,6 +46,11 @@ import {
   type LiteSessionPage,
   type LiteSessionQuery,
 } from './gateway/LiteSessionQuery.js';
+import {
+  querySessions,
+  type SessionListPage,
+  type SessionListQuery,
+} from './gateway/SessionListQuery.js';
 // 大文件拆分（spec §34 批 C3）：FTS5 分片索引簇外迁（存储/引擎/定时器/重建/检索）
 import { SessionGatewayFtsIndex } from './gateway/GatewayFtsIndex.js';
 // 大文件拆分（R04-001 文件行数门禁）：fork 前置的**源会话**解析与校验外迁
@@ -1072,6 +1077,14 @@ export class SessionGateway {
   ): Promise<LiteSessionPage> {
     const all = await this.listLiteSessions();
     return queryLiteSessions(all, query);
+  }
+
+  /** Phase P2：完整会话列表页查询（作用域/归档/分区/排序/分页下推到数据源层） */
+  async listSessionsPage(
+    query: SessionListQuery = {}
+  ): Promise<SessionListPage<UnifiedSession>> {
+    const all = await this.listSessions();
+    return querySessions(all, query);
   }
 
   /**

@@ -183,6 +183,19 @@ export const officeEditSessionApi = {
     return { ok: true, fields: parsed.fields ?? [] };
   },
 
+  formFieldsByPath: async (
+    filePath: string,
+  ): Promise<EditSessionApiResult<{ fields: OfficePdfFormField[] }>> => {
+    const res = (await http.get<Envelope>(
+      ENDPOINTS.doc.pdfFormFieldsByPath(filePath),
+    )) as unknown as HttpResponseLike;
+    const parsed = unwrap(res, "fields") as
+      | { ok: true; fields?: OfficePdfFormField[] }
+      | { ok: false; error: string; code?: string };
+    if (!parsed.ok) return parsed;
+    return { ok: true, fields: parsed.fields ?? [] };
+  },
+
   commit: async (
     id: string,
     expectedRevision: number,

@@ -227,6 +227,48 @@ export async function handleDocEditSessionFormFields(
   }
 }
 
+export async function handleDocPdfFormFieldsByPath(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const url = new URL(
+      req.url ?? '/',
+      `http://${req.headers.host ?? 'localhost'}`
+    );
+    const filePath = (
+      url.searchParams.get('path') ??
+      url.searchParams.get('filePath') ??
+      ''
+    ).trim();
+    if (!filePath) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'path 必填',
+      });
+      return;
+    }
+    const fields =
+      await getOfficeEditSessionService().getPdfFormFieldsByPath(filePath);
+    sendJson(res, { success: true, fields });
+  } catch (err) {
+    if (err instanceof OfficeEditSessionError) {
+      sendSessionError(res, err);
+      return;
+    }
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'doc_pdf_form_fields_by_path',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '读取 PDF 表单字段失败',
+    });
+  }
+}
+
 export async function handleDocEditSessionApplyOperation(
   req: http.IncomingMessage,
   res: http.ServerResponse

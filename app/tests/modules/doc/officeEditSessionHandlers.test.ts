@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -261,6 +261,38 @@ describe('office edit-session HTTP handlers', () => {
     out = mockRes();
     await handleDocEditSessionGet(missing, out.res);
     expect(out.read().status).toBe(404);
+  });
+
+  it('GET /v1/doc/pdf-form-fields 直接读取原始 PDF 表单字段（不创建会话）', async () => {
+    const fixture = readFileSync(
+      join(import.meta.dir, '../../fixtures/pdf-form.pdf')
+    );
+    const pdfPath = join(outDir, 'form.pdf');
+    writeFileSync(pdfPath, fixture);
+    const req = mockReq({
+      url: `/v1/doc/pdf-form-fields?path=${encodeURIComponent(pdfPath)}`,
+      method: 'GET',
+    });
+    const out = mockRes();
+    const handled = await dispatchOfficeRoutes(
+      'GET',
+      '/v1/doc/pdf-form-fields',
+      req,
+      out.res
+    );
+    expect(handled).toBe(true);
+    const payload = out.read();
+    expect(payload.status).toBe(200);
+    const fields = payload.body.fields as Array<{
+      name: string;
+      required?: boolean;
+    }>;
+    expect(fields.some((field) => field.name === 'name')).toBe(true);
+    expect(fields.some((field) => field.name === 'email' && field.required)).toBe(
+      true
+    );
+    // 不创建草稿目录/会话
+    expect(existsSync(join(outDir, '.office-drafts'))).toBe(false);
   });
 
   it('office route facade 分发 /v1/doc/edit-sessions 路径', async () => {

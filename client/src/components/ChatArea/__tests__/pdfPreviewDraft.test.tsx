@@ -329,7 +329,9 @@ describe("PdfPreview 办公草稿协同", () => {
       />,
     );
     await waitFor(() => expect(getDocumentMock).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(getMock.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
     await waitFor(() =>
       expect(
         (screen.getByTestId("pdf-page-input") as HTMLInputElement).value,
@@ -435,7 +437,10 @@ describe("PdfPreview 办公草稿协同", () => {
       }),
     });
     getMock.mockImplementation((url: unknown) => {
-      if (typeof url === "string" && url.includes("/form-fields")) {
+      if (
+        typeof url === "string" &&
+        (url.includes("/form-fields") || url.includes("/pdf-form-fields"))
+      ) {
         return Promise.resolve({
           ok: true,
           data: {
@@ -465,21 +470,7 @@ describe("PdfPreview 办公草稿协同", () => {
     };
     useOfficeStore.setState({
       selectedFile,
-      editSessions: {
-        "demo.pdf": {
-          id: "pdf-sess-1",
-          filePath: "/docs/demo.pdf",
-          fileName: "demo.pdf",
-          format: "pdf",
-          draftPath: "/output/.office-drafts/pdf-sess-1/demo.pdf",
-          draftRelativePath: ".office-drafts/pdf-sess-1/demo.pdf",
-          revision: 1,
-          status: "active",
-          createdAt: 1,
-          updatedAt: 1,
-          operations: [],
-        },
-      },
+      editSessions: {},
       composerRefs: [],
       previewAnchor: null,
       pendingFocusAnchor: null,

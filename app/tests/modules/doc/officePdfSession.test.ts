@@ -273,6 +273,24 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(readFileSync(source).length).toBeGreaterThan(0);
   });
 
+  it('getPdfFormFieldsByPath：直接读取输出目录内原始 PDF 表单字段，拒绝越界/非 PDF', async () => {
+    const fixture = readFileSync(
+      join(import.meta.dir, '../../fixtures/pdf-form.pdf')
+    );
+    const pdfPath = join(outDir, 'form-direct.pdf');
+    writeFileSync(pdfPath, fixture);
+    const fields = await service.getPdfFormFieldsByPath(pdfPath);
+    expect(fields.some((field) => field.name === 'name')).toBe(true);
+    await expect(
+      service.getPdfFormFieldsByPath(join(dir, 'outside.pdf'))
+    ).rejects.toThrow(/不存在/);
+    const txtPath = join(outDir, 'note.txt');
+    writeFileSync(txtPath, 'plain');
+    await expect(service.getPdfFormFieldsByPath(txtPath)).rejects.toThrow(
+      /仅 PDF/
+    );
+  });
+
   it('PDFTool 会话感知：有活动会话时写入 PDF 草稿并返回 session/revision', async () => {
     const before = readFileSync(source);
     const session = await service.create(source);

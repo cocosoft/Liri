@@ -5,7 +5,7 @@
 - 对标原型：`E:\PY\Documents\CODES\REF\BA_REF\dsh-superagent-prototype-main`（research prototype，非生产软件）
 - 相关 Issue：`#2934`（项目会话永不自动升级 PDCA）、`#2935`（agent 工具 300s 早于 SubAgentEngine 600s）、`#2930`（Collaboration SPI / SWARM_AGENT_STATUS）、已修复 `#2927`（PRO_SWARM 门控）/ `#2928`（Council 流式触发）/ `#2929`（lossy 迁移报告）
 - 关联规范：`session-correctness-optimization-from-xla-paper-20270101.md`（XLA 正确性/验证线，独立 track）、`long-task-routing.md`、`pattern-wiring-closure.md`、`collaboration-orchestration-unified-layer-assessment.md`、`collaboration-orchestration-port.md`、`orchestration-family-convergence.md`、`pdca-orchestration-contract-convergence.md`
-- 状态：✅ P0 已实施并验收（O0-1~O0-4，含 #2934/#2935/#2930/#2928 回归与 XLA golden specimens）；⏳ P1 进行中（O1-1、O1-2 已完成 / O1-3 待实施）；P2 条件项待产品触发；P3 待排期
+- 状态：✅ P0 已实施并验收（O0-1~O0-4，含 #2934/#2935/#2930/#2928 回归与 XLA golden specimens）；✅ P1 已实施（O1-1、O1-2、O1-3）；P2 条件项待产品触发（按 D4 暂不提前建大而全 Policy/Mandate/Source）；P3 待排期
 
 ---
 
@@ -399,4 +399,7 @@ PDCA/PDL        Pattern (research/verify)      AgentSwarm / Council / Subagent
 |---|---|---|---|
 | O1-1 统一编排决策与能力/门控表 | #2969 | `a9809558af` | 新增纯函数决策表 `app/src/chat/orchestrationDecision.ts`（7 入口：explicit_goal / research_intent / verify_refine / long_task_signal / agent_tasks / council_complex / normal_chat；输出 decision/reason/source/gate/projectId/idempotencyKey/targetEngine）；接入 `pdcaLaunch`（长任务/研究/PDCA 路径）、`verifyRecipeTurn`（验证线路）、`orchestratorHost`（Council），复用既有 `route/decision`/`pdca:decision`/`pattern/decision` 事件；新增 `app/src/runtime/orchestrationCapabilities.ts` 能力注册表（PRO_SWARM / COMPETITIVE_STRATEGY / SELF_VERIFY_PATTERN / SWARM_VERIFY_RETRY / LONG_TASK_AUTO_ESCALATION / COLLABORATION reserved），`GET /v1/monitor/orchestration` 同源暴露 `capabilities`；测试：决策矩阵、门控 on/off、能力消费者源码存在性、指标契约（16/16 新用例 + verifyRecipeTurn 等回归通过） |
 | O1-2 WorkItem/Assignment/worker slot/workspace | #2970 | `40217546c5` | 复用 `ticket_assignments` 单表扩展最小工作记录字段（projectId/origin/idempotencyKey/workspacePath/attention/recoveryNote）+ 串行化 `claimActiveTicketAssignment`（同工作项唯一 pending/running active Assignment、同 idempotencyKey 幂等返回既有派工）；新增 `app/src/tasks/orchestration/WorkerSlotManager.ts`（maxWorkers 全局/项目级、human 额外 1 槽且 human→FIFO 唤醒）与 `WorkAssignmentCoordinator.ts`（准入→槽位→running/ended、无槽位保持 pending 排队、释放后推进队列、重启恢复 running→ended/dropped+recovery note 且 workspacePath 保留、pending 不丢）；`AlwaysOnBridge` 派工记录接入 coordinator（running/ended，workspacePath 持久化）；测试：WorkerSlotManager 4/4 + WorkAssignmentCoordinator 5/5 + alwaysOnAssignment/orphans/ownership/cockpit 回归 42/42 |
-| O1-3 durable effects/outbox | #2971 | 待实施 | — |
+| O1-3 durable effects/outbox | #2971 | `ac7f92a2a4` | 复用既有 `app/src/tasks/effects/EffectQueue.ts`（先落盘后派发、`later` 不计失败、generation 防旧覆盖新、失败 3 次升级 failed、陈旧 attempting 崩溃自愈）；补齐 `enqueueIdempotent`（重复 key 不重排/不重置/不重复启动）、`prune()` 终态 retention（settled 7d / failed 30d，pending/attempting 不清理；常量下沉 `packages/infra/src/constants/common.ts`）、`listProblems`/`getEffectProblems()` 健康问题面（`GET /v1/monitor/orchestration` 暴露 `effectProblems`，读不到 ⇒ null）与启动期 prune 接线（`replyEffectWiring`）；测试：`effectQueueRetention` 4/4 + effectQueue/replyEffectRuntime/replyShadow/metrics contract 回归 31/31；`EFFECT_REPLY_MIGRATION` 默认关保持既有回传零行为变更 |
+
+- P2（条件项，按 D4 暂不启动）：Source/Policy/Mandate/注意力面板待出现「主动 / 多来源 / 多用户」产品需求后按本 spec 立项；当前不提前建大而全。`INV-EC-A7` 保持 `gap`（不宣称既有能力）。
+- P3（待排期）：提示词角色与运营纪律（路由器/Worker 硬分离、结构化 `human_action`、提示词版本化、注意力约束、团队可编辑区）本轮未实施，待产品排期确认。

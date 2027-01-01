@@ -99,7 +99,7 @@
 > `partial` 16 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O4 / **A6 / C5 / B5 / O7**；
 > `verified` 7 条 —— C3 / B4 / O1 / **O2** / O3 / O5 / **O6**；`gap` 1 条 —— **A7**（P2 条件项）。
 > 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 24 条 = partial 16 + verified 7 + gap 1）。
-> 编排控制面补充（EC-5，2027-01-01）：`INV-EC-A6/C5/B5/O7` 随 P0（#2934/#2935/#2930）落地补齐测试并升 `partial`（A7 维持 `gap`，P2 外部/主动来源启用前不宣称）；P1 O1-1 能力表、O1-2/O1-3 工作项与 durable effects、P2/O2-3 注意力投影落地后再升 `verified`。
+> 编排控制面补充（EC-5，2027-01-01）：`INV-EC-A6/C5/B5/O7` 随 P0（#2934/#2935/#2930）落地补齐测试并升 `partial`（A7 维持 `gap`，P2 外部/主动来源启用前不宣称）；P1 O1-1 能力表/决策表、O1-2 唯一 Assignment/worker slot/恢复、O1-3 EffectQueue 幂等/retention/健康问题已补测试（C5/A6 仍 `partial`：非 reply 编排副作用尚未全部迁移为先落盘后执行；O7 待 P2/O2-3 注意力投影；A7 待 P2）。
 > O2（2026-12-13 升 verified）：五类语义（`not_found` / `aborted` / `permission_denied` /
 > `env_unavailable` / `sandbox_write_denied`，后者承接不变量里的 `sandbox_denied`）在
 > `packages/**` + `app/src` **各至少一处**真实注入点，且 `resolveToolFailureText()` 在

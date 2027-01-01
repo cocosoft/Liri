@@ -4,6 +4,7 @@ import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   buildExternalImportEvents,
@@ -231,11 +232,10 @@ async function handleImportExternalSessionUnlocked(
       messageCount: parsed.messages.length,
     });
     try {
-      await fs.mkdir(resolveScopedDataDir(), { recursive: true });
-      await fs.writeFile(
+      // #2863：唯一临时文件 + rename 原子替换，避免 ledger 半写/覆盖丢条目
+      await writeFileAtomic(
         getExternalImportLedgerPath(),
-        JSON.stringify(nextLedger, null, 2),
-        'utf8'
+        JSON.stringify(nextLedger, null, 2)
       );
     } catch (err) {
       // @ignore-catch — ledger 写失败不回滚已导入会话，但记录告警

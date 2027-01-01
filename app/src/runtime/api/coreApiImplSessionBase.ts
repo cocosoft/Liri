@@ -127,6 +127,7 @@ export abstract class CoreAPIImplSessionBase extends CoreAPIImplBase {
     options: {
       boundary?: number;
       childTitle?: string;
+      defaultChildTitle?: string;
       childId?: string;
       truncateBeforeMessageId?: string;
       sideChat?: boolean;

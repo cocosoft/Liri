@@ -76,6 +76,7 @@ export class SessionAgentOpsSessionBase extends SessionAgentOpsToolsBase {
     options: {
       boundary?: number;
       childTitle?: string;
+      defaultChildTitle?: string;
       childId?: string;
       truncateBeforeMessageId?: string;
       sideChat?: boolean;

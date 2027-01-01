@@ -71,6 +71,7 @@
       "packages/service/src/services/voice/services/cloudSTTProvider.ts",
       "packages/service/src/services/voice/services/openAITTSProvider.ts",
       "packages/service/src/session/ArtifactRetention.ts",
+      "packages/service/src/session/kernel/SessionRunFailureDiagnosis.ts",
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/service/src/session/types/UnifiedSession.ts",
       "packages/service/src/voice/STTStreamServer.ts",
@@ -238,6 +239,7 @@
       "packages/query/src/query/taor/helpers.ts",
       "packages/query/src/query/terminationReason.ts",
       "packages/service/src/runtime/api/approvalBlockSelection.ts",
+      "packages/service/src/session/kernel/SessionEventGenerator.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts"
     ],
     "blocked": [
@@ -634,6 +636,7 @@
       "packages/service/src/runtime/api/workspaceOpsPorts.ts",
       "packages/service/src/runtime/coordinator.ts",
       "packages/service/src/session/ArtifactRetention.ts",
+      "packages/service/src/session/kernel/SessionEventGenerator.ts",
       "packages/service/src/session/storage/EventMessageDeriver.ts",
       "packages/service/src/session/storage/workflowRunProjection.ts",
       "packages/service/src/session/types/eventPayloads.ts",
@@ -1281,6 +1284,7 @@
       "packages/service/src/services/voice/services/senseVoiceSTTProvider.ts",
       "packages/service/src/services/voice/services/streamSTTProvider.ts",
       "packages/service/src/session/kernel/SessionEventLogSearchIndex.ts",
+      "packages/service/src/session/kernel/SessionRunFailureDiagnosis.ts",
       "packages/service/src/session/kernel/SessionTelemetryExport.ts",
       "packages/service/src/session/storage/EventMessageDeriver.ts",
       "packages/service/src/session/storage/FileSystemUnifiedStorage.ts",
@@ -1312,6 +1316,7 @@
       "packages/tool-agent/src/tool-agent/AgentTool/agentToolPool.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/types.ts",
+      "packages/tool-agent/src/tool-agent/DistillReproTool/DistillReproTool.ts",
       "packages/tool-agent/src/tool-agent/SkillRunTool/SkillRunTool.ts",
       "packages/tool-code/src/tool-code/adapters/NotebookToolAdapter.ts",
       "packages/tool-code/src/tool-code/CodeRunner/CrossPlatformRunner.ts",
@@ -1616,6 +1621,7 @@
       "packages/plugins/src/plugins/types/PluginTypes.ts",
       "packages/query/src/query/ChatManagerTAORAdapter.ts",
       "packages/query/src/query/ContextCollapse.ts",
+      "packages/query/src/query/RunLogger.ts",
       "packages/query/src/query/TrackedTool.ts",
       "packages/service/src/bridge/channel/BridgeChannelReporter.ts",
       "packages/service/src/bridge/channel/ChannelBridgeAdapter.ts",
@@ -1632,6 +1638,7 @@
       "packages/service/src/session/ArtifactRetention.ts",
       "packages/service/src/session/ExecutionPhaseTracker.ts",
       "packages/service/src/session/kernel/SessionFormatUpgrade.ts",
+      "packages/service/src/session/kernel/SessionRunFailureDiagnosis.ts",
       "packages/service/src/session/recovery/CrashRecoveryManager.ts",
       "packages/service/src/session/storage/EventMessageDeriver.ts",
       "packages/service/src/session/storage/workflowRunProjection.ts",
@@ -2664,6 +2671,7 @@
       "app/src/chat/agentPreReasoning.ts",
       "app/src/chat/attempt/stepAttempt.ts",
       "app/src/chat/ChatModuleTest.ts",
+      "app/src/chat/finalOutputGuard.ts",
       "app/src/chat/hooks/useAwaySummary.ts",
       "app/src/chat/manager/streamSetup.ts",
       "app/src/chat/manager/usageAccounting.ts",
@@ -2896,6 +2904,7 @@
       "packages/service/src/services/voice/services/piperTTSProvider.ts",
       "packages/service/src/services/voice/services/playbackManager.ts",
       "packages/service/src/session/kernel/SessionLogStatsProjection.ts",
+      "packages/service/src/session/kernel/SessionRunFailureDiagnosis.ts",
       "packages/service/src/session/kernel/SessionTelemetryExport.ts",
       "packages/service/src/session/kernel/SessionTranscriptExport.ts",
       "packages/service/src/session/key/SessionKeyFactory.ts",
@@ -2919,6 +2928,7 @@
       "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts",
+      "packages/tool-agent/src/tool-agent/DistillReproTool/DistillReproTool.ts",
       "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts",
       "packages/tool-code/src/tool-code/CodeRunner/ptcSdk.ts",
       "packages/tool-code/src/tool-code/lsp/CallHierarchy.ts",
@@ -2941,8 +2951,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "收编 #2889 内存压力分类字段 normal 的合法出现点（common/memoryPressure 与 RuntimeHealthProbe）",
-  "generatedAt": "2027-01-01T08:31:17.133Z",
+  "reason": "收编并行 #2906/#2907/#2910/#2919 新增的合法状态字面量出现点（运行失败诊断、DistillRepro、RunLogger、SessionEventGenerator、finalOutputGuard）",
+  "generatedAt": "2027-01-01T10:01:25.149Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

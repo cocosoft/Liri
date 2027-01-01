@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 84 | 73 | 11 | 0 |
+| 内建工具 | 85 | 74 | 11 | 0 |
 
 ## 消息通道
 
@@ -90,6 +90,7 @@
 | `context_compact` | core | `app/tests/chat/modelCompaction.test.ts`（实现类导入） | write · pass |
 | `create_project` | core | `app/tests/tools/createProjectIdentity.test.ts`（测试文件名） | write · pass |
 | `cron` | core | `app/tests/chronos/cron.test.ts`（测试文件名） | read · pass |
+| `distill_repro` | core | `app/tests/session/distillReproTool.test.ts`（测试文件名） | read · pass |
 | `doc_generate` | core | `app/tests/tools/docGenerateExportPdf.test.ts`（测试文件名） | write · pass |
 | `file_convert` | core | `app/tests/tools/FileConvertTool.test.ts`（测试文件名） | read · pass |
 | `file_delete` | core | `app/tests/tools/fileDeleteTool.test.ts`（测试文件名） | write · pass |

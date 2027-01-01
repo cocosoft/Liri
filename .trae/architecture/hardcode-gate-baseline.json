@@ -264,6 +264,8 @@
     "裸字面量:app/src/chat/agentPreReasoning.ts": 1,
     "裸字面量:app/src/chat/attempt/stepAttempt.ts": 1,
     "裸字面量:app/src/chat/manager/bootstrap.ts": 1,
+    "裸字面量:app/src/chat/manager/kernelRuntimeProvider.ts": 1,
+    "裸字面量:app/src/chat/multiFilePatchWarden.ts": 1,
     "裸字面量:app/src/chat/orchestrator/streamMessageApiMessagesBuild.ts": 1,
     "裸字面量:app/src/chat/orchestrator/streamMessageChunkPump.ts": 1,
     "裸字面量:app/src/chat/orchestrator/streamMessageToolLoop.ts": 1,

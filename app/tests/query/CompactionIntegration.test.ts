@@ -266,263 +266,139 @@ describe('P0-1.1: QueryEngine 压缩触发', () => {
     };
   });
 
-  test('不存在的会话不应触发压缩', async () => {
+  test('不存在的会话或空消息不调用压缩编排器', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-    const engine = new QueryEngine(new MockChatManager(), {
-      taskBudget: { total: 200_000 },
-    });
-
-    // 调用 compactIfNeeded 不应抛出异常
-    await expect(
-      engine.compactIfNeeded('nonexistent-session')
-    ).resolves.toBeUndefined();
+    const { compactionOrchestrator } = await import(
+      '@modules/context-engine/compaction/CompactionOrchestrator'
+    );
+    const original = compactionOrchestrator.compact;
+    let called = 0;
+    compactionOrchestrator.compact = (async () => {
+      called += 1;
+      return { applied: false, messages: [] } as any;
+    }) as any;
+    try {
+      const cm = new MockChatManager();
+      const engine = new QueryEngine(cm, { taskBudget: { total: 200_000 } });
+      await engine.compactIfNeeded('nonexistent-session');
+      await engine.compactIfNeeded('');
+      expect(called).toBe(0);
+    } finally {
+      compactionOrchestrator.compact = original;
+    }
   });
 
-  test.skip('Token使用率达 90%+ 时触发 Level 3 深度压缩', async () => {
+  test('存在会话时委托 compactionOrchestrator.compact 并传入 model/sessionId', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-
-    // Mock chatManager 返回有消息的会话
-    const sessions = [
-      {
-        id: 'test-session-1',
-        messages: [
-          makeChatMsg({ id: 'm1', role: 'user', content: '第1轮用户消息' }),
-          makeChatMsg({
-            id: 'm2',
-            role: 'assistant',
-            content: '第1轮助手回复',
-          }),
-          makeChatMsg({ id: 'm3', role: 'user', content: '第2轮用户消息' }),
-          makeChatMsg({
-            id: 'm4',
-            role: 'assistant',
-            content: '第2轮助手回复',
-          }),
-          makeChatMsg({ id: 'm5', role: 'user', content: '第3轮用户消息' }),
-          makeChatMsg({
-            id: 'm6',
-            role: 'assistant',
-            content: '第3轮助手回复',
-          }),
-          makeChatMsg({ id: 'm7', role: 'user', content: '第4轮用户消息' }),
-          makeChatMsg({
-            id: 'm8',
-            role: 'assistant',
-            content: '第4轮助手回复',
-          }),
-        ],
-        state: 'active',
-        metadata: { title: 'Test' },
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-    const cm = new MockChatManager();
-    cm.getSessions = () => sessions;
-
-    const engine = new QueryEngine(cm, {
-      taskBudget: { total: 200_000 },
-    });
-
-    // 预填充 Token 预算到 95%（触发 Level 3）
-    engine.tokenBudgetManager.recordUsage({
-      inputTokens: 100_000,
-      outputTokens: 90_000,
-    });
-
-    // spy analyticsService.logEvent
-    let compactEvent: any = null;
-    const originalLog = engine.analyticsService.logEvent;
-    engine.analyticsService.logEvent = (event: string, data?: any) => {
-      if (event === 'compaction_performed') compactEvent = data;
-    };
-
-    await engine.compactIfNeeded('test-session-1');
-
-    // level 3 应触发深度压缩
-    expect(compactEvent).not.toBeNull();
-    expect(compactEvent.level).toBe(3);
-    expect(compactEvent.session_id).toBe('test-session-1');
-
-    // 恢复原始 logEvent
-    engine.analyticsService.logEvent = originalLog;
+    const { compactionOrchestrator } = await import(
+      '@modules/context-engine/compaction/CompactionOrchestrator'
+    );
+    const original = compactionOrchestrator.compact;
+    const calls: Array<{ context: any; messageCount: number }> = [];
+    compactionOrchestrator.compact = (async (messages: any[], context: any) => {
+      calls.push({ context, messageCount: messages.length });
+      return { applied: false, messages } as any;
+    }) as any;
+    try {
+      const sessions = [
+        {
+          id: 'test-session-1',
+          messages: [makeChatMsg({ id: 'm1', role: 'user', content: 'hello' })],
+          state: 'active',
+          metadata: { title: 'Test', model: 'deepseek-v4-flash' },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ];
+      const cm = new MockChatManager();
+      cm.getSessions = () => sessions;
+      const engine = new QueryEngine(cm, { taskBudget: { total: 200_000 } });
+      await engine.compactIfNeeded('test-session-1');
+      expect(calls.length).toBe(1);
+      expect(calls[0]!.context).toMatchObject({
+        model: 'deepseek-v4-flash',
+        sessionId: 'test-session-1',
+      });
+      expect(calls[0]!.messageCount).toBe(1);
+    } finally {
+      compactionOrchestrator.compact = original;
+    }
   });
 
-  test.skip('Token使用率达 75%-90% 时触发 Level 2 中等压缩', async () => {
+  test('applied=true 时回写 session.messages 并调用 saveSession', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-
-    const sessions = [
-      {
-        id: 'test-session-2',
-        messages: [
-          makeChatMsg({ id: 'm1', role: 'user', content: '消息1' }),
-          makeChatMsg({ id: 'm2', role: 'assistant', content: '回复1' }),
-          makeChatMsg({ id: 'm3', role: 'user', content: '消息2' }),
-          makeChatMsg({ id: 'm4', role: 'assistant', content: '回复2' }),
-          makeChatMsg({ id: 'm5', role: 'user', content: '消息3' }),
-          makeChatMsg({ id: 'm6', role: 'assistant', content: '回复3' }),
-        ],
-        state: 'active',
-        metadata: { title: 'Test' },
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-    const cm = new MockChatManager();
-    cm.getSessions = () => sessions;
-
-    const engine = new QueryEngine(cm, {
-      taskBudget: { total: 200_000 },
-    });
-
-    // 预填充到 80%（触发 Level 2）
-    engine.tokenBudgetManager.recordUsage({
-      inputTokens: 80_000,
-      outputTokens: 80_000,
-    });
-
-    let compactEvent: any = null;
-    const originalLog = engine.analyticsService.logEvent;
-    engine.analyticsService.logEvent = (event: string, data?: any) => {
-      if (event === 'compaction_performed') compactEvent = data;
-    };
-
-    await engine.compactIfNeeded('test-session-2');
-
-    expect(compactEvent).not.toBeNull();
-    expect(compactEvent.level).toBe(2);
-
-    engine.analyticsService.logEvent = originalLog;
+    const { compactionOrchestrator } = await import(
+      '@modules/context-engine/compaction/CompactionOrchestrator'
+    );
+    const original = compactionOrchestrator.compact;
+    const compacted = [makeChatMsg({ id: 'summary', role: 'assistant', content: 'compacted' })];
+    compactionOrchestrator.compact = (async () => ({
+      applied: true,
+      messages: compacted,
+    })) as any;
+    try {
+      const sessions = [
+        {
+          id: 'test-session-1',
+          messages: [makeChatMsg({ id: 'm1', role: 'user', content: 'hello' })],
+          state: 'active',
+          metadata: { title: 'Test' },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ];
+      const cm = new MockChatManager();
+      cm.getSessions = () => sessions;
+      let saved = 0;
+      cm.saveSession = async () => {
+        saved += 1;
+      };
+      const engine = new QueryEngine(cm, { taskBudget: { total: 200_000 } });
+      await engine.compactIfNeeded('test-session-1');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(sessions[0]!.messages).toEqual(compacted);
+      expect(saved).toBe(1);
+    } finally {
+      compactionOrchestrator.compact = original;
+    }
   });
 
-  test.skip('Token使用率达 60%-75% 时触发 Level 1 轻度压缩', async () => {
+  test('applied=false 时保持消息不变且不保存', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-
-    const sessions = [
-      {
-        id: 'test-session-3',
-        messages: [
-          makeChatMsg({ id: 'm1', role: 'user', content: '消息1' }),
-          makeChatMsg({ id: 'm2', role: 'assistant', content: '回复1' }),
-          makeChatMsg({ id: 'm3', role: 'user', content: '消息2' }),
-          makeChatMsg({ id: 'm4', role: 'assistant', content: '回复2' }),
-        ],
-        state: 'active',
-        metadata: { title: 'Test' },
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-    const cm = new MockChatManager();
-    cm.getSessions = () => sessions;
-
-    const engine = new QueryEngine(cm, {
-      taskBudget: { total: 200_000 },
-    });
-
-    // 预填充到 65%（触发 Level 1）
-    engine.tokenBudgetManager.recordUsage({
-      inputTokens: 65_000,
-      outputTokens: 65_000,
-    });
-
-    let compactEvent: any = null;
-    const originalLog = engine.analyticsService.logEvent;
-    engine.analyticsService.logEvent = (event: string, data?: any) => {
-      if (event === 'compaction_performed') compactEvent = data;
-    };
-
-    await engine.compactIfNeeded('test-session-3');
-
-    expect(compactEvent).not.toBeNull();
-    expect(compactEvent.level).toBe(1);
-
-    engine.analyticsService.logEvent = originalLog;
-  });
-
-  test('Token使用率低于 60% 不应触发压缩', async () => {
-    const { QueryEngine } = await import('@modules/query/QueryEngine');
-
-    const sessions = [
-      {
-        id: 'test-session-4',
-        messages: [
-          makeChatMsg({ id: 'm1', role: 'user', content: '你好' }),
-          makeChatMsg({ id: 'm2', role: 'assistant', content: '你好' }),
-        ],
-        state: 'active',
-        metadata: { title: 'Test' },
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ];
-    const cm = new MockChatManager();
-    cm.getSessions = () => sessions;
-
-    const engine = new QueryEngine(cm, {
-      taskBudget: { total: 200_000 },
-    });
-
-    // Token 使用率 10%，不应触发压缩
-    engine.tokenBudgetManager.recordUsage({
-      inputTokens: 10_000,
-      outputTokens: 10_000,
-    });
-
-    let compactEvent: any = null;
-    const originalLog = engine.analyticsService.logEvent;
-    engine.analyticsService.logEvent = (event: string, data?: any) => {
-      if (event === 'compaction_performed') compactEvent = data;
-    };
-
-    await engine.compactIfNeeded('test-session-4');
-
-    // 不应触发压缩事件
-    expect(compactEvent).toBeNull();
-
-    engine.analyticsService.logEvent = originalLog;
-  });
-
-  test.skip('压缩失败应记录 analytics 事件', async () => {
-    const { QueryEngine } = await import('@modules/query/QueryEngine');
-
-    const cm = new MockChatManager();
-    cm.getSessions = () => {
-      throw new Error('模拟获取会话失败');
-    };
-
-    const engine = new QueryEngine(cm, {
-      taskBudget: { total: 200_000 },
-    });
-
-    engine.tokenBudgetManager.recordUsage({
-      inputTokens: 200_000,
-      outputTokens: 0,
-    });
-
-    let failEvent: any = null;
-    const originalLog = engine.analyticsService.logEvent;
-    engine.analyticsService.logEvent = (event: string, data?: any) => {
-      if (event === 'compaction_failed') failEvent = data;
-    };
-
-    await engine.compactIfNeeded('test-session');
-
-    expect(failEvent).not.toBeNull();
-    expect(failEvent.session_id).toBe('test-session');
-    expect(failEvent.error).toContain('模拟获取会话失败');
-
-    engine.analyticsService.logEvent = originalLog;
-  });
-
-  // determineCompactLevel 已私有化，跳过外部测试
-  test.skip('determineCompactLevel 方法的级别映射正确', async () => {
-    const { QueryEngine } = await import('@modules/query/QueryEngine');
-    const engine = new QueryEngine(new MockChatManager());
-    expect(engine.determineCompactLevel(95)).toBe(3);
-    expect(engine.determineCompactLevel(70)).toBe(1);
-    expect(engine.determineCompactLevel(59)).toBe(0);
-    expect(engine.determineCompactLevel(0)).toBe(0);
+    const { compactionOrchestrator } = await import(
+      '@modules/context-engine/compaction/CompactionOrchestrator'
+    );
+    const original = compactionOrchestrator.compact;
+    compactionOrchestrator.compact = (async () => ({
+      applied: false,
+      messages: [],
+    })) as any;
+    try {
+      const originalMessages = [makeChatMsg({ id: 'm1', role: 'user', content: 'hello' })];
+      const sessions = [
+        {
+          id: 'test-session-1',
+          messages: originalMessages,
+          state: 'active',
+          metadata: { title: 'Test' },
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ];
+      const cm = new MockChatManager();
+      cm.getSessions = () => sessions;
+      let saved = 0;
+      cm.saveSession = async () => {
+        saved += 1;
+      };
+      const engine = new QueryEngine(cm, { taskBudget: { total: 200_000 } });
+      await engine.compactIfNeeded('test-session-1');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(sessions[0]!.messages).toEqual(originalMessages);
+      expect(saved).toBe(0);
+    } finally {
+      compactionOrchestrator.compact = original;
+    }
   });
 });
 
@@ -535,17 +411,11 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
   beforeEach(() => {
     mockEngine = {
       compactIfNeeded: async (sessionId: string) => {},
-      query: async () => ({
-        message: {
-          id: 'mock-msg',
-          role: 'assistant',
-          content: 'Mock response',
-        },
-      }),
+      query: async () => ({ content: 'Mock response', tokens: 10 }),
     };
   });
 
-  test.skip('Budget WARNING 时在 Observe 阶段调用 compactIfNeeded', async () => {
+  test('Budget WARNING 时在 Observe 阶段调用 compactIfNeeded', async () => {
     const { TAORLoop } = await import('@modules/query/TAORLoop');
 
     let compactCalled = false;
@@ -556,25 +426,26 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
     };
 
     const loop = new TAORLoop(mockEngine, {
-      maxTurns: 1,
+      maxTurns: 5,
       sessionId: 'taor-test-session',
       budgetConfig: {
         maxTokens: 1000,
-        warningThreshold: 0.5,
+        maxOutputTokens: 1000,
+        warningThreshold: 0.7,
         criticalThreshold: 0.8,
       },
     });
 
-    // 预填充 Token 预算到 WARNING 状态（使用率 60% > 50% 阈值）
-    loop.tokenBudget.consumeTokens(600);
+    // 预填充 Token 预算到 WARNING 状态（使用率 75% > 70% 阈值）
+    loop.tokenBudget.consumeTokens(750);
 
-    await loop.run('test prompt');
+    await loop.runCollect({ prompt: 'test prompt' });
 
     expect(compactCalled).toBe(true);
     expect(compactSessionId).toBe('taor-test-session');
   });
 
-  test.skip('Budget WARNING 时触发 onBudgetWarning 回调', async () => {
+  test('Budget WARNING 时触发 onBudgetWarning 回调', async () => {
     const { TAORLoop } = await import('@modules/query/TAORLoop');
 
     let warningCalled = false;
@@ -583,11 +454,12 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
     const loop = new TAORLoop(
       mockEngine,
       {
-        maxTurns: 1,
+        maxTurns: 5,
         sessionId: 'taor-test-warning',
         budgetConfig: {
           maxTokens: 1000,
-          warningThreshold: 0.5,
+          maxOutputTokens: 1000,
+          warningThreshold: 0.7,
           criticalThreshold: 0.8,
         },
       },
@@ -599,9 +471,9 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
       }
     );
 
-    loop.tokenBudget.consumeTokens(600);
+    loop.tokenBudget.consumeTokens(750);
 
-    await loop.run('test prompt');
+    await loop.runCollect({ prompt: 'test prompt' });
 
     expect(warningCalled).toBe(true);
     expect(warningPercent).toBeGreaterThan(0);
@@ -627,7 +499,7 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
     // 非常低的 Token 使用率，保持 NORMAL
     loop.tokenBudget.consumeTokens(10);
 
-    await loop.run('test prompt');
+    await loop.runCollect({ prompt: 'test prompt' });
 
     expect(compactCalled).toBe(false);
   });
@@ -651,7 +523,7 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
 
     loop.tokenBudget.consumeTokens(600);
 
-    await loop.run('test prompt');
+    await loop.runCollect({ prompt: 'test prompt' });
 
     // maxTurns=0 且 turnCount 初始为 0，while 条件 0 < 0 为 false
     expect(compactCalled).toBe(false);
@@ -680,7 +552,7 @@ describe('P0-1.1: TAORLoop 压缩触发', () => {
     // 预填充到刚好低于 WARNING（考虑 _estimateTokens 会额外消耗 ~3 tokens）
     loop.tokenBudget.consumeTokens(496);
 
-    await loop.run('test prompt');
+    await loop.runCollect({ prompt: 'test prompt' });
 
     // 多次循环中 Budget 保持 NORMAL（< 50%），不应触发压缩
     // 496 + _estimateTokens('test prompt') ≈ 499 < 500(50%)，仍为 NORMAL

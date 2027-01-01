@@ -14,6 +14,7 @@ import type {
 import type { LiteSessionSummary } from './LiteSessionLister.js';
 import type { FTSSearchMeta, FTSSearchResult } from '../FTS5SearchEngine.js';
 import type { SessionProjectionOverlay } from '../kernel/SessionMessageProjectionOverlay.js';
+import type { TrashSessionEntry } from '../storage/UnifiedStorage.js';
 
 export interface SessionGatewayKernelRead {
   getMessages?: (
@@ -47,6 +48,8 @@ export interface SessionGatewayKernelRead {
     sessionId: string,
     trashId?: string
   ) => Promise<boolean>;
+  /** #2917：列出内核回收站条目（供网关与 legacy 回收站合并展示） */
+  listTrashSessions?: () => Promise<TrashSessionEntry[]>;
   /** 读取内核承载会话的完整事件日志（null 表示未启用/非内核事实源，回退旧日志） */
   readSessionEvents?: (sessionId: string) => Promise<LiriEvent[] | null>;
   /** 读取内核会话当前格式 generation（null 表示未启用/不存在） */

@@ -27,6 +27,7 @@ export interface SessionRemovalHost {
         sessionId: string,
         trashId?: string
       ) => Promise<boolean>;
+      listTrashSessions?: () => Promise<TrashSessionEntry[]>;
     };
   };
   sessionStore: SessionStore | null;
@@ -36,11 +37,33 @@ export interface SessionRemovalHost {
   webSockets: Map<string, SessionsWebSocket>;
 }
 
+function resolveGatewayKernelRead(host: SessionRemovalHost) {
+  return (
+    host.config.kernelRead ?? getSessionGatewayKernelReadProvider() ?? null
+  );
+}
+
 export async function listTrashSessionsFromGateway(
   host: SessionRemovalHost
 ): Promise<TrashSessionEntry[]> {
   const store = await host.store();
-  return store.listTrashSessions ? await store.listTrashSessions() : [];
+  const legacy = store.listTrashSessions ? await store.listTrashSessions() : [];
+  const kernelRead = resolveGatewayKernelRead(host);
+  let kernel: TrashSessionEntry[] = [];
+  if (kernelRead?.listTrashSessions) {
+    try {
+      kernel = await kernelRead.listTrashSessions();
+    } catch (error) {
+      logger.warn('listTrashSessions:内核回收站读取失败（仅返回旧链条目）', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  const byTrashId = new Map<string, TrashSessionEntry>();
+  for (const item of [...legacy, ...kernel]) {
+    if (!byTrashId.has(item.trashId)) byTrashId.set(item.trashId, item);
+  }
+  return [...byTrashId.values()].sort((a, b) => b.deletedAt - a.deletedAt);
 }
 
 export async function restoreTrashSessionFromGateway(
@@ -49,15 +72,13 @@ export async function restoreTrashSessionFromGateway(
   trashId?: string
 ): Promise<RestoreTrashResult> {
   const store = await host.store();
-  if (!store.restoreTrashSession) {
-    return { ok: false, sessionId, reason: 'not_found' };
-  }
-  const result = await store.restoreTrashSession(sessionId, trashId);
+  const kernelRead = resolveGatewayKernelRead(host);
+  const kernelRestore = kernelRead?.restoreTrashSession;
+  const result: RestoreTrashResult = store.restoreTrashSession
+    ? await store.restoreTrashSession(sessionId, trashId)
+    : { ok: false, sessionId, reason: 'not_found' };
   if (result.ok) {
     // #2895：内核数据同样软删进回收站；恢复旧链后同步恢复内核目录，失败则回滚旧链恢复
-    const kernelRestore =
-      host.config.kernelRead?.restoreTrashSession ??
-      getSessionGatewayKernelReadProvider()?.restoreTrashSession;
     if (kernelRestore) {
       try {
         await kernelRestore(sessionId, trashId);
@@ -80,6 +101,26 @@ export async function restoreTrashSessionFromGateway(
         metadata: { restoredFromTrash: true },
       })
     );
+    return result;
+  }
+  // #2917：legacy not_found（或内核 trashId 不匹配 legacy 形状的 invalid）时回退内核回收站；
+  // legacy already_exists 保持不覆盖内核。
+  if (
+    !result.ok &&
+    result.reason !== 'already_exists' &&
+    kernelRestore
+  ) {
+    const restored = await kernelRestore(sessionId, trashId);
+    if (restored) {
+      host.sessionStore?.invalidate(sessionId);
+      host.eventBus?.emit(
+        createSessionLifecycleEvent('session:created', sessionId, {
+          sessionKey: sessionId,
+          metadata: { restoredFromTrash: true, kernelOnly: true },
+        })
+      );
+      return { ok: true, sessionId };
+    }
   }
   return result;
 }

@@ -76,6 +76,9 @@ export function overlayCreateOperation(
       ...(overlay.borderColor
         ? { border_color: overlay.borderColor }
         : {}),
+      ...(overlay.borderRadius !== undefined
+        ? { border_radius: overlay.borderRadius }
+        : {}),
       ...(overlay.fillColor ? { fill_color: overlay.fillColor } : {}),
       ...(overlay.bold !== undefined ? { bold: overlay.bold } : {}),
       ...(overlay.textAlign ? { text_align: overlay.textAlign } : {}),

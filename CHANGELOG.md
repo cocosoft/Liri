@@ -305,6 +305,7 @@
 - ✅ **首次启动单向升级**：旧 v0/v1 会话先备份到 `<dataDir>/backups/legacy-v0.4-*`，再迁移为 v2 `events.jsonl`，成功后移除活动旧目录；无 `session.json` 的孤儿/测试目录跳过；不再支持回退旧格式
 - ✅ **健壮性与诊断**：单会话损坏/格式不支持不再阻塞会话列表；保留只读 `diff`/`bisect`/`replay` 诊断（canonical digest/分段前缀二分/零写回），不保留旧双轨运行分支
 - ✅ **台账与不变量**：新增 `INV-SESSION-KERNEL-ONLY-001`；退役的 canary/shadow/rollback/preflight/cleanup 模块与 CLI 命令已物理清理并同步架构基线/测试
+- ✅ **真实会话只读回放验收**：对 `session_my4y4ezt932923542e`（26,419 events / 15 派生消息 / lastSeq 26,419）执行 `session-kernel-maintenance replay`：`ok=true`、`readOnly=true`、`issues=0`，冷派生/legacy 导出/目录投影一致，canonical digest `4183e0c44fc3c89870c6402af6b33df80d7c7289c73ecececbb006e747fd43ab`
 
 ### 待并入 v0.4.1（未发布）
 

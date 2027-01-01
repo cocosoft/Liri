@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 84,
-    "params": 554
+    "params": 556
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -352,6 +352,8 @@
     "pdf.flatten": "For action=fill_form: flatten filled fields into page content (default false)",
     "pdf.font_path": "For overlay actions: custom TTF/OTF font path inside allowed workspace/output directories",
     "pdf.font_size": "For watermark/page_numbers: font size in pt (watermark default 48, page_numbers default 10)",
+    "pdf.gradient_end_color": "For overlay actions: text horizontal gradient end color #RRGGBB",
+    "pdf.gradient_start_color": "For overlay actions: text horizontal gradient start color #RRGGBB",
     "pdf.height": "For action=insert_blank_page: blank page height in pt (optional; defaults to adjacent page height)",
     "pdf.image_path": "For action=image_overlay: local PNG/JPEG image path to overlay",
     "pdf.keywords": "For action=set_metadata: PDF keywords array (or comma-separated string)",

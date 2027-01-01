@@ -227,6 +227,7 @@ export class SessionAgentOpsSessionBase extends SessionAgentOpsToolsBase {
       maxVisible?: number;
       cursor?: string;
       includeTaskMessages?: boolean;
+      messageId?: string;
     }
   ): Promise<{
     messages: Array<{

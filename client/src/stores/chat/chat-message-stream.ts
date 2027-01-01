@@ -25,7 +25,6 @@ import { sessionService } from "@/services/sessionService";
 import { createLogger } from "@/utils/logger";
 import {
   createThinkExtractor,
-  stripStructuralTags,
   reorderExplorationBlocks,
   isTransientToolProgressBlock,
 } from "./chat-toolcall.slice";
@@ -48,6 +47,7 @@ import {
 } from "./chat-stream-chunk";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 import { EventBasedStreamAggregator } from "./streaming/EventBasedStreamAggregator";
+import { resolveStreamNoVisibleResultFallback } from "./streamFallback";
 import { isServerStillStreaming, scheduleFlushWhenIdle } from "./serverBusy";
 import {
   trajectoryService,
@@ -880,64 +880,19 @@ export async function streamMessageImpl(
     let noVisibleResultTriggered = false;
     let finalBlocks: Message["blocks"] = derivedBlocks ?? [];
     if (!controller.signal.aborted) {
-      const hasVisibleResult = derivedBlocks.some(
-        (b) =>
-          b.type === "text" ||
-          b.type === "question" ||
-          b.type === "todo" ||
-          // CM-5（2026-08-25）：code_run 执行块是用户可见成果，避免触发无内容兜底
-          b.type === "code_run" ||
-          // P1-3 §12 D14（2026-10-05）：工作流 run 卡片是用户可见成果
-          b.type === "workflow_run",
+      const fallback = resolveStreamNoVisibleResultFallback(
+        derivedBlocks,
+        i18n.t("chat.stream.noContentFallback")
       );
-      if (!hasVisibleResult) {
-        noVisibleResultTriggered = true;
-        // 1) think-only（只有 thinking 没有 text/question/todo）→ 转 text 兜底
-        const thinkingText = derivedBlocks
-          .filter((b) => b.type === "thinking")
-          .map((b) => b.content)
-          .join("");
-        if (thinkingText.trim()) {
-          // 重建：保留 tool_call/status/progress 等非 thinking 块，
-          // 丢弃原 thinking 块 + 追加清洗后的思考 text。
-          // 与旧 blockBuilder.reset + addText 行为一致（思考内容不重复）。
-          const nowStamp = Date.now();
-          const fallbackTextBlock: MessageBlock = {
-            id: `blk_thinkfallback_${nowStamp}`,
-            type: "text",
-            content: stripStructuralTags(thinkingText),
-            isStreaming: false,
-            groupId: `grp_thinkfallback_${nowStamp}`,
-          };
-          finalBlocks = [
-            ...derivedBlocks.filter((b) => b.type !== "thinking"),
-            fallbackTextBlock,
-          ];
-          logger.warn("streamMessage:think-only 转 text 兜底", {
-            sessionId: sid,
-            thinkingLen: thinkingText.length,
-            thinkingText,
-            blockTypes: derivedBlocks.map((b) => b.type),
-          });
-        } else {
-          // 2) 完全无内容 → 提示重试（追加 status 块）
-          const nowStamp = Date.now();
-          const fallbackBlock: MessageBlock = {
-            id: `blk_fallback_${nowStamp}`,
-            type: "status",
-            content: i18n.t("chat.stream.noContentFallback"),
-            isStreaming: false,
-            groupId: `grp_fallback_${nowStamp}`,
-          };
-          finalBlocks = [...derivedBlocks, fallbackBlock];
-          // CS02：用**标记**记录"仅含兜底块"（勿再用 `content.includes(...)` 匹配文案）
-          noContentFallbackOnly = derivedBlocks.length === 0;
-          logger.warn("streamMessage:无内容兜底触发", {
-            sessionId: sid,
-            blockCount: derivedBlocks.length,
-            blockTypes: derivedBlocks.map((b) => b.type),
-          });
-        }
+      finalBlocks = fallback.finalBlocks;
+      noVisibleResultTriggered = fallback.noVisibleResultTriggered;
+      noContentFallbackOnly = fallback.noContentFallbackOnly;
+      if (fallback.noVisibleResultTriggered) {
+        logger.warn("streamMessage:无内容兜底触发（禁止 thinking 转正文）", {
+          sessionId: sid,
+          blockCount: derivedBlocks.length,
+          blockTypes: derivedBlocks.map((b) => b.type),
+        });
       }
     }
 
@@ -1326,56 +1281,21 @@ export async function streamMessageImpl(
       if (aidxNow !== -1 && !get().error) {
         const curMsg = msgsNow[aidxNow];
         const blocksNow = curMsg.blocks ?? [];
-        const hasVisible = blocksNow.some(
-          (b) =>
-            b.type === "text" || b.type === "question" || b.type === "todo",
+        const fallback = resolveStreamNoVisibleResultFallback(
+          blocksNow,
+          i18n.t("chat.stream.noContentFallback"),
         );
-        if (!hasVisible) {
-          const nowStamp = Date.now();
-          // 1.9：纯 thinking 无正文 → 转 text（与正常路径 think-only 兜底行为一致）
-          const thinkingText = blocksNow
-            .filter((b) => b.type === "thinking")
-            .map((b) => b.content)
-            .join("");
-          if (thinkingText.trim()) {
-            const textBlock = {
-              id: `blk_thinkfallback_${nowStamp}`,
-              type: "text" as const,
-              content: stripStructuralTags(thinkingText),
-              isStreaming: false,
-              groupId: `grp_thinkfallback_${nowStamp}`,
-            };
-            set({
-              messages: msgsNow.map((m) =>
-                m.id === assistantId ? { ...m, blocks: [textBlock] } : m,
-              ),
-            });
-            logger.warn("streamMessage:异常路径 think-only 转 text 兜底", {
-              sessionId: sid,
-              thinkingLen: thinkingText.length,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          } else {
-            // 完全无内容 → 可见提示块
-            const fallbackBlock = {
-              id: `blk_fallback_${nowStamp}`,
-              type: "status" as const,
-              content: i18n.t("chat.stream.noContentFallback"),
-              isStreaming: false,
-              groupId: `grp_fallback_${nowStamp}`,
-            };
-            set({
-              messages: msgsNow.map((m) =>
-                m.id === assistantId
-                  ? { ...m, blocks: [...blocksNow, fallbackBlock] }
-                  : m,
-              ),
-            });
-            logger.warn("streamMessage:异常路径无内容兜底", {
-              sessionId: sid,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          }
+        if (fallback.noVisibleResultTriggered) {
+          set({
+            messages: msgsNow.map((m) =>
+              m.id === assistantId ? { ...m, blocks: fallback.finalBlocks } : m,
+            ),
+          });
+          logger.warn("streamMessage:异常路径无内容兜底（禁止 thinking 转正文）", {
+            sessionId: sid,
+            error: error instanceof Error ? error.message : String(error),
+            blockTypes: fallback.finalBlocks.map((b) => b.type),
+          });
         }
       }
     }

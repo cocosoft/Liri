@@ -14296,23 +14296,19 @@
       "stages": {
         "discovered": true,
         "fixed": true,
-        "testVerified": true,
+        "testVerified": false,
         "postReleaseReviewed": false
       },
       "flags": {
         "designed": true,
         "coded": true,
-        "unitTested": true,
+        "unitTested": false,
         "e2eVerified": false
       },
       "code": [
-        "packages/service/src/session/SessionPruning.ts",
-        "app/scripts/prune-sessions.ts",
         "app/package.json"
       ],
-      "tests": [
-        "app/tests/session/sessionPruning.test.ts"
-      ],
+      "tests": [],
       "changelog": [],
       "reopenWhen": "再出现「会话目录无限增长且无策略」或「保留策略按大小/按天判定永不触发」（全文见 archive/evidence-detail.jsonl#SESSION-DATA-RETENTION）",
       "notes": "两处缺陷：① SessionPruning 类自移植后**零消费者**（策略从未被执行）；② 目录型会话直接 statSync(dir)：Windows 上 size≈0、mtime 只在子项增删时变 ⇒ maxSizeMB 与 maxAgeDays 两档**永不触发**，实际只剩「按会话数」。修法：inspectS…（全文见 archive/evidence-detail.jsonl#SESSION-DATA-RETENTION）"
@@ -17294,7 +17290,6 @@
         "packages/service/src/ports/bridgePorts.ts",
         "packages/service/src/bridge/BridgeMain.ts",
         "packages/service/src/bridge/channel/ChannelBridgeAdapter.ts",
-        "packages/service/src/bridge/channel/BridgeChannelReporter.ts",
         "packages/service/tsconfig.json",
         "packages/service/package.json",
         "packages/service/src/runtime/api/bridgePorts.ts",

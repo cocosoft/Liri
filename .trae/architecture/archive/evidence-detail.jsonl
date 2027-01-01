@@ -6936,10 +6936,7 @@
 {"id":"SESSION-DATA-RETENTION","k":"notes","i":1,"c":"话内文件最新 mtime；新增 buildPruningConfig（缺省 enabled=false / dryRun=true）；新增 scripts/prune-sessions.ts（bun run prune:sessions，缺省演练，--apply 需 config.dataRetention.enabled=true 联锁）；删除一律软删除到"}
 {"id":"SESSION-DATA-RETENTION","k":"notes","i":2,"c":" <sessionsDir>/.trash。验证：typecheck 绿、新单测 6 例（大小/天数/软删除/会话数/缺省值/覆盖）、隔离 LIRI_HOME 端到端 apply 实移 1 个会话到 .trash、--apply 在 enabled=false 时 exit 2、lint:startup-graph 维持、lint:scripts 0。取舍（"}
 {"id":"SESSION-DATA-RETENTION","k":"notes","i":3,"c":"如实）：dataRetention 未声明进 GlobalConfig —— 该文件在启动面静态图内，新增类型会突破字节棘轮；ConfigManager 以整份已加载对象回写，未知键不被剥离。"}
-{"id":"SESSION-DATA-RETENTION","k":"code#0","i":0,"c":"packages/service/src/session/SessionPruning.ts"}
-{"id":"SESSION-DATA-RETENTION","k":"code#1","i":0,"c":"app/scripts/prune-sessions.ts"}
-{"id":"SESSION-DATA-RETENTION","k":"code#2","i":0,"c":"app/package.json"}
-{"id":"SESSION-DATA-RETENTION","k":"tests#0","i":0,"c":"app/tests/session/sessionPruning.test.ts"}
+{"id":"SESSION-DATA-RETENTION","k":"code#0","i":0,"c":"app/package.json"}
 {"id":"FILE-IO-LOOP-QUERY-KEY","k":"title","i":0,"c":"文件IO循环判定计入查询签名：同一目录下不同 glob/grep pattern 不再被判为「连续读同一文件」并终止整轮"}
 {"id":"FILE-IO-LOOP-QUERY-KEY","k":"source","i":0,"c":"真机 app.log（2026-10-31 两份窗口）：query:taorLoop 文件IO循环已被阻止 346 / 434 次，meta 恒为同一工作区根；同期 streamFlow 显示 glob 的 pattern 各不相同（**/* 与 package.json 等）"}
 {"id":"FILE-IO-LOOP-QUERY-KEY","k":"reopenWhen","i":0,"c":"再出现「同目录不同 pattern 的连续检索被判定为文件IO循环」或「合法探索导致整轮 abort」"}
@@ -8240,11 +8237,10 @@
 {"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#1","i":0,"c":"packages/service/src/ports/bridgePorts.ts"}
 {"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#2","i":0,"c":"packages/service/src/bridge/BridgeMain.ts"}
 {"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#3","i":0,"c":"packages/service/src/bridge/channel/ChannelBridgeAdapter.ts"}
-{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#4","i":0,"c":"packages/service/src/bridge/channel/BridgeChannelReporter.ts"}
-{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#5","i":0,"c":"packages/service/tsconfig.json"}
-{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#6","i":0,"c":"packages/service/package.json"}
-{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#7","i":0,"c":"packages/service/src/runtime/api/bridgePorts.ts"}
-{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#8","i":0,"c":"app/src/bootstrap/preflight.ts"}
+{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#4","i":0,"c":"packages/service/tsconfig.json"}
+{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#5","i":0,"c":"packages/service/package.json"}
+{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#6","i":0,"c":"packages/service/src/runtime/api/bridgePorts.ts"}
+{"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"code#7","i":0,"c":"app/src/bootstrap/preflight.ts"}
 {"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"tests#0","i":0,"c":"app/tests/bridge/acpRemoteExposure.test.ts"}
 {"id":"SERVICE-PACKAGE-P35-BRIDGE-CLOSURE","k":"tests#1","i":0,"c":"app/tests/channels/MessageRouter.test.ts"}
 {"id":"TEST-ISOLATION-MODELROUTER-TASKCACHE","k":"title","i":0,"c":"修复跨文件污染：tests/ai/ModelRouterSetTasks 不还原进程单例 _taskCache，致 taorLoopResumeWiring 3 例全量必红"}

@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8499,
-    "reported": 4869,
-    "rethrow": 498,
+    "catchTotal": 8477,
+    "reported": 4859,
+    "rethrow": 495,
     "structured": 455,
-    "ignoreCatch": 951,
-    "silent": 1726
+    "ignoreCatch": 948,
+    "silent": 1720
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -735,7 +735,6 @@
     "packages/service/src/execution/ExecutionManager.ts": 1,
     "packages/service/src/execution/ownership.ts": 1,
     "packages/service/src/mcp/MCPTool.ts": 2,
-    "packages/service/src/runtime/acp/ACPPermissionHandler.ts": 1,
     "packages/service/src/runtime/acp/client.ts": 1,
     "packages/service/src/runtime/acp/server.ts": 1,
     "packages/service/src/runtime/InboxManager.ts": 3,
@@ -792,13 +791,11 @@
     "packages/service/src/session/storage/eventLineParse.ts": 3,
     "packages/service/src/session/storage/FileCheckpointStorage.ts": 1,
     "packages/service/src/session/storage/MessageToEventMigrator.ts": 1,
-    "packages/service/src/session/storage/oversizedEventLineQuarantine.ts": 2,
     "packages/service/src/session/websocket/SessionsWebSocket.ts": 4,
     "packages/service/src/session/yield/yieldDetection.ts": 1,
     "packages/service/src/streaming/apiStream.ts": 1,
     "packages/service/src/streaming/backpressure.ts": 1,
     "packages/service/src/streaming/SSEParser.ts": 1,
-    "packages/service/src/streaming/StreamJsonRepairer.ts": 3,
     "packages/service/src/voice/VoiceSession.ts": 1,
     "packages/skills/src/skills/loaders/adapter/BaseThirdPartyAdapter.ts": 2,
     "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAdapter.ts": 2,

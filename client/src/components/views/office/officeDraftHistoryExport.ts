@@ -3,6 +3,19 @@ import type {
   OfficeEditSession,
 } from "../../../types/office";
 
+/** 格式化草稿操作时间（本地时区）；short 为 HH:mm，full 为 YYYY-MM-DD HH:mm:ss。 */
+export function formatDraftOperationTime(
+  timestamp: number,
+  options?: { full?: boolean },
+): string {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(timestamp) || Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const datePart = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const timePart = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return options?.full ? `${datePart} ${timePart}` : timePart.slice(0, 5);
+}
+
 export type DraftHistoryOriginFilter = "all" | "ai" | "user";
 export type DraftHistoryTimeFilter = "all" | "1h" | "today" | "7d";
 

@@ -120,8 +120,9 @@ interface OverlayRotateState {
   revision: number;
   startClientX: number;
   startRotation: number;
-  rotation: number;
+  delta: number;
   moved: boolean;
+  groupRevisions?: number[];
 }
 
 /** 在 PDF 页面叠加层上渲染可选中/拖动/删除的叠加对象热区。 */
@@ -137,6 +138,7 @@ export function PdfOverlayLayer({
   onMoveGroupCommit,
   onResizeCommit,
   onRotateCommit,
+  onRotateGroupCommit,
   onDelete,
 }: {
   pageNumber: number;
@@ -154,6 +156,7 @@ export function PdfOverlayLayer({
   ) => void;
   onResizeCommit?: (revision: number, width: number, height: number) => void;
   onRotateCommit?: (revision: number, rotation: number) => void;
+  onRotateGroupCommit?: (revisions: number[], delta: number) => void;
   onDelete?: (revision: number) => void;
 }) {
   const selectedSet = new Set(
@@ -353,12 +356,17 @@ export function PdfOverlayLayer({
       event.currentTarget.setPointerCapture(event.pointerId);
     }
     const startRotation = overlay.rotation ?? 0;
+    const groupRevisions =
+      selectedSet.has(overlay.revision) && selectedSet.size > 1
+        ? Array.from(selectedSet)
+        : undefined;
     const next: OverlayRotateState = {
       revision: overlay.revision,
       startClientX: event.clientX,
       startRotation,
-      rotation: startRotation,
+      delta: 0,
       moved: false,
+      ...(groupRevisions ? { groupRevisions } : {}),
     };
     rotateDragRef.current = next;
     setRotateDrag(next);
@@ -371,12 +379,10 @@ export function PdfOverlayLayer({
     if (!current) return;
     event.stopPropagation();
     const delta = (event.clientX - current.startClientX) * 0.5;
-    const rotation =
-      (((current.startRotation + delta) % 360) + 360) % 360;
     const next = {
       ...current,
-      rotation,
-      moved: Math.abs(rotation - current.startRotation) > 0.5,
+      delta,
+      moved: Math.abs(delta) > 0.5,
     };
     rotateDragRef.current = next;
     setRotateDrag(next);
@@ -394,10 +400,23 @@ export function PdfOverlayLayer({
     rotateDragRef.current = null;
     setRotateDrag(null);
     if (current.moved) {
-      onRotateCommit?.(
-        current.revision,
-        Math.round(current.rotation * 10) / 10,
-      );
+      if (
+        current.groupRevisions &&
+        current.groupRevisions.length > 1 &&
+        onRotateGroupCommit
+      ) {
+        onRotateGroupCommit(
+          current.groupRevisions,
+          Math.round(current.delta * 10) / 10,
+        );
+      } else {
+        const rotation =
+          (((current.startRotation + current.delta) % 360) + 360) % 360;
+        onRotateCommit?.(
+          current.revision,
+          Math.round(rotation * 10) / 10,
+        );
+      }
     }
   };
 
@@ -420,9 +439,14 @@ export function PdfOverlayLayer({
           { x, y, width, height },
           pageViewport,
         );
-        const isRotating = rotateDrag?.revision === overlay.revision;
+        const isRotating =
+          rotateDrag?.revision === overlay.revision ||
+          Boolean(
+            rotateDrag?.groupRevisions?.includes(overlay.revision),
+          );
         const rotation = isRotating
-          ? rotateDrag.rotation
+          ? (((overlay.rotation ?? 0) + rotateDrag!.delta) % 360 + 360) %
+            360
           : (overlay.rotation ?? 0);
         const style: React.CSSProperties = {
           left: `${mapped.left}%`,

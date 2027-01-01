@@ -1513,6 +1513,9 @@ export default function PdfPreview({
                 onRotateOverlay={(revision, rotation) =>
                   void rotateOverlay(revision, rotation)
                 }
+                onRotateGroupOverlay={(revisions, delta) =>
+                  void rotateOverlaysBy(revisions, delta)
+                }
                 onDeleteOverlay={(revision) =>
                   void deleteOverlay(revision)
                 }

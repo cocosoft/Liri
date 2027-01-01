@@ -74,6 +74,7 @@ export interface PdfPageProps {
   onMoveGroupOverlay?: (revisions: number[], dx: number, dy: number) => void;
   onResizeOverlay?: (revision: number, width: number, height: number) => void;
   onRotateOverlay?: (revision: number, rotation: number) => void;
+  onRotateGroupOverlay?: (revisions: number[], delta: number) => void;
   onDeleteOverlay?: (revision: number) => void;
 }
 
@@ -105,6 +106,7 @@ export function PdfPage({
   onMoveGroupOverlay,
   onResizeOverlay,
   onRotateOverlay,
+  onRotateGroupOverlay,
   onDeleteOverlay,
 }: PdfPageProps) {
   const { t } = useTranslation();
@@ -517,6 +519,7 @@ export function PdfPage({
             onMoveGroupCommit={onMoveGroupOverlay}
             onResizeCommit={onResizeOverlay}
             onRotateCommit={onRotateOverlay}
+            onRotateGroupCommit={onRotateGroupOverlay}
             onDelete={onDeleteOverlay}
           />
           <PdfFormOverlayLayer

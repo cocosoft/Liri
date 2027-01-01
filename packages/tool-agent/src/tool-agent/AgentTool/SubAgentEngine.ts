@@ -612,7 +612,10 @@ export class SubAgentEngine {
           completionTokens: totalCompletionTokens,
           totalTokens: totalPromptTokens + totalCompletionTokens,
         },
-        error: loopResult.error || '子代理执行未完成',
+        // #2935：引擎超时明确标注 timeoutSource=agent_engine，区分上层工具包装器超时
+        error: timedOut
+          ? `子代理执行超时（引擎预算 ${timeoutMs}ms，timeoutSource=agent_engine）`
+          : loopResult.error || '子代理执行未完成',
         terminationReason: loopResult.terminationReason,
         timedOut,
       });

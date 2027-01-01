@@ -33,6 +33,11 @@ export const SHELL_TIMEOUT_SETTINGS_KEY = 'settings.shellTimeout';
 /** 环境变量兜底（settings 未配置时生效） */
 const SHELL_TIMEOUT_MAX_ENV = 'LIRI_SHELL_MAX_TIMEOUT_MS';
 
+// #2935：agent 工具超时独立口径（默认与 SubAgentEngine 600s 预算对齐）
+export const DEFAULT_AGENT_TOOL_TIMEOUT_MS = 600_000;
+export const AGENT_TOOL_TIMEOUT_ENV = 'AGENT_TOOL_TIMEOUT_MS';
+const AGENT_TIMEOUT_SETTINGS_KEY = 'settings.agentTimeoutMs';
+
 export interface ShellTimeoutPolicy {
   /** 未显式传 timeout 时的默认超时（ms） */
   defaultTimeoutMs: number;
@@ -148,13 +153,46 @@ export function getRequestedToolTimeoutMs(
 }
 
 /**
+ * #2935：解析 agent 工具有效超时预算（与 SubAgentEngine 默认 600s 对齐）。
+ * 配置优先级：入参 timeoutMs（可选）> settings.agentTimeoutMs > env AGENT_TOOL_TIMEOUT_MS > 600s；
+ * 夹在 [1s, 24h]。
+ */
+export function resolveAgentToolTimeoutMs(overrideMs?: unknown): number {
+  const candidates: unknown[] = [
+    overrideMs,
+    configManager.getConfigValue(AGENT_TIMEOUT_SETTINGS_KEY),
+    configManager.env(AGENT_TOOL_TIMEOUT_ENV),
+  ];
+  for (const raw of candidates) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    const value = typeof raw === 'number' ? raw : Number(raw);
+    if (Number.isFinite(value) && value > 0) {
+      return clampInt(
+        value,
+        MIN_SHELL_TIMEOUT_MS,
+        ABSOLUTE_SHELL_TIMEOUT_CAP_MS
+      );
+    }
+  }
+  return DEFAULT_AGENT_TOOL_TIMEOUT_MS;
+}
+
+/**
  * 外层超时包装器使用的有效超时：
  * `min(工具自报 + 余量, 宿主上限)`；工具未自报 ⇒ undefined（由包装器回落 env / 默认上限）。
+ * #2935：agent 工具走独立 600s 预算，不再被 shell 300s 上限截断。
  */
 export function resolveEffectiveToolTimeoutMs(
   toolName: string,
   args: unknown
 ): number | undefined {
+  if (toolName === 'agent') {
+    const override =
+      args && typeof args === 'object'
+        ? (args as Record<string, unknown>)['timeoutMs']
+        : undefined;
+    return resolveAgentToolTimeoutMs(override);
+  }
   const requested = getRequestedToolTimeoutMs(toolName, args);
   if (requested === undefined) return undefined;
   const { maxTimeoutMs } = resolveShellTimeoutPolicy();

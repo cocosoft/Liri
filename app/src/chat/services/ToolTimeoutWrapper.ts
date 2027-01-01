@@ -12,7 +12,9 @@ import crypto from 'crypto';
 import { configManager } from '@openliri/infra/config';
 // P0-3（#1818）：超时策略单一事实源（默认上限/env 回落/可行动替代提示）
 import {
+  ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
   isToolWithModelTimeout,
+  resolveAgentToolTimeoutMs,
   resolveShellTimeoutPolicy,
   timeoutRemediationHint,
 } from '@openliri/infra/config/shellTimeoutPolicy';
@@ -81,13 +83,21 @@ export async function withToolTimeout(
   timeoutMs?: number,
   getPartial?: () => TimeoutPartialProgress | null
 ): Promise<ToolResult> {
+  const isAgentTool = toolCall.name === 'agent';
   const policyCap = resolveShellTimeoutPolicy().maxTimeoutMs;
   const envTimeout =
     parseInt(configManager.env('TOOL_EXEC_TIMEOUT_MS') || '', 10) || 0;
-  // 宿主硬上限始终生效：显式 timeout（已按工具自报+余量算出）亦不得超过策略上限
+  // #2935：agent 工具使用独立超时预算（默认 600s，与 SubAgentEngine 对齐），
+  // 不受 shell/code_run 的 300s 策略上限截断；其余工具仍受宿主硬上限约束。
+  const timeoutCap = isAgentTool
+    ? ABSOLUTE_SHELL_TIMEOUT_CAP_MS
+    : policyCap;
   const effectiveTimeout = Math.min(
-    timeoutMs ?? (envTimeout || policyCap),
-    policyCap
+    timeoutMs ??
+      (isAgentTool
+        ? resolveAgentToolTimeoutMs()
+        : envTimeout || policyCap),
+    timeoutCap
   );
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('chat:toolTimeout', {
@@ -147,6 +157,9 @@ export async function withToolTimeout(
           metadata: {
             retryable: false,
             errorCode: TOOL_ERROR_CODES.TIMEOUT,
+            // #2935：明确超时层级，区分工具包装器超时与子代理引擎自身超时
+            timeoutSource: isAgentTool ? 'agent_tool_wrapper' : 'tool_wrapper',
+            timeoutLayer: 'tool_wrapper',
             argHash,
             elapsedMs,
             ...(partial

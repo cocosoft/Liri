@@ -161,8 +161,24 @@ export function buildToolLoopContext(
       host.ensureDurabilityBarrier
         ? host.ensureDurabilityBarrier(sid, boundary)
         : Promise.resolve(),
-    readSessionEvents: (sid) =>
-      host.readSessionEvents(sid, { limit: 1_000_000_000 }),
+    // #2871：按 context/steering 分页读全，避免 legacy 10000 条窗口截断尾部排队输入
+    readSessionEvents: async (sid) => {
+      const all: Awaited<ReturnType<typeof host.readSessionEvents>> = [];
+      let fromSeq = 1;
+      for (let page = 0; page < 1000; page += 1) {
+        const batch = await host.readSessionEvents(sid, {
+          fromSeq,
+          types: ['context/steering'],
+          limit: 10000,
+        });
+        if (batch.length === 0) break;
+        all.push(...batch);
+        const lastSeq = batch[batch.length - 1]?.seq;
+        if (batch.length < 10000 || !lastSeq || lastSeq < fromSeq) break;
+        fromSeq = lastSeq + 1;
+      }
+      return all;
+    },
     checkpointService: host.checkpointService,
     // 端口装配**收敛在此处**（含必填 `suspend`）：两个调用方（流式主链 / 恢复路径）一律传裸实例。
     streamingCheckpoint: toStreamingCheckpointPort(streamingCheckpoint),

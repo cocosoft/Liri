@@ -159,8 +159,24 @@ export function buildTAORContextFor(
       host._msgPersist.addAndPersistMessage(sid, message),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     flushPendingPersists: () => host.flushPendingPersists(),
-    readSessionEvents: (sid) =>
-      host.readSessionEvents(sid, { limit: 1_000_000_000 }),
+    // #2871：legacy 读取硬夹 10000 条，改为按 context/steering 分页读全，避免长会话丢弃尾部 queued 输入
+    readSessionEvents: async (sid) => {
+      const all: Awaited<ReturnType<typeof host.readSessionEvents>> = [];
+      let fromSeq = 1;
+      for (let page = 0; page < 1000; page += 1) {
+        const batch = await host.readSessionEvents(sid, {
+          fromSeq,
+          types: ['context/steering'],
+          limit: 10000,
+        });
+        if (batch.length === 0) break;
+        all.push(...batch);
+        const lastSeq = batch[batch.length - 1]?.seq;
+        if (batch.length < 10000 || !lastSeq || lastSeq < fromSeq) break;
+        fromSeq = lastSeq + 1;
+      }
+      return all;
+    },
     ensureDurabilityBarrier: (sid, boundary) =>
       host.ensureDurabilityBarrier(sid, boundary),
     // B20 P2-2：TAOR 工具轮用量会话累计与主链同源

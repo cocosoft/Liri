@@ -564,56 +564,8 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
       }
       return kernelResult;
     }
-    // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：turn/end **原子占位**。
-    // 检查与写入之间若被另一写者插入，会出现同一 turn 两条 end（synthetic canceled +
-    // no_progress）。占位在同步段完成；写入失败再归还，允许后续补写。
-    const turnEndTurn =
-      event.type === 'turn/end'
-        ? ((event.data as { turn?: number }).turn ?? 0)
-        : 0;
-    // 2026-12-21：调用方（过期收口 / 孤儿收割）已在更早的同步段预占时，这里不再二次占位；
-    // 否则必然被自己判成 duplicate-turn-end ⇒ 真实路径的 turn/end 永远写不出去。
-    const reservationHeldByCaller = options?.turnEndReservationHeld === true;
-    const ownsTurnEndReservation = turnEndTurn > 0 && !reservationHeldByCaller;
-    const reservedTurnEnd = ownsTurnEndReservation
-      ? tryReserveTurnEnd(sessionId, turnEndTurn)
-      : reservationHeldByCaller;
-    if (turnEndTurn > 0 && !reservedTurnEnd) {
-      return { ok: false, reason: 'duplicate-turn-end', tailSeq: 0 };
-    }
-    try {
-      const eventLog = this.getOrCreateEventLog(sessionId);
-      const result = await this.enqueueGuardedAppend(eventLog, () =>
-        this.appendEventToLog(sessionId, eventLog, event, options)
-      );
-      if (!result.ok && ownsTurnEndReservation) {
-        // 写入失败（含不变量拒绝）⇒ 归还占位，允许后续写者补写终态
-        releaseTurnEndReservation(sessionId, turnEndTurn);
-      }
-      if (
-        !result.ok &&
-        // TB-14/E1-a：会话已被外部进程删除 ⇒ 主动放弃落盘，非真实写失败（不告警/不触发对账）
-        result.reason !== 'session-dir-missing'
-      ) {
-        logger.warn('chat:manager 流式事件追加失败', {
-          sessionId,
-          seq: event.seq,
-          type: event.type,
-          reason: result.reason,
-        });
-      }
-      return result;
-    } catch (e) {
-      if (ownsTurnEndReservation) {
-        releaseTurnEndReservation(sessionId, turnEndTurn);
-      }
-      await handleError(e, {
-        module: 'chat:manager',
-        action: 'appendStreamEvent',
-        context: { sessionId, eventSeq: event.seq, eventType: event.type },
-      }).catch(() => {});
-      return { ok: false, reason: 'exception', tailSeq: 0 };
-    }
+    // v0.5.0：内核写入是唯一事实源，不再回退旧 EventLogStorage 追加路径。
+    return { ok: false, reason: 'KERNEL_STREAM_APPEND_UNAVAILABLE', tailSeq: 0 };
   }
 
   /** 统一受校验的事件追加入口（供消息持久化等直接写者复用同一护栏） */

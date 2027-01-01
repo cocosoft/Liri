@@ -92,25 +92,13 @@ export class ArchiveStorage {
 
   async getArchivePathFor(sessionId: string): Promise<string | null> {
     // P1-fix（H6）：归档路径带时间戳版本（${sessionId}-${ts}.archive），
-    // 已归档判断改为扫描目录前缀匹配，兼容旧固定路径（${sessionId}.archive）。
     try {
       const entries = await fs.readdir(this.config.archiveRootDir);
       const prefix = `${sessionId}-`;
       const match = entries.find(
         (e) => e.startsWith(prefix) && e.endsWith('.archive')
       );
-      if (match) return join(this.config.archiveRootDir, match);
-      // 兼容旧格式固定路径
-      const legacyPath = join(
-        this.config.archiveRootDir,
-        `${sessionId}.archive`
-      );
-      try {
-        await fs.access(legacyPath);
-        return legacyPath;
-      } catch {
-        return null;
-      }
+      return match ? join(this.config.archiveRootDir, match) : null;
     } catch {
       return null;
     }
@@ -145,3 +133,4 @@ export class ArchiveStorage {
     );
   }
 }
+

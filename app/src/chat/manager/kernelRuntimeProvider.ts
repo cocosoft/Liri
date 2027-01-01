@@ -650,9 +650,17 @@ export class KernelRuntimeProvider {
     const listed = await this.kernelPort.list();
     const sessions: UnifiedSession[] = [];
     // 复用按会话 ID 的增量缓存：只对变更会话重放事件，避免列表每次全量回放所有会话。
+    // 单会话损坏/格式不支持不得阻塞整个列表（#2921）：跳过并告警，其余会话照常返回。
     for (const item of listed) {
-      const session = await this.getKernelSessionById(item.sessionId);
-      if (session) sessions.push(session);
+      try {
+        const session = await this.getKernelSessionById(item.sessionId);
+        if (session) sessions.push(session);
+      } catch (err) {
+        logger.warn('内核会话列表：跳过不可读会话', {
+          sessionId: item.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
     sessions.sort(
       (a, b) =>

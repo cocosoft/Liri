@@ -8,7 +8,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 
 import { EffectQueue } from './EffectQueue';
-import type { ClaimedEffect } from './types';
+import type { EffectEntry } from './types';
 import { EFFECT_OUTCOME_DONE } from './types';
 
 const logger = getLogger('effects:launch');
@@ -98,13 +98,9 @@ export async function settleLaunchEffect(
 export async function getLaunchEffect(
   sessionId: string,
   requestKey: string
-): Promise<ClaimedEffect | undefined> {
+): Promise<EffectEntry | undefined> {
   try {
-    const entry = await getQueue().get(
-      LAUNCH_EFFECT_KIND,
-      `${sessionId}:${requestKey}`
-    );
-    return entry as ClaimedEffect | undefined;
+    return await getQueue().get(LAUNCH_EFFECT_KIND, `${sessionId}:${requestKey}`);
   } catch {
     // @ignore-catch — 测试/审计读取失败不抛出
     return undefined;

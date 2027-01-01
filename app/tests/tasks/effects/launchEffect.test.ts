@@ -25,10 +25,12 @@ beforeEach(() => {
   setLaunchEffectQueueForTest(queue);
 });
 
-afterEach(() => {
+afterEach(async () => {
   setLaunchEffectQueueForTest(null);
   queue.close();
-  rmSync(dir, { recursive: true, force: true });
+  // Windows sqlite 关闭为异步回调 ⇒ 等一拍再删目录（避免偶发 EBUSY）
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 describe('O1-3 launch effect 幂等闸门', () => {
@@ -86,5 +88,23 @@ describe('O1-3 launch effect 幂等闸门', () => {
       requestKey: 'msg-1',
     });
     expect(again.claimed).toBe(false);
+  });
+
+  it('EffectQueue 不可用 ⇒ fail-open（claimed:true, generation:0，不阻断编排）', async () => {
+    const broken = {
+      enqueueIdempotent: async () => {
+        throw new Error('db down');
+      },
+    } as unknown as EffectQueue;
+    setLaunchEffectQueueForTest(broken);
+    const res = await claimLaunchEffect({
+      sessionId: 'sess-broken',
+      requestKey: 'msg-1',
+    });
+    expect(res).toEqual({
+      key: 'sess-broken:msg-1',
+      claimed: true,
+      generation: 0,
+    });
   });
 });

@@ -267,7 +267,8 @@ export async function handleListSessions(
       );
       // #2856：排序必须在切片之前，保证跨页稳定的最近活跃优先（updatedAt desc, id asc）
       const timestampOf = (value: unknown): number => {
-        if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+        if (typeof value === 'number')
+          return Number.isFinite(value) ? value : 0;
         if (typeof value === 'string') {
           const parsed = Date.parse(value);
           return Number.isFinite(parsed) ? parsed : 0;
@@ -570,11 +571,46 @@ export async function handleGetSessionMessages(
     const maxVisibleParam = url.searchParams.get('maxVisible');
     // P0-4（2026-11-05）：任务分区（PDCA 步骤消息）默认不返回；审计视图显式 `?includeTask=1`
     const includeTaskParam = url.searchParams.get('includeTask');
+    // #2883：分页参数严格校验（非法返回 400，避免 NaN 清空历史或绕过分页）
+    const parseBoundedInt = (
+      raw: string | null,
+      name: string,
+      opts: { min: number; max?: number }
+    ): number | undefined | 'invalid' => {
+      if (raw === null || raw === '') return undefined;
+      if (!/^\d+$/.test(raw)) return 'invalid';
+      const value = Number.parseInt(raw, 10);
+      if (!Number.isFinite(value) || value < opts.min) return 'invalid';
+      if (opts.max !== undefined && value > opts.max) return opts.max;
+      return value;
+    };
+    const parsedLimit = parseBoundedInt(limitParam, 'limit', {
+      min: 1,
+      max: 1000,
+    });
+    const parsedBefore = parseBoundedInt(beforeParam, 'before', {
+      min: 0,
+    });
+    const parsedMaxVisible = parseBoundedInt(maxVisibleParam, 'maxVisible', {
+      min: 1,
+      max: 1000,
+    });
+    if (
+      parsedLimit === 'invalid' ||
+      parsedBefore === 'invalid' ||
+      parsedMaxVisible === 'invalid'
+    ) {
+      sendBadRequest(
+        res,
+        'limit/maxVisible must be positive integers; before must be a non-negative integer'
+      );
+      return;
+    }
     const result = await coreAPI.getSessionMessages(sessionId, {
-      limit: limitParam ? parseInt(limitParam, 10) : undefined,
-      before: beforeParam ? parseInt(beforeParam, 10) : undefined,
+      limit: parsedLimit,
+      before: parsedBefore,
       ...(cursorParam ? { cursor: cursorParam } : {}),
-      maxVisible: maxVisibleParam ? parseInt(maxVisibleParam, 10) : undefined,
+      maxVisible: parsedMaxVisible,
       includeTaskMessages:
         includeTaskParam === '1' || includeTaskParam === 'true',
     });

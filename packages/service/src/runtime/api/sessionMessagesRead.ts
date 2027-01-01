@@ -610,12 +610,27 @@ export class SessionMessagesRead {
       messages,
       query?.includeTaskMessages
     );
-    const limit = query?.limit;
-    const maxVisible = query?.maxVisible;
-    if (
-      (limit == null || limit <= 0) &&
-      (maxVisible == null || maxVisible <= 0)
-    ) {
+    // #2883：非有限/非法分页参数按缺省处理，避免 NaN 清空历史或绕过 limit 返回全量
+    const rawLimit = query?.limit;
+    const rawMaxVisible = query?.maxVisible;
+    const limit =
+      typeof rawLimit === 'number' &&
+      Number.isFinite(rawLimit) &&
+      rawLimit > 0
+        ? Math.floor(rawLimit)
+        : rawLimit !== undefined && !Number.isFinite(rawLimit)
+          ? 1000
+          : undefined;
+    const maxVisible =
+      typeof rawMaxVisible === 'number' &&
+      Number.isFinite(rawMaxVisible) &&
+      rawMaxVisible > 0
+        ? Math.floor(rawMaxVisible)
+        : rawMaxVisible !== undefined && !Number.isFinite(rawMaxVisible)
+          ? 100
+          : undefined;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    if (limit == null && maxVisible == null) {
       return { messages: visible, hasMore: false };
     }
     const normalized = withPaginationSeq(visible);
@@ -624,7 +639,11 @@ export class SessionMessagesRead {
     const key = (m: T): number =>
       m.firstEventSeq ?? m.lastEventSeq ?? m.timestamp ?? 0;
     let filtered = normalized;
-    if (query?.before != null) {
+    const before =
+      typeof query?.before === 'number' && Number.isFinite(query.before)
+        ? query.before
+        : undefined;
+    if (before != null) {
       // N-57（2026-09-20）：排序键 `lastEventSeq` **存在重复值**（同轮多条消息共享 seq，
       // 实测会话开头有 `1,1 / 2,2 / 3,3`）⇒ 用 `<` 会把与边界同 seq 的消息漏掉
       // （总条数落在 limit+1..limit+5 的会话会丢条）。改用 `<=` 保证不丢，
@@ -637,14 +656,12 @@ export class SessionMessagesRead {
           filtered =
             boundaryIndex >= 0
               ? normalized.slice(0, boundaryIndex)
-              : normalized.filter((m) => key(m) < (query.before as number));
+              : normalized.filter((m) => key(m) < before);
         } else {
-          filtered = normalized.filter(
-            (m) => key(m) < (query.before as number)
-          );
+          filtered = normalized.filter((m) => key(m) < before);
         }
       } else {
-        filtered = filtered.filter((m) => key(m) <= (query.before as number));
+        filtered = filtered.filter((m) => key(m) <= before);
       }
     }
 

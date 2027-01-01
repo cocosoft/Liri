@@ -282,8 +282,101 @@ export function sessionMessagesToApiMessages(
   });
 }
 
+/** #2823：重复快照（同一 assistant 声明相同 tool_calls）只保留一条，避免模型上下文重复声明。 */
+function dedupeAssistantDeclarations<T extends OrderableChatMessage>(
+  messages: readonly T[]
+): readonly T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const m of messages) {
+    if (m.role === 'assistant' && Array.isArray(m.tool_calls)) {
+      const ids = m.tool_calls
+        .map((tc) => (typeof tc?.id === 'string' ? tc.id : ''))
+        .filter(Boolean);
+      if (ids.length > 0) {
+        const sig = [...ids].sort().join('|');
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+      }
+    }
+    out.push(m);
+  }
+  return out.length === messages.length ? messages : out;
+}
+
+/** #2823：同一 owner 下的 tool 结果按 assistant tool_calls 声明顺序重排。 */
+export function reorderToolResultsByDeclaration<
+  T extends OrderableChatMessage & { tool_call_id?: string; toolCallId?: string; metadata?: { toolCallId?: unknown } },
+>(messages: readonly T[]): readonly T[] {
+  const out = [...messages];
+  for (let i = 0; i < out.length; i++) {
+    const m = out[i];
+    if (m.role !== 'assistant' || !Array.isArray(m.tool_calls)) continue;
+    const order = new Map<string, number>();
+    m.tool_calls.forEach((tc, idx) => {
+      if (typeof tc?.id === 'string' && tc.id) order.set(tc.id, idx);
+    });
+    if (order.size === 0) continue;
+    let j = i + 1;
+    const tools: T[] = [];
+    while (j < out.length && out[j]?.role === 'tool') {
+      tools.push(out[j]!);
+      j++;
+    }
+    if (tools.length <= 1) continue;
+    const sorted = tools
+      .map((t, idx) => ({
+        t,
+        idx,
+        ord: order.get(toolResultCallIdOf(t) ?? '') ?? Number.MAX_SAFE_INTEGER,
+      }))
+      .sort((a, b) => a.ord - b.ord || a.idx - b.idx)
+      .map((x) => x.t);
+    for (let k = 0; k < sorted.length; k++) out[i + 1 + k] = sorted[k]!;
+  }
+  return out;
+}
+
 /**
- * 续跑输入归一：剔除本次将重放的旧占位结果 → 同 id 去重 → tool 结果移到 owner 之后。
+ * #2823：重放调用的声明若已存在于历史 assistant 消息中，`buildToolRoundMessages` 不应再追加
+ * 第二个 assistant(tool_calls) 块；直接合并本次 tool 结果并按声明顺序排回 owner 之后。
+ */
+export function appendReplayResultsWithoutDuplicateAssistant<
+  T extends OrderableChatMessage &
+    ToolResultCarrierMessage & {
+      role?: string;
+      tool_call_id?: string;
+      metadata?: { toolCallId?: unknown };
+    },
+>(
+  baseMessages: readonly T[],
+  builtMessages: readonly T[],
+  replayCallIds: readonly string[]
+): readonly T[] {
+  if (replayCallIds.length === 0) return builtMessages;
+  const declared = new Set<string>();
+  for (const m of baseMessages) {
+    if (m.role !== 'assistant' || !Array.isArray(m.tool_calls)) continue;
+    for (const tc of m.tool_calls) {
+      if (typeof tc?.id === 'string' && tc.id) declared.add(tc.id);
+    }
+  }
+  if (!replayCallIds.every((id) => declared.has(id))) return builtMessages;
+  const insertedAssistantIdx = baseMessages.length;
+  const filtered = builtMessages.filter((m, idx) => {
+    if (idx !== insertedAssistantIdx) return true;
+    return !(
+      m.role === 'assistant' &&
+      Array.isArray((m as { tool_calls?: unknown }).tool_calls)
+    );
+  });
+  return reorderToolResultsByDeclaration(
+    filtered as readonly (T & ToolResultCarrierMessage)[]
+  ) as readonly T[];
+}
+
+/**
+ * 续跑输入归一：剔除本次将重放的旧占位结果 → 重复声明去重 → 同 id 去重 → tool 结果移到 owner 之后。
  *
  * @param messages 会话投影结果（{@link sessionMessagesToApiMessages}）或挂起快照
  * @param replayIds 本次续跑会重放的调用 id（其历史应答必须剔除，否则同一 call 应答两次）
@@ -295,9 +388,13 @@ export function normalizeResumeApiMessages<T extends object>(
   const carriers = messages as readonly (T &
     OrderableChatMessage &
     ToolResultCarrierMessage)[];
-  return orderToolResultsAfterOwners(
-    dedupeToolResults(
-      carriers.filter((m) => !isReplayedToolResult(m, replayIds))
+  return reorderToolResultsByDeclaration(
+    orderToolResultsAfterOwners(
+      dedupeToolResults(
+        dedupeAssistantDeclarations(carriers).filter(
+          (m) => !isReplayedToolResult(m, replayIds)
+        )
+      )
     )
   );
 }

@@ -43,6 +43,7 @@ import {
 // 2026-12-21：续跑工具轮消费的 todo 必须落 assistant/todo 事件（与流式主路径同源），
 // 否则审批续跑后的 todo_write 完成态不会进入事件日志，前端任务卡永远停在旧进度。
 import { buildTodoEventData } from '../orchestrator/streamMessageHelpers';
+import { appendReplayResultsWithoutDuplicateAssistant } from './resumeMessageOrder.js';
 import { stripThinkResponseTags } from '../services/context/thinkTags';
 import { repairImageUrls } from '../services/ChatHelper';
 import { stripBareExploration } from '../services/bareExplorationStripper';
@@ -416,16 +417,24 @@ export class ChatStreamResume {
           am: Message,
           tcs: unknown,
           prs: unknown
-        ) =>
-          deps.buildToolRoundMessages(
-            msgs as Record<string, unknown>[],
+        ) => {
+          const base = msgs as Record<string, unknown>[];
+          const built = deps.buildToolRoundMessages(
+            base,
             am,
             tcs as ParsedToolCall[],
             prs as Array<{
               normalizedToolCall: ParsedToolCall;
               result: ToolResult;
             }>
-          ),
+          );
+          // #2823：重放调用的声明已在历史 assistant 中，禁止重复追加声明；结果按声明顺序归位。
+          return appendReplayResultsWithoutDuplicateAssistant(
+            base,
+            built,
+            (tcs as ParsedToolCall[]).map((tc) => tc.id)
+          ) as Record<string, unknown>[];
+        },
         maxToolTurns: deps.maxToolTurns,
         estimateMessagesTokens,
       } as unknown as import('../ToolLoopRunner.js').ToolLoopContext;

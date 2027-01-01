@@ -113,7 +113,8 @@ export async function handleSessionStreamingStatus(
               ...(attachStatus.terminalStatus
                 ? {
                     terminalStatus: attachStatus.terminalStatus,
-                    terminalReason: attachStatus.terminalStatus,
+                    // #2874：归因取 terminationReason，不能用状态枚举冒充
+                    terminalReason: attachStatus.terminationReason,
                   }
                 : {}),
               ...(attachStatus.terminationReason

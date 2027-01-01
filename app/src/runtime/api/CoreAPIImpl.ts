@@ -336,8 +336,10 @@ export class CoreAPIImpl extends CoreAPIImplSessionBase implements CoreAPI {
     return this.sessionAgentOps.truncateMessages(sessionId, beforeMessageId);
   }
 
-  async listSessions(): Promise<SessionInfo[]> {
-    return this.sessionAgentOps.listSessions();
+  async listSessions(options?: {
+    includeTemporary?: boolean;
+  }): Promise<SessionInfo[]> {
+    return this.sessionAgentOps.listSessions(options);
   }
 
   /**

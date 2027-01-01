@@ -1051,7 +1051,9 @@ export class SessionAgentOps {
     return 'web';
   }
 
-  async listSessions(): Promise<SessionInfo[]> {
+  async listSessions(options?: {
+    includeTemporary?: boolean;
+  }): Promise<SessionInfo[]> {
     const all = this.deps.getSessionManager().getSessions();
     // TB-14（2026-09-24）：同 getSession——列表侧也须过滤"磁盘目录已消失"的幽灵会话
     //（跨进程/跨实例软删除，`chatSessions` 内存 Map 未同步；实测复验第 5 步删除后仍列出）。
@@ -1073,14 +1075,17 @@ export class SessionAgentOps {
     // SESS-10（2026-12-20）：临时会话不入历史列表 —— 与 `SessionGateway.listSessions()`
     // 默认过滤 / `LiteSessionLister` 同口径；此前这里用 includeTemporary:true 放行，
     // 新建临时会话立刻出现在侧栏历史列表（重启后才消失）。
-    const sessions = persistedSessions.filter(
-      (s) =>
-        (
-          persistedById.get(s.id)?.metadata as
-            | { temporary?: unknown }
-            | undefined
-        )?.temporary !== true
-    );
+    const sessions =
+      options?.includeTemporary === true
+        ? persistedSessions
+        : persistedSessions.filter(
+            (s) =>
+              (
+                persistedById.get(s.id)?.metadata as
+                  | { temporary?: unknown }
+                  | undefined
+              )?.temporary !== true
+          );
     const persistedStatus = new Map<string, string | undefined>();
     all.forEach((s) =>
       persistedStatus.set(s.id, persistedById.get(s.id)?.status)

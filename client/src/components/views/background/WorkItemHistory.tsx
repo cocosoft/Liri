@@ -81,6 +81,17 @@ export default function WorkItemHistory({
           </div>
         )}
 
+      {data?.workItem.description && (
+        <div>
+          <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+            {t("backgroundStatus.workItems.triggerGoal")}
+          </div>
+          <div className="text-xs text-gray-700 dark:text-gray-300 px-2 py-1 rounded bg-gray-50 dark:bg-gray-700/50 break-words">
+            {data.workItem.description}
+          </div>
+        </div>
+      )}
+
       {data && (data.decisions?.length ?? 0) > 0 && (
         <div>
           <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">

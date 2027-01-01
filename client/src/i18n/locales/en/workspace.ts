@@ -1341,6 +1341,7 @@ const enWorkspace = {
       takeoverNoSession: "No session is available to take over",
       loadFailed: "Load failed: {{error}}",
       historyTitle: "Full History",
+      triggerGoal: "Trigger / Goal",
       decisions: "Decisions ({{n}})",
       assignments: "Assignments ({{n}})",
       executions: "Executions ({{n}})",

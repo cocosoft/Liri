@@ -196,6 +196,9 @@ export function createCockpitOps(deps: CockpitOpsDeps = {}): CockpitOpsPort {
       const workItem = {
         id: workItemId,
         ...(typeof row.title === 'string' ? { title: row.title } : {}),
+        ...(typeof row.description === 'string' && row.description
+          ? { description: row.description }
+          : {}),
         status: String(row.status ?? ''),
         ...(typeof row.updatedAt === 'number'
           ? { updatedAt: row.updatedAt }

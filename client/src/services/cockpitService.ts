@@ -87,6 +87,7 @@ export interface CockpitHistoryDto {
   workItem: {
     id: string;
     title?: string;
+    description?: string;
     status: string;
     updatedAt?: number;
     workspaceDir?: string;

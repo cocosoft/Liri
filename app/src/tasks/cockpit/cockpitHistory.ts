@@ -25,6 +25,8 @@ export interface CockpitExecutionFact {
 export interface CockpitWorkItemFact {
   id: string;
   title?: string;
+  /** 触发该工作项的目标/描述（审计链 Trigger 事实；缺省不补造） */
+  description?: string;
   status: string;
   updatedAt?: number;
   workspaceDir?: string;

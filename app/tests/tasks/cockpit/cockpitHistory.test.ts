@@ -65,6 +65,17 @@ describe('buildCockpitHistory', () => {
     expect(history.workItem).toEqual({ id: 'w2', status: 'running' });
     expect(history.assignments).toEqual([]);
     expect(history.executions).toEqual([]);
+
+    const withGoal = buildCockpitHistory({
+      workItem: {
+        id: 'w3',
+        status: 'running',
+        description: '完成会话编排审计',
+      },
+      assignments: [],
+      executions: [],
+    });
+    expect(withGoal.workItem.description).toBe('完成会话编排审计');
   });
 });
 

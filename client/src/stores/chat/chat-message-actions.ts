@@ -1078,16 +1078,21 @@ export async function attachStreamImpl(
       executionPhase: null,
     });
 
-    // 正文唯一来源 = 服务端落盘：成功/失败都做一次增量刷新（失败时也要把界面拉回真相）
-    try {
-      const msgs = await sessionService.getMessages(sid);
-      guardedCommit(scope, get, () => get().mergeRefreshedMessages(msgs));
-    } catch (e) {
-      handleClientError(
-        e,
-        { module: "stores:chat:message", action: "attachStream:refresh" },
-        "warn",
-      );
+    // #2881：仅当前 UI 会话刷新，且只拉最近一页（不再无参数全量 getMessages）
+    if (uiActiveOnFinally) {
+      try {
+        const msgs = await sessionService.getMessages(sid, {
+          limit: MESSAGE_PAGE_LIMIT,
+          maxVisible: MESSAGE_PAGE_VISIBLE,
+        });
+        guardedCommit(scope, get, () => get().mergeRefreshedMessages(msgs));
+      } catch (e) {
+        handleClientError(
+          e,
+          { module: "stores:chat:message", action: "attachStream:refresh" },
+          "warn",
+        );
+      }
     }
     logger.info("attachStream: 接入结束", { sessionId: sid, failure });
   }

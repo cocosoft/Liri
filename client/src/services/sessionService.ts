@@ -1725,13 +1725,21 @@ export const sessionService = {
     return null;
   },
 
-  getMessages: (sessionId: string): Promise<Message[]> => {
+  getMessages: (
+    sessionId: string,
+    options?: { limit?: number; maxVisible?: number },
+  ): Promise<Message[]> => {
     return getOTelTracing().asyncWrap(
       "services:session:getMessages",
       async () => {
         try {
+          const qs = new URLSearchParams();
+          if (options?.limit != null) qs.set("limit", String(options.limit));
+          if (options?.maxVisible != null)
+            qs.set("maxVisible", String(options.maxVisible));
+          const query = qs.toString();
           const res = await apiHttp.get<Message[] | { messages?: Message[] }>(
-            ENDPOINTS.session.messages(sessionId),
+            `${ENDPOINTS.session.messages(sessionId)}${query ? `?${query}` : ""}`,
           );
           if (res.ok) {
             _isUsingFallback = false;

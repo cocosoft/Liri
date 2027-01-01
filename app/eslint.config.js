@@ -251,7 +251,6 @@ export default [
   {
     // 模块测试文件：允许 console 输出
     files: [
-      'src/chat/ChatModuleTest.ts',
       'src/config/ConfigModuleTest.ts',
     ],
     rules: {

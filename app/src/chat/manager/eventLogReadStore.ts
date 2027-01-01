@@ -186,9 +186,6 @@ export abstract class EventLogReadStoreBase {
   }
 
   protected abstract getOrCreateEventLog(sessionId: string): EventLogStorage;
-  protected abstract ensureEventLogReady(
-    sessionId: string
-  ): Promise<EventLogStorage>;
   protected abstract appendStreamEvent(
     sessionId: string,
     event: LiriEvent,

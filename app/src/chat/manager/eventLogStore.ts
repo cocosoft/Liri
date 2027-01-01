@@ -12,7 +12,6 @@
  *   ② 淘汰/释放（**先** `flushTextBuffer` 落盘、**再** `releaseMemory`；Write-Ahead 语义）
  *   ③ 会话切换时释放**非当前会话**的事件快照
  *   ④ `turn/end` 单写者幂等登记（`markTurnEnded` / `hasTurnEnded`）
- *   ⑤ 懒建 + 旧数据迁移就绪（`ensureEventLogReady`）
  *
  * **日志 module 名保持 `chat:manager`**：拆分不改变日志口径（行为等价）。
  *
@@ -205,11 +204,6 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
   /** 续跑接管 ⇒ 摘掉挂起标记 */
   clearTurnSuspended(sessionId: string, turn: number): void {
     clearTurnSuspended(sessionId, turn);
-  }
-
-  /** 首次使用前的 eventLog 就绪（懒建；旧数据由启动期单向迁移处理） */
-  async ensureEventLogReady(sessionId: string): Promise<EventLogStorage> {
-    return this.getOrCreateEventLog(sessionId);
   }
 
   /**

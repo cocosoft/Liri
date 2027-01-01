@@ -7,6 +7,26 @@ import type {
   OfficePdfOverlayInfo,
 } from "../../types/office";
 
+/** 叠加对象方向键微调步长（普通 1pt，Shift 10pt；PDF y 轴向上）。 */
+export function pdfOverlayNudgeDelta(
+  key: string,
+  shiftKey: boolean,
+): { dx: number; dy: number } | null {
+  const step = shiftKey ? 10 : 1;
+  switch (key) {
+    case "ArrowLeft":
+      return { dx: -step, dy: 0 };
+    case "ArrowRight":
+      return { dx: step, dy: 0 };
+    case "ArrowUp":
+      return { dx: 0, dy: step };
+    case "ArrowDown":
+      return { dx: 0, dy: -step };
+    default:
+      return null;
+  }
+}
+
 /** PDF 草稿会话叠加对象列表与移动/删除操作。 */
 export function usePdfOverlayEditing({
   selectedFile,
@@ -141,6 +161,31 @@ export function usePdfOverlayEditing({
         setSelectedRevisions([]);
         return;
       }
+      const nudge = pdfOverlayNudgeDelta(event.key, event.shiftKey);
+      if (nudge) {
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        if (selectedRevisions.length !== 1) return;
+        const overlay = overlays.find(
+          (item) => item.revision === selectedRevisions[0],
+        );
+        if (!overlay) return;
+        event.preventDefault();
+        void moveOverlay(
+          overlay.revision,
+          Math.round((overlay.x ?? 72) + nudge.dx),
+          Math.round((overlay.y ?? 72) + nudge.dy),
+        );
+        return;
+      }
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       const target = event.target as HTMLElement | null;
       if (
@@ -157,7 +202,7 @@ export function usePdfOverlayEditing({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedRevisions, deleteOverlays]);
+  }, [selectedRevisions, overlays, moveOverlay, deleteOverlays]);
 
   return {
     overlays,

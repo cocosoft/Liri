@@ -19,7 +19,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 export * from './CacheSystem.js';
-export * from './SpecializedCaches.js';
 export * from './DataAggregator.js';
 export * from './CacheMonitor.js';
 export * from './CacheStrategy.js';

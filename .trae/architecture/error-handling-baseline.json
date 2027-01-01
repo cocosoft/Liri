@@ -14,7 +14,7 @@
     "rethrow": 495,
     "structured": 434,
     "ignoreCatch": 947,
-    "silent": 1704
+    "silent": 1701
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -158,7 +158,6 @@
     "app/src/commands/doctor/DoctorCommand.ts": 2,
     "app/src/commands/ide/ide.ts": 3,
     "app/src/commands/manager/CommandManager.ts": 1,
-    "app/src/commands/memory/memory.ts": 2,
     "app/src/commands/plugin-settings/pluginSettings.ts": 1,
     "app/src/commands/provider/provider.ts": 1,
     "app/src/commands/stats/index.ts": 1,
@@ -561,7 +560,6 @@
     "packages/infra/src/permission/PermissionUpdateSchema.ts": 1,
     "packages/infra/src/permission/planModeGate.ts": 2,
     "packages/infra/src/permission/RuleManager.ts": 3,
-    "packages/infra/src/runtimeHost/delivery/archiver/TranscriptArchiver.ts": 1,
     "packages/infra/src/runtimeHost/estop.ts": 3,
     "packages/infra/src/runtimeHost/health/DependencyHealthChecker.ts": 4,
     "packages/infra/src/runtimeHost/IdleScaleMonitor.ts": 2,

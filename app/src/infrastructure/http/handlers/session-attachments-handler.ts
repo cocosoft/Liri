@@ -15,6 +15,7 @@ import {
 } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
 import {
+  rejectIfSessionUnavailable,
   sendBadRequest,
   sendNotFound,
   tryParseJson,
@@ -47,6 +48,18 @@ async function loadSession(
   sessionId: string,
   res: http.ServerResponse
 ) {
+  // #2857：附件端点复用统一会话归属/存在性 guard（跨身份 404，不泄露附件内容）
+  if (
+    await rejectIfSessionUnavailable(
+      coreAPI as unknown as {
+        chatManager?: { canUseSession?: (id: string) => Promise<boolean> };
+      },
+      sessionId,
+      res
+    )
+  ) {
+    return null;
+  }
   await coreAPI.ensureSessionsLoaded();
   const session = await coreAPI.getSession(sessionId, {
     skipMessageCounts: true,

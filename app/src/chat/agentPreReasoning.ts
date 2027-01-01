@@ -154,6 +154,12 @@ export interface AgentPreReasoningDeps {
   compactionCommitHost?: CompactionCommitHost;
   /** P0-2（issue #1817）：执行前先 flush 已缓冲消息（确保 session.messages 含最新工具结果） */
   flushPendingPersists?: () => Promise<void>;
+  /**
+   * #2823：本轮是恢复/续跑的 seeded 工具直通轮（不调用 LLM，仅执行待重放工具）。
+   * 此时尚未重放的 tool_call 结果必然缺失，配对清理会误删 owner assistant 及其已完成结果；
+   * 故跳过消息级守卫，待重放结果回填后的下一轮 reason 再恢复正常清理。
+   */
+  skipContextGuards?: boolean;
 }
 
 /**
@@ -363,7 +369,7 @@ export async function runBeforeReasoning(
   // P11（2026-09-01）：新对话轮次（用户新消息）首轮清理旧任务残留——
   // 旧任务的 [STEERING] 求助指令 + 探索类工具结果会污染上下文，导致模型无视
   // 用户最新消息、继续旧任务（实测 seq 1247-1248 模型明确纠结后仍陷旧任务）。
-  if (deps.loopState.toolTurnCount === 0) {
+  if (deps.loopState.toolTurnCount === 0 && !deps.skipContextGuards) {
     sanitizeForNewTask(deps);
   }
 
@@ -468,6 +474,8 @@ export async function runBeforeReasoning(
   //    每轮 reason 前对齐主流程：① 评估 → 超限压缩 loopState.messages（本轮 LLM 输入）
   //    ② 发送前兜底截断（压缩不足/未触发时丢弃旧消息，确保输入 ≤ 窗口 - 输出预留）。
   let meterEval: { rawInputTokens?: number; maxTokens?: number } | undefined;
+  // #2823：seeded 直通轮不调用 LLM；跳过会误删待重放 owner 的上下文守卫。
+  if (!deps.skipContextGuards) {
   // P0-2（#1817）：模型主动请求的受控压缩——工具批次收口后、下一轮 reason 前执行
   try {
     await maybeRunModelRequestedCompaction(deps);
@@ -710,6 +718,7 @@ export async function runBeforeReasoning(
   } catch {
     // 压缩/截断失败不阻断工具循环（@ignore-catch，CS03）
   }
+  }
 
   // X8（2026-09-23，Spec §5.5）：**主会话预算触顶 ⇒ 下一轮请求前经 steering 注入收尾指令**。
   // 一个**独立的、幂等的检查**（与 compression / token 预算决策无关，不改其既有行为）：
@@ -731,6 +740,9 @@ export async function runBeforeReasoning(
     });
   }
 
+  if (deps.skipContextGuards) {
+    return;
+  }
   // P0-1（issue #1816）：每轮上下文计量表——尾部追加（压缩/截断/配对清理之后、最末一条）。
   try {
     await maybeInjectTurnMeter(deps, meterEval);

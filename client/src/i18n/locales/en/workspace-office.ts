@@ -312,6 +312,7 @@ export const enWorkspaceOffice = {
   pdfOverlayGradient: "Text gradient",
   pdfOverlayGradientStart: "Gradient start",
   pdfOverlayGradientEnd: "Gradient end",
+  pdfOverlayListFailed: "Failed to load overlay objects",
   pdfOverlayRotateLeft: "Rotate -15°",
   pdfOverlayRotateRight: "Rotate +15°",
   pdfOverlayScaleDown: "Scale -10%",

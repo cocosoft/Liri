@@ -295,6 +295,7 @@ export const zhWorkspaceOffice = {
   pdfOverlayGradient: "文字渐变",
   pdfOverlayGradientStart: "渐变起色",
   pdfOverlayGradientEnd: "渐变止色",
+  pdfOverlayListFailed: "读取叠加对象失败",
   pdfOverlayRotateLeft: "逆时针旋转 15°",
   pdfOverlayRotateRight: "顺时针旋转 15°",
   pdfOverlayScaleDown: "缩小 10%",

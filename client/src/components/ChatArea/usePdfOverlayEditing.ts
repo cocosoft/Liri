@@ -232,7 +232,16 @@ export function usePdfOverlayEditing({
     void officeEditSessionApi
       .overlays(activeSession.id)
       .then((res) => {
-        if (cancelled || !res.ok) return;
+        if (cancelled) return;
+        if (!res.ok) {
+          if (res.code === "EDIT_FAILED") {
+            onError(
+              res.error ??
+                t("office.pdfOverlayListFailed", "读取叠加对象失败"),
+            );
+          }
+          return;
+        }
         setOverlays(res.overlays);
         setSelectedRevisions((prev) =>
           prev.filter((revision) =>
@@ -246,7 +255,7 @@ export function usePdfOverlayEditing({
     return () => {
       cancelled = true;
     };
-  }, [enabled, activeSession?.id, activeSession?.revision]);
+  }, [enabled, activeSession?.id, activeSession?.revision, onError, t]);
 
   useEffect(() => {
     setSelectedRevisions([]);

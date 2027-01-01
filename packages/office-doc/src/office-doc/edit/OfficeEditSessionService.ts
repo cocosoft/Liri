@@ -435,6 +435,27 @@ export class OfficeEditSessionService {
     }
   }
 
+  private legacyPdfOverlayRevisions(session: OfficeEditSession): number[] {
+    return session.operations
+      .filter(
+        (record) =>
+          !record.rawOperation &&
+          record.overlayTargetRevision === undefined &&
+          isPdfOverlayOperation({ action: record.op })
+      )
+      .map((record) => record.revision);
+  }
+
+  private assertNoLegacyPdfOverlays(session: OfficeEditSession): void {
+    const legacyRevisions = this.legacyPdfOverlayRevisions(session);
+    if (legacyRevisions.length === 0) return;
+    throw new OfficeEditSessionError(
+      'EDIT_FAILED',
+      `检测到旧版 PDF 叠加操作（历史 #${legacyRevisions[0]} 等）缺少原始参数，无法单独编辑叠加对象；可撤销回退到旧操作之前，或发布后重新创建草稿会话`,
+      session.revision
+    );
+  }
+
   private resolvePdfOverlayStates(session: OfficeEditSession): Map<
     number,
     {
@@ -642,6 +663,7 @@ export class OfficeEditSessionService {
           session.revision
         );
       }
+      this.assertNoLegacyPdfOverlays(session);
       const states = this.resolvePdfOverlayStates(session);
       return [...states.entries()]
         .filter(([, state]) => !state.deleted)
@@ -732,6 +754,7 @@ export class OfficeEditSessionService {
         session.revision
       );
     }
+    this.assertNoLegacyPdfOverlays(session);
     const states = this.resolvePdfOverlayStates(session);
     const target = states.get(targetRevision);
     if (!target || target.deleted) {

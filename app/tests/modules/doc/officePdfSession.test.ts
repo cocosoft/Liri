@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { getPdfPageCount } from '@openliri/infra/media/doc/pdfPageOperations';
 import {
   OfficeEditSessionService,
@@ -566,6 +566,40 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     );
     expect(removed.success).toBe(true);
     expect(await service.listPdfOverlays('pdf-sess-1')).toHaveLength(0);
+  });
+
+  it('旧会话叠加操作缺少原始参数时返回明确的旧版不兼容错误', async () => {
+    const session = await service.create(source);
+    await service.applyOperation(session.id, {
+      origin: 'user',
+      operation: {
+        action: 'text_overlay',
+        page: 1,
+        text: 'LEGACY',
+        x: 20,
+        y: 20,
+      },
+      expectedRevision: 0,
+    });
+    const sessionFile = join(
+      dirname(session.draftPath),
+      '.session.json'
+    );
+    const stored = JSON.parse(readFileSync(sessionFile, 'utf-8')) as {
+      operations: Array<{ rawOperation?: unknown }>;
+    };
+    for (const operation of stored.operations) {
+      delete operation.rawOperation;
+    }
+    writeFileSync(sessionFile, JSON.stringify(stored, null, 2));
+    const reloaded = new OfficeEditSessionService({
+      resolveOutputDir: () => outDir,
+      now: () => 2000,
+      idFactory: () => 'pdf-sess-2',
+    });
+    await expect(reloaded.listPdfOverlays(session.id)).rejects.toThrow(
+      /旧版 PDF 叠加操作/
+    );
   });
 
   it('PDFTool 无活动会话时 update_overlay 明确失败', async () => {

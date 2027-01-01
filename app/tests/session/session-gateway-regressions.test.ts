@@ -163,7 +163,6 @@ describe('M6: SessionManager 无 lock 字段', () => {
   it('构造后实例不含 lock 属性（已删除从未 acquire 的字段）', () => {
     const manager = new SessionManager({
       storageRootDir: join(dataDir, 'sessions'),
-      enableMigration: false,
       enablePruner: false,
       enableLock: false,
     });
@@ -244,4 +243,5 @@ describe('P2-4: 并发 initialize 的 in-flight 去重', () => {
     spy.mockRestore();
   });
 });
+
 

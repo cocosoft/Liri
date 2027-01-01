@@ -31,7 +31,6 @@ import {
 } from '@openliri/kernel/identity/requestScope.js';
 import { canAccessSession } from '@openliri/infra/security/identity';
 import { ownerOf } from '@openliri/infra/security/identity';
-import { ScopedStorageRegistry } from './gateway/ScopedStorageRegistry.js';
 // 2026-10-01 B14 C′ 步：原经 `@modules/context` 桶取用 ⇒ 改指 infra（`utils/`），
 // 解除 `session -> context`(app) 倒挂的一半（另一半 resolveContextWindow 见 D 步）。
 // 依赖 A′/B′：Context 家族已下沉类型中心、AsyncContextStorage 已迁 utils/。
@@ -227,12 +226,6 @@ function errText(err: unknown): string {
  */
 export class SessionGateway {
   private storage: UnifiedSessionStorage;
-  /**
-   * 多租户 P1（2026-10-21）：按身份懒建的**租户分区**存储实例。
-   * 本地身份（桌面 / CLI / 后台 / 无请求作用域）永远走 `this.storage`，行为与改造前完全一致。
-   * 实现见 `gateway/ScopedStorageRegistry.ts`（本文件已触达 2000 行上限）。
-   */
-  private scopedStores: ScopedStorageRegistry;
   private remoteSessions: Map<string, RemoteSessionManager> = new Map();
   private webSockets: Map<string, SessionsWebSocket> = new Map();
   private config: SessionGatewayConfig;
@@ -282,8 +275,6 @@ export class SessionGateway {
         basePath: resolveSessionsDir(),
       }
     );
-    // 多租户 P1：身份分区存储注册表（本地身份恒返回上面这个共享实例）
-    this.scopedStores = new ScopedStorageRegistry(this.storage);
     // P0-0-2：打印 SessionGateway 构造处 basePath 冻结点实例值（评审#3 增量一）
     // P2-3：basePath 空串不生效（?? 不拦截空串），统一回退默认目录。
     const gatewayBasePath = this.storage.getStorageInfo()?.basePath;
@@ -585,14 +576,6 @@ export class SessionGateway {
     this.setSessionArchiver(new SessionArchiver());
 
     return this;
-  }
-
-  /**
-   * 当前请求作用域的存储实例（多租户 P1，2026-10-21）—— 委托 `ScopedStorageRegistry`。
-   * 本地身份 ⇒ 构造时的 `this.storage`（行为与改造前一致）；已认证身份 ⇒ 独立分区实例。
-   */
-  private async store(): Promise<UnifiedSessionStorage> {
-    return this.scopedStores.forCurrentPrincipal();
   }
 
   /**

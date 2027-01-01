@@ -9,7 +9,6 @@ export * from './LiteSessionReader.js';
 export * from './MemoryStorage.js';
 export * from './MemoryUnifiedStorage.js';
 export * from './MessageToEventMigrator.js';
-export * from './SessionStoragePortable.js';
 export * from './UnifiedStorageAdapter.js';
 export * from './eventSanitize.js';
 export * from './eventLogIdxRepair.js';
@@ -30,3 +29,4 @@ export {
   createFileSystemStorageConfig,
   getStorageTypeName,
 } from './UnifiedStorage.js';
+

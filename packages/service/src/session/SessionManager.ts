@@ -8,7 +8,6 @@ import type { PrunerOptions } from './SessionPruner';
 // `session/storage/`（B13 的 CoreAPI 门面随之作废）⇒ 回归**同模块直连**。
 import { FileCheckpointStorage } from './storage/FileCheckpointStorage';
 import type { LockOptions } from './SessionLock';
-import { SessionMigration } from './SessionMigration';
 import { FileSystemStorage } from './storage/FileSystemStorage';
 import type { SessionStorage } from './SessionStorage';
 import type { SessionCompactionBridge } from './compaction/SessionCompactionBridge';
@@ -46,7 +45,6 @@ export interface SessionManagerConfig {
   prunerOptions?: PrunerOptions;
   lockOptions?: LockOptions;
   enablePruner?: boolean;
-  enableMigration?: boolean;
   enableLock?: boolean;
   enableCompactionMonitor?: boolean;
   compactionMonitorIntervalMs?: number;
@@ -62,7 +60,6 @@ export class SessionManager {
 
   readonly store: SessionStore;
   readonly pruner: SessionPruner;
-  readonly migration: SessionMigration;
 
   private config: Required<
     Omit<SessionManagerConfig, 'storage' | 'prunerOptions' | 'lockOptions'>
@@ -89,7 +86,6 @@ export class SessionManager {
         require('path').join(resolvePyappHome(), 'sessions'),
       maxCacheSize: config.maxCacheSize ?? 100,
       enablePruner: config.enablePruner ?? true,
-      enableMigration: config.enableMigration ?? true,
       enableLock: config.enableLock ?? true,
       enableCompactionMonitor: config.enableCompactionMonitor ?? false,
       compactionMonitorIntervalMs:
@@ -113,12 +109,6 @@ export class SessionManager {
       // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
       (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id)
     );
-    // M6 修复：删除从未 acquire 的 SessionLock 字段——原构造后仅 shutdown 调
-    // releaseAll()（对空 heldLocks 是 no-op），无任何 acquire 入口
-    // （SessionGateway.acquireLock 是唯一实际入口），字段纯误导。
-    this.migration = this.config.enableMigration
-      ? new SessionMigration()
-      : (null as unknown as SessionMigration);
   }
 
   /**
@@ -531,3 +521,4 @@ export function createSessionManager(
 }
 
 export default sessionManager;
+

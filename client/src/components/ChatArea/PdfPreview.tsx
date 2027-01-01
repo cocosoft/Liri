@@ -59,6 +59,7 @@ import { usePdfFormFieldFocus } from "./usePdfFormFieldFocus";
 import { usePdfOverlayEditing } from "./usePdfOverlayEditing";
 import { PdfPage } from "./PdfPage";
 import { PdfOverlayInspector } from "./PdfOverlayInspector";
+import { PdfOverlayMultiInspector } from "./PdfOverlayMultiInspector";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -203,6 +204,7 @@ export default function PdfPreview({
     resizeOverlay,
     rotateOverlay,
     updateOverlay,
+    updateOverlays,
     deleteOverlay,
   } = usePdfOverlayEditing({
     selectedFile,
@@ -1384,22 +1386,38 @@ export default function PdfPreview({
           data-pdf-preview-root=""
           className="min-h-0 min-w-0 flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
         >
-          {selectedOverlayRevisions.length === 1 &&
+          {selectedOverlayRevisions.length > 0 &&
             (() => {
-              const selectedOverlay = pdfOverlays.find(
-                (item) => item.revision === selectedOverlayRevisions[0],
+              const selectedOverlays = pdfOverlays.filter((item) =>
+                selectedOverlayRevisions.includes(item.revision),
               );
-              return selectedOverlay ? (
+              if (selectedOverlays.length === 0) return null;
+              return (
                 <div className="pointer-events-none sticky top-0 z-30 mb-2 flex justify-center">
-                  <PdfOverlayInspector
-                    overlay={selectedOverlay}
-                    imageSuggestions={imageSuggestions}
-                    onUpdate={(patch) =>
-                      void updateOverlay(selectedOverlay.revision, patch)
-                    }
-                  />
+                  {selectedOverlays.length === 1 ? (
+                    <PdfOverlayInspector
+                      overlay={selectedOverlays[0]!}
+                      imageSuggestions={imageSuggestions}
+                      onUpdate={(patch) =>
+                        void updateOverlay(
+                          selectedOverlays[0]!.revision,
+                          patch,
+                        )
+                      }
+                    />
+                  ) : (
+                    <PdfOverlayMultiInspector
+                      overlays={selectedOverlays}
+                      onUpdate={(patch) =>
+                        void updateOverlays(
+                          selectedOverlayRevisions,
+                          patch,
+                        )
+                      }
+                    />
+                  )}
                 </div>
-              ) : null;
+              );
             })()}
           <div className="flex flex-col items-center gap-3">
             {pageNumbers.map((pageNumber) => (

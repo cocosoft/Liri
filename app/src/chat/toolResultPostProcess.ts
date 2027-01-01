@@ -69,6 +69,11 @@ export class ToolResultPostProcess {
     [];
   /** 文件产出循环已注入 steering（每会话仅 1 次，避免反复打扰） */
   private fileWriteLoopPrompted = false;
+  /** #2911：单轮多文件改动 warden 状态（按 toolTurnCount 分轮，跨轮自动复位） */
+  private multiFileWardenTurn = -1;
+  private multiFileWardenFiles = new Set<string>();
+  private multiFileWardenPrompted = false;
+  private static readonly MULTI_FILE_WARDEN_THRESHOLD = 3;
   /** BUG-05（2026-09-16）：重读收敛——被重读/重搜资源 → 累计次数（键 = 工具名:资源） */
   private readReExploreCounts = new Map<string, number>();
   /**
@@ -101,6 +106,9 @@ export class ToolResultPostProcess {
   resetRunState(): void {
     this.writtenFiles.length = 0;
     this.fileWriteLoopPrompted = false;
+    this.multiFileWardenTurn = -1;
+    this.multiFileWardenFiles.clear();
+    this.multiFileWardenPrompted = false;
     this.readReExploreCounts.clear();
     this.readReExploreLastSteerAt.clear();
     this.readReExploreArtifactBaseline.clear();
@@ -458,6 +466,61 @@ export class ToolResultPostProcess {
   }
 
   /**
+   * #2911：单轮多文件改动 warden（软引导）。同一 toolTurn 内成功修改 ≥3 个不同文件时，
+   * 注入一次「原子 patch 分解」自述提示；同一文件多次修改只计一次，跨轮复位。
+   * 若已有文件产出循环 steering，则不再重复打扰。
+   */
+  _detectMultiFileTurnWarden(tc: ToolCallEntry, toolResult: ToolResult): void {
+    if (
+      tc.name !== 'file_write' &&
+      tc.name !== 'FileWriteTool' &&
+      tc.name !== 'write_file' &&
+      tc.name !== 'file_edit' &&
+      tc.name !== 'FileEditTool' &&
+      tc.name !== 'edit_file'
+    ) {
+      return;
+    }
+    if (toolResult.error) return;
+    const inp = (tc.input ?? {}) as Record<string, unknown>;
+    const fp =
+      typeof inp.file_path === 'string'
+        ? inp.file_path
+        : typeof inp.path === 'string'
+          ? inp.path
+          : '';
+    if (!fp) return;
+    const loopState = this.deps.getLoopState();
+    const turn = loopState.toolTurnCount ?? 0;
+    if (turn !== this.multiFileWardenTurn) {
+      this.multiFileWardenTurn = turn;
+      this.multiFileWardenFiles.clear();
+      this.multiFileWardenPrompted = false;
+    }
+    this.multiFileWardenFiles.add(fp);
+    if (
+      this.multiFileWardenPrompted ||
+      this.fileWriteLoopPrompted ||
+      loopState.loopDetected ||
+      this.multiFileWardenFiles.size <
+        ToolResultPostProcess.MULTI_FILE_WARDEN_THRESHOLD
+    ) {
+      return;
+    }
+    this.multiFileWardenPrompted = true;
+    const files = [...this.multiFileWardenFiles];
+    this.deps.pushSteering(
+      `你本轮已修改 ${files.length} 个文件（${files.join('、')}）。请先用结构化文字给出一次「原子 patch 分解」自述：` +
+        '每个文件改了什么、为什么改、如何验证；如可拆分请拆成更小的独立批次，避免大 patch 给审查带来过重负担。'
+    );
+    logger.info('reactToolLoop:multi_file_patch_warden', {
+      sessionId: this.deps.getCtx().session.id,
+      toolTurn: turn,
+      files,
+    });
+  }
+
+  /**
    * M3-T3.2（2026-08-31）：标准工具执行的统一后处理。
    *
    * 提取自 act 标准执行段（onToolCall end / 结果注册 / 落盘 / 检查点），
@@ -486,6 +549,8 @@ export class ToolResultPostProcess {
     }
     // P3-6（2026-09-02）：文件产出循环检测（串行/并行路径共用）
     this._detectFileWriteLoop(tc);
+    // #2911：单轮多文件改动 warden（软引导，串行/并行路径共用）
+    this._detectMultiFileTurnWarden(tc, toolResult);
     // BUG-05（2026-09-16）：重读/重搜收敛（串行/并行路径共用）
     this._detectReadReExplore(tc);
     // P7（2026-09-01）：跨轮收集"已完成工作"摘要——组合任务熔断（no_progress）时，

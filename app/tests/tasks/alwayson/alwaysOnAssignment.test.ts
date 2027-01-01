@@ -135,4 +135,34 @@ describe('P34 · 一轮流水线记录两次派工', () => {
     const result = await bridge.execution('/repo/demo-wt');
     expect(await bridge.report(result)).toContain('AlwaysOn Execution Report');
   });
+
+  it('O1-2 准入被拒（recordAssignment running 返回 false）⇒ 跳过本轮执行并如实失败', async () => {
+    let sendPromptCalls = 0;
+    const records: AlwaysOnAssignmentRecord[] = [];
+    const bridge = createAlwaysOnBridge(
+      makeDeps(records, {
+        sendPrompt: async () => {
+          sendPromptCalls += 1;
+          return PLAN_JSON;
+        },
+        recordAssignment: async (rec) => {
+          records.push(rec);
+          // 模拟协调器：running 准入被拒（重复 active / 槽位满）
+          if (rec.state === 'running') return false;
+          return true;
+        },
+      })
+    );
+    const plan = await bridge.discovery();
+    expect(sendPromptCalls).toBe(1);
+    await bridge.workspace(plan!);
+    const result = await bridge.execution('/repo/demo-wt');
+    // discovery 的 sendPrompt 已消耗 1 次；execution 不得再发 prompt
+    expect(sendPromptCalls).toBe(1);
+    expect(result.success).toBe(false);
+    expect(result.errors.join('\n')).toContain('admission-denied');
+    // report 收尾时仍落 ended 记录（如实收尾，避免 pending 永远挂着）
+    await bridge.report(result);
+    expect(records.some((r) => r.state === 'ended')).toBe(true);
+  });
 });

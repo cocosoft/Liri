@@ -64,7 +64,8 @@ export async function enqueueReplyEffect(
 ): Promise<boolean> {
   if (!feature('EFFECT_REPLY_MIGRATION')) return false;
   try {
-    await getQueue().enqueue(
+    // O1-3：幂等 key —— 同 Inbox 项/渠道重复入队不重排/不重复发送（既有 pending/attempting/settled 保持）
+    await getQueue().enqueueIdempotent(
       REPLY_EFFECT_KIND,
       replyEffectKey(input.channelId, input.inboxItemId),
       { ...input }
@@ -173,6 +174,8 @@ export async function dispatchDueReplies(
   limit = 20
 ): Promise<number> {
   const q = getQueue();
+  // O1-3：每轮派发前机会式清理过期终态（retention/TTL），防队列无界增长
+  await q.prune(now);
   const candidates = (await q.listDueCandidates(now, limit)).filter(
     (entry) => entry.kind === REPLY_EFFECT_KIND
   );

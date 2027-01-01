@@ -55,6 +55,14 @@ export interface CockpitSnapshotDto {
   };
   /** `null` = 计数读取失败（显示 —，不按 0 计） */
   effects: CockpitEffectCountsDto | null;
+  /** O1-3：失败终态 effects 健康问题摘要（读不到 ⇒ null） */
+  effectProblems?: Array<{
+    kind: string;
+    key: string;
+    attempts: number;
+    lastError?: string;
+    updatedAt: number;
+  }> | null;
 }
 
 export interface CockpitHistoryDto {

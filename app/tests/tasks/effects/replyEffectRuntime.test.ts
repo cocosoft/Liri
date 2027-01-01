@@ -238,6 +238,30 @@ describe('开关与回滚', () => {
     ).toBe(EFFECT_STATUS_PENDING);
   });
 
+  it('O1-3 幂等 key：重复 enqueue 不重排不重置；已 settled 也不重新入队', async () => {
+    const input = { inboxItemId: 'inbox-idem', channelId: 'feishu' };
+    expect(await enqueueReplyEffect(input)).toBe(true);
+    expect(await enqueueReplyEffect(input)).toBe(true);
+    const k = replyEffectKey('feishu', 'inbox-idem');
+    const entry = await queue!.get(REPLY_EFFECT_KIND, k);
+    expect(entry?.generation).toBe(1);
+    expect(entry?.status).toBe(EFFECT_STATUS_PENDING);
+
+    await dispatchDueReplies({
+      loadItem: async (id) => fakeItem(id),
+      relay: async () => true,
+    });
+    expect((await queue!.get(REPLY_EFFECT_KIND, k))?.status).toBe(
+      EFFECT_STATUS_SETTLED
+    );
+
+    // 已投递后重复回调：仍返回 true（调用方不得再直发），且状态保持 settled
+    expect(await enqueueReplyEffect(input)).toBe(true);
+    const after = await queue!.get(REPLY_EFFECT_KIND, k);
+    expect(after?.status).toBe(EFFECT_STATUS_SETTLED);
+    expect(after?.generation).toBe(1);
+  });
+
   it('开关关闭：扫描器不启动（回滚后不再消费队列）', async () => {
     process.env.FEATURE_EFFECT_REPLY_MIGRATION = 'false';
     let called = 0;

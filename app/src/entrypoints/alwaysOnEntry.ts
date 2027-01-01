@@ -808,8 +808,10 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
                 assignmentId: record.assignmentId,
                 status: begun.status,
               });
+              // false ⇒ 桥接器跳过本轮执行（准入拒绝须真实生效，而非仅记日志）
+              return false;
             }
-            return;
+            return true;
           }
           if (record.state === ALWAYSON_ASSIGNMENT_STATE_ENDED) {
             const finished = await assignmentCoordinator.finishAssignment(
@@ -826,7 +828,7 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
                   : {}),
               }
             );
-            if (finished.assignment) return;
+            if (finished.assignment) return true;
             // 未经过 running 就 ended（如工作区不可用跳过）⇒ 保留既有落库语义
           }
           await upsertTicketAssignment({
@@ -848,6 +850,7 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
               : {}),
             updatedAt: Date.now(),
           });
+          return true;
         },
       });
     },

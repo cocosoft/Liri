@@ -195,6 +195,14 @@ export interface SwarmAgentStatusData {
   currentTask?: string;
   /** 关联的 Agent ID */
   connections: string[];
+  /** O0-3/O1-2：批次/会话归属（AgentSwarm 发布载荷） */
+  swarmSessionId?: string;
+  sessionId?: string;
+  detail?: string;
+  durationMs?: number;
+  tokens?: number;
+  retry?: boolean;
+  attempt?: number;
 }
 
 /** O1-2/O0-3：Swarm Agent 状态字面量单一事实源（发布方引用常量，不裸写状态词） */

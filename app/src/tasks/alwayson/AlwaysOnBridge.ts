@@ -171,7 +171,7 @@ export interface AlwaysOnBridgeDeps {
    * 既有部署零影响）。语义见参考实现 `docs/001-domain.md:36`：Assignment 独立于
    * 工作项生命周期，一个工作项先后可有多次派工。
    */
-  recordAssignment?: (record: AlwaysOnAssignmentRecord) => Promise<void>;
+  recordAssignment?: (record: AlwaysOnAssignmentRecord) => Promise<boolean | void>;
 }
 
 /**
@@ -419,12 +419,12 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
       workspacePath?: string;
       endedAt?: number;
     } = {}
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const sink = deps.recordAssignment;
     const plan = lastPlan;
-    if (!sink || !plan) return;
+    if (!sink || !plan) return true;
     try {
-      await sink({
+      const admitted = await sink({
         assignmentId: plan.id,
         workItemId: deps.workItemId ?? plan.id,
         executor: 'alwayson',
@@ -432,6 +432,8 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
         startedAt: assignmentStartedAt || Date.now(),
         ...extra,
       });
+      // O1-2：running 准入被拒（唯一 active Assignment / 槽位满）⇒ 调用方跳过本轮执行
+      return admitted !== false;
     } catch (error) {
       // @ignore-catch — 派工记录失败不阻断本轮执行
       cg3Log('tasks:alwayson:bridge', 'warn', 'assignment:record-failed', {
@@ -440,6 +442,7 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
         state,
         error: error instanceof Error ? error.message : String(error),
       });
+      return true;
     }
   };
 
@@ -621,11 +624,17 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
       const sid = await ensureSession();
       turnSessionId = sid;
       // P34：会话确定后再记 running（记录里带上 sessionId，供产物归属反查）
-      // O1-2：同时持久化 per-work workspacePath，重启恢复时据此检查现场
-      await recordAssignment('running', {
+      // O1-2：同时持久化 per-work workspacePath，重启恢复时据此检查现场；
+      // 准入被拒（同一工作项已有 active 派工 / 槽位已满）⇒ 本轮不执行。
+      const admitted = await recordAssignment('running', {
         sessionId: sid,
         ...(ws?.cwd ? { workspacePath: ws.cwd } : {}),
       });
+      if (!admitted) {
+        throw new Error(
+          'admission-denied: 同一工作项已有活动派工或 worker 槽位已满，本轮跳过执行'
+        );
+      }
       // v2 P1：本轮工具 cwd = 隔离区（工具执行侧读 `metadata.workspacePath`）。
       await deps.setSessionWorkspace(sid, ws.cwd);
       output = await deps.sendPrompt(

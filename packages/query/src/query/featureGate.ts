@@ -9,7 +9,8 @@
  * 永远打不开（用户在设置里开了也没用）。
  *
  * 本模块是**用户可配门控的唯一解析入口**：优先级 = env（运维/灰度）> 用户设置 > `feature()`。
- * 只有登记在 {@link USER_CONFIG_KEYS} 的开关才读配置；其余开关逐字走 `feature()`（零行为变化）。
+ * 只有登记在 `USER_FEATURE_CONFIG_KEYS`（`@openliri/infra/config/featureGateKeys`）的开关才读配置；
+ * 其余开关逐字走 `feature()`（零行为变化）。
  *
  * ⚠️ 生效时机：调用方**每轮/每次请求**重新解析（不缓存），所以设置页改动立即生效，无需重启。
  *

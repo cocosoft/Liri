@@ -320,6 +320,14 @@ export interface CockpitSnapshotDto {
   };
   /** `null` = 计数读取失败（缺失不等于 0） */
   effects: CockpitEffectCountsDto | null;
+  /** O1-3：失败终态 effects 健康问题摘要（读不到 ⇒ null） */
+  effectProblems?: Array<{
+    kind: string;
+    key: string;
+    attempts: number;
+    lastError?: string;
+    updatedAt: number;
+  }> | null;
 }
 
 /** 工作项完整历史（P39-b-2） */

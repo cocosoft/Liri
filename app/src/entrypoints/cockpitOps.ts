@@ -76,6 +76,8 @@ export function createCockpitOps(): CockpitOpsPort {
       const effects = tasks.toEffectCountsSummary(
         await tasks.getEffectCounts()
       );
+      // O1-3：失败终态 effects 健康问题摘要（读不到 ⇒ null，不伪造 0）
+      const effectProblems = await tasks.getEffectProblems();
       return {
         generatedAt: snapshot.generatedAt,
         groups: snapshot.groups.map((group) => ({
@@ -85,6 +87,7 @@ export function createCockpitOps(): CockpitOpsPort {
         })),
         metrics: { ...snapshot.metrics },
         effects,
+        effectProblems,
       };
     },
 

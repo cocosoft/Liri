@@ -311,6 +311,8 @@ export const enWorkspaceOffice = {
   pdfOverlayTextStrokeWidth: "Stroke width",
   pdfOverlayRotateLeft: "Rotate -15°",
   pdfOverlayRotateRight: "Rotate +15°",
+  pdfOverlayScaleDown: "Scale -10%",
+  pdfOverlayScaleUp: "Scale +10%",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

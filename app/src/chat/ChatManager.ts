@@ -515,8 +515,8 @@ export class ChatManagerImpl
 
   /**
    * A4a 拆分：启动初始化已迁至 `ChatBootstrap.initialize`（薄转发）。
-   * 原 `_cleanStalePidFiles` / `_migrateHomeFromProjectToUser` / `_resumePendingSessions` /
-   * `_loadSessionsFromGateway` 仅被本簇调用 ⇒ 整体迁出；`_resumeFailCount` 熔断计数随之迁入。
+   * 原 `_cleanStalePidFiles` / `_resumePendingSessions` / `_loadSessionsFromGateway`
+   * 仅被本簇调用 ⇒ 整体迁出；`_resumeFailCount` 熔断计数随之迁入。
    */
   async initialize(): Promise<void> {
     await this._bootstrap.initialize();

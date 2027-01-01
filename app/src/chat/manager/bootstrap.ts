@@ -9,7 +9,7 @@
  *
  * **职责（单一）**：
  *   ① `ensureSessionsLoaded`：幂等加载会话（迁移 → `SessionGateway.initialize` → 从网关装载）
- *   ② 遗留数据迁移（项目路径 → `~/.pyapp/data`）与残留 PID 锁清理（启动期维护）
+ *   ② 残留 PID 锁清理（启动期维护）
  *   ③ `initialize`：启动编排（LLM client / 活跃度追踪 / 生命周期事件连线 / 回滚系统 /
  *      Durable Resume 扫描与熔断）
  *   ④ `resumePendingSessions`：Durable Resume —— 扫描 DB 检查点并恢复中断会话
@@ -28,7 +28,6 @@
 
 import fs from 'fs';
 import path from 'path';
-import { homedir } from 'node:os';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { unwrapNestedToolResultText } from '@openliri/infra/utils/toolContract';
@@ -79,11 +78,6 @@ export class ChatBootstrap {
   async ensureSessionsLoaded(): Promise<void> {
     if (this._sessionsLoaded) return;
     try {
-      // 迁移旧路径遗留数据到 ~/.pyapp（一次性，幂等）—— 必须在加载会话前执行，
-      // 否则新复制进来的旧会话无法被本次加载识别。
-      // 注：放在 ensureSessionsLoaded（启动时调用）而非 initialize（延迟 LLM 初始化），
-      // 确保后端启动即完成数据统一，不依赖首次聊天。
-      await this.migrateHomeFromProjectToUser();
       await this.deps.getSessionGateway().initialize();
       await this.loadSessionsFromGateway();
       this._sessionsLoaded = true;
@@ -131,115 +125,6 @@ export class ChatBootstrap {
       }
     } catch {
       // 非关键路径，静默降级
-    }
-  }
-
-  /**
-   * 迁移：旧版项目路径 → 用户主目录（一次性，幂等）
-   *
-   * 2026-08-18 resolvePyappHome() 统一为 ~/.pyapp 后，历史遗留数据位于
-   * <projectRoot>/app/data/pyapp/data，且原迁移函数因「curHome 已为主目录」
-   * 的早退条件成为死代码，遗留数据从未迁移。本实现直接检测遗留路径，
-   * 将新目录缺失的文件合并到 ~/.pyapp/data/，完成后写标记避免重复复制。
-   *
-   * 排除项（重型循环产物 / 运行时日志，避免无价值复制）：checkpoints /
-   * snapshots / transcripts / logs / otel-traces / run-logs / traces /
-   * backups / background / cache / analytics / artifacts / chat_sessions /
-   * chronos / governance / locks / oauth / pairings / permissions /
-   * security / state / team-memory / teams / tmp 及 app.db*（新库为事实来源）。
-   */
-  private async migrateHomeFromProjectToUser(): Promise<void> {
-    try {
-      const { resolveProjectRoot } =
-        await import('@openliri/infra/environment');
-      const oldDataDir = path.join(
-        resolveProjectRoot(),
-        'app',
-        'data',
-        'pyapp',
-        'data'
-      );
-      const newDataDir = path.join(homedir(), '.pyapp', 'data');
-      const marker = path.join(newDataDir, '.home-migration-v1');
-
-      if (fs.existsSync(marker)) return; // 已迁移
-      if (!fs.existsSync(oldDataDir)) return; // 无遗留数据
-      if (!fs.existsSync(newDataDir)) return; // 新目录未就绪
-
-      const SKIP_TOP = new Set([
-        'checkpoints',
-        'snapshots',
-        'transcripts',
-        'logs',
-        'otel-traces',
-        'run-logs',
-        'traces',
-        'backups',
-        'background',
-        'cache',
-        'analytics',
-        'artifacts',
-        'chat_sessions',
-        'chronos',
-        'governance',
-        'locks',
-        'oauth',
-        'pairings',
-        'permissions',
-        'security',
-        'state',
-        'team-memory',
-        'teams',
-        'tmp',
-        'app.db',
-        'app.db-shm',
-        'app.db-wal',
-      ]);
-
-      let copied = 0;
-      let skipped = 0;
-
-      const walk = (src: string, dst: string): void => {
-        if (!fs.existsSync(src)) return;
-        const st = fs.statSync(src);
-        if (st.isDirectory()) {
-          if (src.endsWith('pid')) return; // 跳过会话锁目录
-          for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-            walk(path.join(src, entry.name), path.join(dst, entry.name));
-          }
-          return;
-        }
-        if (src.endsWith('-shm') || src.endsWith('-wal')) return; // SQLite 残留 journal
-        if (fs.existsSync(dst)) {
-          skipped++;
-          return;
-        }
-        try {
-          fs.mkdirSync(path.dirname(dst), { recursive: true });
-          fs.copyFileSync(src, dst);
-          copied++;
-        } catch {
-          /* 单项失败跳过 */
-        }
-      };
-
-      for (const entry of fs.readdirSync(oldDataDir, {
-        withFileTypes: true,
-      })) {
-        if (SKIP_TOP.has(entry.name)) continue;
-        walk(
-          path.join(oldDataDir, entry.name),
-          path.join(newDataDir, entry.name)
-        );
-      }
-
-      fs.writeFileSync(marker, new Date().toISOString(), 'utf-8');
-      logger.info(
-        `遗留数据已从项目路径迁移到用户主目录: ${oldDataDir} → ${newDataDir}（复制 ${copied}，跳过 ${skipped}）`
-      );
-    } catch (err) {
-      // 非致命：迁移失败不影响启动，标记未写则下次启动重试
-      handleError(err, { module: 'chat:manager', action: 'migrateHome' });
     }
   }
 
@@ -784,3 +669,4 @@ export class ChatBootstrap {
     }
   }
 }
+

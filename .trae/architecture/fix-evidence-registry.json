@@ -10998,8 +10998,6 @@
         "packages/sandbox/src/sandbox/landlock/LandlockDetector.ts",
         "packages/sandbox/src/sandbox/landlock/runWithLandlock.ts",
         "packages/tool-runtime/src/tool-runtime/bash/bashLandlockGap.ts",
-        "app/src/scripts/batch-test-v2.ts",
-        "app/src/scripts/batch-test-v3.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
       "tests": [],
@@ -11170,7 +11168,6 @@
       },
       "code": [
         "packages/evals/src/evals/tasks/smoke.ts",
-        "app/src/scripts/batch-test-all.ts",
         "packages/infra/src/utils/bash/registry.ts",
         "app/src/tools/ToolBuilder.ts",
         ".trae/architecture/hardcode-gate-baseline.json"

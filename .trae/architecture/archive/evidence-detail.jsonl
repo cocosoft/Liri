@@ -5957,9 +5957,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#1","i":0,"c":"packages/sandbox/src/sandbox/landlock/LandlockDetector.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#2","i":0,"c":"packages/sandbox/src/sandbox/landlock/runWithLandlock.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashLandlockGap.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#4","i":0,"c":"app/src/scripts/batch-test-v2.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#5","i":0,"c":"app/src/scripts/batch-test-v3.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#6","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-83","k":"title","i":0,"c":"U-20/B5-2-83：分区搜索集 / 转写时长 / STT 提供者标识按域命名"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-83","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-83","k":"notes","i":0,"c":"orchestration 的搜索集用于并发分区 ⇒ PARTITIONER_SEARCH_TOOLS（守卫用例同步）；流式 STT 的 30s 滑窗 ⇒ STT_MAX_TRANSCRIBE_SECONDS；两家 STT 提供者标识各自加域前缀；基线 153→149。"}
@@ -6009,10 +6007,9 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"notes","i":0,"c":"evals 冒烟任务与批测脚本各自解析仓库根 ⇒ EVAL_/BATCH_TEST_ 前缀；utils/bash/registry 的命令名集合与 bashCommandPolicy 的字符串前缀表同名异形 ⇒ DANGEROUS_COMMAND_NAMES；ToolBuilder 本地默认值 ⇒ BUILDER_TOOL_DEFAULTS；基线 131→128。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#0","i":0,"c":"packages/evals/src/evals/tasks/smoke.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#1","i":0,"c":"app/src/scripts/batch-test-all.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#2","i":0,"c":"packages/infra/src/utils/bash/registry.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#3","i":0,"c":"app/src/tools/ToolBuilder.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#1","i":0,"c":"packages/infra/src/utils/bash/registry.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#2","i":0,"c":"app/src/tools/ToolBuilder.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-89","k":"title","i":0,"c":"U-20/B5-2-89：client 六组同名常量按域命名"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-89","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-89","k":"notes","i":0,"c":"缓存上限（10/20）、画布内边距（50/16）、重试次数（5/3）、两个 localStorage 键、长/短星期键、项目 API 与空基址均语义不同 ⇒ 按域改名；常量值零改动（含 storage 键）；基线 128→122。"}

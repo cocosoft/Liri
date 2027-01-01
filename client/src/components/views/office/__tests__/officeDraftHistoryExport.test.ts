@@ -93,6 +93,55 @@ describe("formatDraftHistoryText", () => {
     ).toEqual([1, 2, 3]);
   });
 
+  it("关键字搜索匹配摘要、增删内容、备注与定位引用", () => {
+    const now = 1000;
+    const ops = [
+      {
+        revision: 1,
+        origin: "user" as const,
+        op: "set",
+        summary: "人工修改标题",
+        timestamp: now,
+      },
+      {
+        revision: 2,
+        origin: "ai" as const,
+        op: "set",
+        summary: "AI 修改正文",
+        timestamp: now,
+        reference: "[[office:a.docx#docx:paragraph=2]]",
+        changeSummary: {
+          mode: "text" as const,
+          changed: true,
+          summary: "AI 修改正文",
+          additions: ["新增要点"],
+          removals: ["旧段落"],
+          note: "重写第二段",
+        },
+      },
+    ];
+    const search = (keyword: string) =>
+      filterDraftHistoryOperations(ops, {
+        origin: "all",
+        time: "all",
+        keyword,
+        now,
+      }).map((op) => op.revision);
+    expect(search("标题")).toEqual([1]);
+    expect(search("新增要点")).toEqual([2]);
+    expect(search("重写第二段")).toEqual([2]);
+    expect(search("paragraph=2")).toEqual([2]);
+    expect(search("不存在")).toEqual([]);
+    expect(
+      filterDraftHistoryOperations(ops, {
+        origin: "ai",
+        time: "all",
+        keyword: "标题",
+        now,
+      }),
+    ).toEqual([]);
+  });
+
   it("JSON 导出保留操作元数据字段", () => {
     const parsed = JSON.parse(
       formatDraftHistoryJson({

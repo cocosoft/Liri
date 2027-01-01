@@ -47,6 +47,7 @@ import { sendApiError } from './handler-utils';
 // 改用**进程内共享**的 ChatManager（同层 `chat-handlers.ts` 早已如此：SSE 分发链用
 // `getCoreAPI().chatManager?.abortSessionStream()`）⇒ 检查点真作用于活跃会话。
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import { rejectIfSessionUnavailable } from './session-handlers-utils';
 
 /** 活跃的 TAORLoop 实例注册表（由 ChatManager 和 PDCA 注册） */
 const activeLoops = new Map<string, TaorLoopPort>();
@@ -82,6 +83,41 @@ export function registerTAORLoop(sessionId: string, loop: TaorLoopPort): void {
  */
 export function unregisterTAORLoop(sessionId: string): void {
   activeLoops.delete(sessionId);
+}
+
+/** 按 checkpointId 解析归属会话并校验当前 principal 可访问；不可访问回 404 */
+async function rejectCheckpointIfForeign(
+  chatManager: {
+    listCheckpoints?: (sessionId: string) => Promise<unknown[]>;
+    getCheckpoint?: (id: string) => Promise<unknown>;
+  },
+  cpId: string,
+  res: ServerResponse
+): Promise<void> {
+  let checkpoint: unknown = undefined;
+  try {
+    const cp = await chatManager.getCheckpoint?.(cpId);
+    if (cp) checkpoint = cp;
+  } catch {
+    // @ignore-catch — 查询失败按未命中处理，由底层操作 fail-closed
+  }
+  if (!checkpoint) {
+    try {
+      const all = (await chatManager.listCheckpoints?.('')) ?? [];
+      checkpoint = all.find(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          (item as { id?: unknown }).id === cpId
+      );
+    } catch {
+      // @ignore-catch — 同上
+    }
+  }
+  const sid = (checkpoint as { sessionId?: unknown } | undefined)?.sessionId;
+  if (typeof sid === 'string' && sid) {
+    await rejectIfSessionUnavailable(getCoreAPI(), sid, res);
+  }
 }
 
 /** JSON 响应辅助 */
@@ -132,6 +168,9 @@ export async function handleListCheckpoints(
   }
 
   try {
+    if (await rejectIfSessionUnavailable(getCoreAPI(), params.id, res)) {
+      return;
+    }
     const loop = activeLoops.get(params.id);
     if (!loop) {
       sendJson(res, { checkpoints: [] });
@@ -172,6 +211,9 @@ export async function handleResumeCheckpoint(
   }
 
   try {
+    if (await rejectIfSessionUnavailable(getCoreAPI(), params.id, res)) {
+      return;
+    }
     const loop = activeLoops.get(params.id);
     if (!loop) {
       sendApiError(res, {
@@ -215,6 +257,9 @@ export async function handlePdcaListCheckpoints(
   }
 
   try {
+    if (await rejectIfSessionUnavailable(getCoreAPI(), params.taskId, res)) {
+      return;
+    }
     const loop = activeLoops.get(params.taskId);
     if (!loop) {
       sendJson(res, { checkpoints: [] });
@@ -255,6 +300,9 @@ export async function handlePdcaResumeCheckpoint(
   }
 
   try {
+    if (await rejectIfSessionUnavailable(getCoreAPI(), params.taskId, res)) {
+      return;
+    }
     const loop = activeLoops.get(params.taskId);
     if (!loop) {
       sendApiError(res, {
@@ -291,6 +339,9 @@ export async function handleCreateCheckpoint(
   try {
     const body = await ctx.readRequestBody(req);
     const { sessionId, label } = JSON.parse(body);
+    if (await rejectIfSessionUnavailable(getCoreAPI(), sessionId, res)) {
+      return;
+    }
     const chatManager = getCoreAPI().getChatManager();
     const cpId = await chatManager.createCheckpoint(sessionId, label);
     sendJson(res, { id: cpId, sessionId, label });
@@ -328,6 +379,14 @@ export async function handleGetCheckpoint(
       });
       return;
     }
+    const cpSessionId = (checkpoint as { sessionId?: unknown }).sessionId;
+    if (
+      typeof cpSessionId === 'string' &&
+      cpSessionId &&
+      (await rejectIfSessionUnavailable(getCoreAPI(), cpSessionId, res))
+    ) {
+      return;
+    }
     sendJson(res, checkpoint);
   } catch (err) {
     ctx.sendError(res, err);
@@ -345,6 +404,8 @@ export async function handleRollbackCheckpoint(
 ): Promise<void> {
   try {
     const chatManager = getCoreAPI().getChatManager();
+    await rejectCheckpointIfForeign(chatManager, cpId, res);
+    if (res.headersSent) return;
     await chatManager.rollbackToCheckpoint(cpId);
     sendJson(res, { success: true, checkpointId: cpId });
   } catch (err) {
@@ -363,6 +424,8 @@ export async function handleDeleteCheckpoint(
 ): Promise<void> {
   try {
     const chatManager = getCoreAPI().getChatManager();
+    await rejectCheckpointIfForeign(chatManager, cpId, res);
+    if (res.headersSent) return;
     await chatManager.deleteCheckpoint(cpId);
     sendJson(res, { success: true, checkpointId: cpId });
   } catch (err) {
@@ -383,6 +446,9 @@ export async function handleSaveLatestCheckpoint(
   sessionId: string
 ): Promise<void> {
   try {
+    if (await rejectIfSessionUnavailable(getCoreAPI(), sessionId, res)) {
+      return;
+    }
     const body = await ctx.readRequestBody(req);
     const parsed = JSON.parse(body) as {
       label?: string;
@@ -413,6 +479,9 @@ export async function handleDeleteLatestCheckpoint(
   sessionId: string
 ): Promise<void> {
   try {
+    if (await rejectIfSessionUnavailable(getCoreAPI(), sessionId, res)) {
+      return;
+    }
     const chatManager = getCoreAPI().getChatManager();
     const latest = await chatManager.getLatestCheckpoint(sessionId);
     if (latest) {

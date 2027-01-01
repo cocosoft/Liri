@@ -1030,46 +1030,17 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     if (!read || !readSid) return [];
     try {
       const events = await read(readSid);
-      const states = new Map<
-        string,
-        { status: string; text: string; source: string; createdAt: number }
-      >();
-      for (const ev of events) {
-        if (ev.type !== 'context/steering') continue;
-        const d = (ev.data ?? {}) as Record<string, unknown>;
-        const inputId = typeof d.inputId === 'string' ? d.inputId : '';
-        const status = typeof d.status === 'string' ? d.status : '';
-        if (!inputId || !status) continue;
-        const existing = states.get(inputId);
-        if (status === 'queued' && !existing) {
-          states.set(inputId, {
-            status,
-            text:
-              typeof d.message === 'string'
-                ? d.message
-                : typeof d.text === 'string'
-                  ? d.text
-                  : '',
-            source: typeof d.source === 'string' ? d.source : 'user',
-            createdAt:
-              typeof d.createdAt === 'number'
-                ? d.createdAt
-                : (ev.time ?? Date.now()),
-          });
-        } else if (
-          existing &&
-          existing.status === 'queued' &&
-          (status === 'admitted' || status === 'canceled')
-        ) {
-          existing.status = status;
-        }
-      }
-      const queued = [...states.entries()].filter(
-        ([, item]) => item.status === 'queued'
+      // #2870：与流式 ReAct 路径共用 deriveSessionInputQueue（唯一队列状态机），
+      // 正确处理 update 文本覆盖、reorder 顺序与非法迁移；不再自建首见顺序 Map。
+      const { deriveSessionInputQueue } = await import(
+        '@modules/session/kernel/SessionInputQueue'
       );
+      const queued = deriveSessionInputQueue(
+        events as unknown as Parameters<typeof deriveSessionInputQueue>[0]
+      ).filter((item) => item.status === 'queued');
       if (queued.length === 0) return [];
       const admitted: SteeringEntry[] = [];
-      for (const [inputId, item] of queued) {
+      for (const item of queued) {
         const result = await this.deps.appendStreamEvent?.(readSid, {
           type: 'context/steering',
           seq: 0,
@@ -1079,9 +1050,12 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
             message: item.text,
             text: item.text,
             source: item.source,
-            inputId,
+            inputId: item.inputId,
             status: 'admitted',
             createdAt: item.createdAt,
+            ...(item.idempotencyKey
+              ? { idempotencyKey: item.idempotencyKey }
+              : {}),
           },
         });
         if (result && result.ok === false) continue;

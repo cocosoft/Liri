@@ -9,7 +9,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { resolveScopedDataDir } from '@openliri/infra/environment';
 import type {
   SessionCheckpoint,
   CheckpointStorage,
@@ -83,7 +83,8 @@ export async function unlinkCheckpointFileWithRetry(
 }
 
 export class FileCheckpointStorage implements CheckpointStorage {
-  private storageDir: string;
+  /** 构造期显式目录（测试/自定义）；缺省按当前请求 principal 动态解析 scoped data dir */
+  private explicitStorageDir?: string;
   /**
    * 每会话的检查点索引（A4，2026-11-05）——把「每次写入都重扫目录 + 读全部文件」
    * 改为「首次按需扫描一次，之后随写入增量维护」。
@@ -99,23 +100,32 @@ export class FileCheckpointStorage implements CheckpointStorage {
   >();
 
   constructor(storageDir?: string) {
-    if (storageDir) {
-      this.storageDir = path.resolve(storageDir);
-    } else {
-      this.storageDir = path.join(resolveDataDir(), CHECKPOINT_DIR_DEFAULT);
-    }
+    if (storageDir) this.explicitStorageDir = path.resolve(storageDir);
     this.ensureDir();
+  }
+
+  /** 当前 principal 的检查点目录；本地身份保持 `data/checkpoints` 不变 */
+  private resolveStorageDir(): string {
+    return (
+      this.explicitStorageDir ??
+      path.join(resolveScopedDataDir(), CHECKPOINT_DIR_DEFAULT)
+    );
   }
 
   /** 确保存储目录存在 */
   private ensureDir(): void {
-    if (!fs.existsSync(this.storageDir)) {
-      fs.mkdirSync(this.storageDir, { recursive: true });
+    const dir = this.resolveStorageDir();
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
     }
   }
 
   getStorageDir(): string {
-    return this.storageDir;
+    return this.resolveStorageDir();
+  }
+
+  private indexKey(sessionId: string): string {
+    return `${this.resolveStorageDir()}\0${sessionId}`;
   }
 
   /** 生成检查点文件名 */
@@ -125,7 +135,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
 
   private filePathFor(sessionId: string, checkpointId: string): string {
     return path.join(
-      this.storageDir,
+      this.resolveStorageDir(),
       `checkpoint-${sessionId}-${checkpointId}.json`
     );
   }
@@ -153,7 +163,8 @@ export class FileCheckpointStorage implements CheckpointStorage {
   ): Promise<void> {
     const { sessionId } = checkpoint;
     try {
-      let entries = this.sessionIndex.get(sessionId);
+      const idxKey = this.indexKey(sessionId);
+      let entries = this.sessionIndex.get(idxKey);
       if (!entries) {
         entries = new Map();
         for (const cp of await this.loadCheckpoints(sessionId)) {
@@ -162,7 +173,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
             autoCreated: cp.autoCreated === true,
           });
         }
-        this.sessionIndex.set(sessionId, entries);
+        this.sessionIndex.set(idxKey, entries);
       }
       entries.set(checkpoint.id, {
         createdAt: checkpoint.createdAt,
@@ -203,7 +214,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
       }
     } catch (e) {
       // 索引失效（例如外部按龄清理）⇒ 下次写入重新建立权威索引
-      this.sessionIndex.delete(sessionId);
+      this.sessionIndex.delete(this.indexKey(sessionId));
       logger.warn('Failed to enforce max checkpoints', {
         sessionId,
         error: e instanceof Error ? e.message : String(e),
@@ -216,7 +227,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
     checkpointId: string
   ): Promise<SessionCheckpoint | null> {
     try {
-      const files = await fs.promises.readdir(this.storageDir);
+      const files = await fs.promises.readdir(this.resolveStorageDir());
       const pattern = new RegExp(
         `checkpoint-.+-${escapeRegex(checkpointId)}\\.json$`
       );
@@ -224,7 +235,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
       if (!matched) return null;
 
       const content = await fs.promises.readFile(
-        path.join(this.storageDir, matched),
+        path.join(this.resolveStorageDir(), matched),
         'utf-8'
       );
       return JSON.parse(content) as SessionCheckpoint;
@@ -241,7 +252,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
   /** 按 sessionId 加载所有检查点（按创建时间倒序） */
   async loadCheckpoints(sessionId: string): Promise<SessionCheckpoint[]> {
     try {
-      const files = await fs.promises.readdir(this.storageDir);
+      const files = await fs.promises.readdir(this.resolveStorageDir());
       const pattern = new RegExp(
         `^checkpoint-${escapeRegex(sessionId)}-.+\\.json$`
       );
@@ -252,7 +263,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
       for (const file of matched) {
         try {
           const content = await fs.promises.readFile(
-            path.join(this.storageDir, file),
+            path.join(this.resolveStorageDir(), file),
             'utf-8'
           );
           checkpoints.push(JSON.parse(content) as SessionCheckpoint);
@@ -285,14 +296,14 @@ export class FileCheckpointStorage implements CheckpointStorage {
       entries.delete(checkpointId);
     }
     try {
-      const files = await fs.promises.readdir(this.storageDir);
+      const files = await fs.promises.readdir(this.resolveStorageDir());
       const pattern = new RegExp(
         `checkpoint-.+-${escapeRegex(checkpointId)}\\.json$`
       );
       const matched = files.find((f) => pattern.test(f));
       if (!matched) return;
 
-      await unlinkCheckpointFileWithRetry(path.join(this.storageDir, matched));
+      await unlinkCheckpointFileWithRetry(path.join(this.resolveStorageDir(), matched));
     } catch (err) {
       logger.warn('Failed to delete checkpoint', {
         checkpointId,
@@ -305,9 +316,9 @@ export class FileCheckpointStorage implements CheckpointStorage {
   /** 删除某 session 所有检查点 */
   async deleteSessionCheckpoints(sessionId: string): Promise<void> {
     // 索引整体失效（删除可能部分失败 ⇒ 下次写入重新做权威扫描）
-    this.sessionIndex.delete(sessionId);
+    this.sessionIndex.delete(this.indexKey(sessionId));
     try {
-      const files = await fs.promises.readdir(this.storageDir);
+      const files = await fs.promises.readdir(this.resolveStorageDir());
       const pattern = new RegExp(
         `^checkpoint-${escapeRegex(sessionId)}-.+\\.json$`
       );
@@ -315,7 +326,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
 
       for (const file of matched) {
         try {
-          await unlinkCheckpointFileWithRetry(path.join(this.storageDir, file));
+          await unlinkCheckpointFileWithRetry(path.join(this.resolveStorageDir(), file));
         } catch (delErr) {
           // KB-CKPT-DEL-ENTRY（2026-08-29）：单文件删除失败静默 continue → 残留检查点
           logger.warn('删除检查点文件失败，跳过', {
@@ -337,7 +348,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
   /** 获取某 session 检查点数量 */
   async getCheckpointCount(sessionId: string): Promise<number> {
     try {
-      const files = await fs.promises.readdir(this.storageDir);
+      const files = await fs.promises.readdir(this.resolveStorageDir());
       const pattern = new RegExp(
         `^checkpoint-${escapeRegex(sessionId)}-.+\\.json$`
       );
@@ -365,7 +376,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
     // 按龄清理会绕过索引删文件 ⇒ 索引整体失效，下次写入重建
     this.sessionIndex.clear();
     try {
-      const files = await fs.promises.readdir(this.storageDir);
+      const files = await fs.promises.readdir(this.resolveStorageDir());
       let count = 0;
 
       for (const file of files) {
@@ -373,7 +384,7 @@ export class FileCheckpointStorage implements CheckpointStorage {
           continue;
         }
         try {
-          const filePath = path.join(this.storageDir, file);
+          const filePath = path.join(this.resolveStorageDir(), file);
           const stat = await fs.promises.stat(filePath);
           if (stat.mtimeMs < expireTime) {
             await unlinkCheckpointFileWithRetry(filePath);

@@ -22,7 +22,6 @@
 
 import {
   EventLogStorage,
-  MessageToEventMigrator,
   parseSessionSummaries,
   findSummaryByKeyword,
   classifyTurnTail,
@@ -305,19 +304,6 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
       resolveScope()
     );
     if (staleRejected) return staleRejected;
-    if (!eventLog.exists()) {
-      const migrator = new MessageToEventMigrator(
-        eventLog,
-        sessionId,
-        resolveWorktreeHash()
-      );
-      if (migrator.needsMigration()) {
-        logger.info('chat:manager 流式前自动触发事件日志迁移', {
-          sessionId,
-        });
-        await migrator.migrate();
-      }
-    }
 
     // 测试替身可能只实现 exists/append；真实 EventLogStorage 具备 read/getTailSeq，
     // 必须走 fail-closed 不变量校验。
@@ -488,23 +474,9 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
     clearTurnSuspended(sessionId, turn);
   }
 
-  /** 首次使用前的 eventLog 就绪（懒建 + 旧数据迁移；`appendStreamEvent` 同款逻辑收敛复用） */
+  /** 首次使用前的 eventLog 就绪（懒建；旧数据由启动期单向迁移处理） */
   async ensureEventLogReady(sessionId: string): Promise<EventLogStorage> {
-    const eventLog = this.getOrCreateEventLog(sessionId);
-    if (!eventLog.exists()) {
-      const migrator = new MessageToEventMigrator(
-        eventLog,
-        sessionId,
-        resolveWorktreeHash()
-      );
-      if (migrator.needsMigration()) {
-        logger.info('chat:manager 流式前自动触发事件日志迁移', {
-          sessionId,
-        });
-        await migrator.migrate();
-      }
-    }
-    return eventLog;
+    return this.getOrCreateEventLog(sessionId);
   }
 
   /**

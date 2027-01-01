@@ -44,7 +44,10 @@
   "entries": [
     {
       "file": "packages/channels/src/channels/routing/messageRouter.ts",
-      "patterns": ["coreapi.chatstream", "execution.acquire"],
+      "patterns": [
+        "coreapi.chatstream",
+        "execution.acquire"
+      ],
       "label": "渠道 Router（入站消息 → 对话轮）",
       "status": "verified",
       "ledger": "attached",
@@ -52,7 +55,9 @@
     },
     {
       "file": "app/src/infrastructure/http/handlers/chatRequestHandlers.ts",
-      "patterns": ["coreapi.chat"],
+      "patterns": [
+        "coreapi.chat"
+      ],
       "label": "HTTP API 非流式对话入口（自 chat-handlers 拆分）",
       "status": "partial",
       "ledger": "not-applicable",
@@ -60,23 +65,20 @@
     },
     {
       "file": "app/src/infrastructure/http/handlers/chatStreamingHandlers.ts",
-      "patterns": ["coreapi.chatstream", "execution.acquire"],
+      "patterns": [
+        "coreapi.chatstream",
+        "execution.acquire"
+      ],
       "label": "HTTP API 流式对话入口（自 chat-handlers 拆分）",
       "status": "partial",
       "ledger": "gated",
       "notes": "流式：P0-2 接入（灰度 CLIENT_STREAM_EXECUTION，默认关）——acquire + 注入 executionId + 三处结算；未接取消信号。"
     },
     {
-      "file": "app/src/infrastructure/http/handlers/workspacesProjectHandlers.ts",
-      "patterns": ["coreapi.chat"],
-      "label": "工作区项目任务分解（自 workspaces-handlers 拆分）",
-      "status": "not-applicable",
-      "ledger": "not-applicable",
-      "notes": "单次 LLM 调用产出任务树 JSON；不建会话、不调用工具 ⇒ 无执行身份/记账/恢复需求。"
-    },
-    {
       "file": "app/src/infrastructure/http/handlers/workspaces-handlers.ts",
-      "patterns": ["coreapi.chat"],
+      "patterns": [
+        "coreapi.chat"
+      ],
       "label": "工作区任务分解（单次结构化生成）",
       "status": "not-applicable",
       "ledger": "not-applicable",
@@ -84,7 +86,9 @@
     },
     {
       "file": "app/src/infrastructure/http/handlers/routes/a2a-delegator.ts",
-      "patterns": ["delegation.chat"],
+      "patterns": [
+        "delegation.chat"
+      ],
       "label": "A2A 委派（外部智能体 → 本地对话轮）",
       "status": "gap",
       "ledger": "missing",
@@ -92,7 +96,9 @@
     },
     {
       "file": "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts",
-      "patterns": ["subagent.toolExecute"],
+      "patterns": [
+        "subagent.toolExecute"
+      ],
       "label": "子代理工具执行（SubAgentEngine.executeToolCall）",
       "status": "gap",
       "ledger": "missing",

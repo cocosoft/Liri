@@ -108,7 +108,7 @@
 - **规则分级**：MUST（违反即阻断）> SHOULD（需登记例外）> MAY（建议）
 - **规则文件总数**：19 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11、`tool-governance.md` TG01–TG09 与 `readme-maintenance.md` RM01–RM08）
 - **可执行检查**：`bun run lint:arch`（`scripts/lint-architecture.ts`，20+ 项检查，含 R48）+ `bun run lint:infra`（物理包边界 **R1–R47**，逐包边界项编号见 R9–R28）
-- **CI 门禁**：`.github/workflows/ci.yml`（`lint:gate-parity` 实测 **78 条** ci 门禁：77 覆盖 + 1 登记豁免 `test:guarded`；数值以门禁实跑输出为准）
+- **CI 门禁**：`.github/workflows/ci.yml`（`lint:gate-parity` 实测 **86 条** ci 门禁：85 覆盖 + 1 登记豁免 `test:guarded`；数值以门禁实跑输出为准）
 - **例外管理**：`scripts/layer-exceptions.json`（带过期衰减机制）
 - **架构治理文档**：`dev_docs/20260809/`（分析报告，非规则源）
 

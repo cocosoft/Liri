@@ -31,14 +31,6 @@ import {
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
-  createInitialSessionReplayState,
-  reduceSessionReplayState,
-  replaySessionEvents,
-  validateSessionEvent,
-  type SessionInvariantViolation,
-  type SessionReplayState,
-} from '@openliri/service/session/state/sessionInvariant';
-import {
   resolveWorktreeHash,
   resolveScopedDataDir,
 } from '@openliri/infra/environment';
@@ -54,23 +46,13 @@ import {
   clearTurnSuspended,
   markTurnEnded,
   markTurnSuspended,
-  releaseTurnEndReservation,
-  tryReserveTurnEnd,
-  type TurnEndAppendOptions,
 } from '../turnEndRegistry';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { CacheService } from '@openliri/infra/cache/CacheService';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
-import { readAllEventLog } from '@modules/session/storage/EventLogReadAll';
 import { EventLogTextBuffer } from '@modules/session/storage/EventLogTextBuffer';
-import {
-  assertScopeCurrent,
-  getActiveExecutionScope,
-  isScopeCurrent,
-  type ScopedStreamAppend,
-  type SessionExecutionScope,
-} from './sessionExecutionScope';
+import type { ScopedStreamAppend } from './sessionExecutionScope';
 import type { KernelSessionReadHook } from './kernelStreamRead';
 import { maxTurnFromKernelEvents } from './kernelStreamRead';
 import {
@@ -101,257 +83,8 @@ const logger = getLogger('chat:manager');
 const EVENT_LOG_CACHE_MAX = 8;
 
 export class ChatEventLogStore extends EventLogReadStoreBase {
-  /** 事件不变量回放态缓存（按 EventLogStorage 实例；实例淘汰后自动重建） */
-  private _replayStates: WeakMap<EventLogStorage, SessionReplayState> | null =
-    null;
-  /** 同实例追加串行队列（校验→落盘→推进回放态必须原子串行） */
-  private _appendQueues: WeakMap<EventLogStorage, Promise<void>> | null = null;
-
   constructor(deps: ChatEventLogStoreDeps) {
     super(deps);
-  }
-
-  private getReplayStates(): WeakMap<EventLogStorage, SessionReplayState> {
-    if (!this._replayStates) this._replayStates = new WeakMap();
-    return this._replayStates;
-  }
-
-  private enqueueGuardedAppend<T>(
-    eventLog: EventLogStorage,
-    task: () => Promise<T>
-  ): Promise<T> {
-    if (!this._appendQueues) this._appendQueues = new WeakMap();
-    const queues = this._appendQueues;
-    const prev = queues.get(eventLog) ?? Promise.resolve();
-    const next = prev.then(task, task);
-    const tail = next.then(
-      () => undefined,
-      () => undefined
-    );
-    queues.set(eventLog, tail);
-    void tail.finally(() => {
-      if (queues.get(eventLog) === tail) queues.delete(eventLog);
-    });
-    return next;
-  }
-
-  /**
-   * 校验候选事件（P1-2，fail-closed）。
-   *
-   * 首次写入时会话事件日志先回放得到当前状态；候选事件按 EventLogStorage 的
-   * seq 分配语义归一后再验证，拒绝时返回结构化违规且不推进状态。
-   */
-  private async validateAppendAgainstReplayState(
-    sessionId: string,
-    eventLog: EventLogStorage,
-    event: LiriEvent
-  ): Promise<
-    | {
-        ok: true;
-        state: SessionReplayState;
-        candidate: LiriEvent;
-        baseTailSeq: number;
-      }
-    | { ok: false; result: AppendStreamEventResult }
-  > {
-    const states = this.getReplayStates();
-    let baseTailSeq = 0;
-    try {
-      baseTailSeq = await eventLog.getTailSeq();
-    } catch (e) {
-      logger.warn('chat:manager 读取事件尾 seq 失败，事件追加 fail-closed', {
-        sessionId,
-        error: String(e),
-      });
-      return {
-        ok: false,
-        result: {
-          ok: false,
-          reason: 'SESSION_INVARIANT_STATE_UNAVAILABLE',
-          tailSeq: 0,
-        },
-      };
-    }
-    let state = states.get(eventLog);
-    if (!state) {
-      if (baseTailSeq === 0) {
-        // 全新会话无需全量 read 回放；直接从初始状态开始（避免触发修复/磁盘读）
-        state = createInitialSessionReplayState(sessionId);
-      } else {
-        try {
-          const existing = await readAllEventLog(eventLog);
-          const replayed = replaySessionEvents(existing, sessionId);
-          state = replayed.state;
-          if (replayed.violations.length > 0) {
-            logger.warn(
-              'chat:manager 历史事件存在不变量违规，按有效事件继续回放',
-              {
-                sessionId,
-                violationCount: replayed.violations.length,
-                codes: [...new Set(replayed.violations.map((v) => v.code))],
-              }
-            );
-          }
-        } catch (e) {
-          logger.warn('chat:manager 加载会话回放态失败，事件追加 fail-closed', {
-            sessionId,
-            error: String(e),
-          });
-          return {
-            ok: false,
-            result: {
-              ok: false,
-              reason: 'SESSION_INVARIANT_STATE_UNAVAILABLE',
-              tailSeq: 0,
-            },
-          };
-        }
-      }
-    }
-    if (baseTailSeq > state.lastSeq) {
-      state = { ...state, lastSeq: baseTailSeq };
-    }
-    states.set(eventLog, state);
-    const targetSeq =
-      event.seq > 0 && event.seq > baseTailSeq ? event.seq : baseTailSeq + 1;
-    const candidate =
-      event.seq === targetSeq
-        ? event
-        : (Object.freeze({ ...event, seq: targetSeq }) as LiriEvent);
-    const violation = validateSessionEvent(state, candidate);
-    if (violation) {
-      logger.warn('chat:manager 事件被会话不变量拒绝写入', {
-        sessionId,
-        eventSeq: candidate.seq,
-        eventType: event.type,
-        code: violation.code,
-        detail: violation.detail,
-      });
-      return {
-        ok: false,
-        result: {
-          ok: false,
-          reason: 'SESSION_INVARIANT_VIOLATION',
-          tailSeq: baseTailSeq,
-          violation,
-        },
-      };
-    }
-    return { ok: true, state, candidate, baseTailSeq };
-  }
-
-  private recordSuccessfulAppend(
-    sessionId: string,
-    event: LiriEvent,
-    tailSeq: number
-  ): void {
-    if (event.type === 'assistant/tool_call') {
-      const data = event.data as { toolCallId: string; name?: string };
-      if (data.toolCallId) {
-        this.deps.getToolCallSeqMap().set(data.toolCallId, tailSeq);
-        if (data.name) {
-          this.deps.getToolCallNameMap().set(data.toolCallId, data.name);
-        }
-      }
-    }
-    if (event.type === 'tool/result') {
-      const data = event.data as { toolCallId?: string; result?: unknown };
-      if (data.toolCallId && !isAwaitingApprovalPayload(data.result)) {
-        this.deps.getToolResultCallIds().add(data.toolCallId);
-      }
-    }
-    if (event.type === 'turn/end') {
-      const turn = (event.data as { turn?: number }).turn ?? 0;
-      this.markTurnEnded(sessionId, turn);
-    }
-  }
-
-  private staleScopeRejection(
-    sessionId: string,
-    event: LiriEvent,
-    scope: SessionExecutionScope | undefined
-  ): AppendStreamEventResult | null {
-    if (!scope) return null;
-    if (scope.sessionId === sessionId && isScopeCurrent(scope)) return null;
-    if (scope.sessionId === sessionId) {
-      try {
-        assertScopeCurrent(scope);
-      } catch {
-        // @ignore-catch — assertScopeCurrent 已计数并抛出，此处仅转换为结构化拒绝结果（不静默吞错）
-      }
-    }
-    logger.warn('chat:manager 事件被过期/跨会话执行作用域拒绝写入', {
-      sessionId,
-      scopeSessionId: scope.sessionId,
-      eventType: event.type,
-      scopeEpoch: scope.epoch,
-      scopeTurn: scope.turnId,
-    });
-    return { ok: false, reason: 'STALE_EXECUTION_COMMIT', tailSeq: 0 };
-  }
-
-  private async appendEventToLog(
-    sessionId: string,
-    eventLog: EventLogStorage,
-    event: LiriEvent,
-    options?: AppendStreamEventOptions
-  ): Promise<AppendStreamEventResult> {
-    const resolveScope = () =>
-      options?.executionScope ?? getActiveExecutionScope(sessionId);
-    const staleRejected = this.staleScopeRejection(
-      sessionId,
-      event,
-      resolveScope()
-    );
-    if (staleRejected) return staleRejected;
-
-    // 测试替身可能只实现 exists/append；真实 EventLogStorage 具备 read/getTailSeq，
-    // 必须走 fail-closed 不变量校验。
-    const canGuard =
-      typeof (eventLog as { read?: unknown }).read === 'function' &&
-      typeof (eventLog as { getTailSeq?: unknown }).getTailSeq === 'function';
-    if (!canGuard) {
-      const legacyResult = await eventLog.append(event);
-      if (legacyResult.ok) {
-        this.recordSuccessfulAppend(sessionId, event, legacyResult.tailSeq);
-      }
-      return {
-        ok: legacyResult.ok,
-        reason: legacyResult.reason,
-        tailSeq: legacyResult.tailSeq,
-      };
-    }
-
-    const checked = await this.validateAppendAgainstReplayState(
-      sessionId,
-      eventLog,
-      event
-    );
-    if (!checked.ok) return checked.result;
-
-    // 异步 seed/校验期间 epoch 可能已推进（切换/删除/新执行）⇒ 写入前再校验一次
-    const staleAfterCheck = this.staleScopeRejection(
-      sessionId,
-      event,
-      resolveScope()
-    );
-    if (staleAfterCheck) return staleAfterCheck;
-
-    const result = await eventLog.append(event);
-    if (result.ok) {
-      if (result.tailSeq > checked.baseTailSeq) {
-        const appliedEvent = Object.freeze({
-          ...checked.candidate,
-          seq: result.tailSeq,
-        }) as LiriEvent;
-        this.getReplayStates().set(
-          eventLog,
-          reduceSessionReplayState(checked.state, appliedEvent)
-        );
-      }
-      this.recordSuccessfulAppend(sessionId, event, result.tailSeq);
-    }
-    return { ok: result.ok, reason: result.reason, tailSeq: result.tailSeq };
   }
 
   /**

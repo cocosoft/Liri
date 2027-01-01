@@ -69,7 +69,7 @@ function setupLegacy() {
 }
 
 describe('会话内核维护命令入口（P3）', () => {
-  test('migrate dry-run 不写；execute 后 shadow 与 preflight 可切换', async () => {
+  test('migrate dry-run 不写；execute 后批量迁移结果正确', async () => {
     const { legacyDir, kernelDir, policyPath } = setupLegacy();
     const dry = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.migrate,
@@ -92,18 +92,6 @@ describe('会话内核维护命令入口（P3）', () => {
     expect(run.command).toBe('migrate');
     if (run.command === 'migrate') {
       expect(run.migration.migrated).toBe(2);
-    }
-
-    const shadow = await runSessionKernelMaintenance({
-      command: SESSION_KERNEL_COMMAND.shadow,
-      legacySessionsDir: legacyDir,
-      kernelSessionsDir: kernelDir,
-    });
-    expect(shadow.command).toBe('shadow');
-    if (shadow.command === 'shadow') {
-      expect(shadow.shadow.total).toBe(2);
-      expect(shadow.shadow.okCount).toBe(2);
-      expect(shadow.shadow.mismatchCount).toBe(0);
     }
 
   });

@@ -8,7 +8,6 @@
  *
  * 命令：
  *   migrate    批量迁移（默认 dry-run；--execute 才写入）
- *   shadow     目录级只读影子扫描
  *   status     只读健康/soak 观测快照（内核会话可读性/代数分布/策略状态）
  *   verify     单会话格式/代际只读校验（--session-id）
  *   rollback-generation 代际回退（--session-id --target-generation；默认 dry-run，--execute 才落盘）
@@ -30,7 +29,7 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <migrate|shadow|status|verify|rollback-generation|doctor|compress|soak|recover|upgrade-format|diff|bisect|replay> \\
+  bun run scripts/session-kernel-maintenance.ts <migrate|status|verify|rollback-generation|doctor|compress|soak|recover|upgrade-format|diff|bisect|replay> \\
     [--html] \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
     [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--limit=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
@@ -92,7 +91,6 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
   }
   if (
     command !== SESSION_KERNEL_COMMAND.migrate &&
-    command !== SESSION_KERNEL_COMMAND.shadow &&
     command !== SESSION_KERNEL_COMMAND.status &&
     command !== SESSION_KERNEL_COMMAND.verify &&
     command !== SESSION_KERNEL_COMMAND.rollbackGeneration &&
@@ -106,7 +104,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.replay
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: migrate|shadow|status|verify|rollback-generation|doctor|compress|soak|recover|upgrade-format|diff|bisect|replay`
+      `未知命令: ${command || '(空)'}，可选: migrate|status|verify|rollback-generation|doctor|compress|soak|recover|upgrade-format|diff|bisect|replay`
     );
   }
   const legacyDir = values['legacy-dir'];
@@ -153,4 +151,5 @@ main().catch((err: unknown) => {
   );
   process.exitCode = 1;
 });
+
 

@@ -1,10 +1,8 @@
 /**
  * 阶段 P3（2026-12-22）：会话内核维护命令入口（CLI/HTTP 共用编排）。
  *
- * 支持：
- * - preflight：只读预检（inventory + 影子 + canary 门禁）；
- * - migrate：批量迁移（默认 dry-run，execute=true 才写入）；
- * - shadow：旧会话目录只读影子扫描。
+ * 支持：migrate/status/verify/doctor/compress/soak/recover/rollback-generation/upgrade-format/diff/bisect/replay。
+ * 双轨 canary/shadow 写路径已退休；仅保留只读诊断（diff/bisect/replay）。
  */
 import fs from 'fs/promises';
 import path from 'path';
@@ -15,9 +13,7 @@ import {
   type LegacyMigrationBatchReport,
 } from './LegacyMigrationBatch';
 import {
-  scanLegacySessionsDirectoryShadow,
   scanSessionShadow,
-  type ShadowScanBatchResult,
   type ShadowScanResult,
 } from './SessionShadowScanner';
 import {
@@ -60,7 +56,6 @@ import {
 
 export const SESSION_KERNEL_COMMAND = {
   migrate: 'migrate',
-  shadow: 'shadow',
   status: 'status',
   verify: 'verify',
   rollbackGeneration: 'rollback-generation',
@@ -106,10 +101,6 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.migrate;
       migration: LegacyMigrationBatchReport;
-    }
-  | {
-      command: typeof SESSION_KERNEL_COMMAND.shadow;
-      shadow: ShadowScanBatchResult;
     }
   | {
       command: typeof SESSION_KERNEL_COMMAND.status;
@@ -205,15 +196,6 @@ export async function runSessionKernelMaintenance(
         legacySessionsDir: options.legacySessionsDir,
         port,
         execute: options.execute === true,
-      }),
-    };
-  }
-  if (options.command === SESSION_KERNEL_COMMAND.shadow) {
-    return {
-      command: SESSION_KERNEL_COMMAND.shadow,
-      shadow: await scanLegacySessionsDirectoryShadow({
-        legacySessionsDir: options.legacySessionsDir,
-        port,
       }),
     };
   }

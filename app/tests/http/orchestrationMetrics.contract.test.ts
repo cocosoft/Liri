@@ -56,10 +56,11 @@ async function requestOrchestration(): Promise<Record<string, unknown>> {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 afterAll(() => {
-  // 单例订阅会跨用例存活：结束时停表并清空，避免污染同进程其它测试
+  // 单例订阅会跨用例存活：清空统计但**保持 tracking 开启**，否则同进程后续依赖
+  // OrchestrationMetrics 记录的用例（如 AgentSwarm 生命周期事件）会静默收不到事件。
   const metrics = getOrchestrationMetrics();
-  metrics.stopTracking();
   metrics.reset();
+  metrics.startTracking();
 });
 
 describe('U-13 GET /v1/monitor/orchestration', () => {

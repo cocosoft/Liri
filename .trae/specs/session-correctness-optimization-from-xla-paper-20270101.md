@@ -294,7 +294,7 @@ Liri 已有「修复后补回归 + Issue 证据 + 独立审查」的习惯，可
 
 | 阶段 | 状态 | 主要交付 / 证据 |
 |---|---|---|
-| 阶段 A（P0） | ✅ 已落地 | `SessionCanonicalDigest`（canonical digest/diff/HTML 报告/脱敏）；`SessionCanonicalBaseline`；`session-kernel-maintenance diff --html --window`；`INV-SESSION-CANON-001` |
+| 阶段 A（P0） | ✅ 已落地 | `SessionCanonicalDigest`（canonical digest/diff/HTML 报告/脱敏）；`SessionCanonicalBaseline`；canonical diff/HTML 报告保留为库函数（旧 `session-kernel-maintenance` 的 `diff` CLI 已随后续旧链清理移除）；`INV-SESSION-CANON-001` |
 | 阶段 B（P1） | ✅ 已落地 | `SessionEventGenerator`（合法事件/操作生成器，覆盖 turn/tool/approval/compaction/fork/section/project_scope/temporary/archive，含 schemaVersion/seq/sessionId/payload 校验）；hermetic fixture；`kernelLegacyEventsBatch`/granular 测试 |
 | 阶段 C（P1） | ✅ 已落地 | `SessionEventSegmentation`（turn/compaction/fork 分段 + 前缀二分）；`SessionKernelHealth`/`replay` 只读诊断；`INV-SESSION-DIAG-001`/`INV-SESSION-CANON-001`（旧 legacy diff/bisect 命令已随旧链清理移除） |
 | 阶段 D（P1） | ✅ 已落地 | `SessionSelfCheckHarness`（结构化探针：runtime-health/pressure/sessions.lite/health.report/log 扫描；finding 去重 + 修复时间窗口 + baseline 台账）；`session-self-check` CLI；扩展 golden specimens（120 轮长会话/工具密集/多压缩/多 fork）；真实 `session_my4y...` 只读 replay 验收（26419 events，issues=0，snapshot identity匹配） |

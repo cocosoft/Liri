@@ -159,7 +159,7 @@ describe('O0-4 编排 golden specimens（XLA 资产）', () => {
     const baselineSummary = evaluateCanonicalBaselines([
       {
         name: 'orchestration-golden-kernel-vs-surface',
-        kind: 'kernel-vs-legacy',
+        kind: 'kernel-vs-reference',
         left: replay.coldDigest,
         right: digest,
       },

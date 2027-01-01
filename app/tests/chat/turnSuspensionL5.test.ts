@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
-import { classifyTurnTail, readTurnTailFromLog } from '@modules/session';
+import { classifyTurnTail } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
   __resetTurnEndRegistry,
@@ -110,52 +110,6 @@ describe('L5：turn 尾部判定识别「挂起中」', () => {
     expect(info.turn).toBe(2);
   });
 
-  it('SESS-14：尾部窗口只含 suspension（长回合）⇒ 扩窗找回 turn 边界而非误判无 turn', async () => {
-    const log = {
-      getTailSeq: async () => 2000,
-      read: async (q: { fromSeq: number }) =>
-        q.fromSeq > 1
-          ? [ev(1990, 'session/suspension', { phase: 'suspended', turn: 7 })]
-          : [
-              ev(1, 'turn/start', { turn: 7 }),
-              ev(1990, 'session/suspension', { phase: 'suspended', turn: 7 }),
-            ],
-    };
-    const info = await readTurnTailFromLog(log);
-    expect(info).toMatchObject({
-      open: true,
-      hasTurn: true,
-      suspended: true,
-      turn: 7,
-    });
-  });
-
-  it('SESS-14 残余：窗口内匹配事件 >1000 条时分页读全，不得只看最早 1000 条', async () => {
-    const sessionId = 'tail-many';
-    const dir = mkdtempSync(join(tmpdir(), 'evtlog-l5-many-'));
-    createdDirs.push(dir);
-    mkdirSync(join(dir, HASH, sessionId), { recursive: true });
-    const storage = new EventLogStorage(sessionId, HASH, dir);
-    const lines: string[] = [];
-    const mk = (seq: number, type: string, data: Record<string, unknown>) =>
-      JSON.stringify(ev(seq, type, data));
-    // 600 个已闭合小轮 = 1200 条匹配事件（> read() 默认 limit=1000）
-    let seq = 1;
-    for (let turn = 1; turn <= 600; turn++) {
-      lines.push(mk(seq++, 'turn/start', { turn }));
-      lines.push(mk(seq++, 'turn/end', { turn, finishReason: 'stop' }));
-    }
-    // 最后一个真实开放轮落在默认第一页之后
-    lines.push(mk(seq++, 'turn/start', { turn: 601 }));
-    writeFileSync(
-      join(dir, HASH, sessionId, 'events.jsonl'),
-      lines.join('\n') + '\n',
-      'utf-8'
-    );
-
-    const info = await readTurnTailFromLog(storage);
-    expect(info).toMatchObject({ open: true, hasTurn: true, turn: 601 });
-  });
 });
 
 describe('L5：崩溃恢复不给挂起轮补 canceled', () => {

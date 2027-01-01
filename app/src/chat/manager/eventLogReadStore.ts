@@ -12,9 +12,9 @@ import {
   parseSessionSummaries,
   findSummaryByKeyword,
   classifyTurnTail,
-  readTurnTailFromLog,
   type EventLogQuery,
   type SessionSummaryRecord,
+  type TurnTailInfo,
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { SessionInvariantViolation } from '@openliri/service/session/state/sessionInvariant';
@@ -469,9 +469,7 @@ export abstract class EventLogReadStoreBase {
   }
 
   /** turn 尾部判定（内核事件统一口径，供续跑/状态对账使用）。 */
-  async getTurnTail(
-    sessionId: string
-  ): Promise<Awaited<ReturnType<typeof readTurnTailFromLog>>> {
+  async getTurnTail(sessionId: string): Promise<TurnTailInfo> {
     return classifyTurnTail(
       (await this.readKernelSessionEvents(sessionId)) ?? []
     );

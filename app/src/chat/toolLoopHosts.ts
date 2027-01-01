@@ -389,6 +389,7 @@ export function buildToolLoopHosts(ports: ToolLoopHostPorts): ToolLoopHosts {
     emitProjection: (message) => ports.emitProjection(message),
     injectRepeatCallCorrection: (calls) =>
       ports.toolCallCorrection.evaluate(calls),
+    queueSteering: (text, source) => ports.queueSteering(text, source),
   };
 
   const termination: ToolLoopTerminationHost = {

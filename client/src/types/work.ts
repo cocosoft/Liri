@@ -1,59 +1,9 @@
 /** ═══════════════════════════════════════════════════
  * 工作模块类型体系
  *
- * Phase A: TaskNode 统一模型（与旧类型并存，逐步迁移）
+ * Phase A: TaskNode 统一模型
  * 三层结构: ProjectV2 → TaskNode (树) → 执行跟踪
  * ═══════════════════════════════════════════════════ */
-
-// ========== 旧类型（@deprecated，Phase D 移除） ==========
-
-/** @deprecated 使用 TaskPriority 替代 */
-export type ProjectPriority = "P0" | "P1" | "P2" | "P3";
-
-/** @deprecated 使用 TaskStatus 替代 */
-export type ProjectStatus =
-  "planning" | "active" | "paused" | "completed" | "archived";
-
-/** @deprecated 使用 TaskType 替代 */
-export type ProjectNodeType = "project" | "phase" | "story" | "task";
-
-/** @deprecated 使用 TaskNode 替代 */
-export interface ProjectNode {
-  id: string;
-  projectId: string;
-  type: ProjectNodeType;
-  title: string;
-  description: string;
-  priority: ProjectPriority;
-  status: ProjectStatus;
-  progress: number;
-  children: string[];
-  dependsOn: string[];
-  tags: string[];
-  estimatedEffort: string;
-  assignee: string;
-  startedAt: number;
-  completedAt: number;
-  createdAt: number;
-}
-
-/** @deprecated 使用 ProjectV2 替代 */
-export interface Project {
-  id: string;
-  workspaceId: string;
-  name: string;
-  description: string;
-  sourceRequirements: string;
-  rootNodes: string[];
-  nodes: Record<string, ProjectNode>;
-  status: ProjectStatus;
-  progress: number;
-  createdAt: number;
-  updatedAt: number;
-}
-
-/** @deprecated 使用 TaskStatus 替代 */
-export type ProjectViewMode = "board" | "dag" | "list";
 
 // ========== 统一任务模型（Phase A 新增） ==========
 
@@ -141,8 +91,6 @@ export interface TaskNode {
 
 /**
  * 项目 V2（含 TaskNode 树）
- *
- * Phase D 后将替代 Project。
  */
 export interface ProjectV2 {
   id: string;
@@ -163,8 +111,3 @@ export type TaskStatusFilter = "all" | TaskStatus;
 
 /** 视图模式 */
 export type TaskViewMode = "board" | "dag" | "list";
-
-// ========== 规范 WorkItem 类型（已废弃，Phase D 移除） ==========
-//
-// 以下类型已无外部消费者，保留仅作文档参考。
-// 删除时间: 2026-08-02

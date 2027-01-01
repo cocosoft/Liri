@@ -35,4 +35,41 @@ describe('第一批过时/已废弃代码清理守卫', () => {
     );
     expect(help).not.toContain('### VoiceOutputTool');
   });
+
+  it('未挂载聊天胶囊与旧客户端 Project 类型已移除', () => {
+    expect(
+      existsSync(
+        join(
+          REPO_ROOT,
+          'client/src/components/ChatArea/ApprovalModeToggle.tsx'
+        )
+      )
+    ).toBe(false);
+    expect(
+      existsSync(
+        join(REPO_ROOT, 'client/src/components/ChatArea/CollaborationPill.tsx')
+      )
+    ).toBe(false);
+    const workTypes = readFileSync(
+      join(REPO_ROOT, 'client/src/types/work.ts'),
+      'utf8'
+    );
+    expect(workTypes).not.toMatch(
+      /\bexport\s+(?:type|interface)\s+(?:Project|ProjectPriority|ProjectStatus|ProjectNodeType|ProjectNode|ProjectViewMode)\b/
+    );
+    const typeIndex = readFileSync(
+      join(REPO_ROOT, 'client/src/types/index.ts'),
+      'utf8'
+    );
+    for (const name of [
+      'Project',
+      'ProjectNode',
+      'ProjectNodeType',
+      'ProjectPriority',
+      'ProjectStatus',
+      'ProjectViewMode',
+    ]) {
+      expect(typeIndex).not.toMatch(new RegExp(`\\b${name},`));
+    }
+  });
 });

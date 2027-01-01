@@ -256,6 +256,8 @@ export const zhWorkspaceOffice = {
   pdfOverlayUpdateFailed: "更新叠加对象失败",
   pdfOverlayDeleteFailed: "删除叠加对象失败",
   pdfOverlayImagePath: "图片路径",
+  pdfOverlayMultiSelected: "已选 {{count}} 个叠加对象",
+  pdfOverlayApplyColor: "应用颜色",
   pdfFormFieldFailed: "填写表单字段失败",
   editFieldPdfFlatten: "压平表单",
   editFieldPdfPages: "页码范围（如 all / 1-3 / 1,3）",

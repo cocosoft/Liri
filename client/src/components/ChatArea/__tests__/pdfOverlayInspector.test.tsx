@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PdfOverlayInspector } from "../PdfOverlayInspector";
+import { PdfOverlayMultiInspector } from "../PdfOverlayMultiInspector";
 import type { OfficePdfOverlayInfo } from "../../../types/office";
 
 const stamp: OfficePdfOverlayInfo = {
@@ -71,6 +72,56 @@ describe("PdfOverlayInspector", () => {
     expect(
       screen.getByTestId("pdf-overlay-inspector-image-path"),
     ).toBeTruthy();
+  });
+
+  it("多选属性面板批量提交透明度、旋转与颜色", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PdfOverlayMultiInspector
+        overlays={[
+          { ...stamp, revision: 1, opacity: 1, rotation: 0 },
+          { ...stamp, revision: 2, opacity: 1, rotation: 0 },
+        ]}
+        onUpdate={onUpdate}
+      />,
+    );
+    expect(screen.getByTestId("pdf-overlay-multi-inspector")).toHaveTextContent(
+      "已选 2 个叠加对象",
+    );
+    const opacity = screen.getByTestId(
+      "pdf-overlay-multi-opacity",
+    ) as HTMLInputElement;
+    fireEvent.change(opacity, { target: { value: "0.4" } });
+    fireEvent.blur(opacity);
+    expect(onUpdate).toHaveBeenCalledWith({ opacity: 0.4 });
+    const rotation = screen.getByTestId(
+      "pdf-overlay-multi-rotation",
+    ) as HTMLInputElement;
+    fireEvent.change(rotation, { target: { value: "45" } });
+    fireEvent.blur(rotation);
+    expect(onUpdate).toHaveBeenCalledWith({ rotation: 45 });
+    fireEvent.click(screen.getByTestId("pdf-overlay-multi-replace-color"));
+    expect(onUpdate).toHaveBeenCalledWith({ color: "#112233" });
+  });
+
+  it("多选包含图片叠加时隐藏颜色，保留透明度与旋转", () => {
+    render(
+      <PdfOverlayMultiInspector
+        overlays={[
+          { ...stamp, revision: 1 },
+          {
+            revision: 2,
+            action: "image_overlay",
+            summary: "image",
+            page: 1,
+          },
+        ]}
+        onUpdate={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("pdf-overlay-multi-color")).toBeNull();
+    expect(screen.getByTestId("pdf-overlay-multi-rotation")).toBeTruthy();
+    expect(screen.getByTestId("pdf-overlay-multi-opacity")).toBeTruthy();
   });
 
   it("图片叠加可替换图片路径并提交 image_path", () => {

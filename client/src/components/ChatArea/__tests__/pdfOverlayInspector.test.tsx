@@ -156,6 +156,7 @@ describe("PdfOverlayInspector", () => {
         borderWidth: 3,
         borderColor: "#00AA00",
         fillColor: "#FFFF00",
+        borderRadius: 8,
         bold: true,
         textAlign: "left",
       }),
@@ -168,6 +169,7 @@ describe("PdfOverlayInspector", () => {
       border_width: 3,
       border_color: "#00AA00",
       fill_color: "#FFFF00",
+      border_radius: 8,
       bold: true,
       text_align: "left",
     });

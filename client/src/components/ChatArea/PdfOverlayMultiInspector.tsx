@@ -35,6 +35,25 @@ function supportsColor(overlay: OfficePdfOverlayInfo): boolean {
   return action !== "image_overlay" && action !== "image";
 }
 
+function supportsSize(overlay: OfficePdfOverlayInfo): boolean {
+  const action = overlay.action.toLowerCase();
+  return action !== "text_overlay" && action !== "text";
+}
+
+function commonOptionalNumber(
+  overlays: OfficePdfOverlayInfo[],
+  pick: (overlay: OfficePdfOverlayInfo) => number | undefined,
+): string {
+  const values = overlays.map(pick);
+  if (values.length === 0 || values.some((value) => value === undefined)) {
+    return "";
+  }
+  const first = values[0]!;
+  return values.every((value) => Math.abs(value! - first) < 1e-6)
+    ? String(first)
+    : "";
+}
+
 /** 多选叠加对象的统一属性面板（批量透明度/旋转/颜色）。 */
 export function PdfOverlayMultiInspector({
   overlays,
@@ -53,15 +72,24 @@ export function PdfOverlayMultiInspector({
   const [rotation, setRotation] = useState(
     commonNumber(overlays, (item) => item.rotation, 0),
   );
+  const [width, setWidth] = useState(
+    commonOptionalNumber(overlays, (item) => item.width),
+  );
+  const [height, setHeight] = useState(
+    commonOptionalNumber(overlays, (item) => item.height),
+  );
 
   useEffect(() => {
     setColor(normalizedColor(overlays[0]?.color));
     setOpacity(commonNumber(overlays, (item) => item.opacity, 1));
     setRotation(commonNumber(overlays, (item) => item.rotation, 0));
+    setWidth(commonOptionalNumber(overlays, (item) => item.width));
+    setHeight(commonOptionalNumber(overlays, (item) => item.height));
   }, [overlays]);
 
   const canRotate = overlays.every(supportsRotation);
   const canColor = overlays.every(supportsColor);
+  const canSize = overlays.every(supportsSize);
   const commitNumber = (
     raw: string,
     min: number,
@@ -116,6 +144,46 @@ export function PdfOverlayMultiInspector({
           className={inputClass}
         />
       </label>
+      {canSize && (
+        <>
+          <label className="flex items-center gap-1">
+            {t("office.pdfOverlayWidth", "宽度")}
+            <input
+              type="number"
+              data-testid="pdf-overlay-multi-width"
+              min={8}
+              max={2000}
+              step={1}
+              value={width}
+              placeholder="—"
+              onChange={(event) => setWidth(event.target.value)}
+              onBlur={() => commitNumber(width, 8, 2000, "width")}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className={inputClass}
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            {t("office.pdfOverlayHeight", "高度")}
+            <input
+              type="number"
+              data-testid="pdf-overlay-multi-height"
+              min={8}
+              max={2000}
+              step={1}
+              value={height}
+              placeholder="—"
+              onChange={(event) => setHeight(event.target.value)}
+              onBlur={() => commitNumber(height, 8, 2000, "height")}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className={inputClass}
+            />
+          </label>
+        </>
+      )}
       {canRotate && (
         <label className="flex items-center gap-1">
           {t("office.editFieldPdfRotation", "旋转")}

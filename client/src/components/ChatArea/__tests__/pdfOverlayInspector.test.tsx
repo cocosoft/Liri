@@ -175,6 +175,19 @@ describe("PdfOverlayInspector", () => {
     expect(onUpdate).toHaveBeenCalledWith({ rotation: 45 });
     fireEvent.click(screen.getByTestId("pdf-overlay-multi-replace-color"));
     expect(onUpdate).toHaveBeenCalledWith({ color: "#112233" });
+
+    const width = screen.getByTestId(
+      "pdf-overlay-multi-width",
+    ) as HTMLInputElement;
+    fireEvent.change(width, { target: { value: "200" } });
+    fireEvent.blur(width);
+    expect(onUpdate).toHaveBeenCalledWith({ width: 200 });
+    const height = screen.getByTestId(
+      "pdf-overlay-multi-height",
+    ) as HTMLInputElement;
+    fireEvent.change(height, { target: { value: "80" } });
+    fireEvent.blur(height);
+    expect(onUpdate).toHaveBeenCalledWith({ height: 80 });
   });
 
   it("多选包含图片叠加时隐藏颜色，保留透明度与旋转", () => {
@@ -195,6 +208,28 @@ describe("PdfOverlayInspector", () => {
     expect(screen.queryByTestId("pdf-overlay-multi-color")).toBeNull();
     expect(screen.getByTestId("pdf-overlay-multi-rotation")).toBeTruthy();
     expect(screen.getByTestId("pdf-overlay-multi-opacity")).toBeTruthy();
+    expect(screen.getByTestId("pdf-overlay-multi-width")).toBeTruthy();
+    expect(screen.getByTestId("pdf-overlay-multi-height")).toBeTruthy();
+  });
+
+  it("多选包含文本叠加时隐藏批量宽高输入", () => {
+    render(
+      <PdfOverlayMultiInspector
+        overlays={[
+          { ...stamp, revision: 1 },
+          {
+            revision: 2,
+            action: "text_overlay",
+            summary: "text",
+            page: 1,
+            text: "Hi",
+          },
+        ]}
+        onUpdate={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("pdf-overlay-multi-width")).toBeNull();
+    expect(screen.queryByTestId("pdf-overlay-multi-height")).toBeNull();
   });
 
   it("图片叠加可替换图片路径并提交 image_path", () => {

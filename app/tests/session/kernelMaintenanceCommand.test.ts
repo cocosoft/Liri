@@ -60,13 +60,12 @@ function setupLegacy() {
     root,
     legacyDir,
     kernelDir: join(root, 'kernel'),
-    policyPath: join(root, 'canary.json'),
   };
 }
 
 describe('会话内核维护命令入口（P3）', () => {
   test('migrate dry-run 不写；execute 后批量迁移结果正确', async () => {
-    const { legacyDir, kernelDir, policyPath } = setupLegacy();
+    const { legacyDir, kernelDir } = setupLegacy();
     const dry = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.migrate,
       legacySessionsDir: legacyDir,
@@ -122,5 +121,6 @@ describe('会话内核维护命令入口（P3）', () => {
   });
 
 });
+
 
 

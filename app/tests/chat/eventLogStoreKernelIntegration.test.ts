@@ -84,7 +84,7 @@ async function setup() {
 }
 
 describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
-  test('canary 命中内核：appendStreamEvent 走内核并保持执行代次语义', async () => {
+  test('内核命中：appendStreamEvent 走内核并保持执行代次语义', async () => {
     const { runtime, append } = await setup();
     const logStore = new ChatEventLogStore(deps(() => append));
     const scope = createExecutionScope('s-int', 1);
@@ -154,6 +154,7 @@ describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
     void root;
   });
 });
+
 
 
 

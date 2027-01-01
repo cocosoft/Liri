@@ -55,11 +55,6 @@ async function seedKernelSession(root: string, sessionId: string) {
   const dataDir = join(root, 'data');
   const hash = 'hash-read';
   mkdirSync(dataDir, { recursive: true });
-  writeFileSync(
-    join(dataDir, 'session-kernel-canary.json'),
-    JSON.stringify({ mode: 'all', allowlist: [], disableList: [] }),
-    'utf-8'
-  );
   // 新建会话：无旧日志产物，只有内核事件
   mkdirSync(join(dataDir, 'sessions', hash, sessionId), { recursive: true });
   const port = new JsonlSessionPersistence(
@@ -212,4 +207,5 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
     await provider.close();
   });
 });
+
 

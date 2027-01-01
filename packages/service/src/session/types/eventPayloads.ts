@@ -34,6 +34,9 @@ import type { ToolResultImage } from '@openliri/infra/utils/toolContract/ToolRes
  * —— 会话骨架（`query/ReActLoop` 的 `steeringQueue`，app 层）向下引用它（app → service，合法）。
  * 闭环集合：新增注入点若不属于既有分类，应在此扩展（而非在调用点写裸字符串）。
  */
+/** #2908：steering 严重度分级：仅 blocker 允许阻断/停机，info 可被模型忽略 */
+export type SteeringSeverity = 'info' | 'warn' | 'blocker';
+
 export type SteeringSource =
   /** 用户中途注入（`POST /v1/sessions/:id/steer`） */
   | 'user'
@@ -544,6 +547,10 @@ export interface LiriEventMap {
     text: string;
     /** 来源：谁把这段指令插进了模型上下文 */
     source: SteeringSource;
+    /** #2908：严重度（向后兼容可选；缺省按来源推导） */
+    severity?: SteeringSeverity;
+    /** #2908：自证伪条件，满足时可判定该提示为误报 */
+    falsifyCondition?: string;
   };
 
   /**

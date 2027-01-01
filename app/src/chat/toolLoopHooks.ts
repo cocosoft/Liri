@@ -429,13 +429,28 @@ async function emitSteeringEvent(
 ): Promise<void> {
   const { appendStreamEvent } = host.ctx;
   if (!appendStreamEvent) return;
+  const severity =
+    entry.severity ??
+    (entry.source === 'user'
+      ? 'info'
+      : entry.source === 'orchestrator' || entry.source === 'validation'
+        ? 'warn'
+        : 'info');
+  const falsifyCondition =
+    entry.falsifyCondition ??
+    '若当前工具结果/用户指令已证明该提示前提不成立（原因已变化或被用户明确覆盖），可忽略本提示。';
   const event: LiriEvent<'context/steering'> = {
     type: 'context/steering',
     schemaVersion: 1,
     seq: 0,
     time: Date.now(),
     sessionId: host.ctx.session.id,
-    data: { text: entry.text, source: entry.source },
+    data: {
+      text: entry.text,
+      source: entry.source,
+      severity,
+      falsifyCondition,
+    },
   };
   try {
     await appendStreamEvent(host.ctx.session.id, event);

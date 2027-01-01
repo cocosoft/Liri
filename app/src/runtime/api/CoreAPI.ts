@@ -453,6 +453,8 @@ export interface CoreAPI {
       cursor?: string;
       /** P0-4：`true` = 审计视图（含 PDCA 步骤消息）；缺省只返回用户面消息 */
       includeTaskMessages?: boolean;
+      /** #2858：仅返回指定消息（单条 blocks 回补避免全量传输/注入） */
+      messageId?: string;
     }
   ): Promise<{
     messages: Array<{

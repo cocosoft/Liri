@@ -127,9 +127,7 @@ describe('对账与归档读取内核事件（W4）', () => {
       lastEventSeq: m.lastEventSeq,
     }));
     const service = new ReconcileService({
-      getEventLog: () => {
-        throw new Error('should not read legacy log');
-      },
+      readSessionEvents: async () => null,
       getProjections: async () => derived,
       getSessionMeta: async () => ({}),
     });

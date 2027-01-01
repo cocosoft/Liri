@@ -173,9 +173,15 @@ function makeDeps(
   meta?: Record<string, unknown>
 ): ReconcileDeps {
   return {
-    // ReconcileService 只用到 EventLogStorage 的 getFilePath/read；
-    // EventLogStorage 带 private 字段（名义类型）⇒ 结构类型不可直接赋值，显式转换
-    getEventLog: () => log as unknown as EventLogStorage,
+    readSessionEvents: async () => log.read(),
+    getRawLineCount: async () => {
+      try {
+        const raw = readFileSync(log.getFilePath(), 'utf-8');
+        return raw.split('\n').filter((l) => l.trim().length > 0).length;
+      } catch {
+        return 0;
+      }
+    },
     getProjections: async () => projections,
     getSessionMeta: async () => meta,
   };

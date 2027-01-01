@@ -38,7 +38,6 @@
 
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { handleError } from '@openliri/infra/error';
-import { promises as fs } from 'fs';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
   deriveMessagesFromEvents,
@@ -47,8 +46,6 @@ import {
   type CompactionRange,
   type DerivedMessage,
 } from '../storage/EventMessageDeriver';
-import type { EventLogStorage } from '../storage/EventLogStorage';
-import { readAllEventLog } from '../storage/EventLogReadAll';
 import { getSessionGatewayKernelReadProvider } from '../gateway/kernelRead';
 
 const logger = getLogger('session:reconcile');
@@ -84,7 +81,10 @@ export interface ReconcileReport {
 
 /** 对账服务数据依赖（注入以便单测） */
 export interface ReconcileDeps {
-  getEventLog: (sessionId: string) => EventLogStorage;
+  /** 内核事件读取（生产默认走全局 kernelRead provider；测试可注入） */
+  readSessionEvents?: (sessionId: string) => Promise<LiriEvent[] | null>;
+  /** 可选：原始事件文件行数（用于半写坏行检测；缺省等同有效事件数） */
+  getRawLineCount?: (sessionId: string) => Promise<number>;
   getProjections: (sessionId: string) => Promise<DerivedMessage[]>;
   getSessionMeta: (
     sessionId: string
@@ -111,33 +111,22 @@ export class ReconcileService {
     const sinceSeq = opts?.sinceSeq;
 
     try {
-      // 内核承载会话优先读取当前代事件日志（旧 events.jsonl 可能停留在切换前）
+      // v0.5.0：仅使用内核事件（全局 provider 优先，测试可注入 readSessionEvents）。
       const kernelEvents =
         (await getSessionGatewayKernelReadProvider()?.readSessionEvents?.(
           sessionId
-        )) ?? null;
-      let rawLineCount = 0;
-      let events: Awaited<ReturnType<typeof readAllEventLog>>;
-      if (kernelEvents !== null) {
-        events = kernelEvents;
-        rawLineCount = kernelEvents.length;
-      } else {
-        const eventLog = this.deps.getEventLog(sessionId);
-
-        // 坏行检测（规格 D-1 验收：events 损坏 → 以投影为准 + 告警，不反向补全）：
-        // 原始文件非空行数 > 有效事件数 → 存在坏行/损坏行，事件流不可信。
-        // 必须在 eventLog.read() 之前数原始行数——read() 触发 D4 torn repair，
-        // 会抢先截断损坏行（保守视为 torn），repair 之后数不到坏行。
+        )) ??
+        (this.deps.readSessionEvents
+          ? await this.deps.readSessionEvents(sessionId)
+          : null);
+      const events = kernelEvents ?? [];
+      let rawLineCount = events.length;
+      if (this.deps.getRawLineCount) {
         try {
-          const raw = await fs.readFile(eventLog.getFilePath(), 'utf-8');
-          rawLineCount = raw
-            .split('\n')
-            .filter((l) => l.trim().length > 0).length;
+          rawLineCount = await this.deps.getRawLineCount(sessionId);
         } catch {
-          // 文件不存在/读取失败 → 视为无坏行（投影兜底）
+          rawLineCount = events.length;
         }
-
-        events = await readAllEventLog(eventLog);
       }
       const projections = await this.deps.getProjections(sessionId);
       const meta = await this.deps.getSessionMeta(sessionId);

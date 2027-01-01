@@ -322,7 +322,6 @@ export class ChatManagerImpl
   async runPendingReconciles(): Promise<void> {
     return runPendingReconciles({
       pendingReconcileSessions: this._pendingReconcileSessions,
-      getOrCreateEventLog: (sid) => this._getOrCreateEventLog(sid),
       sessionGateway: this.sessionGateway,
     });
   }

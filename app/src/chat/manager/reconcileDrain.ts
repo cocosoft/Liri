@@ -25,7 +25,6 @@ const logger = getLogger('chat:manager');
 export interface ReconcileDrainPorts {
   /** 待对账会话（宿主实例字段；`_requestReconcile` 入队） */
   pendingReconcileSessions: Set<string>;
-  getOrCreateEventLog: (sessionId: string) => EventLogStorage;
   sessionGateway: SessionGateway;
 }
 
@@ -59,7 +58,6 @@ export async function runPendingReconciles(
 ): Promise<void> {
   if (ports.pendingReconcileSessions.size === 0) return;
   const service = new ReconcileService({
-    getEventLog: (sid) => ports.getOrCreateEventLog(sid),
     getProjections: async (sid) => {
       const msgs = await ports.sessionGateway.getMessages(sid);
       return msgs.map((m) => ({

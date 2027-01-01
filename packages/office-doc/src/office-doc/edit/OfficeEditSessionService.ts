@@ -358,6 +358,38 @@ export class OfficeEditSessionService {
     });
   }
 
+  /** 直接读取输出目录内原始 PDF 的 AcroForm 字段（不创建草稿会话） */
+  async getPdfFormFieldsByPath(filePath: string): Promise<PdfFormFieldInfo[]> {
+    const source = resolve(filePath);
+    if (!existsSync(source) || !statSync(source).isFile()) {
+      throw new OfficeEditSessionError(
+        'INVALID_ARGUMENT',
+        `文件不存在：${source}`
+      );
+    }
+    const outputDir = this.outputDir();
+    if (!isPathWithin(outputDir, source)) {
+      throw new OfficeEditSessionError(
+        'FILE_ACCESS_DENIED',
+        '仅允许读取输出目录内的 PDF 文件'
+      );
+    }
+    if (extname(source).toLowerCase() !== '.pdf') {
+      throw new OfficeEditSessionError(
+        'UNSUPPORTED_FORMAT',
+        '仅 PDF 文件支持读取表单字段'
+      );
+    }
+    try {
+      return await getPdfFormFieldsBuffer(readFileSync(source));
+    } catch (err) {
+      throw new OfficeEditSessionError(
+        'EDIT_FAILED',
+        `读取 PDF 表单字段失败：${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+
   findActiveByFile(filePath: string): OfficeEditSession | null {
     const target = resolve(filePath);
     let matched: OfficeEditSession | null = null;

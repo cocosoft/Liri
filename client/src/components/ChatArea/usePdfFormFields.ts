@@ -41,12 +41,16 @@ export function usePdfFormFields({
 
   useEffect(() => {
     let cancelled = false;
-    if (!ready || !activeSession || !selectedFile) {
+    if (!ready || !selectedFile) {
       setFields([]);
       return;
     }
-    void officeEditSessionApi
-      .formFields(activeSession.id)
+    const request = activeSession
+      ? officeEditSessionApi.formFields(activeSession.id)
+      : officeEditSessionApi.formFieldsByPath(
+          selectedFile.path ?? selectedFile.name,
+        );
+    void request
       .then((res) => {
         if (cancelled || !res.ok) return;
         setFields(res.fields);

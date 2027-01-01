@@ -82,6 +82,11 @@ async function dispatchOfficeDocRoutes(
       await handleDocEditSessionGet(req, res);
       return true;
     }
+    if (method === 'GET' && pathname === '/v1/doc/pdf-form-fields') {
+      const { handleDocPdfFormFieldsByPath } = await import('@modules/doc');
+      await handleDocPdfFormFieldsByPath(req, res);
+      return true;
+    }
     if (
       method === 'GET' &&
       /^\/v1\/doc\/edit-sessions\/[^/]+\/form-fields$/.test(pathname)

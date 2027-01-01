@@ -278,7 +278,7 @@ export default function PdfPreview({
   } = usePdfFormFields({
     selectedFile,
     activeSession: activePdfSession,
-    ready: state.kind === "ready",
+    ready: state.kind === "ready" && isOfficePreview,
     onError: setPdfInlineError,
   });
   const highlightModeRef = useRef(false);

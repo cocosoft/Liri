@@ -517,6 +517,8 @@ export const ENDPOINTS = {
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}/operations`,
     editSessionFormFields: (id: string) =>
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}/form-fields`,
+    pdfFormFieldsByPath: (filePath: string) =>
+      `/v1/doc/pdf-form-fields?path=${encodeURIComponent(filePath)}`,
     editSessionUndo: (id: string) =>
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}/undo`,
     editSessionRedo: (id: string) =>

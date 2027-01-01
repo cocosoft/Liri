@@ -67,6 +67,17 @@ export function writeSessionMetadataSidecar(
   }
 }
 
+export function deleteSessionMetadataSidecar(
+  kernelRoot: string,
+  sessionId: string
+): void {
+  try {
+    fs.rmSync(sidecarPath(kernelRoot, sessionId), { force: true });
+  } catch {
+    // sidecar 清理失败不阻断删除主流程
+  }
+}
+
 export function readSessionMetadataSidecar(
   kernelRoot: string,
   sessionId: string

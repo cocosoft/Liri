@@ -19,6 +19,7 @@ import {
   kernelSidecarSessionDir,
   listSessionMetadataSidecars,
   mergeSessionSidecarInto,
+  deleteSessionMetadataSidecar,
   readSessionMetadataSidecar,
   sidecarToUnifiedSession,
   writeSessionMetadataSidecar,
@@ -186,7 +187,7 @@ import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
 import { cleanupQuarantinedEventArtifactsInSessionsRoot } from './storage/oversizedEventLineQuarantine.js';
 import { repairEventLogIdxInSessionsRoot } from './storage/eventLogIdxRepair.js';
 
-import { join } from 'path';
+import { basename, dirname, join } from 'path';
 
 const logger = getLogger('session:gateway');
 
@@ -853,6 +854,15 @@ export class SessionGateway {
    * 获取会话
    */
   private metadataKernelRoot(): string {
+    const configured = this.config.storageConfig?.basePath?.trim();
+    if (configured) {
+      const normalized = configured.replace(/[\\/]+$/, '');
+      const parent = dirname(normalized);
+      if (basename(parent) === 'sessions') {
+        return join(dirname(parent), 'session-kernel');
+      }
+      return join(normalized, 'session-kernel');
+    }
     return join(resolveScopedDataDir(), 'session-kernel');
   }
 
@@ -861,8 +871,6 @@ export class SessionGateway {
       this.metadataKernelRoot(),
       sessionId
     );
-    const stored = await (await this.store()).getSession(sessionId);
-    if (stored) return mergeSessionSidecarInto(stored, sidecar);
     const kernelRead =
       this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
     const kernelGetSession = kernelRead?.getSession;
@@ -874,7 +882,7 @@ export class SessionGateway {
       if (kernelSession) return mergeSessionSidecarInto(kernelSession, sidecar);
       return sidecar ? sidecarToUnifiedSession(sidecar) : null;
     } catch (err) {
-      logger.warn('SessionGateway: 内核会话元数据读取失败，回退旧存储', {
+      logger.warn('SessionGateway: 内核会话元数据读取失败', {
         sessionId,
         error: errText(err),
       });
@@ -968,6 +976,10 @@ export class SessionGateway {
     );
     // #2896：恢复成功后重建该会话 FTS 分片，删除时被清理的历史消息重新可搜索
     if (result.ok) {
+      const restored = await (await this.store()).getSession(sessionId);
+      if (restored) {
+        writeSessionMetadataSidecar(this.metadataKernelRoot(), restored);
+      }
       await this.fts.rebuildSession(sessionId);
     }
     return result;
@@ -975,7 +987,8 @@ export class SessionGateway {
 
   /** 删除会话 */
   async deleteSession(sessionId: string): Promise<void> {
-    return deleteSessionFromGateway(this.sessionRemovalHost(), sessionId);
+    await deleteSessionFromGateway(this.sessionRemovalHost(), sessionId);
+    deleteSessionMetadataSidecar(this.metadataKernelRoot(), sessionId);
   }
 
   private sessionRemovalHost(): SessionRemovalHost {
@@ -994,67 +1007,39 @@ export class SessionGateway {
    * 列出会话（全量加载）
    */
   async listSessions(filter?: SessionFilter): Promise<UnifiedSession[]> {
-    const sessions = await (await this.store()).listSessions(filter);
+    let sessions: UnifiedSession[] = [];
     const kernelListHook =
       this.config.kernelRead?.listSessions ??
       getSessionGatewayKernelReadProvider()?.listSessions;
     if (kernelListHook) {
       try {
         const kernelSessions = await kernelListHook();
-        if (kernelSessions !== null && kernelSessions.length > 0) {
-          const byId = new Map<string, UnifiedSession>();
-          for (const session of sessions) byId.set(session.id, session);
-          for (const kernelSession of kernelSessions) {
-            const existing = byId.get(kernelSession.id);
-            if (existing) {
-              byId.set(kernelSession.id, {
-                ...existing,
-                ...kernelSession,
-                metadata: {
-                  ...existing.metadata,
-                  ...kernelSession.metadata,
-                },
-              });
-            } else {
-              byId.set(kernelSession.id, kernelSession);
-            }
-          }
-          sessions.splice(0, sessions.length, ...byId.values());
-          sessions.sort(
-            (a, b) =>
-              (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
-              a.id.localeCompare(b.id)
-          );
-        }
+        if (kernelSessions) sessions = [...kernelSessions];
       } catch (err) {
-        logger.warn('SessionGateway: 内核会话列表读取失败，回退旧存储', {
+        logger.warn('SessionGateway: 内核会话列表读取失败', {
           error: errText(err),
         });
       }
     }
-    // #2933：合并 kernel metadata sidecar（覆盖 legacy session.json 的旧 metadata；含 sidecar-only）
-    try {
-      const kernelRoot = this.metadataKernelRoot();
-      const byId = new Map<string, UnifiedSession>();
-      for (const session of sessions) byId.set(session.id, session);
-      for (const sidecar of listSessionMetadataSidecars(kernelRoot)) {
-        const existing = byId.get(sidecar.sessionId);
-        byId.set(
-          sidecar.sessionId,
-          existing
-            ? mergeSessionSidecarInto(existing, sidecar)
-            : sidecarToUnifiedSession(sidecar)
-        );
-      }
-      sessions.splice(0, sessions.length, ...byId.values());
-    } catch (err) {
-      logger.warn('SessionGateway: 合并 kernel metadata sidecar 失败（继续旧链）', {
-        error: errText(err),
-      });
+    // 合并内核 metadata sidecar（当前会话 metadata 唯一事实源，sidecar 覆盖/补充内核投影）
+    const kernelRoot = this.metadataKernelRoot();
+    const byId = new Map<string, UnifiedSession>();
+    for (const session of sessions) byId.set(session.id, session);
+    for (const sidecar of listSessionMetadataSidecars(kernelRoot)) {
+      const existing = byId.get(sidecar.sessionId);
+      byId.set(
+        sidecar.sessionId,
+        existing
+          ? mergeSessionSidecarInto(existing, sidecar)
+          : sidecarToUnifiedSession(sidecar)
+      );
     }
-    // A1 临时对话：temporary 会话不入历史列表（仍可按 id 加载/恢复）
-    // P3-1（2026-09-26）：显式 `includeTemporary: true` 时**不过滤** —— 启动期血缘重建需要全量会话。
-    // （`includeTemporary` 是本层语义，存储层不消费未知键 ⇒ 直接透传即可，存储实现只读它认识的字段。）
+    sessions = [...byId.values()].sort(
+      (a, b) =>
+        (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
+        a.id.localeCompare(b.id)
+    );
+    // P3-1：显式 `includeTemporary: true` 时不过滤（启动期血缘重建需要全量会话）。
     const filtered = filter
       ? sessions.filter((s) => matchesSessionFilter(s, filter))
       : sessions;
@@ -1079,43 +1064,26 @@ export class SessionGateway {
   }
 
   async listLiteSessions(): Promise<LiteSessionSummary[]> {
-    const sessions = await listLiteSessions(await this.store());
+    let sessions: LiteSessionSummary[] = [];
     const kernelLiteHook =
       this.config.kernelRead?.listLiteSessions ??
       getSessionGatewayKernelReadProvider()?.listLiteSessions;
     if (kernelLiteHook) {
       try {
         const kernelSessions = await kernelLiteHook();
-        if (kernelSessions !== null && kernelSessions.length > 0) {
-          const byId = new Map<string, LiteSessionSummary>();
-          for (const session of sessions) byId.set(session.id, session);
-          for (const kernelSession of kernelSessions) {
-            const existing = byId.get(kernelSession.id);
-            byId.set(
-              kernelSession.id,
-              existing ? { ...existing, ...kernelSession } : kernelSession
-            );
-          }
-          sessions.splice(0, sessions.length, ...byId.values());
-          sessions.sort(
-            (a, b) =>
-              (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') ||
-              a.id.localeCompare(b.id)
-          );
-        }
+        if (kernelSessions) sessions = [...kernelSessions];
       } catch (err) {
-        logger.warn('SessionGateway: 内核轻量会话列表读取失败，回退旧存储', {
+        logger.warn('SessionGateway: 内核轻量会话列表读取失败', {
           error: errText(err),
         });
       }
     }
-    // #2933：lite 列表合并 kernel metadata sidecar（title/作用域/归档/已读等）
-    try {
-      const byId = new Map<string, LiteSessionSummary>();
-      for (const session of sessions) byId.set(session.id, session);
-      for (const sidecar of listSessionMetadataSidecars(
-        this.metadataKernelRoot()
-      )) {
+    // 合并内核 metadata sidecar（title/作用域/归档/已读等）
+    const byId = new Map<string, LiteSessionSummary>();
+    for (const session of sessions) byId.set(session.id, session);
+    for (const sidecar of listSessionMetadataSidecars(
+      this.metadataKernelRoot()
+    )) {
         const md = sidecar.metadata;
         const summary: LiteSessionSummary = {
           id: sidecar.sessionId,
@@ -1148,18 +1116,17 @@ export class SessionGateway {
             ? { temporary: md['temporary'] as boolean | string | null }
             : {}),
         };
-        const existing = byId.get(sidecar.sessionId);
-        byId.set(
-          sidecar.sessionId,
-          existing ? { ...existing, ...summary } : summary
-        );
-      }
-      sessions.splice(0, sessions.length, ...byId.values());
-    } catch (err) {
-      logger.warn('SessionGateway: 合并 kernel metadata sidecar 失败（继续旧链）', {
-        error: errText(err),
-      });
+      const existing = byId.get(sidecar.sessionId);
+      byId.set(
+        sidecar.sessionId,
+        existing ? { ...existing, ...summary } : summary
+      );
     }
+    sessions = [...byId.values()].sort(
+      (a, b) =>
+        (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') ||
+        a.id.localeCompare(b.id)
+    );
     return sessions;
   }
 
@@ -1200,18 +1167,20 @@ export class SessionGateway {
       return [];
     }
     if (kernelHits === null) return [];
-    const store = await this.store();
     const hits: UnifiedSession[] = [];
     for (const kernelHit of kernelHits) {
-      // 当前会话 metadata 仍由 legacy session.json 承载；仅用于补齐内核命中的归属/
-      // 作用域字段，不再使用旧存储的搜索命中。
-      const stored = await store.getSession(kernelHit.id);
+      // 用 kernel metadata sidecar 补齐归属/作用域字段；内核命中字段优先。
+      const sidecar = readSessionMetadataSidecar(
+        this.metadataKernelRoot(),
+        kernelHit.id
+      );
+      const base = sidecar ? sidecarToUnifiedSession(sidecar) : null;
       hits.push(
-        stored
+        base
           ? {
-              ...stored,
+              ...base,
               ...kernelHit,
-              metadata: { ...stored.metadata, ...kernelHit.metadata },
+              metadata: { ...base.metadata, ...kernelHit.metadata },
             }
           : kernelHit
       );

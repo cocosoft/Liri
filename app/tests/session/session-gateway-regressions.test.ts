@@ -247,13 +247,13 @@ describe('H2: close 落盘 storage', () => {
   });
 });
 
-describe('M1: listLiteSessions 使用 storage basePath', () => {
-  it('返回 storageConfig.basePath 指向目录中的会话（不再硬编码 resolveSessionsDir）', async () => {
+describe('M1: listLiteSessions 读取内核 metadata sidecar', () => {
+  it('返回 sidecar 中创建的会话，不扫描 legacy 会话目录', async () => {
     const gateway = makeFsGateway();
     await gateway.initialize();
     await gateway.createSession({ id: 's-m1', title: 'M1 title' });
 
-    // 手写一个未注册的会话目录，验证扫描根是 storage basePath 而非默认 sessions 目录
+    // 手写一个未注册的 legacy 会话目录：kernel-only 后 lite 列表不再扫描该目录
     const strayDir = join(dataDir, 'sessions', WORKTREE_HASH, 'stray');
     mkdirSync(strayDir, { recursive: true });
     writeFileSync(
@@ -270,7 +270,7 @@ describe('M1: listLiteSessions 使用 storage basePath', () => {
     const list = await gateway.listLiteSessions();
     const ids = list.map((s) => s.id);
     expect(ids).toContain('s-m1');
-    expect(ids).toContain('stray');
+    expect(ids).not.toContain('stray');
   });
 });
 

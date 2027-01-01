@@ -748,6 +748,13 @@ export class SessionAgentOps {
       });
       return undefined;
     }
+    // #2857：详情读取与列表/消息读取同口径做会话归属校验，跨身份按不存在返回
+    const owner = (persisted.metadata as { owner?: SessionOwner } | undefined)
+      ?.owner;
+    if (!canAccessSession(owner, getRequestPrincipal())) {
+      logger.info('getSession:跨身份会话读取被拒绝', { sessionId });
+      return undefined;
+    }
 
     let counts = {
       messageCount: persisted.metadata.messageCount ?? 0,

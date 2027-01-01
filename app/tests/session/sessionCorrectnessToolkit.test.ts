@@ -199,12 +199,27 @@ describe('Phase B 合法事件生成器', () => {
       'title',
       'workspace',
       'work_mode',
+      'section',
+      'project_scope',
+      'temporary',
       'approval',
       'compaction',
       'fork',
+      'archive',
       'delete',
       'restore',
     ]);
+    expect(
+      verifyGeneratedSessionOperations(
+        generateLegalSessionOperations({ seed: 1, includeAll: true })
+      ).ok
+    ).toBe(true);
+    const badEvents = boundary.map((e, i) =>
+      i === 0 ? { ...e, schemaVersion: 2 as const } : e
+    );
+    expect(verifyGeneratedSessionEvents(badEvents as typeof boundary).ok).toBe(
+      false
+    );
     const fixture = createHermeticSessionFixture(
       generateLegalSessionEvents({ seed: 9, sessionId: 's-fixture', turns: 2 })
     );

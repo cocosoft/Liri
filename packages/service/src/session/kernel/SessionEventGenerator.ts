@@ -27,9 +27,13 @@ export type SessionOperationKind =
   | 'title'
   | 'workspace'
   | 'work_mode'
+  | 'section'
+  | 'project_scope'
+  | 'temporary'
   | 'approval'
   | 'compaction'
   | 'fork'
+  | 'archive'
   | 'delete'
   | 'restore';
 
@@ -37,6 +41,8 @@ export interface SessionOperationTemplate {
   kind: SessionOperationKind;
   sessionId: string;
   targetSessionId?: string;
+  /** 作用域/归档/临时等会话 metadata 模板字段 */
+  metadata?: Record<string, unknown>;
 }
 
 /**
@@ -54,6 +60,17 @@ export function generateLegalSessionOperations(options: {
     { kind: 'title', sessionId },
     { kind: 'workspace', sessionId },
     { kind: 'work_mode', sessionId },
+    { kind: 'section', sessionId, metadata: { section: 'project' } },
+    {
+      kind: 'project_scope',
+      sessionId,
+      metadata: {
+        moduleType: 'project',
+        projectId: `proj_${options.seed}`,
+        workspacePath: `workspace-${options.seed}`,
+      },
+    },
+    { kind: 'temporary', sessionId, metadata: { temporary: true } },
   ];
   if (options.includeAll !== false || rng() > 0.3) {
     ops.push({ kind: 'approval', sessionId });
@@ -63,6 +80,11 @@ export function generateLegalSessionOperations(options: {
   }
   const childId = `${sessionId}-fork-${options.seed}`;
   ops.push({ kind: 'fork', sessionId, targetSessionId: childId });
+  ops.push({
+    kind: 'archive',
+    sessionId,
+    metadata: { archivedAt: '2027-01-01T00:00:00Z' },
+  });
   ops.push({ kind: 'delete', sessionId });
   ops.push({ kind: 'restore', sessionId });
   return ops;
@@ -77,6 +99,22 @@ export function verifyGeneratedSessionOperations(
   operations.forEach((op, index) => {
     if (!op.sessionId) {
       violations.push({ index, rule: 'session-id-missing', detail: '' });
+    }
+    if (
+      ['section', 'project_scope', 'temporary', 'archive'].includes(op.kind) &&
+      (!op.metadata || Object.keys(op.metadata).length === 0)
+    ) {
+      violations.push({
+        index,
+        rule: 'operation-metadata-missing',
+        detail: op.kind,
+      });
+    }
+    if (op.kind === 'project_scope' && typeof op.metadata?.projectId !== 'string') {
+      violations.push({ index, rule: 'project-scope-missing', detail: '' });
+    }
+    if (op.kind === 'approval' || op.kind === 'compaction') {
+      // 合法操作要求在这些阶段前后均已有关联会话（当前由 sessionId 承担）
     }
     if (op.kind === 'fork') {
       if (!op.targetSessionId) {
@@ -284,26 +322,72 @@ export function verifyGeneratedSessionEvents(
 ): { ok: boolean; violations: GeneratedSessionViolation[] } {
   const violations: GeneratedSessionViolation[] = [];
   let lastSeq = 0;
+  let sessionId: string | undefined;
   let openTurn: number | null = null;
   const declared = new Set<string>();
   const answered = new Set<string>();
+  const requireString = (
+    data: Record<string, unknown> | undefined,
+    fields: string[]
+  ): void => {
+    for (const field of fields) {
+      if (typeof data?.[field] !== 'string' || !String(data[field]).trim()) {
+        violations.push({
+          seq: currentSeq,
+          rule: 'payload-field-missing',
+          detail: field,
+        });
+      }
+    }
+  };
+  let currentSeq = 0;
   for (const ev of events) {
-    if (ev.seq <= lastSeq) {
-      violations.push({ seq: ev.seq, rule: 'monotonic-seq', detail: `seq ${ev.seq} <= ${lastSeq}` });
+    currentSeq = ev.seq;
+    if (ev.seq !== lastSeq + 1) {
+      violations.push({
+        seq: ev.seq,
+        rule: 'seq-not-contiguous',
+        detail: `seq ${ev.seq} follows ${lastSeq}`,
+      });
     }
     lastSeq = ev.seq;
+    if (ev.schemaVersion !== 1) {
+      violations.push({
+        seq: ev.seq,
+        rule: 'schema-version-invalid',
+        detail: String(ev.schemaVersion),
+      });
+    }
+    if (!sessionId) sessionId = ev.sessionId;
+    else if (ev.sessionId !== sessionId) {
+      violations.push({
+        seq: ev.seq,
+        rule: 'session-id-mismatch',
+        detail: `${ev.sessionId} != ${sessionId}`,
+      });
+    }
+    const data = (ev.data ?? {}) as Record<string, unknown>;
     if (ev.type === 'turn/start') {
       if (openTurn !== null) {
         violations.push({ seq: ev.seq, rule: 'turn-already-open', detail: `turn ${openTurn}` });
       }
-      openTurn = Number((ev.data as { turn?: unknown })?.turn ?? 0);
+      if (typeof data.turn !== 'number') {
+        violations.push({ seq: ev.seq, rule: 'payload-field-missing', detail: 'turn' });
+      }
+      openTurn = Number(data.turn ?? 0);
     } else if (ev.type === 'turn/end') {
       if (openTurn === null) {
         violations.push({ seq: ev.seq, rule: 'turn-end-without-start', detail: 'no open turn' });
       }
+      requireString(data, ['finishReason']);
       openTurn = null;
+    } else if (ev.type === 'user/message') {
+      requireString(data, ['messageId']);
+    } else if (ev.type === 'assistant/text' || ev.type === 'assistant/thinking') {
+      requireString(data, ['content', 'messageId']);
     } else if (ev.type === 'assistant/tool_call') {
-      const id = (ev.data as { toolCallId?: unknown })?.toolCallId;
+      const id = data.toolCallId;
+      requireString(data, ['name', 'toolCallId']);
       if (typeof id !== 'string' || !id) {
         violations.push({ seq: ev.seq, rule: 'tool-call-id-missing', detail: '' });
       } else {
@@ -313,12 +397,26 @@ export function verifyGeneratedSessionEvents(
         declared.add(id);
       }
     } else if (ev.type === 'tool/result') {
-      const id = (ev.data as { toolCallId?: unknown })?.toolCallId;
+      const id = data.toolCallId;
+      requireString(data, ['toolCallId', 'toolName']);
+      if (typeof data.isError !== 'boolean') {
+        violations.push({ seq: ev.seq, rule: 'payload-field-missing', detail: 'isError' });
+      }
       if (typeof id !== 'string' || !declared.has(id)) {
         violations.push({ seq: ev.seq, rule: 'tool-result-without-declaration', detail: String(id ?? '') });
       } else {
         answered.add(id);
       }
+    } else if (ev.type === 'session/title') {
+      requireString(data, ['title']);
+    } else if (ev.type === 'session/work_mode_changed') {
+      requireString(data, ['mode']);
+    } else if (ev.type === 'session/workspace_changed') {
+      requireString(data, ['workspacePath']);
+    } else if (ev.type === 'context/compaction') {
+      requireString(data, ['phase', 'summary']);
+    } else if (ev.type === 'session/suspension') {
+      requireString(data, ['phase']);
     }
   }
   if (openTurn !== null) {

@@ -10,6 +10,7 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import { workspacePathKey } from '@openliri/infra/environment';
 import { json, readBody } from './handler-utils';
+import { isProjectSandboxInScope } from './projectSandboxScope';
 
 interface SessionRetentionLike {
   id?: string;
@@ -128,6 +129,10 @@ export async function handleHandoffProjectWorktree(
       json(res, 400, { error: '项目缺少 sandboxPath' });
       return;
     }
+    if (!isProjectSandboxInScope(sandboxPath)) {
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
+      return;
+    }
     const list = await port.projectWorktrees(sandboxPath);
     const matched = findProjectWorktreeByPath(list.worktrees, body.path);
     if (!matched) {
@@ -200,6 +205,10 @@ export async function handleRemoveProjectWorktree(
     const sandboxPath = project.sandboxPath;
     if (typeof sandboxPath !== 'string' || sandboxPath.length === 0) {
       json(res, 400, { error: '项目缺少 sandboxPath' });
+      return;
+    }
+    if (!isProjectSandboxInScope(sandboxPath)) {
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
       return;
     }
     const list = await port.projectWorktrees(sandboxPath);
@@ -322,6 +331,10 @@ export async function handleRunProjectWorktreeAction(
       json(res, 400, { error: '项目缺少 sandboxPath' });
       return;
     }
+    if (!isProjectSandboxInScope(sandboxPath)) {
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
+      return;
+    }
     const list = await port.projectWorktrees(sandboxPath);
     const matched = findProjectWorktreeByPath(list.worktrees, body.path);
     if (!matched) {
@@ -380,6 +393,10 @@ export async function handleListProjectWorktrees(
     const sandboxPath = project.sandboxPath;
     if (typeof sandboxPath !== 'string' || sandboxPath.length === 0) {
       json(res, 400, { error: '项目缺少 sandboxPath' });
+      return;
+    }
+    if (!isProjectSandboxInScope(sandboxPath)) {
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
       return;
     }
     const result = await port.projectWorktrees(sandboxPath);

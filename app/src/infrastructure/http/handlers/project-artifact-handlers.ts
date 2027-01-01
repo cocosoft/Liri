@@ -21,12 +21,7 @@ import {
   isPathWithin,
   isSafePathSegment as isSafeProjectId,
   resolveDataDir,
-  resolveScopedWorkspaceRoot,
 } from '@openliri/infra/environment';
-import {
-  getRequestPrincipal,
-  isLocalPrincipal,
-} from '@openliri/kernel/identity/requestScope';
 import { getSessionOwner } from '@openliri/service/execution';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 // C1（D-117）：构件存储 / 上下文服务 / 引擎钩子 的导入已移除（改经服务层端口，见下方 C1 注释块）
@@ -34,6 +29,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import { readBody, json } from './handler-utils';
+import { isProjectSandboxInScope } from './projectSandboxScope';
 // C1（2026-09-30 D-111，零散单点收尾）：改经服务层端口（本批仅**动态**取用面）
 // C1（2026-09-30 D-116，`workspace` 域 P4）：项目条目存储 / 类型位改经服务层端口
 // C1（2026-09-30 D-117，`project` 域静态面）：构件存储 / 上下文服务 / 引擎钩子 / 类型位改经端口
@@ -126,16 +122,6 @@ function normalizeSingleLine(text: string): string {
 /** P0-3: 存储路径收敛到 resolveDataDir()/projects/（每次动态解析，支持 override） */
 function getProjectsDir(): string {
   return join(resolveDataDir(), 'projects');
-}
-
-/**
- * 2026-12-30（issue #2326）：项目文件面的纵深校验。
- * 历史项目可能已经带着越界 `sandboxPath` 落盘，不能只靠创建期拦截。
- */
-function isProjectSandboxInScope(sandboxPath: string): boolean {
-  const principal = getRequestPrincipal();
-  if (isLocalPrincipal(principal)) return true;
-  return isPathWithin(resolveScopedWorkspaceRoot(principal), sandboxPath);
 }
 
 /** C1（D-117）：构件存储（`project` 域；原**模块级单例**）经端口取用 */

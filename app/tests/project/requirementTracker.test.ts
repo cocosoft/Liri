@@ -7,7 +7,7 @@
  * ImplicitEngineHook.persist：goal/requirement 上下文注册 + artifact 打标集成。
  */
 import { describe, it, expect, afterAll } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
@@ -84,30 +84,36 @@ describe('RequirementTracker — 需求注册（D3）', () => {
       content: '电商结算模块需要支持多种支付方式',
     });
 
-    // 构造 artifacts：一个打标签，一个内容匹配
-    writeFileSync(
-      join(projectDir, 'artifacts.json'),
-      JSON.stringify([
+    // 构造 items.db artifacts：一个打标签，一个内容匹配
+    const itemStore = new ProjectItemStore(projectId);
+    try {
+      await itemStore.initialize();
+      await itemStore.upsertBatch([
         {
           id: 'a-1',
           projectId,
-          kind: 'output',
+          kind: 'artifact',
+          type: 'artifact',
           title: '结算模块设计文档',
           content: '支付网关接入说明',
-          createdAt: new Date().toISOString(),
           requirementId: req.id,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         },
         {
           id: 'a-2',
           projectId,
-          kind: 'output',
+          kind: 'artifact',
+          type: 'artifact',
           title: '测试报告',
           content: '多种支付方式集成测试用例',
           createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         },
-      ]),
-      'utf-8'
-    );
+      ]);
+    } finally {
+      await itemStore.close().catch(() => {});
+    }
 
     const coverage = await tracker.checkCoverage();
     const entry = coverage.find((c) => c.requirement.id === req.id);

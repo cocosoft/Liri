@@ -1044,7 +1044,7 @@ export class SessionMessagesRead {
     } = head;
 
     // N-55（2026-09-20，长会话读性能）：**派生结果缓存**。
-    // 实测：3847 事件 / 192 消息的长会话，热读 ~34ms —— 其中"读 events"已被 EventLogStorage 的
+    // 实测：3847 事件 / 192 消息的长会话，热读 ~34ms —— 其中"读 events"已被 内核事件日志 的
     // 事件快照缓存覆盖（P1-2），余下主要是**每次重算派生**（聚合 + 覆盖 + 块合并 + 去重）。
     // 指纹同时纳入兼容 overlay、metadata（编辑覆盖/删除墓碑/压缩区间内容）与投影版本，
     // 任一变化都必须失效，否则热路径会绕过持久化快照返回旧消息。
@@ -1657,7 +1657,7 @@ export class SessionMessagesRead {
         source: SESSION_FACT_SOURCE.kernel,
       };
     }
-    // v0.5.0：无内核事件即视为空/不可读，不再回退旧 EventLogStorage。
+    // v0.5.0：无内核事件即视为空/不可读，不再回退旧 内核事件日志。
     return { events: [], tailSeq: 0, hasEarlier: false, hasMore: false };
   }
 }

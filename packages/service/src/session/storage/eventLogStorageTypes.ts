@@ -20,8 +20,8 @@
 // SOFTWARE.
 
 /**
- * 事件日志存储公开类型（2026-12-27，自 `EventLogStorage.ts` 抽出以守 R04-001 2000 行上限；
- * `EventLogStorage.ts` 再导出保持既有 import 路径不变）。
+ * 事件日志存储公开类型（2026-12-27，自 原事件日志实现 抽出以守 R04-001 2000 行上限；
+ * 原事件日志实现 再导出保持既有 import 路径不变）。
  */
 
 import type { LiriEventType } from '@modules/session/types/events';

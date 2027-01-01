@@ -20,9 +20,9 @@
 // SOFTWARE.
 
 /**
- * 事件层「流式正文缓冲」（原 `EventLogStorage` 的 text-chunk 缓冲簇）
+ * 事件层「流式正文缓冲」（原 内核事件日志 的 text-chunk 缓冲簇）
  *
- * 由 `EventLogStorage.ts` 外迁（大文件拆分，见
+ * 由 原事件日志实现 外迁（大文件拆分，见
  * `.trae/specs/file-size-debt-partition-plan.md` §36）：A-2① 的
  * 「缓冲不落盘 / flush 时按 messageId 聚合一条 `assistant/text-batch`」策略。
  *

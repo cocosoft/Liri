@@ -6,7 +6,7 @@
  * 设计决策（见 dev_docs/20260824/D1-事件不可变-设计方案-20260824.md）：
  *   - 本项目事件不外发第三方，故采用"验证 + 冻结"而非"验证 + 复制"——
  *     省一次深拷贝（deepseek-harness 因事件可被插件订阅外发才需快照复制）。
- *   - 冻结边界：EventLogStorage.append 入口（所有事件写盘唯一权威）。
+ *   - 冻结边界：内核事件日志.append 入口（所有事件写盘唯一权威）。
  *   - 幂等：已冻结对象直接返回（避免二次遍历）。
  *   - 校验语义与 JSON.stringify 对齐：拒绝 BigInt/function/symbol/undefined/
  *     NaN/Infinity/-0/循环引用/稀疏数组/Map/Set/Date/class 实例。

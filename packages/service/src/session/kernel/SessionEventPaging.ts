@@ -1,5 +1,5 @@
 /**
- * 2026-12-27 Issue #?：legacy 事件读取分页（limit>10000 时避免 EventLogStorage.read 静默截断）。
+ * 2026-12-27 Issue #?：legacy 事件读取分页（limit>10000 时避免 内核事件日志.read 静默截断）。
  */
 import type { LiriEvent } from '../types/events';
 

@@ -911,7 +911,7 @@ export function deriveMessagesFromEvents(
     if (isCompactedSeq(ev.seq)) continue;
     // D8：终态工具收集——无论事件是否参与消息聚合（tool/result 不单独成消息）
     if (collectTerminalToolCall(ev, terminalToolCallIds)) continue;
-    // D2（2026-08-24）：未知事件类型告警——正常读取路径已由 EventLogStorage.read
+    // D2（2026-08-24）：未知事件类型告警——正常读取路径已由 内核事件日志.read
     // 过滤（assertEventReadable），此处防御直调 deriveMessagesFromEvents 的场景
     if (!KNOWN_SESSION_EVENT_TYPES.has(ev.type) && ev.ignorable !== true) {
       logger.warn('event-deriver: 遇到未知事件类型', {

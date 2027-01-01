@@ -788,7 +788,6 @@ export class SessionGateway {
     }
     // metadata 更新仅写内核 sidecar（不再写 legacy session.json）
     writeSessionMetadataSidecar(this.metadataKernelRoot(), session);
-    // M2：直写 storage 后失效 SessionStore 缓存对应 key（底层共用同一存储实例）
   }
 
   /**

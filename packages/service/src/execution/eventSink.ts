@@ -24,7 +24,7 @@
  *
  * 与 `modules/workflow/WorkflowRunEvents.ts` / `tasks/goal/GoalEvents.ts` 同法：
  * 本模块（`execution`，service 层）**不持有会话事件日志**——追加器由宿主（`ChatManager`，
- * 其持有 `EventLogStorage`）经 `setExecutionEventSink` 注入，避免反向依赖。
+ * 其持有 内核事件日志）经 `setExecutionEventSink` 注入，避免反向依赖。
  * **未注入 ⇒ 如实不落**（不伪造），且不阻断主流程。
  *
  * 见 `.trae/specs/durable-execution.md` §3.6。

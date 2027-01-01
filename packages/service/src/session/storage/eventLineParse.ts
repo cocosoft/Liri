@@ -22,11 +22,11 @@
 /**
  * 事件行解析纯函数（损坏行拆分恢复 + 快照过滤）
  *
- * 由 `EventLogStorage.ts` 外迁（大文件拆分，见
+ * 由 原事件日志实现 外迁（大文件拆分，见
  * `.trae/specs/file-size-debt-partition-plan.md` §37）：两个纯函数被宿主多处
  * （读路径 / 快照）与 **repair 簇**共用 ⇒ 下沉为独立模块以打破「repair 需 import 宿主」的环。
  *
- * ⚠️ **只搬不改**：逻辑逐字保留。宿主 `EventLogStorage` 对二者**再导出**，
+ * ⚠️ **只搬不改**：逻辑逐字保留。宿主 内核事件日志 对二者**再导出**，
  * 以保持既有 import 路径（`app/scripts/verify-derive.ts` 等）不变。
  */
 
@@ -70,7 +70,7 @@ function recordOversizedLine(bytes: number): void {
  * 从可能损坏的 JSONL 行中提取完整的 JSON 对象数组
  *
  * 背景（2026-08-24 根因修复）：跨实例并发 append（多进程/多实例各自持有
- * per-session EventLogStorage，mutex 互不共享）可能把多个事件拼接/截断进同一
+ * per-session 内核事件日志，mutex 互不共享）可能把多个事件拼接/截断进同一
  * 物理行，如 {"type":"assistant/text",...,"content":"x{"type":"user/message",...}}
  * ——整行 JSON.parse 失败导致事件丢失、tailSeq 少算、投影兜底消息乱序置顶。
  *
@@ -147,7 +147,7 @@ export interface EventLineParseResult {
 /**
  * A/归一化（2026-10-30）：**单行 → 事件**的唯一实现（读路径与快照共用，CS01）。
  *
- * 原逻辑在 `EventLogStorage.read()` 与 `buildSnapshot()` 各写一遍（≈65 + 21 行）：
+ * 原逻辑在 `内核事件日志.read()` 与 `buildSnapshot()` 各写一遍（≈65 + 21 行）：
  * 解析 → `isLiriEvent` → `assertEventReadable` → `sanitizeEvent` → 查询过滤；
  * 解析失败则按 JSON 边界拆分恢复（见 `splitJsonLine`）。此处逐字合并，
  * 宿主只负责告警文案与结果累积。

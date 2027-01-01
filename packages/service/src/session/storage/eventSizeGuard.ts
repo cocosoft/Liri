@@ -6,7 +6,7 @@
  * 读取扫描/压缩/内核迁移异常。内核读侧已有 16MB 行上限（eventTooLarge），
  * 写入侧却无限制 ⇒ 在此统一设 8MB（低于内核上限一半，留安全余量）拒收。
  *
- * 放在独立模块的原因：EventLogStorage.ts 卡在 2000 行规则上限附近，
+ * 放在独立模块的原因：原事件日志实现 卡在 2000 行规则上限附近，
  * 宿主只保留序列化+守卫两行调用。
  */
 import type { LiriEvent } from '@modules/session/types/events';

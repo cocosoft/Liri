@@ -82,7 +82,7 @@ export interface LiriEvent<T extends LiriEventType = LiriEventType> {
 /**
  * 类型守卫：判断未知值是否为 LiriEvent
  *
- * 用于 EventLogStorage.read 的反序列化校验。
+ * 用于 内核事件日志.read 的反序列化校验。
  * 注意：只校验结构，不校验 type 是否在枚举中（向前兼容）。
  */
 export function isLiriEvent(x: unknown): x is LiriEvent {

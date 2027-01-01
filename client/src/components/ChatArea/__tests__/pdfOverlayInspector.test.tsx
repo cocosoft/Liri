@@ -200,6 +200,52 @@ describe("PdfOverlayInspector", () => {
       width: 100,
       height: 50,
     });
+    expect(
+      overlayCreateOperation({
+        revision: 4,
+        action: "annotation",
+        summary: "annotation",
+        page: 2,
+        x: 60,
+        y: 300,
+        width: 200,
+        height: 60,
+        text: "note body",
+        color: "#112233",
+        fontSize: 12,
+        annotationType: "note",
+      }),
+    ).toMatchObject({
+      action: "annotation",
+      annotation_type: "note",
+      page: 2,
+      x: 72,
+      y: 288,
+      width: 200,
+      height: 60,
+      text: "note body",
+      font_size: 12,
+    });
+  });
+
+  it("批注叠加同样显示复制按钮", () => {
+    render(
+      <PdfOverlayInspector
+        overlay={{
+          revision: 9,
+          action: "annotation",
+          summary: "annotation",
+          page: 1,
+          text: "note",
+          annotationType: "note",
+        }}
+        onDuplicate={() => {}}
+        onUpdate={() => {}}
+      />,
+    );
+    expect(
+      screen.getByTestId("pdf-overlay-inspector-duplicate"),
+    ).toBeTruthy();
   });
 
   it("印章内容可编辑并提交 text，空内容不提交", () => {

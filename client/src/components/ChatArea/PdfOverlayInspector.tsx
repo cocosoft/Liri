@@ -57,7 +57,9 @@ export function PdfOverlayInspector({
     action === "text" ||
     action === "stamp" ||
     action === "image_overlay" ||
-    action === "image";
+    action === "image" ||
+    action === "annotation" ||
+    action === "annotate";
   const defaultWidth = isImage ? 160 : 120;
   const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));

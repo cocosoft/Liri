@@ -186,6 +186,9 @@ export function CenterPanel() {
   const [historyTimeFilter, setHistoryTimeFilter] =
     useState<DraftHistoryTimeFilter>("all");
   const [historyKeyword, setHistoryKeyword] = useState("");
+  const [locatedHistoryRevision, setLocatedHistoryRevision] = useState<
+    number | null
+  >(null);
   const validatedDraftRef = useRef<string | null>(null);
   /** 发布/另存副本/冲突重建确认弹窗 */
   const [draftDialog, setDraftDialog] = useState<{
@@ -1272,7 +1275,16 @@ export function CenterPanel() {
                       >
                         <div
                           data-testid={`office-draft-history-step-${operation.revision}`}
-                          className="flex items-center gap-1.5"
+                          data-located={
+                            locatedHistoryRevision === operation.revision
+                              ? true
+                              : undefined
+                          }
+                          className={`flex items-center gap-1.5 rounded px-1 -mx-1 ${
+                            locatedHistoryRevision === operation.revision
+                              ? "bg-blue-100/80 dark:bg-blue-900/40"
+                              : ""
+                          }`}
                         >
                           <span className="shrink-0 font-mono text-[10px] text-blue-700 dark:text-blue-300">
                             #{operation.revision}
@@ -1309,11 +1321,17 @@ export function CenterPanel() {
                             type="button"
                             data-testid={`office-draft-history-locate-${operation.revision}`}
                             disabled={!target}
-                            onClick={() => {
+                            onClick={(event) => {
                               if (!target) return;
                               useOfficeStore
                                 .getState()
                                 .requestPreviewFocus(selectedFile.id, target);
+                              setLocatedHistoryRevision(operation.revision);
+                              event.currentTarget
+                                .closest<HTMLElement>(
+                                  `[data-testid="office-draft-history-step-${operation.revision}"]`,
+                                )
+                                ?.scrollIntoView?.({ block: "nearest" });
                             }}
                             className="shrink-0 rounded border border-blue-200 px-1 text-[10px] hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:hover:bg-blue-900/40"
                           >

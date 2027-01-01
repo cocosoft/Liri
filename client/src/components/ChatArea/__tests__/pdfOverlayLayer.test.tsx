@@ -565,6 +565,44 @@ describe("PdfOverlayLayer", () => {
     ]);
   });
 
+  it("旋转会导致越界时停留在最后一个合法角度", () => {
+    const onRotateCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[
+          { ...overlay, x: 580, y: 100, width: 5, height: 50 },
+        ]}
+        selectedRevision={1}
+        onRotateCommit={onRotateCommit}
+      />,
+    );
+    const handle = screen.getByTestId("pdf-overlay-rotate-handle-1");
+    fireEvent.pointerDown(handle, {
+      button: 0,
+      pointerId: 12,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(handle, {
+      pointerId: 12,
+      clientX: -90,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(handle, {
+      pointerId: 12,
+      clientX: -90,
+      clientY: 0,
+    });
+    expect(onRotateCommit).not.toHaveBeenCalled();
+  });
+
   it("Shift 拖动旋转手柄时按 15° 吸附", () => {
     const onRotateCommit = vi.fn();
     render(

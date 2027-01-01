@@ -9,6 +9,7 @@ import {
   computeGroupBoxCenter,
   isBoxOutOfPage,
   overlayBox,
+  overlayPageOverflow,
   pdfPageSizeFromViewport,
 } from "./pdfOverlayBox";
 
@@ -478,6 +479,27 @@ export function PdfOverlayLayer({
       } else {
         const target = Math.round((current.startRotation + delta) / 15) * 15;
         delta = target - current.startRotation;
+      }
+    }
+    const selected = overlays.filter((overlay) =>
+      current.groupRevisions
+        ? current.groupRevisions.includes(overlay.revision)
+        : overlay.revision === current.revision,
+    );
+    if (selected.length > 0) {
+      const overflowFor = (rotationDelta: number) =>
+        selected.reduce((sum, overlay) => {
+          const rotation =
+            (((overlay.rotation ?? 0) + rotationDelta) % 360 + 360) % 360;
+          return (
+            sum +
+            overlayPageOverflow(overlayBox(overlay), pageSize, rotation)
+          );
+        }, 0);
+      const currentOverflow = overflowFor(current.delta);
+      const nextOverflow = overflowFor(delta);
+      if (nextOverflow > currentOverflow + 1e-6) {
+        return;
       }
     }
     const next = {

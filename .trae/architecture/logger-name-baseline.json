@@ -292,9 +292,6 @@
     "keybindings:chordInterceptor.tsx": [
       "app/src/keybindings/ChordInterceptor.tsx"
     ],
-    "keybindings:keybindingProviderSetup.tsx": [
-      "app/src/keybindings/KeybindingProviderSetup.tsx"
-    ],
     "main": [
       "app/src/bootstrap/buildVariantBanner.ts",
       "app/src/bootstrap/preflight.ts",

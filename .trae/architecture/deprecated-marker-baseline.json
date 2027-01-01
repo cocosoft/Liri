@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "reason": "2027-01-01 清理已删除文件后下调存量基线",
-  "generatedAt": "2027-01-01T15:53:39.979Z",
+  "reason": "2027-01-02 清理死代码后下调存量基线",
+  "generatedAt": "2027-01-01T21:17:18.612Z",
   "markers": {
     "app/src/ai/local/llama/HardwareDetector.ts|zh|* Windows 内存检测（PowerShell，替代已弃用的 WMIC）": 1,
     "app/src/ai/models/ModelManager.ts|jsdoc|* 保留 Anthropic 命名的方法作为 @deprecated 兼容层。": 1,
@@ -89,7 +89,6 @@
     "packages/service/src/services/api/errors.ts|jsdoc|* @deprecated 请改用 `AppError`（`@openliri/infra/error`）或其工厂 `AppError.fromCode()`；": 1,
     "packages/service/src/services/lsp/index.ts|jsdoc|* @deprecated A6-2c 评估（2026-12-15）：全仓零外部消费者，属未接线残留": 1,
     "packages/service/src/services/teamMemorySync/TeamMemorySyncService.ts|jsdoc|* @deprecated **模拟实现，未接线，不产生任何真实网络同步**（P3-1 处置，2026-11-25）。": 1,
-    "packages/service/src/session/kernel/SessionKernelHealth.ts|jsdoc|/** @deprecated 双轨策略已退休；保留字段为空数组兼容旧消费者 */": 2,
     "packages/service/src/session/types/eventPayloads.ts|zh|* 生产者仅产 action='write'（携带完整 taskCard）。增量 update 事件已废弃：": 1,
     "packages/service/src/streaming/backpressure.ts|jsdoc|* @deprecated B4（2026-12-06）：全仓**无生产消费者**（仅 `streaming/index.ts` 再导出）。": 1,
     "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubMeta.ts|jsdoc|* @deprecated 通过 ClawHubConverter.toSkill() 转换为统一 Skill 类型": 1,

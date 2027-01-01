@@ -114,6 +114,8 @@ interface OverlayResizeState {
   width: number;
   height: number;
   moved: boolean;
+  groupRevisions?: number[];
+  groupFactor?: number;
 }
 
 interface OverlayRotateState {
@@ -137,6 +139,7 @@ export function PdfOverlayLayer({
   onMoveCommit,
   onMoveGroupCommit,
   onResizeCommit,
+  onResizeGroupCommit,
   onRotateCommit,
   onRotateGroupCommit,
   onDelete,
@@ -155,6 +158,7 @@ export function PdfOverlayLayer({
     dy: number,
   ) => void;
   onResizeCommit?: (revision: number, width: number, height: number) => void;
+  onResizeGroupCommit?: (revisions: number[], factor: number) => void;
   onRotateCommit?: (revision: number, rotation: number) => void;
   onRotateGroupCommit?: (revisions: number[], delta: number) => void;
   onDelete?: (revision: number) => void;
@@ -271,6 +275,10 @@ export function PdfOverlayLayer({
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
+    const groupRevisions =
+      selectedSet.has(overlay.revision) && selectedSet.size > 1
+        ? Array.from(selectedSet)
+        : undefined;
     const next: OverlayResizeState = {
       revision: overlay.revision,
       startClientX: event.clientX,
@@ -280,6 +288,7 @@ export function PdfOverlayLayer({
       width: box.width,
       height: box.height,
       moved: false,
+      ...(groupRevisions ? { groupRevisions, groupFactor: 1 } : {}),
     };
     resizeRef.current = next;
     setResize(next);
@@ -313,10 +322,15 @@ export function PdfOverlayLayer({
       width = current.startWidth * scale;
       height = current.startHeight * scale;
     }
+    const factor =
+      current.startWidth > 0
+        ? Math.max(0.05, width / current.startWidth)
+        : 1;
     const next = {
       ...current,
       width,
       height,
+      ...(current.groupRevisions ? { groupFactor: factor } : {}),
       moved: Math.abs(width - current.startWidth) > 1 || Math.abs(height - current.startHeight) > 1,
     };
     resizeRef.current = next;
@@ -335,11 +349,22 @@ export function PdfOverlayLayer({
     resizeRef.current = null;
     setResize(null);
     if (current.moved) {
-      onResizeCommit?.(
-        current.revision,
-        Math.max(8, Math.round(current.width)),
-        Math.max(8, Math.round(current.height)),
-      );
+      if (
+        current.groupRevisions &&
+        current.groupRevisions.length > 1 &&
+        onResizeGroupCommit
+      ) {
+        onResizeGroupCommit(
+          current.groupRevisions,
+          Math.round((current.groupFactor ?? 1) * 1000) / 1000,
+        );
+      } else {
+        onResizeCommit?.(
+          current.revision,
+          Math.max(8, Math.round(current.width)),
+          Math.max(8, Math.round(current.height)),
+        );
+      }
     }
   };
 
@@ -425,7 +450,15 @@ export function PdfOverlayLayer({
       {pageOverlays.map((overlay) => {
         const box = overlayBox(overlay);
         const isDragging = drag?.revision === overlay.revision;
-        const isResizing = resize?.revision === overlay.revision;
+        const isResizing =
+          resize?.revision === overlay.revision ||
+          Boolean(resize?.groupRevisions?.includes(overlay.revision));
+        const resizeFactor =
+          isResizing && resize?.groupRevisions
+            ? (resize.groupFactor ?? 1)
+            : isResizing
+              ? 1
+              : 1;
         const selected = selectedSet.has(overlay.revision);
         const dragOffset =
           drag && (isDragging || drag.groupRevisions?.includes(overlay.revision))
@@ -433,8 +466,16 @@ export function PdfOverlayLayer({
             : null;
         const x = box.x + (dragOffset ? dragOffset.dx : 0);
         const y = box.y + (dragOffset ? dragOffset.dy : 0);
-        const width = isResizing ? resize.width : box.width;
-        const height = isResizing ? resize.height : box.height;
+        const width = isResizing
+          ? resize?.groupRevisions
+            ? box.width * resizeFactor
+            : resize!.width
+          : box.width;
+        const height = isResizing
+          ? resize?.groupRevisions
+            ? box.height * resizeFactor
+            : resize!.height
+          : box.height;
         const mapped = mapPdfRectToPercent(
           { x, y, width, height },
           pageViewport,

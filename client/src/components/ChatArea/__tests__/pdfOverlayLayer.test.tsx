@@ -391,6 +391,45 @@ describe("PdfOverlayLayer", () => {
     expect(onRotateCommit).not.toHaveBeenCalled();
   });
 
+  it("多选状态下拖动缩放手柄会整体缩放并提交比例", () => {
+    const onResizeCommit = vi.fn();
+    const onResizeGroupCommit = vi.fn();
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[overlay, { ...overlay, revision: 2 }]}
+        selectedRevisions={[1, 2]}
+        onResizeCommit={onResizeCommit}
+        onResizeGroupCommit={onResizeGroupCommit}
+      />,
+    );
+    const handle = screen.getByTestId("pdf-overlay-resize-1");
+    fireEvent.pointerDown(handle, {
+      button: 0,
+      pointerId: 8,
+      clientX: 0,
+      clientY: 0,
+    });
+    fireEvent.pointerMove(handle, {
+      pointerId: 8,
+      clientX: 25,
+      clientY: 0,
+    });
+    fireEvent.pointerUp(handle, {
+      pointerId: 8,
+      clientX: 25,
+      clientY: 0,
+    });
+    expect(onResizeGroupCommit).toHaveBeenCalledWith([1, 2], 1.5);
+    expect(onResizeCommit).not.toHaveBeenCalled();
+  });
+
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
     expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
     expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });

@@ -64,6 +64,12 @@ function isProcessRunning(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH') return false;
+    void handleError(err, {
+      module: 'chronos:lock',
+      action: 'isProcessRunning',
+    });
     return false;
   }
 }

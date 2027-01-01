@@ -154,7 +154,7 @@ export async function listSessionsTouchedSince(
   try {
     entries = await readdir(kernelRoot, { withFileTypes: true });
   } catch {
-    // 会话根不存在（首次启动/未产生会话）⇒ 无候选，不报错
+    // @ignore-catch — 会话根不存在（首次启动/未产生会话）⇒ 无候选，不报错（CS03）
     return [];
   }
 

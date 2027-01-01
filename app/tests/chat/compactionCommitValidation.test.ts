@@ -61,7 +61,6 @@ function makeHost(): { host: CompactionCommitHost; events: LiriEvent[] } {
       events.push(event);
       return { ok: true, tailSeq: events.length };
     },
-    replaceSessionMessages: async () => {},
     persistSessionMetadata: async () => {},
   };
   return { host, events };

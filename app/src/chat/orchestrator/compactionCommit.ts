@@ -9,7 +9,7 @@
  *   ① 同一估值器算前后 tokens；
  *   ② `context/compaction` + `session/summary` 事件（事件写成功才允许提交投影）；
  *   ③ 压缩区间表 + 记忆上卷；
- *   ④ 投影写盘（`replaceSessionMessages`，跨重启保持）。
+ *   ④ 仅提交内存消息集（事件日志为跨重启事实源）。
  */
 import { estimateMessagesTokens } from '@modules/ai';
 import { mergeCompactionRanges } from '@modules/session';
@@ -44,10 +44,6 @@ export interface CompactionCommitHost {
     sessionId: string,
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
-  replaceSessionMessages?(
-    sessionId: string,
-    messages: readonly unknown[]
-  ): Promise<void>;
   memoryManager?: {
     rollupSummary(
       sessionId: string,
@@ -424,7 +420,6 @@ export async function commitCompactionToSession(params: {
       after: params.afterMessages,
       eventSourceCompact,
       eventWritten,
-      persistSessionMessages: host.replaceSessionMessages,
     });
   } catch (err) {
     logger.warn('compaction:写 context/compaction 事件失败，不提交投影压缩', {

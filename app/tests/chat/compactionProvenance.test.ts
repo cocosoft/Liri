@@ -298,26 +298,21 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
     };
   };
 
-  it('事件已写 ⇒ 写回会话、持久化投影并返回 true', async () => {
+  it('事件已写 ⇒ 写回会话并返回 true', async () => {
     const session = {
       id: 'sess-1',
       messages: [1, 2, 3] as unknown[],
     } as unknown as ChatSession;
     const { logger } = makeLogger();
-    const persisted: Array<unknown[]> = [];
 
     const ok = await commitProjectionCompaction(logger, session, {
       after: [3],
       eventSourceCompact: true,
       eventWritten: true,
-      persistSessionMessages: async (_sid, messages) => {
-        persisted.push([...messages]);
-      },
     });
 
     expect(ok).toBe(true);
     expect(session.messages).toEqual([3]);
-    expect(persisted).toEqual([[3]]);
   });
 
   it('移除了消息但事件未写 ⇒ 不写回 + 告警（事件权威）', async () => {
@@ -358,29 +353,6 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
     expect(session.messages).toEqual([{ id: 'm1', content: '原文' }]);
     expect(
       warns.some((w) => w.message.includes('skip_commit_without_event'))
-    ).toBe(true);
-  });
-
-  it('投影持久化失败 ⇒ 内存仍提交，但如实告警（重启可能回全量）', async () => {
-    const session = {
-      id: 'sess-1',
-      messages: [1, 2, 3] as unknown[],
-    } as unknown as ChatSession;
-    const { warns, logger } = makeLogger();
-
-    const ok = await commitProjectionCompaction(logger, session, {
-      after: [3],
-      eventSourceCompact: true,
-      eventWritten: true,
-      persistSessionMessages: async () => {
-        throw new Error('disk full');
-      },
-    });
-
-    expect(ok).toBe(true);
-    expect(session.messages).toEqual([3]);
-    expect(
-      warns.some((w) => w.message.includes('persist_projection_failed'))
     ).toBe(true);
   });
 });

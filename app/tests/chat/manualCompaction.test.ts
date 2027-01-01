@@ -41,15 +41,11 @@ function makeSession(messages: Msg[]): ChatSession {
 
 function makeHost() {
   const events: LiriEvent[] = [];
-  const replaced: Array<readonly unknown[]> = [];
   let persisted = 0;
   const host: CompactionCommitHost = {
     appendStreamEvent: async (_sid, event) => {
       events.push(event);
       return { ok: true, tailSeq: 10 + events.length };
-    },
-    replaceSessionMessages: async (_sid, messages) => {
-      replaced.push(messages);
     },
     persistSessionMetadata: async () => {
       persisted += 1;
@@ -58,7 +54,6 @@ function makeHost() {
   return {
     host,
     events,
-    replaced,
     persistedCount: () => persisted,
   };
 }
@@ -79,7 +74,7 @@ const after: Msg[] = [
 describe('runManualCompaction', () => {
   it('applied ⇒ 写 context/compaction + session/summary、写投影、写 metadata、替换内存', async () => {
     const session = makeSession(before.map((m) => ({ ...m })));
-    const { host, events, replaced, persistedCount } = makeHost();
+    const { host, events, persistedCount } = makeHost();
     const compactor = {
       compactSessionInBackground: async (
         _get: () => unknown[],
@@ -126,15 +121,13 @@ describe('runManualCompaction', () => {
     expect(compaction.compactedRange).toEqual({ startSeq: 1, endSeq: 2 });
     expect(compaction.summary).toBe('前两轮的摘要');
     expect(compaction.summaryMessageId).toBe('summary-1');
-    expect(replaced).toHaveLength(1);
-    expect(replaced[0]).toHaveLength(after.length);
     expect(session.messages).toHaveLength(after.length);
     expect(persistedCount()).toBe(1);
   });
 
   it('未应用（阈值/并发/提交失败）⇒ 不改内存、不写投影、不写 metadata', async () => {
     const session = makeSession(before.map((m) => ({ ...m })));
-    const { host, events, replaced, persistedCount } = makeHost();
+    const { host, events, persistedCount } = makeHost();
     const deps: ManualCompactionDeps = {
       sessions: new Map([[session.id, session]]),
       commitHost: host,
@@ -147,7 +140,6 @@ describe('runManualCompaction', () => {
 
     expect(result).toEqual({ applied: false, reason: 'no_effect' });
     expect(events).toHaveLength(0);
-    expect(replaced).toHaveLength(0);
     expect(persistedCount()).toBe(0);
     expect(session.messages).toHaveLength(before.length);
   });

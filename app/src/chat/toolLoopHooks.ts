@@ -216,9 +216,6 @@ export function buildPreReasoningDeps(
               sid,
               event as Parameters<typeof appendStreamEvent>[1]
             ),
-          ...(ctx.replaceSessionMessages
-            ? { replaceSessionMessages: ctx.replaceSessionMessages }
-            : {}),
           ...(ctx.persistSessionMetadata
             ? { persistSessionMetadata: ctx.persistSessionMetadata }
             : {}),

@@ -112,7 +112,6 @@ describe('后台压缩提交（A-4）', () => {
       type: string;
       data?: { summary?: string };
     }> = [];
-    const persisted: { value: readonly unknown[] | null } = { value: null };
     let metaPersisted = false;
     const host = {
       persistSessionMetadata: async () => {
@@ -121,12 +120,6 @@ describe('后台压缩提交（A-4）', () => {
       appendStreamEvent: async (_sid: string, ev: unknown) => {
         events.push(ev as { type: string; data?: { summary?: string } });
         return { ok: true, tailSeq: events.length };
-      },
-      replaceSessionMessages: async (
-        _sid: string,
-        msgs: readonly unknown[]
-      ) => {
-        persisted.value = [...msgs];
       },
     };
     const session = {
@@ -160,10 +153,6 @@ describe('后台压缩提交（A-4）', () => {
     const compactionEvent = events.find((e) => e.type === 'context/compaction');
     expect(compactionEvent).toBeDefined();
     expect(String(compactionEvent?.data?.summary)).toContain('旧对话摘要');
-    expect(persisted.value).not.toBeNull();
-    const persistedLength =
-      persisted.value === null ? -1 : persisted.value.length;
-    expect(persistedLength).toBe(current.length);
     // 后台压缩在 finalize 之后运行 ⇒ metadata 必须在此刻落盘（区间缓存不前移）
     expect(metaPersisted).toBe(true);
   });

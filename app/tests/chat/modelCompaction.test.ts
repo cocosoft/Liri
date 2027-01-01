@@ -61,10 +61,9 @@ function makeDeps(options: {
   sessionMessages: Array<Record<string, unknown>>;
   loopMessages: Array<Record<string, unknown>>;
   events: CapturedEvent[];
-  replaced: unknown[][];
   persisted?: { count: number };
 }): AgentPreReasoningDeps {
-  const { sessionId, sessionMessages, loopMessages, events, replaced } =
+  const { sessionId, sessionMessages, loopMessages, events } =
     options;
   const session = {
     id: sessionId,
@@ -122,9 +121,6 @@ function makeDeps(options: {
           data: (event.data ?? {}) as Record<string, unknown>,
         });
         return { ok: true, tailSeq: events.length, sessionId: sid } as never;
-      },
-      replaceSessionMessages: async (_sid, messages) => {
-        replaced.push(messages as unknown[]);
       },
       persistSessionMetadata: async () => {
         if (options.persisted) options.persisted.count++;
@@ -247,7 +243,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
     const sessionId = `sess-model-compact-${Date.now()}-ok`;
     registerModelCompactionRequest(sessionId, { summary: SUMMARY });
     const events: CapturedEvent[] = [];
-    const replaced: unknown[][] = [];
     const persisted = { count: 0 };
     const history = makeHistory();
     const deps = makeDeps({
@@ -258,7 +253,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
         content: m.content,
       })),
       events,
-      replaced,
       persisted,
     });
 
@@ -284,7 +278,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
     expect(deps.loopState.messages[0]!.content).toBe(
       session.messages[0]!.content
     );
-    expect(replaced).toHaveLength(1);
     expect(persisted.count).toBeGreaterThanOrEqual(1);
 
     // 请求已消费：再次调用不再重复压缩
@@ -306,7 +299,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
     const hugeSummary = '太长的摘要'.repeat(400);
     registerModelCompactionRequest(sessionId, { summary: hugeSummary });
     const events: CapturedEvent[] = [];
-    const replaced: unknown[][] = [];
     const history = makeHistory();
     const deps = makeDeps({
       sessionId,
@@ -316,7 +308,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
         content: m.content,
       })),
       events,
-      replaced,
     });
 
     await runBeforeReasoning(deps);
@@ -337,7 +328,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
     };
     expect(session.messages).toHaveLength(history.length);
     expect(deps.loopState.messages).toHaveLength(history.length);
-    expect(replaced).toHaveLength(0);
   });
 
   test('开关关闭 ⇒ 不消费请求、不压缩（零行为变更）', async () => {
@@ -345,7 +335,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
     const sessionId = `sess-model-compact-${Date.now()}-off`;
     registerModelCompactionRequest(sessionId, { summary: SUMMARY });
     const events: CapturedEvent[] = [];
-    const replaced: unknown[][] = [];
     const history = makeHistory();
     const deps = makeDeps({
       sessionId,
@@ -355,7 +344,6 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
         content: m.content,
       })),
       events,
-      replaced,
     });
 
     await runBeforeReasoning(deps);

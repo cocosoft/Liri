@@ -73,10 +73,7 @@ function stringifyToolInput(input: unknown): string {
   }
 }
 
-function extractVisibleContent(message: TranscriptMessageInput): {
-  text: string;
-  redactedCount: number;
-} {
+function extractVisibleParts(message: TranscriptMessageInput): string[] {
   const parts: string[] = [];
   if (Array.isArray(message.blocks)) {
     for (const block of message.blocks) {
@@ -86,9 +83,24 @@ function extractVisibleContent(message: TranscriptMessageInput): {
       if (type === 'text') {
         const text = block.content ?? block.text;
         if (typeof text === 'string' && text.length > 0) parts.push(text);
-      } else if (type === 'tool_use') {
-        const name = typeof block.name === 'string' ? block.name : 'tool';
-        const args = stringifyToolInput(block.input ?? block.args);
+      } else if (type === 'tool_use' || type === 'tool_call') {
+        // #2900：事件派生块为 tool_call(name/args)，另兼容 tool_use/OpenAI function 形状
+        const fn =
+          block.function && typeof block.function === 'object'
+            ? (block.function as Record<string, unknown>)
+            : undefined;
+        const name =
+          typeof block.name === 'string'
+            ? block.name
+            : typeof fn?.name === 'string'
+              ? fn.name
+              : 'tool';
+        const args = stringifyToolInput(
+          block.input ??
+            block.args ??
+            block.arguments ??
+            fn?.arguments
+        );
         parts.push(`[tool] ${name}${args ? ` ${args}` : ''}`);
       } else if (type === 'tool_result') {
         const content = block.content ?? block.value;
@@ -104,11 +116,31 @@ function extractVisibleContent(message: TranscriptMessageInput): {
   if (Array.isArray(message.tool_calls)) {
     for (const call of message.tool_calls) {
       if (!call || typeof call !== 'object') continue;
-      const name = typeof call.name === 'string' ? call.name : 'tool';
-      parts.push(`[tool_call] ${name}`);
+      const c = call as Record<string, unknown>;
+      const fn =
+        c.function && typeof c.function === 'object'
+          ? (c.function as Record<string, unknown>)
+          : undefined;
+      const name =
+        typeof c.name === 'string'
+          ? c.name
+          : typeof fn?.name === 'string'
+            ? fn.name
+            : 'tool';
+      const args = stringifyToolInput(
+        c.arguments ?? c.args ?? fn?.arguments
+      );
+      parts.push(`[tool_call] ${name}${args ? ` ${args}` : ''}`);
     }
   }
-  const raw = parts.join('\n').trim();
+  return parts;
+}
+
+function extractVisibleContent(message: TranscriptMessageInput): {
+  text: string;
+  redactedCount: number;
+} {
+  const raw = extractVisibleParts(message).join('\n').trim();
   if (!raw) return { text: '', redactedCount: 0 };
   const redacted = redactText(raw);
   return { text: redacted.text, redactedCount: redacted.count };
@@ -140,37 +172,8 @@ export function exportSessionTranscript(
     const extracted = extractVisibleContent(message);
     let text = extracted.text;
     if (!redact && text) {
-      // redact=false：重新读取未脱敏原文（extractVisibleContent 已默认脱敏一次）
-      const parts: string[] = [];
-      if (Array.isArray(message.blocks)) {
-        for (const block of message.blocks) {
-          if (!block || typeof block !== 'object') continue;
-          const type = typeof block.type === 'string' ? block.type : '';
-          if (type === 'thinking' || type === 'redacted_thinking') continue;
-          if (type === 'text') {
-            const raw = block.content ?? block.text;
-            if (typeof raw === 'string' && raw.length > 0) parts.push(raw);
-          } else if (type === 'tool_use') {
-            const name = typeof block.name === 'string' ? block.name : 'tool';
-            const args = stringifyToolInput(block.input ?? block.args);
-            parts.push(`[tool] ${name}${args ? ` ${args}` : ''}`);
-          } else if (type === 'tool_result') {
-            const raw = block.content ?? block.value;
-            if (typeof raw === 'string' && raw.length > 0) parts.push(raw);
-          }
-        }
-      }
-      if (parts.length === 0 && typeof message.content === 'string') {
-        parts.push(message.content);
-      }
-      if (Array.isArray(message.tool_calls)) {
-        for (const call of message.tool_calls) {
-          if (!call || typeof call !== 'object') continue;
-          const name = typeof call.name === 'string' ? call.name : 'tool';
-          parts.push(`[tool_call] ${name}`);
-        }
-      }
-      text = parts.join('\n').trim();
+      // #2900：redact=false 复用同一提取逻辑的未脱敏文本
+      text = extractVisibleParts(message).join('\n').trim();
     } else if (redact) {
       redactedCount += extracted.redactedCount;
     }

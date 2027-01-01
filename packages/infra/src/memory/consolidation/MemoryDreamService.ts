@@ -256,35 +256,35 @@ function getLastSyncFilePath(override?: string): string {
 interface KnowledgeSyncState {
   /** 每个知识文件各自已处理的 mtime（GitHub #147） */
   files: Record<string, number>;
-  /** 旧版单数值水位：作为没有 per-file 记录的文件的初始基线 */
-  legacyGlobal: number;
 }
 
 function loadSyncState(path: string): KnowledgeSyncState {
-  const empty: KnowledgeSyncState = { files: {}, legacyGlobal: 0 };
+  const empty: KnowledgeSyncState = { files: {} };
   try {
     if (!existsSync(path)) return empty;
     const raw = readFileSync(path, 'utf-8').trim();
     if (!raw) return empty;
-    if (raw.startsWith('{')) {
-      const parsed = JSON.parse(raw) as {
-        version?: unknown;
-        files?: unknown;
-      };
-      if (parsed.files && typeof parsed.files === 'object') {
-        const files: Record<string, number> = {};
-        for (const [name, mtime] of Object.entries(
-          parsed.files as Record<string, unknown>
-        )) {
-          if (typeof mtime === 'number' && Number.isFinite(mtime)) {
-            files[name] = mtime;
-          }
-        }
-        return { files, legacyGlobal: 0 };
-      }
+    const parsed = JSON.parse(raw) as {
+      version?: unknown;
+      files?: unknown;
+    };
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !parsed.files ||
+      typeof parsed.files !== 'object'
+    ) {
       return empty;
     }
-    return { files: {}, legacyGlobal: parseInt(raw, 10) || 0 };
+    const files: Record<string, number> = {};
+    for (const [name, mtime] of Object.entries(
+      parsed.files as Record<string, unknown>
+    )) {
+      if (typeof mtime === 'number' && Number.isFinite(mtime)) {
+        files[name] = mtime;
+      }
+    }
+    return { files };
   } catch {
     return empty;
   }
@@ -357,7 +357,6 @@ function mapKnowledgeType(type?: unknown): string {
  * 水位线（per-file，GitHub #147）：每个文件独立记录已处理的 mtime；只推进本轮
  * **已成功处理**（含刻意跳过的过短文件）的文件，失败文件保留旧水位以便重试；
  * 读取前捕获 mtime ⇒ 同步期间被修改的文件下一轮会因 mtime 更新而重新同步。
- * 兼容旧版单数值水位（作为无 per-file 记录的文件的初始基线）。
  */
 export async function syncKnowledgeFiles(
   memoryManager: KnowledgeSyncMemoryManager,
@@ -374,23 +373,13 @@ export async function syncKnowledgeFiles(
   );
 
   let stateChanged = false;
-  if (state.legacyGlobal > 0) {
-    // 旧版纯数字水位迁移：为当前文件落各自基线，避免迁移后旧文件被重新回写
-    for (const file of files) {
-      if (state.files[file] === undefined) {
-        state.files[file] = state.legacyGlobal;
-      }
-    }
-    state.legacyGlobal = 0;
-    stateChanged = true;
-  }
   let syncedCount = 0;
   for (const file of files) {
     const filePath = join(knowledgeDir, file);
     try {
       const stat = statSync(filePath);
       const mtimeMs = stat.mtimeMs;
-      const lastSync = state.files[file] ?? state.legacyGlobal;
+      const lastSync = state.files[file] ?? 0;
       if (mtimeMs <= lastSync) continue;
 
       const content = readFileSync(filePath, 'utf-8');

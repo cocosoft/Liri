@@ -1830,10 +1830,11 @@ export class BashTool extends BaseTool {
       data: createBashProgress(stdout, stderr, 0, false, true),
     });
 
+    const successStatus = 'success' as const;
     recordShellExecution({
       shell: process.platform === 'win32' ? 'windows-cmd' : 'posix-bash',
-      status: 'success',
-      failureKind: 'success',
+      status: successStatus,
+      failureKind: successStatus,
       code: 'ok',
       durationMs: executionTime,
     });

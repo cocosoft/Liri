@@ -1332,10 +1332,11 @@ export class PowerShellTool extends BaseTool {
         },
       });
 
+      const successStatus = 'success' as const;
       recordShellExecution({
         shell: 'powershell',
-        status: 'success',
-        failureKind: 'success',
+        status: successStatus,
+        failureKind: successStatus,
         code: 'ok',
         durationMs: Date.now() - startTime,
       });
@@ -1398,10 +1399,11 @@ export class PowerShellTool extends BaseTool {
       });
 
       if (isTimeout) {
+        const timeoutStatus = 'timeout' as const;
         recordShellExecution({
           shell: 'powershell',
-          status: 'timeout',
-          failureKind: 'timeout',
+          status: timeoutStatus,
+          failureKind: timeoutStatus,
           code: 'timeout',
           durationMs: executionTime,
         });

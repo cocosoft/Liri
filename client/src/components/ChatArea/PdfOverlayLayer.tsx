@@ -4,44 +4,7 @@ import {
   mapPdfRectToPercent,
   type PdfPageViewport,
 } from "./PdfFormOverlayLayer";
-
-function overlayBox(overlay: OfficePdfOverlayInfo): {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-} {
-  const action = overlay.action.toLowerCase();
-  const text = overlay.text ?? "";
-  const fontSize =
-    overlay.fontSize ?? (action === "stamp" ? 18 : 14);
-  let width = overlay.width;
-  let height = overlay.height;
-  if (width === undefined || height === undefined) {
-    if (action === "text_overlay" || action === "text") {
-      width ??= Math.max(60, Array.from(text).length * fontSize * 0.8 + 8);
-      height ??= fontSize * 1.5;
-    } else if (action === "stamp") {
-      width ??= 140;
-      height ??= 60;
-    } else if (action === "image_overlay" || action === "image") {
-      width ??= 160;
-      height ??= 120;
-    } else if (action === "annotation" || action === "annotate") {
-      width ??= 200;
-      height ??= 30;
-    } else {
-      width ??= 120;
-      height ??= 40;
-    }
-  }
-  return {
-    x: overlay.x ?? 72,
-    y: overlay.y ?? 72,
-    width,
-    height,
-  };
-}
+import { computeGroupBoxCenter, overlayBox } from "./pdfOverlayBox";
 
 function viewportDeltaToPdfDelta(
   deltaCssX: number,
@@ -445,6 +408,14 @@ export function PdfOverlayLayer({
     }
   };
 
+  const groupResizeCenter = resize?.groupRevisions?.length
+    ? computeGroupBoxCenter(
+        overlays.filter((overlay) =>
+          resize.groupRevisions!.includes(overlay.revision),
+        ),
+      )
+    : null;
+
   return (
     <>
       {pageOverlays.map((overlay) => {
@@ -464,18 +435,27 @@ export function PdfOverlayLayer({
           drag && (isDragging || drag.groupRevisions?.includes(overlay.revision))
             ? drag
             : null;
-        const x = box.x + (dragOffset ? dragOffset.dx : 0);
-        const y = box.y + (dragOffset ? dragOffset.dy : 0);
-        const width = isResizing
-          ? resize?.groupRevisions
-            ? box.width * resizeFactor
-            : resize!.width
-          : box.width;
-        const height = isResizing
-          ? resize?.groupRevisions
-            ? box.height * resizeFactor
-            : resize!.height
-          : box.height;
+        let x = box.x + (dragOffset ? dragOffset.dx : 0);
+        let y = box.y + (dragOffset ? dragOffset.dy : 0);
+        let width = box.width;
+        let height = box.height;
+        if (isResizing && resize) {
+          if (resize.groupRevisions) {
+            if (groupResizeCenter) {
+              x =
+                groupResizeCenter.cx +
+                (box.x - groupResizeCenter.cx) * resizeFactor;
+              y =
+                groupResizeCenter.cy +
+                (box.y - groupResizeCenter.cy) * resizeFactor;
+            }
+            width = box.width * resizeFactor;
+            height = box.height * resizeFactor;
+          } else {
+            width = resize.width;
+            height = resize.height;
+          }
+        }
         const mapped = mapPdfRectToPercent(
           { x, y, width, height },
           pageViewport,

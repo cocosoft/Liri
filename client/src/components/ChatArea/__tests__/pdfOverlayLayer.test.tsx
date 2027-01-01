@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PdfOverlayLayer } from "../PdfOverlayLayer";
+import { computeGroupScalePatches } from "../pdfOverlayBox";
 import { pdfOverlayNudgeDelta } from "../usePdfOverlayEditing";
 import type { OfficePdfOverlayInfo } from "../../../types/office";
 
@@ -428,6 +429,26 @@ describe("PdfOverlayLayer", () => {
     });
     expect(onResizeGroupCommit).toHaveBeenCalledWith([1, 2], 1.5);
     expect(onResizeCommit).not.toHaveBeenCalled();
+  });
+
+  it("多选整体缩放围绕包围盒中心计算位置与尺寸 patch", () => {
+    const patches = computeGroupScalePatches(
+      [
+        { ...overlay, revision: 1, x: 100, y: 200, width: 50, height: 20 },
+        { ...overlay, revision: 2, x: 200, y: 300, width: 50, height: 20 },
+      ],
+      2,
+    );
+    expect(patches).toEqual([
+      {
+        revision: 1,
+        patch: { width: 100, height: 40, x: 25, y: 140 },
+      },
+      {
+        revision: 2,
+        patch: { width: 100, height: 40, x: 225, y: 340 },
+      },
+    ]);
   });
 
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {

@@ -1,0 +1,89 @@
+import type { OfficePdfOverlayInfo } from "../../types/office";
+
+export interface PdfOverlayBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** 估算/读取叠加对象在 PDF 坐标中的热区矩形（缺省宽高与前端热区一致）。 */
+export function overlayBox(overlay: OfficePdfOverlayInfo): PdfOverlayBox {
+  const action = overlay.action.toLowerCase();
+  const text = overlay.text ?? "";
+  const fontSize = overlay.fontSize ?? (action === "stamp" ? 18 : 14);
+  let width = overlay.width;
+  let height = overlay.height;
+  if (width === undefined || height === undefined) {
+    if (action === "text_overlay" || action === "text") {
+      width ??= Math.max(60, Array.from(text).length * fontSize * 0.8 + 8);
+      height ??= fontSize * 1.5;
+    } else if (action === "stamp") {
+      width ??= 140;
+      height ??= 60;
+    } else if (action === "image_overlay" || action === "image") {
+      width ??= 160;
+      height ??= 120;
+    } else if (action === "annotation" || action === "annotate") {
+      width ??= 200;
+      height ??= 30;
+    } else {
+      width ??= 120;
+      height ??= 40;
+    }
+  }
+  return {
+    x: overlay.x ?? 72,
+    y: overlay.y ?? 72,
+    width,
+    height,
+  };
+}
+
+export function computeGroupBoxCenter(
+  overlays: OfficePdfOverlayInfo[],
+): { cx: number; cy: number } | null {
+  if (overlays.length === 0) return null;
+  const boxes = overlays.map((overlay) => overlayBox(overlay));
+  const minX = Math.min(...boxes.map((box) => box.x));
+  const minY = Math.min(...boxes.map((box) => box.y));
+  const maxX = Math.max(...boxes.map((box) => box.x + box.width));
+  const maxY = Math.max(...boxes.map((box) => box.y + box.height));
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
+export interface OverlayScalePatch {
+  revision: number;
+  patch: Record<string, unknown>;
+}
+
+/** 围绕选中叠加对象包围盒中心计算缩放后的位置/尺寸/字号 patch。 */
+export function computeGroupScalePatches(
+  overlays: OfficePdfOverlayInfo[],
+  factor: number,
+): OverlayScalePatch[] {
+  if (!Number.isFinite(factor) || factor <= 0 || overlays.length === 0) {
+    return [];
+  }
+  const center = computeGroupBoxCenter(overlays);
+  if (!center) return [];
+  return overlays.map((overlay) => {
+    const box = overlayBox(overlay);
+    const patch: Record<string, unknown> = {};
+    if (overlay.width !== undefined) {
+      patch.width = Math.max(8, Math.round(overlay.width * factor * 100) / 100);
+    }
+    if (overlay.height !== undefined) {
+      patch.height = Math.max(8, Math.round(overlay.height * factor * 100) / 100);
+    }
+    if (overlay.fontSize !== undefined) {
+      patch.font_size = Math.min(
+        200,
+        Math.max(4, Math.round(overlay.fontSize * factor * 100) / 100),
+      );
+    }
+    patch.x = Math.round((center.cx + (box.x - center.cx) * factor) * 100) / 100;
+    patch.y = Math.round((center.cy + (box.y - center.cy) * factor) * 100) / 100;
+    return { revision: overlay.revision, patch };
+  });
+}

@@ -213,6 +213,7 @@ export default function PdfPreview({
     rotateOverlay,
     rotateOverlaysBy,
     scaleOverlaysBy,
+    scaleOverlaysAroundCenter,
     updateOverlay,
     updateOverlays,
     duplicateOverlay,
@@ -1511,7 +1512,7 @@ export default function PdfPreview({
                   void resizeOverlay(revision, width, height)
                 }
                 onResizeGroupOverlay={(revisions, factor) =>
-                  void scaleOverlaysBy(revisions, factor)
+                  void scaleOverlaysAroundCenter(revisions, factor)
                 }
                 onRotateOverlay={(revision, rotation) =>
                   void rotateOverlay(revision, rotation)

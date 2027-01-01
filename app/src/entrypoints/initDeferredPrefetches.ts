@@ -250,42 +250,6 @@ export async function runDeferredPrefetches(
         }
       })(),
 
-      // 启动期一次性单向迁移（v0.5.0）：旧 v0/v1 会话先备份再迁移到 events.jsonl v2；
-      // 之后运行时 100% 走内核唯一事实源，不再支持反向导出/双轨回退。
-      (async () => {
-        try {
-          const { runStartupOneWayMigration } = await import(
-            './sessionStartupMigration.js'
-          );
-          const report = await runStartupOneWayMigration();
-          if (
-            report.migrated > 0 ||
-            report.failed > 0 ||
-            report.lossy > 0
-          ) {
-            logger.info('启动期旧会话单向迁移完成', {
-              migrated: report.migrated,
-              skippedExisting: report.skippedExisting,
-              failed: report.failed,
-              // #2929：有损迁移可观测（数量 + 受影响 sessionId + warnings 摘要）
-              lossy: report.lossy,
-              lossySessionIds: report.lossySessionIds,
-              lossyWarnings: report.lossyWarnings,
-              backupDir: report.backupDir,
-            });
-          }
-          if (report.lossy > 0) {
-            logger.warning('启动期旧会话迁移存在内容损失（部分历史可能缺失）', {
-              lossy: report.lossy,
-              lossySessionIds: report.lossySessionIds,
-              backupDir: report.backupDir,
-            });
-          }
-        } catch (error) {
-          logger.warning('启动期旧会话单向迁移失败（继续启动）', { error });
-        }
-      })(),
-
       // 注册 SessionGateway 内核消息读取提供器（v0.5.0 起无条件内核唯一事实源）
       (async () => {
         try {
@@ -834,3 +798,4 @@ export async function runDeferredPrefetches(
     logger.warning('延迟预加载失败', { error });
   }
 }
+

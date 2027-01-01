@@ -30,12 +30,11 @@ describe('金丝雀双轨退役防回归门禁', () => {
     );
   });
 
-  test('启动链保留一次性单向迁移钩子（备份 + 迁移）', () => {
+  test('启动链不再执行旧会话迁移（旧数据直接清理）', () => {
     const init = read('app/src/entrypoints/initDeferredPrefetches.ts');
-    expect(init).toContain('runStartupOneWayMigration');
-    const migrator = read('app/src/entrypoints/sessionStartupMigration.ts');
-    expect(migrator).toContain('copyDirRecursive');
-    expect(migrator).toContain('migrateLegacyMessagesToKernel');
-    expect(migrator).toContain('migrateLegacyEventsToKernel');
+    expect(init).not.toContain('runStartupOneWayMigration');
+    expect(
+      existsSync(join(root, 'app/src/entrypoints/sessionStartupMigration.ts'))
+    ).toBe(false);
   });
 });

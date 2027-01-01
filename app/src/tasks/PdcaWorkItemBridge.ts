@@ -13,8 +13,7 @@
  * **模型**：`data` 列存完整检查点 JSON（字段自由演进），热字段提升为独立列供索引/过滤。
  */
 
-import { join } from 'path';
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import { existsSync } from 'fs';
 import { Database } from '@openliri/infra/external';
 import { resolveDbPath, resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -30,7 +29,6 @@ const logger = getLogger('tasks:pdcaBridge');
 
 import {
   DAY_MS,
-  fileMtimeIso,
   intOrNull,
   jsonOrNull,
   numberOrUndefined,
@@ -42,7 +40,6 @@ import {
   PDCA_CHECKPOINT_RETENTION_DAYS,
   PDCA_CHECKPOINT_TABLE,
   PDCA_TERMINAL_STATUSES,
-  PdcaCheckpointMigrationResult,
   PdcaCheckpointPruneResult,
   realOrNull,
   strOrNull,
@@ -57,7 +54,6 @@ export {
 } from './pdcaBridgeSupport';
 export type {
   PdcaCheckpointPruneResult,
-  PdcaCheckpointMigrationResult,
 } from './pdcaBridgeSupport';
 
 /**
@@ -263,23 +259,6 @@ class PdcaCheckpointStore {
         updatedAt: new Date().toISOString(),
       };
       await this.upsertCheckpoint(taskId, merged, merged.updatedAt as string);
-    });
-  }
-
-  /** 迁移导入（幂等：表中已存在该 task_id ⇒ 跳过；`updatedAt` 取源值，不刷新为 now） */
-  async importCheckpoint(
-    taskId: string,
-    data: Record<string, unknown>,
-    updatedAt: string
-  ): Promise<boolean> {
-    return this.enqueue(async () => {
-      const existing = await this.getRow(
-        `SELECT 1 AS present FROM ${PDCA_CHECKPOINT_TABLE} WHERE task_id = ?`,
-        [taskId]
-      );
-      if (existing) return false;
-      await this.upsertCheckpoint(taskId, data, updatedAt);
-      return true;
     });
   }
 
@@ -696,74 +675,6 @@ export function prunePdcaCheckpoints(
   maxAgeDays: number = PDCA_CHECKPOINT_RETENTION_DAYS
 ): Promise<PdcaCheckpointPruneResult> {
   return getStore().prune(maxAgeDays);
-}
-
-/**
- * **一次性、幂等迁移**：把 `<dir>/*.json` 中"表中不存在该 task_id"的检查点导入 DB。
- *
- * - **幂等**：已存在的 task_id 一律跳过（重复调用不重复导入）；
- * - **不删原 JSON**（可回滚、安全）；
- * - **失败不抛出**：逐文件 warn + 计数，不阻断启动。
- *
- * @param dir 检查点目录（默认 `~/.pyapp/data/pdca/`）
- */
-export async function migratePdcaCheckpointsFromJson(
-  dir: string = resolveDataSubDir('pdca')
-): Promise<PdcaCheckpointMigrationResult> {
-  const result: PdcaCheckpointMigrationResult = {
-    imported: 0,
-    skipped: 0,
-    errors: 0,
-  };
-  if (!existsSync(dir)) return result;
-
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((f) => f.endsWith('.json'));
-  } catch (err) {
-    logger.warn('PDCA 检查点迁移：目录读取失败（跳过迁移）', {
-      dir,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return result;
-  }
-
-  const s = getStore();
-  for (const name of names) {
-    const taskId = name.slice(0, -'.json'.length);
-    if (!taskId) continue;
-    try {
-      const full = join(dir, name);
-      const parsed = JSON.parse(readFileSync(full, 'utf-8')) as Record<
-        string,
-        unknown
-      >;
-      if (!parsed || typeof parsed !== 'object') {
-        result.errors++;
-        continue;
-      }
-      // updated_at：优先 JSON.updatedAt（ISO），否则回退文件 mtime（对齐原留存判据）；
-      // 二者皆无 ⇒ 视为 fresh（now），与旧实现"无时间戳即保留"一致。
-      const updatedAt =
-        parseTimestampMs(parsed.updatedAt) !== null
-          ? (parsed.updatedAt as string)
-          : (fileMtimeIso(full) ?? new Date().toISOString());
-      const imported = await s.importCheckpoint(taskId, parsed, updatedAt);
-      if (imported) result.imported++;
-      else result.skipped++;
-    } catch (err) {
-      result.errors++;
-      logger.warn('PDCA 检查点迁移失败（跳过该文件）', {
-        file: name,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  if (result.imported > 0 || result.errors > 0) {
-    logger.info('PDCA 检查点迁移完成', { dir, ...result });
-  }
-  return result;
 }
 
 /**

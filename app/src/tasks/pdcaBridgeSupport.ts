@@ -1,7 +1,6 @@
 /**
  * PDCA ↔ WorkItem 表/列常量、行映射辅助与留存配置（P2 切片 16 / issue #1556 自 PdcaWorkItemBridge.ts 抽出）
  */
-import { statSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { MS_PER_DAY } from '@openliri/infra/constants';
 
@@ -91,16 +90,6 @@ export function parseTimestampMs(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** 读取文件 mtime（ISO）；失败返回 null */
-export function fileMtimeIso(filePath: string): string | null {
-  try {
-    return statSync(filePath).mtime.toISOString();
-  } catch {
-    // @ignore-catch: readdir 与 stat 之间文件被删除的竞态 ⇒ 视为无 mtime
-    return null;
-  }
-}
-
 /** 解析 `data` 列 JSON；损坏时留痕并返回 null（KB-PDCA-READ-LOG 保留） */
 export function parseCheckpointData(
   raw: unknown
@@ -179,12 +168,3 @@ export interface PdcaCheckpointPruneResult {
   errors: number;
 }
 
-/** 检查点一次性迁移结果 */
-export interface PdcaCheckpointMigrationResult {
-  /** 成功导入数 */
-  imported: number;
-  /** 表中已存在而跳过数 */
-  skipped: number;
-  /** 失败数（仅 warn，不抛出） */
-  errors: number;
-}

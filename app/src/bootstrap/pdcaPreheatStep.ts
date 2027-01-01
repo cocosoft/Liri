@@ -1,7 +1,7 @@
 /**
  * PDCA 启动预热步骤（S0 搬运，2026-11-29）
  *
- * 原文位置：`main.ts` T1 尾（PDCA 检查点迁移 / 启动扫描 / 审批过期收口 / 留存清理）。
+ * 原文位置：`main.ts` T1 尾（PDCA 启动扫描 / 审批过期收口 / 留存清理）。
  *
  * ⚠️ 位置语义（原注释保留）：必须放在**模式分发之前** —— DAEMON 在 `launchDaemon()` 末尾永久
  * 挂起，`launch()` 尾部在 DAEMON 下永不执行。调用方（`main.ts`）保持该顺序。
@@ -16,16 +16,10 @@ import type { BootStepDeps } from './bootStepTypes';
 export function startPdcaPreheat(deps: BootStepDeps): void {
   const { logger } = deps;
 
-  // 背景（台账「另案 ⑥」）：真实目录 3394 个 json，全量 `readFileSync`+`JSON.parse`
-  // 首次 ≈1.1s（而每个 HTTP 请求都触发它）。GAI-3（2026-10-05）：检查点 / WorkItem 已迁入
-  // `app.db`（SQLite）⇒ 启动时一次性**幂等迁移**历史 JSON（不删原文件、失败不阻断），
-  // 迁移后再执行启动扫描（读 DB，不再逐文件解析）。整体不阻塞启动，失败也不影响主流程。
+  // 检查点 / WorkItem 存于 `app.db`（SQLite）；启动扫描读 DB，整体不阻塞启动、失败不影响主流程。
   void (async () => {
     try {
-      const bridge = await import('../tasks/PdcaWorkItemBridge.js');
-      // 1) 一次性幂等迁移：<pdca>/*.json → app.db（已存在则跳过）
-      await bridge.migratePdcaCheckpointsFromJson();
-      // 2) 启动扫描：把崩溃遗留的 started/running 标为 abort
+      // 启动扫描：把崩溃遗留的 started/running 标为 abort
       const { scanAndAbortStalePdcaTasks } =
         await import('../infrastructure/http/handlers/pdca-handlers.js');
       // C1（2026-09-30 D-103）：该扫描已改 `async`（端口 API 异步化）⇒ **必须 await**，
@@ -167,6 +161,7 @@ export function startPdcaPreheat(deps: BootStepDeps): void {
       // 3) 留存清理（仅"终态 + 超期 30 天"，非终态一律保留）
       //    ⚠️ **必须在启动扫描之后**：扫描刚给遗留任务刷新 `updatedAt` ⇒ 它们会因"新鲜"被保留，
       //    不会被"刚标完就删掉"。
+      const bridge = await import('../tasks/PdcaWorkItemBridge.js');
       await bridge.prunePdcaCheckpoints();
     } catch {
       // @ignore-catch: 迁移/扫描/留存失败不影响主流程

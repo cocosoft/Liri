@@ -33,9 +33,10 @@
  * （`exists` 改为查 DB 行）。断言语义与文件版**逐字一致**。
  */
 import { describe, it, expect, afterAll } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from 'fs';
+import { mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { Database } from '@openliri/infra/external';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'pdca-retention-'));
 /** 污染治理（2026-10-30）：模块级改 env 必须**记录原值**并在 afterAll 还原 ——
@@ -50,7 +51,7 @@ process.env.LIRI_HOME = dataDir;
 const {
   prunePdcaCheckpoints,
   listPdcaCheckpoints,
-  migratePdcaCheckpointsFromJson,
+  writePdcaCheckpoint,
   readPdcaCheckpoint,
   closePdcaCheckpointStore,
   PDCA_CHECKPOINT_RETENTION_DAYS,
@@ -59,7 +60,6 @@ const {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OLD_ISO = new Date(Date.now() - 40 * DAY_MS).toISOString();
 const FRESH_ISO = new Date().toISOString();
-const OLD_MTIME_SEC = (Date.now() - 40 * DAY_MS) / 1000;
 
 /**
  * 每个用例一个独立数据目录：`getStore()` 按 `resolveDbPath()` 键控、路径变化即重建连接
@@ -76,30 +76,29 @@ function freshSeedDir(): string {
   return join(caseDataDir, 'pdca');
 }
 
-/** 在指定目录写一份检查点 JSON（filename == taskId，与生产迁移源一致） */
-function writeCkFile(
-  dir: string,
-  taskId: string,
-  body: Record<string, unknown>
-): string {
-  mkdirSync(dir, { recursive: true });
-  const filePath = join(dir, `${taskId}.json`);
-  writeFileSync(
-    filePath,
-    JSON.stringify({ taskId, ...body }, null, 2),
-    'utf-8'
-  );
-  return filePath;
-}
-
-/** 写 JSON 并迁移入库（幂等），使 prune/list 立即可见 */
+/** 写入检查点并保留测试指定的历史 updatedAt。 */
 async function seed(
-  dir: string,
+  _dir: string,
   taskId: string,
   body: Record<string, unknown>
 ): Promise<void> {
-  writeCkFile(dir, taskId, body);
-  await migratePdcaCheckpointsFromJson(dir);
+  const updatedAt =
+    typeof body.updatedAt === 'string'
+      ? body.updatedAt
+      : new Date().toISOString();
+  await writePdcaCheckpoint(taskId, { taskId, ...body });
+  const dbPath = join(process.env.LIRI_DATA_DIR ?? dataDir, 'app.db');
+  const data = JSON.stringify({ ...body, taskId, updatedAt });
+  await new Promise<void>((resolve, reject) => {
+    const db = new Database(dbPath);
+    db.run(
+      `UPDATE pdca_checkpoints SET data = ?, phase = ?, status = ?, updated_at = ? WHERE task_id = ?`,
+      [data, body.phase ?? null, body.status ?? null, updatedAt, taskId],
+      (err: Error | null) => {
+        db.close(() => (err ? reject(err) : resolve()));
+      }
+    );
+  });
 }
 
 /** 检查点是否存在于 DB（等价旧实现的文件存在性判据） */
@@ -153,18 +152,6 @@ describe('PDCA 检查点留存清理（另案 ⑥ · 留存）', () => {
     expect(r.keptFresh).toBe(1);
     expect(r.keptActive).toBe(4);
     expect(r.errors).toBe(0);
-  });
-
-  it('`updatedAt` 缺失 ⇒ 回退文件 mtime（老 mtime 的终态仍被删）', async () => {
-    const d = freshSeedDir();
-    const filePath = writeCkFile(d, 'r_no_ts_old', { status: 'completed' });
-    utimesSync(filePath, OLD_MTIME_SEC, OLD_MTIME_SEC);
-    await migratePdcaCheckpointsFromJson(d);
-
-    const r = await prunePdcaCheckpoints();
-
-    expect(await exists('r_no_ts_old')).toBe(false);
-    expect(r.pruned).toBe(1);
   });
 
   it('`maxAgeDays` 参数生效：传 0 时连"新鲜"终态也删（非终态仍保留）', async () => {

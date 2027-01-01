@@ -24,24 +24,20 @@
  *
  * - **并发原子性**：同 taskId 并发 `writePdcaCheckpoint` 写**不同字段** N 次
  *   ⇒ 最终字段**合并完整**（无覆盖丢失）——根治旧"整文件读改写"的 RMW 竞态；
- * - **迁移幂等**：造 `<dir>/<taskId>.json` ⇒ `migratePdcaCheckpointsFromJson()` 导入
- *   ⇒ 重复调用**不重复导入**（且不删原 JSON）。
  *
  * 以 `LIRI_DATA_DIR` 隔离临时库（`resolveDbPath()` 读它），避免污染真实 app.db。
  */
 import { describe, it, expect, afterAll } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'pdca-sqlite-'));
 process.env.LIRI_DATA_DIR = dataDir;
-const pdcaDir = join(dataDir, 'pdca');
 
 const {
   writePdcaCheckpoint,
   readPdcaCheckpoint,
-  migratePdcaCheckpointsFromJson,
   closePdcaCheckpointStore,
 } = await import('../../src/tasks/PdcaWorkItemBridge');
 
@@ -51,7 +47,7 @@ afterAll(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-describe('GAI-3：PDCA 检查点 SQLite（原子性 / 迁移幂等）', () => {
+describe('GAI-3：PDCA 检查点 SQLite（原子性）', () => {
   it('并发合并写：同 taskId 并发写不同字段 N 次 ⇒ 字段合并完整（无覆盖丢失）', async () => {
     const taskId = 'ck_concurrent';
     const N = 50;
@@ -70,37 +66,5 @@ describe('GAI-3：PDCA 检查点 SQLite（原子性 / 迁移幂等）', () => {
     }
     expect(ck.taskId).toBe(taskId);
     expect(typeof ck.updatedAt).toBe('string');
-  });
-
-  it('迁移幂等：造 JSON ⇒ 导入 ⇒ 重复调用不重复导入', async () => {
-    mkdirSync(pdcaDir, { recursive: true });
-    const taskId = 'ck_migrate_1';
-    const file = join(pdcaDir, `${taskId}.json`);
-    writeFileSync(
-      file,
-      JSON.stringify(
-        { taskId, status: 'running', phase: 'execute', note: 'migrated' },
-        null,
-        2
-      ),
-      'utf-8'
-    );
-
-    const first = await migratePdcaCheckpointsFromJson(pdcaDir);
-    expect(first.imported).toBe(1);
-    expect(first.skipped).toBe(0);
-    expect(first.errors).toBe(0);
-    expect(await readPdcaCheckpoint(taskId)).toMatchObject({
-      note: 'migrated',
-      phase: 'execute',
-    });
-
-    const second = await migratePdcaCheckpointsFromJson(pdcaDir);
-    expect(second.imported).toBe(0);
-    expect(second.skipped).toBe(1);
-    expect(second.errors).toBe(0);
-
-    // 迁移不删原 JSON（可回滚）
-    expect(existsSync(file)).toBe(true);
   });
 });

@@ -228,6 +228,50 @@ describe("PdfOverlayInspector", () => {
     });
   });
 
+  it("批注类型可在便签与高亮间切换，无文本时禁用便签选项", () => {
+    const onUpdate = vi.fn();
+    const { rerender } = render(
+      <PdfOverlayInspector
+        overlay={{
+          revision: 1,
+          action: "annotation",
+          summary: "annotation",
+          page: 1,
+          text: "note body",
+          annotationType: "note",
+        }}
+        onUpdate={onUpdate}
+      />,
+    );
+    const select = screen.getByTestId(
+      "pdf-overlay-inspector-annotation-type",
+    ) as HTMLSelectElement;
+    expect(select.value).toBe("note");
+    fireEvent.change(select, { target: { value: "highlight" } });
+    expect(onUpdate).toHaveBeenCalledWith({ annotation_type: "highlight" });
+
+    rerender(
+      <PdfOverlayInspector
+        overlay={{
+          revision: 2,
+          action: "annotation",
+          summary: "annotation",
+          page: 1,
+          annotationType: "highlight",
+        }}
+        onUpdate={onUpdate}
+      />,
+    );
+    const select2 = screen.getByTestId(
+      "pdf-overlay-inspector-annotation-type",
+    ) as HTMLSelectElement;
+    expect(select2.value).toBe("highlight");
+    const noteOption = screen
+      .getByTestId("pdf-overlay-inspector-annotation-type")
+      .querySelector('option[value="note"]') as HTMLOptionElement;
+    expect(noteOption.disabled).toBe(true);
+  });
+
   it("批注叠加同样显示复制按钮", () => {
     render(
       <PdfOverlayInspector

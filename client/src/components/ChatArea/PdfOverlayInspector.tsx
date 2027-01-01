@@ -60,6 +60,8 @@ export function PdfOverlayInspector({
     action === "image" ||
     action === "annotation" ||
     action === "annotate";
+  const supportsAnnotationType =
+    action === "annotation" || action === "annotate";
   const defaultWidth = isImage ? 160 : 120;
   const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));
@@ -163,6 +165,37 @@ export function PdfOverlayInspector({
         >
           {t("office.pdfOverlayDuplicate", "复制")}
         </button>
+      )}
+      {supportsAnnotationType && (
+        <label className="flex items-center gap-1">
+          {t("office.pdfOverlayAnnotationType", "批注类型")}
+          <select
+            data-testid="pdf-overlay-inspector-annotation-type"
+            value={overlay.annotationType ?? "highlight"}
+            onChange={(event) =>
+              onUpdate({ annotation_type: event.target.value })
+            }
+            className="rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+          >
+            <option value="highlight">
+              {t("office.pdfOverlayAnnotationHighlight", "高亮")}
+            </option>
+            <option
+              value="note"
+              disabled={!overlay.text?.trim()}
+              title={
+                overlay.text?.trim()
+                  ? undefined
+                  : t(
+                      "office.pdfOverlayAnnotationNoteHint",
+                      "便签批注需要文本内容",
+                    )
+              }
+            >
+              {t("office.pdfOverlayAnnotationNote", "便签")}
+            </option>
+          </select>
+        </label>
       )}
       {supportsText && (
         <label className="flex items-center gap-1">

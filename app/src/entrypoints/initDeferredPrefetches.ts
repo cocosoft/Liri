@@ -568,7 +568,7 @@ export async function runDeferredPrefetches(
         }
       })(),
 
-      // 初始化用户知识库目录 + 旧路径数据迁移
+      // 初始化用户知识库目录
       (async () => {
         try {
           const { mkdir } = await import('fs/promises');
@@ -581,14 +581,6 @@ export async function runDeferredPrefetches(
             logger.info('用户知识库目录已创建', { path: userKnowledgeDir });
           }
 
-          const { migrateKnowledgeBase } =
-            await import('@openliri/knowledge/KnowledgeMigration.js');
-          const result = await migrateKnowledgeBase();
-          if (result.migrated > 0) {
-            logger.info(
-              `旧知识库文档已迁移: ${result.migrated} 个迁移, ${result.skipped} 个跳过`
-            );
-          }
         } catch (error) {
           logger.warning('用户知识库目录初始化失败', { error });
         }

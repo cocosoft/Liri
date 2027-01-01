@@ -381,14 +381,6 @@
       "types": "./src/knowledge/KnowledgeLLMBudget.ts",
       "import": "./src/knowledge/KnowledgeLLMBudget.ts"
     },
-    "./KnowledgeMigration": {
-      "types": "./src/knowledge/KnowledgeMigration.ts",
-      "import": "./src/knowledge/KnowledgeMigration.ts"
-    },
-    "./KnowledgeMigration.js": {
-      "types": "./src/knowledge/KnowledgeMigration.ts",
-      "import": "./src/knowledge/KnowledgeMigration.ts"
-    },
     "./KnowledgeMonitor": {
       "types": "./src/knowledge/KnowledgeMonitor.ts",
       "import": "./src/knowledge/KnowledgeMonitor.ts"

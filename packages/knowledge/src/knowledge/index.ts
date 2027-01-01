@@ -65,13 +65,6 @@ export {
 export type { LintResult, LintIssue } from './KnowledgeLinter';
 
 export {
-  migrateKnowledgeBase,
-  getOldKnowledgePath,
-  getNewKnowledgePath,
-} from './KnowledgeMigration';
-export type { MigrationResult } from './KnowledgeMigration';
-
-export {
   FileIngestionService,
   getDefaultIngestionService,
   resetDefaultIngestionService,

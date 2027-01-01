@@ -76,7 +76,11 @@ interface PdfPreviewProps {
 type LoadState =
   | { kind: "loading" }
   | { kind: "ready"; doc: PDFDocumentProxy }
-  | { kind: "load-error"; message: string };
+  | {
+      kind: "load-error";
+      message: string;
+      failureKind?: import("./pdfPreviewLayout").PdfLoadFailureKind;
+    };
 
 import {
   classifyPdfLoadError,
@@ -148,6 +152,8 @@ export default function PdfPreview({
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [containerWidth, setContainerWidth] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
+  const [pdfPasswordInput, setPdfPasswordInput] = useState("");
+  const pdfPasswordByFileRef = useRef<Map<string, string>>(new Map());
   const [currentPage, setCurrentPage] = useState(1);
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
@@ -293,9 +299,12 @@ export default function PdfPreview({
         pdfWorker = new pdfjs.PDFWorker({
           port: nativeWorker as unknown as undefined,
         });
+        const passwordKey = draftRelativePath ?? file.path;
+        const password = pdfPasswordByFileRef.current.get(passwordKey);
         const doc = await pdfjs.getDocument({
           data,
           worker: pdfWorker,
+          ...(password ? { password } : {}),
         }).promise;
         if (cancelled) {
           void doc.destroy().catch(() => {});
@@ -317,13 +326,16 @@ export default function PdfPreview({
         const failureKind = classifyPdfLoadError(err);
         const message =
           failureKind === "password"
-            ? t("office.pdfPasswordProtected", "此 PDF 需要密码，暂不支持预览")
+            ? t(
+                "office.pdfPasswordRequired",
+                "此 PDF 需要密码或密码不正确，请输入密码后重试",
+              )
             : failureKind === "invalid"
               ? t("office.pdfInvalid", "PDF 文件损坏或格式无效")
               : err instanceof Error
                 ? err.message
                 : String(err);
-        setState({ kind: "load-error", message });
+        setState({ kind: "load-error", message, failureKind });
       }
     }
 
@@ -934,6 +946,14 @@ export default function PdfPreview({
   }
 
   if (state.kind === "load-error") {
+    const passwordKey = draftRelativePath ?? file.path;
+    const submitPassword = () => {
+      const password = pdfPasswordInput.trim();
+      if (!password) return;
+      pdfPasswordByFileRef.current.set(passwordKey, password);
+      setPdfPasswordInput("");
+      retry();
+    };
     return (
       <div
         ref={containerRef}
@@ -946,13 +966,41 @@ export default function PdfPreview({
           <p className="text-xs text-gray-400 dark:text-gray-500 mb-3 break-all">
             {state.message}
           </p>
-          <button
-            type="button"
-            onClick={retry}
-            className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
-          >
-            {t("common.retry", "重试")}
-          </button>
+          {state.failureKind === "password" ? (
+            <div className="flex items-center justify-center gap-2">
+              <input
+                type="password"
+                data-testid="pdf-password-input"
+                value={pdfPasswordInput}
+                placeholder={t(
+                  "office.pdfPasswordPlaceholder",
+                  "输入 PDF 打开密码",
+                )}
+                onChange={(event) => setPdfPasswordInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") submitPassword();
+                }}
+                className="w-44 rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-800 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+              />
+              <button
+                type="button"
+                data-testid="pdf-password-submit"
+                onClick={submitPassword}
+                disabled={!pdfPasswordInput.trim()}
+                className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors disabled:opacity-50"
+              >
+                {t("office.pdfPasswordSubmit", "解锁预览")}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={retry}
+              className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+            >
+              {t("common.retry", "重试")}
+            </button>
+          )}
         </div>
       </div>
     );

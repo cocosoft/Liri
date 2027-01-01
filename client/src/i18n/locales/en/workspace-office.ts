@@ -929,8 +929,11 @@ export const enWorkspaceOffice = {
   pdfSearchPrev: "Previous match",
   pdfSearchNext: "Next match",
   pdfOutline: "Document outline",
-  pdfPasswordProtected:
-    "This PDF is password-protected and cannot be previewed yet",
+  pdfPasswordProtected: "This PDF requires a password to preview",
+  pdfPasswordRequired:
+    "This PDF requires a password, or the password is incorrect; enter it to retry",
+  pdfPasswordPlaceholder: "Enter PDF password",
+  pdfPasswordSubmit: "Unlock preview",
   pdfInvalid: "The PDF file is corrupted or invalid",
   docxOutline: "Document outline",
   markdownOutline: "Document outline",

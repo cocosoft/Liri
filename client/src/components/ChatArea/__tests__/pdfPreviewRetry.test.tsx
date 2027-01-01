@@ -97,6 +97,44 @@ describe("PdfPreview 单页渲染失败重试", () => {
     vi.restoreAllMocks();
   });
 
+  it("密码保护 PDF：输入密码后带 password 重试并展示预览", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const passwordError = Object.assign(new Error("No password given"), {
+      name: "PasswordException",
+    });
+    const destroyMock = vi.fn().mockResolvedValue(undefined);
+    getDocumentMock
+      .mockReturnValueOnce({
+        promise: Promise.reject(passwordError),
+      })
+      .mockReturnValueOnce({
+        promise: Promise.resolve({
+          numPages: 1,
+          getPage: async () => fakePdfPage(),
+          getOutline: async () => null,
+          destroy: destroyMock,
+        }),
+      });
+    getMock.mockResolvedValue({ ok: true, data: fakePdfBlob() });
+
+    render(<PdfPreview file={FILE} />);
+
+    const input = await screen.findByTestId("pdf-password-input");
+    fireEvent.change(input, { target: { value: "secret" } });
+    fireEvent.click(screen.getByTestId("pdf-password-submit"));
+
+    await waitFor(() => expect(getDocumentMock).toHaveBeenCalledTimes(2));
+    const secondOptions = getDocumentMock.mock.calls[1]![0] as {
+      password?: string;
+    };
+    expect(secondOptions.password).toBe("secret");
+    await waitFor(() =>
+      expect(screen.queryByTestId("pdf-password-input")).toBeNull(),
+    );
+  });
+
   it("用 Vite worker 模块创建 PDF worker 并交给 getDocument，卸载时释放", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),

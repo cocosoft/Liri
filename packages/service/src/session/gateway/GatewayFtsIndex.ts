@@ -392,6 +392,27 @@ export class SessionGatewayFtsIndex {
   }
 
   /**
+   * #2896：回收站恢复后按该会话重建 FTS 分片并落盘，避免历史消息永久零命中
+   */
+  async rebuildSession(sessionId: string): Promise<number> {
+    try {
+      const messages = await this.storage.getMessages(sessionId);
+      await this.engine().rebuildSession(
+        sessionId,
+        messages.map((msg) => this.toDocument(sessionId, msg))
+      );
+      await this.engine().flush();
+      return messages.length;
+    } catch (err) {
+      logger.warn('FTS 会话恢复重建失败（不阻断恢复）', {
+        sessionId,
+        error: String(err),
+      });
+      return 0;
+    }
+  }
+
+  /**
    * 将消息索引到 FTS5 全文搜索引擎（分片：按 `sessionId` 归属片）
    */
   async indexMessage(

@@ -897,11 +897,16 @@ export class SessionGateway {
     sessionId: string,
     trashId?: string
   ): Promise<import('./storage/UnifiedStorage.js').RestoreTrashResult> {
-    return restoreTrashSessionFromGateway(
+    const result = await restoreTrashSessionFromGateway(
       this.sessionRemovalHost(),
       sessionId,
       trashId
     );
+    // #2896：恢复成功后重建该会话 FTS 分片，删除时被清理的历史消息重新可搜索
+    if (result.ok) {
+      await this.fts.rebuildSession(sessionId);
+    }
+    return result;
   }
 
   /** 删除会话 */

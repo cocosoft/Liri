@@ -214,6 +214,7 @@ export async function runSessionKernelMaintenance(
     const replay = await replayKernelSessionTrace({
       port,
       sessionId: options.sessionId,
+      messageSnapshotRoot: options.kernelSessionsDir,
     });
     return {
       command: SESSION_KERNEL_COMMAND.replay,

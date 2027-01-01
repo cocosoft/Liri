@@ -4,8 +4,10 @@
  * 不写盘、不修改事件/快照；对比冷派生（surface + canonical digest）、
  * legacy 导出（KernelLegacyExport）与目录投影（catalog messageCount/roundCount）。
  */
+import fs from 'fs/promises';
 import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
 import type { LiriEvent } from '../types/events';
+import { messageSnapshotPathForSession } from './SessionMessageSnapshot';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
 import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
 import { projectKernelSessionById } from './SessionCatalogProjection';
@@ -19,7 +21,7 @@ export interface SessionTraceReplayIssue {
   field: string;
   cold: unknown;
   observed: unknown;
-  source: 'legacy-export' | 'catalog' | 'stats';
+  source: 'legacy-export' | 'catalog' | 'stats' | 'snapshot';
 }
 
 export interface SessionTraceReplayReport {
@@ -37,6 +39,13 @@ export interface SessionTraceReplayReport {
     status?: string;
     title?: string;
   };
+  messageSnapshot: {
+    found: boolean;
+    identityMatch: boolean;
+    messageCount?: number;
+    /** 仅信息项：快照由完整读路径（含 projections/compaction/overlay）生成，允许与纯 surface 冷派生不同 */
+    digestMatchesCold?: boolean;
+  };
   issues: SessionTraceReplayIssue[];
   readOnly: true;
 }
@@ -45,6 +54,8 @@ export async function replayKernelSessionTrace(options: {
   port: SessionPersistencePort;
   sessionId: string;
   overlay?: SessionProjectionOverlay | null;
+  /** 可选：内核会话根目录（存在 `.messages.v1.json` 时做只读快照一致性核对） */
+  messageSnapshotRoot?: string;
 }): Promise<SessionTraceReplayReport> {
   const { port, sessionId } = options;
   const reader = await port.openReadOnly(sessionId);
@@ -72,6 +83,64 @@ export async function replayKernelSessionTrace(options: {
     overlayForSession: async () => options.overlay ?? null,
   });
   const issues: SessionTraceReplayIssue[] = [];
+  const messageSnapshot: SessionTraceReplayReport['messageSnapshot'] = {
+    found: false,
+    identityMatch: false,
+  };
+  if (options.messageSnapshotRoot) {
+    try {
+      const raw = await fs.readFile(
+        messageSnapshotPathForSession(options.messageSnapshotRoot, sessionId),
+        'utf-8'
+      );
+      const parsed = JSON.parse(raw) as {
+        version?: unknown;
+        sessionId?: unknown;
+        formatGeneration?: unknown;
+        lastSeq?: unknown;
+        sizeBytes?: unknown;
+        messages?: unknown;
+      };
+      const stat =
+        typeof port.stat === 'function' ? await port.stat(sessionId) : null;
+      const identityMatch =
+        parsed.version === 1 &&
+        parsed.sessionId === sessionId &&
+        typeof stat?.generation === 'number' &&
+        parsed.formatGeneration === stat.generation &&
+        parsed.lastSeq === lastSeq &&
+        (stat.sizeBytes === undefined || parsed.sizeBytes === stat.sizeBytes);
+      if (Array.isArray(parsed.messages)) {
+        messageSnapshot.found = true;
+        messageSnapshot.identityMatch = identityMatch;
+        messageSnapshot.messageCount = parsed.messages.length;
+        if (identityMatch) {
+          if (parsed.messages.length !== coldMeessages.length) {
+            messageSnapshot.digestMatchesCold = false;
+          } else {
+            const snapshotDigest = computeCanonicalSessionDigest({
+              sessionId,
+              generation: 1,
+              lastSeq,
+              eventCount: events.length,
+              messages: parsed.messages as Array<{ role: string }>,
+            });
+            messageSnapshot.digestMatchesCold =
+              snapshotDigest.digest === coldDigest.digest;
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        issues.push({
+          field: 'messageSnapshot',
+          cold: 'readable',
+          observed: err instanceof Error ? err.message : String(err),
+          source: 'snapshot',
+        });
+      }
+    }
+  }
   if (legacyMessages.length !== coldMeessages.length) {
     issues.push({
       field: 'messageCount',
@@ -129,6 +198,7 @@ export async function replayKernelSessionTrace(options: {
       ...(catalog?.status !== undefined ? { status: String(catalog.status) } : {}),
       ...(catalog?.title !== undefined ? { title: catalog.title } : {}),
     },
+    messageSnapshot,
     issues,
     readOnly: true,
   };

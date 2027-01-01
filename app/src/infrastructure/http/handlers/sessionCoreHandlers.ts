@@ -740,11 +740,33 @@ export async function handleGetSessionTimeline(
       return;
     }
 
-    // 只读：`toSeq` 已由既有 getSessionEvents 支持，这里不新增读取实现
-    const { events, tailSeq } = await coreAPI.getSessionEvents(sessionId, {
-      ...(untilSeq !== undefined ? { toSeq: untilSeq } : {}),
-    });
-    const slice = replayTimelineUntil(events, untilSeq, tailSeq);
+    // #2878：timeline 事件按 fromSeq/limit 分页读全（内核默认 1000、legacy 上限 10000），
+    // 避免长会话只派生最前 1000 条事件还宣称完整视图。
+    const events: Array<{ seq: number; type: string }> = [];
+    let tailSeq = 0;
+    let fromSeq = 1;
+    let truncated = false;
+    for (let page = 0; page < 10000; page += 1) {
+      const pageResult = await coreAPI.getSessionEvents(sessionId, {
+        fromSeq,
+        limit: 10000,
+        ...(untilSeq !== undefined ? { toSeq: untilSeq } : {}),
+      });
+      tailSeq = pageResult.tailSeq;
+      const batch = pageResult.events ?? [];
+      events.push(...batch);
+      if (batch.length === 0) break;
+      const lastSeq = batch[batch.length - 1]?.seq;
+      if (batch.length < 10000 || typeof lastSeq !== 'number') break;
+      if (lastSeq < fromSeq) break;
+      fromSeq = lastSeq + 1;
+      if (page === 9999) truncated = true;
+    }
+    const slice = replayTimelineUntil(
+      events as Parameters<typeof replayTimelineUntil>[0],
+      untilSeq,
+      tailSeq
+    );
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
@@ -753,7 +775,10 @@ export async function handleGetSessionTimeline(
         untilSeq: slice.untilSeq ?? null,
         tailSeq,
         eventCount: slice.eventCount,
-        isHistoricalSlice: slice.isHistoricalSlice,
+        // #2878：明确暴露读取截断事实，截断时不再宣称完整视图
+        truncated,
+        hasMore: truncated,
+        isHistoricalSlice: slice.isHistoricalSlice || truncated,
         messages: slice.messages,
       })
     );

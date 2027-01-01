@@ -146,7 +146,7 @@ class PdcaCheckpointStore {
   /**
    * 幂等补列：`PRAGMA table_info` 查已有列，缺哪列补哪列。
    *
-   * 不用 `MigrationRegistry`（那是跨版本结构迁移的中枢）：本表由本模块独占，
+   * 不引入已删除的通用迁移注册表：本表由本模块独占，
    * 补列可重入、无数据改写，符合 `project_rules §1.5`「仅新增」。
    */
   private async ensureColumns(
@@ -797,3 +797,4 @@ export async function syncPdcaWorkItemStatus(
   // 更新检查点中的阶段信息
   await writePdcaCheckpoint(taskId, { ...ck, lastPdcaPhase: pdcaPhase });
 }
+

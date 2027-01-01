@@ -177,7 +177,6 @@
       "packages/infra/src/oauth/services/OAuthStorage.ts"
     ],
     "Onboard": [
-      "app/src/commands/builtin/onboard/Onboard.ts",
       "app/src/commands/builtin/onboard/onboardFlow.ts",
       "app/src/commands/builtin/onboard/onboardHelpers.ts"
     ],
@@ -318,7 +317,6 @@
       "app/src/bootstrap/buildVariantBanner.ts",
       "app/src/bootstrap/preflight.ts",
       "app/src/cli/trustLevelArgs.ts",
-      "app/src/main.ts",
       "app/src/mainLaunchFlow.ts",
       "app/src/mainLaunchModes.ts",
       "app/src/mainModelConfig.ts",

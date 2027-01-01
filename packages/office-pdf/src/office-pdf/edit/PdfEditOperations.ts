@@ -75,6 +75,8 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'borderWidth',
   'border_color',
   'borderColor',
+  'fill_color',
+  'fillColor',
   'annotation_type',
   'type',
   'kind',
@@ -635,6 +637,7 @@ export async function applyPdfEditOperation(
         borderWidth: num(operation, ['border_width', 'borderWidth']),
         borderColor:
           str(operation, ['border_color', 'borderColor']) || undefined,
+        fillColor: str(operation, ['fill_color', 'fillColor']) || undefined,
       });
       referencePage = hasPagesProp ? firstPageOf(pages) : page;
       detail = 'stamp';

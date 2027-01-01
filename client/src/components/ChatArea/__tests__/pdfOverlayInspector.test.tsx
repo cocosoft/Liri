@@ -74,6 +74,14 @@ describe("PdfOverlayInspector", () => {
     fireEvent.change(borderColor, { target: { value: "#00aa00" } });
     fireEvent.blur(borderColor);
     expect(onUpdate).toHaveBeenCalledWith({ border_color: "#00aa00" });
+
+    const fillEnabled = screen.getByTestId(
+      "pdf-overlay-inspector-fill-enabled",
+    ) as HTMLInputElement;
+    fireEvent.click(fillEnabled);
+    expect(onUpdate).toHaveBeenCalledWith({ fill_color: "#ffffff" });
+    fireEvent.click(fillEnabled);
+    expect(onUpdate).toHaveBeenCalledWith({ fill_color: "" });
   });
 
   it("图片叠加隐藏颜色与字号，仅显示透明度与旋转", () => {

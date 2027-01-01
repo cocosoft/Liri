@@ -940,6 +940,7 @@ export interface PdfStampOptions {
   fontPath?: string;
   borderWidth?: number;
   borderColor?: string;
+  fillColor?: string;
 }
 
 /** 在指定页叠加矢量印章框（边框 + 文字，不修改原页面内容流）。 */
@@ -1002,6 +1003,9 @@ export async function addPdfStampBuffer(
   const borderColor = options.borderColor
     ? parseColor(options.borderColor)
     : color;
+  const fillColor = options.fillColor
+    ? parseColor(options.fillColor)
+    : undefined;
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
     page.drawRectangle({
@@ -1011,6 +1015,7 @@ export async function addPdfStampBuffer(
       height,
       borderColor,
       borderWidth,
+      ...(fillColor ? { color: fillColor } : {}),
       opacity,
       rotate: degrees(rotation),
     });

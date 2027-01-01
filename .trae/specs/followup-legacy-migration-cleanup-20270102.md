@@ -1,0 +1,137 @@
+# 后续待执行任务：旧迁移清理与全量验收（2027-01-02）
+
+## 背景与前置状态
+
+- 主任务 `session-correctness-optimization-from-xla-paper-20270101.md` 已全部落地，阶段 A–E 均完成。
+- Issue `#2932`（旧版本残留与旧链 fallback 清理）已关闭。
+- 当前已同步到 `main`：`701352d5b1`；工作区应保持干净后再开始。
+- 用户已明确授权：当前仅本地开发、旧数据可清理，**无需兼容旧版本、无需数据迁移**。
+- 约束：
+  - 每项独立提交，使用 path-limited 提交，禁止 `git add -A`/`git add .`；并发工作区中不得混入他人文件。
+  - 删除前先 `git grep` 检查引用，必要时同步退休/迁移对应测试。
+  - 每项完成后运行相关定向测试与 `tsc`。
+  - **不要删除仍属于当前能力的迁移**：
+    - `LlamaCppServerManager.migrateModels` / `POST /v1/llama/migrate`（当前模型迁移功能）；
+    - `notebook-store.migrateSnapshotKey`（当前 notebook 重命名功能）；
+    - 会话内核格式演进 `SessionFormatV2Migration` / `kernelFormatMigration*`（当前格式能力，不是旧数据兼容迁移）。
+
+## 后续任务清单
+
+### 1. 清理任务数据库旧列迁移
+
+涉及文件：
+- `app/src/tasks/db/GoalMetricsService.ts` 中的 `_migrateSchema`
+- `app/src/tasks/db/SqliteTaskStore.ts` 中的 `migrateSchema`
+  - 包含列兼容、`migrateUsageOwnerKey`、`migrateKanbanColumn`、旧 `work_items` 空表退役等逻辑
+
+执行要求：
+- 检查当前 `schema.ts` 及建表语句是否已包含所有最新列/索引；缺失的列先补到当前 schema。
+- 移除启动时对旧库执行的 `ALTER TABLE`/补列/旧表清理分支。
+- 若旧测试专门验证存量库补列，退休该测试；保留当前新建库与业务行为测试。
+- 同步清理相关过时注释（如“存量库补列”等）。
+
+验收：
+- `bun test` 覆盖 tasks/db 相关测试通过；
+- `tsc --noEmit -p app/tsconfig.json` 通过；
+- 新建数据库初始化、任务状态读写、goal metrics 写入行为不变。
+
+### 2. 清理 ChannelRegistry 旧 `owner_key` 列迁移
+
+涉及文件：
+- `packages/channels/src/channels/registry/ChannelRegistry.ts`：`migrateOwnerKeyColumn`
+
+执行要求：
+- 确认当前建表语句已包含 `owner_key` 列。
+- 删除 `migrateOwnerKeyColumn` 及其调用。
+- 检查 channels 相关测试是否依赖旧库迁移；如仅覆盖迁移，退休或改为当前 schema 断言。
+
+验收：
+- 频道配置读写、按 owner 隔离查询测试通过；
+- `tsc --noEmit -p app/tsconfig.json` 通过（如涉及包级类型检查一并执行）。
+
+### 3. 评估并清理 CacheSystem 旧缓存格式迁移
+
+涉及文件：
+- `packages/infra/src/cache/CacheSystem.ts`：`migrateCache`、`migrateVersion` 及相关旧格式分支
+- `packages/infra/src/config/types.ts` 中可能的 `migrationVersion` 字段（先确认是否还有其他使用者）
+
+执行要求：
+- 先检查这些逻辑是否仍服务于当前缓存版本能力；若确认只是历史格式兼容，按无兼容策略删除。
+- 若删除 `migrationVersion`，先 `git grep` 清理所有生产与测试引用。
+- 保留当前缓存持久化、失效、容量控制行为。
+
+验收：
+- cache/config 相关测试通过；
+- `tsc --noEmit -p app/tsconfig.json` 通过。
+
+### 4. 清理 MemoryStore 旧扁平文件迁移
+
+涉及文件：
+- `packages/infra/src/memory/stores/MemoryStore.ts`：`migrateFlatFiles` 及其在 `ensureMemoryDirExists` 中的调用
+- 如有 `memoryStoreLegacyFileFallback` 等旧文件兼容测试，一并检查是否应退休
+
+执行要求：
+- 删除 `migrateFlatFiles` 及调用；保留 `global/`、`sessions/` 目录创建和当前 memory 读写行为。
+- 若历史旧测试仅验证旧扁平文件迁移，退休测试；不要删除当前 memory 功能覆盖。
+
+验收：
+- memory 相关测试通过；
+- `tsc --noEmit -p app/tsconfig.json` 通过。
+
+### 5. 删除仓库一次性证据迁移脚本
+
+涉及文件：
+- `scripts/migrate-evidence-to-jsonl.ts`
+- 引用处：
+  - `scripts/gen-evidence-views.ts` 中提示文案
+  - `scripts/lib/evidenceStore.ts` 顶部注释
+
+执行要求：
+- 删除脚本文件；
+- 更新引用该脚本的错误提示/注释，避免后续误执行；
+- 其余证据视图生成/校验脚本保持现状（如有专门测试请运行）。
+
+验收：
+- `git grep "migrate-evidence-to-jsonl"` 仅剩必要历史记录或为空；
+- 相关 scripts 类型检查/测试通过。
+
+### 6. 可选的旧兼容注释与残留引用清理
+
+执行要求：
+- 搜索会话/聊天旧链代码中的 `messages.jsonl`、`legacy session.json`、`旧链`、`legacy` 等注释，清理已失实的旧链描述。
+- 不删除仍承载当前行为的事件日志/投影说明；只更新过时注释与已无引用的辅助代码。
+- 若发现新的旧兼容分支，按同样规则“先搜索引用 → 删除 → 更新测试 → 提交”。
+
+验收：
+- 无新增行为回归；
+- 相关定向测试与 `tsc` 通过。
+
+### 7. 全量验收与 CI 门禁
+
+执行命令（按仓库当前脚本执行）：
+- `node app/node_modules/typescript/bin/tsc --noEmit -p app/tsconfig.json`
+- `node app/node_modules/typescript/bin/tsc --noEmit -p client/tsconfig.json`
+- 如根配置可用，执行全仓 typecheck / 相关 lint 门禁
+- 运行相关测试，优先覆盖本次变更范围；条件允许时运行完整测试集
+
+验收：
+- 类型检查无错误；
+- 无本次改动引入的测试失败；
+- 如存在并行任务导致的既有失败，记录为独立阻塞项，不混入本次提交。
+
+### 8. 运行态验证（涉及后端运行时改动时）
+
+执行步骤：
+1. 读取 `C:\Users\csdnc\.pyapp\data\runtime-health.json` 获取当前 PID。
+2. 停止旧后端进程，执行 `bun run src/main.ts daemon`（工作目录 `app`）。
+3. 等待启动完成，确认 health 中的 `pid` / `buildCommit` 指向最新提交。
+4. 验证：
+   - `GET http://127.0.0.1:18990/health` 返回 200
+   - `GET http://127.0.0.1:18990/v1/sessions?lite=true&paginated=1&limit=2` 返回 200
+5. 如涉及前端构建产物，同步构建/刷新验证。
+
+### 9. 收尾
+
+- 确认 `git status` 干净，分支与 `main`/远端保持同步。
+- 记录每个任务的 commit、测试命令与结果。
+- 如关联 issue 仍在，追加进展；本文件可逐项勾选完成状态。

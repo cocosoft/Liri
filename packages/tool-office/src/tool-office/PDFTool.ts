@@ -61,6 +61,10 @@ import {
 import { createWithOfficeCLI, isOfficeCLIAvailable } from './officeCliDocument';
 import { PDF_OVERLAY_SCHEMA_PARAMS } from './pdfOverlaySchemaParams';
 import {
+  PDF_ORGANIZE_ACTIONS,
+  type PdfOrganizeAction,
+} from './pdfOrganizeActions';
+import {
   LANG_PROFILES,
   canUseStandardPdfFont,
   resolveLanguage,
@@ -78,30 +82,6 @@ function pdfFailure(
 ): ToolResult {
   return { success: false, error: message, failureKind };
 }
-
-const PDF_ORGANIZE_ACTIONS = [
-  'merge',
-  'extract_pages',
-  'rotate',
-  'reorder',
-  'delete_pages',
-  'watermark',
-  'page_numbers',
-  'set_metadata',
-  'duplicate_pages',
-  'split',
-  'crop',
-  'insert_blank_page',
-  'insert_pages',
-  'text_overlay',
-  'image_overlay',
-  'fill_form',
-  'stamp',
-  'annotation',
-  'update_overlay',
-  'delete_overlay',
-] as const;
-type PdfOrganizeAction = (typeof PDF_ORGANIZE_ACTIONS)[number];
 
 interface PDFInput {
   action: 'generate' | 'extract' | 'info' | PdfOrganizeAction;
@@ -1018,7 +998,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
   };
   description =
     'Generate simple PDF documents from text content, or convert a local file directly to PDF, ' +
-    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / duplicate_pages / text_overlay / image_overlay / fill_form / stamp / annotation / update_overlay / delete_overlay) with vector page copy. ' +
+    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / duplicate_pages / text_overlay / image_overlay / fill_form / stamp / annotation / list_overlays / update_overlay / delete_overlay) with vector page copy. ' +
     'When the source content already exists on disk (e.g. a markdown/html/text file), ' +
     'you MUST pass content_file instead of reciting the full content — ' +
     'avoids output token explosion and long-content JSON truncation.' +
@@ -1034,7 +1014,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), duplicate_pages (filepath + pages + after_page?), set_metadata (filepath + title/author/subject/keywords), text_overlay (filepath + text + page/x/y), image_overlay (filepath + image_path + page/x/y/width/height), fill_form (filepath + fields + flatten?), stamp (filepath + text + page/x/y/color/rotation?), annotation (filepath + annotation_type=highlight|note + page/x/y/width/height [+ text]), update_overlay (in active shared draft session: filepath + target_revision + style/position/text fields), delete_overlay (in active shared draft session: filepath + target_revision). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
+        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), duplicate_pages (filepath + pages + after_page?), set_metadata (filepath + title/author/subject/keywords), text_overlay (filepath + text + page/x/y), image_overlay (filepath + image_path + page/x/y/width/height), fill_form (filepath + fields + flatten?), stamp (filepath + text + page/x/y/color/rotation?), annotation (filepath + annotation_type=highlight|note + page/x/y/width/height [+ text]), list_overlays (in active shared draft session: filepath; returns current overlay revisions and style metadata), update_overlay (in active shared draft session: filepath + target_revision + style/position/text fields), delete_overlay (in active shared draft session: filepath + target_revision). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
       required: true,
       enum: [
         'generate',
@@ -1058,6 +1038,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         'annotation',
         'update_overlay',
         'delete_overlay',
+        'list_overlays',
       ],
     },
     {
@@ -1335,7 +1316,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       const isLegacyAction = action === 'extract' || action === 'info';
       if (!isDeclaredAction && !isOrganizeAction && !isLegacyAction) {
         return pdfFailure(
-          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / duplicate_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form / stamp / annotation / update_overlay / delete_overlay（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / duplicate_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata / text_overlay / image_overlay / fill_form / stamp / annotation / list_overlays / update_overlay / delete_overlay（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
         );
       }
       if (isOrganizeAction) {
@@ -1716,6 +1697,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
           resultBuffer = await updatePdfMetadataBuffer(sourceBuffer, patch);
           break;
         }
+        case 'list_overlays':
         case 'update_overlay':
         case 'delete_overlay':
           return pdfFailure(
@@ -1837,6 +1819,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         image_overlay: 'image-overlay',
         update_overlay: 'updated',
         delete_overlay: 'deleted',
+        list_overlays: 'overlays',
         fill_form: 'form-filled',
         stamp: 'stamped',
         annotation: 'annotated',

@@ -266,7 +266,7 @@ export async function listLiteSessions(
     }));
 
   // #2891：相同扫描结果降级为 debug，避免每次轮询重复输出大量 metaNull 摘要
-  const signature = `${entries.length}:${dirCount}:${fileCount}:${resultCount}:${metaNull}:${statFailed}`;
+  const signature = `${entries.length}:${dirCount}:${fileCount}:${results.length}:${metaNull}:${statFailed}`;
   const changed = lastScanSignature.get(sessionsDir) !== signature;
   lastScanSignature.set(sessionsDir, signature);
   const logScan = changed ? logger.info.bind(logger) : logger.debug.bind(logger);

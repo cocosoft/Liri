@@ -265,11 +265,29 @@ export async function handleListSessions(
         url.searchParams.get('offset') ?? '',
         10
       );
+      // #2856：排序必须在切片之前，保证跨页稳定的最近活跃优先（updatedAt desc, id asc）
+      const timestampOf = (value: unknown): number => {
+        if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+        if (typeof value === 'string') {
+          const parsed = Date.parse(value);
+          return Number.isFinite(parsed) ? parsed : 0;
+        }
+        return 0;
+      };
+      const sortedSessions = [
+        ...(sessions as Array<Record<string, unknown>>),
+      ].sort((a, b) => {
+        const delta =
+          timestampOf(b.updatedAt ?? b.createdAt) -
+          timestampOf(a.updatedAt ?? a.createdAt);
+        if (delta !== 0) return delta;
+        return String(a.id ?? '').localeCompare(String(b.id ?? ''));
+      });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify(
           paginateSessions(
-            sessions as unknown[],
+            sortedSessions,
             Number.isFinite(rawLimit) ? rawLimit : 100,
             Number.isFinite(rawOffset) ? rawOffset : 0
           )

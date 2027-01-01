@@ -33,6 +33,11 @@ export interface SessionPrunerDeps {
   getStorage?: () => Promise<SessionStorage>;
   /** 权威活跃态探针（如 ChatManager.isSessionStreaming）；错误按 fail-closed 视为活跃 */
   isSessionActive?: (sessionId: string) => boolean | Promise<boolean>;
+  /**
+   * 统一删除管线（#2915）：注入后替代直接 storage.deleteSession，使修剪同步走
+   * 网关的内核回收站/转录/FTS/事件清理，避免内核会话被剪枝后仍出现在列表。
+   */
+  deleteSession?: (sessionId: string) => Promise<void>;
 }
 
 function readSessionOwner(
@@ -196,7 +201,11 @@ export class SessionPruner {
       const deletedIds: string[] = [];
       for (const id of toDelete) {
         try {
-          await storage.deleteSession(id);
+          if (this.deps.deleteSession) {
+            await this.deps.deleteSession(id);
+          } else {
+            await storage.deleteSession(id);
+          }
           deletedIds.push(id);
           // 2026-10-23：本路径只删**存储**、不经 `ChatSessionTeardown` ⇒ 会话级工具作用域
           // （MCP 长连接等长生命周期副作用）须在此单独回收，否则被剪枝会话的 scope

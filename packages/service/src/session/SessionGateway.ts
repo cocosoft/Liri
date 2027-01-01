@@ -387,7 +387,12 @@ export class SessionGateway {
    * ⚠️ 订正（2026-10-06）：原 JSDoc 列了 `CheckpointService` 但实现从未注入 ⇒ 已据实删除该表述
    * （需要时由调用方 `setCheckpointService()`）。
    */
+  private realServicesWired = false;
+  private fullServicesWired = false;
+
   wireWithRealServices(): this {
+    if (this.realServicesWired) return this;
+    this.realServicesWired = true;
     const tracker = new SessionTokenTracker();
     // P2-2.8 Phase 2: 订阅 COST_RECORDED 实现被动数据同步
     tracker.subscribeToCostEvents();
@@ -518,11 +523,40 @@ export class SessionGateway {
    * 一键注入所有服务
    * 在 wireWithRealServices 基础上，自动装配缓存、修剪、锁、优先级/QoS、预算、归档等所有组件
    */
+  /**
+   * #2915：确保默认 SessionPruner 已装配（幂等）。
+   * 生产 `createSessionGateway()` 与 `wireWithFullServices()` 共用同一装配逻辑，
+   * 避免 pruneNow 因未注入 pruner 恒返回 null（HTTP 501）。
+   */
+  wireDefaultPruner(prunerOptions?: PrunerOptions): this {
+    if (this.pruner) return this;
+    const adapter = new UnifiedStorageAdapter(this.storage);
+    this.setSessionPruner(
+      new SessionPruner(
+        adapter,
+        prunerOptions,
+        // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
+        (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id),
+        {
+          getStorage: async () => new UnifiedStorageAdapter(await this.store()),
+          isSessionActive: (id) => this.sessionActiveProbe?.(id) ?? false,
+          // #2915：修剪必须走网关统一删除管线（含内核回收站/转录/FTS），避免内核数据残留
+          deleteSession: async (id: string) => {
+            await this.deleteSession(id);
+          },
+        }
+      )
+    );
+    return this;
+  }
+
   wireWithFullServices(options?: {
     storeOptions?: SessionStoreOptions;
     prunerOptions?: PrunerOptions;
   }): this {
     this.wireWithRealServices();
+    if (this.fullServicesWired) return this;
+    this.fullServicesWired = true;
 
     const adapter = new UnifiedStorageAdapter(this.storage);
     this.setSessionStore(
@@ -532,18 +566,7 @@ export class SessionGateway {
       })
     );
 
-    this.setSessionPruner(
-      new SessionPruner(
-        adapter,
-        options?.prunerOptions,
-        // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
-        (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id),
-        {
-          getStorage: async () => new UnifiedStorageAdapter(await this.store()),
-          isSessionActive: (id) => this.sessionActiveProbe?.(id) ?? false,
-        }
-      )
-    );
+    this.wireDefaultPruner(options?.prunerOptions);
     this.setSessionLock(new SessionLock());
     this.setPriorityManager(new PriorityManager());
     this.setQoSEnforcer(new QoSEnforcer());
@@ -2016,5 +2039,6 @@ export class SessionGateway {
 export function createSessionGateway(
   config?: SessionGatewayConfig
 ): SessionGateway {
-  return new SessionGateway(config);
+  // #2915：生产网关必须装配默认修剪器，否则 pruneNow/定时修剪恒空转且剪不掉内核会话
+  return new SessionGateway(config).wireDefaultPruner();
 }

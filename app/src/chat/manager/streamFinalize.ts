@@ -153,6 +153,18 @@ export interface StreamFinalizeDeps {
   persistSessionMetadata: (session: ChatSession) => Promise<void>;
   /** per-session turn 计数递增 */
   incToolRound: (sessionId: string) => void;
+  /** #2928：流式收尾复用 Council 触发判定（缺省跳过） */
+  shouldTriggerCouncil?: (
+    session: ChatSession,
+    content: string,
+    options?: StreamMessageOptions
+  ) => boolean;
+  /** #2928：异步发起 Council 辩论（不阻塞流式回答收尾） */
+  triggerCouncilDebateAsync?: (
+    session: ChatSession,
+    content: string,
+    options?: StreamMessageOptions
+  ) => void;
 }
 
 /**
@@ -245,6 +257,44 @@ export class ChatStreamFinalize {
         metadata?: Record<string, unknown>;
       };
       withMeta.metadata = { ...withMeta.metadata, terminationReason };
+    }
+
+    // #2928：流式主路径复用 Council 自动触发（复杂关键词 / ultraplan / 手动标记），
+    // 异步发起辩论并在终稿追加提示；不阻塞主回答流式收尾。
+    const councilTextCandidate =
+      (typeof assistantMessage.content === 'string' &&
+        assistantMessage.content.trim()) ||
+      accumulatedContent.trim() ||
+      content.trim();
+    const councilMeta = assistantMessage as {
+      metadata?: Record<string, unknown>;
+    };
+    if (
+      deps.shouldTriggerCouncil &&
+      deps.triggerCouncilDebateAsync &&
+      councilTextCandidate &&
+      councilMeta.metadata?.['councilDebateTriggered'] !== true
+    ) {
+      try {
+        if (deps.shouldTriggerCouncil(session, councilTextCandidate, options)) {
+          deps.triggerCouncilDebateAsync(session, councilTextCandidate, options);
+          councilMeta.metadata = {
+            ...councilMeta.metadata,
+            councilDebateTriggered: true,
+          };
+          const baseContent =
+            typeof assistantMessage.content === 'string'
+              ? assistantMessage.content
+              : '';
+          assistantMessage.content =
+            `${baseContent}\n\n> 🏛️ 理事会正在讨论此议题，请切换到"理事会"标签页查看辩论过程。`.trim();
+        }
+      } catch (err) {
+        logger.warn('streamFinalize:council_trigger_failed', {
+          sessionId: session.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
 
     // 确保助手消息的**终态**持久化（含工具轮后产生的最终正文 / terminationReason）。

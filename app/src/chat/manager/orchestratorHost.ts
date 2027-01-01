@@ -69,6 +69,43 @@ import { executeStepPrompt } from './stepExecution';
 import { persistTurnSummary } from '../services/context/turnSummary';
 import type { SessionStateMachine } from '@openliri/infra/state/session/SessionStateMachine';
 import type { ChatOrchestratorHost } from '../orchestrator/ChatOrchestratorHost.js';
+
+/** #2928：Council 自动触发判定单一实现（非流式 sendMessage 与流式 finalize 共用） */
+export function shouldTriggerCouncilForSession(
+  session: {
+    metadata?: Record<string, unknown> | null;
+  },
+  content: string,
+  options?: { metadata?: Record<string, unknown> } | null
+): boolean {
+  return (
+    session.metadata?.is_ultraplan_mode === true ||
+    containsComplexKeywords(content) ||
+    options?.metadata?.councilTriggeredManually === true
+  );
+}
+
+/** #2928：异步发起 Council 辩论（非阻塞主回答链路） */
+export function triggerCouncilDebateForSession(
+  session: {
+    id: string;
+    metadata?: Record<string, unknown> | null;
+  },
+  content: string,
+  _options?: unknown
+): void {
+  triggerCouncilDebate(
+    (session.metadata?.workspaceId as string | undefined) || 'default',
+    content,
+    (session.metadata?.context as string | undefined) || '',
+    session.id
+  ).catch((err) => {
+    handleError(err, {
+      module: 'chat:manager',
+      action: 'Council辩论执行失败',
+    });
+  });
+}
 import {
   asWiringHost,
   assertHostSurface,
@@ -477,22 +514,9 @@ export function createOrchestratorHost(
         options
       ),
     shouldTriggerCouncil: (session, content, options) =>
-      session.metadata?.is_ultraplan_mode === true ||
-      containsComplexKeywords(content) ||
-      options?.metadata?.councilTriggeredManually === true,
-    triggerCouncilDebateAsync: (session, content, options) => {
-      triggerCouncilDebate(
-        session.metadata?.workspaceId || 'default',
-        content,
-        session.metadata?.context || '',
-        session.id
-      ).catch((err) => {
-        handleError(err, {
-          module: 'chat:manager',
-          action: 'Council辩论执行失败',
-        });
-      });
-    },
+      shouldTriggerCouncilForSession(session, content, options),
+    triggerCouncilDebateAsync: (session, content, options) =>
+      triggerCouncilDebateForSession(session, content, options),
     endTurnTelemetry: (sessionId, _ok, content) => {
       if (host.ENABLE_TELEMETRY) {
         try {

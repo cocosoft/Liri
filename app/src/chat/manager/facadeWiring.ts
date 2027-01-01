@@ -57,6 +57,10 @@ import { applyTurnVerifyRecipeForHost } from './verifyRecipeTurn';
 import { ChatStreamSetup } from './streamSetup';
 import { ChatMessagePersistence } from './messagePersistence';
 import { ChatStreamFinalize } from './streamFinalize';
+import {
+  shouldTriggerCouncilForSession,
+  triggerCouncilDebateForSession,
+} from './orchestratorHost';
 import { ChatStreamResume } from './streamResume';
 import {
   isAwaitingUserApproval,
@@ -758,6 +762,11 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     // P2-6（2026-11-28，台账 L16030①）：渠道绑定在统一收尾点落盘（跨重启可恢复）
     persistSessionMetadata: (session) => host.persistSessionMetadata(session),
     incToolRound: (sid) => host.incToolRound(sid),
+    // #2928：流式主路径复用 Council 自动触发判定/异步辩论
+    shouldTriggerCouncil: (session, content, options) =>
+      shouldTriggerCouncilForSession(session, content, options),
+    triggerCouncilDebateAsync: (session, content, options) =>
+      triggerCouncilDebateForSession(session, content, options),
   });
 
   // 断点续跑（U-22/S4 外移）：注入 host 端口，方法体在

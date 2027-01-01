@@ -275,6 +275,8 @@ export const enWorkspaceOffice = {
   pdfOverlayImagePath: "Image path",
   pdfOverlayMultiSelected: "{{count}} overlay object(s) selected",
   pdfOverlayApplyColor: "Apply color",
+  pdfOverlayWidth: "Width",
+  pdfOverlayHeight: "Height",
   pdfFormFieldFailed: "Failed to fill form field",
   editFieldPdfFlatten: "Flatten form",
   editFieldPdfPages: "Page range (e.g. all / 1-3 / 1,3)",

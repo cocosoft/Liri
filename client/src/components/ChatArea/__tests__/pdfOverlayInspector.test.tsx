@@ -46,6 +46,20 @@ describe("PdfOverlayInspector", () => {
     fireEvent.change(rotation, { target: { value: "30" } });
     fireEvent.blur(rotation);
     expect(onUpdate).toHaveBeenCalledWith({ rotation: 30 });
+
+    const width = screen.getByTestId(
+      "pdf-overlay-inspector-width",
+    ) as HTMLInputElement;
+    fireEvent.change(width, { target: { value: "180" } });
+    fireEvent.blur(width);
+    expect(onUpdate).toHaveBeenCalledWith({ width: 180 });
+
+    const height = screen.getByTestId(
+      "pdf-overlay-inspector-height",
+    ) as HTMLInputElement;
+    fireEvent.change(height, { target: { value: "60" } });
+    fireEvent.blur(height);
+    expect(onUpdate).toHaveBeenCalledWith({ height: 60 });
   });
 
   it("图片叠加隐藏颜色与字号，仅显示透明度与旋转", () => {
@@ -72,6 +86,25 @@ describe("PdfOverlayInspector", () => {
     expect(
       screen.getByTestId("pdf-overlay-inspector-image-path"),
     ).toBeTruthy();
+    expect(screen.getByTestId("pdf-overlay-inspector-width")).toBeTruthy();
+    expect(screen.getByTestId("pdf-overlay-inspector-height")).toBeTruthy();
+  });
+
+  it("文本叠加不显示宽高输入", () => {
+    render(
+      <PdfOverlayInspector
+        overlay={{
+          revision: 5,
+          action: "text_overlay",
+          summary: "text",
+          page: 1,
+          text: "Hello",
+        }}
+        onUpdate={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("pdf-overlay-inspector-width")).toBeNull();
+    expect(screen.queryByTestId("pdf-overlay-inspector-height")).toBeNull();
   });
 
   it("多选属性面板批量提交透明度、旋转与颜色", () => {

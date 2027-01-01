@@ -33,11 +33,21 @@ export function PdfOverlayInspector({
     action === "stamp" ||
     action === "image_overlay" ||
     action === "image";
+  const supportsSize =
+    action !== "text_overlay" && action !== "text";
+  const defaultWidth = isImage ? 160 : 120;
+  const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));
   const [opacity, setOpacity] = useState(String(overlay.opacity ?? 1));
   const [fontSize, setFontSize] = useState(String(overlay.fontSize ?? ""));
   const [rotation, setRotation] = useState(String(overlay.rotation ?? 0));
   const [imagePath, setImagePath] = useState(overlay.imagePath ?? "");
+  const [width, setWidth] = useState(
+    String(overlay.width ?? defaultWidth),
+  );
+  const [height, setHeight] = useState(
+    String(overlay.height ?? defaultHeight),
+  );
 
   useEffect(() => {
     setColor(normalizeColor(overlay.color));
@@ -45,6 +55,8 @@ export function PdfOverlayInspector({
     setFontSize(String(overlay.fontSize ?? ""));
     setRotation(String(overlay.rotation ?? 0));
     setImagePath(overlay.imagePath ?? "");
+    setWidth(String(overlay.width ?? defaultWidth));
+    setHeight(String(overlay.height ?? defaultHeight));
   }, [
     overlay.revision,
     overlay.color,
@@ -52,6 +64,10 @@ export function PdfOverlayInspector({
     overlay.fontSize,
     overlay.rotation,
     overlay.imagePath,
+    overlay.width,
+    overlay.height,
+    defaultWidth,
+    defaultHeight,
   ]);
 
   const commitNumber = (
@@ -66,6 +82,8 @@ export function PdfOverlayInspector({
       if (patchKey === "opacity") setOpacity(String(current));
       else if (patchKey === "font_size") setFontSize(String(current));
       else if (patchKey === "rotation") setRotation(String(current));
+      else if (patchKey === "width") setWidth(String(current));
+      else if (patchKey === "height") setHeight(String(current));
       return;
     }
     const next = Math.min(max, Math.max(min, parsed));
@@ -155,6 +173,60 @@ export function PdfOverlayInspector({
           className={inputClass}
         />
       </label>
+      {supportsSize && (
+        <>
+          <label className="flex items-center gap-1">
+            {t("office.pdfOverlayWidth", "宽度")}
+            <input
+              type="number"
+              data-testid="pdf-overlay-inspector-width"
+              min={8}
+              max={2000}
+              step={1}
+              value={width}
+              onChange={(event) => setWidth(event.target.value)}
+              onBlur={() =>
+                commitNumber(
+                  width,
+                  8,
+                  2000,
+                  "width",
+                  overlay.width ?? defaultWidth,
+                )
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className={inputClass}
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            {t("office.pdfOverlayHeight", "高度")}
+            <input
+              type="number"
+              data-testid="pdf-overlay-inspector-height"
+              min={8}
+              max={2000}
+              step={1}
+              value={height}
+              onChange={(event) => setHeight(event.target.value)}
+              onBlur={() =>
+                commitNumber(
+                  height,
+                  8,
+                  2000,
+                  "height",
+                  overlay.height ?? defaultHeight,
+                )
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className={inputClass}
+            />
+          </label>
+        </>
+      )}
       {supportsFontSize && (
         <label className="flex items-center gap-1">
           {t("office.editFieldFontSize", "字号")}

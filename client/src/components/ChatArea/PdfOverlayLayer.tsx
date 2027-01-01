@@ -320,12 +320,22 @@ export function PdfOverlayLayer({
           { x, y, width, height },
           pageViewport,
         );
+        const rotation = overlay.rotation ?? 0;
         const style: React.CSSProperties = {
           left: `${mapped.left}%`,
           top: `${mapped.top}%`,
           width: `${mapped.width}%`,
           height: `${mapped.height}%`,
+          ...(rotation
+            ? {
+                transform: `rotate(${-rotation}deg)`,
+                transformOrigin: "0% 100%",
+              }
+            : {}),
         };
+        const counterRotateStyle: React.CSSProperties | undefined = rotation
+          ? { transform: `rotate(${rotation}deg)` }
+          : undefined;
         return (
           <div
             key={`overlay-${overlay.revision}`}
@@ -356,6 +366,7 @@ export function PdfOverlayLayer({
                   type="button"
                   data-testid={`pdf-overlay-delete-${overlay.revision}`}
                   aria-label={`删除叠加对象 #${overlay.revision}`}
+                  style={counterRotateStyle}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -371,6 +382,7 @@ export function PdfOverlayLayer({
                     data-testid={`pdf-overlay-rotate-${overlay.revision}`}
                     aria-label={`旋转叠加对象 #${overlay.revision}`}
                     title="旋转 15°（Shift 点击反向）"
+                    style={counterRotateStyle}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -389,6 +401,7 @@ export function PdfOverlayLayer({
                   role="presentation"
                   data-testid={`pdf-overlay-resize-${overlay.revision}`}
                   title="拖动调整大小"
+                  style={counterRotateStyle}
                   onPointerDown={(event) =>
                     handleResizePointerDown(overlay, box, event)
                   }

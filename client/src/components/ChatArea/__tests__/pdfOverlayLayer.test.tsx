@@ -249,6 +249,28 @@ describe("PdfOverlayLayer", () => {
     expect(screen.getByTestId("pdf-overlay-rotate-1")).toBeTruthy();
   });
 
+  it("旋转后的叠加对象热区按左下角原点反向同步旋转", () => {
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[{ ...overlay, rotation: 30 }]}
+        selectedRevision={1}
+      />,
+    );
+    const node = screen.getByTestId("pdf-overlay-1");
+    expect(node.style.transform).toBe("rotate(-30deg)");
+    expect(node.style.transformOrigin).toBe("0% 100%");
+    expect(
+      screen.getByTestId("pdf-overlay-delete-1").style.transform,
+    ).toBe("rotate(30deg)");
+  });
+
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {
     expect(pdfOverlayNudgeDelta("ArrowRight", false)).toEqual({ dx: 1, dy: 0 });
     expect(pdfOverlayNudgeDelta("ArrowLeft", true)).toEqual({ dx: -10, dy: 0 });

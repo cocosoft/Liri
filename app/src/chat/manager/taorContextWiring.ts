@@ -75,7 +75,7 @@ export interface TaorContextWiringHost {
   flushPendingPersists(): Promise<void>;
   readSessionEvents(
     sessionId: string,
-    query?: { limit?: number }
+    query?: { limit?: number; fromSeq?: number; types?: string[] }
   ): Promise<LiriEvent[]>;
   ensureDurabilityBarrier(sessionId: string, boundary: string): Promise<void>;
   /** B20 P2-2：TAOR 工具轮用量走主链记账入口（含会话 totalTokens 回写） */

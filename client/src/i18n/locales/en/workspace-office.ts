@@ -313,6 +313,10 @@ export const enWorkspaceOffice = {
   pdfOverlayGradientStart: "Gradient start",
   pdfOverlayGradientEnd: "Gradient end",
   pdfOverlayListFailed: "Failed to load overlay objects",
+  pdfOverlayRebase: "Rebuild session from current draft",
+  pdfOverlayRebaseHint:
+    "Existing overlay content stays in the draft; new overlays remain editable",
+  pdfOverlayRebaseFailed: "Failed to rebuild edit session",
   pdfOverlayRotateLeft: "Rotate -15°",
   pdfOverlayRotateRight: "Rotate +15°",
   pdfOverlayScaleDown: "Scale -10%",

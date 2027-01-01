@@ -221,6 +221,8 @@ export default function PdfPreview({
     duplicateOverlays,
     deleteOverlay,
     deleteOverlays,
+    legacyOverlayIncompatible,
+    recoverLegacyOverlaySession,
   } = usePdfOverlayEditing({
     selectedFile,
     activeSession: activePdfSession,
@@ -1215,6 +1217,23 @@ export default function PdfPreview({
                 >
                   {pdfInlineError}
                 </span>
+              )}
+              {legacyOverlayIncompatible && (
+                <button
+                  type="button"
+                  data-testid="pdf-overlay-rebase"
+                  title={t(
+                    "office.pdfOverlayRebaseHint",
+                    "旧叠加内容将保留在草稿中，新叠加可继续编辑",
+                  )}
+                  onClick={() => void recoverLegacyOverlaySession()}
+                  className="rounded border border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                >
+                  {t(
+                    "office.pdfOverlayRebase",
+                    "基于当前草稿重建会话",
+                  )}
+                </button>
               )}
               <button
                 type="button"

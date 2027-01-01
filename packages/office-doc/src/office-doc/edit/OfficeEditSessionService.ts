@@ -81,6 +81,7 @@ export type OfficeEditSessionErrorCode =
   | 'FILE_CHANGED'
   | 'DRAFT_VALIDATION_FAILED'
   | 'EDIT_FAILED'
+  | 'LEGACY_OVERLAYS_UNSUPPORTED'
   | 'COMMIT_FAILED';
 
 export class OfficeEditSessionError extends AppError {
@@ -450,8 +451,8 @@ export class OfficeEditSessionService {
     const legacyRevisions = this.legacyPdfOverlayRevisions(session);
     if (legacyRevisions.length === 0) return;
     throw new OfficeEditSessionError(
-      'EDIT_FAILED',
-      `检测到旧版 PDF 叠加操作（历史 #${legacyRevisions[0]} 等）缺少原始参数，无法单独编辑叠加对象；可撤销回退到旧操作之前，或发布后重新创建草稿会话`,
+      'LEGACY_OVERLAYS_UNSUPPORTED',
+      `检测到旧版 PDF 叠加操作（历史 #${legacyRevisions[0]} 等）缺少原始参数，无法单独编辑叠加对象；可撤销回退到旧操作之前，或基于当前草稿重建会话`,
       session.revision
     );
   }
@@ -1607,6 +1608,97 @@ export class OfficeEditSessionService {
         beforeSha256: writeResult.beforeSha256,
         afterSha256: writeResult.afterSha256,
       };
+    });
+  }
+
+  /**
+   * 基于旧版 PDF 草稿当前内容重建一个可编辑的新会话：
+   * 旧叠加内容保留在新会话基线草稿中（不再可单独选中），新叠加操作可继续编辑/撤销/发布。
+   */
+  async rebaseLegacyPdfSession(sessionId: string): Promise<OfficeEditSession> {
+    return this.withLock(sessionId, async () => {
+      const session = this.requireSession(sessionId);
+      if (session.format !== 'pdf') {
+        throw new OfficeEditSessionError(
+          'UNSUPPORTED_FORMAT',
+          '仅 PDF 编辑会话支持旧版叠加对象重建',
+          session.revision
+        );
+      }
+      if (session.status !== 'active') {
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          `编辑会话当前状态不可重建：${session.status}`,
+          session.revision
+        );
+      }
+      const legacyRevisions = this.legacyPdfOverlayRevisions(session);
+      if (legacyRevisions.length === 0) {
+        throw new OfficeEditSessionError(
+          'INVALID_ARGUMENT',
+          '当前会话没有旧版叠加对象，无需重建',
+          session.revision
+        );
+      }
+      this.assertBaseUnchanged(session);
+      const oldDraft = readFileSync(session.draftPath);
+      const source = session.filePath;
+      const baseId = this.options.idFactory?.() ?? randomUUID();
+      if (!SESSION_ID_RE.test(baseId)) {
+        throw new OfficeEditSessionError('INVALID_ARGUMENT', '会话 id 非法');
+      }
+      let id = baseId;
+      let suffix = 1;
+      while (
+        id === sessionId ||
+        this.sessions.has(id) ||
+        existsSync(this.sessionDir(id))
+      ) {
+        id = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      const draftDir = this.sessionDir(id);
+      const draftPath = join(draftDir, basename(source));
+      const draftRelativePath = relative(this.outputDir(), draftPath).replace(
+        /\\/g,
+        '/'
+      );
+      const now = this.now();
+      let baseFingerprint: FileFingerprint;
+      try {
+        baseFingerprint = captureFileFingerprint(source);
+        mkdirSync(draftDir, { recursive: true });
+        writeFileSync(draftPath, oldDraft);
+      } catch (err) {
+        rmSync(draftDir, { recursive: true, force: true });
+        throw new OfficeEditSessionError(
+          'EDIT_FAILED',
+          `重建编辑草稿失败：${err instanceof Error ? err.message : String(err)}`,
+          session.revision
+        );
+      }
+      const next: OfficeEditSession = {
+        id,
+        filePath: source,
+        fileName: basename(source),
+        format: 'pdf',
+        baseFingerprint,
+        draftPath,
+        draftRelativePath,
+        revision: 0,
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+        operations: [],
+        redoStack: [],
+      };
+      this.sessions.set(id, next);
+      this.persist(next);
+      session.status = 'discarded';
+      session.updatedAt = now;
+      this.sessions.delete(session.id);
+      this.cleanupDraftFiles(session);
+      return cloneSession(next);
     });
   }
 

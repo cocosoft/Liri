@@ -172,6 +172,23 @@ export const officeEditSessionApi = {
     return { ok: true, result: parsed.result };
   },
 
+  rebase: async (
+    id: string,
+  ): Promise<EditSessionApiResult<{ session: OfficeEditSession }>> => {
+    const res = (await http.post<Envelope>(
+      ENDPOINTS.doc.editSessionRebase(id),
+      {},
+    )) as unknown as HttpResponseLike;
+    const parsed = unwrap(res, "session") as
+      | { ok: true; session?: OfficeEditSession }
+      | { ok: false; error: string; code?: string };
+    if (!parsed.ok) return parsed;
+    if (!parsed.session) {
+      return { ok: false, error: "重建编辑会话响应缺少 session" };
+    }
+    return { ok: true, session: parsed.session };
+  },
+
   overlays: async (
     id: string,
   ): Promise<EditSessionApiResult<{ overlays: OfficePdfOverlayInfo[] }>> => {

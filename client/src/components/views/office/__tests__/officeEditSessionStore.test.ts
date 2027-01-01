@@ -7,6 +7,7 @@ const undoMock = vi.hoisted(() => vi.fn());
 const redoMock = vi.hoisted(() => vi.fn());
 const commitMock = vi.hoisted(() => vi.fn());
 const discardMock = vi.hoisted(() => vi.fn());
+const rebaseMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/officeEditSession", () => ({
   officeEditSessionApi: {
     create: createMock,
@@ -16,6 +17,7 @@ vi.mock("../../../../services/officeEditSession", () => ({
     redo: redoMock,
     commit: commitMock,
     discard: discardMock,
+    rebase: rebaseMock,
   },
 }));
 
@@ -47,6 +49,7 @@ describe("officeStore 编辑草稿会话", () => {
     redoMock.mockReset();
     commitMock.mockReset();
     discardMock.mockReset();
+    rebaseMock.mockReset();
     useOfficeStore.setState({
       editSessions: {},
       previewCache: { "report.docx": { html: "<p>x</p>", timestamp: 1 } },
@@ -150,6 +153,47 @@ describe("officeStore 编辑草稿会话", () => {
       .applyDraftOperation("report.docx", operation);
     expect(failed).toMatchObject({ ok: false, code: "REVISION_CONFLICT" });
     expect(useOfficeStore.getState().editSessions["report.docx"]?.revision).toBe(2);
+  });
+
+  it("rebaseEditSession：替换为重建后的会话并清理旧会话缓存；SESSION_NOT_FOUND 清理", async () => {
+    useOfficeStore.setState({
+      editSessions: { "report.pdf": session({ id: "sess-old", format: "pdf" }) },
+      previewCache: { "report.pdf": { html: "<p>x</p>", timestamp: 1 } },
+      previewState: "success",
+    });
+    rebaseMock.mockResolvedValueOnce({
+      ok: true,
+      session: session({
+        id: "sess-old-1",
+        fileName: "report.pdf",
+        format: "pdf",
+        revision: 0,
+        updatedAt: 2,
+      }),
+    });
+    const ok = await useOfficeStore
+      .getState()
+      .rebaseEditSession("report.pdf");
+    expect(ok).toEqual({ ok: true });
+    expect(rebaseMock).toHaveBeenCalledWith("sess-old");
+    expect(useOfficeStore.getState().editSessions["report.pdf"]?.id).toBe(
+      "sess-old-1",
+    );
+    expect(useOfficeStore.getState().previewCache["report.pdf"]).toBeUndefined();
+    expect(useOfficeStore.getState().previewState).toBe("loading");
+
+    rebaseMock.mockResolvedValueOnce({
+      ok: false,
+      error: "会话不存在",
+      code: "SESSION_NOT_FOUND",
+    });
+    const missing = await useOfficeStore
+      .getState()
+      .rebaseEditSession("report.pdf");
+    expect(missing).toMatchObject({ ok: false });
+    expect(
+      useOfficeStore.getState().editSessions["report.pdf"],
+    ).toBeUndefined();
   });
 
   it("refreshEditSession：revision 变化时更新并失效缓存；SESSION_NOT_FOUND 清理", async () => {

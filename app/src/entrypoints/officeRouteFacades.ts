@@ -138,6 +138,14 @@ async function dispatchOfficeDocRoutes(
     }
     if (
       method === 'POST' &&
+      /^\/v1\/doc\/edit-sessions\/[^/]+\/rebase$/.test(pathname)
+    ) {
+      const { handleDocEditSessionRebase } = await import('@modules/doc');
+      await handleDocEditSessionRebase(req, res);
+      return true;
+    }
+    if (
+      method === 'POST' &&
       /^\/v1\/doc\/edit-sessions\/[^/]+\/discard$/.test(pathname)
     ) {
       const { handleDocEditSessionDiscard } = await import('@modules/doc');

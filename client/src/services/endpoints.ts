@@ -529,6 +529,8 @@ export const ENDPOINTS = {
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}/commit`,
     editSessionDiscard: (id: string) =>
       `/v1/doc/edit-sessions/${encodeURIComponent(id)}/discard`,
+    editSessionRebase: (id: string) =>
+      `/v1/doc/edit-sessions/${encodeURIComponent(id)}/rebase`,
     history: "/v1/doc/history",
     rename: "/v1/doc/rename",
     delete: "/v1/doc/delete",

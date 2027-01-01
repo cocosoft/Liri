@@ -184,6 +184,9 @@ export interface OfficeState {
     fileId: string,
     options?: import("../types/office").OfficeEditCommitOptions,
   ) => Promise<{ ok: boolean; error?: string; filePath?: string }>;
+  rebaseEditSession: (
+    fileId: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   discardEditSession: (
     fileId: string,
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -669,6 +672,43 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       ok: true,
       ...(res.commit.filePath ? { filePath: res.commit.filePath } : {}),
     };
+  },
+
+  rebaseEditSession: async (fileId) => {
+    const current = get().editSessions[fileId];
+    if (!current) return { ok: false, error: "没有可重建的编辑草稿" };
+    const res = await officeEditSessionApi.rebase(current.id);
+    if (!res.ok) {
+      if (res.code === "SESSION_NOT_FOUND") {
+        get().clearEditSession(fileId);
+        get().invalidatePreviewCache(fileId);
+      }
+      return { ok: false, error: res.error };
+    }
+    const next = res.session;
+    set((state) => {
+      const editSessions: Record<string, OfficeEditSession> = {};
+      for (const [key, value] of Object.entries(state.editSessions)) {
+        if (key === fileId || value.id === current.id) continue;
+        editSessions[key] = value;
+      }
+      editSessions[next.fileName] = next;
+      return { editSessions };
+    });
+    savePersistedEditSessions(get().editSessions);
+    broadcastOfficeEditSessionSync({
+      type: "remove",
+      fileId,
+      sessionId: current.id,
+    });
+    broadcastOfficeEditSessionSync({
+      type: "upsert",
+      fileId: next.fileName,
+      session: next,
+    });
+    get().invalidatePreviewCache(fileId);
+    get().setPreviewState("loading");
+    return { ok: true };
   },
 
   discardEditSession: async (fileId) => {

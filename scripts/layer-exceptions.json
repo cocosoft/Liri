@@ -32,7 +32,6 @@
     {"id":"FSZ-M033","ruleId":"R04-001","file":"client/src/stores/root-store/sessionSlice.ts","lines":2003,"reason":"合并集成分支后略超 2000 行的会话 store 切片，待拆分 action 后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M034","ruleId":"R04-001","file":"client/src/components/ChatArea/SessionHistorySidebar.tsx","lines":2001,"reason":"合并集成分支后略超 2000 行的会话历史侧栏，待拆分列表/分组子组件后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M035","ruleId":"R04-001","file":"client/src/services/chatService.ts","lines":2002,"reason":"并行 #2684/#2685 聊天流管理新增逻辑后略超 2000 行，待拆分流式管理辅助函数后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
-    {"id":"FSZ-M036","ruleId":"R04-001","file":"packages/service/src/session/storage/FileSystemUnifiedStorage.ts","lines":2011,"reason":"并行 #2693 会话删除轻量查询新增逻辑后略超 2000 行，待拆分存储查询辅助函数后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M039","ruleId":"R04-001","file":"packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts","lines":2011,"reason":"并行 #2888 压缩无缩减结果保留新增逻辑后略超 2000 行，待拆分结果归因辅助模块后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"}
   ],
   "barrelExceptions": [],

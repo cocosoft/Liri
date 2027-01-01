@@ -114,23 +114,11 @@ const usage = gateway.getTokenUsage(session.id);
 
 ## 存储后端
 
-支持多种存储后端，通过 `UnifiedSessionStorage` 接口统一：
+v0.5.0 起会话事实源为 **kernel 事件日志**（`<dataDir>/session-kernel`）+ metadata sidecar：
 
-| 后端 | 类 | 说明 |
-|------|-----|------|
-| 文件系统 | `FileSystemUnifiedStorage` | 默认，JSON 文件持久化 |
-| 内存 | `MemoryUnifiedStorage` | 测试环境，进程内存储 |
-| 数据库 | `DatabaseStorage` | SQLite 持久化 |
-
-```typescript
-import { StorageFactory, StorageType } from './session/index.js';
-
-const storage = StorageFactory.createStorage({
-  type: StorageType.MEMORY  // 内存模式，适合测试
-});
-const gateway = new SessionGateway({ storageConfig: { type: StorageType.MEMORY } });
-```
-
+- `SessionGateway` 直接读写内核事件/sidecar，不再创建 `FileSystemUnifiedStorage`、`MemoryUnifiedStorage` 或 `StorageFactory`；
+- 测试可通过 `metadataBasePath` 隔离 sidecar 与探针根目录；
+- 旧统一存储、迁移与兼容读取链已移除。
 ## 生命周期事件
 
 通过 `SessionLifecycleEventBus` 发布/订阅会话事件：
@@ -428,3 +416,4 @@ interface SessionGatewayConfig {
 | `remote/` | 远程会话管理 |
 | `models/` | Session、Message、Metadata 数据模型 |
 | `types/` | TypeScript 类型定义 |
+

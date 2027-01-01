@@ -40,7 +40,7 @@ interface ReadSessionOpts {
  * M8（2026-10-30，一致性核查）：读取消息投影的**分片兼容**文本。
  *
  * 分片方案把旧内容切成 `messages.<序号>.jsonl`，活动尾文件仍是 `messages.jsonl`
- * （见 `session/storage/FileSystemUnifiedStorage.ts` 的 `listMessageSegments`）。
+ * （旧投影实现已随旧链移除，保留历史消息文件读取以兼容存量数据）。
  * 本采集器只做摘要，故只拼文本、不做去重（重复行由下游 token 截断兜底）。
  */
 async function readProjectionText(sessionDir: string): Promise<string> {
@@ -310,3 +310,4 @@ export class SessionContentGatherer {
     return result;
   }
 }
+

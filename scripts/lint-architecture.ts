@@ -908,7 +908,6 @@ class ArchitectureLinter {
       'ChannelPlugin',
       'PluginConfig',
       'RenderOptions',
-      'SessionStore',
       'ThemeManager',
       'AlertRule',
       'PerformanceAnalysis',
@@ -5339,3 +5338,4 @@ main().catch((err: Error) => {
   console.error('检查器运行时错误:', err.message);
   process.exit(2);
 });
+

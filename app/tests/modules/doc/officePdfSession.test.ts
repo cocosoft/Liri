@@ -393,6 +393,20 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
     expect(imageOverlay?.height).toBeGreaterThan(0);
     expect(imageOverlay?.rotation).toBe(15);
 
+    // 自定义字体路径必须在允许目录内
+    await expect(
+      service.applyOperation('pdf-sess-1', {
+        origin: 'user',
+        operation: {
+          action: 'text_overlay',
+          page: 1,
+          text: 'BAD-FONT',
+          font_path: '/outside/evil.ttf',
+        },
+        expectedRevision: 4,
+      })
+    ).rejects.toThrow(/不在允许/);
+
     await expect(
       service.applyOperation('pdf-sess-1', {
         origin: 'user',

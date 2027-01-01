@@ -90,6 +90,32 @@ describe("PdfOverlayInspector", () => {
     expect(screen.getByTestId("pdf-overlay-inspector-height")).toBeTruthy();
   });
 
+  it("文本叠加可设置字体文件并提交 font_path", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PdfOverlayInspector
+        overlay={{
+          revision: 6,
+          action: "text_overlay",
+          summary: "text",
+          page: 1,
+          text: "Hello",
+        }}
+        fontSuggestions={["/docs/custom.ttf"]}
+        onUpdate={onUpdate}
+      />,
+    );
+    const input = screen.getByTestId(
+      "pdf-overlay-inspector-font-path",
+    ) as HTMLInputElement;
+    expect(
+      document.querySelectorAll("#pdf-overlay-inspector-font-paths option"),
+    ).toHaveLength(1);
+    fireEvent.change(input, { target: { value: "/docs/custom.ttf" } });
+    fireEvent.blur(input);
+    expect(onUpdate).toHaveBeenCalledWith({ font_path: "/docs/custom.ttf" });
+  });
+
   it("文本叠加不显示宽高输入", () => {
     render(
       <PdfOverlayInspector

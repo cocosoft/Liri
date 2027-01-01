@@ -11,10 +11,12 @@ function normalizeColor(value: string | undefined): string {
 export function PdfOverlayInspector({
   overlay,
   imageSuggestions = [],
+  fontSuggestions = [],
   onUpdate,
 }: {
   overlay: OfficePdfOverlayInfo;
   imageSuggestions?: string[];
+  fontSuggestions?: string[];
   onUpdate: (patch: Record<string, unknown>) => void;
 }) {
   const { t } = useTranslation();
@@ -35,6 +37,12 @@ export function PdfOverlayInspector({
     action === "image";
   const supportsSize =
     action !== "text_overlay" && action !== "text";
+  const supportsFont =
+    action === "text_overlay" ||
+    action === "text" ||
+    action === "stamp" ||
+    action === "annotation" ||
+    action === "annotate";
   const defaultWidth = isImage ? 160 : 120;
   const defaultHeight = isImage ? 120 : 40;
   const [color, setColor] = useState(normalizeColor(overlay.color));
@@ -48,6 +56,7 @@ export function PdfOverlayInspector({
   const [height, setHeight] = useState(
     String(overlay.height ?? defaultHeight),
   );
+  const [fontPath, setFontPath] = useState(overlay.fontPath ?? "");
 
   useEffect(() => {
     setColor(normalizeColor(overlay.color));
@@ -57,6 +66,7 @@ export function PdfOverlayInspector({
     setImagePath(overlay.imagePath ?? "");
     setWidth(String(overlay.width ?? defaultWidth));
     setHeight(String(overlay.height ?? defaultHeight));
+    setFontPath(overlay.fontPath ?? "");
   }, [
     overlay.revision,
     overlay.color,
@@ -66,6 +76,7 @@ export function PdfOverlayInspector({
     overlay.imagePath,
     overlay.width,
     overlay.height,
+    overlay.fontPath,
     defaultWidth,
     defaultHeight,
   ]);
@@ -226,6 +237,37 @@ export function PdfOverlayInspector({
             />
           </label>
         </>
+      )}
+      {supportsFont && (
+        <label className="flex items-center gap-1">
+          {t("office.pdfOverlayFontPath", "字体文件")}
+          <input
+            type="text"
+            data-testid="pdf-overlay-inspector-font-path"
+            list="pdf-overlay-inspector-font-paths"
+            value={fontPath}
+            placeholder={t(
+              "office.pdfOverlayFontPathPlaceholder",
+              "可选，默认内置字体",
+            )}
+            onChange={(event) => setFontPath(event.target.value)}
+            onBlur={() => {
+              const next = fontPath.trim();
+              if (next !== (overlay.fontPath ?? "").trim()) {
+                onUpdate({ font_path: next });
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+            className="w-36 rounded border border-gray-300 bg-white px-1 py-0.5 text-[10px] text-gray-800 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-100"
+          />
+          <datalist id="pdf-overlay-inspector-font-paths">
+            {fontSuggestions.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
+        </label>
       )}
       {supportsFontSize && (
         <label className="flex items-center gap-1">

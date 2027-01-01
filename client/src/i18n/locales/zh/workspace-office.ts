@@ -260,6 +260,8 @@ export const zhWorkspaceOffice = {
   pdfOverlayApplyColor: "应用颜色",
   pdfOverlayWidth: "宽度",
   pdfOverlayHeight: "高度",
+  pdfOverlayFontPath: "字体文件",
+  pdfOverlayFontPathPlaceholder: "可选，默认内置字体",
   pdfFormFieldFailed: "填写表单字段失败",
   editFieldPdfFlatten: "压平表单",
   editFieldPdfPages: "页码范围（如 all / 1-3 / 1,3）",

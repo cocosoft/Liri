@@ -5,6 +5,7 @@ import {
   type PdfPageViewport,
 } from "./PdfFormOverlayLayer";
 import {
+  clampOverlayToPage,
   computeGroupBoxCenter,
   isBoxOutOfPage,
   overlayBox,
@@ -586,14 +587,6 @@ export function PdfOverlayLayer({
             height = resize.height;
           }
         }
-        const outOfBounds = isBoxOutOfPage(
-          { x, y, width, height },
-          pageSize,
-        );
-        const mapped = mapPdfRectToPercent(
-          { x, y, width, height },
-          pageViewport,
-        );
         const isRotating =
           rotateDrag?.revision === overlay.revision ||
           Boolean(
@@ -603,6 +596,15 @@ export function PdfOverlayLayer({
           ? (((overlay.rotation ?? 0) + rotateDrag!.delta) % 360 + 360) %
             360
           : (overlay.rotation ?? 0);
+        const outOfBounds = isBoxOutOfPage(
+          { x, y, width, height },
+          pageSize,
+          rotation,
+        );
+        const mapped = mapPdfRectToPercent(
+          { x, y, width, height },
+          pageViewport,
+        );
         const style: React.CSSProperties = {
           left: `${mapped.left}%`,
           top: `${mapped.top}%`,
@@ -653,18 +655,15 @@ export function PdfOverlayLayer({
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => {
                   event.stopPropagation();
-                  const clampedX = Math.min(
-                    Math.max(0, box.x),
-                    Math.max(0, pageSize.width - box.width),
-                  );
-                  const clampedY = Math.min(
-                    Math.max(0, box.y),
-                    Math.max(0, pageSize.height - box.height),
+                  const clamped = clampOverlayToPage(
+                    box,
+                    pageSize,
+                    rotation,
                   );
                   onMoveCommit?.(
                     overlay.revision,
-                    Math.round(clampedX),
-                    Math.round(clampedY),
+                    Math.round(clamped.x),
+                    Math.round(clamped.y),
                   );
                 }}
                 className="absolute -bottom-2 -left-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white shadow hover:bg-amber-600"

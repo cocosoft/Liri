@@ -58,18 +58,83 @@ export function pdfPageSizeFromViewport(viewport: {
     : { width: viewport.width, height: viewport.height };
 }
 
-/** 判断矩形是否超出页面范围（容许 0.5pt 误差）。 */
+/** 计算叠加对象（含绕左下角旋转）的绝对包围盒。 */
+export function computeOverlayBounds(
+  box: PdfOverlayBox,
+  rotation = 0,
+): { minX: number; minY: number; maxX: number; maxY: number } {
+  const normalized = ((rotation % 360) + 360) % 360;
+  if (Math.abs(normalized) < 1e-6) {
+    return {
+      minX: box.x,
+      minY: box.y,
+      maxX: box.x + box.width,
+      maxY: box.y + box.height,
+    };
+  }
+  const rad = (normalized * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const corners: Array<[number, number]> = [
+    [0, 0],
+    [box.width, 0],
+    [box.width, box.height],
+    [0, box.height],
+  ];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const [u, v] of corners) {
+    xs.push(box.x + u * cos - v * sin);
+    ys.push(box.y + u * sin + v * cos);
+  }
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
+}
+
+/** 判断矩形（含旋转）是否超出页面范围（容许 0.5pt 误差）。 */
 export function isBoxOutOfPage(
   box: PdfOverlayBox,
   pageSize: { width: number; height: number },
+  rotation = 0,
 ): boolean {
   const tolerance = 0.5;
+  const bounds = computeOverlayBounds(box, rotation);
   return (
-    box.x < -tolerance ||
-    box.y < -tolerance ||
-    box.x + box.width > pageSize.width + tolerance ||
-    box.y + box.height > pageSize.height + tolerance
+    bounds.minX < -tolerance ||
+    bounds.minY < -tolerance ||
+    bounds.maxX > pageSize.width + tolerance ||
+    bounds.maxY > pageSize.height + tolerance
   );
+}
+
+/** 将叠加对象（含旋转包围盒）夹取回页面范围内。 */
+export function clampOverlayToPage(
+  box: PdfOverlayBox,
+  pageSize: { width: number; height: number },
+  rotation = 0,
+): { x: number; y: number } {
+  const bounds = computeOverlayBounds(box, rotation);
+  const localMinX = bounds.minX - box.x;
+  const localMaxX = bounds.maxX - box.x;
+  const localMinY = bounds.minY - box.y;
+  const localMaxY = bounds.maxY - box.y;
+  const minX = -localMinX;
+  const maxX = pageSize.width - localMaxX;
+  const minY = -localMinY;
+  const maxY = pageSize.height - localMaxY;
+  const x =
+    minX > maxX
+      ? 0
+      : Math.min(Math.max(box.x, minX), maxX);
+  const y =
+    minY > maxY
+      ? 0
+      : Math.min(Math.max(box.y, minY), maxY);
+  return { x, y };
 }
 
 export function computeGroupBoxCenter(

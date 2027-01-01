@@ -18,6 +18,7 @@ import {
   DEFAULT_SHELL_TIMEOUT_CAP_MS,
   MIN_SHELL_TIMEOUT_MS,
   SHELL_TIMEOUT_GRACE_MS,
+  TOOL_NAME_CONSTANTS,
 } from '../constants/index.js';
 
 export {
@@ -186,7 +187,7 @@ export function resolveEffectiveToolTimeoutMs(
   toolName: string,
   args: unknown
 ): number | undefined {
-  if (toolName === 'agent') {
+  if (toolName === TOOL_NAME_CONSTANTS.agent) {
     const override =
       args && typeof args === 'object'
         ? (args as Record<string, unknown>)['timeoutMs']

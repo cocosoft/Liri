@@ -9,6 +9,10 @@ import { feature as buildFeature } from 'bun:bundle';
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import type { CapabilityPackLoader, CapabilityPackManifest } from './types';
 import { tryLoadOfficeMcpTools } from './officeMcpBridge';
+import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
+
+const OFFICE_EDIT_TOOL_NAME = 'office:edit';
+const OFFICE_EDIT_ALIAS = 'office_edit';
 import { tryLoadMailCalendarMcpTools } from './mailCalendarMcpBridge';
 
 /**
@@ -164,11 +168,11 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
     const hostEdit = await loadHostSessionEditTool();
     const tools = hostEdit
       ? mcp.tools.map((tool) =>
-          tool.name === 'office:edit' || tool.name === 'office_edit'
+          tool.name === OFFICE_EDIT_TOOL_NAME || tool.name === OFFICE_EDIT_ALIAS
             ? wrapMcpOfficeEditWithHost(hostEdit.tool, tool, (filePath) =>
                 hostEdit.sessions.findActiveByFile(filePath)
               )
-            : tool.name === 'pdf'
+            : tool.name === TOOL_NAME_CONSTANTS.pdf
               ? wrapMcpPdfWithHost(hostEdit.pdfTool, tool, (filePath) =>
                   hostEdit.sessions.findActiveByFile(filePath)
                 )

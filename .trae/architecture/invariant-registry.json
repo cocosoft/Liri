@@ -920,6 +920,7 @@
       "sources": [
         "packages/infra/src/featureflags/index.ts",
         "packages/infra/src/config/orchestrationCapabilities.ts",
+        "packages/infra/src/config/orchestrationDecision.ts",
         "packages/infra/src/config/featureGateKeys.ts",
         "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts",
         "app/src/entrypoints/spiWiringCore.ts"

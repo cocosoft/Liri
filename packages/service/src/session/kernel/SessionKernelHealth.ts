@@ -48,10 +48,6 @@ export interface SessionKernelHealthReport {
   totalMessages: number;
   /** generation（字符串键）→ 会话数 */
   generations: Record<string, number>;
-  /** @deprecated 双轨策略已退休；保留字段为空数组兼容旧消费者 */
-  missingSwitchedSessions: string[];
-  /** @deprecated 双轨策略已退休；保留字段为空数组兼容旧消费者 */
-  disabledKernelSessions: string[];
   metrics: KernelMetricsSnapshot;
   /** 派生层诊断（与事件事实源可读性分离） */
   derivedCache: {
@@ -255,8 +251,6 @@ export async function buildSessionKernelHealthReport(options: {
     const key = String(session.generation);
     generations[key] = (generations[key] ?? 0) + 1;
   }
-  const missingSwitchedSessions: string[] = [];
-  const disabledKernelSessions: string[] = [];
   let snapshotFiles = 0;
   let compressedLogs = 0;
   const corruptedSnapshotSessions: string[] = [];
@@ -303,8 +297,6 @@ export async function buildSessionKernelHealthReport(options: {
     totalEvents,
     totalMessages,
     generations,
-    missingSwitchedSessions,
-    disabledKernelSessions,
     metrics: kernelMetrics.snapshot(),
     derivedCache: {
       snapshotFiles,
@@ -323,3 +315,4 @@ export async function buildSessionKernelHealthReport(options: {
     sessions,
   };
 }
+

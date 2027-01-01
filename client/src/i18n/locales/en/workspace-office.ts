@@ -219,6 +219,7 @@ export const enWorkspaceOffice = {
   draftHistoryUndoTo: "Revert to here",
   draftHistoryDiff: "Diff",
   draftHistoryFilterAll: "All",
+  draftHistoryCount: "Showing {{shown}} / {{total}}",
   draftHistoryNoMatch: "No matching operations",
   draftHistorySearchPlaceholder: "Search operations...",
   draftHistoryTimeFilter: "Time range",

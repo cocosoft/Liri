@@ -116,6 +116,8 @@ export function buildSessionRoundSummaries(
     const role = String(msg.role ?? '').toLowerCase();
     const content = typeof msg.content === 'string' ? msg.content : '';
     if (role === 'user') {
+      // #2811：压缩裁剪生成的合成边界消息不是用户轮次，不得占用轮号/摘要。
+      if (content.trimStart().startsWith('<snip-boundary>')) continue;
       if (current) rounds.push(current);
       current = {
         roundIndex: rounds.length + 1,

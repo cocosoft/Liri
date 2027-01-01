@@ -101,6 +101,18 @@ describe('buildSessionRoundSummaries（B2 切分口径）', () => {
     expect(totalRounds).toBe(0);
   });
 
+  it('#2811：<snip-boundary> 合成边界消息不计入轮次', () => {
+    const { rounds, totalRounds } = buildSessionRoundSummaries([
+      msg('u1', 'user', '问题一'),
+      msg('a1', 'assistant', '回答一'),
+      msg('msg-compact-1', 'user', '<snip-boundary>\n  2 轮对话被裁剪'),
+      msg('u2', 'user', '问题二'),
+      msg('a2', 'assistant', '回答二'),
+    ]);
+    expect(totalRounds).toBe(2);
+    expect(rounds.map((r) => r.userMsgId)).toEqual(['u1', 'u2']);
+  });
+
   it('maxRounds 只保留最近 N 轮，但 roundIndex 仍是绝对轮号', () => {
     const messages: RoundSummarySourceMessage[] = [];
     for (let i = 1; i <= 5; i++) {

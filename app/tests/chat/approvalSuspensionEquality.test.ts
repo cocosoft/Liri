@@ -163,7 +163,7 @@ describe('口径 B：快照 vs 现状重建（逐字节相等才允许命中）'
     expect(canonicalJson(fromSnapshot)).toBe(canonicalJson(rebuilt));
   });
 
-  it('同一轮已有工具落定 ⇒ 落盘内容块 vs 快照纯文本 ⇒ 不相等（必须 miss）', async () => {
+  it('#2823 落盘内容块还原纯文本后与快照纯文本一致（允许命中）', async () => {
     const readCall: CallSpec = {
       id: 'call_read',
       name: 'file_read',
@@ -220,16 +220,12 @@ describe('口径 B：快照 vs 现状重建（逐字节相等才允许命中）'
 
     expect(rebuilt).toHaveLength(3);
     expect(fromSnapshot).toHaveLength(3);
-    // 差异根因：同一份工具结果，快照里是纯文本，重建投影是内容块 JSON 字符串
+    // #2823：重建投影的内容块 JSON 已还原为纯文本，与快照同形（可安全命中）
     expect((fromSnapshot[2] as { content: unknown }).content).toBe(
       '构建日志内容'
     );
-    expect((rebuilt[2] as { content: unknown }).content).toBe(
-      JSON.stringify([
-        { type: 'tool_result', value: '构建日志内容', toolCallId: 'call_read' },
-      ])
-    );
-    expect(canonicalJson(fromSnapshot)).not.toBe(canonicalJson(rebuilt));
+    expect((rebuilt[2] as { content: unknown }).content).toBe('构建日志内容');
+    expect(canonicalJson(fromSnapshot)).toBe(canonicalJson(rebuilt));
   });
 
   it('快照含循环注入的 system 提示 ⇒ 不相等（必须 miss）', async () => {

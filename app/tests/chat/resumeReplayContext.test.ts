@@ -68,6 +68,49 @@ describe('#2823 审批续跑上下文', () => {
     ]);
   });
 
+  it('#2823 持久化 tool_result JSON 包裹还原为原始正文，已完成工具结果可读', () => {
+    const rows: M[] = [
+      { role: 'user', content: 'verify' },
+      {
+        role: 'assistant',
+        content: '',
+        metadata: {
+          tool_calls: [call('ps', 'powershell'), call('todo', 'todo_write')],
+        },
+      },
+      {
+        role: 'tool',
+        metadata: { toolCallId: 'ps' },
+        content: JSON.stringify([
+          {
+            type: 'tool_result',
+            value: '[OK]\nps-inline-ok\r\n',
+            toolCallId: 'ps',
+          },
+        ]),
+      },
+      {
+        role: 'tool',
+        metadata: { toolCallId: 'todo' },
+        content: JSON.stringify([
+          {
+            type: 'tool_result',
+            value: '{"status":"awaiting_approval"}',
+            toolCallId: 'todo',
+          },
+        ]),
+      },
+    ];
+    const out = normalizeResumeApiMessages(
+      sessionMessagesToApiMessages(rows as never),
+      new Set(['todo'])
+    );
+    const tools = out.filter((m) => m.role === 'tool') as M[];
+    expect(tools).toHaveLength(1);
+    expect(tools[0].tool_call_id).toBe('ps');
+    expect(tools[0].content).toBe('[OK]\nps-inline-ok\r\n');
+  });
+
   it('reorderToolResultsByDeclaration 按 owner 声明顺序重排', () => {
     const out = reorderToolResultsByDeclaration([
       { role: 'assistant', tool_calls: [call('c1'), call('c2'), call('c3')] },

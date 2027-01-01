@@ -16,6 +16,7 @@
 
 // 2026-11-25：声明取值时统一归一到 OpenAI 形状 —— 兼容 TAOR 落盘的 `{id,name,arguments}`
 import { normalizeToolCallDeclarations } from '../utils/toolCallDeclarations.js';
+import { unwrapNestedToolResultText } from '@openliri/infra/utils/toolContract';
 
 /** 参与排序的最小消息形状（与 `apiMessages` 结构兼容） */
 export interface OrderableChatMessage {
@@ -272,10 +273,19 @@ export function sessionMessagesToApiMessages(
     // `tool_calls`，否则其 tool 结果全成孤立消息 ⇒ 400）。
     const declaredToolCalls =
       m.role === 'assistant' ? declaredToolCallsOf(m) : undefined;
+    const rawContent =
+      typeof m.content === 'string'
+        ? m.content
+        : m.content === undefined || m.content === null
+          ? ''
+          : JSON.stringify(m.content);
+    // #2823：持久化工具结果正文可能包成 `[{"type":"tool_result","value":...}]`
+    // （JSON 字符串或数组）；直接回灌模型会让已完成结果不可读，模型误以为未执行而重调。
+    const content =
+      m.role === 'tool' ? unwrapNestedToolResultText(rawContent) : rawContent;
     return {
       role: m.role,
-      content:
-        typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
+      content,
       ...(declaredToolCalls ? { tool_calls: declaredToolCalls } : {}),
       ...(toolCallId ? { tool_call_id: toolCallId } : {}),
     };

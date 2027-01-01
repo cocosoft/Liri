@@ -50,6 +50,7 @@ import { InvariantSessionPersistence } from './InvariantSessionPersistence';
 import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
 import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
 import { SessionProjectionSnapshotStore } from './SessionProjectionSnapshot';
+import { registerMemoryAttributionProvider } from '@openliri/infra/monitoring/memProfile';
 import { broadcastSessionEvent } from './SessionEventBroadcast';
 import {
   makeEventRevision,
@@ -90,6 +91,49 @@ export interface KernelSessionRuntimeOptions {
   maxProjectionCacheBytes?: number;
 }
 
+/** #2919：活动 KernelSessionRuntime 集合（内存归因与压力释放） */
+const kernelRuntimeInstances = new Set<KernelSessionRuntime>();
+
+registerMemoryAttributionProvider({
+  name: 'sessionKernelRuntimeCaches',
+  collect: () => {
+    let entries = 0;
+    let bytes = 0;
+    const topSessions: Array<{ sessionId: string; bytes: number }> = [];
+    for (const runtime of kernelRuntimeInstances) {
+      const stats = runtime.getMemoryStats();
+      entries += stats.eventCacheEntries + stats.projectionCacheEntries;
+      bytes += stats.eventCacheBytes + stats.projectionCacheBytes;
+      topSessions.push(...stats.topSessions);
+    }
+    topSessions.sort((a, b) => b.bytes - a.bytes);
+    return {
+      entries,
+      bytes,
+      details: {
+        instances: kernelRuntimeInstances.size,
+        topSessions: topSessions.slice(0, 10),
+      },
+    };
+  },
+});
+
+/** #2919：memory:pressure L1+ 释放所有内核运行时派生缓存（不关闭写句柄） */
+export function releaseKernelRuntimeCachesForPressure(): {
+  eventCacheEntries: number;
+  projectionCacheEntries: number;
+  searchIndexEntries: number;
+} {
+  const totals = { eventCacheEntries: 0, projectionCacheEntries: 0, searchIndexEntries: 0 };
+  for (const runtime of kernelRuntimeInstances) {
+    const released = runtime.releaseMemoryCachesForPressure();
+    totals.eventCacheEntries += released.eventCacheEntries;
+    totals.projectionCacheEntries += released.projectionCacheEntries;
+    totals.searchIndexEntries += released.searchIndexEntries;
+  }
+  return totals;
+}
+
 export class KernelSessionRuntime {
   readonly pool: SessionHandlePool;
   readonly router: SessionCanaryRouter;
@@ -128,6 +172,60 @@ export class KernelSessionRuntime {
       autoRollbackOnMismatch: options.autoRollbackOnMismatch,
       requireShadowForExisting: options.requireShadowForExisting,
     });
+    kernelRuntimeInstances.add(this);
+  }
+
+  /** #2919：运行时派生缓存统计（不触发读盘） */
+  getMemoryStats(): {
+    eventCacheEntries: number;
+    eventCacheBytes: number;
+    maxEventCacheBytes: number;
+    projectionCacheEntries: number;
+    projectionCacheBytes: number;
+    maxProjectionCacheBytes: number;
+    searchIndexEntries: number;
+    topSessions: Array<{ sessionId: string; bytes: number }>;
+  } {
+    const top: Array<{ sessionId: string; bytes: number }> = [];
+    for (const [sessionId, entry] of this.eventsCache) {
+      top.push({ sessionId, bytes: entry.bytes });
+    }
+    for (const [sessionId, bytes] of this.projectionCacheBytesBySession) {
+      const existing = top.find((item) => item.sessionId === sessionId);
+      if (existing) existing.bytes += bytes;
+      else top.push({ sessionId, bytes });
+    }
+    top.sort((a, b) => b.bytes - a.bytes);
+    return {
+      eventCacheEntries: this.eventsCache.size,
+      eventCacheBytes: this.eventsCacheBytes,
+      maxEventCacheBytes: this.maxEventCacheBytes,
+      projectionCacheEntries: this.caches.size,
+      projectionCacheBytes: this.projectionCacheBytes,
+      maxProjectionCacheBytes: this.maxProjectionCacheBytes,
+      searchIndexEntries: this.searchIndexes.size,
+      topSessions: top.slice(0, 5),
+    };
+  }
+
+  /** #2919：清空可重建派生缓存（不关闭句柄；下次读取按需重建） */
+  releaseMemoryCachesForPressure(): {
+    eventCacheEntries: number;
+    projectionCacheEntries: number;
+    searchIndexEntries: number;
+  } {
+    const released = {
+      eventCacheEntries: this.eventsCache.size,
+      projectionCacheEntries: this.caches.size,
+      searchIndexEntries: this.searchIndexes.size,
+    };
+    this.caches.clear();
+    this.projectionCacheBytesBySession.clear();
+    this.projectionCacheBytes = 0;
+    this.eventsCache.clear();
+    this.eventsCacheBytes = 0;
+    this.searchIndexes.clear();
+    return released;
   }
 
   private async readStat(sessionId: string) {

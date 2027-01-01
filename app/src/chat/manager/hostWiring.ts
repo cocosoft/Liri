@@ -219,7 +219,13 @@ export function installHostWiring(ports: HostWiringPorts): void {
         import('@openliri/service/session/storage/EventLogStorage')
           .then((m) => m.releaseEventLogSnapshotsForPressure())
           .catch(() => 0),
-      ]).then(([derivedCleared, projectionCleared, snapshotEventsReleased]) => {
+        import('@openliri/service/session/kernel/KernelSessionRuntime')
+          .then((m) => {
+            const r = m.releaseKernelRuntimeCachesForPressure();
+            return r.eventCacheEntries + r.projectionCacheEntries + r.searchIndexEntries;
+          })
+          .catch(() => 0),
+      ]).then(([derivedCleared, projectionCleared, snapshotEventsReleased, kernelRuntimeEntriesCleared]) => {
         logger.info(
           'memory:pressure 缓存收缩完成',
           {
@@ -227,6 +233,7 @@ export function installHostWiring(ports: HostWiringPorts): void {
             derivedCleared,
             projectionCleared,
             snapshotEventsReleased,
+            kernelRuntimeEntriesCleared,
           }
         );
       });

@@ -90,7 +90,7 @@ Liri 的多个核心骨架**存在统一模块与规则，但没有成为“绕�
 - `app/src/entrypoints/mcp.ts` 使用 `hasPermissionsToUseTool`（另一函数入口）；
 - `app/src/tools/security/ToolPermissionManager.ts`：**零调用点且 `validatePermission` 恒 `allowed: true` 的“假权限门面”**，注释承认是放行桩（按 CD07 暂留）；
 - 调用面统计（只读）：`PermissionManager.getInstance` 31 处/19 文件、`SandboxPermission` 122 处/34 文件、`checkFilePathPermission` 13 处/7 文件、`checkResourcePermission` 9 处/6 文件、`checkToolPermission` 10 处/7 文件；
-- `ChannelPermission`、`TeamStore.hasPermission`、`ScheduleIdentity.hasPermission`、`SecurityManager.validatePath` 等属于通道/团队/计划/钩子等领域权限，和工具授权职责不同，但目前没有统一文档/接口边界说明。
+- `ChannelPermission`、`TeamStore.hasPermission`、`SecurityManager.validatePath` 等属于通道/团队/计划/钩子等领域权限，和工具授权职责不同，但目前没有统一文档/接口边界说明。
 
 ### 3.2 逃逸项（v0）
 

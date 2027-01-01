@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8746,
-    "reported": 5019,
-    "rethrow": 503,
+    "catchTotal": 8714,
+    "reported": 4998,
+    "rethrow": 500,
     "structured": 462,
     "ignoreCatch": 969,
-    "silent": 1793
+    "silent": 1785
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -481,7 +481,6 @@
     "packages/infra/src/analytics/AnalyticsMetadataService.ts": 1,
     "packages/infra/src/analytics/PerformanceMonitoringService.ts": 2,
     "packages/infra/src/cache/CacheSystem.ts": 5,
-    "packages/infra/src/cache/PersistedCacheService.ts": 2,
     "packages/infra/src/chronos/autoDream/ConsolidationLock.ts": 5,
     "packages/infra/src/chronos/maintenance/cleanup.ts": 1,
     "packages/infra/src/chronos/service/StorageOptimizationService.ts": 1,
@@ -520,7 +519,6 @@
     "packages/infra/src/media/store/MediaStore.ts": 4,
     "packages/infra/src/media/temp/TempMediaManager.ts": 3,
     "packages/infra/src/media/video/VideoProcessor.ts": 1,
-    "packages/infra/src/memory/adapters/FileSystemAdapter.ts": 1,
     "packages/infra/src/memory/AutoMemoryHeartbeat.ts": 1,
     "packages/infra/src/memory/consolidation/MemoryDreamService.ts": 3,
     "packages/infra/src/memory/memdir/MemoryScanner.ts": 1,
@@ -814,7 +812,6 @@
     "packages/service/src/session/storage/eventLineParse.ts": 3,
     "packages/service/src/session/storage/FileCheckpointStorage.ts": 1,
     "packages/service/src/session/storage/fileSystemPartitionOps.ts": 1,
-    "packages/service/src/session/storage/FileSystemStorage.ts": 5,
     "packages/service/src/session/storage/FileSystemUnifiedStorage.ts": 6,
     "packages/service/src/session/storage/LiteSessionReader.ts": 1,
     "packages/service/src/session/storage/MessageToEventMigrator.ts": 1,

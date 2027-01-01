@@ -53,7 +53,7 @@
 - `packages/agent/src/agent/tool-policy/index.ts:289/326/339`：子代理 tool-policy 决策（Policy disabled 等）；需在 PERM-2/3 核对是否为独立 tool policy 还是应并入统一内核；
 - `packages/governance/.../GovernanceManager.ts`、`packages/hooks/.../CoreHooks.ts`、`HookExecutor.ts`：治理/hook 决定（多为 hook/override 语义，非工具授权）；
 - `packages/infra/src/security/bash/DirectoryScopeRestriction.ts`：路径范围校验（沙箱边界输入，不是工具授权本身）；
-- `app/src/workspace/TeamStore.ts:231`、`ScheduleIdentity.hasPermission`、`spiWiringSandbox.ts:74/79`：团队/调度/工作区成员权限（领域授权）。
+- `app/src/workspace/TeamStore.ts:231`、`spiWiringSandbox.ts:74/79`：团队/调度/工作区成员权限（领域授权）。
 
 ### 2.5 已退役 fail-closed 门面
 

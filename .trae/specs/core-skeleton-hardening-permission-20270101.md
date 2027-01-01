@@ -24,7 +24,7 @@
 | PERM-02 | `packages/infra/src/security/PermissionManager.ts`（546 行）与 `packages/infra/src/permission/PermissionManager.ts` 同名两套；配套 `PermissionWrapper`、`CompleteSecuritySystem`、`SecurityIntegration`、`checkResourcePermission/checkToolPermission` | 规则/审批/审计口径分裂，新入口易接错 |
 | PERM-03 | HTTP 文件类入口（file-upload/knowledge/memory）通过 `handler-utils.ts:checkFilePathPermission` + `SandboxPermission`；MCP 通过 `hasPermissionsToUseTool`；工具走 `permissionGate`/`authorizeToolCall` | 同一资源/操作不同入口可能结论不同 |
 | PERM-04 | `lint-permission-single-source.ts` 只覆盖命令表/实例/部分审批，不检查“第二决策入口/恒允许桩/绕过 adapter” | 新建权限入口不被阻断 |
-| PERM-05 | `ChannelPermission`、`TeamStore.hasPermission`、`ScheduleIdentity.hasPermission`、`SecurityManager.validatePath` 等领域权限与工具授权边界未显式声明 | 领域权限与执行授权混淆或遗漏租户边界 |
+| PERM-05 | `ChannelPermission`、`TeamStore.hasPermission`、`SecurityManager.validatePath` 等领域权限与工具授权边界未显式声明 | 领域权限与执行授权混淆或遗漏租户边界 |
 
 调用面只读统计（需在实施前复核）：`PermissionManager.getInstance` 31 处/19 文件；`SandboxPermission` 122 处/34 文件；`checkFilePathPermission` 13 处/7 文件；`checkResourcePermission` 9 处/6 文件；`checkToolPermission` 10 处/7 文件。
 

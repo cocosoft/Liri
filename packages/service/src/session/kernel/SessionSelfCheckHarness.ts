@@ -309,6 +309,7 @@ export async function scanLogBounded(
       level = String(parsed.level ?? '').toLowerCase();
       timestamp = String(parsed.timestamp ?? '');
     } catch {
+      // @ignore-catch — 非 JSON 日志行按 error/warn 文本兜底解析
       if (/error/i.test(line)) level = 'error';
       else if (/warn/i.test(line)) level = 'warn';
     }
@@ -629,6 +630,7 @@ export async function runRuntimeHealthSelfCheck(input: {
       const parsed = JSON.parse(prevRaw) as SelfCheckRun;
       if (validateSelfCheckRun(parsed).length === 0) previous = parsed;
     } catch {
+      // @ignore-catch — 基线不存在/损坏视为首次运行
       // 基线不存在/损坏 ⇒ 首次运行（只创建新基线）
     }
   }

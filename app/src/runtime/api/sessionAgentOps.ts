@@ -1297,6 +1297,7 @@ export class SessionAgentOps {
         ).listLiteSessions();
       }
     } catch (_err) {
+      // @ignore-catch — lite 会话索引读取失败时降级内存列表
       // 降级到内存列表
     }
     // 降级：内存列表
@@ -1345,6 +1346,7 @@ export class SessionAgentOps {
         ).listLiteSessionsPage(query);
       }
     } catch (_err) {
+      // @ignore-catch — lite 分页失败时降级 listLiteSessions + 纯查询
       // 降级到 listLiteSessions + 纯查询
     }
     return queryLiteSessions(await this.listLiteSessions(), query ?? {});
@@ -1694,6 +1696,7 @@ export class SessionAgentOps {
       const stat = fs.statSync(filePath);
       size = stat.size;
     } catch (_err) {
+      // @ignore-catch — 文件 stat 失败按 0 字节降级检测
       size = 0;
     }
 

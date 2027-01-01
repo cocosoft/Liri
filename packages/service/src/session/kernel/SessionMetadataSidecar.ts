@@ -63,6 +63,7 @@ export function writeSessionMetadataSidecar(
     fs.writeFileSync(tmpPath, JSON.stringify(payload), 'utf-8');
     fs.renameSync(tmpPath, sidecarPath(kernelRoot, session.id));
   } catch {
+    // @ignore-catch — sidecar 属迁移前置增强，失败不阻断旧链写入
     // sidecar 属迁移前置增强，失败不阻断旧链写入主流程
   }
 }
@@ -74,6 +75,7 @@ export function deleteSessionMetadataSidecar(
   try {
     fs.rmSync(sidecarPath(kernelRoot, sessionId), { force: true });
   } catch {
+    // @ignore-catch — sidecar 清理失败不阻断删除主流程
     // sidecar 清理失败不阻断删除主流程
   }
 }
@@ -105,6 +107,7 @@ export function readSessionMetadataSidecar(
           : {},
     };
   } catch {
+    // @ignore-catch — sidecar 损坏/缺失返回 null
     return null;
   }
 }
@@ -116,6 +119,7 @@ export function listSessionMetadataSidecars(
   try {
     entries = fs.readdirSync(kernelRoot, { withFileTypes: true });
   } catch {
+    // @ignore-catch — kernelRoot 读取失败返回空列表
     return [];
   }
   const result: SessionMetadataSidecar[] = [];
@@ -125,6 +129,7 @@ export function listSessionMetadataSidecars(
     try {
       sessionId = decodeURIComponent(entry.name.slice(2));
     } catch {
+      // @ignore-catch — 无法解码的目录名跳过
       continue;
     }
     const sidecar = readSessionMetadataSidecar(kernelRoot, sessionId);

@@ -107,6 +107,7 @@ export function readLastAbnormalExit(): AbnormalExitRecord | null {
     const raw = fs.readFileSync(abnormalExitFile(), 'utf-8');
     return JSON.parse(raw) as AbnormalExitRecord;
   } catch {
+    // @ignore-catch — 异常退出记录不存在/损坏视为无记录
     return null;
   }
 }
@@ -166,6 +167,7 @@ export function readLastExit(): ExitRecord | null {
     const raw = fs.readFileSync(exitFile(), 'utf-8');
     return JSON.parse(raw) as ExitRecord;
   } catch {
+    // @ignore-catch — 退出记录不存在/损坏视为无记录
     return null;
   }
 }

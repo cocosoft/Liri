@@ -444,6 +444,7 @@ export async function* runToolActRound(
           try {
             argsKey = JSON.stringify(reusedArgs);
           } catch {
+            // @ignore-catch — argsKey 序列化失败仅回退空 key，不影响工具执行
             argsKey = '';
           }
           logger.info('reactToolLoop:read_reused', {
@@ -585,6 +586,7 @@ export async function* runToolActRound(
           toolResult.error
         );
       } catch {
+        // @ignore-catch — 结果注册/记录失败不影响已完成的工具执行
         // 注册/记录失败不影响执行
       }
 
@@ -745,6 +747,7 @@ export async function* runToolActRound(
         });
       }
     } catch {
+      // @ignore-catch — warden 属软引导，失败不中断工具轮
       // warden 属软引导，失败不得中断工具轮
     }
     // P2-3（2026-09-02）：同工具同参数重复调用纠偏——注入必须放在

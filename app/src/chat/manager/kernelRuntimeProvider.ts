@@ -499,6 +499,7 @@ export class KernelRuntimeProvider {
       try {
         sessionId = decodeURIComponent(rest.slice(0, sep));
       } catch {
+        // @ignore-catch — 无法解析的 trash 会话目录名跳过，不影响其余会话
         continue;
       }
       if (!sessionId) continue;

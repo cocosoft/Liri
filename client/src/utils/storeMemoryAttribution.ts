@@ -24,6 +24,7 @@ export function estimateJsonBytes(value: unknown): number {
   try {
     return new TextEncoder().encode(JSON.stringify(value)).length;
   } catch {
+    // @ignore-catch — 不可序列化内存样本按 0 字节计入，不阻塞上报
     return 0;
   }
 }

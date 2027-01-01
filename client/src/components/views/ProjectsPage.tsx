@@ -94,6 +94,7 @@ export default function ProjectsPage() {
     try {
       return window.localStorage.getItem("liri.projects.healthDismissed") === "1";
     } catch {
+      // @ignore-catch — localStorage 不可用时回退默认 false
       return false;
     }
   });
@@ -105,6 +106,7 @@ export default function ProjectsPage() {
       const saved = window.localStorage.getItem(RIGHT_PANEL_STORAGE_KEY);
       if (saved === "true" || saved === "false") return saved === "true";
     } catch {
+      // @ignore-catch — localStorage 不可用时回退断点默认
       // localStorage 不可用（隐私模式）时仅放弃记忆，回退到断点默认
     }
     return window.matchMedia("(min-width: 1280px)").matches;
@@ -116,6 +118,7 @@ export default function ProjectsPage() {
         String(rightPanelOpen),
       );
     } catch {
+      // @ignore-catch — localStorage 不可用时放弃记忆右栏状态
       // localStorage 不可用时仅放弃记忆
     }
   }, [rightPanelOpen]);
@@ -218,6 +221,7 @@ export default function ProjectsPage() {
     try {
       window.localStorage.setItem("liri.projects.healthDismissed", "1");
     } catch {
+      // @ignore-catch — localStorage 不可用时忽略本次持久化
       // localStorage 不可用时仅本次忽略
     }
   }, []);

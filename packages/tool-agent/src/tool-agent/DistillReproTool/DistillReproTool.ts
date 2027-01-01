@@ -333,6 +333,7 @@ export const DistillReproTool = {
             metadata: summary,
           });
         } catch (error) {
+          // @ignore-catch — 失败转为 ok:false ToolResult 结构化返回
           const reason = error instanceof Error ? error.message : String(error);
           return createToolResult(
             JSON.stringify({ ok: false, reason, sessionId }),

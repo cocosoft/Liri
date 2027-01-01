@@ -262,6 +262,7 @@ export class RunLogger {
       try {
         raw = await readFile(logFile, 'utf-8');
       } catch {
+        // @ignore-catch — 日志文件不存在时返回 null，不阻断查询
         return null;
       }
       const entries: TAORTraceEntry[] = [];
@@ -278,6 +279,7 @@ export class RunLogger {
             entries.push(parsed as unknown as TAORTraceEntry);
           }
         } catch {
+          // @ignore-catch — 单行 JSON 损坏不影响其余 trace 定位
           // 单行 JSON 损坏不影响其余 trace 定位
         }
       }
@@ -315,10 +317,12 @@ export class RunLogger {
         );
         diagnosis.savedPath = savedPath;
       } catch {
+        // @ignore-catch — 诊断落盘失败不覆盖已定位结果
         // 诊断落盘失败不覆盖已定位结果
       }
       return diagnosis;
     } catch {
+      // @ignore-catch — 诊断查询失败返回 null，不阻断主流程
       return null;
     }
   }

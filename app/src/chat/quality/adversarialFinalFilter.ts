@@ -57,6 +57,7 @@ export async function runAdversarialFinalFilter(input: {
       needsAttention: verdict !== 'APPROVE',
     };
   } catch {
+    // @ignore-catch — 对抗过滤为增强检查，失败 fail-open 不阻断出站
     // 对抗过滤属增强检查，失败 fail-open 不阻断出站
     return { evaluated: true, verdict: null, needsAttention: false };
   }

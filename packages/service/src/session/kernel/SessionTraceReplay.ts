@@ -131,6 +131,7 @@ export async function replayKernelSessionTrace(options: {
         }
       }
     } catch (err) {
+      // @ignore-catch — ENOENT 忽略，其余读取错误记录到 issues
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
         issues.push({
           field: 'messageSnapshot',

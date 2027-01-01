@@ -211,6 +211,7 @@ export default function PdfPreview({
     moveOverlaysBy,
     resizeOverlay,
     rotateOverlay,
+    rotateOverlaysBy,
     updateOverlay,
     updateOverlays,
     duplicateOverlay,
@@ -1427,6 +1428,12 @@ export default function PdfPreview({
                         void updateOverlays(
                           selectedOverlayRevisions,
                           patch,
+                        )
+                      }
+                      onRotate={(delta) =>
+                        void rotateOverlaysBy(
+                          selectedOverlayRevisions,
+                          delta,
                         )
                       }
                       onDuplicate={() =>

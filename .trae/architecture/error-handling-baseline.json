@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8761,
-    "reported": 5029,
+    "catchTotal": 8746,
+    "reported": 5019,
     "rethrow": 503,
     "structured": 462,
-    "ignoreCatch": 971,
-    "silent": 1796
+    "ignoreCatch": 969,
+    "silent": 1793
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -568,7 +568,6 @@
     "packages/infra/src/oauth/flows/DeviceAuthorizationFlow.ts": 2,
     "packages/infra/src/oauth/services/OAuthClient.ts": 1,
     "packages/infra/src/oauth/services/TokenManager.ts": 1,
-    "packages/infra/src/oauth/utils/OAuthRedact.ts": 1,
     "packages/infra/src/performance/CacheAndLazyLoading.ts": 1,
     "packages/infra/src/performance/CodeOptimizer.ts": 1,
     "packages/infra/src/performance/ExtensibilityManager.ts": 4,
@@ -576,7 +575,6 @@
     "packages/infra/src/performance/MemoryOptimizer.ts": 1,
     "packages/infra/src/performance/PerformanceConfig.ts": 1,
     "packages/infra/src/performance/StartupProfiler.ts": 1,
-    "packages/infra/src/performance/StartupReportService.ts": 1,
     "packages/infra/src/permission/approvalFingerprint.ts": 1,
     "packages/infra/src/permission/classifiers/unknownCommandDigest.ts": 1,
     "packages/infra/src/permission/classifiers/YoloClassifier.ts": 1,
@@ -603,7 +601,6 @@
     "packages/infra/src/security/bash/sedValidation.ts": 1,
     "packages/infra/src/security/BashSecurityAnalyzer.ts": 1,
     "packages/infra/src/security/injection/ContextFileScanner.ts": 3,
-    "packages/infra/src/security/PermissionManager.ts": 1,
     "packages/infra/src/security/redact/RuntimeRedactEngine.ts": 1,
     "packages/infra/src/security/rollback/CleanupManager.ts": 2,
     "packages/infra/src/security/rollback/FileOperationTracker.ts": 6,
@@ -612,7 +609,7 @@
     "packages/infra/src/security/SecurityAudit.ts": 1,
     "packages/infra/src/security/SecurityAuditLogger.ts": 5,
     "packages/infra/src/security/SecurityIntegration.ts": 3,
-    "packages/infra/src/security/securityUtils.ts": 1,
+    "packages/infra/src/security/SecurityPermissionView.ts": 1,
     "packages/infra/src/security/services/CredentialManager.ts": 2,
     "packages/infra/src/security/services/HashUtils.ts": 2,
     "packages/infra/src/security/ssrf.ts": 2,

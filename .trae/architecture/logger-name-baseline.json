@@ -381,9 +381,6 @@
     "skills": [
       "packages/skills/src/skills/cli/skills.ts"
     ],
-    "test-performance": [
-      "packages/infra/src/performance/test-performance.ts"
-    ],
     "tools:sidecar.jobs": [
       "app/src/tools/sidecar/sidecarJobs.ts"
     ],

@@ -12,7 +12,6 @@ export default createPackageEslintConfig('infra', {
         'packages/infra/src/monitoring/performance/PerformanceAnalyzer.ts',
         'packages/infra/src/performance/test-performance.ts',
         'packages/infra/src/performance/StartupReportService.ts',
-        'packages/infra/src/performance/analyze-bottlenecks.ts',
         'packages/infra/src/security/audit/DeliveryAuditReport.ts',
         'packages/infra/src/monitoring/logs/Logger.ts',
         'packages/infra/src/monitoring/exporters/ConsoleExporter.ts',

@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PdfOverlayLayer } from "../PdfOverlayLayer";
-import { computeGroupScalePatches } from "../pdfOverlayBox";
+import {
+  computeGroupScalePatches,
+  isBoxOutOfPage,
+  pdfPageSizeFromViewport,
+} from "../pdfOverlayBox";
 import { pdfOverlayNudgeDelta } from "../usePdfOverlayEditing";
 import type { OfficePdfOverlayInfo } from "../../../types/office";
 
@@ -523,6 +527,47 @@ describe("PdfOverlayLayer", () => {
       shiftKey: true,
     });
     expect(onRotateCommit).toHaveBeenCalledWith(1, 15);
+  });
+
+  it("叠加对象超出页面范围时显示越界提示标记", () => {
+    render(
+      <PdfOverlayLayer
+        pageNumber={1}
+        pageViewport={{
+          width: 600,
+          height: 800,
+          transform: [1, 0, 0, -1, 0, 800],
+        }}
+        pageCssWidth={600}
+        overlays={[
+          { ...overlay, revision: 1, x: 100, y: 200 },
+          { ...overlay, revision: 2, x: 560, y: 200, width: 80, height: 20 },
+        ]}
+        selectedRevision={null}
+      />,
+    );
+    expect(screen.queryByTestId("pdf-overlay-out-of-bounds-1")).toBeNull();
+    expect(
+      screen.getByTestId("pdf-overlay-out-of-bounds-2"),
+    ).toBeTruthy();
+    expect(screen.getByTestId("pdf-overlay-2").getAttribute("data-out-of-bounds")).toBe(
+      "true",
+    );
+  });
+
+  it("页面尺寸推断兼容 90 度旋转并计算边界越界", () => {
+    const size = pdfPageSizeFromViewport({
+      width: 800,
+      height: 600,
+      transform: [0, 1, 1, 0, 0, 0],
+    });
+    expect(size).toEqual({ width: 600, height: 800 });
+    expect(isBoxOutOfPage({ x: 560, y: 700, width: 50, height: 20 }, size)).toBe(
+      true,
+    );
+    expect(isBoxOutOfPage({ x: 100, y: 100, width: 50, height: 20 }, size)).toBe(
+      false,
+    );
   });
 
   it("方向键微调步长：普通 1pt，Shift 10pt，PDF y 轴向上", () => {

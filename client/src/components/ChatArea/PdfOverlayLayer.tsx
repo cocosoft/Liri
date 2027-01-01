@@ -4,7 +4,12 @@ import {
   mapPdfRectToPercent,
   type PdfPageViewport,
 } from "./PdfFormOverlayLayer";
-import { computeGroupBoxCenter, overlayBox } from "./pdfOverlayBox";
+import {
+  computeGroupBoxCenter,
+  isBoxOutOfPage,
+  overlayBox,
+  pdfPageSizeFromViewport,
+} from "./pdfOverlayBox";
 
 function viewportDeltaToPdfDelta(
   deltaCssX: number,
@@ -145,6 +150,7 @@ export function PdfOverlayLayer({
     (overlay) => overlay.page === pageNumber,
   );
   if (pageOverlays.length === 0) return null;
+  const pageSize = pdfPageSizeFromViewport(pageViewport);
 
   const handlePointerDown = (
     overlay: OfficePdfOverlayInfo,
@@ -482,6 +488,10 @@ export function PdfOverlayLayer({
             height = resize.height;
           }
         }
+        const outOfBounds = isBoxOutOfPage(
+          { x, y, width, height },
+          pageSize,
+        );
         const mapped = mapPdfRectToPercent(
           { x, y, width, height },
           pageViewport,
@@ -515,7 +525,8 @@ export function PdfOverlayLayer({
             key={`overlay-${overlay.revision}`}
             data-testid={`pdf-overlay-${overlay.revision}`}
             data-selected={selected ? true : undefined}
-            title={`#${overlay.revision} ${overlay.action}（拖动移动）`}
+            data-out-of-bounds={outOfBounds ? true : undefined}
+            title={`#${overlay.revision} ${overlay.action}（拖动移动）${outOfBounds ? " · 超出页面边界" : ""}`}
             className={`absolute z-[6] cursor-move rounded-sm border border-dashed select-none ${
               selected
                 ? "z-[7] border-2 border-blue-600 bg-blue-500/10"
@@ -534,6 +545,17 @@ export function PdfOverlayLayer({
             onClick={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
           >
+            {outOfBounds && (
+              <span
+                data-testid={`pdf-overlay-out-of-bounds-${overlay.revision}`}
+                title="超出页面边界"
+                aria-label="超出页面边界"
+                style={counterRotateStyle}
+                className="absolute -bottom-2 -left-2 z-20 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white shadow"
+              >
+                !
+              </span>
+            )}
             {selected && (
               <>
                 <button

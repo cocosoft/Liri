@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8651,
-    "reported": 4970,
+    "catchTotal": 8642,
+    "reported": 4964,
     "rethrow": 500,
     "structured": 462,
-    "ignoreCatch": 962,
-    "silent": 1757
+    "ignoreCatch": 961,
+    "silent": 1755
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -278,7 +278,6 @@
     "app/src/tasks/review/GoalEvaluateGate.ts": 1,
     "app/src/tasks/sources/githubIssuePoller.ts": 1,
     "app/src/tasks/sources/ticketSink.ts": 1,
-    "app/src/tasks/store/JsonTaskStore.ts": 2,
     "app/src/tasks/watchdog/WatchdogBridge.ts": 3,
     "app/src/testing/channels/ChannelTestHarness.ts": 1,
     "app/src/testing/integration/IntegrationTestRunner.ts": 1,

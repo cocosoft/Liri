@@ -57,6 +57,8 @@ const logger = createLogger("stores:chat:message:setMessages");
 
 /** 历史兼容：2026-12-02 之前的 `工具执行中 N%` 状态块没有 status 标记，只能按文案兜底 */
 const LEGACY_TOOL_PROGRESS_RE = /^工具执行中 \d+%$/;
+/** 历史兼容（#2820）：此前首包前「已收到，正在准备本轮请求…」status 块未带标记即落盘 */
+const LEGACY_RECEIVED_STATUS_RE = /^⏳ 已收到，正在准备本轮请求/;
 
 /**
  * 加载历史消息时应丢弃的瞬态块：
@@ -72,7 +74,9 @@ function isTransientLoadBlock(block: {
     block.type === "progress" ||
     isTransientToolProgressBlock(block) ||
     (block.type === "status" &&
-      LEGACY_TOOL_PROGRESS_RE.test(block.content ?? ""))
+      (block.status === "compaction" ||
+        LEGACY_TOOL_PROGRESS_RE.test(block.content ?? "") ||
+        LEGACY_RECEIVED_STATUS_RE.test(block.content ?? "")))
   );
 }
 

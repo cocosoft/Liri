@@ -975,7 +975,10 @@ export async function streamMessageImpl(
     {
       const before = finalBlocks.length;
       finalBlocks = finalBlocks.filter(
-        (b) => b.type !== "progress" && !isTransientToolProgressBlock(b),
+        (b) =>
+          b.type !== "progress" &&
+          !isTransientToolProgressBlock(b) &&
+          !(b.type === "status" && (b as { status?: string }).status === "compaction"),
       );
       if (finalBlocks.length !== before) {
         logger.info("streamMessage:流结束移除 progress 块", {

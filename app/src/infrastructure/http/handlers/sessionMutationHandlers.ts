@@ -281,7 +281,10 @@ export async function handleClearAllSessions(
       metadata?: Record<string, unknown>;
     }> = [];
     try {
-      const listed = (await coreAPI.listSessions()) as unknown as Array<{
+      // #2865：清空路径包含临时会话，目标收集必须同口径 includeTemporary
+      const listed = (await coreAPI.listSessions({
+        includeTemporary: true,
+      })) as unknown as Array<{
         id?: unknown;
         metadata?: unknown;
       }>;
@@ -315,7 +318,9 @@ export async function handleClearAllSessions(
     if (ledgerTargets.length > 0) {
       let remainingIds: Set<string> | null = null;
       try {
-        const remaining = (await coreAPI.listSessions()) as unknown as Array<{
+        const remaining = (await coreAPI.listSessions({
+          includeTemporary: true,
+        })) as unknown as Array<{
           id?: unknown;
         }>;
         remainingIds = new Set(

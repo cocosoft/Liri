@@ -565,8 +565,8 @@ export interface CoreAPI {
     undoResults: Array<{ roundId: number; success: boolean; error?: string }>;
   }>;
 
-  /** 列出所有会话 */
-  listSessions(): Promise<SessionInfo[]>;
+  /** 列出所有会话（#2865：includeTemporary=true 供清空/账本清理收集临时会话） */
+  listSessions(options?: { includeTemporary?: boolean }): Promise<SessionInfo[]>;
 
   /** 删除会话 */
   deleteSession(sessionId: string): Promise<void>;

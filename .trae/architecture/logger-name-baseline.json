@@ -37,9 +37,6 @@
     "Bridge": [
       "app/src/commands/bridge/Bridge.ts"
     ],
-    "BriefCommand": [
-      "app/src/commands/builtin/brief.ts"
-    ],
     "BuddyDream": [
       "packages/buddy/src/buddy/dreamIntegration.ts"
     ],
@@ -185,9 +182,6 @@
     ],
     "PermissionManager": [
       "packages/infra/src/security/SecurityPermissionView.ts"
-    ],
-    "Plugins": [
-      "app/src/commands/builtin/plugins/Plugins.ts"
     ],
     "PolicySettings": [
       "packages/infra/src/config/settings/policySettings.ts"

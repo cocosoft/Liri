@@ -2743,18 +2743,17 @@
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"notes","i":12,"c":"**8 pass / 0 fail**。**如实边界**：① 本片是**字面量收敛**（值不变）**而非**「让日期随语言切换」—— 后端该面**未 i18n**，实现后者须连同中文标签一并改造（见 `reopenWhen` ①，属**行为变更 + 大规模改造**，本片有意不做）；② **未做真机走查**（`e2eVerified=false`）；③ 无新增"}
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"notes","i":13,"c":"单元测试（`unitTested=false`）——证据为「门禁实跑 + 独立 Grep + git diff 复核」；④ `HD-P2-5` 为新编号（`HD-P2-1..4` 已有），本片即其首次落地。"}
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#0","i":0,"c":"app/src/cli/handlers/sessionHandler.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#1","i":0,"c":"app/src/commands/builtin/cost/Cost.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#2","i":0,"c":"app/src/commands/builtin/memory/Memory.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#3","i":0,"c":"app/src/commands/cron/Cron.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#4","i":0,"c":"app/src/commands/usagestats/usagestats.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#5","i":0,"c":"packages/tool-office/src/tool-office/DocGenerateTool.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#6","i":0,"c":"packages/tool-agent/src/tool-agent/RecallMemoryTool/RecallMemoryTool.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#7","i":0,"c":"packages/tool-session/src/tool-session/SaveConversationTool/SaveConversationTool.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#8","i":0,"c":"app/src/ui/components/MessageBubble.tsx"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#9","i":0,"c":"packages/infra/src/chronos/cron.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#10","i":0,"c":"app/src/commands/builtin/budget/Budget.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#11","i":0,"c":"packages/query/src/query/dailyBudgetSnapshot.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#12","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#1","i":0,"c":"app/src/commands/builtin/memory/Memory.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#2","i":0,"c":"app/src/commands/cron/Cron.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#3","i":0,"c":"app/src/commands/usagestats/usagestats.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#4","i":0,"c":"packages/tool-office/src/tool-office/DocGenerateTool.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#5","i":0,"c":"packages/tool-agent/src/tool-agent/RecallMemoryTool/RecallMemoryTool.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#6","i":0,"c":"packages/tool-session/src/tool-session/SaveConversationTool/SaveConversationTool.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#7","i":0,"c":"app/src/ui/components/MessageBubble.tsx"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#8","i":0,"c":"packages/infra/src/chronos/cron.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#9","i":0,"c":"app/src/commands/builtin/budget/Budget.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#10","i":0,"c":"packages/query/src/query/dailyBudgetSnapshot.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#11","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-R05-003-CONSOLE-SINGLE-SOURCE","k":"title","i":0,"c":"硬编码治理 · **`R05-003`（Console 调用基线）双源收敛**：门禁与 CI 原为**两套实现 + 两个阈值**（门禁 4 名/按次/`2045+10%`⇒上限 2250 vs CI 内联 `grep` 6 名/按行/写死 2034）⇒ 收敛为**单一实现** `scripts/lib/consoleCalls.ts` + **单一真源** "}
 {"id":"HARDCODE-R05-003-CONSOLE-SINGLE-SOURCE","k":"title","i":1,"c":"`scripts/console-baseline.json`（`count 2034`/`threshold 0`），并删去门禁的硬编码默认值与 `process.cwd()` 定位（`AR-2` 同型）"}
 {"id":"HARDCODE-R05-003-CONSOLE-SINGLE-SOURCE","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §2.10②（双源/双轨）+ §8 + §9；`.trae/rules/architecture-compliance.md` R05-003（原载「⚠️ 已知双源（如实，待收敛）」）"}

@@ -5135,7 +5135,6 @@
       },
       "code": [
         "app/src/cli/handlers/sessionHandler.ts",
-        "app/src/commands/builtin/cost/Cost.ts",
         "app/src/commands/builtin/memory/Memory.ts",
         "app/src/commands/cron/Cron.ts",
         "app/src/commands/usagestats/usagestats.ts",

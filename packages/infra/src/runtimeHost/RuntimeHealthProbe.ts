@@ -44,6 +44,10 @@ import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { outboundFetch } from '@openliri/infra/utils/outboundFetch';
 import { getLogger } from '@openliri/kernel/loggerFacade';
 import { RUNTIME_MEMORY_WARN_THRESHOLDS_MB } from './defaults';
+import {
+  classifyMemoryPressure,
+  type MemoryPressureProfile,
+} from '@openliri/infra/diagnostics/memoryPressure';
 
 import {
   RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS,
@@ -104,6 +108,11 @@ export interface RuntimeHealthSnapshot {
   heapUsedMb: number;
   heapTotalMb: number;
   externalMb: number;
+  /** #2889：内存压力分类与信号，避免只报 RSS 掩盖 heap/external 异常 */
+  externalRatio: number;
+  heapOverTotal: boolean;
+  memoryPressure: 'normal' | 'rss_high' | 'heap_over_total' | 'external_heavy';
+  pressureSignals: string[];
   /** 比标称周期多出的延迟（ms）——事件循环阻塞程度的近似值 */
   eventLoopLagMs: number;
 }
@@ -187,6 +196,16 @@ function sample(): RuntimeHealthSnapshot {
   lastTickAt = now;
   const usage = process.memoryUsage();
   const build = runtimeBuild ?? (runtimeBuild = resolveBuildIdentity());
+  const rssMb = toMb(usage.rss);
+  const heapUsedMb = toMb(usage.heapUsed);
+  const heapTotalMb = toMb(usage.heapTotal);
+  const externalMb = toMb(usage.external);
+  const memoryClassification = classifyMemoryPressure({
+    rssMb,
+    heapUsedMb,
+    heapTotalMb,
+    externalMb,
+  });
   const snapshot: RuntimeHealthSnapshot = {
     schemaVersion: RUNTIME_HEALTH_SCHEMA_VERSION,
     at: new Date(now).toISOString(),
@@ -199,10 +218,14 @@ function sample(): RuntimeHealthSnapshot {
     buildCommit: build.buildCommit,
     buildCommitSource: build.source,
     uptimeMs: Math.round(process.uptime() * 1000),
-    rssMb: toMb(usage.rss),
-    heapUsedMb: toMb(usage.heapUsed),
-    heapTotalMb: toMb(usage.heapTotal),
-    externalMb: toMb(usage.external),
+    rssMb,
+    heapUsedMb,
+    heapTotalMb,
+    externalMb,
+    externalRatio: memoryClassification.externalRatio,
+    heapOverTotal: memoryClassification.heapOverTotal,
+    memoryPressure: memoryClassification.profile,
+    pressureSignals: memoryClassification.pressureSignals,
     eventLoopLagMs: Math.round(lag),
   };
   latest = snapshot;
@@ -228,6 +251,12 @@ function warnIfNeeded(snapshot: RuntimeHealthSnapshot): void {
       thresholdMb: highest,
       rssMb: snapshot.rssMb,
       heapUsedMb: snapshot.heapUsedMb,
+      heapTotalMb: snapshot.heapTotalMb,
+      externalMb: snapshot.externalMb,
+      externalRatio: snapshot.externalRatio,
+      heapOverTotal: snapshot.heapOverTotal,
+      memoryPressure: snapshot.memoryPressure,
+      pressureSignals: snapshot.pressureSignals,
       uptimeMs: snapshot.uptimeMs,
     });
   }

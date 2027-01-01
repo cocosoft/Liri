@@ -563,7 +563,12 @@ export class MonitoringService {
       const now = Date.now();
       if (now - this.lastMemoryAlertAt >= this.MEMORY_ALERT_COOLDOWN_MS) {
         this.lastMemoryAlertAt = now;
-        const alert = `内存使用超过阈值: ${(memoryUsage.rss / 1024 / 1024).toFixed(2)} MB`;
+        // #2889：告警带 heap/external 明细，避免只能看到 RSS 无法判断压力来源
+        const rssMb = (memoryUsage.rss / 1024 / 1024).toFixed(2);
+        const heapUsedMb = (memoryUsage.heapUsed / 1024 / 1024).toFixed(2);
+        const heapTotalMb = (memoryUsage.heapTotal / 1024 / 1024).toFixed(2);
+        const externalMb = (memoryUsage.external / 1024 / 1024).toFixed(2);
+        const alert = `内存使用超过阈值: ${rssMb} MB（heap ${heapUsedMb}/${heapTotalMb} MB，external ${externalMb} MB）`;
         this.addAlert(alert);
       }
     }

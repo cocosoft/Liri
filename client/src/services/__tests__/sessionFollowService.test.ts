@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Set<(data: Record<string, unknown>) => void>>(),
   getEvents: vi.fn(),
+  getObservation: vi.fn(),
 }));
 
 vi.mock("../sseService", () => ({
@@ -22,7 +23,10 @@ vi.mock("../sseService", () => ({
 }));
 
 vi.mock("../trajectoryService", () => ({
-  trajectoryService: { getEvents: mocks.getEvents },
+  trajectoryService: {
+    getEvents: mocks.getEvents,
+    getSessionObservation: mocks.getObservation,
+  },
 }));
 
 import { followSessionEvents } from "../sessionFollowService";
@@ -35,6 +39,7 @@ describe("sessionFollowService", () => {
   beforeEach(() => {
     mocks.handlers.clear();
     mocks.getEvents.mockReset();
+    mocks.getObservation.mockReset();
   });
 
   it("连续事件按 seq 投递，重复与跨会话事件丢弃", () => {
@@ -149,6 +154,56 @@ describe("sessionFollowService", () => {
     });
     expect(events).toEqual([1, 2, 3, 4, 5]);
     expect(handle.getCursorSeq()).toBe(5);
+  });
+
+  it("#2843 代际切换且 lastSeq 回退后，新代际事件不被旧游标丢弃", async () => {
+    mocks.getObservation
+      .mockResolvedValueOnce({
+        observation: { generation: 1, lastSeq: 10 },
+      })
+      .mockResolvedValueOnce({
+        observation: { generation: 2, lastSeq: 2 },
+      });
+    const events: number[] = [];
+    let snapshots = 0;
+    const handle = followSessionEvents(
+      "sid-gen",
+      {
+        onEvent: (e) => events.push(e.seq),
+        onSnapshot: () => {
+          snapshots += 1;
+        },
+      },
+      0,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(snapshots).toBe(1);
+    emit({
+      sessionId: "sid-gen",
+      event: {
+        seq: 11,
+        generation: 1,
+        sessionId: "sid-gen",
+        type: "turn/start",
+        data: {},
+      },
+    });
+    expect(events).toEqual([11]);
+    emit({
+      sessionId: "sid-gen",
+      event: {
+        seq: 3,
+        generation: 2,
+        sessionId: "sid-gen",
+        type: "assistant/text",
+        data: { content: "new-gen" },
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(snapshots).toBe(2);
+    expect(events).toEqual([11, 3]);
+    expect(handle.getCursorSeq()).toBe(3);
   });
 
   it("seq 缺口触发重拉切口补齐并继续", async () => {

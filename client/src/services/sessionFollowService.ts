@@ -48,10 +48,21 @@ export function followSessionEvents(
       const opening = await trajectoryService.getSessionObservation(sessionId);
       const openingSeq = opening.observation.lastSeq;
       if (!resync && openingSeq < cursorSeq) return;
+      const previousGeneration = generation;
       if (opening.observation.generation !== undefined) {
         generation = opening.observation.generation;
       }
-      cursorSeq = Math.max(cursorSeq, openingSeq);
+      const generationChanged =
+        opening.observation.generation !== undefined &&
+        previousGeneration !== undefined &&
+        previousGeneration !== opening.observation.generation;
+      // #2843：代际切换/回滚后 lastSeq 可能回退；resync 或代际变化必须重置游标，
+      // 否则新代际事件会因 seq <= 旧 cursorSeq 被永久静默丢弃。
+      if (resync || generationChanged || openingSeq < cursorSeq) {
+        cursorSeq = openingSeq;
+      } else {
+        cursorSeq = Math.max(cursorSeq, openingSeq);
+      }
       handlers.onSnapshot?.(opening);
       handlers.onResync?.(0);
     } catch (err: unknown) {
@@ -104,6 +115,8 @@ export function followSessionEvents(
       eventGeneration !== undefined &&
       eventGeneration !== generation
     ) {
+      // #2843：代际变化时保留该事件待重同步后按新游标重放，避免连带丢失首条新事件
+      pendingEvents.push(event);
       void applyObservation(true);
       return;
     }

@@ -65,6 +65,31 @@ export async function runStartupOneWayMigration(options?: {
   const items: LegacyMigrationBatchItemResult[] = [];
   for (const inv of inventory.items) {
     if (inv.status === 'already-migrated') {
+      // 内核已存在事件：旧目录仅作为历史兼容壳保留过；按 v0.5.0 退休策略
+      // 归档到 backup 后移除活动旧目录（无用户的历史本地数据不再保留旧链回退面）。
+      if (execute && inv.legacyFilePath) {
+        try {
+          const sourceDir = path.dirname(inv.legacyFilePath);
+          let sessionJsonExists = true;
+          try {
+            await fs.access(path.join(sourceDir, 'session.json'));
+          } catch {
+            sessionJsonExists = false;
+          }
+          if (sessionJsonExists) {
+            await copyDirRecursive(
+              sourceDir,
+              path.join(backupDir, inv.sessionId)
+            );
+            await fs.rm(sourceDir, { recursive: true, force: true });
+          }
+        } catch (error) {
+          logger.warn('启动期归档已迁移旧会话目录失败（不阻断启动）', {
+            sessionId: inv.sessionId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
       items.push({
         sessionId: inv.sessionId,
         status: 'skipped-existing',

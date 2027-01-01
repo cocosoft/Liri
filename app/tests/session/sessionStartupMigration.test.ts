@@ -10,7 +10,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runStartupOneWayMigration } from '../../src/entrypoints/sessionStartupMigration';
-import { kernelSessionDirPath } from '@modules/session/kernel/JsonlSessionPersistence';
+import {
+  JsonlSessionPersistence,
+  kernelSessionDirPath,
+} from '@modules/session/kernel/JsonlSessionPersistence';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -70,6 +73,36 @@ describe('v0.5.0 启动期一次性单向迁移（旧 v0 → v2 events.jsonl）'
     expect(second.migrated).toBe(0);
     expect(second.skippedExisting).toBe(0);
     expect(second.total).toBe(0);
+  });
+
+  test('已迁移会话的遗留旧目录在启动时归档到 backup 并移出活动目录', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'startup-archive-old-'));
+    roots.push(dataDir);
+    const hash = 'hash-archive';
+    const legacyDir = join(dataDir, 'sessions', hash, 's-archived');
+    mkdirSync(legacyDir, { recursive: true });
+    writeFileSync(join(legacyDir, 'session.json'), JSON.stringify({ id: 's-archived' }));
+    writeFileSync(join(legacyDir, 'messages.jsonl'), '{"id":"u1","role":"user","content":"old"}\n');
+
+    const port = new JsonlSessionPersistence(join(dataDir, 'session-kernel'));
+    const writer = await port.openForWrite('s-archived');
+    await writer.append({
+      type: 'user/message',
+      time: 1,
+      data: { content: 'kernel', messageId: 'k1' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+
+    const report = await runStartupOneWayMigration({
+      dataDir,
+      worktreeHash: hash,
+      backupDir: join(dataDir, 'backups', 'archive-test'),
+      execute: true,
+    });
+    expect(report.skippedExisting).toBe(1);
+    expect(existsSync(legacyDir)).toBe(false);
+    expect(existsSync(join(dataDir, 'backups', 'archive-test', 's-archived', 'session.json'))).toBe(true);
   });
 
   test('dry-run 不写备份/内核，返回 would-migrate', async () => {

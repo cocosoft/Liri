@@ -35,11 +35,8 @@ import { resolveScopedDataDir } from '@openliri/infra/environment';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   KERNEL_HEALTH_LEVEL,
-  SESSION_CANARY_MODE,
-  SessionCanaryPolicyStore,
   evaluateKernelHealth,
   kernelMetrics,
-  type SessionCanaryMode,
 } from '@modules/session';
 // ⚠️ **类型位** app 类型（原文由 ai 域提供）已替换为服务层端口类型。
 // 此处**故意不写完整导入路径** —— 门禁不剥离注释，写了会让「对」复活（见台账 D-77）
@@ -221,34 +218,16 @@ export async function handleHealthReport(
         : kernelHealth.level >= KERNEL_HEALTH_LEVEL.warn
           ? 'warning'
           : 'ok';
-    // 区分“内核未启用/legacy 模式”与“内核健康”：策略缺失默认 off。
+    // v0.5.0：双轨金丝雀策略已退休，内核永久启用；保留旧字段用于健康报告兼容。
     const dataDir = resolveScopedDataDir();
-    const policyPath = join(dataDir, 'session-kernel-canary.json');
     const kernelDir = join(dataDir, 'session-kernel');
-    let policyMode: SessionCanaryMode = SESSION_CANARY_MODE.off;
-    let policyLoaded = false;
-    let policyDegraded = false;
-    let switchedSessionCount = 0;
-    let disabledSessionCount = 0;
-    let allowlistSessionCount = 0;
-    if (existsSync(policyPath)) {
-      try {
-        const policy = await new SessionCanaryPolicyStore(policyPath).load();
-        policyMode = policy.mode;
-        policyLoaded = true;
-        switchedSessionCount = policy.switched.length;
-        disabledSessionCount = policy.disableList.length;
-        allowlistSessionCount = policy.allowlist.length;
-      } catch (policyErr) {
-        policyDegraded = true;
-        logger.warn('healthReport: 内核策略读取失败，按 off 展示', {
-          policyPath,
-          error:
-            policyErr instanceof Error ? policyErr.message : String(policyErr),
-        });
-      }
-    }
-    const kernelEnabled = policyMode !== SESSION_CANARY_MODE.off;
+    const policyMode = 'all';
+    const policyLoaded = true;
+    const policyDegraded = false;
+    const switchedSessionCount = 0;
+    const disabledSessionCount = 0;
+    const allowlistSessionCount = 0;
+    const kernelEnabled = true;
     let kernelSessionCount = 0;
     try {
       if (existsSync(kernelDir)) {

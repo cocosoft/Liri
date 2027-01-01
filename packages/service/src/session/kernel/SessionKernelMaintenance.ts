@@ -11,10 +11,6 @@ import path from 'path';
 import type { LiriEvent } from '../types/events';
 import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SessionCanaryPolicyStore,
-} from './SessionCanaryPolicy';
-import {
   migrateLegacySessionsBatch,
   type LegacyMigrationBatchReport,
 } from './LegacyMigrationBatch';
@@ -422,9 +418,6 @@ export async function runSessionKernelMaintenance(
       }),
     };
   }
-  const policy = options.policyFilePath
-    ? await new SessionCanaryPolicyStore(options.policyFilePath).load()
-    : { ...DEFAULT_SESSION_CANARY_POLICY };
   if (options.command === SESSION_KERNEL_COMMAND.status) {
     return {
       command: SESSION_KERNEL_COMMAND.status,
@@ -432,7 +425,6 @@ export async function runSessionKernelMaintenance(
         kernelSessionsDir: options.kernelSessionsDir,
         legacySessionsDir: options.legacySessionsDir,
         port,
-        policy,
       }),
     };
   }
@@ -443,7 +435,6 @@ export async function runSessionKernelMaintenance(
         kernelSessionsDir: options.kernelSessionsDir,
         legacySessionsDir: options.legacySessionsDir,
         port,
-        policy,
       }),
     };
   }
@@ -493,7 +484,6 @@ export async function runSessionKernelMaintenance(
       kernelSessionsDir: options.kernelSessionsDir,
       legacySessionsDir: options.legacySessionsDir,
       port,
-      policy,
     });
     if (options.runtimeHealthFilePath) {
       const raw = await fs.readFile(options.runtimeHealthFilePath, 'utf-8');

@@ -14,11 +14,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
-import {
-  DEFAULT_SESSION_CANARY_POLICY,
-  SESSION_FACT_SOURCE,
-  SessionCanaryPolicyStore,
-} from '@modules/session/kernel/SessionCanaryPolicy';
 import { buildSessionKernelHealthReport } from '@modules/session/kernel/SessionKernelHealth';
 
 const roots: string[] = [];
@@ -61,22 +56,13 @@ async function seedLargeSession(root: string) {
   }
   writeFileSync(join(dir, 'events.jsonl'), `${lines.join('\n')}\n`, 'utf-8');
   const port = new JsonlSessionPersistence(kernelRoot);
-  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
-  await store.save({
-    ...DEFAULT_SESSION_CANARY_POLICY,
-    mode: 'all',
-    allowlist: [sid],
-  });
   const runtime = new KernelSessionRuntime({
     port,
-    store,
-    legacyFilePathForSession: (id) =>
-      join(root, 'legacy', id, 'messages.jsonl'),
     projectionSnapshotRoot: kernelRoot,
   });
   await runtime.observe(sid);
   await runtime.close();
-  return { sid, kernelRoot, port, store };
+  return { sid, kernelRoot, port };
 }
 
 describe('Task 18 长日志读路径', () => {

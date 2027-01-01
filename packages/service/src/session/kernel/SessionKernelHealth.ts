@@ -11,7 +11,6 @@ import type { SessionPersistencePort } from '../contracts/sessionPersistenceCont
 import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
 import type { LiriEvent } from '../types/events';
-import type { SessionCanaryPolicy } from './SessionCanaryPolicy';
 import {
   kernelMetrics,
   type KernelMetricsSnapshot,
@@ -50,11 +49,10 @@ export interface SessionKernelHealthReport {
   totalMessages: number;
   /** generation（字符串键）→ 会话数 */
   generations: Record<string, number>;
-  /** 策略 switched 但内核目录缺失的会话（策略与内核数据漂移告警） */
+  /** @deprecated 双轨策略已退休；保留字段为空数组兼容旧消费者 */
   missingSwitchedSessions: string[];
-  /** 策略 disableList 但内核仍存在数据的会话（回退后残留，供清理/诊断） */
+  /** @deprecated 双轨策略已退休；保留字段为空数组兼容旧消费者 */
   disabledKernelSessions: string[];
-  policy?: SessionCanaryPolicy;
   metrics: KernelMetricsSnapshot;
   /** 派生层诊断（与事件事实源可读性分离） */
   derivedCache: {
@@ -219,7 +217,6 @@ export async function buildSessionKernelHealthReport(options: {
   legacySessionsDir?: string;
   /** 可选：允许注入已构造端口（测试/复用） */
   port?: SessionPersistencePort;
-  policy?: SessionCanaryPolicy;
 }): Promise<SessionKernelHealthReport> {
   const port =
     options.port ?? new JsonlSessionPersistence(options.kernelSessionsDir);
@@ -261,13 +258,8 @@ export async function buildSessionKernelHealthReport(options: {
     const key = String(session.generation);
     generations[key] = (generations[key] ?? 0) + 1;
   }
-  const listedIds = new Set(sessions.map((session) => session.sessionId));
-  const missingSwitchedSessions = options.policy
-    ? options.policy.switched.filter((id) => !listedIds.has(id))
-    : [];
-  const disabledKernelSessions = options.policy
-    ? options.policy.disableList.filter((id) => listedIds.has(id))
-    : [];
+  const missingSwitchedSessions: string[] = [];
+  const disabledKernelSessions: string[] = [];
   let snapshotFiles = 0;
   let compressedLogs = 0;
   const corruptedSnapshotSessions: string[] = [];
@@ -316,7 +308,6 @@ export async function buildSessionKernelHealthReport(options: {
     generations,
     missingSwitchedSessions,
     disabledKernelSessions,
-    ...(options.policy ? { policy: options.policy } : {}),
     metrics: kernelMetrics.snapshot(),
     derivedCache: {
       snapshotFiles,

@@ -108,27 +108,18 @@ describe('会话内核维护命令入口（P3）', () => {
 
   });
 
-  test('status：只读健康/soak 快照汇总代数、事件/消息数与策略状态', async () => {
-    const { legacyDir, kernelDir, policyPath } = setupLegacy();
+  test('status：只读健康/soak 快照汇总代数、事件/消息数（双轨策略字段已退休为空）', async () => {
+    const { legacyDir, kernelDir } = setupLegacy();
     await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.migrate,
       legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       execute: true,
     });
-    const store = new SessionCanaryPolicyStore(policyPath);
-    await store.save({
-      ...DEFAULT_SESSION_CANARY_POLICY,
-      mode: 'allowlist',
-      allowlist: ['s1'],
-      switched: ['s1', 's-missing'],
-      disableList: ['s2'],
-    });
     const report = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.status,
       legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
-      policyFilePath: policyPath,
     });
     expect(report.command).toBe('status');
     if (report.command === 'status') {
@@ -138,9 +129,8 @@ describe('会话内核维护命令入口（P3）', () => {
       expect(report.status.totalEvents).toBeGreaterThan(0);
       expect(report.status.totalMessages).toBe(4);
       expect(report.status.generations['2']).toBe(2);
-      expect(report.status.policy?.mode).toBe('allowlist');
-      expect(report.status.missingSwitchedSessions).toEqual(['s-missing']);
-      expect(report.status.disabledKernelSessions).toEqual(['s2']);
+      expect(report.status.missingSwitchedSessions).toEqual([]);
+      expect(report.status.disabledKernelSessions).toEqual([]);
       expect(
         report.status.sessions.every((s) => s.readable && s.seqContiguous)
       ).toBe(true);

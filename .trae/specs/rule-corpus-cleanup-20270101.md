@@ -17,7 +17,7 @@
   - 规则/AGENTS 中 `dev_docs` 引用共 **37 处**：同时存在“设计文档写 dev_docs”“`dev_docs/**` 全量本地不提交”两类表述（`development-workflow.md:72` 已修正为本地草稿/长期方案进 `.trae/specs/`；`project_rules.md` 的 `gh` 失败回退 `dev_docs/error_repairs` 仍需标注“仅本地、不提交”）；
   - `architecture-compliance.md` 例外/历史表含 2026-Q2 5 处、2026-Q3 43 处（含已删除的历史行与仍活跃条目混合），`scripts/layer-exceptions.json` 有 `deprecatedAt: 2026-06-19`、`tinyFileExceptions[0].expiresAt: 2026-11-30` 等已过期日期字段；
   - `architecture-compliance.md` R12-002/R12-003 仍标 `规划中`；`model-usage.md` 仍保留大段“原写规划中”的纠错历史；
-  - `AGENTS.md` 仍写执行契约 19 条/CI 78 条（当前注册表 EC 24 条、gate-parity 85 条），规则摘要与实现数目漂移；
+  - `AGENTS.md` 仍写执行契约 19 条/CI 78 条（当前注册表 EC 24 条、gate-parity 86 条），规则摘要与实现数目漂移；
   - `project_rules.md` §1.3 明确“无正式用户、无需向后兼容”，但 rules 中仍有 15 处双轨/旧链相关说明及未到期 legacy 例外。
 - **规则引用健康**：AGENTS 引用的 2 个 spec、rules 引用的 13 个 spec 当前均存在（无断链）；说明问题主要是**正文重叠/过期/过软**，不是缺文件。
 

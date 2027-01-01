@@ -27,6 +27,77 @@ export function pdfOverlayNudgeDelta(
   }
 }
 
+/** 将叠加对象元数据还原为创建操作（复制叠加对象时使用，默认偏移 12pt）。 */
+export function overlayCreateOperation(
+  overlay: OfficePdfOverlayInfo,
+): Record<string, unknown> | null {
+  const action = overlay.action.toLowerCase();
+  const base = {
+    page: overlay.page,
+    x: Math.round((overlay.x ?? 72) + 12),
+    y: Math.round((overlay.y ?? 72) - 12),
+  };
+  if (action === "text_overlay" || action === "text") {
+    return {
+      action: "text_overlay",
+      ...base,
+      text: overlay.text ?? "",
+      ...(overlay.fontSize !== undefined
+        ? { font_size: overlay.fontSize }
+        : {}),
+      ...(overlay.color ? { color: overlay.color } : {}),
+      ...(overlay.opacity !== undefined ? { opacity: overlay.opacity } : {}),
+      ...(overlay.rotation !== undefined
+        ? { rotation: overlay.rotation }
+        : {}),
+      ...(overlay.fontPath ? { font_path: overlay.fontPath } : {}),
+      ...(overlay.bold !== undefined ? { bold: overlay.bold } : {}),
+    };
+  }
+  if (action === "stamp") {
+    return {
+      action: "stamp",
+      ...base,
+      text: overlay.text ?? "",
+      ...(overlay.width !== undefined ? { width: overlay.width } : {}),
+      ...(overlay.height !== undefined ? { height: overlay.height } : {}),
+      ...(overlay.fontSize !== undefined
+        ? { font_size: overlay.fontSize }
+        : {}),
+      ...(overlay.color ? { color: overlay.color } : {}),
+      ...(overlay.opacity !== undefined ? { opacity: overlay.opacity } : {}),
+      ...(overlay.rotation !== undefined
+        ? { rotation: overlay.rotation }
+        : {}),
+      ...(overlay.fontPath ? { font_path: overlay.fontPath } : {}),
+      ...(overlay.borderWidth !== undefined
+        ? { border_width: overlay.borderWidth }
+        : {}),
+      ...(overlay.borderColor
+        ? { border_color: overlay.borderColor }
+        : {}),
+      ...(overlay.fillColor ? { fill_color: overlay.fillColor } : {}),
+      ...(overlay.bold !== undefined ? { bold: overlay.bold } : {}),
+      ...(overlay.textAlign ? { text_align: overlay.textAlign } : {}),
+    };
+  }
+  if (action === "image_overlay" || action === "image") {
+    if (!overlay.imagePath) return null;
+    return {
+      action: "image_overlay",
+      ...base,
+      image_path: overlay.imagePath,
+      ...(overlay.width !== undefined ? { width: overlay.width } : {}),
+      ...(overlay.height !== undefined ? { height: overlay.height } : {}),
+      ...(overlay.opacity !== undefined ? { opacity: overlay.opacity } : {}),
+      ...(overlay.rotation !== undefined
+        ? { rotation: overlay.rotation }
+        : {}),
+    };
+  }
+  return null;
+}
+
 /** PDF 草稿会话叠加对象列表与移动/删除操作。 */
 export function usePdfOverlayEditing({
   selectedFile,
@@ -219,6 +290,38 @@ export function usePdfOverlayEditing({
     [nudgeOverlays],
   );
 
+  const duplicateOverlay = useCallback(
+    async (revision: number) => {
+      if (!selectedFile) return;
+      const overlay = overlays.find(
+        (item) => item.revision === revision,
+      );
+      if (!overlay) return;
+      const operation = overlayCreateOperation(overlay);
+      if (!operation) {
+        onError(
+          t(
+            "office.pdfOverlayDuplicateUnsupported",
+            "该类型叠加对象暂不支持复制",
+          ),
+        );
+        return;
+      }
+      const result = await useOfficeStore
+        .getState()
+        .applyDraftOperation(selectedFile.id, operation);
+      if (!result.ok) {
+        onError(
+          result.error ??
+            t("office.pdfOverlayDuplicateFailed", "复制叠加对象失败"),
+        );
+        return;
+      }
+      onError(null);
+    },
+    [selectedFile, overlays, onError, t],
+  );
+
   const deleteOverlays = useCallback(
     async (revisions: number[]) => {
       if (!selectedFile || revisions.length === 0) return;
@@ -301,6 +404,7 @@ export function usePdfOverlayEditing({
     rotateOverlay,
     updateOverlay,
     updateOverlays,
+    duplicateOverlay,
     deleteOverlay,
   };
 }

@@ -213,6 +213,7 @@ export default function PdfPreview({
     rotateOverlay,
     updateOverlay,
     updateOverlays,
+    duplicateOverlay,
     deleteOverlay,
   } = usePdfOverlayEditing({
     selectedFile,
@@ -1412,6 +1413,9 @@ export default function PdfPreview({
                           selectedOverlays[0]!.revision,
                           patch,
                         )
+                      }
+                      onDuplicate={() =>
+                        void duplicateOverlay(selectedOverlays[0]!.revision)
                       }
                     />
                   ) : (

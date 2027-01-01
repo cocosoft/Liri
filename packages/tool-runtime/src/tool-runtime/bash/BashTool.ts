@@ -1204,9 +1204,11 @@ export class BashTool extends BaseTool {
     // 模型只能反复同一写法。与 PowerShell 侧同口径补**可照抄**的落点说明（A4）。
     const sandboxWriteHint = sandboxWriteDenied
       ? '\n提示: 写操作被命令沙箱拒绝（仅授权 cwd 与受管落点 ' +
-        '`~/.pyapp/{output,downloads,temp,attachments}`）。把产物改写到这些目录；' +
+        '`~/.pyapp/{output,downloads,attachments}`、本会话临时目录 ' +
+        `\`~/.pyapp/temp/sessions/${context.sessionId ?? '<sessionId>'}\`` +
+        '）。`~/.pyapp/temp` 根目录可能因超大目录保护不可写，请使用上述会话叶子；' +
         '`~/.pyapp/media` 不在命令沙箱可写范围 —— 媒体请用 image_generate / media_* 工具产出，' +
-        '或写入 temp/output 后用 image_analysis 读取；要改仓库文件请用 file_write（受工作区边界约束）。'
+        '或写入会话临时目录/output 后用 image_analysis 读取；要改仓库文件请用 file_write（受工作区边界约束）。'
       : '';
     if (sandboxWriteDenied) {
       // P2-1：写拒绝记入环境快照限制（下次系统提示直接说明改道）
@@ -1773,6 +1775,7 @@ export class BashTool extends BaseTool {
       ...(writeTargetDirs && writeTargetDirs.length > 0
         ? { writeTargetDirs }
         : {}),
+      ...(context.sessionId ? { sessionId: context.sessionId } : {}),
       env: mergedEnv,
       timeoutMs: timeout,
       maxBufferChars: maxBuffer,

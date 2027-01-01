@@ -1248,6 +1248,7 @@ export class PowerShellTool extends BaseTool {
         // 原始脚本仅供"写拒绝"归因的写意图判定（不参与执行）
         commandIntent: command,
         sandboxRequired,
+        ...(context.sessionId ? { sessionId: context.sessionId } : {}),
         // 2026-12-15（P0-5）：工作区内既有子目录（output/01_work/…）按命令+脚本字面路径显式授权
         ...(sandboxRequired
           ? {

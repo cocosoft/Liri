@@ -60,6 +60,7 @@
 
 import {
   existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -288,9 +289,18 @@ export function buildBashLandlockPolicy(input: {
  *
  * Linux 侧的同一组目录由 `buildBashLandlockPolicy` 逐条写入 landlock 规则。
  */
+/** #2813：会话级受管临时目录叶子（低基数、不会被 ~/.pyapp/temp 超大目录过滤连带跳过） */
+export function resolveManagedSessionTempDir(sessionId: string): string {
+  return resolve(join(resolveTempDir(), 'sessions', sessionId));
+}
+
 export function buildShellManagedWritableDirs(input: {
   cwd?: string;
   extraWritablePaths?: string[];
+  /** #2813：提供时追加会话级 temp 叶子目录（Windows 写隔离用；避免整棵 temp 被超大过滤跳过） */
+  sessionId?: string;
+  /** #2813：Windows 使用会话叶子替代整个 temp 根；默认 true 保持其他平台兼容 */
+  includeTempRoot?: boolean;
   /**
    * macOS：额外放行 `/dev`（`2>/dev/null`、`>&2` 等 shell 常规重定向）——
    * 与 landlock 策略的 `/dev` 规则**同口径**；不放行会让脚本莫名 `Operation not permitted`。
@@ -301,10 +311,19 @@ export function buildShellManagedWritableDirs(input: {
     input.cwd ?? process.cwd(),
     resolveOutputDir(),
     resolveDownloadsDir(),
-    resolveTempDir(),
     // 2026-11-26：附件目录与 output/downloads/temp 同为受管落点（见 `buildBashLandlockPolicy` 同项注释）
     resolveAttachmentsDir(),
   ];
+  if (input.includeTempRoot !== false) dirs.push(resolveTempDir());
+  if (input.sessionId) {
+    const leaf = resolveManagedSessionTempDir(input.sessionId);
+    try {
+      mkdirSync(leaf, { recursive: true });
+    } catch {
+      // @ignore-catch 叶子创建失败时仍交写隔离 fail-closed（不可写）
+    }
+    dirs.push(leaf);
+  }
   if (input.includeDev) dirs.push('/dev');
   dirs.push(...(input.extraWritablePaths ?? []));
   return dirs;
@@ -1221,6 +1240,8 @@ export interface BashExecInput {
    * 仅 Windows Low IL 使用（修复"父目录降 Low 后既有子目录仍不可写"）；其他平台忽略。
    */
   writeTargetDirs?: string[];
+  /** #2813：会话 id，用于授权 temp/sessions/<sessionId> 叶子 */
+  sessionId?: string;
   deps?: BashExecDeps;
 }
 
@@ -1688,6 +1709,8 @@ export async function execBashCommand(
   const windowsWritableDirs = (): string[] =>
     buildShellManagedWritableDirs({
       ...(input.cwd ? { cwd: input.cwd } : {}),
+      includeTempRoot: false,
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
       // ⚠️ 2026-11-26（真机实测）：**刻意不**默认加入工具链缓存（`~/.bun` / `~/.npm` / `~/.cache`）。
       // Low IL 要求"执行前打标签、执行后恢复"，而这两个动作在大目录上都按整棵树走 ACL
       // （实测 `~/.bun` 单次 ≈ 9s ⇒ 每条非只读命令多付 ≈ 18s，`bun test` 的 5s 超时直接爆）。

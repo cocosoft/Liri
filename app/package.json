@@ -238,7 +238,6 @@
     "audit:complexity": "bun run scripts/state-complexity-audit.ts",
     "bench:otel": "bun run scripts/bench-otel-overhead.ts",
     "bench:mcp-redaction": "bun run scripts/bench-mcp-redaction.ts",
-    "bench:eventlog-concurrency": "bun run scripts/bench-eventlog-concurrency.ts",
     "analyze:tool-search": "bun run scripts/analyze-tool-search.ts",
     "analyze:tool-usage": "bun run scripts/analyze-tool-usage.ts",
     "analyze:orchestration-events": "bun run scripts/analyze-orchestration-events.ts",

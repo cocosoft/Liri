@@ -1,6 +1,6 @@
 # Liri 工具帮助文档
 
-本文档介绍 Liri 常用工具及其使用方法；内置工具全集（82 个）见 `STATUS.md` 与 `/v1/tools`，精选说明见 [工具参考](工具参考/index.md)。
+本文档介绍 Liri 常用工具及其使用方法；内置工具全集（85 个）见 `STATUS.md` 与 `/v1/tools`，精选说明见 [工具参考](工具参考/index.md)。
 
 ---
 
@@ -48,6 +48,22 @@ file_write({
   content: JSON.stringify({ name: "Liri" }, null, 2)
 })
 ```
+
+---
+
+### file_delete - 删除单个文件
+
+**描述**: 删除单个普通文件（与 `file_write` 对称）。绝对路径按原样使用，相对路径解析到会话工作目录；不支持目录删除，受保护路径/越界路径由权限闸与审批控制。
+
+**输入参数**:
+- `file_path` (string, 必需): 要删除的文件路径
+
+**使用示例**:
+```javascript
+file_delete({ file_path: "./tmp-output.txt" })
+```
+
+**返回**: 删除回执（含实际删除的绝对路径）；失败为错误说明
 
 ---
 
@@ -241,6 +257,24 @@ Skill({
   args: { description: "生成一个 React 组件" }
 })
 ```
+
+---
+
+### distill_repro - 失败会话最小复现
+
+**描述**: 将失败会话转成最小可复现用例：提取失败前最后一条用户消息到首个异常事件的最小窗口，生成离线断言脚本与依赖文件哈希快照；产物写入受管 temp 目录（不修改生产测试）。
+
+**输入参数**:
+- `sessionId` (string, 可选): 目标会话 ID（缺省使用当前会话）
+- `fromSeq` (number, 可选): 事件范围起点 seq
+- `toSeq` (number, 可选): 事件范围终点 seq
+
+**使用示例**:
+```javascript
+distill_repro({ sessionId: "session_xxx" })
+```
+
+**返回**: JSON：`{ ok, reason?, dir?, fixturePath?, assertScriptPath?, failure?, eventCount, dependencyCount }`
 
 ---
 

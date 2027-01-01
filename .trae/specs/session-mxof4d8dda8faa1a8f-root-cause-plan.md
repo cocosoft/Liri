@@ -579,7 +579,8 @@
      时无条件带 `messageId: this._activeToolRoundMessageId`；若该值为 `undefined`，
      `sanitizeEvent` 的 `assertJsonValue` 会因 `undefined` 非 JSON 整条拒绝
      （[`eventSanitize.ts:71-78`](../../packages/service/src/session/storage/eventSanitize.ts#L71-L78)、
-     [`EventLogStorage.ts:590-600`](../../packages/service/src/session/storage/EventLogStorage.ts#L590-L600)），
+     `EventLogStorage.ts:590-600`（旧存储实现已删除）），
+
      且 `streamingLlm.appendStreamEvent` 不检查返回结果、异常也被吞 ⇒ 事件静默丢失。
    - 候选 B：[`agentInteraction.ts:273-274`](../../app/src/chat/agentInteraction.ts#L273-L274) 在
      `deps.appendStreamEvent` 缺失时直接 return，`emitSuspensionSettled` 不落盘也不告警；本会话两者都 0 条，

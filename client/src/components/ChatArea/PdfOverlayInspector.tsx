@@ -86,6 +86,9 @@ export function PdfOverlayInspector({
   const [fillColor, setFillColor] = useState(
     normalizeColor(overlay.fillColor ?? "#ffffff"),
   );
+  const [borderRadius, setBorderRadius] = useState(
+    String(overlay.borderRadius ?? ""),
+  );
   const [text, setText] = useState(overlay.text ?? "");
 
   useEffect(() => {
@@ -103,6 +106,7 @@ export function PdfOverlayInspector({
     );
     setFillEnabled(Boolean(overlay.fillColor));
     setFillColor(normalizeColor(overlay.fillColor ?? "#ffffff"));
+    setBorderRadius(String(overlay.borderRadius ?? ""));
     setText(overlay.text ?? "");
   }, [
     overlay.revision,
@@ -117,6 +121,7 @@ export function PdfOverlayInspector({
     overlay.borderWidth,
     overlay.borderColor,
     overlay.fillColor,
+    overlay.borderRadius,
     overlay.text,
     defaultWidth,
     defaultHeight,
@@ -138,6 +143,8 @@ export function PdfOverlayInspector({
       else if (patchKey === "height") setHeight(String(current));
       else if (patchKey === "border_width") {
         setBorderWidth(String(current));
+      } else if (patchKey === "border_radius") {
+        setBorderRadius(String(current));
       }
       return;
     }
@@ -386,6 +393,33 @@ export function PdfOverlayInspector({
                   50,
                   "border_width",
                   overlay.borderWidth ?? Math.max(1, (overlay.fontSize ?? 18) * 0.08),
+                );
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+              className={inputClass}
+            />
+          </label>
+          <label className="flex items-center gap-1">
+            {t("office.pdfOverlayBorderRadius", "圆角")}
+            <input
+              type="number"
+              data-testid="pdf-overlay-inspector-border-radius"
+              min={0}
+              max={100}
+              step={1}
+              value={borderRadius}
+              placeholder="0"
+              onChange={(event) => setBorderRadius(event.target.value)}
+              onBlur={() => {
+                if (!borderRadius.trim()) return;
+                commitNumber(
+                  borderRadius,
+                  0,
+                  100,
+                  "border_radius",
+                  overlay.borderRadius ?? 0,
                 );
               }}
               onKeyDown={(event) => {

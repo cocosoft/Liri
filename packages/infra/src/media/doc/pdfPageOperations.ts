@@ -949,6 +949,30 @@ export interface PdfStampOptions {
   fillColor?: string;
   bold?: boolean;
   textAlign?: 'left' | 'center' | 'right';
+  borderRadius?: number;
+}
+
+function roundedRectSvgPath(
+  width: number,
+  height: number,
+  radius: number
+): string {
+  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+  if (r <= 0) {
+    return `M 0 0 L ${width} 0 L ${width} ${-height} L 0 ${-height} Z`;
+  }
+  return [
+    `M ${r} 0`,
+    `L ${width - r} 0`,
+    `Q ${width} 0 ${width} ${-r}`,
+    `L ${width} ${-(height - r)}`,
+    `Q ${width} ${-height} ${width - r} ${-height}`,
+    `L ${r} ${-height}`,
+    `Q 0 ${-height} 0 ${-(height - r)}`,
+    `L 0 ${-r}`,
+    `Q 0 0 ${r} 0`,
+    'Z',
+  ].join(' ');
 }
 
 /** 在指定页叠加矢量印章框（边框 + 文字，不修改原页面内容流）。 */
@@ -1027,19 +1051,38 @@ export async function addPdfStampBuffer(
       : textAlign === 'right'
         ? x + width - textWidth - paddingX
         : x + (width - textWidth) / 2;
+  const borderRadius = options.borderRadius ?? 0;
+  if (!Number.isFinite(borderRadius) || borderRadius < 0) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '印章 borderRadius 必须是非负数值（pt）'
+    );
+  }
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
-    page.drawRectangle({
-      x,
-      y,
-      width,
-      height,
-      borderColor,
-      borderWidth,
-      ...(fillColor ? { color: fillColor } : {}),
-      opacity,
-      rotate: degrees(rotation),
-    });
+    if (borderRadius > 0) {
+      page.drawSvgPath(roundedRectSvgPath(width, height, borderRadius), {
+        x,
+        y,
+        borderColor,
+        borderWidth,
+        ...(fillColor ? { color: fillColor } : {}),
+        opacity,
+        rotate: degrees(rotation),
+      });
+    } else {
+      page.drawRectangle({
+        x,
+        y,
+        width,
+        height,
+        borderColor,
+        borderWidth,
+        ...(fillColor ? { color: fillColor } : {}),
+        opacity,
+        rotate: degrees(rotation),
+      });
+    }
     const textX = textXBase;
     const textY = y + (height - textHeight) / 2;
     const textOptions = {

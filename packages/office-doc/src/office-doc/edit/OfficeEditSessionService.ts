@@ -136,6 +136,7 @@ export interface OfficePdfOverlayInfo {
   bold?: boolean;
   textAlign?: string;
   annotationType?: string;
+  borderRadius?: number;
   reference?: string;
 }
 
@@ -511,6 +512,7 @@ export class OfficeEditSessionService {
           ? raw['imagePath']
           : undefined;
     const borderWidth = numOf(['border_width', 'borderWidth']);
+    const borderRadius = numOf(['border_radius', 'borderRadius']);
     const borderColor =
       typeof raw['border_color'] === 'string'
         ? raw['border_color']
@@ -559,6 +561,7 @@ export class OfficeEditSessionService {
       ...(bold !== undefined ? { bold } : {}),
       ...(textAlign !== undefined ? { textAlign } : {}),
       ...(annotationType !== undefined ? { annotationType } : {}),
+      ...(borderRadius !== undefined ? { borderRadius } : {}),
       ...(record.reference ? { reference: record.reference } : {}),
     };
   }

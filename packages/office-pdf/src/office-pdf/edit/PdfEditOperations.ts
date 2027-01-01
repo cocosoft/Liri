@@ -80,6 +80,8 @@ const PDF_OVERLAY_UPDATE_KEYS = [
   'bold',
   'text_align',
   'textAlign',
+  'border_radius',
+  'borderRadius',
   'annotation_type',
   'type',
   'kind',
@@ -643,6 +645,7 @@ export async function applyPdfEditOperation(
           str(operation, ['border_color', 'borderColor']) || undefined,
         fillColor: str(operation, ['fill_color', 'fillColor']) || undefined,
         bold: bool(operation, ['bold'], false),
+        borderRadius: num(operation, ['border_radius', 'borderRadius']),
         textAlign: (() => {
           const raw = str(operation, ['text_align', 'textAlign']);
           if (!raw) return undefined;

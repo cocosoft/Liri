@@ -448,6 +448,7 @@ export interface OfficePdfOverlayInfo {
   bold?: boolean;
   textAlign?: string;
   annotationType?: string;
+  borderRadius?: number;
   reference?: string;
 }
 

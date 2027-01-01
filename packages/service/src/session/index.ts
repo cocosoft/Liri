@@ -109,10 +109,6 @@ export {
   type SessionMessageSnapshotIdentity,
 } from './kernel/SessionMessageSnapshot.js';
 export {
-  buildLegacySessionUsageReport,
-  type LegacySessionUsageReport,
-} from './storage/LegacySessionUsageReport.js';
-export {
   runMaintenanceRecovery,
   type MaintenanceRecoveryEntryReport,
   type MaintenanceRecoveryReport,

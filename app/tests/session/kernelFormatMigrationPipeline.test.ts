@@ -16,7 +16,6 @@ import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPer
 import { defineSessionFormatMigration } from '@modules/session/kernel/SessionFormatChain';
 import { sessionFormatManifestChecksum } from '@modules/session/kernel/SessionFormatManifest';
 import { SessionFormatUnsupportedError } from '@modules/session/contracts/sessionPersistenceContract';
-import { buildLegacySessionUsageReport } from '@modules/session/storage/LegacySessionUsageReport';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -176,32 +175,5 @@ describe('Task 19 迁移管线与 manifest', () => {
     await expect(port.verifyFormat('s-fmt')).rejects.toBeInstanceOf(
       SessionFormatUnsupportedError
     );
-  });
-
-  test('旧会话收口报告只读统计，不修改目录', async () => {
-    const root = newRoot();
-    const sessionsRoot = join(root, 'sessions');
-    mkdirSync(join(sessionsRoot, 'hashA', 'session_a'), { recursive: true });
-    mkdirSync(join(sessionsRoot, 'hashA', 'session_b'), { recursive: true });
-    writeFileSync(
-      join(sessionsRoot, 'hashA', 'session_a', 'events.jsonl'),
-      '{}\n',
-      'utf-8'
-    );
-    writeFileSync(
-      join(sessionsRoot, 'hashA', 'session_a', 'messages.jsonl'),
-      '{}\n',
-      'utf-8'
-    );
-    writeFileSync(
-      join(sessionsRoot, 'hashA', 'session_b', 'messages.jsonl'),
-      '{}\n',
-      'utf-8'
-    );
-    const report = await buildLegacySessionUsageReport(sessionsRoot);
-    expect(report.totalLegacySessions).toBe(2);
-    expect(report.sessionsWithEventsJsonl).toBe(1);
-    expect(report.sessionsWithMessagesJsonl).toBe(2);
-    expect(report.sessionIds).toEqual(['session_a', 'session_b']);
   });
 });

@@ -1800,6 +1800,9 @@ export const createSessionSlice: StateCreator<
         isLoading: false,
       });
       get().deleteSession(id);
+      void import("@/stores/chat/sessionRuntimeStore").then(({ useSessionRuntimeStore }) =>
+        useSessionRuntimeStore.getState().clearRuntime(id),
+      );
       return true;
     };
 
@@ -1831,6 +1834,10 @@ export const createSessionSlice: StateCreator<
       const { staleSessionCache } =
         await import("@/stores/chat/chat-history.slice");
       staleSessionCache(id);
+      // #2847：删除会话后回收运行时桶，避免 runtimes 无界增长/状态继承
+      const { useSessionRuntimeStore } =
+        await import("@/stores/chat/sessionRuntimeStore");
+      useSessionRuntimeStore.getState().clearRuntime(id);
 
       if (bailIfStale()) return;
       const sessions = get().chatSessions.filter((s) => s.id !== id);
@@ -2046,6 +2053,13 @@ export const createSessionSlice: StateCreator<
     } catch {
       /* ignore */
     }
+    // #2847：批量清空时回收所有被删会话的运行时桶
+    void import("@/stores/chat/sessionRuntimeStore").then(
+      ({ useSessionRuntimeStore }) => {
+        const store = useSessionRuntimeStore.getState();
+        for (const id of targets) store.clearRuntime(id);
+      },
+    );
     logger.info("clearAllChatSessions:本地已清空，后台继续批删", {
       targetCount: targets.length,
     });

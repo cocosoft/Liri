@@ -31,6 +31,7 @@ import type {
   MessageGet,
 } from "./chat-message.types";
 import { useSessionRuntimeStore } from "./sessionRuntimeStore";
+import { staleSessionCache } from "./chat-history.slice";
 import { sendMessageImpl } from "./chat-message-send";
 import { streamMessageImpl } from "./chat-message-stream";
 import { setMessagesImpl } from "./chat-message-set-messages";
@@ -461,6 +462,8 @@ export const createMessageSlice: StateCreator<
       if (sessionId) bumpClientSessionEpoch(sessionId);
       if (sessionId) {
         get().clearSessionQueue(sessionId);
+        // #2846：清空成功必须失效该会话消息缓存，切走再切回不得命中旧缓存复活消息
+        staleSessionCache(sessionId);
       }
       if (sessionId && get().pausedStreams[sessionId]) {
         get().abortPausedStream(sessionId);
@@ -493,14 +496,8 @@ export const createMessageSlice: StateCreator<
         activeStreamSessionId: nextActive,
       });
       if (sessionId) {
-        useSessionRuntimeStore.getState().patchRuntime(sessionId, {
-          isStreaming: false,
-          isSending: false,
-          streamingStatus: "",
-          executionPhase: null,
-          error: null,
-          errorCode: null,
-        });
+        // #2847：清空会话历史后回收该会话运行时桶，避免 error/阶段状态残留
+        useSessionRuntimeStore.getState().clearRuntime(sessionId);
       }
     },
 

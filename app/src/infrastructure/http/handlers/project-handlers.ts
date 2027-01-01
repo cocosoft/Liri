@@ -470,6 +470,19 @@ export async function handleUpdateProject(
         return;
       }
     }
+    if (updates.status === 'completed' || updates.status === 'archived') {
+      // #2828：基于 daemon 权威流态拦截仍有后台/远端运行会话的项目归档/完成
+      const activeSessionIds = await findActiveProjectSessionIds(projectId);
+      if (activeSessionIds.length > 0) {
+        span?.setStatus({ code: SpanStatusCode.OK });
+        json(res, 409, {
+          error: '项目存在运行中的会话，请先停止后再操作',
+          code: 'project_sessions_active',
+          activeSessionIds,
+        });
+        return;
+      }
+    }
     const project = store.update(
       projectId,
       updates as Parameters<typeof store.update>[1]
@@ -737,6 +750,24 @@ export async function handleRelocateProject(
   }
 }
 
+/** #2828：查询项目下权威活跃流会话（daemon 运行态，覆盖后台/其它窗口会话） */
+async function findActiveProjectSessionIds(
+  projectId: string
+): Promise<string[]> {
+  const coreAPI = getCoreAPI();
+  const sessions = await coreAPI.listSessions({ includeTemporary: true });
+  return sessions
+    .filter((session) => {
+      const meta = session.metadata as Record<string, unknown> | undefined;
+      return meta?.projectId === projectId || meta?.workspaceId === projectId;
+    })
+    .filter(
+      (session) =>
+        coreAPI.chatManager?.isSessionStreaming?.(session.id) === true
+    )
+    .map((session) => session.id);
+}
+
 // ─── DELETE /v1/projects/:projectId — 删除项目 ───
 export async function handleDeleteProject(
   req: http.IncomingMessage,
@@ -749,6 +780,17 @@ export async function handleDeleteProject(
   span?.setAttribute('projectId', projectId);
   try {
     const store = await getProjectStore();
+    // #2828：删除前同样校验权威活跃会话，覆盖后台/其它标签页任务
+    const activeSessionIds = await findActiveProjectSessionIds(projectId);
+    if (activeSessionIds.length > 0) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 409, {
+        error: '项目存在运行中的会话，请先停止后再删除',
+        code: 'project_sessions_active',
+        activeSessionIds,
+      });
+      return;
+    }
     const deleted = store.delete(projectId);
     // 2026-11-03：删项目必须通知进程内订阅者（`alwaysOnEntry` 据此注销该项目的自主执行运行时）。
     // 此前只删实体 ⇒ 运行时继续每 5 分钟 tick 一个已删项目（工作项/报告仍产出）。

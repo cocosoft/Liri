@@ -25,7 +25,7 @@
  * **范围（本批仅 `project-artifact-handlers.ts` 的**动态**取用）**：
  * `createProjectHistoryStore(projectId)` + `store.getGrouped(since)` × 1。
  * ⚠️ `project` 域其余并集（`project-handlers` · `project-artifact-handlers` 的 **静态**
- * `ProjectContextService` / `ImplicitEngineHook`，
+ * `ImplicitEngineHook`，
  * 共 6 处）**未纳入本批**，见 spec §3.14。
  */
 
@@ -87,11 +87,6 @@ export interface ProjectOpsPort {
   ): Promise<ProjectRequirementCoverageDto[]>;
 
   // ---- `project` 域静态面（2026-09-30 台账 D-117）----
-  /**
-   * 原 `ProjectContextService.parseRulesFile(rulesPath)`
-   * （调用方仅读 `.length` 与整数组 `JSON.stringify` ⇒ `unknown[]`）。
-   */
-  parseProjectRulesFile(rulesPath: string): Promise<unknown[]>;
   /** 原 `ImplicitEngineHook.persist(projectId, text, projectsDir)` */
   persistImplicitEngine(
     projectId: string,

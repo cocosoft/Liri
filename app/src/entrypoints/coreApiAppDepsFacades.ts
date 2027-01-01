@@ -330,11 +330,6 @@ export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
       },
 
       // ---- `project` 域静态面（2026-09-30 台账 D-117）----
-      parseProjectRulesFile: async (rulesPath: string) => {
-        const { ProjectContextService } =
-          await import('@modules/project/ProjectContextService');
-        return ProjectContextService.parseRulesFile(rulesPath);
-      },
       persistImplicitEngine: async (
         projectId: string,
         text: string,

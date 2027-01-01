@@ -29,4 +29,3 @@ export function channelPath(projectDir: string, ...segments: string[]): string {
 export function channelRepoRel(...segments: string[]): string {
   return [CHANNEL_SRC_REL, ...segments].join('/');
 }
-

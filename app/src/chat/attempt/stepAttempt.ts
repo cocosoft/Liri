@@ -58,7 +58,7 @@ import {
   ErrorCategory,
   ErrorSeverity,
 } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { StreamingThinkScrubber } from '@openliri/service/streaming';
 import { getOutputGuardRegistry } from '@openliri/infra/security';
 import {
@@ -352,7 +352,7 @@ export async function* runStepAttempt(
     };
     {
       const TTFB_MAX_WAIT_MS = Number(
-        configManager.env('TTFB_MAX_WAIT_MS') ??
+        getRuntimeConfig<string>('chat.ttfbMaxWaitMs') ||
           String(policy.firstChunkTimeoutMs)
       );
       // P2-2（2026-09-23）：**请求发出前**落 `request/start`（D4：失败也保留），
@@ -532,7 +532,7 @@ export async function* runStepAttempt(
         // N-12 后续（2026-11-06）：改为 10s 一片 + 心跳日志（`chunk_idle_heartbeat`），
         // 不再是一次 120s 静默竞速（等待逻辑见 `../orchestrator/chunkIdleWait`）。
         const IDLE_CHUNK_TIMEOUT_MS = Number(
-          configManager.env('STREAM_IDLE_TIMEOUT_MS') ?? '120000'
+          getRuntimeConfig<string>('chat.streamIdleTimeoutMs') ?? '120000'
         );
         result = await awaitNextChunkWithHeartbeat({
           next: gen.next(),

@@ -1,4 +1,4 @@
-import { configManager, getRuntimeConfig } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type {
   ContentReplacementState,
   ContentReplacementRecord,
@@ -154,7 +154,7 @@ export function reconstructContentReplacementState(
 }
 
 export function getPerMessageBudgetLimit(): number {
-  const envLimit = configManager.env('MAX_TOOL_RESULTS_PER_MESSAGE_CHARS');
+  const envLimit = getRuntimeConfig<string>('tools.maxToolResultsPerMessageChars');
   if (envLimit) {
     const parsed = parseInt(envLimit, 10);
     if (!isNaN(parsed) && parsed > 0) return parsed;

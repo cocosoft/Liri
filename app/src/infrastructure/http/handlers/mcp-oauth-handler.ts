@@ -12,7 +12,7 @@ import { mcpAuthManager } from '@openliri/mcp/auth/MCPAuth';
 import type { MCPOAuthConfig } from '@openliri/mcp/auth/types';
 import type { McpOAuthConfig } from '@openliri/mcp/types';
 import { readMcpConfig } from '@openliri/service/mcp';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   DEFAULT_HTTP_PORT,
@@ -109,7 +109,7 @@ export async function handleMCPOAuthCallback(
 
     // 从 MCP 配置中读取该服务器的 OAuth 配置
     const configPath =
-      configManager.env('MCP_CONFIG_PATH') || './mcp.config.json';
+      getRuntimeConfig<string>('mcp.configPath') || './mcp.config.json';
     const servers = readMcpConfig(configPath);
     const mcpConfig = servers[serverKey];
     if (!mcpConfig || !mcpConfig.oauth) {

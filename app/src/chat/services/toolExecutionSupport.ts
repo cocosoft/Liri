@@ -44,7 +44,7 @@ import {
 import type { Tool } from '../../tools/types/Tool';
 import { getApprovalPreview } from '@openliri/tool-runtime';
 import { estimateTokens } from '@modules/ai';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { taskOrchestrator } from '@modules/tasks';
 import {
   buildAgentProgressPartial,
@@ -156,7 +156,7 @@ export function resolveSlowToolWarnMs(
 /** 读取 env 统一出入口；配置层不可用（如单测未初始化）⇒ 返回 undefined 走默认值 */
 export function readSlowToolWarnEnv(): string | undefined {
   try {
-    return configManager.env('TOOL_SLOW_WARN_MS');
+    return getRuntimeConfig<string>('tools.slowWarnMs');
   } catch {
     // @ignore-catch — 配置层不可用等价于"未配置"，退化为默认阈值；不影响工具执行（CS03）
     return undefined;

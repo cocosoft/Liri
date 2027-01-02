@@ -17,7 +17,7 @@ import { getMCPServerManager } from '@openliri/mcp/MCPServerManager';
 import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
 // 2026-10-01 B18-c：**删除** `import { toolScopeManager } from '../tool/ToolScopeManager'` ——
 // 它构成 `mcp(service) -> tool(app)` 倒挂。P32 迁包后进一步收口为下方注入端口。
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('mcp:MCPTool');
@@ -51,7 +51,7 @@ let _autoApproveCache: Map<string, string[]> | null = null;
 function getAutoApproveList(serverName: string): string[] {
   if (!_autoApproveCache) {
     try {
-      const raw = configManager.env('MCP_AUTO_APPROVE');
+      const raw = getRuntimeConfig<string>('mcp.autoApprove');
       _autoApproveCache = new Map();
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, string[]>;

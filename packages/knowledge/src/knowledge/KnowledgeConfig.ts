@@ -14,7 +14,7 @@ import { join } from 'path';
 import { readFile } from 'fs/promises';
 import { existsSync, readFileSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 
@@ -123,8 +123,8 @@ function validNumber(
  */
 export function isKnowledgeOcrEnabled(): boolean {
   // 经统一出入口（R05-012）
-  const env = configManager.env('KNOWLEDGE_PDF_OCR');
-  if (env !== undefined) {
+  const env = getRuntimeConfig<string>('knowledge.pdfOcr');
+  if (env !== '') {
     return env === '1' || env.toLowerCase() === 'true';
   }
   try {

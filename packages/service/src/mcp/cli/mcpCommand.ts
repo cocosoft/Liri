@@ -4,7 +4,7 @@
  */
 
 import { Command } from 'commander';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getMCPServerManager } from '@openliri/mcp/MCPServerManager';
 import { MCPServerConfig } from '../types';
 import { readMcpConfig, writeMcpConfig } from '../utils/mcpConfig';
@@ -24,7 +24,7 @@ export function createMcpCommand(): Command {
   const mcpCommand = new Command('mcp');
   const serverManager = getMCPServerManager();
   const configPath =
-    configManager.env('MCP_CONFIG_PATH') || './mcp.config.json';
+    getRuntimeConfig<string>('mcp.configPath') || './mcp.config.json';
 
   mcpCommand
     .description('Manage MCP (Model Context Protocol) servers and tools')

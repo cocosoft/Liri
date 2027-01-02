@@ -1,7 +1,7 @@
 /**
  * 知识库 LLM 统一调用入口：预算检查 + token 记账 + 超时 AbortSignal。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { KNOWLEDGE_LLM_CALL_TIMEOUT_MS } from './defaults';
@@ -31,7 +31,7 @@ export function isKnowledgeLlmBudgetExceededError(
 
 /** 解析单次 LLM 调用超时（env 可覆盖） */
 export function resolveKnowledgeLlmTimeoutMs(): number {
-  const raw = configManager.env('KNOWLEDGE_LLM_TIMEOUT_MS');
+  const raw = getRuntimeConfig<string>('knowledge.llmTimeoutMs');
   const parsed = raw ? Number(raw) : NaN;
   return Number.isFinite(parsed) && parsed > 0
     ? parsed

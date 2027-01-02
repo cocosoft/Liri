@@ -34,7 +34,7 @@
  *  - 新行为统一由 `FEATURE_BUDGET_SUSPEND_RESUME`（**默认开**；`=false` 即关）门控 ⇒ 关时零行为变更。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { publishStateProjection } from '@openliri/infra/state/engine/projectionBroker';
 import {
@@ -135,7 +135,7 @@ export const BUDGET_RESUME_MAX_PER_WAKE = resolveBudgetResumeMaxPerWake();
 /** 解析唤醒上限（env 优先，非法/异常 ⇒ 默认 3）；导出供测试锁定 env 键名。 */
 export function resolveBudgetResumeMaxPerWake(): number {
   try {
-    const raw = configManager.env('BUDGET_RESUME_MAX_PER_WAKE');
+    const raw = getRuntimeConfig<string>('query.budgetResumeMaxPerWake');
     const parsed = Number.parseInt(raw ?? '', 10);
     return Number.isInteger(parsed) && parsed > 0
       ? parsed

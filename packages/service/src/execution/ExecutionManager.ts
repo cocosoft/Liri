@@ -9,7 +9,7 @@
  * PR1 为**进程内内存视图**（默认零行为变更）；PR5 起由 DB 派生（durable + recovery）。
  */
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { StaleExecutionError } from './errors';
 import { ExecutionLease } from './ExecutionLease';
 import type { ExecutionStore } from './ExecutionStore';
@@ -45,7 +45,7 @@ export const DEFAULT_EXEC_HEARTBEAT_STALE_MS = 90_000;
 
 /** 解析心跳陈旧阈值（env 非法/缺省 ⇒ 默认值） */
 export function resolveHeartbeatStaleMs(): number {
-  const raw = configManager.env('EXEC_HEARTBEAT_STALE_MS');
+  const raw = getRuntimeConfig<string>('service.execHeartbeatStaleMs');
   const n = raw ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_EXEC_HEARTBEAT_STALE_MS;
 }

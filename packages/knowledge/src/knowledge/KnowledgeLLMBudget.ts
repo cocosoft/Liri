@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 
 const logger = getLogger('knowledge:llmBudget');
@@ -53,11 +53,11 @@ export class KnowledgeLLMBudget {
 
   constructor(dailyBudget?: number, hourlyBudget?: number, statePath?: string) {
     const envDaily = parseInt(
-      configManager.env('KNOWLEDGE_LLM_DAILY_BUDGET') ?? '100000',
+      getRuntimeConfig<string>('knowledge.llmDailyBudget') ?? '100000',
       10
     );
     const envHourly = parseInt(
-      configManager.env('KNOWLEDGE_LLM_HOURLY_BUDGET') ?? '20000',
+      getRuntimeConfig<string>('knowledge.llmHourlyBudget') ?? '20000',
       10
     );
     this.dailyBudget = normalizeBudget(dailyBudget ?? envDaily, 100000);

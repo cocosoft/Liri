@@ -13,7 +13,7 @@ import {
 // 在**异步入口**取一次句柄后**显式下传**给同步 helper —— 方案 A）。
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { AiOpsPort, SystemPromptContextDto } from '../../ports/aiOpsPorts';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { providerPromptRegistry } from './ProviderPromptPlugin';
 import { getLogger } from '@openliri/infra/monitoring';
 import { setCurrentSessionContext } from './MemoryPromptProvider';
@@ -511,7 +511,7 @@ function computeDynamicDrops(
 function resolveDynamicBudgetTokens(explicit?: number): number | undefined {
   if (explicit !== undefined && explicit >= 0) return explicit;
   // 经统一出入口（R05-012）
-  const raw = configManager.env('PROMPT_DYNAMIC_BUDGET_TOKENS');
+  const raw = getRuntimeConfig<string>('prompt.dynamicBudgetTokens');
   if (!raw) return undefined;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : undefined;

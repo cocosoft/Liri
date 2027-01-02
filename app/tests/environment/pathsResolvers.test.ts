@@ -28,6 +28,10 @@ import {
   resolveMcpProjectConfigPath,
   resolvePluginDataDir,
   resolveExtensionFeedbackDir,
+  resolveAppLogPath,
+  resolveGlobalMemoryDir,
+  resolveFeatureFlagsPath,
+  resolveDiagnosticsDir,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -161,13 +165,17 @@ describe('user path resolvers', () => {
   });
 
   it('should resolve project prompts dir', () => {
-    const result = resolveProjectPromptsDir({ LIRI_PROJECT_DIR: '/test/project' });
+    const result = resolveProjectPromptsDir({
+      LIRI_PROJECT_DIR: '/test/project',
+    });
     expect(result).toContain('.liri');
     expect(result).toContain('prompts');
   });
 
   it('should resolve MCP global config path', () => {
-    const result = resolveMcpGlobalConfigPath({ LIRI_HOME: '/home/user/.pyapp' });
+    const result = resolveMcpGlobalConfigPath({
+      LIRI_HOME: '/home/user/.pyapp',
+    });
     expect(result).toContain('pyapp');
     expect(result).toContain('mcp.json');
   });
@@ -197,6 +205,30 @@ describe('user path resolvers', () => {
     });
     expect(result).toContain('pyapp');
     expect(result).toContain('extension-feedback');
+  });
+
+  it('should resolve app log path', () => {
+    const result = resolveAppLogPath({ LIRI_DATA_DIR: '/data/path' });
+    expect(result).toContain('logs');
+    expect(result).toContain('app.log');
+  });
+
+  it('should resolve global memory dir', () => {
+    const result = resolveGlobalMemoryDir({ LIRI_DATA_DIR: '/data/path' });
+    expect(result).toContain('memory');
+    expect(result).toContain('global');
+  });
+
+  it('should resolve feature flags path', () => {
+    const result = resolveFeatureFlagsPath({ LIRI_HOME: '/home/user/.pyapp' });
+    expect(result).toContain('pyapp');
+    expect(result).toContain('flags.json');
+  });
+
+  it('should resolve diagnostics dir', () => {
+    const result = resolveDiagnosticsDir({ LIRI_HOME: '/home/user/.pyapp' });
+    expect(result).toContain('pyapp');
+    expect(result).toContain('diagnostics');
   });
 
   it('should resolve user config path', () => {

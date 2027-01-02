@@ -553,6 +553,13 @@ export function resolveTeamMemoryDir(
   return join(resolveDataDir(env), 'team-memory');
 }
 
+/** 全局记忆子目录（app/data/memory/global/） */
+export function resolveGlobalMemoryDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveMemoryDir(env), 'global');
+}
+
 /**
  * **提示演化覆盖层**目录（T-②06：经验自动演化产物）。
  *
@@ -611,6 +618,13 @@ export function resolveSnapshotsDir(
 /** 日志目录（app/data/logs/） */
 export function resolveLogsDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolveDataDir(env), 'logs');
+}
+
+/** 应用日志文件（app/data/logs/app.log） */
+export function resolveAppLogPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveLogsDir(env), 'app.log');
 }
 
 /** 会话制品目录（app/data/artifacts/） */
@@ -705,6 +719,13 @@ export function resolveUserConfigPath(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   return join(resolvePyappHome(env), 'config.json');
+}
+
+/** 用户功能开关文件（~/.pyapp/flags.json） */
+export function resolveFeatureFlagsPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'flags.json');
 }
 
 /** 用户设置（~/.pyapp/settings.json） */
@@ -1000,6 +1021,13 @@ export function resolveAttachmentsDateDir(
 /** 用户输出目录（~/.pyapp/output/）—— 用户生产文件的默认导出位置 */
 export function resolveOutputDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolvePyappHome(env), 'output');
+}
+
+/** 诊断包输出目录（~/.pyapp/diagnostics/） */
+export function resolveDiagnosticsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'diagnostics');
 }
 
 /** 用户临时文件目录（~/.pyapp/temp/）—— 临时文件的统一存放位置，启动时可清理 */

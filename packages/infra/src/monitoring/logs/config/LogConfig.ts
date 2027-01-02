@@ -3,8 +3,7 @@
  * 对标 CC 的日志配置管理机制
  */
 
-import { resolveLogsDir } from '@openliri/infra/environment';
-import { join } from 'path';
+import { resolveAppLogPath } from '@openliri/infra/environment';
 import { LogLevel } from '../Logger.js';
 
 /**
@@ -76,7 +75,7 @@ export class LogConfigManager {
               {
                 type: 'file' as const,
                 level: LogLevel.DEBUG,
-                path: join(resolveLogsDir(), 'app.log'),
+                path: resolveAppLogPath(),
                 format: 'json' as const,
               },
             ]),

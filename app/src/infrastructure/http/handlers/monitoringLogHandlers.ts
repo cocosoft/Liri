@@ -13,7 +13,7 @@ import {
   LOG_RETENTION_POLICY,
   logDiagnostic,
 } from '@openliri/infra/monitoring';
-import { resolveLogsDir } from '@openliri/infra/environment';
+import { resolveAppLogPath, resolveLogsDir } from '@openliri/infra/environment';
 import { formatApplicationDateKey } from '@openliri/infra/config';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
@@ -195,7 +195,7 @@ export async function handleMonitorLogDiagnostics(
 ): Promise<void> {
   try {
     const logsDir = resolveLogsDir();
-    const appLogPath = join(logsDir, 'app.log');
+    const appLogPath = resolveAppLogPath();
     const diagnostic = await logDiagnostic.diagnose(appLogPath);
 
     const files: Array<{ name: string; size: number; mtimeMs: number }> = [];

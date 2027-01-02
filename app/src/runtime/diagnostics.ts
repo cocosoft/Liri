@@ -31,9 +31,10 @@ import { join } from 'path';
 import AdmZip from 'adm-zip';
 import { APP_VERSION } from '@openliri/infra/constants';
 import {
-  resolveLogsDir,
-  resolveMemoryDir,
-  resolvePyappHome,
+  resolveAppLogPath,
+  resolveFeatureFlagsPath,
+  resolveDiagnosticsDir,
+  resolveGlobalMemoryDir,
 } from '@openliri/infra/environment';
 import { resolveBuildIdentity } from '@openliri/infra/runtimeHost/buildIdentity';
 import { configManager } from '@openliri/infra/config';
@@ -106,7 +107,7 @@ export function redactDiagnosticText(text: string): string {
  * 读最近一条 ERROR 日志（只读 `app.log` 尾部窗口，不加载整份日志）
  */
 function readLastError(): DiagnosticsBundle['lastError'] {
-  const logPath = join(resolveLogsDir(), 'app.log');
+  const logPath = resolveAppLogPath();
   if (!existsSync(logPath)) return null;
 
   let raw = '';
@@ -159,7 +160,7 @@ function readLastError(): DiagnosticsBundle['lastError'] {
  * 读实际记忆 schema 版本（取最新一份全局记忆；缺 `schemaVersion` 按读取路径口径记为 1）
  */
 function readObservedMemorySchemaVersion(): number | null {
-  const globalDir = join(resolveMemoryDir(), 'global');
+  const globalDir = resolveGlobalMemoryDir();
   if (!existsSync(globalDir)) return null;
 
   let files: string[];
@@ -239,7 +240,7 @@ export async function exportDiagnosticsZip(
     );
   }
 
-  const targetDir = outputDir ?? join(resolvePyappHome(), 'diagnostics');
+  const targetDir = outputDir ?? resolveDiagnosticsDir();
   mkdirSync(targetDir, { recursive: true });
 
   const payload = JSON.stringify(
@@ -273,7 +274,7 @@ const featureFlagsLogger = getLogger('runtime:featureFlags');
 
 /** 开关文件路径（`~/.pyapp/flags.json`） */
 function resolveFlagsPath(): string {
-  return join(resolvePyappHome(), 'flags.json');
+  return resolveFeatureFlagsPath();
 }
 
 let cached: {

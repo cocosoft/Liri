@@ -1,6 +1,6 @@
 # 前端 localStorage/sessionStorage 清单与敏感数据策略（#2968，2027-01-02）
 
-- 状态：🚧 进行中（已完成 38 个生产文件 / 96 个 storage 访问点的逐文件 / 逐 key 表达式登记、敏感数据策略与新增访问门禁；统一 storage service 迁移与未设上限 key 的 TTL/清理实现仍待推进）
+- 状态：🚧 进行中（已完成 38 个生产文件 / 96 个 storage 访问点的逐文件 / 逐 key 表达式登记、敏感数据策略与新增访问门禁；已新增统一 `StorageService`（命名空间/版本/TTL/legacyKey 迁移/fail-safe/清理）与单测；现有 38 文件的直接调用迁移与未设上限 key 的 TTL/清理接线仍待推进）
 - 关联：Issue #2968；扫描口径 `client/src/**/*.ts(x)`（排除 tests/__tests__、*.test.*、*.d.ts）file owner：core-skeleton-governance；复审：2027-06-30
 - 事实源：`.trae/architecture/frontend-storage-registry.json`
 
@@ -28,9 +28,19 @@
 
 验证：`bun test tests/gates/frontendStorageRegistry.test.ts` → **2 pass / 0 fail**（288 expects）。
 
-## 3. 仍未完成（本 issue 保持开启）
+## 3. 统一 StorageService（2027-01-02 新增）
 
-- **统一 storage service**：尚未新增/迁移到带命名空间、版本、TTL、配额、测试隔离、容错的统一封装；当前为清单 + 门禁冻结 + 敏感策略。
-- **迁移直接调用**：38 个文件仍直接调用 localStorage/sessionStorage，后续按 owner/批次迁入统一 service（先 auth/media cache/chat draft，再 UI 偏好）。
-- **TTL/清理实现**：部分 user-content/缓存键（如 office chat、batch analysis、task history、notes recent）已有上限或清空入口，但尚未统一 TTL 与自动清理；需补清理/过期测试。
+- `shared/utils/storageService.ts`：
+  - 命名空间 + 版本化 key：`<namespace>:v<version>:<name>`；
+  - 统一 JSON envelope `{ v, value, exp? }`，TTL 过期读取返回 fallback 并清理 key；
+  - `legacyKey` 一次性读取旧裸 key 并迁到新 key（字符串/JSON 两种）；
+  - `get/set/getString/setString/remove/clearNamespace/sweepExpired`；
+  - storage 读写/配额异常 fail-safe（读取 fallback、写入 false），损坏 envelope 自清理；
+  - 依赖注入 `StorageLike`，单测可注入内存实现，不依赖 window。
+- 单测 `app/tests/utils/storageService.test.ts`：**5 pass / 0 fail**（26 expects），覆盖命名空间隔离、TTL、legacy 迁移、清理范围、损坏/异常 fail-safe。
+
+## 4. 仍未完成（本 issue 保持开启）
+
+- **迁移直接调用**：38 个文件仍直接调用 localStorage/sessionStorage（已登记冻结），后续按 owner/批次迁入统一 `StorageService`（先 auth/media cache/chat draft，再 UI 偏好）；迁移时用 `legacyKey` 保留旧数据并同步更新 registry。
+- **TTL/清理接线**：部分 user-content/缓存键（如 office chat、batch analysis、task history、notes recent）已有上限或清空入口，但尚未统一调用 `sweepExpired()` 与统一 TTL；需补清理/过期测试。
 - 本 issue 关闭前须完成上述迁移并保持本 registry 同步（新增/变更仍走登记）。

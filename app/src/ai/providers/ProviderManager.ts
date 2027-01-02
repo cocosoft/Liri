@@ -143,7 +143,7 @@ export class ProviderManager {
     try {
       this.db?.close();
     } catch {
-      // 已关闭 / 关闭中：忽略（幂等）
+      // @ignore-catch — 已关闭/关闭中，close 幂等忽略
     }
     this.db = null;
     this.initialized = false;
@@ -221,7 +221,7 @@ export class ProviderManager {
         `ALTER TABLE ${PROVIDERS_TABLE} ADD COLUMN category TEXT`
       );
     } catch (err) {
-      // 列已存在，忽略
+      // @ignore-catch — category 列已存在，迁移忽略
     }
 
     // 迁移：为已存在的 DB 添加 requires_auth 列（如果不存在）
@@ -230,7 +230,7 @@ export class ProviderManager {
         `ALTER TABLE ${PROVIDERS_TABLE} ADD COLUMN requires_auth INTEGER NOT NULL DEFAULT 1`
       );
     } catch (err) {
-      // 列已存在，忽略
+      // @ignore-catch — requires_auth 列已存在，迁移忽略
     }
 
     // 迁移：为已存在的 DB 添加 owner_key 列（如果不存在）。旧库（单身份）仍是
@@ -240,7 +240,7 @@ export class ProviderManager {
         `ALTER TABLE ${PROVIDERS_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`
       );
     } catch (err) {
-      // 列已存在，忽略
+      // @ignore-catch — owner_key 列已存在，迁移忽略
     }
 
     await this.runAsync(`
@@ -304,6 +304,7 @@ export class ProviderManager {
           const raw = row.headers as string;
           return raw ? JSON.parse(raw) : undefined;
         } catch (err) {
+          // @ignore-catch — headers JSON 解析失败按未配置返回 undefined
           return undefined;
         }
       })(),

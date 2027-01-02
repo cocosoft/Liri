@@ -13,8 +13,8 @@
     "reported": 4800,
     "rethrow": 488,
     "structured": 486,
-    "ignoreCatch": 1109,
-    "silent": 1405
+    "ignoreCatch": 1114,
+    "silent": 1400
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -60,7 +60,6 @@
     "app/src/ai/providers/OpenAIProvider.ts": 3,
     "app/src/ai/providers/openAIProviderMedia.ts": 1,
     "app/src/ai/providers/openaiStreamFailure.ts": 1,
-    "app/src/ai/providers/ProviderManager.ts": 5,
     "app/src/ai/providers/ProviderSyncService.ts": 1,
     "app/src/ai/providers/SpeedTestService.ts": 1,
     "app/src/ai/providers/streamToolCalls.ts": 2,

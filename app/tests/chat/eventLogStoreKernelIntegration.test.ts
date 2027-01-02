@@ -73,7 +73,7 @@ function ev(
 async function setup() {
   const root = newRoot();
   const port = new JsonlSessionPersistence(join(root, 'kernel'));
-    const runtime = new KernelSessionRuntime({
+  const runtime = new KernelSessionRuntime({
     port,
   });
   const append = createKernelStreamAppend(runtime, {
@@ -127,9 +127,4 @@ describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
     expect((await runtime.readAllEvents('s-inv')).length).toBe(1);
     await runtime.close();
   });
-
 });
-
-
-
-

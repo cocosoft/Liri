@@ -1,6 +1,6 @@
 # 核心骨架硬化 1/3：权限单一决策链（0.5.0 最小切片，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02 同步：PERM-1 已删除旧门面（#2963）、PERM-2 MCP/HTTP 文件入口已统一、PERM-3 已删除 security 权限视图与规则注入端口、PERM-4b/5 已缩减 allowlist 并把入口/领域边界写入规则、PERM-6 领域边界测试已补（ChannelPermission/TeamStore/SecurityManager/ReadProtection/DirectoryScope）、权限 hook allow 已加固为不得越过 deny、治理层 ask 已改为 fail-closed；租户隔离全量回归 29 文件 123 用例 117 pass / 6 既有失败（注册/口令/会话归属，未涉及本任务改动））
+- 状态：🚧 进行中（2027-01-02 同步：PERM-1 已删除旧门面（#2963）、PERM-2 MCP/HTTP 文件入口已统一、PERM-3 已删除 security 权限视图与规则注入端口、PERM-4b/5 已缩减 allowlist 并把入口/领域边界写入规则、PERM-6 领域边界测试已补（ChannelPermission/TeamStore/SecurityManager/ReadProtection/DirectoryScope）、权限 hook allow 已加固为不得越过 deny、治理层 ask 已改为 fail-closed；租户隔离全量回归 29 文件 123 用例 123 pass / 0 fail；完整 permission 套件 105 文件 1071 用例 1071 pass / 0 fail；app `tsc --noEmit` 通过）
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §3
 - 目标窗口：0.5.0 前完成 P0（安全逃逸点清零 + 入口统一 + 负向门禁）；P1 领域权限边界可随后续迭代
 
@@ -85,7 +85,7 @@
 | **PERM-3 解决双 PermissionManager 歧义** | `packages/infra/src/security/SecurityPermissionView.ts` 已按 CD07 删除（2027-01-02，零生产消费者；`permissionRuleSource` 同步删除）；`SecurityIntegration.checkSecurity` 仅做安全分析 + 沙箱要求，`CompleteSecuritySystem`/`SecurityIntegration` 移除 `getPermissionManager`；`CompleteSecuritySystem`/`PermissionWrapper` 同步评估 | 全仓仅一个 `PermissionManager` 名称/职责；第二套安全权限视图/工具授权判定已删除；测试全绿 |
 | **PERM-4 负向门禁扩展** | 扩展 `scripts/lint-permission-single-source.ts`：禁止新增 `allowed: true` 权限桩、禁止非 `infra/permission` 文件定义工具授权决策函数、要求 HTTP/MCP/工具入口调用统一 `authorize*`；输入缺失 fail-closed；门禁自证 | 门禁负向样例（新增桩/第二决策入口/绕过调用）必红；现有代码通过 |
 | **PERM-5 规则与文档同步** | 更新 `tool-governance.md` / `architecture-compliance.md` / 相关 spec：明确工具/文件/MCP/沙箱/领域权限边界与唯一决策链；删除过时旧路径说明 | 规则无冲突；`lint:arch` / permission gate 通过 |
-| **PERM-6（P1，非 0.5.0 阻断）** | 通道/团队/租户领域授权与统一内核的边界测试、审计归因、租户隔离回归；`ChannelPermission`（`channelPermissionBoundary.test.ts`）、`TeamStore`（`teamStorePermissionBoundary.test.ts`）、`SecurityManager`（`securityManagerPathBoundary.test.ts`）、`ReadProtectionService`（`readProtectionSymlink.test.ts`）、`DirectoryScopeRestriction`（`directoryScopeBoundary.test.ts`）边界测试已补；租户隔离全量回归 29 文件 123 用例：117 pass / 6 既有失败（`tenantRegistration` / `tenantUserAdmin` / `tenantUserCreateValidation` / `commandSessionTenantTokenGuard`，与本任务改动无关，单独复跑同样失败） | 领域权限测试 + 安全回归（剩余 6 个既有失败待对应会话处理） |
+| **PERM-6（P1，非 0.5.0 阻断）** | 通道/团队/租户领域授权与统一内核的边界测试、审计归因、租户隔离回归；`ChannelPermission`（`channelPermissionBoundary.test.ts`）、`TeamStore`（`teamStorePermissionBoundary.test.ts`）、`SecurityManager`（`securityManagerPathBoundary.test.ts` / `securityManagerCommandBoundary.test.ts`）、`ReadProtectionService`（`readProtectionSymlink.test.ts`）、`DirectoryScopeRestriction`（`directoryScopeBoundary.test.ts`）边界测试已补；租户隔离全量回归 29 文件 123 用例：123 pass / 0 fail | 领域权限测试 + 安全回归全部通过 |
 
 ---
 
@@ -95,7 +95,7 @@
 - **MCP 入口**：`app/src/entrypoints/mcp.ts` 的 `CallTool` 经 `handleMcpCallTool` → `executeMcpToolCall` → `ToolManager.executeTool` → `authorizeToolCall`；deny/ask 不执行工具，由 `app/tests/mcp/mcpToolAuthorization.test.ts` 覆盖；
 - **HTTP 文件入口**：`handler-utils.checkFilePathPermission` 保留白名单/沙箱前置校验并委托 `authorizeToolCall`（`READ_FILE→file_read`、`WRITE_FILE→file_write`，非文件权限/ask fail-closed），由 `app/tests/http/filePathPermission.test.ts` 覆盖；
 - **Security 视图边界**：`SecurityPermissionView` 及 `permissionRuleSource` 已删除；`SecurityIntegration.checkSecurity` 仅做安全分析 + 沙箱要求，`app/tests/security/securityIntegrationNoToolPermissionDecision.test.ts` 锁定源码不再引用旧视图/`checkToolPermission`；
-- **领域边界**：`ChannelPermission` 默认 fail-closed `ask_each_time` 与 tool/resource 覆盖规则由 `channelPermissionBoundary.test.ts` 覆盖；`TeamStore` 角色/持久化由 `teamStorePermissionBoundary.test.ts` 覆盖；`SecurityManager` / `ReadProtectionService` / `DirectoryScopeRestriction` 路径与符号链接边界分别由 `securityManagerPathBoundary.test.ts` / `readProtectionSymlink.test.ts` / `directoryScopeBoundary.test.ts` 覆盖；租户隔离全量回归 29 文件 123 用例：117 pass / 6 既有失败（注册/口令/会话归属，未涉及本任务改动）；
+- **领域边界**：`ChannelPermission` 默认 fail-closed `ask_each_time` 与 tool/resource 覆盖规则由 `channelPermissionBoundary.test.ts` 覆盖；`TeamStore` 角色/持久化由 `teamStorePermissionBoundary.test.ts` 覆盖；`SecurityManager` / `ReadProtectionService` / `DirectoryScopeRestriction` 路径与符号链接边界分别由 `securityManagerPathBoundary.test.ts` / `readProtectionSymlink.test.ts` / `directoryScopeBoundary.test.ts` 覆盖；租户隔离全量回归 29 文件 123 用例：123 pass / 0 fail；完整 permission 套件 105 文件 1071 用例：1071 pass / 0 fail；
 - **放行桩**：`ToolPermissionManager` 已不存在或任何调用 fail-closed；静态门禁能拦截新增桩；
 - **双轨**：全仓同名 `PermissionManager` 仅剩一个职责；`security/` 若保留必须改名且不被当作工具授权内核；
 - **审批**：`ask` 不执行工具；有会话/审批通道时走原 Inbox/审批链并提交卡片，无会话上下文的入口（MCP stdio、HTTP 文件入口）不建卡并如实返回“未提交审批卡”且 fail-closed；批准后不会再次被另一层否决（既有 INV-EC-A1/A2 不回归）；

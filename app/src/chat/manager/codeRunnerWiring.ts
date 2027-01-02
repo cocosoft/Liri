@@ -68,9 +68,7 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
       const sid = deps.getCurrentSessionId();
       if (!sid) return { unavailable: true, reason: 'no active session' };
       const query = { limit: opts?.limit ?? 100 };
-      return deps.readSessionEvents
-        ? deps.readSessionEvents(sid, query)
-        : [];
+      return deps.readSessionEvents ? deps.readSessionEvents(sid, query) : [];
     },
     writeEvent: async (type, data) => {
       const sid = deps.getCurrentSessionId();
@@ -120,5 +118,3 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
   });
   logger.info('CodeRunner runtime deps wired (CODE_MODE enabled)');
 }
-
-

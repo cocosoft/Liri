@@ -28,8 +28,7 @@ afterEach(() => setSessionGatewayKernelReadProvider(null));
 
 function makeSubject(events: LiriEvent[]): SessionMessagesRead {
   setSessionGatewayKernelReadProvider(() => ({
-    readSessionEvents: async (sessionId) =>
-      sessionId === SID ? events : null,
+    readSessionEvents: async (sessionId) => (sessionId === SID ? events : null),
   }));
   const eventLog = {
     exists: () => true,
@@ -76,4 +75,3 @@ describe('getSessionMessages 的 seq 透传（H1 补漏）', () => {
     expect(result.messages.map((m) => m.id)).toEqual(['u1', 'a1']);
   });
 });
-

@@ -53,7 +53,11 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     try {
       const cache = new SessionLogPersistentCache<{ payload: string }>(
         pruneDir,
-        { maxTotalBytes: 1200, compressThresholdBytes: 1024 * 1024, pruneIntervalMs: 0 }
+        {
+          maxTotalBytes: 1200,
+          compressThresholdBytes: 1024 * 1024,
+          pruneIntervalMs: 0,
+        }
       );
       await cache.set(
         'stats',
@@ -209,4 +213,3 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     }
   });
 });
-

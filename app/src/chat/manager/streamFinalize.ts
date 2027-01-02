@@ -276,7 +276,11 @@ export class ChatStreamFinalize {
     ) {
       try {
         if (deps.shouldTriggerCouncil(session, councilTextCandidate, options)) {
-          deps.triggerCouncilDebateAsync(session, councilTextCandidate, options);
+          deps.triggerCouncilDebateAsync(
+            session,
+            councilTextCandidate,
+            options
+          );
           councilMeta.metadata = {
             ...councilMeta.metadata,
             councilDebateTriggered: true,
@@ -789,4 +793,3 @@ export class ChatStreamFinalize {
     }
   }
 }
-

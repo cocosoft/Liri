@@ -12,7 +12,7 @@ import {
 import { OpenAIEmbeddingProvider } from './providers/OpenAIEmbeddingProvider';
 import { LocalEmbeddingProvider } from './providers/LocalEmbeddingProvider';
 import type { OpenAIEmbeddingConfig } from './providers/OpenAIEmbeddingProvider';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 // 模块内部引用用相对路径，避免 @modules/ai ↔ embedding 自环（导致加载顺序不定）
 import { providerRegistry } from '../providers/ProviderRegistry';
 import { resolveModelRoute, RouteKey } from '../router/resolveModelRoute';
@@ -77,12 +77,6 @@ export class EmbeddingUnavailableError extends AppError {
   }
 }
 
-function envPositiveInt(key: string, fallback: number): number {
-  const raw = configManager.env(key, '');
-  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
 function isConnectivityFailure(err: unknown): boolean {
   const code =
     err && typeof err === 'object'
@@ -138,21 +132,21 @@ export class EmbeddingManager {
   private circuitFailureThreshold(): number {
     return (
       this.circuitOptions.failureThreshold ??
-      envPositiveInt('EMBEDDING_CIRCUIT_FAILURE_THRESHOLD', 2)
+      getRuntimeConfig<number>('ai.embedding.circuit.failureThreshold')
     );
   }
 
   private circuitBaseCooldownMs(): number {
     return (
       this.circuitOptions.baseCooldownMs ??
-      envPositiveInt('EMBEDDING_CIRCUIT_COOLDOWN_MS', 300_000)
+      getRuntimeConfig<number>('ai.embedding.circuit.cooldownMs')
     );
   }
 
   private circuitMaxCooldownMs(): number {
     return (
       this.circuitOptions.maxCooldownMs ??
-      envPositiveInt('EMBEDDING_CIRCUIT_MAX_COOLDOWN_MS', 1_800_000)
+      getRuntimeConfig<number>('ai.embedding.circuit.maxCooldownMs')
     );
   }
 

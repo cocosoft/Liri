@@ -165,4 +165,3 @@ describe('ToolResultRegistry 会话回收链路', () => {
     expect(result.deletedIds).toEqual([sid]);
   });
 });
-

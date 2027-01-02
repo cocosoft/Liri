@@ -33,5 +33,3 @@ export function maxTurnFromKernelEvents(events: readonly LiriEvent[]): number {
   }
   return maxTurn;
 }
-
-

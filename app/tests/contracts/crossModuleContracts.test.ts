@@ -10,7 +10,9 @@ import {
 
 describe('跨模块契约断言（#2912）', () => {
   test('分页读取参数必须禁止复用', () => {
-    expect(isPaginatedReadInput({ file_path: '/a', pageRange: '2' })).toBe(true);
+    expect(isPaginatedReadInput({ file_path: '/a', pageRange: '2' })).toBe(
+      true
+    );
     expect(isPaginatedReadInput({ file_path: '/a', page: 3 })).toBe(true);
     expect(isPaginatedReadInput({ file_path: '/a', offset: 0 })).toBe(true);
     expect(isPaginatedReadInput({ file_path: '/a' })).toBe(false);

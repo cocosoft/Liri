@@ -423,10 +423,13 @@ export class ChatMessagePersistence {
     const deps = this.deps;
     const appendEvent = deps.appendEventChecked;
     if (!appendEvent) {
-      logger.warn('chat:appendEventsForMessage 缺少内核写入钩子，跳过事件落盘', {
-        sessionId,
-        messageId: message.id,
-      });
+      logger.warn(
+        'chat:appendEventsForMessage 缺少内核写入钩子，跳过事件落盘',
+        {
+          sessionId,
+          messageId: message.id,
+        }
+      );
       return;
     }
 
@@ -772,4 +775,3 @@ import {
   turnEndReason,
   type MessagePersistenceDeps,
 } from './messagePersistenceSupport';
-

@@ -101,5 +101,3 @@ describe('P0-1：工具轮早期快照后，终态正文仍能落盘', () => {
     expect(await log.getTailSeq()).toBe(tailBefore);
   });
 });
-
-

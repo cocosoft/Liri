@@ -268,9 +268,8 @@ describe('P0-1.1: QueryEngine 压缩触发', () => {
 
   test('不存在的会话或空消息不调用压缩编排器', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-    const { compactionOrchestrator } = await import(
-      '@modules/context-engine/compaction/CompactionOrchestrator'
-    );
+    const { compactionOrchestrator } =
+      await import('@modules/context-engine/compaction/CompactionOrchestrator');
     const original = compactionOrchestrator.compact;
     let called = 0;
     compactionOrchestrator.compact = (async () => {
@@ -290,9 +289,8 @@ describe('P0-1.1: QueryEngine 压缩触发', () => {
 
   test('存在会话时委托 compactionOrchestrator.compact 并传入 model/sessionId', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-    const { compactionOrchestrator } = await import(
-      '@modules/context-engine/compaction/CompactionOrchestrator'
-    );
+    const { compactionOrchestrator } =
+      await import('@modules/context-engine/compaction/CompactionOrchestrator');
     const original = compactionOrchestrator.compact;
     const calls: Array<{ context: any; messageCount: number }> = [];
     compactionOrchestrator.compact = (async (messages: any[], context: any) => {
@@ -327,11 +325,12 @@ describe('P0-1.1: QueryEngine 压缩触发', () => {
 
   test('applied=true 时回写 session.messages 并调用 saveSession', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-    const { compactionOrchestrator } = await import(
-      '@modules/context-engine/compaction/CompactionOrchestrator'
-    );
+    const { compactionOrchestrator } =
+      await import('@modules/context-engine/compaction/CompactionOrchestrator');
     const original = compactionOrchestrator.compact;
-    const compacted = [makeChatMsg({ id: 'summary', role: 'assistant', content: 'compacted' })];
+    const compacted = [
+      makeChatMsg({ id: 'summary', role: 'assistant', content: 'compacted' }),
+    ];
     compactionOrchestrator.compact = (async () => ({
       applied: true,
       messages: compacted,
@@ -365,16 +364,17 @@ describe('P0-1.1: QueryEngine 压缩触发', () => {
 
   test('applied=false 时保持消息不变且不保存', async () => {
     const { QueryEngine } = await import('@modules/query/QueryEngine');
-    const { compactionOrchestrator } = await import(
-      '@modules/context-engine/compaction/CompactionOrchestrator'
-    );
+    const { compactionOrchestrator } =
+      await import('@modules/context-engine/compaction/CompactionOrchestrator');
     const original = compactionOrchestrator.compact;
     compactionOrchestrator.compact = (async () => ({
       applied: false,
       messages: [],
     })) as any;
     try {
-      const originalMessages = [makeChatMsg({ id: 'm1', role: 'user', content: 'hello' })];
+      const originalMessages = [
+        makeChatMsg({ id: 'm1', role: 'user', content: 'hello' }),
+      ];
       const sessions = [
         {
           id: 'test-session-1',

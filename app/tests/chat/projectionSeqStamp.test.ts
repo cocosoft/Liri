@@ -107,5 +107,3 @@ describe('投影版本戳：lastEventSeq 随消息落盘', () => {
     expect(sent[0].lastEventSeq).toBe(42);
   });
 });
-
-

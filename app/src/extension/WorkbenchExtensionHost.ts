@@ -117,10 +117,7 @@ export class WorkbenchExtensionHost {
     if (
       registry.find(registryId) !== (machine as unknown as StateMachine<string>)
     ) {
-      registry.register(
-        registryId,
-        machine as unknown as StateMachine<string>
-      );
+      registry.register(registryId, machine as unknown as StateMachine<string>);
     }
     return machine;
   }

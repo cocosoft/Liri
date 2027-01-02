@@ -24,7 +24,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AuthUserStore } from '../AuthUserStore';
 
-
 function scryptHash(password: string, salt = '0011223344556677'): string {
   return scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString(
     'hex'

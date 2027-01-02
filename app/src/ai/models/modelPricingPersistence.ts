@@ -6,11 +6,7 @@ import { randomUUID } from 'crypto';
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import {
-  COLUMN_MAP,
-  REGISTRY_TABLE,
-  rowToRecord,
-} from './modelPricingSchema';
+import { COLUMN_MAP, REGISTRY_TABLE, rowToRecord } from './modelPricingSchema';
 
 const logger = getLogger('ai:pricing');
 

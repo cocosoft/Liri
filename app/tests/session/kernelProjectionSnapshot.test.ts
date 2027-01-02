@@ -34,7 +34,7 @@ afterEach(() => {
 async function setup(root: string) {
   const kernelRoot = join(root, 'kernel');
   const port = new JsonlSessionPersistence(kernelRoot);
-    const runtime = new KernelSessionRuntime({
+  const runtime = new KernelSessionRuntime({
     port,
     projectionSnapshotRoot: kernelRoot,
   });
@@ -144,5 +144,3 @@ describe('内核投影快照（T6）', () => {
     await runtime.close();
   });
 });
-
-

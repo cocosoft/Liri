@@ -27,12 +27,7 @@
  * tokens 保持内存（会话令牌重启失效属合理安全语义，需重新登录）。
  */
 
-import {
-  randomBytes,
-  scrypt,
-  scryptSync,
-  timingSafeEqual,
-} from 'node:crypto';
+import { randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,

@@ -105,7 +105,9 @@ describe('findPendingQuestionToolCallIdInEvents（内核事件入口）', () => 
   });
 
   it('无挂起提问返回 undefined', () => {
-    expect(findPendingQuestionToolCallIdInEvents([], SID, 'q1')).toBeUndefined();
+    expect(
+      findPendingQuestionToolCallIdInEvents([], SID, 'q1')
+    ).toBeUndefined();
   });
 });
 

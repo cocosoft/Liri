@@ -37,7 +37,7 @@ describe('增量投影缓存', () => {
       openReadOnlyCalls += 1;
       return originalOpenReadOnly(sessionId);
     };
-        const runtime = new KernelSessionRuntime({
+    const runtime = new KernelSessionRuntime({
       port: countingPort,
       projectionSnapshotRoot: kernelRoot,
     });
@@ -83,5 +83,3 @@ describe('增量投影缓存', () => {
     await runtime.close();
   });
 });
-
-

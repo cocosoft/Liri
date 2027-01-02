@@ -102,5 +102,3 @@ describe('purgeTenant：非 DB 缓存失效接线', () => {
     expect(report.removed.scopedCaches).toBe(2);
   });
 });
-
-

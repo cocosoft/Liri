@@ -28,20 +28,17 @@ import { BUILD_VARIANT_FLAGS } from '../../src/bootstrap/generatedVariantFlags.j
 import { resetToolFlags } from '../../src/tools/utils/ToolFeatureFlags';
 import { AppError } from '@openliri/kernel/errors.js';
 
-/** 与 `scripts/check-doc-code-consistency.js` 的 `SAFETY_SWITCHES` 同集的 **17 项**安全/灰度开关 */
+/** 与 `scripts/check-doc-code-consistency.js` 的 `SAFETY_SWITCHES` 同集的 **14 项**安全/灰度开关 */
 const SAFETY_SWITCHES: readonly FeatureFlag[] = [
   'VERIFIER_FAIL_CLOSED',
-  'PERMISSION_CHECKS',
   'SECURITY_SCAN',
   'SECURITY_AUDIT',
-  'SANDBOX',
   'UNATTENDED_MODE',
   'OUTPUT_GUARD',
   'OUTPUT_GUARD_BLOCK',
   'OUTPUT_GUARD_KEEP_ORIGINAL',
   'RESOURCE_GOVERNOR',
   'PRO_SECURITY_SUITE',
-  'BASH_APPROVED_REVALIDATE',
   'BASH_INTERPRETER_GUARD',
   'BASH_APPROVAL_STRICT',
   'EXECUTION_TWO_PHASE_CANCEL',
@@ -78,7 +75,7 @@ afterAll(() => {
 });
 
 describe('P1-8 配置契约 · ① 代码默认值 ⇔ 文档登记值', () => {
-  it(`17 项安全开关的默认值均与 project_rules.md §1.4 一致`, () => {
+  it(`14 项安全开关的默认值均与 project_rules.md §1.4 一致`, () => {
     const mismatches: string[] = [];
     for (const name of SAFETY_SWITCHES) {
       const doc = documentedDefault(name);
@@ -95,9 +92,9 @@ describe('P1-8 配置契约 · ① 代码默认值 ⇔ 文档登记值', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('开关清单覆盖 17 项且无重复（防漏登记）', () => {
+  it('开关清单覆盖 14 项且无重复（防漏登记）', () => {
     expect(new Set(SAFETY_SWITCHES).size).toBe(SAFETY_SWITCHES.length);
-    expect(SAFETY_SWITCHES.length).toBe(17);
+    expect(SAFETY_SWITCHES.length).toBe(14);
   });
 });
 
@@ -230,12 +227,17 @@ describe('D1 构建变体层：feature() 三层优先', () => {
     }
   });
 
-  it('变体未声明的键回落静态默认（样例：SANDBOX 不在变体表内）', () => {
+  it('变体未声明的键回落静态默认（样例：BASH_INTERPRETER_GUARD 不在变体表内）', () => {
     expect(
-      Object.prototype.hasOwnProperty.call(BUILD_VARIANT_FLAGS, 'SANDBOX')
+      Object.prototype.hasOwnProperty.call(
+        BUILD_VARIANT_FLAGS,
+        'BASH_INTERPRETER_GUARD'
+      )
     ).toBe(false);
-    delete process.env['FEATURE_SANDBOX'];
-    expect(feature('SANDBOX')).toBe(FEATURE_FLAGS.SANDBOX);
+    delete process.env['FEATURE_BASH_INTERPRETER_GUARD'];
+    expect(feature('BASH_INTERPRETER_GUARD')).toBe(
+      FEATURE_FLAGS.BASH_INTERPRETER_GUARD
+    );
   });
 });
 
@@ -270,10 +272,12 @@ describe('P3 变体层时序守卫', () => {
   it('未注入 + 测试环境 ⇒ 豁免（回落静态默认，不抛错）', () => {
     resetBuildVariantFlags();
     process.env['NODE_ENV'] = 'test';
-    delete process.env['FEATURE_SANDBOX'];
+    delete process.env['FEATURE_BASH_INTERPRETER_GUARD'];
 
-    expect(() => feature('SANDBOX')).not.toThrow();
-    expect(feature('SANDBOX')).toBe(FEATURE_FLAGS.SANDBOX);
+    expect(() => feature('BASH_INTERPRETER_GUARD')).not.toThrow();
+    expect(feature('BASH_INTERPRETER_GUARD')).toBe(
+      FEATURE_FLAGS.BASH_INTERPRETER_GUARD
+    );
   });
 
   it('注入后同环境求值 ⇒ 走变体层（守卫不误伤）', () => {

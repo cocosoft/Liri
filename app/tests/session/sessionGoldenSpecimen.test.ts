@@ -37,7 +37,9 @@ describe('Phase D tool-dense golden specimen（合成脱敏版 session_my4y...�
       includeCompaction: true,
     });
     expect(verifyGeneratedSessionEvents(compactionEvents).ok).toBe(true);
-    expect(compactionEvents.some((e) => e.type === 'context/compaction')).toBe(true);
+    expect(compactionEvents.some((e) => e.type === 'context/compaction')).toBe(
+      true
+    );
 
     const messages = deriveSessionSurface(events).messages;
     expect(messages.length).toBeGreaterThan(20);
@@ -58,9 +60,18 @@ describe('Phase D tool-dense golden specimen（合成脱敏版 session_my4y...�
       }>,
     });
     expect(digestA.digest).toBe(digestB.digest);
-    expect(bisectFirstDivergentMessageIndex(digestA.messages, digestB.messages).index).toBe(-1);
+    expect(
+      bisectFirstDivergentMessageIndex(digestA.messages, digestB.messages).index
+    ).toBe(-1);
 
-    const okDiag = diagnoseFirstDivergentTurn('golden-specimen', events as unknown as Array<{ type: string; seq: number; data?: Record<string, unknown> }>);
+    const okDiag = diagnoseFirstDivergentTurn(
+      'golden-specimen',
+      events as unknown as Array<{
+        type: string;
+        seq: number;
+        data?: Record<string, unknown>;
+      }>
+    );
     expect(okDiag.failed).toBe(false);
 
     const failEvents = generateLegalSessionEvents({
@@ -69,7 +80,14 @@ describe('Phase D tool-dense golden specimen（合成脱敏版 session_my4y...�
       includeToolFailure: true,
       includeInterrupt: true,
     });
-    const failDiag = diagnoseFirstDivergentTurn('golden-specimen-fail', failEvents as unknown as Array<{ type: string; seq: number; data?: Record<string, unknown> }>);
+    const failDiag = diagnoseFirstDivergentTurn(
+      'golden-specimen-fail',
+      failEvents as unknown as Array<{
+        type: string;
+        seq: number;
+        data?: Record<string, unknown>;
+      }>
+    );
     expect(failDiag.failed).toBe(true);
     expect(failDiag.firstDivergentTurn).toBe(30);
     expect(failDiag.evidence?.kind).toBe('tool-error');

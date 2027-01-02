@@ -65,5 +65,4 @@ describe('ModuleInitializer 注册共享会话网关', () => {
     expect(gw.isInitialized()).toBe(false);
     expect(gw.getActiveAgentIds()).toEqual([]);
   });
-
 });

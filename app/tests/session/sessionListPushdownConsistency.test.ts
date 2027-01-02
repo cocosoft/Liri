@@ -54,9 +54,7 @@ describe('Phase P2 lite/full 列表下推语义一致性', () => {
     for (const query of cases) {
       const lite = queryLiteSessions(liteRows, query);
       const full = querySessions(fullRows, query);
-      expect(full.items.map((i) => i.id)).toEqual(
-        lite.items.map((i) => i.id)
-      );
+      expect(full.items.map((i) => i.id)).toEqual(lite.items.map((i) => i.id));
       expect(full.total).toBe(lite.total);
       expect(full.limit).toBe(lite.limit);
       expect(full.offset).toBe(lite.offset);

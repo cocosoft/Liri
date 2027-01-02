@@ -23,7 +23,11 @@ export function resolveMultiFilePatchWardenConfig(): {
   threshold: number;
 } {
   const rawEnabled = process.env['MULTI_FILE_PATCH_WARDEN'];
-  const enabled = !(rawEnabled === '0' || rawEnabled === 'false' || rawEnabled === 'off');
+  const enabled = !(
+    rawEnabled === '0' ||
+    rawEnabled === 'false' ||
+    rawEnabled === 'off'
+  );
   const parsed = Number(
     process.env['MULTI_FILE_PATCH_WARDEN_THRESHOLD'] ??
       MULTI_FILE_PATCH_WARDEN_DEFAULT_THRESHOLD
@@ -56,9 +60,7 @@ export function extractMutatedFileKey(
   const normalizedPath = raw.trim().replace(/\\/g, '/');
   const projectId =
     typeof input['projectId'] === 'string' ? input['projectId'] : '';
-  return projectId
-    ? `project:${projectId}:${normalizedPath}`
-    : normalizedPath;
+  return projectId ? `project:${projectId}:${normalizedPath}` : normalizedPath;
 }
 
 export interface MultiFilePatchWardenStatus {
@@ -95,18 +97,34 @@ export class MultiFilePatchWarden {
     if (turn !== undefined) this.beginTurn(turn);
     const config = resolveMultiFilePatchWardenConfig();
     if (!config.enabled) {
-      return { triggered: false, files: [...this.files], threshold: config.threshold };
+      return {
+        triggered: false,
+        files: [...this.files],
+        threshold: config.threshold,
+      };
     }
     const key = extractMutatedFileKey(toolName, input);
     if (!key) {
-      return { triggered: false, files: [...this.files], threshold: config.threshold };
+      return {
+        triggered: false,
+        files: [...this.files],
+        threshold: config.threshold,
+      };
     }
     this.files.add(key);
     if (this.prompted || this.files.size < config.threshold) {
-      return { triggered: false, files: [...this.files], threshold: config.threshold };
+      return {
+        triggered: false,
+        files: [...this.files],
+        threshold: config.threshold,
+      };
     }
     this.prompted = true;
-    return { triggered: true, files: [...this.files], threshold: config.threshold };
+    return {
+      triggered: true,
+      files: [...this.files],
+      threshold: config.threshold,
+    };
   }
 
   /** 当前轮已改动文件列表（测试/观测） */
@@ -115,7 +133,9 @@ export class MultiFilePatchWarden {
   }
 }
 
-export function buildPatchDecompositionPrompt(files: readonly string[]): string {
+export function buildPatchDecompositionPrompt(
+  files: readonly string[]
+): string {
   const list = files.join(', ');
   return (
     `[原子 patch 分解] 本轮已改动 ${files.length} 个文件（${list}）：` +
@@ -126,7 +146,9 @@ export function buildPatchDecompositionPrompt(files: readonly string[]): string 
 
 const wardenByLoopState = new WeakMap<object, MultiFilePatchWarden>();
 
-export function getMultiFilePatchWarden(loopState: object): MultiFilePatchWarden {
+export function getMultiFilePatchWarden(
+  loopState: object
+): MultiFilePatchWarden {
   let warden = wardenByLoopState.get(loopState);
   if (!warden) {
     warden = new MultiFilePatchWarden();

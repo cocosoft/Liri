@@ -27,7 +27,10 @@ function probeFor(eventsBySession: Map<string, LiriEvent[]>) {
     readSessionEvents: async (sessionId) =>
       eventsBySession.get(sessionId) ?? null,
   }));
-  return createFileTurnOpenProbe({ sessionsRoot: '', worktreeHash: 'probehash' });
+  return createFileTurnOpenProbe({
+    sessionsRoot: '',
+    worktreeHash: 'probehash',
+  });
 }
 
 afterEach(() => setSessionGatewayKernelReadProvider(null));

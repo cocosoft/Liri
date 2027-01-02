@@ -44,6 +44,7 @@ import {
   getUserDataDirOverride,
   resolveDbPath,
 } from '@openliri/infra/environment';
+import { configManager } from '@openliri/infra/config';
 
 const logger = new OTelAwareLogger({
   module: 'ai:usageTracker',
@@ -150,7 +151,7 @@ export interface TrackUsageParams {
  * @returns true = 应跳过持久化
  */
 export function shouldSkipUsagePersistence(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = configManager.envSnapshot(),
   dataDirOverride: string | null = getUserDataDirOverride()
 ): boolean {
   if (env.NODE_ENV !== 'test') return false;
@@ -172,7 +173,7 @@ export function shouldSkipUsagePersistence(
  */
 export function shouldSkipUsageStatsWrite(
   targetPath: string,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = configManager.envSnapshot(),
   resolvedPath: string = resolveDbPath()
 ): boolean {
   if (env.NODE_ENV !== 'test') return false;

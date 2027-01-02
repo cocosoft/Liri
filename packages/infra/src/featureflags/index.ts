@@ -40,7 +40,6 @@ const LEGACY_FLAG_MAP: Record<string, { flag: string; envVar: string }> = {
   BRIDGE_MODE: { flag: 'BRIDGE_MODE', envVar: 'FEATURE_BRIDGE_MODE' },
   DAEMON: { flag: 'DAEMON', envVar: 'FEATURE_DAEMON' },
   VOICE_MODE: { flag: 'VOICE_MODE', envVar: 'FEATURE_VOICE_MODE' },
-  SANDBOX: { flag: 'SANDBOX', envVar: 'FEATURE_SANDBOX' },
   MCP_OAUTH: { flag: 'MCP_OAUTH', envVar: 'FEATURE_MCP_OAUTH' },
   COMMAND_PIPELINE: {
     flag: 'COMMAND_PIPELINE',

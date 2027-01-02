@@ -31,7 +31,10 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     roots.push(dataDir);
     const hash = 'hash-only';
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
-        const provider = createKernelRuntimeProvider({ dataDir, worktreeHash: hash });
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
     await expect(
       (async () => {
         const port = new JsonlSessionPersistence(kernelRoot);
@@ -60,13 +63,14 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
         messages: messages as unknown as Array<{ role: string }>,
       }).digest;
     };
-    const beforeDeleteEvents = await provider.readSessionEventsForKernel(
-      's-kernel-only'
-    );
+    const beforeDeleteEvents =
+      await provider.readSessionEventsForKernel('s-kernel-only');
     const beforeDigest = digestOf(beforeDeleteEvents ?? []);
     // 仅删除内核会话目录：验证 kernel-only 路径
     await gateway.deleteSession('s-kernel-only');
-    expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(false);
+    expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(
+      false
+    );
 
     const listed = await gateway.listTrashSessions();
     const entry = listed.find((item) => item.sessionId === 's-kernel-only');
@@ -78,10 +82,11 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
       entry?.trashId
     );
     expect(restored.ok).toBe(true);
-    expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(true);
-    const afterRestoreEvents = await provider.readSessionEventsForKernel(
-      's-kernel-only'
+    expect(existsSync(kernelSessionDirPath(kernelRoot, 's-kernel-only'))).toBe(
+      true
     );
+    const afterRestoreEvents =
+      await provider.readSessionEventsForKernel('s-kernel-only');
     expect(digestOf(afterRestoreEvents ?? [])).toBe(beforeDigest);
     const messages = await gateway.getMessages('s-kernel-only');
     expect(messages.find((m) => m.id === 'u1')?.content).toBe(
@@ -91,10 +96,3 @@ describe('#2917 内核-only 回收站列表与恢复', () => {
     await provider.close();
   });
 });
-
-
-
-
-
-
-

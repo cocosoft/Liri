@@ -693,14 +693,14 @@ export class BashTool extends BaseTool {
       const approvedHash = approval.hash;
       // S1-2（2026-10-11，G11）：**硬拦截层无条件执行**（下方花括号块恒定进入）。
       // 原实现 `if (!isApproved || revalidateApproved)` 允许"已批准 + 灰度关"整体跳过本层
-      // ⇒ 只要把 `FEATURE_BASH_APPROVED_REVALIDATE` 置 false，DENY/危险命令即可被绕过
-      //（安全基线可被灰度开关回退）。现语义收敛为：
+      // ⇒ 只要把旧 A2 灰度开关置 false，DENY/危险命令即可被绕过
+      //（安全基线可被灰度开关回退；该死别名已于 2027-01-02 CFG-3 删除）。现语义收敛为：
       // - 硬拦截（路径 / 危险命令 / 危险模式 / AST-危险 / deny / 白名单 / 沙箱）：**恒执行，开关关不掉**；
       // - `bypassAsk` 仅豁免"重复弹 ask 卡"（已批准命令不再重复确认）；
       // - 「复检」= 上面的硬拦截层，**恒定执行**，与批准无关。
       //
       // P0-3（2026-11-06 真机 `session_mw4sdx7ma4abe32ea4`）：原式
-      // `isApproved && !feature('BASH_APPROVED_REVALIDATE')` 与 `featureFlags.ts` A2 的
+      // `isApproved && !旧 A2 开关` 与 `featureFlags.ts` A2 的
       // 文档语义**相反** —— 默认开（安全基线）⇒ `bypassAsk` 恒 false ⇒ 批准后立刻
       // 重弹同一张 ask 卡（09:44:04 批准 → 30ms 后 `security_analyzer_ask` → 再弹卡），
       // 形成"批准 → 恢复 → 再弹卡"的无限审批环，长任务永远无法推进。

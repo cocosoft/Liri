@@ -22,7 +22,7 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
     }),
   }),
   getProjectOpsPort: async () => ({
-      getProjectHistory: async () => [],
+    getProjectHistory: async () => [],
     persistImplicitEngine: async () => ({
       contexts: 0,
       deliverables: 0,

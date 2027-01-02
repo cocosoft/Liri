@@ -23,7 +23,6 @@
  * A2/A5 翻转（安全基线）+ 灰度治理 单元测试（第九轮审查 §七，2026-10-09；A5 于 2026-10-31 翻转）
  *
  * 覆盖：
- * - **A2** `BASH_APPROVED_REVALIDATE` 默认 = `true`（安全基线）且可灰度回退
  * - **A5** `BASH_APPROVAL_STRICT` 默认 = `true`（2026-10-31 翻为安全基线）且可灰度回退
  * - **A4** `BASH_INTERPRETER_GUARD` 默认 = `false`（灰度）且可显式开启
  * - **§七 建议 5** 灰度告警：经「**构造 BashTool + 日志断言**」验证（**不扩大导出面**）
@@ -42,11 +41,10 @@ import {
 } from '@openliri/tool-runtime/bash/BashTool';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 
-const ENV_A2 = 'FEATURE_BASH_APPROVED_REVALIDATE';
 const ENV_A4 = 'FEATURE_BASH_INTERPRETER_GUARD';
 const ENV_A5 = 'FEATURE_BASH_APPROVAL_STRICT';
 
-const ENV_KEYS = [ENV_A2, ENV_A4, ENV_A5] as const;
+const ENV_KEYS = [ENV_A4, ENV_A5] as const;
 const saved = new Map<string, string | undefined>();
 
 /** 设置开关环境变量（首次触碰时记录原值，供 afterEach 还原） */
@@ -92,18 +90,6 @@ afterEach(() => {
   }
   saved.clear();
   resetGraySwitchWarningForTest();
-});
-
-describe('A2 安全基线默认值（第九轮审查 §七 翻转）', () => {
-  it('默认（无 env）⇒ BASH_APPROVED_REVALIDATE = true（安全基线）', () => {
-    delete process.env[ENV_A2];
-    expect(feature('BASH_APPROVED_REVALIDATE')).toBe(true);
-  });
-
-  it('灰度回退：FEATURE_BASH_APPROVED_REVALIDATE=false ⇒ false（旧行为）', () => {
-    setEnv(ENV_A2, 'false');
-    expect(feature('BASH_APPROVED_REVALIDATE')).toBe(false);
-  });
 });
 
 describe('A4 灰度默认关 / A5 安全基线默认开（2026-10-31 翻转）', () => {

@@ -101,5 +101,4 @@ describe('L5：turn 尾部判定识别「挂起中」', () => {
     expect(info.suspended).toBe(false);
     expect(info.turn).toBe(2);
   });
-
 });

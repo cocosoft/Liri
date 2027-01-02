@@ -40,6 +40,7 @@ import type {
 } from './AIProvider';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('ai:stability-provider');
 
@@ -112,7 +113,8 @@ export class StabilityProvider extends BaseAIProvider {
     const modelId =
       params.model || this.options.defaultModel || 'stable-diffusion-3.5-large';
 
-    const apiKey = this.apiKey || process.env['STABILITY_API_KEY'];
+    const apiKey =
+      this.apiKey || getRuntimeConfig<string>('ai.stability.apiKey');
     if (!apiKey) {
       return {
         success: false,

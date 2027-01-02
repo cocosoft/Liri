@@ -473,4 +473,3 @@ describe('endRequest — request/end（L3 尝试收口契约，2026-12-12）', (
     expect(res).toEqual({ ok: false, reason: 'seq-conflict', tailSeq: 0 });
   });
 });
-

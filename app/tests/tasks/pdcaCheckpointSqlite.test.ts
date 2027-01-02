@@ -35,11 +35,8 @@ import { join } from 'path';
 const dataDir = mkdtempSync(join(tmpdir(), 'pdca-sqlite-'));
 process.env.LIRI_DATA_DIR = dataDir;
 
-const {
-  writePdcaCheckpoint,
-  readPdcaCheckpoint,
-  closePdcaCheckpointStore,
-} = await import('../../src/tasks/PdcaWorkItemBridge');
+const { writePdcaCheckpoint, readPdcaCheckpoint, closePdcaCheckpointStore } =
+  await import('../../src/tasks/PdcaWorkItemBridge');
 
 afterAll(() => {
   closePdcaCheckpointStore();

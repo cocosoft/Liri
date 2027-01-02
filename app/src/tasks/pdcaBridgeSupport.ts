@@ -167,4 +167,3 @@ export interface PdcaCheckpointPruneResult {
   /** 删除失败数 */
   errors: number;
 }
-

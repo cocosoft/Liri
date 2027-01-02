@@ -21,7 +21,9 @@ afterEach(() => {
 
 describe('ChannelPermission 领域权限边界（PERM-6）', () => {
   test('未配置 server ⇒ fail-closed 为 ask_each_time，布尔辅助不放行 ask', () => {
-    expect(checkChannelToolPermission(SERVER, 'any_tool')).toBe('ask_each_time');
+    expect(checkChannelToolPermission(SERVER, 'any_tool')).toBe(
+      'ask_each_time'
+    );
     expect(checkChannelResourcePermission(SERVER, 'any://resource')).toBe(
       'ask_each_time'
     );
@@ -42,9 +44,15 @@ describe('ChannelPermission 领域权限边界（PERM-6）', () => {
       ],
     });
 
-    expect(checkChannelToolPermission(SERVER, 'safe_tool')).toBe('always_allow');
-    expect(checkChannelToolPermission(SERVER, 'danger_tool')).toBe('always_deny');
-    expect(checkChannelToolPermission(SERVER, 'ask_tool')).toBe('ask_each_time');
+    expect(checkChannelToolPermission(SERVER, 'safe_tool')).toBe(
+      'always_allow'
+    );
+    expect(checkChannelToolPermission(SERVER, 'danger_tool')).toBe(
+      'always_deny'
+    );
+    expect(checkChannelToolPermission(SERVER, 'ask_tool')).toBe(
+      'ask_each_time'
+    );
     expect(isToolAccessAllowed(SERVER, 'danger_tool')).toBe(false);
     expect(isToolAccessAllowed(SERVER, 'ask_tool')).toBe(false);
     expect(isToolAccessAllowed(SERVER, 'safe_tool')).toBe(true);
@@ -69,7 +77,9 @@ describe('ChannelPermission 领域权限边界（PERM-6）', () => {
     expect(checkChannelToolPermission(SERVER, 'any_tool')).toBe('always_allow');
 
     removeChannelPermissionConfig(SERVER);
-    expect(checkChannelToolPermission(SERVER, 'any_tool')).toBe('ask_each_time');
+    expect(checkChannelToolPermission(SERVER, 'any_tool')).toBe(
+      'ask_each_time'
+    );
   });
 
   test('sendChannelPermissionRequest 未实现时 fail-closed（不得恒 approved）', async () => {

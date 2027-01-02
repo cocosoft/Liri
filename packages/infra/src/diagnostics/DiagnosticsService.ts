@@ -19,6 +19,7 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import { assessMemoryHealth } from './memoryPressure';
 import { GITHUB_API_BASE } from '@openliri/infra/constants';
+import { readUtilEnv } from '../utils/envAccess';
 const logger = getLogger('diagnostics:DiagnosticsService');
 
 const execAsync = promisify(exec);
@@ -167,19 +168,19 @@ class DiagnosticsService {
           message: '本地npm安装',
           details: { installType: this.installType, currentDir },
         });
-      } else if (process.env.PACKAGE_MANAGER) {
+      } else if (readUtilEnv('PACKAGE_MANAGER')) {
         this.installType = InstallType.PACKAGE_MANAGER;
         this.addResult({
           name: '安装类型',
           level: DiagnosticLevel.INFO,
-          message: `包管理器安装: ${process.env.PACKAGE_MANAGER}`,
+          message: `包管理器安装: ${readUtilEnv('PACKAGE_MANAGER')}`,
           details: {
             installType: this.installType,
-            packageManager: process.env.PACKAGE_MANAGER,
+            packageManager: readUtilEnv('PACKAGE_MANAGER'),
           },
         });
       } else if (
-        process.env.NODE_ENV === 'development' ||
+        readUtilEnv('NODE_ENV') === 'development' ||
         process.argv.includes('--dev')
       ) {
         this.installType = InstallType.DEVELOPMENT;
@@ -633,7 +634,7 @@ class DiagnosticsService {
     const missingEnvVars = [];
 
     for (const envVar of requiredEnvVars) {
-      if (!process.env[envVar]) {
+      if (!readUtilEnv(envVar)) {
         missingEnvVars.push(envVar);
       }
     }
@@ -649,7 +650,7 @@ class DiagnosticsService {
       this.addResult({
         name: '环境变量',
         level: DiagnosticLevel.INFO,
-        message: `环境变量正常: NODE_ENV=${process.env.NODE_ENV}`,
+        message: `环境变量正常: NODE_ENV=${readUtilEnv('NODE_ENV')}`,
       });
     }
 

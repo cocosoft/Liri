@@ -34,7 +34,9 @@ describe('Phase P1 扩展 golden specimens（SessionStability 场景族）', () 
     const elapsed = performance.now() - started;
     expect(elapsed).toBeLessThan(3000);
     expect(verifyGeneratedSessionEvents(events).ok).toBe(true);
-    const segments = segmentSessionEvents(events as unknown as SegmentableEvent[]);
+    const segments = segmentSessionEvents(
+      events as unknown as SegmentableEvent[]
+    );
     expect(segments.filter((s) => s.kind === 'turn').length).toBe(120);
     expect(segments.reduce((n, s) => n + s.eventCount, 0)).toBe(events.length);
     const digestA = digestOf(events, 'golden-long');
@@ -84,8 +86,6 @@ describe('Phase P1 扩展 golden specimens（SessionStability 场景族）', () 
       'fork',
       'fork',
     ]);
-    expect(segments.reduce((n, s) => n + s.eventCount, 0)).toBe(
-      events.length
-    );
+    expect(segments.reduce((n, s) => n + s.eventCount, 0)).toBe(events.length);
   });
 });

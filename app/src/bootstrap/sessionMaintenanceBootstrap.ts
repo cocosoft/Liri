@@ -63,4 +63,3 @@ export async function stopSessionMaintenanceBootstrap(): Promise<void> {
   activeScheduler = null;
   if (scheduler) await scheduler.stopAndWait();
 }
-

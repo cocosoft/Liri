@@ -74,7 +74,7 @@ describe('内核流式正文缓冲（W5）', () => {
     const hash = 'hash-text';
     const kernelRoot = join(dataDir, KERNEL_SESSIONS_DIR_NAME);
     void mkdirSync(dataDir, { recursive: true });
-        const provider = createKernelRuntimeProvider({
+    const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -177,9 +177,3 @@ describe('内核流式正文缓冲（W5）', () => {
     expect(legacyExistsChecked).toBe(false);
   });
 });
-
-
-
-
-
-

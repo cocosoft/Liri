@@ -110,4 +110,3 @@ describe('SessionPruner 联动清理检查点', () => {
     expect(cleanupCalls).toEqual([]);
   });
 });
-

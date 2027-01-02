@@ -33,6 +33,7 @@ import {
   resolvePromptEvolutionDir,
   resolveUserSkillsDir,
 } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from './envAccess';
 
 /** 覆盖层正文上限（字符）—— 会注入**每一条**请求的系统提示词，必须有界 */
 export const MAX_OVERLAY_CHARS = 4000;
@@ -52,7 +53,7 @@ const SAFE_SKILL_DIR = /^[A-Za-z0-9._-]+$/;
 // ─── 提示覆盖层 ─────────────────────────────────────────────────────────────
 
 /** 覆盖层文件路径（`<prompt-evolution>/overlay.md`） */
-export function getOverlayPath(env: NodeJS.ProcessEnv = process.env): string {
+export function getOverlayPath(env: NodeJS.ProcessEnv = readUtilEnvSnapshot()): string {
   return join(resolvePromptEvolutionDir(env), OVERLAY_FILE);
 }
 
@@ -62,7 +63,7 @@ export function getOverlayPath(env: NodeJS.ProcessEnv = process.env): string {
  * @returns 不存在 / 空 / 超长 ⇒ `null`（超长视为不可信输入，**不注入**，如实留空）
  */
 export function readPromptEvolutionOverlay(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string | null {
   const path = getOverlayPath(env);
   try {
@@ -85,7 +86,7 @@ export function writePromptEvolutionOverlay(
   text: string,
   options?: { env?: NodeJS.ProcessEnv; now?: number }
 ): { path: string; version: string | null; bytes: number } | null {
-  const env = options?.env ?? process.env;
+  const env = options?.env ?? readUtilEnvSnapshot();
   const trimmed = text.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_OVERLAY_CHARS) return null;
 
@@ -113,7 +114,7 @@ export function writePromptEvolutionOverlay(
 
 /** 列出历史版本（时间戳文件名，升序） */
 export function listPromptEvolutionVersions(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string[] {
   const versionsDir = join(resolvePromptEvolutionDir(env), VERSIONS_DIR);
   try {
@@ -130,7 +131,7 @@ export function listPromptEvolutionVersions(
 /** 回滚到指定历史版本（版本文件存在且非空 ⇒ 覆盖回 overlay.md） */
 export function rollbackPromptEvolutionOverlay(
   version: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): boolean {
   if (!/^[0-9]+\.md$/.test(version)) return false;
   const dir = resolvePromptEvolutionDir(env);
@@ -187,14 +188,14 @@ export const EVOLUTION_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /** 状态文件路径（`<prompt-evolution>/state.json`） */
 export function getEvolutionStatePath(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string {
   return join(resolvePromptEvolutionDir(env), 'state.json');
 }
 
 /** 读取演化状态（缺失 / 损坏 ⇒ 全零初值，等价"从未演化"） */
 export function readEvolutionState(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): EvolutionState {
   try {
     const path = getEvolutionStatePath(env);
@@ -222,7 +223,7 @@ export function readEvolutionState(
 /** 写入演化状态 */
 export function writeEvolutionState(
   state: EvolutionState,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): boolean {
   try {
     mkdirSync(resolvePromptEvolutionDir(env), { recursive: true });
@@ -243,7 +244,7 @@ export function writeEvolutionState(
 /** 技能侧车路径（`<userSkillsDir>/<name>/.evolution.md`；名称越界 ⇒ `null`） */
 export function getSkillEvolutionPath(
   skillName: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string | null {
   if (
     !SAFE_SKILL_DIR.test(skillName) ||
@@ -276,7 +277,7 @@ export function readSkillEvolutionFromDir(dir: string): string | null {
 /** 读取技能侧车正文（不存在 / 空 / 超长 ⇒ `null`） */
 export function readSkillEvolution(
   skillName: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string | null {
   const path = getSkillEvolutionPath(skillName, env);
   if (!path) return null;
@@ -301,7 +302,7 @@ export function readSkillEvolution(
 export function writeSkillEvolution(
   skillName: string,
   text: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): { path: string; bytes: number } | null {
   const path = getSkillEvolutionPath(skillName, env);
   if (!path) return null;

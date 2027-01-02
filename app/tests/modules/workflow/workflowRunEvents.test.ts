@@ -199,4 +199,3 @@ describe('账本结算即封闭（D11，实时化不得削弱）', () => {
     expect(emittedStarts).toHaveLength(1);
   });
 });
-

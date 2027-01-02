@@ -57,7 +57,9 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
           id: 'a1',
           role: 'assistant',
           content: 'world',
-          blocks: [{ type: 'text', content: 'world', id: 'different-render-id' }],
+          blocks: [
+            { type: 'text', content: 'world', id: 'different-render-id' },
+          ],
           metadata: { finishReason: 'stop', transientUi: true },
           timestamp: 888,
         },
@@ -75,9 +77,9 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
       messageId: 'a1',
       field: 'contentHash',
     });
-    expect(report.headerDiffs).toEqual([
-      { field: 'messageCount', left: 2, right: 2 },
-    ].filter(() => false));
+    expect(report.headerDiffs).toEqual(
+      [{ field: 'messageCount', left: 2, right: 2 }].filter(() => false)
+    );
   });
 
   test('二分定位首个分歧下标且报告 HTML 转义', () => {
@@ -87,14 +89,22 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
     expect(found.index).toBe(1);
     expect(found.comparisons).toBeLessThanOrEqual(2);
 
-    const report = diffCanonicalSessionDigests(digest('world'), digest('changed'));
+    const report = diffCanonicalSessionDigests(
+      digest('world'),
+      digest('changed')
+    );
     const html = renderSessionDiffReportHtml({
       ...report,
-      firstDivergence: { ...report.firstDivergence!, messageId: '<script>x</script>' },
+      firstDivergence: {
+        ...report.firstDivergence!,
+        messageId: '<script>x</script>',
+      },
     });
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<script>x</script>');
-    expect(redactSensitiveText('Authorization: Bearer abcdef123456')).not.toContain('abcdef123456');
+    expect(
+      redactSensitiveText('Authorization: Bearer abcdef123456')
+    ).not.toContain('abcdef123456');
   });
 
   test('基线 fast→slow 短路：首个相等即跳过后续慢路径，否则保留首个 fail 报告', () => {
@@ -102,8 +112,18 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
     const changed = digest('changed');
     const fastPass = evaluateCanonicalBaselines([
       { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: same },
-      { name: 'kernel-vs-reference', kind: 'kernel-vs-reference', left: same, right: changed },
-      { name: 'cold-vs-incremental', kind: 'cold-vs-incremental', left: same, right: changed },
+      {
+        name: 'kernel-vs-reference',
+        kind: 'kernel-vs-reference',
+        left: same,
+        right: changed,
+      },
+      {
+        name: 'cold-vs-incremental',
+        kind: 'cold-vs-incremental',
+        left: same,
+        right: changed,
+      },
     ]);
     expect(fastPass.passedBaseline).toBe('cache-vs-cold');
     expect(fastPass.passedKind).toBe('cache-vs-cold');
@@ -115,9 +135,24 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
     expect(fastPass.results[1]?.report).toBeUndefined();
 
     const secondPass = evaluateCanonicalBaselines([
-      { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: changed },
-      { name: 'kernel-vs-reference', kind: 'kernel-vs-reference', left: same, right: same },
-      { name: 'cold-vs-incremental', kind: 'cold-vs-incremental', left: same, right: changed },
+      {
+        name: 'cache-vs-cold',
+        kind: 'cache-vs-cold',
+        left: same,
+        right: changed,
+      },
+      {
+        name: 'kernel-vs-reference',
+        kind: 'kernel-vs-reference',
+        left: same,
+        right: same,
+      },
+      {
+        name: 'cold-vs-incremental',
+        kind: 'cold-vs-incremental',
+        left: same,
+        right: changed,
+      },
     ]);
     expect(secondPass.passedBaseline).toBe('kernel-vs-reference');
     expect(secondPass.results.map((r) => r.status)).toEqual([
@@ -130,8 +165,18 @@ describe('Phase A 会话 canonical digest 与差分预言机', () => {
     );
 
     const allFail = evaluateCanonicalBaselines([
-      { name: 'cache-vs-cold', kind: 'cache-vs-cold', left: same, right: changed },
-      { name: 'kernel-vs-reference', kind: 'kernel-vs-reference', left: same, right: changed },
+      {
+        name: 'cache-vs-cold',
+        kind: 'cache-vs-cold',
+        left: same,
+        right: changed,
+      },
+      {
+        name: 'kernel-vs-reference',
+        kind: 'kernel-vs-reference',
+        left: same,
+        right: changed,
+      },
     ]);
     expect(allFail.passedBaseline).toBeUndefined();
     expect(allFail.results.every((r) => r.status === 'fail')).toBe(true);
@@ -162,7 +207,10 @@ describe('Phase B 合法事件生成器', () => {
         includeApproval: true,
         includeCompaction: true,
       });
-      expect(verifyGeneratedSessionEvents(events)).toEqual({ ok: true, violations: [] });
+      expect(verifyGeneratedSessionEvents(events)).toEqual({
+        ok: true,
+        violations: [],
+      });
       expect(events.some((e) => e.type === 'turn/start')).toBe(true);
       expect(events.filter((e) => e.type === 'turn/start').length).toBe(3);
       expect(events.filter((e) => e.type === 'turn/end').length).toBe(3);
@@ -171,7 +219,11 @@ describe('Phase B 合法事件生成器', () => {
   });
 
   test('合法边界模板：空会话/标题/工作区/工具失败/中断/操作脚本', () => {
-    expect(verifyGeneratedSessionEvents(generateLegalSessionEvents({ seed: 1, turns: 0 }))).toEqual({ ok: true, violations: [] });
+    expect(
+      verifyGeneratedSessionEvents(
+        generateLegalSessionEvents({ seed: 1, turns: 0 })
+      )
+    ).toEqual({ ok: true, violations: [] });
     const boundary = generateLegalSessionEvents({
       seed: 7,
       turns: 1,
@@ -182,7 +234,9 @@ describe('Phase B 合法事件生成器', () => {
     });
     expect(verifyGeneratedSessionEvents(boundary).ok).toBe(true);
     expect(boundary.some((e) => e.type === 'session/title')).toBe(true);
-    expect(boundary.some((e) => e.type === 'session/workspace_changed')).toBe(true);
+    expect(boundary.some((e) => e.type === 'session/workspace_changed')).toBe(
+      true
+    );
     expect(
       boundary.some(
         (e) =>
@@ -191,10 +245,15 @@ describe('Phase B 合法事件生成器', () => {
       )
     ).toBe(true);
     const end = boundary.find((e) => e.type === 'turn/end');
-    expect((end?.data as { finishReason?: string } | undefined)?.finishReason).toBe('canceled');
+    expect(
+      (end?.data as { finishReason?: string } | undefined)?.finishReason
+    ).toBe('canceled');
 
     const ops = generateLegalSessionOperations({ seed: 42, includeAll: true });
-    expect(verifyGeneratedSessionOperations(ops)).toEqual({ ok: true, violations: [] });
+    expect(verifyGeneratedSessionOperations(ops)).toEqual({
+      ok: true,
+      violations: [],
+    });
     expect(ops.map((o) => o.kind)).toEqual([
       'title',
       'workspace',
@@ -229,7 +288,11 @@ describe('Phase B 合法事件生成器', () => {
     expect(fixture.digest).toMatch(/^[a-f0-9]{64}$/);
     expect(
       createHermeticSessionFixture(
-        generateLegalSessionEvents({ seed: 9, sessionId: 's-fixture', turns: 2 })
+        generateLegalSessionEvents({
+          seed: 9,
+          sessionId: 's-fixture',
+          turns: 2,
+        })
       ).digest
     ).toBe(fixture.digest);
   });
@@ -237,7 +300,12 @@ describe('Phase B 合法事件生成器', () => {
 
 describe('Phase D 结构化自检 Harness', () => {
   const makeRun = (
-    findings: Array<{ fingerprint: string; issueId?: string; status?: 'open' | 'fixed'; firstSeenAt?: string }>
+    findings: Array<{
+      fingerprint: string;
+      issueId?: string;
+      status?: 'open' | 'fixed';
+      firstSeenAt?: string;
+    }>
   ) =>
     createSelfCheckRun({
       repoCommit: 'abc1234',
@@ -283,12 +351,20 @@ describe('Phase D 结构化自检 Harness', () => {
       { fingerprint: 'fp-new' },
     ]);
     const diff = compareSelfCheckRuns(prev, cur);
-    const byFp = Object.fromEntries(diff.entries.map((e) => [e.fingerprint, e.status]));
+    const byFp = Object.fromEntries(
+      diff.entries.map((e) => [e.fingerprint, e.status])
+    );
     expect(byFp['fp-open']).toBe('still_open');
     expect(byFp['fp-fixed']).toBe('regressed');
     expect(byFp['fp-new']).toBe('new');
     expect(byFp['fp-stale']).toBe('stale');
-    expect(diff.summary).toEqual({ new: 1, still_open: 1, fixed: 0, regressed: 1, stale: 1 });
+    expect(diff.summary).toEqual({
+      new: 1,
+      still_open: 1,
+      fixed: 0,
+      regressed: 1,
+      stale: 1,
+    });
   });
 
   test('修复提交前证据被窗口切分丢弃', () => {
@@ -304,4 +380,3 @@ describe('Phase D 结构化自检 Harness', () => {
     expect(kept.map((f) => f.fingerprint)).toEqual(['fp-new']);
   });
 });
-

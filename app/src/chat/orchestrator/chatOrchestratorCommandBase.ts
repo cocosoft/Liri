@@ -536,4 +536,3 @@ export abstract class ChatOrchestratorCommandBase {
     this.idleScaleMonitor = monitor;
   }
 }
-

@@ -74,7 +74,9 @@ describe('#Phase D 自检日志兜底扫描与修复窗口切分', () => {
       });
       // health finding firstSeenAt 早于 afterCommit 被丢弃；日志 finding firstSeenAt=now(09:00) 也被丢弃
       expect(result.run.findings).toEqual([]);
-      expect(result.run.probes.some((p) => p.name === 'log-scan.bounded')).toBe(true);
+      expect(result.run.probes.some((p) => p.name === 'log-scan.bounded')).toBe(
+        true
+      );
       expect(result.logScan?.errorCount).toBe(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });

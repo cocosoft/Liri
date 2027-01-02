@@ -13,10 +13,7 @@ import type {
   ChatSession,
   CreateSessionParams,
 } from '@modules/session/types/session';
-import type {
-  EventLogQuery,
-  SessionGateway,
-} from '@modules/session';
+import type { EventLogQuery, SessionGateway } from '@modules/session';
 import type { Message } from '@modules/session/types/message';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { LoopDetector, TAORLoop } from '@modules/query';

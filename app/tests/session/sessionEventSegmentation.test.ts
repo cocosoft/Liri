@@ -15,7 +15,9 @@ import {
 } from '@modules/session/kernel/SessionEventSegmentation';
 import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
 
-function digestFor(events: readonly SegmentableEvent[]): CanonicalSessionDigest {
+function digestFor(
+  events: readonly SegmentableEvent[]
+): CanonicalSessionDigest {
   const messages = deriveSessionSurface(events as never).messages;
   const lastSeq = events.length ? events[events.length - 1]!.seq : 0;
   return computeCanonicalSessionDigest({
@@ -42,7 +44,9 @@ describe('Phase C 事件分段与回合前缀二分', () => {
       turns: 2,
       includeCompaction: true,
     });
-    expect(compactionEvents.some((e) => e.type === 'context/compaction')).toBe(true);
+    expect(compactionEvents.some((e) => e.type === 'context/compaction')).toBe(
+      true
+    );
     expect(verifyGeneratedSessionEvents(compactionEvents).ok).toBe(true);
     expect(segments.reduce((sum, s) => sum + s.eventCount, 0)).toBe(
       left.length

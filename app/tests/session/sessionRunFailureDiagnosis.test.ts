@@ -43,9 +43,7 @@ describe('#2906 长任务失败时间二分定位', () => {
           ...(turn === 2 ? { result: 'FAILED token=sk-secret123456' } : {}),
         })
       );
-      events.push(
-        ev(++seq, 'assistant/text', { content: `a${turn}` })
-      );
+      events.push(ev(++seq, 'assistant/text', { content: `a${turn}` }));
       events.push(
         ev(++seq, 'turn/end', {
           turn,
@@ -82,7 +80,11 @@ describe('#2906 长任务失败时间二分定位', () => {
       ev(1, 'turn/start', { turn: 1 }),
       ev(2, 'user/message', { content: 'hi' }),
       ev(3, 'assistant/text', { content: 'ok' }),
-      ev(4, 'turn/end', { turn: 1, finishReason: 'stop', terminationReason: 'completed' }),
+      ev(4, 'turn/end', {
+        turn: 1,
+        finishReason: 'stop',
+        terminationReason: 'completed',
+      }),
     ];
     const diag = diagnoseFirstDivergentTurn('s-ok', events);
     expect(diag.failed).toBe(false);

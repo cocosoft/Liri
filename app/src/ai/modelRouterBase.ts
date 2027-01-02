@@ -132,7 +132,7 @@ export abstract class ModelRouterBase {
    *
    * 加载顺序：
    * 1. 从 DB ai_app_model_configs 读取所有任务配置
-     * 3. 填充 _taskCache 和 _currentModel
+   * 3. 填充 _taskCache 和 _currentModel
    *
    * 必须在使用 resolve() 之前调用。
    */

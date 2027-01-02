@@ -247,4 +247,3 @@ export class RequestSnapshotService {
     return map;
   }
 }
-

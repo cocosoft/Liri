@@ -138,7 +138,7 @@ async function registerUser(
   tenantId: string
 ): Promise<string> {
   const buf = Buffer.from(
-    JSON.stringify({ username, password: 'pw', tenantId })
+    JSON.stringify({ username, password: 'pw-123456', tenantId })
   );
   const req = Object.assign(Readable.from([buf]), {
     method: 'POST',

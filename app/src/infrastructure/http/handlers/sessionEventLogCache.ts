@@ -63,9 +63,5 @@ export async function getCachedSessionEvents(
     lastSeq: events.length > 0 ? events[events.length - 1]!.seq : 0,
     eventCount: events.length,
   };
-  return rawEventsCache.getOrCompute(
-    'raw-events',
-    fullIdentity,
-    () => events
-  );
+  return rawEventsCache.getOrCompute('raw-events', fullIdentity, () => events);
 }

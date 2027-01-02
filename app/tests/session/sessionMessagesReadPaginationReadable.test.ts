@@ -52,7 +52,10 @@ describe('SessionMessagesRead 可读分页（#2810）', () => {
         query: { limit?: number; maxVisible?: number }
       ) => { messages: typeof list; hasMore: boolean };
     };
-    const page = subject._paginateMessages('s-test', list, { limit: 30, maxVisible: 10 });
+    const page = subject._paginateMessages('s-test', list, {
+      limit: 30,
+      maxVisible: 10,
+    });
     expect(page.messages.length).toBeGreaterThan(0);
     expect(page.messages.some((m) => m.role !== 'tool')).toBe(true);
     expect(page.hasMore).toBe(true);
@@ -75,4 +78,3 @@ describe('SessionMessagesRead 可读分页（#2810）', () => {
     expect(page.messages.some((m) => m.role !== 'tool')).toBe(true);
   });
 });
-

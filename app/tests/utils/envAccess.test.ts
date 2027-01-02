@@ -8,7 +8,10 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 import { configManager } from '@openliri/infra/config';
-import { readUtilEnv } from '@openliri/infra/utils/envAccess';
+import {
+  readUtilEnv,
+  readUtilEnvSnapshot,
+} from '@openliri/infra/utils/envAccess';
 
 const PROBE = 'LIRI_UTIL_ENV_PROBE';
 
@@ -33,5 +36,14 @@ describe('utils/envAccess 与 configManager.env 等价', () => {
     process.env[PROBE] = '';
     expect(readUtilEnv(PROBE)).toBe('');
     expect(configManager.env(PROBE)).toBe(readUtilEnv(PROBE));
+  });
+
+  it('整份快照与 configManager.envSnapshot 等价且为浅拷贝（不可回写进程环境）', () => {
+    process.env[PROBE] = 'snap-value';
+    const utilSnapshot = readUtilEnvSnapshot();
+    expect(utilSnapshot).toEqual(configManager.envSnapshot());
+    expect(utilSnapshot[PROBE]).toBe('snap-value');
+    utilSnapshot[PROBE] = 'mutated';
+    expect(process.env[PROBE]).toBe('snap-value');
   });
 });

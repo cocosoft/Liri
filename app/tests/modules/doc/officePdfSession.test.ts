@@ -582,10 +582,7 @@ describe('PDF 共享草稿会话（Phase 2）', () => {
       },
       expectedRevision: 0,
     });
-    const sessionFile = join(
-      dirname(session.draftPath),
-      '.session.json'
-    );
+    const sessionFile = join(dirname(session.draftPath), '.session.json');
     const stored = JSON.parse(readFileSync(sessionFile, 'utf-8')) as {
       operations: Array<{ rawOperation?: unknown }>;
     };

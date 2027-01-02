@@ -86,13 +86,9 @@ function setupPaths() {
 }
 
 describe('内核运行时生产提供器（P3）', () => {
-
-
-
-
   test('启动恢复：内核承载会话补工具结果与 turn/end，二次恢复幂等', async () => {
     const { dataDir, hash, kernelRoot } = setupPaths();
-        const port = new JsonlSessionPersistence(kernelRoot);
+    const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-interrupted');
     await writer.append({
       type: 'turn/start',
@@ -148,7 +144,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('删除持有打开写句柄的内核会话：先释放 pool 句柄再删内核数据', async () => {
     const { dataDir, hash } = setupPaths();
-        const provider = createKernelRuntimeProvider({
+    const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -172,7 +168,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('#2895：内核会话软删除进回收站，恢复后事件/快照与策略标记保留', async () => {
     const { dataDir, hash, kernelRoot } = setupPaths();
-        const provider = createKernelRuntimeProvider({
+    const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -235,7 +231,7 @@ describe('内核运行时生产提供器（P3）', () => {
 
   test('#2895：网关删除/恢复成对移动内核会话，恢复后仍走内核读取', async () => {
     const { dataDir, hash, kernelRoot } = setupPaths();
-        const provider = createKernelRuntimeProvider({
+    const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -274,13 +270,9 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
-
-
-
-
   test('内核目录读取钩子应用 SessionFilter（状态/时间）', async () => {
     const { dataDir, hash } = setupPaths();
-        const provider = createKernelRuntimeProvider({
+    const provider = createKernelRuntimeProvider({
       dataDir,
       worktreeHash: hash,
     });
@@ -318,12 +310,4 @@ describe('内核运行时生产提供器（P3）', () => {
     expect(past?.map((s) => s.id)).toEqual(['s-filter']);
     await provider.close();
   });
-
 });
-
-
-
-
-
-
-

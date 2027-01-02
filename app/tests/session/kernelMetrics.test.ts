@@ -141,7 +141,7 @@ describe('会话内核运行期指标（W5）', () => {
       schemaVersion: 1,
     });
     await writer.close();
-        const runtime = new KernelSessionRuntime({
+    const runtime = new KernelSessionRuntime({
       port,
     });
     const plan = await runtime.recover('s-recover-metric');
@@ -152,5 +152,3 @@ describe('会话内核运行期指标（W5）', () => {
     await runtime.close();
   });
 });
-
-

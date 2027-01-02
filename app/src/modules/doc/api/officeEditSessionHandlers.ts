@@ -75,8 +75,10 @@ async function readJsonObject(
 }
 
 function pathnameOf(req: http.IncomingMessage): string {
-  return new URL(req.url ?? '/', `http://${req.headers.host ?? getRuntimeDefaults().defaultHost}`)
-    .pathname;
+  return new URL(
+    req.url ?? '/',
+    `http://${req.headers.host ?? getRuntimeDefaults().defaultHost}`
+  ).pathname;
 }
 
 function extractSessionId(

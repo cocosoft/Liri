@@ -14,7 +14,10 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import { join } from 'node:path';
-import { resolveMemoryDir, resolveSessionsDir } from '@openliri/infra/environment';
+import {
+  resolveMemoryDir,
+  resolveSessionsDir,
+} from '@openliri/infra/environment';
 import { SessionMemoryManager } from '@modules/session';
 import { globalEmbeddingManager } from '@modules/ai';
 import { SessionActivityTracker } from '@modules/session';
@@ -111,4 +114,3 @@ export class SessionAccessFacade {
     return MEMORY_TEMPLATE;
   }
 }
-

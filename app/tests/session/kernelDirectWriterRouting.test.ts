@@ -64,5 +64,3 @@ describe('会话直接写入统一入口（内核唯一事实源）', () => {
     expect(second.sections?.[0]?.refSeq).toBe(1);
   });
 });
-
-

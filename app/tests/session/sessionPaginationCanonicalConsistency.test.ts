@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  generateLegalSessionEvents,
-} from '@modules/session/kernel/SessionEventGenerator';
+import { generateLegalSessionEvents } from '@modules/session/kernel/SessionEventGenerator';
 import {
   computeCanonicalSessionDigest,
   diffCanonicalSessionDigests,

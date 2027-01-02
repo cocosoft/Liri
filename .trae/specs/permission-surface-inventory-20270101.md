@@ -108,7 +108,7 @@
 
 - MCP stdio 入口已改经 `ToolManager.executeTool`（`app/tests/mcp/mcpToolAuthorization.test.ts` 覆盖 deny/ask/allow 与接线）；真实进程级 MCP e2e 与 `packages/mcp` 资源策略实际调用链仍未逐行展开；
 - HTTP 文件入口已接入统一内核（`app/tests/http/filePathPermission.test.ts` 覆盖白名单/沙箱/deny/ask/allow/权限映射）；真实 HTTP 端到端与规则持久化联动未单独跑；
-- ACP `resolvePermissionRequest` 已核对为无生产消费者的协议辅助；旧 `ToolPolicyManager`（`agent/tool-policy`）已删除（PERM-3）；领域权限边界已落规则 `tool-governance.md` TG01.1 / `architecture-compliance.md` R06-012；`ChannelPermission` / `TeamStore` / `SecurityManager` / `ReadProtectionService` / `DirectoryScopeRestriction` 领域边界测试已补；租户隔离全量回归 29 文件 123 用例：117 pass / 6 fail（`tenantRegistration` / `tenantUserAdmin` / `tenantUserCreateValidation` / `commandSessionTenantTokenGuard` 的既有注册/口令/会话归属失败，单独复跑同样失败，未涉及本任务改动）；
+- ACP `resolvePermissionRequest` 已核对为无生产消费者的协议辅助；旧 `ToolPolicyManager`（`agent/tool-policy`）已删除（PERM-3）；领域权限边界已落规则 `tool-governance.md` TG01.1 / `architecture-compliance.md` R06-012；`ChannelPermission` / `TeamStore` / `SecurityManager` / `ReadProtectionService` / `DirectoryScopeRestriction` 领域边界测试已补；租户隔离全量回归 29 文件 123 用例：123 pass / 0 fail（原 6 个口令/会话归属失败已通过按 8 位最小口令基线更新测试口令修复）；完整 permission 套件 105 文件 1071 用例：1071 pass / 0 fail；
 - `tool-policy/index.ts` 的 `allowed` 判定是否影响子代理工具权限需核对（可能为独立策略层）；
 - `ToolExecutor`/`PipelineBuilder` 的 `allowed: true` 可能是管线本地结果而非授权判定，需按调用链确认后再收口，禁止误删；
 - 本清单仅覆盖权限定义/入口，未对每个业务工具的 `requireApproval`/工具策略全量列举（后续由权限单例/门禁与测试覆盖）。

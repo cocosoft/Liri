@@ -22,7 +22,11 @@ const secretFile = join(realDir, '.env');
 
 mkdirSync(realDir, { recursive: true });
 writeFileSync(secretFile, 'SECRET=1');
-symlinkSync(realDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
+symlinkSync(
+  realDir,
+  linkDir,
+  process.platform === 'win32' ? 'junction' : 'dir'
+);
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });

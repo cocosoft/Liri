@@ -7,7 +7,7 @@
  * 本文件锁住设计表：
  *  - shell / external / undeclared + 未自证（缺省 / false）⇒ ask；
  *  - 自证 true（判据与执行门控同源）⇒ 仍按默认放行；
- *  - write / read 档不受影响；
+ *  - write 档未自证 ⇒ ask（#2638）；read 档保持默认放行；
  *  - 显式 allow 规则优先（本判定排在规则之后、defaultBehavior 之前）；
  *  - 只拿到工具名时经注入端口解析声明（模拟与执行同结论）。
  */
@@ -119,10 +119,12 @@ describe('S6：default 档的风险默认档（案 A）', () => {
     );
   });
 
-  test('write / read 档不受该判定影响（保持默认放行）', async () => {
+  test('write 档未自证 ⇒ ask（#2638）；read 档保持默认放行', async () => {
     const pm = createIsolatedManager();
-    expect((await decide(pm, writeTool)).type).toBe(
-      PermissionDecisionType.ALLOW
+    const writeDecision = await decide(pm, writeTool);
+    expect(writeDecision.type).toBe(PermissionDecisionType.ASK);
+    expect(writeDecision.context?.['reasonCode']).toBe(
+      'risk_isolation_unproven'
     );
     expect((await decide(pm, readTool)).type).toBe(
       PermissionDecisionType.ALLOW

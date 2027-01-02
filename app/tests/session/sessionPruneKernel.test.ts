@@ -35,7 +35,9 @@ describe('#2915 生产工厂装配 SessionPruner 且走统一内核清理', () =
       },
     });
     const old = Date.now() - 40 * DAY;
-    const created = await gateway.createSession({ title: 'old kernel session' });
+    const created = await gateway.createSession({
+      title: 'old kernel session',
+    });
     await gateway.updateSession(
       { ...created, updatedAt: old, lastActivityAt: old },
       { touch: false }
@@ -76,9 +78,9 @@ describe('#2915 生产工厂装配 SessionPruner 且走统一内核清理', () =
       { ...created, updatedAt: old, lastActivityAt: old },
       { touch: false }
     );
-    expect((await gateway.listSessions()).some((s) => s.id === created.id)).toBe(
-      true
-    );
+    expect(
+      (await gateway.listSessions()).some((s) => s.id === created.id)
+    ).toBe(true);
     const pruned = await gateway.pruneNow();
     expect(pruned?.deletedIds).toContain(created.id);
     expect(trashed).toContain(created.id);

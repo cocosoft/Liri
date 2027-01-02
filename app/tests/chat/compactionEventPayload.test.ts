@@ -101,4 +101,3 @@ describe('context/compaction 载荷可通过 D1 无损校验（2026-09-25）', (
     expect(sanitize(onlyEnvelope).ok).toBe(true);
   });
 });
-

@@ -34,15 +34,14 @@ describe('#2919 SessionLogProjectionCache 字节/条目预算与归因统计', (
   });
 });
 
-  test('#2919 clearAll 清空所有已实例化投影缓存且归零字节', () => {
-    const a = new SessionLogProjectionCache<string>(4, 1000, 'a');
-    const b = new SessionLogProjectionCache<string>(4, 1000, 'b');
-    a.set('raw', id('s1'), 'x'.repeat(50));
-    b.set('raw', id('s2'), 'y'.repeat(50));
-    const cleared = SessionLogProjectionCache.clearAll();
-    expect(cleared).toBeGreaterThanOrEqual(2);
-    expect(a.getStats().entries).toBe(0);
-    expect(b.getStats().entries).toBe(0);
-    expect(a.getStats().approxBytes).toBe(0);
-  });
-
+test('#2919 clearAll 清空所有已实例化投影缓存且归零字节', () => {
+  const a = new SessionLogProjectionCache<string>(4, 1000, 'a');
+  const b = new SessionLogProjectionCache<string>(4, 1000, 'b');
+  a.set('raw', id('s1'), 'x'.repeat(50));
+  b.set('raw', id('s2'), 'y'.repeat(50));
+  const cleared = SessionLogProjectionCache.clearAll();
+  expect(cleared).toBeGreaterThanOrEqual(2);
+  expect(a.getStats().entries).toBe(0);
+  expect(b.getStats().entries).toBe(0);
+  expect(a.getStats().approxBytes).toBe(0);
+});

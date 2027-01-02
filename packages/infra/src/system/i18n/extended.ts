@@ -5,6 +5,7 @@
  */
 
 import { BUILTIN_TRANSLATIONS } from './extended-translations';
+import { readUtilEnv } from '../../utils/envAccess';
 
 /**
  * 翻译键类型 — 从内置翻译数据自动推导，提供编译期类型检查
@@ -55,17 +56,20 @@ export type SupportedLocale = 'zh' | 'en' | 'ja' | 'ko';
  * @returns 检测到的 locale
  */
 export function detectSystemLocale(): SupportedLocale {
-  // 直接读 `process.env`，**不**经 `configManager.env()`。
+  // 经低层适配器 `readUtilEnv` 读取，**不**经 `configManager.env()`。
   //
   // 理由：`configManager.env()` 的实现就是 `process.env[name] ?? defaultValue`（纯代理，
-  // 见 `config/ConfigManager.ts#env`），但 import `@openliri/infra/config` 会**连带拉起**
+  // 见 `config/ConfigManager.ts#env`），`readUtilEnv` 与之逐字等价（tests/utils/envAccess.test.ts 守护）；
+  // 但 import `@openliri/infra/config` 会**连带拉起**
   // DB 建表（attachments_sources）/ OAuthService / TaskComplexityClassifier 等重量级初始化
   // —— 实测使 `i18n:check` 脚本启动耗时 **~9.4s**，其中绝大部分来自该 import 链；
   // 为读 3 个 locale 环境变量付出这个代价不成比例（台账 N-53）。
   //
   // 若将来 `ConfigManager.env()` 引入审计 / 白名单 / 类型转换等**实质语义**，此处需重新评估。
   const envLocale =
-    process.env['LANG'] || process.env['LC_ALL'] || process.env['LC_MESSAGES'];
+    readUtilEnv('LANG') ||
+    readUtilEnv('LC_ALL') ||
+    readUtilEnv('LC_MESSAGES');
 
   if (envLocale) {
     const normalized = envLocale.toLowerCase();

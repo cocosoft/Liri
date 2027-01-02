@@ -599,4 +599,3 @@ export const commandLoaderRegistry = new CommandLoaderRegistry();
 commandLoaderRegistry.registerLoader(new BuiltinCommandLoader());
 commandLoaderRegistry.registerLoader(new SkillCommandLoader());
 commandLoaderRegistry.registerLoader(new PluginCommandLoader());
-

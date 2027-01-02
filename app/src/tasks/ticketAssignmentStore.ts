@@ -65,10 +65,7 @@ export type ReportState =
   | 'dropped';
 
 /** 派工报告状态转移规则表（唯一转移事实源，2027-01-02 迁移） */
-export const TICKET_REPORT_TRANSITIONS: Record<
-  ReportState,
-  ReportState[]
-> = {
+export const TICKET_REPORT_TRANSITIONS: Record<ReportState, ReportState[]> = {
   progress: ['waiting', 'ready', 'blocked', 'failed', 'dropped'],
   waiting: ['progress', 'ready', 'blocked', 'failed', 'dropped'],
   ready: ['progress', 'waiting', 'blocked', 'failed', 'dropped'],

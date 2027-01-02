@@ -145,5 +145,3 @@ describe('N-6：续跑轮 tool_call 事件落盘去重', () => {
     expect(events.some((e) => e.type === 'assistant/tool_call')).toBe(true);
   });
 });
-
-

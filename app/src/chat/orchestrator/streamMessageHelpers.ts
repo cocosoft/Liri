@@ -707,4 +707,3 @@ export function buildTurnEndData(input: {
       : {}),
   };
 }
-

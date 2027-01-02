@@ -40,7 +40,7 @@ afterEach(() => {
 async function setup(root: string) {
   const kernelRoot = join(root, 'kernel');
   const port = new JsonlSessionPersistence(kernelRoot);
-    const runtime = new KernelSessionRuntime({
+  const runtime = new KernelSessionRuntime({
     port,
     projectionSnapshotRoot: kernelRoot,
   });
@@ -136,5 +136,3 @@ describe('Task 13 SessionObservation', () => {
     await runtime.close();
   });
 });
-
-

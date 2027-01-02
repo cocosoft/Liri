@@ -37,5 +37,3 @@ export function findPendingQuestionToolCallIdInEvents(
   const pending = findPendingSuspension(events, questionId, { sessionId });
   return pending?.toolCallId;
 }
-
-

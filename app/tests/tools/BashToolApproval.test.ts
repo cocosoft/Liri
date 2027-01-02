@@ -25,7 +25,7 @@
  * 覆盖（P0-4 / S1-2）：
  * - 未批准的危险命令被安全拦截（securityIntercepted，命令不执行）
  * - 已批准命令命中放行缓存：S1-2 起**只免"重复弹 ask 卡"**，硬拦截层恒执行
- *   （`FEATURE_BASH_APPROVED_REVALIDATE` 开关**关不掉**任何硬拦截，见 G11）
+ *   （无开关可关掉任何硬拦截，见 G11；原 A2 死别名已于 2027-01-02 CFG-3 删除）
  *
  * 测试命令选择 "echo format"：
  * - 无审批：包含危险命令词 "format"（独立 token）→ 在危险命令列表层被拦截
@@ -247,7 +247,7 @@ describe('A1 审计 sessionId（2026-10-09）', () => {
   });
 });
 
-describe('A2 已批准命令安全复检（安全基线 BASH_APPROVED_REVALIDATE，2026-10-09 默认开）', () => {
+describe('A2 已批准命令安全复检（安全基线，2026-10-09 默认开）', () => {
   let restore: (() => void) | undefined;
   afterEach(() => {
     restore?.();
@@ -268,46 +268,6 @@ describe('A2 已批准命令安全复检（安全基线 BASH_APPROVED_REVALIDATE
     reg.dispose();
   });
 
-  it('显式开：已批准的危险命令仍被硬拦截', async () => {
-    restore = withFlag('BASH_APPROVED_REVALIDATE', true);
-    const reg = new ApprovedCommandRegistry(60_000, false);
-    reg.approve('session-1', hashCommand('echo format'));
-    const tool = new BashTool(reg);
-    const result = await tool.execute(
-      { command: 'echo format' },
-      makeContext('session-1')
-    );
-    expect(result.metadata?.securityIntercepted).toBe(true);
-    expect(result.metadata?.reason).toBe('dangerous_command');
-    reg.dispose();
-  });
-
-  it('显式关（灰度回退）：已批准的危险命令**仍被硬拦截**（S1-2 收紧 / G11）', async () => {
-    // S1-2（2026-10-11）：灰度开关不再能让"已批准的命令"绕过硬拦截层。
-    // 旧行为（`FEATURE_BASH_APPROVED_REVALIDATE=false` ⇒ 跳过全部安全拦截层，
-    // 即 DENY 可被 env 一键绕过）已按治理缺口 G11 收紧：
-    // 硬拦截层恒执行，开关只影响"是否重复弹 ask 卡"。
-    // 注意：必须**显式设 'false'**（删除 env 会落到默认值 true）。
-    const key = 'FEATURE_BASH_APPROVED_REVALIDATE';
-    const prev = process.env[key];
-    process.env[key] = 'false';
-    try {
-      const reg = new ApprovedCommandRegistry(60_000, false);
-      reg.approve('session-1', hashCommand('echo format'));
-      const tool = new BashTool(reg);
-      const result = await tool.execute(
-        { command: 'echo format' },
-        makeContext('session-1')
-      );
-      expect(result.metadata?.securityIntercepted).toBe(true);
-      expect(result.metadata?.reason).toBe('dangerous_command');
-      reg.dispose();
-    } finally {
-      if (prev === undefined) delete process.env[key];
-      else process.env[key] = prev;
-    }
-  });
-
   it('默认开：已批准的安全命令仍正常执行（复检不误伤）', async () => {
     const reg = new ApprovedCommandRegistry(60_000, false);
     reg.approve('session-1', hashCommand('echo safe-approved'));
@@ -324,7 +284,8 @@ describe('A2 已批准命令安全复检（安全基线 BASH_APPROVED_REVALIDATE
 
   it('P0-3：已批准的 ask 类命令**不再重复弹卡**（批准即免审批交互，硬拦截仍执行）', async () => {
     // 真机 session_mw4sdx7ma4abe32ea4：批准 `bun test` → 30ms 后再次 security_analyzer_ask
-    // ⇒ 无限审批环。旧式 `isApproved && !feature('BASH_APPROVED_REVALIDATE')` 在默认值
+    // ⇒ 无限审批环。旧式「已批准 + 旧开关关闭」会把 bypassAsk 恒置 false；现口径与 BashTool
+    // 直接按 `isApproved` 判定一致（旧 A2 死别名已于 2027-01-02 删除）。在默认值
     // true 下把 bypassAsk 恒置 false；现口径与 featureFlags 的 A2 文档一致：批准即免交互。
     // （作用域摘要与 cwd/env 绑定，构造真实命中成本高 ⇒ 直接钉住 `isApproved` 命中分支。）
     const reg = new ApprovedCommandRegistry(60_000, false);

@@ -434,7 +434,7 @@ export async function handleSearchKnowledge(
             await fileHandle.close();
           }
         } catch {
-          // 文件不存在等异常时保持默认值
+          // @ignore-catch — 读取知识文档 frontmatter 头失败时保持默认值
         }
         return {
           id: `knowledge-${route.docPath}`,

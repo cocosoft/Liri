@@ -117,7 +117,7 @@ const FAILURE_COLLECTION_PUSH =
 
 /** 结构化 HTTP 错误响应（res.end(JSON.stringify({ success:false/error }))） */
 const STRUCTURED_RESPONSE =
-  /\bJSON\.stringify\s*\(\s*\{[^}]*\b(?:success\s*:\s*false|ok\s*:\s*false|valid\s*:\s*false|error\s*:)\b/;
+  /\bJSON\.stringify\s*\(\s*\{[^}]*\b(?:success\s*:\s*false\b|ok\s*:\s*false\b|valid\s*:\s*false\b|error\s*:)/;
 
 /** Node 风格回调错误传递（callback(err)/cb(error)/done(e)） */
 const CALLBACK_ERROR_ENTRY =
@@ -415,6 +415,11 @@ function runSelfTest(): string[] {
     {
       name: 'structured-http-error-response',
       src: 'function f(res){ try { a(); } catch (e) { res.end(JSON.stringify({ success: false, error: String(e) })); } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-http-error-envelope',
+      src: 'function f(res){ try { a(); } catch (e) { res.end(JSON.stringify({ error: { message: String(e) } })); } }',
       expect: { catchTotal: 1, structured: 1 },
     },
     {

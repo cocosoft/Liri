@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→163 迁移中（平台 env 36 个单列，Liri_*/凭据/PERMISSION_*/PDCA_*/SECURITY_*/遥测观测 35 key 等已登记注册表））；CFG-4/5 部分收口）** —— 实施记录见 §7–§31；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→148 迁移中（平台 env 36 个单列，Liri_*/凭据/PERMISSION_*/PDCA_*/SECURITY_*/遥测观测 35 key/记忆域 15 key 等已登记注册表；注册表定义已拆分为 runtimeConfigDefinitions 分片））；CFG-4/5 部分收口）** —— 实施记录见 §7–§32；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -403,3 +403,14 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/analytics tests/monitoring tests/trace tests/infra` → 452 pass / 0 fail；app / infra / service `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **163** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 32. 实施记录（2027-01-02，Round 26 / CFG-1/6 第十二批 · 记忆域配置 + 注册表拆分）
+
+- **CFG-1 注册表**：155 → **170** envVar：新增 15 个 string key：`memory.autoDream.memoryRoot`、`memory.autoDream.enabled`（默认 `'true'`）、`memory.autoDream.minHours`（`'4'`）、`memory.autoDream.minSessions`（`'2'`）、`memory.mem0.apiKey`（secret）/`baseUrl`、`monitoring.memoryPressure.enabled`/`soft1Mb`/`soft2Mb`/`hardMb`/`lagMs`/`cooldownMs`/`recoverMb`/`relax`、`monitoring.memProfile`。
+- **CFG-1/6 迁移（15 调用点 / 15 key / 5 文件）**：AutoDream、AutoDreamConfig、Mem0MemoryProvider、MemoryPressureMonitor、memProfile → `getRuntimeConfig<string>(...)`；默认值与各调用点一致。
+- **结构修复（R04-001）**：`runtimeConfigRegistry.ts` 累计 2147 行超限，拆为 `runtimeConfigTypes.ts` + `runtimeConfigDefinitions/{index,part1,part2,part3}.ts`（170 条按原顺序，57/57/56），注册表降至 **206** 行，对外 API 不变。
+- **CFG-6 基线**：`configManager.env` 字面量 key **163 → 148**；直接读取 183/44 allowlist、基线 0/0；注册表 170 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/memory tests/monitoring tests/chronos` → 890 pass / 1 fail（`memoryDreamKnowledgeSync` 旧版单数值水位兼容既有回归，与本批无关）；app / infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:state-ratchet` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **148** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

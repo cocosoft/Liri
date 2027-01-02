@@ -10,7 +10,7 @@
  */
 import { getLogger } from './index';
 import { getMemoryPressureMonitor } from './memoryPressure/MemoryPressureMonitor.js';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { MS_PER_SECOND } from '@openliri/infra/constants';
 import { collectMemoryAttribution } from './memoryAttribution';
 
@@ -24,7 +24,7 @@ export {
 } from './memoryAttribution';
 
 // 经统一出入口（R05-012）
-const MEM_PROFILE_ENABLED = configManager.env('MEM_PROFILE') === '1';
+const MEM_PROFILE_ENABLED = getRuntimeConfig<string>('monitoring.memProfile') === '1';
 
 /**
  * P2-1（2026-11-04）：同一采样点的最小落日志间隔。

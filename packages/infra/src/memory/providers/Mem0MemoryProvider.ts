@@ -17,7 +17,7 @@ import type {
   ExternalMemoryEntry,
   MemoryQuery,
 } from './ExternalMemoryProvider';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { withRetry, RetryableError } from '@openliri/infra/utils/withRetry';
 const logger = getLogger('memory:providers:mem0');
@@ -43,10 +43,10 @@ export class Mem0MemoryProvider implements ExternalMemoryProvider {
   private initialized = false;
 
   constructor(config?: Partial<Mem0Config>) {
-    const apiKey = config?.apiKey || configManager.env('MEM0_API_KEY') || '';
+    const apiKey = config?.apiKey || getRuntimeConfig<string>('memory.mem0.apiKey') || '';
     const baseUrl =
       config?.baseUrl ||
-      configManager.env('MEM0_BASE_URL') ||
+      getRuntimeConfig<string>('memory.mem0.baseUrl') ||
       DEFAULT_MEM0_CONFIG.baseUrl!;
     const timeoutMs = config?.timeoutMs ?? DEFAULT_MEM0_CONFIG.timeoutMs!;
     const maxRetries = config?.maxRetries ?? DEFAULT_MEM0_CONFIG.maxRetries!;

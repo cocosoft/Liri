@@ -81,3 +81,16 @@
 
 - 验收：`git ls-files dev_docs` 在本地与所有活跃远端分支为 0；本地 `dev_docs`/`output` 文件保留；CI 新增 `dev_docs` 必红；规则/AGENTS 表述一致；`local-first-boundary.md` 引用/跟踪状态合法；历史处置有用户批准的明确结论或延后记录。
 - 回滚：untrack 提交可通过恢复索引/回退 commit 复原（不涉及本地文件删除）；CI 门禁必须保留（即使回滚跟踪也不能取消门禁）；历史重写不可轻率回滚，必须按批准方案。
+
+---
+
+## 5. DD-4 历史暴露评估与处置决定（2027-01-02，#2959）
+
+- **当前状态核验**：`git ls-files dev_docs` = 0、`git ls-files output` = 0；本地 `dev_docs` 4003 文件保留；全部远端分支（`origin/*`）均不再跟踪 `dev_docs/**`；`lint:local-docs` 通过（dev_docs/output/.screenshots 无 Git 跟踪）。
+- **CI/规则**：`scripts/lint-local-docs.ts` 已接入 package.json#ci 与 pre-commit（gate-parity 覆盖），非 git/检查失败 fail-closed；`.trae/rules/local-first-boundary.md` 已跟踪（另见 #2966 的规则引用门禁）。
+- **历史曝光扫描（只读、不输出内容）**：遍历 `git rev-list --objects --all -- dev_docs` 的 **10857** 个对象（2025 个触及 dev_docs 的提交），扫描其中 ≤1MiB 的 **2489** 个文本 blob；模式计数：
+  - 私钥头 `-----BEGIN … PRIVATE KEY-----`：2 个 blob（均来自同一份「自动沉淀PEM私钥脱敏修复方案」文档的示例行，非真实私钥材料）；
+  - AWS key / GitHub token / GitHub PAT / `sk-` key / Slack token / `password=` 赋值：0。
+- **结论与风险**：未发现高置信度硬编码密钥/令牌；历史中仍包含内部设计与日志类 dev_docs 文档（可能含内部路径/实现细节），属于**内部资料暴露风险**而非凭据泄露。
+- **处置决定**：**暂不重写历史**（`git filter-repo`/BFG 强推属不可逆且需用户明确批准）；建议仓库保持私有/限制可见性，后续如需公开再按批准方案清除历史并轮换任何届时确认的凭据。复核到期：**2027-06-30**。
+- **验证**：`bun run lint:local-docs` ✅；`git ls-files dev_docs` / `git ls-files output` 均为 0；远端分支扫描 0 命中。

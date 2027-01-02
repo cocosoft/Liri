@@ -21,7 +21,7 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -32,7 +32,7 @@ const logger = getLogger('proactive:shadow');
 
 /** 开关（默认关）：只认显式 `true` */
 export function isProactiveShadowEnabled(): boolean {
-  return configManager.env('PROACTIVE_SHADOW')?.trim().toLowerCase() === 'true';
+  return getRuntimeConfig<string>('proactive.shadow')?.trim().toLowerCase() === 'true';
 }
 
 /** 台账默认路径（`<dataDir>/proactive/shadow.jsonl`） */

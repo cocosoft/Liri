@@ -4,7 +4,7 @@
  * 口径与 `LOOP_SHADOW=observe` 一致：默认 `off`（行为与改造前逐字一致）；
  * 仅 `BUILTIN_MODULE_SHADOW=observe` 或 `true` 时启用只读影子登记。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 export type BuiltinModuleShadowMode = 'off' | 'observe';
 
@@ -19,7 +19,7 @@ export function parseBuiltinModuleShadowMode(
 /** 当前影子模式（经 configManager 统一 env 出口读取） */
 export function getBuiltinModuleShadowMode(): BuiltinModuleShadowMode {
   return parseBuiltinModuleShadowMode(
-    configManager.env('BUILTIN_MODULE_SHADOW')
+    getRuntimeConfig<string>('runtime.builtinModuleShadow')
   );
 }
 

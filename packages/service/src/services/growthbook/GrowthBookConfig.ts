@@ -34,7 +34,7 @@ export const DEFAULT_GROWTHBOOK_CONFIG: GrowthBookConfig = {
   remoteEval: true,
   timeout: 5000,
   refreshInterval: 60_000,
-  enableDebugLogging: configManager.env('DEBUG_GROWTHBOOK') === 'true',
+  enableDebugLogging: getRuntimeConfig<string>('growthbook.debug') === 'true',
 };
 
 export function getApiBaseUrlHost(): string | undefined {

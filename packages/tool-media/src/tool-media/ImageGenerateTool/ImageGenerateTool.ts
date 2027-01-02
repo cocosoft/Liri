@@ -1,5 +1,5 @@
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   IMAGE_GENERATION_COUNT_MAX,
   IMAGE_GENERATION_COUNT_MIN,
@@ -296,7 +296,7 @@ export interface TopUpImageItem {
  * 关闭时行为 = 如实回显「请求 N 张、实际 M 张」，不追加请求。
  */
 export function isImageAutoTopUpEnabled(): boolean {
-  return configManager.env('IMAGE_GEN_AUTO_TOPUP') === 'true';
+  return getRuntimeConfig<string>('tools.imageGenAutoTopup') === 'true';
 }
 
 /**

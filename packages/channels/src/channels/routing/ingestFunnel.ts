@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -61,13 +61,13 @@ export type IngestFunnelDecision =
 /** 开关：影子（默认关） */
 export function isIngestFunnelShadowEnabled(): boolean {
   return (
-    configManager.env('INGEST_FUNNEL_SHADOW')?.trim().toLowerCase() === 'true'
+    getRuntimeConfig<string>('channels.ingestFunnel.shadow')?.trim().toLowerCase() === 'true'
   );
 }
 
 /** 开关：真实过滤（默认关；S2 才开） */
 export function isIngestFunnelEnabled(): boolean {
-  return configManager.env('INGEST_FUNNEL')?.trim().toLowerCase() === 'true';
+  return getRuntimeConfig<string>('channels.ingestFunnel.enabled')?.trim().toLowerCase() === 'true';
 }
 
 /** 判定（**纯函数**；规则为空 ⇒ pass） */

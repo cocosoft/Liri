@@ -24,7 +24,11 @@
  * 负责应用的初始化配置和系统设�?
  */
 
-import { configManager, enableConfigs } from '@openliri/infra/config';
+import {
+  configManager,
+  enableConfigs,
+  getRuntimeConfig,
+} from '@openliri/infra/config';
 import { initializeCommands } from '@modules/commands';
 import { profileCheckpoint, profileReport } from '@openliri/infra/performance';
 // @ts-ignore
@@ -260,7 +264,8 @@ export async function init(): Promise<void> {
           // A6-4-4：首批低风险模块（D5 batch1）的生命周期执行切换到 PluginHost；
           // 默认启用，显式 BUILTIN_MODULE_PLUGIN_HOST_SWITCH=off/false 时回退旧入口
           const switchValue = (
-            configManager.env('BUILTIN_MODULE_PLUGIN_HOST_SWITCH') ?? ''
+            getRuntimeConfig<string>('runtime.builtinModulePluginHostSwitch') ??
+            ''
           )
             .trim()
             .toLowerCase();

@@ -1,4 +1,4 @@
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { SecurityAnalysisResult, RiskLevel } from './types';
 // P2-3（2026-11-03）：git 只读子命令收敛到 `readOnlyCommands.ts`（单一来源）
 // #2507：只读判定改用**参数级**单一事实源（原 `tokens.some` 会把 `git commit -m status`、
@@ -14,7 +14,7 @@ export interface ReadOnlyValidationOptions {
 }
 
 export const DEFAULT_READONLY_CONFIG: ReadOnlyValidationOptions = {
-  enforceReadOnly: configManager.env('READONLY_MODE') === 'true',
+  enforceReadOnly: getRuntimeConfig<string>('security.readOnlyMode') === 'true',
   allowGitReadOnly: true,
   allowPackageManagerReadOnly: false,
   allowedCommands: [

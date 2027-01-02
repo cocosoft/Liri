@@ -21,7 +21,7 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -36,7 +36,7 @@ export type LoopShadowMode = 'off' | 'observe';
 
 /** 当前灰度模式（只认显式 `observe` / `true`） */
 export function getLoopShadowMode(): LoopShadowMode {
-  const raw = configManager.env('LOOP_SHADOW')?.trim().toLowerCase();
+  const raw = getRuntimeConfig<string>('loops.shadowMode')?.trim().toLowerCase();
   return raw === 'observe' || raw === 'true' ? 'observe' : 'off';
 }
 
@@ -51,7 +51,7 @@ export function isLoopShadowObserve(): boolean {
  * `LOOP_SHADOW_FILE` 可覆盖（运维 / 测试指定落点）。
  */
 export function resolveLoopShadowPath(): string {
-  const override = configManager.env('LOOP_SHADOW_FILE')?.trim();
+  const override = getRuntimeConfig<string>('loops.shadowFile')?.trim();
   if (override) return override;
   return join(resolveDataDir(), 'loops', 'shadow.jsonl');
 }

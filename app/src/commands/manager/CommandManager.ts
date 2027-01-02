@@ -9,7 +9,7 @@ import { commandLoaderRegistry } from '@modules/commands';
 import { getCommandParser } from '@modules/commands';
 import { REMOTE_SAFE_COMMANDS, BRIDGE_SAFE_COMMANDS } from '@modules/commands';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 // P3（2026-10-30）：分组改写（`/git commit` ⇒ `commit`）的唯一数据源
 import { resolveGroupDelegation } from '../groups/commandGroups.js';
 
@@ -376,7 +376,7 @@ export class CommandManager {
    */
   private checkBridgeAvailability(): boolean {
     // 检查Bridge模式是否启用
-    return configManager.env('BRIDGE_MODE') === 'true';
+    return getRuntimeConfig<string>('commands.bridgeMode') === 'true';
   }
 
   /**

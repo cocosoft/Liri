@@ -21,13 +21,13 @@
  * P2 埋点（2026-08-04）：关键分支日志，环境变量 DEBUG_TOOL_SCRUBBER=1 启用。
  *   覆盖：开标签验证（通过/拒绝/pending）、模式进入/退出、pending 判定。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { StreamChunk } from '../types';
 
 // ─── 调试日志 ────────────────────────────────────────
 // 惰性读取：避免模块加载时立即访问 configManager 触发 TDZ（循环导入）
 function isDebugEnabled(): boolean {
-  return configManager.env('DEBUG_TOOL_SCRUBBER') === '1';
+  return getRuntimeConfig<string>('tools.debugScrubber') === '1';
 }
 
 function dbg(msg: string, detail?: Record<string, unknown>) {

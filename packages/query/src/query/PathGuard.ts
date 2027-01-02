@@ -30,7 +30,7 @@
  *   - 环境变量 LOOP_PATH_DENY_LIST（JSON 数组，追加到默认列表）
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isLoopObserveOnly } from './loop-config.js';
 import {
@@ -98,7 +98,7 @@ export interface PathCheckResult {
 /** 加载环境变量追加配置 */
 function loadEnvDenyPatterns(): string[] {
   try {
-    const raw = configManager.env('LOOP_PATH_DENY_LIST');
+    const raw = getRuntimeConfig<string>('loops.pathDenyList');
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];

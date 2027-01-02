@@ -5,7 +5,7 @@
  * Orchestrator 根据此结果决定 approve / retry / skip / escalate。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 /**
  * PR4（#8）：severity 缺省策略（决策 3）——
@@ -14,7 +14,7 @@ import { configManager } from '@openliri/infra/config';
  * 设 `='false'` 时回退旧行为（minor 缺省），作为灰度/回退通道。
  */
 function reviewGateStrictIssues(): boolean {
-  return configManager.env('REVIEW_GATE_STRICT_ISSUES') !== 'false';
+  return getRuntimeConfig<string>('tasks.reviewStrictIssues') !== 'false';
 }
 
 /** 校验 severity 是否为合法枚举值 */

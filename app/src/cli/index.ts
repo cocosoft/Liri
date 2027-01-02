@@ -28,7 +28,7 @@
 import '../bootstrap/initVariantFlags';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   readFileSync,
   existsSync,
@@ -589,7 +589,7 @@ program
 // ========== Auth Commands ==========
 
 const cliHandler = createCLIHandler({
-  verbose: configManager.env('VERBOSE') === 'true',
+  verbose: getRuntimeConfig<string>('runtime.verbose') === 'true',
 });
 
 program

@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→84 迁移中（平台 env 36 个单列，Liri_*/凭据/PERMISSION_*/PDCA_*/SECURITY_*/遥测观测 35 key/记忆域 15 key/通道通知 8 key/模型 AI 参数 18 key/运行模式会话任务 18 key/LIRI_* 其余 20 key 等已登记注册表；注册表定义已拆分为 runtimeConfigDefinitions 分片））；CFG-4/5 部分收口）** —— 实施记录见 §7–§36；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→64 迁移中（平台 env 36 个单列，Liri_*/凭据/PERMISSION_*/PDCA_*/SECURITY_*/遥测观测 35 key/记忆域 15 key/通道通知 8 key/模型 AI 参数 18 key/运行模式会话任务 18 key/LIRI_* 其余 20 key/开关调试灰度 20 key 等已登记注册表；注册表定义已拆分为 runtimeConfigDefinitions 分片））；CFG-4/5 部分收口）** —— 实施记录见 §7–§37；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -454,3 +454,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；定向 36 个测试/目录 814 pass / 8 fail（7 个 daily-budget relief 契约测试因 `getCoreAPI().getQueryOpsPort()` 抛错 500，属外部 CoreAPI DI 失败；1 个既有 MCPOAuthProvider.revokeToken）；app/infra/channels/service/tasks `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:state-ratchet` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **84** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 37. 实施记录（2027-01-02，Round 31 / CFG-1/6 第十七批 · 开关/调试/灰度）
+
+- **CFG-1 注册表**：234 → **254** envVar：新增 20 个 string key（均默认 `''`）：`chat.eventSourceCompact`、`runtime.verbose`、`commands.bridgeMode`、`runtime.builtinModuleShadow`、`runtime.builtinModulePluginHostSwitch`、`promptSuggestion.isTeammate`/`rateLimitStatus`、`tasks.reviewStrictIssues`、`channels.ingestFunnel.shadow`/`enabled`、`channels.deliveryRouterOutbound`、`security.readOnlyMode`、`loops.shadowMode`/`shadowFile`/`observeOnly`/`pathDenyList`、`proactive.shadow`、`growthbook.debug`、`tools.debugScrubber`/`imageGenAutoTopup`。
+- **CFG-1/6 迁移（20 调用点 / 20 key / 17 文件）** → `getRuntimeConfig<string>(...)`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **84 → 64**；直接读取 183/44 allowlist、基线 0/0；注册表 254 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；42 个相关测试文件 488 pass / 0 fail；app/infra/channels/service/tool-media/proactive `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:state-ratchet` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **64** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

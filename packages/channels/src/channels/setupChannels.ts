@@ -43,7 +43,7 @@ const logger = getLogger('channels:setup');
 export { isReplyEnabled } from './replyEnabled';
 /** DeliveryRouter 统一出站开关（默认开启，显式设为 '0' 时切回旧 onOutbound 路径） */
 export function useDeliveryRouterOutbound(): boolean {
-  return configManager.env('DELIVERY_ROUTER_OUTBOUND') !== '0';
+  return getRuntimeConfig<string>('channels.deliveryRouterOutbound') !== '0';
 }
 
 /**

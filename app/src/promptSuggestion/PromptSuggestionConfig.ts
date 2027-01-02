@@ -149,7 +149,9 @@ function getSwarmChecker(): SwarmChecker {
         return configManager.env('AGENT_SWARMS_ENABLED') === 'true';
       },
       isTeammate: () => {
-        return configManager.env('IS_TEAMMATE') === 'true';
+        return (
+          getRuntimeConfig<string>('promptSuggestion.isTeammate') === 'true'
+        );
       },
     };
   }
@@ -259,7 +261,9 @@ export function getSuggestionSuppressReason(appState: AppState): string | null {
  * 检查速率限制是否允许
  */
 function isRateLimitAllowed(): boolean {
-  return configManager.env('RATE_LIMIT_STATUS') === 'allowed';
+  return (
+    getRuntimeConfig<string>('promptSuggestion.rateLimitStatus') === 'allowed'
+  );
 }
 
 /**

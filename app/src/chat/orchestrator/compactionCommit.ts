@@ -13,7 +13,7 @@
  */
 import { estimateMessagesTokens } from '@modules/ai';
 import { mergeCompactionRanges } from '@modules/session';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { ChatSession } from '@modules/session/types/session';
@@ -231,7 +231,7 @@ export async function commitCompactionToSession(params: {
   const beforeTokens = estimateMessagesTokens(params.beforeMessages as never);
   const afterTokens = estimateMessagesTokens(params.afterMessages as never);
   const eventSourceCompact =
-    configManager.env('EVENT_SOURCE_COMPACT') !== 'false';
+    getRuntimeConfig<string>('chat.eventSourceCompact') !== 'false';
   let eventWritten = false;
   let committed = false;
 

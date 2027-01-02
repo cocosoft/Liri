@@ -23,7 +23,7 @@
  *     （即：连续两次无进展后，第三次同调用被阻断；结果变化不触发）
  */
 
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('query:loopConfig');
 
@@ -34,7 +34,7 @@ let _loopObserveOnly: boolean | undefined;
 let _configLogged = false;
 export function isLoopObserveOnly(): boolean {
   if (_loopObserveOnly === undefined) {
-    _loopObserveOnly = configManager.env('LOOP_OBSERVE_ONLY') === 'true';
+    _loopObserveOnly = getRuntimeConfig<string>('loops.observeOnly') === 'true';
   }
   if (!_configLogged) {
     _configLogged = true;

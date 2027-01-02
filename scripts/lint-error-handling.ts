@@ -119,6 +119,10 @@ const FAILURE_COLLECTION_PUSH =
 const STRUCTURED_RESPONSE =
   /\bJSON\.stringify\s*\(\s*\{[^}]*\b(?:success\s*:\s*false\b|ok\s*:\s*false\b|valid\s*:\s*false\b|error\s*:)/;
 
+/** 结构化 HTTP 错误响应辅助函数（json(res, 4xx/5xx, { error })） */
+const STRUCTURED_HTTP_HELPER_RESPONSE =
+  /\bjson\s*\(\s*res\s*,\s*[45]\d{2}\s*,\s*\{[^}]*\berror\s*:/;
+
 /** Node 风格回调错误传递（callback(err)/cb(error)/done(e)） */
 const CALLBACK_ERROR_ENTRY =
   /\b(?:callback|cb|done)\s*(?:\?\.\s*)?\(\s*(?:err|error|e)\b(?!\s*\.)/;
@@ -234,6 +238,7 @@ function classify(
   if (STRUCTURED_PUSH.test(statements)) return 'structured';
   if (FAILURE_COLLECTION_PUSH.test(statements)) return 'structured';
   if (STRUCTURED_RESPONSE.test(statements)) return 'structured';
+  if (STRUCTURED_HTTP_HELPER_RESPONSE.test(statements)) return 'structured';
   for (const name of wrappers) {
     if (new RegExp(`\\b${name}\\s*\\(`).test(statements)) return 'reported';
   }
@@ -425,6 +430,11 @@ function runSelfTest(): string[] {
     {
       name: 'structured-http-error-envelope',
       src: 'function f(res){ try { a(); } catch (e) { res.end(JSON.stringify({ error: { message: String(e) } })); } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-http-helper-error-response',
+      src: 'function f(res){ try { a(); } catch (e) { json(res, 500, { error: String(e) }); } }',
       expect: { catchTotal: 1, structured: 1 },
     },
     {

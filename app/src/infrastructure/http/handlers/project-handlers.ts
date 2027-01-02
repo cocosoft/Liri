@@ -54,6 +54,7 @@ function parseJsonObjectBody(body: string): Record<string, unknown> | null {
     }
     return parsed as Record<string, unknown>;
   } catch {
+    // @ignore-catch — 请求体 JSON 解析失败时返回 null，由调用方转 400
     return null;
   }
 }
@@ -738,6 +739,7 @@ function samePath(a: string, b: string): boolean {
     try {
       resolved = realpathSync(resolved);
     } catch {
+      // @ignore-catch — 路径不存在时保留词法路径
       // 不存在路径保留词法路径
     }
     return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
@@ -794,6 +796,7 @@ export async function followSessionsToRelocatedPath(
       updated += 1;
       updatedSessionIds.push(session.id);
     } catch (e) {
+      // @ignore-catch — 会话更新失败时记入 warnings 并继续
       warnings.push(`${session.id}: ${String(e)}`);
     }
   }

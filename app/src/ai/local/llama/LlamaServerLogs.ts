@@ -84,6 +84,7 @@ export class LlamaServerLogs {
       const lines = content.split('\n');
       return lines.slice(-maxLines).join('\n');
     } catch (e) {
+      // @ignore-catch — 读取日志失败时向调用方返回含错误信息的诊断文本
       return `读取日志失败: ${e instanceof Error ? e.message : String(e)}`;
     }
   }
@@ -96,6 +97,7 @@ export class LlamaServerLogs {
       }
       return statSync(this.logFilePath).size;
     } catch {
+      // @ignore-catch — 日志大小读取失败时按 0 返回
       return 0;
     }
   }
@@ -112,6 +114,7 @@ export class LlamaServerLogs {
       }
       return content.slice(fromPosition);
     } catch {
+      // @ignore-catch — 增量日志读取失败时返回空字符串
       return '';
     }
   }
@@ -233,6 +236,7 @@ export class LlamaServerLogs {
         );
       }
     } catch {
+      // @ignore-catch — 追加日志写入失败时静默处理
       // 日志写入失败静默处理
     }
   }

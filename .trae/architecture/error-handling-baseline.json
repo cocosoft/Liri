@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1203,
-    "silent": 1172
+    "ignoreCatch": 1207,
+    "silent": 1168
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -31,7 +31,6 @@
     "app/src/ai/local/llama/llamaCppManagerCore.ts": 3,
     "app/src/ai/local/llama/LlamaCppServerManager.ts": 1,
     "app/src/ai/local/llama/llamaCppSupport.ts": 2,
-    "app/src/ai/local/llama/LlamaServerLogs.ts": 4,
     "app/src/ai/local/ollama/registerOllamaProvider.ts": 1,
     "app/src/ai/ModelManagementBootstrap.ts": 1,
     "app/src/ai/modelRouter.ts": 2,

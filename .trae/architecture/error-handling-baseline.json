@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1215,
-    "silent": 1160
+    "ignoreCatch": 1219,
+    "silent": 1156
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -115,7 +115,6 @@
     "app/src/commands/bridge/Bridge.ts": 1,
     "app/src/commands/builtin/branch/index.ts": 1,
     "app/src/commands/builtin/context/Context.ts": 1,
-    "app/src/commands/builtin/context/ContextWallet.ts": 4,
     "app/src/commands/builtin/diff/index.ts": 1,
     "app/src/commands/builtin/git/index.ts": 1,
     "app/src/commands/builtin/learn/Learn.ts": 2,

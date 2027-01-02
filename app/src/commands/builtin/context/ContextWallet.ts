@@ -125,6 +125,7 @@ export async function analyzeContextUsage(
       reasoningTokens = costTracker.getTotalReasoningTokens();
       globalCostUsd = costTracker.getTotalCostUSD();
     } catch {
+      // @ignore-catch — 全局成本统计读取失败时使用会话值
       // best-effort
     }
   }
@@ -141,6 +142,7 @@ export async function analyzeContextUsage(
       cacheSavingsUsd = promptCacheManager.getTotalSavings();
     }
   } catch {
+    // @ignore-catch — 缓存节省统计读取失败时保持 0
     // best-effort
   }
 
@@ -150,6 +152,7 @@ export async function analyzeContextUsage(
     const { costTracker } = await import('@openliri/infra/cost/CostTracker');
     sessionDurationSec = Math.round(costTracker.getSessionDuration() / 1000);
   } catch {
+    // @ignore-catch — 会话时长统计读取失败时保持 0
     // best-effort
   }
 
@@ -171,6 +174,7 @@ export async function analyzeContextUsage(
     }
     models.sort((a, b) => b.costUsd - a.costUsd);
   } catch {
+    // @ignore-catch — 按模型统计读取失败时保持空列表
     // best-effort
   }
 

@@ -16,7 +16,10 @@ import { getLogger, Logger } from './index';
 import { flushFile } from './logs/Logger.js';
 import { LOG_RETENTION_POLICY } from './logs/config/LogRetentionPolicy.js';
 import { handleError } from '@openliri/infra/error';
-import { RUNTIME_MEMORY_WARN_THRESHOLDS_MB } from '@openliri/infra/runtimeHost/defaults';
+import {
+  RUNTIME_ALERT_COOLDOWN_MS,
+  RUNTIME_MEMORY_WARN_THRESHOLDS_MB,
+} from '@openliri/infra/runtimeHost/defaults';
 import {
   AlertPresetLoader,
   createAlertPresetLoader,
@@ -162,8 +165,6 @@ export class MonitoringService {
   private lastMemoryAlertAt = 0;
   /** 2026-12-26（Phase 35）：CPU 告警 60s 冷却（与内存告警同口径，避免启动尖峰连续刷屏） */
   private lastCpuAlertAt = 0;
-  private readonly MEMORY_ALERT_COOLDOWN_MS = 60_000;
-  private readonly CPU_ALERT_COOLDOWN_MS = 60_000;
   /** #1848：启动后 CPU 采样宽限期（冷启动装载/索引初始化峰值不是真实过载） */
   private readonly CPU_STARTUP_GRACE_MS = 60_000;
 
@@ -561,7 +562,7 @@ export class MonitoringService {
     // 检查内存使用（冷却 60s 去重，避免 RSS 基线高的 Bun 应用连续刷屏）
     if (memoryUsage.rss > this.config.alertThresholds.memoryUsage) {
       const now = Date.now();
-      if (now - this.lastMemoryAlertAt >= this.MEMORY_ALERT_COOLDOWN_MS) {
+      if (now - this.lastMemoryAlertAt >= RUNTIME_ALERT_COOLDOWN_MS) {
         this.lastMemoryAlertAt = now;
         // #2889：告警带 heap/external 明细，避免只能看到 RSS 无法判断压力来源
         const rssMb = (memoryUsage.rss / 1024 / 1024).toFixed(2);
@@ -583,7 +584,7 @@ export class MonitoringService {
       if (elapsedMs < this.CPU_STARTUP_GRACE_MS) return;
       const cpuPercent = (cpuUsage.user + cpuUsage.system) / elapsedMs / 10;
       if (cpuPercent > this.config.alertThresholds.cpuUsage) {
-        if (now - this.lastCpuAlertAt >= this.CPU_ALERT_COOLDOWN_MS) {
+        if (now - this.lastCpuAlertAt >= RUNTIME_ALERT_COOLDOWN_MS) {
           this.lastCpuAlertAt = now;
           const alert = `CPU使用超过阈值: ${cpuPercent.toFixed(2)}%`;
           this.addAlert(alert);

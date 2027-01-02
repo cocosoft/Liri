@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档与事件循环滞后阈值收敛到单一源；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -110,6 +110,9 @@ OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归
 
 - **OBS-0 首轮清单**：新增 `observability-inventory-20270102.md`。静态扫描发现 `getMetrics(` 37 行 / 19 文件、`getMetricsService` 16 文件、2 个文件型指标源（DreamMetrics `data/dream/metrics.json`、KnowledgeMonitor `data/knowledge/metrics.jsonl`）；`/v1/health/report` 聚合 MonitoringService、kernelMetrics、event-log 超长行统计、clientMemory，组件健康视图（channels/a2a/projects/files/permissions）单列，避免成为第二套系统健康源。按「统一 registry / 领域内部导出 / 文件型 / 本地计数 / 重复待合并」分类，逐项标注 owner 与 OBS-1/2/3/4/5 待续项。
 - 验证：自动扫描计数与文件清单核对；本轮无运行时变更、无指标删除或迁移。
+
+- **OBS-1 第三批（冷却窗口）**：`packages/infra/src/runtimeHost/defaults.ts` 新增 `RUNTIME_ALERT_COOLDOWN_MS = 60_000`，`RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS` 保留为同源别名；`MonitoringService` 删除内存/CPU 各一份 `60_000` 私有字段，改读共享常量（行为保持 60s 去重）。
+- 验证：新增 `tests/runtime/observabilityThresholds.test.ts` 3 pass / 0 fail（8 expect，覆盖内存首档与字节换算、冷却同源、事件循环阈值/睡眠唤醒边界）；既有 `memoryAlertThreshold` 1 pass、`runtimeHealthProbe` 8 pass；app/infra tsc 0；consts/env-access/arch/infra 门禁通过。
 
 ---
 

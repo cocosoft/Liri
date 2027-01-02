@@ -63,6 +63,7 @@
 - **阈值现状**：
   - `packages/infra/src/runtimeHost/defaults.ts` 的 `RUNTIME_MEMORY_WARN_THRESHOLDS_MB` 首档派生自 `common/memoryPressure.ts` 的 `MEMORY_RSS_WARNING_MB`（已收敛，1500MB 保持）；
   - `RUNTIME_HEALTH_LAG_WARN_MS` 被 `RuntimeHealthProbe` 与 `infrastructure-diagnostics.ts` 的 `classifyEventLoopLag` 共用（已收敛，2000ms 边界保持）；
+  - 告警去重冷却窗口统一为 `RUNTIME_ALERT_COOLDOWN_MS`（60s）：`MonitoringService` 的内存/CPU 告警与 `RuntimeHealthProbe` 的事件循环告警共用；`RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS` 保留为同源别名；
   - 其余资源/健康阈值（堆、磁盘、连接数、队列等）尚未逐一收敛到单源（OBS-1 待续）；
   - `/v1/health/report` 与 `MonitoringService` 已共用 `memoryUsage` 阈值；UI 端阈值展示仍需 OBS-1 验证。
 

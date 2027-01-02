@@ -64,5 +64,8 @@ export const RUNTIME_MEMORY_WARN_THRESHOLDS_MB = [
 /** 事件循环延迟告警阈值：2 秒 */
 export const RUNTIME_HEALTH_LAG_WARN_MS = 2_000;
 
-/** 同类延迟告警的最小间隔：60 秒（避免每轮刷屏） */
-export const RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS = 60_000;
+/** 告警去重冷却窗口：运行时探针与 MonitoringService 共用（60 秒） */
+export const RUNTIME_ALERT_COOLDOWN_MS = 60_000;
+
+/** 同类延迟告警的最小间隔（沿用既有导出名，与共享冷却窗口同源） */
+export const RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS = RUNTIME_ALERT_COOLDOWN_MS;

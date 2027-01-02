@@ -6,7 +6,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { join, resolve } from 'path';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error';
 import type {
@@ -661,7 +661,9 @@ export function loadStartupConfig(): StartupLoadResult {
   };
 
   try {
-    const envProfile = (configManager.env('LIRI_PROFILE') ?? '').trim();
+    const envProfile = (
+      getRuntimeConfig<string>('runtime.profile') ?? ''
+    ).trim();
     const filePath = findStartupFile();
 
     if (!filePath) {

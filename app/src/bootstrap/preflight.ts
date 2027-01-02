@@ -38,7 +38,7 @@ import {
   resolveBundledEnvPath,
   resolveEnvExamplePath,
 } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { setOfflineMode } from '../entrypoints/shared-state.js';
 import { probeExternalModule } from '@openliri/infra/utils/externalDeps';
 import { getLogger, getMonitoringService } from '@openliri/infra/monitoring';
@@ -607,7 +607,7 @@ export async function checkFirstRunAndOnboard(): Promise<void> {
   console.log('');
 
   // 若 HTTP 服务已在运行，提示用户可通过浏览器完成初始化
-  if (configManager.env('LIRI_HTTP_STARTED') === '1') {
+  if (getRuntimeConfig<string>('runtime.httpStarted') === '1') {
     console.log('  💻 也可打开浏览器访问前端页面完成初始化配置。');
     console.log('');
   }

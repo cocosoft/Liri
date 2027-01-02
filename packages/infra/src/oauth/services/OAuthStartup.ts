@@ -52,7 +52,7 @@ export class OAuthStartupManager {
       if (raw === undefined || raw === '') return fallback;
       return !['0', 'false', 'off', 'no'].includes(raw.trim().toLowerCase());
     };
-    const rawMaxWait = configManager.env('LIRI_OAUTH_PREFETCH_MAX_WAIT_MS');
+    const rawMaxWait = getRuntimeConfig<string>('oauth.prefetchMaxWaitMs');
     const parsedMaxWait = rawMaxWait ? Number(rawMaxWait) : NaN;
     this.config = {
       maxWaitMs:

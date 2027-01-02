@@ -1,17 +1,17 @@
 import { readdir, readFile, stat, writeFile, mkdir, unlink } from 'fs/promises';
 import { join, relative, resolve, normalize } from 'path';
 import { existsSync } from 'fs';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { handleError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('chronos:autoDream:consolidationWorker');
 
-const prompt = configManager.env('LIRI_DREAM_PROMPT') || '';
-const memoryRoot = configManager.env('LIRI_DREAM_MEMORY_ROOT') || '';
+const prompt = getRuntimeConfig<string>('memory.dreamPrompt') || '';
+const memoryRoot = getRuntimeConfig<string>('memory.dreamMemoryRoot') || '';
 const maxDuration = parseInt(
-  configManager.env('LIRI_DREAM_MAX_DURATION') || '120000',
+  getRuntimeConfig<string>('memory.dreamMaxDurationMs') || '120000',
   10
 );
 

@@ -12,7 +12,7 @@ import { readFile } from 'fs/promises';
 import { getPlatform } from '@openliri/infra/utils/platform';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isEnvTruthy } from '@openliri/infra/utils/envUtils';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { VoiceDependencies } from '../models/types';
 
 const logger = getLogger('voice:recording:detector');
@@ -281,7 +281,7 @@ export async function checkVoiceDependencies(): Promise<VoiceDependencies> {
  * @returns 录音可用性结果
  */
 export async function checkRecordingAvailability(): Promise<VoiceDependencies> {
-  if (isEnvTruthy(configManager.env('LIRI_REMOTE'))) {
+  if (isEnvTruthy(getRuntimeConfig<string>('runtime.remote'))) {
     return {
       available: false,
       missing: [],

@@ -18,7 +18,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import {
   createExecApprovalManager,
   type ExecApprovalManager,
@@ -33,7 +33,7 @@ const logger = getLogger('runtime:execApprovalBridge');
 
 /** 企业侧审批入口是否启用（默认关；桌面/CLI 零行为变更）*/
 export function isEnterpriseExecApprovalEnabled(): boolean {
-  if (configManager.env('LIRI_EXEC_APPROVAL_ENABLED') === '1') return true;
+  if (getRuntimeConfig<string>('permission.execApprovalEnabled') === '1') return true;
   return (
     configManager.getValue<boolean>('enterprise.approval.execution.enabled') ===
     true

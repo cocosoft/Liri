@@ -6,7 +6,7 @@
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { resolvePluginsDir } from '@openliri/infra/environment';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 /**
  * 获取插件目录
@@ -17,7 +17,7 @@ import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 export function getPluginsDirectory(): string {
   // 2026-08-06 环境变量规范：标准 key 为 LIRI_PLUGINS_DIR，兼容旧驼峰 key Liri_PLUGINS_DIR
   const baseDir =
-    configManager.env('LIRI_PLUGINS_DIR') ||
+    getRuntimeConfig<string>('plugins.overrideDir') ||
     getRuntimeConfig<string>('plugins.dir') ||
     resolvePluginsDir();
 
@@ -50,7 +50,7 @@ export function getPluginCachePath(): string {
  */
 export function getPluginSeedDirs(): string[] {
   // 2026-08-06 环境变量规范：PY_COPILOT_PLUGIN_SEED_DIRS → LIRI_PLUGIN_SEED_DIRS（LIRI_ 前缀）
-  const seedDirs = configManager.env('LIRI_PLUGIN_SEED_DIRS') || '';
+  const seedDirs = getRuntimeConfig<string>('plugins.seedDirs') || '';
   return seedDirs.split(';').filter((dir) => dir.trim() !== '');
 }
 

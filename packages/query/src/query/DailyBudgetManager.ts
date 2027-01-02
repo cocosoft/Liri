@@ -28,7 +28,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import {
   LOOP_MIN_TOKEN_DELTA,
   LOOP_DIMINISH_TURNS_THRESHOLD,
@@ -1344,7 +1344,7 @@ export function resolveDailyBudgetConfig(): {
   const cfg = configManager.getConfigValue<DailyBudgetConfigValue>(
     DAILY_BUDGET_CONFIG_KEY
   );
-  const raw = configManager.env('LIRI_DAILY_BUDGET_TOKENS');
+  const raw = getRuntimeConfig<string>('budget.dailyTokens');
   const parsed = Number.parseInt(raw ?? '', 10);
   const envLimit =
     raw && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
@@ -1353,7 +1353,7 @@ export function resolveDailyBudgetConfig(): {
   const cfgUsd = configManager.getConfigValue<unknown>(
     DAILY_BUDGET_USD_CONFIG_KEY
   );
-  const rawUsd = configManager.env('LIRI_DAILY_BUDGET_USD');
+  const rawUsd = getRuntimeConfig<string>('budget.dailyUsd');
   const parsedUsd = Number.parseFloat(rawUsd ?? '');
   const envLimitUsd =
     rawUsd && Number.isFinite(parsedUsd) && parsedUsd > 0

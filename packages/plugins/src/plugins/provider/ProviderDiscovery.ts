@@ -7,7 +7,7 @@ import {
   type ProviderMetadata,
   type ProviderType,
 } from './ProviderCatalog.js';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { handleError } from '@openliri/infra/error';
 import { existsSync, readFileSync } from 'fs';
 
@@ -188,7 +188,7 @@ export class ProviderDiscovery {
     const results: DiscoveryResult[] = [];
 
     try {
-      const configPath = configManager.env('LIRI_PROVIDER_CONFIG');
+      const configPath = getRuntimeConfig<string>('plugins.providerConfig');
       if (!configPath) return results;
 
       if (existsSync(configPath)) {

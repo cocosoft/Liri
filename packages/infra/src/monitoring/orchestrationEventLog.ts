@@ -21,7 +21,7 @@
 import { appendFile, mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from './index';
 import { OrchestrationEventType } from '@openliri/kernel/orchestrationEvents';
@@ -151,7 +151,7 @@ export function startOrchestrationEventLog(
   if (state) return;
 
   const enabled =
-    options.enabled ?? configManager.env('LIRI_ORCH_EVENT_LOG') !== '0';
+    options.enabled ?? getRuntimeConfig<string>('monitoring.orchestrationEventLog') !== '0';
   if (!enabled) {
     logger.info('编排事件持久化已禁用（LIRI_ORCH_EVENT_LOG=0）');
     return;

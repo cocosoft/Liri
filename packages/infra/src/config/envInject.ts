@@ -24,6 +24,7 @@
  */
 
 import type { ConfigManager } from './ConfigManager.js';
+import { getRuntimeConfig } from './runtimeConfigRegistry.js';
 
 /**
  * 从 LIRI_TRUSTED_WORKSPACE 环境变量注入信任工作区配置
@@ -34,7 +35,7 @@ import type { ConfigManager } from './ConfigManager.js';
 export function injectTrustedWorkspaceFromEnv(
   configManager: ConfigManager
 ): void {
-  const trustedWorkspace = configManager.env('LIRI_TRUSTED_WORKSPACE');
+  const trustedWorkspace = getRuntimeConfig<string>('permission.trustedWorkspace');
   if (!trustedWorkspace) {
     return;
   }

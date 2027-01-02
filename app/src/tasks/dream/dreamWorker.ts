@@ -7,11 +7,11 @@
  * 按 `code-deletion.md` CD05 先标记观察，暂不删除；观察期后仍无消费者再删。
  */
 import { parentPort } from 'worker_threads';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
-const prompt = configManager.env('LIRI_DREAM_PROMPT') || '默认思考主题';
+const prompt = getRuntimeConfig<string>('memory.dreamPrompt') || '默认思考主题';
 const maxDuration = parseInt(
-  configManager.env('LIRI_DREAM_MAX_DURATION') || '30000',
+  getRuntimeConfig<string>('memory.dreamMaxDurationMs') || '30000',
   10
 );
 

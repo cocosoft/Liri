@@ -8,7 +8,7 @@
  *
  * 只读 `configManager`，不复用 `process.env`（遵循仓内环境变量访问口径）。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { DmPolicy } from '@modules/channels/types';
 
 export const DEFAULT_DM_POLICY_FALLBACK: DmPolicy = 'allowlist';
@@ -17,8 +17,7 @@ const VALID_DM_POLICIES: readonly DmPolicy[] = ['open', 'pairing', 'allowlist'];
 
 /** 解析兼容期兜底策略（非法/缺省 ⇒ allowlist） */
 export function resolveDmPolicyFallback(): DmPolicy {
-  const raw = configManager
-    .env('LIRI_DM_POLICY_FALLBACK')
+  const raw = getRuntimeConfig<string>('channels.dmPolicyFallback')
     ?.trim()
     .toLowerCase();
   if (raw && (VALID_DM_POLICIES as readonly string[]).includes(raw)) {

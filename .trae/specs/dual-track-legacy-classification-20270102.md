@@ -1,6 +1,6 @@
 # 双轨/遗留轨分类清单（DT-0 首轮，2027-01-02）
 
-- 状态：🚧 DT-0/DT-2 进行中（shadow 残留 0；legacy 已按格式/API/存储/CLI/工具别名拆分，legacy-other 67/40 与 normal-fallback 抽样待复核；DT-2 已删除无调用方旧通道桥接 `ChannelBridgeAdapter.ts`）
+- 状态：🚧 DT-0/DT-2/DT-4 进行中（shadow 残留 0；legacy 已按格式/API/存储/CLI/工具别名拆分，legacy-other 67/40 与 normal-fallback 抽样待复核；DT-2 已删除无调用方旧通道桥接 `ChannelBridgeAdapter.ts`；DT-4 运行时 legacy 符号棘轮首项落地）
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`.trae/specs/core-skeleton-hardening-remaining-20270101.md` §4（#2956）
 - 口径：生产 TS/TSX（`app/src`、`client/src`、`packages/*/src`），排除 `*.test.*`、`*.spec.*`、`__tests__`、`*.d.ts`；对 `legacy|canary|shadow|fallback|deprecated` 做大小写不敏感静态扫描，包含注释与字符串，因此含误报。
@@ -84,8 +84,16 @@
 4. **剩余人工复核**：`shadow` 残留已清零；下一步复核 `legacy-other-review` 67 行/40 文件（Top：chat-message-set-messages、swarmPath、toolCapability、CodeRunnerTool、toolCategories、installedExtensionNav、DreamEngine、permissionMode、ConfigManager、renderService 等），再抽样 normal-fallback 2029 行/466 文件是否夹带旧轨。
 5. **未做的变更**：本轮仅盘点，不删除 legacy 代码、不关闭 feature flag、不迁移目录、不新增门禁；上述动作留给 DT-1/2/3/4/5 独立提交。
 
-## 4. 复核方法
+## 4. DT-4 门禁（首项，2027-01-02）
+
+- 新增 `.trae/architecture/dual-track-runtime-baseline.json` 与 `app/tests/gates/legacyRuntimeGate.test.ts`。
+- 冻结 9 个已登记运行时 legacy 符号在生产 TS/TSX 中的按文件出现次数：`httpLegacy`（61 文件/82 次）、`legacyMessageImporter`（2/2）、`importLegacyMessages`（4/6）、`shouldFallbackToLegacy`（1/3）、`legacyFilePath`（1/3）、`executeLegacy`（1/2）、`bridgeLegacyChannels`（0/0）、`LegacyChannel`（0/0）、`--legacy-repl`（3/4）。
+- 判据：新文件使用、既有文件出现次数增加、零基线符号（已删除的旧通道桥接）再次出现 ⇒ 测试失败；对同文件同计数、增密、新文件、零基线符号有合成负向自证。
+- 验证：`bun test tests/gates/legacyRuntimeGate.test.ts` 3 pass / 0 fail（19 expect，扫描 6091 文件约 0.86s）；app tsc 0；定向 eslint 0；`gateParity` 5 pass、`gateSelfProof` 14 pass。
+- 限制：按原始文本计数（含注释/字符串，因为 legacy 导入路径与 CLI flag 本身是字符串）；只覆盖已登记符号，新的别名/换名 fallback 仍需 DT-0 复核与后续门禁扩展。
+
+## 5. 复核方法
 
 - 计数命令：生产 TS/TSX + `git grep -n -I -i -E 'legacy|canary|shadow|fallback|deprecated'`，排除测试/声明/`__tests__`。
 - 关键项用精确词边界 `git grep -l '\\b<Symbol>\\b'` 与文件头注释、调用点人工核对；分桶用规则 + 文件路径/模块消费者 + UI 类名/legacy 运行语义归一化，`shadow` 残留清零、`legacy` 主桶（删旧通道桥接后 465）拆分为格式/API/存储/CLI/工具别名等类别；剩余桶按 Top 文件排序逐批复核。
-- 本清单是静态快照，不表示运行时行为已改变；后续变更必须附测试与验证结果。
+- 本清单是静态快照，不表示运行时行为已改变；后续变更必须附测试与验证结果。DT-2 已删除的旧通道桥接以零基线锁定，DT-4 基线随清理下降后同步下调。

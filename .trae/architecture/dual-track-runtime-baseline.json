@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "DT-4 首项：冻结运行时 legacy 兼容符号的现有生产使用；新增文件/出现次数增加即失败；随 DT-2 清理下降后同步下调",
+  "patterns": {
+    "httpLegacy": {
+      "app/src/infrastructure/http/handlers/channelManagementHandlers.ts": 1,
+      "client/src/components/Agent/PdcaPipeline.tsx": 1,
+      "client/src/components/ChatArea/GlobalTrustNoticeBar.tsx": 2,
+      "client/src/components/ChatArea/RuntimeVersionDriftBar.tsx": 2,
+      "client/src/components/settings/CustomRulesPanel.tsx": 1,
+      "client/src/components/settings/KnowledgeIngestPanel.tsx": 1,
+      "client/src/components/settings/TrustedWorkspacesPanel.tsx": 1,
+      "client/src/components/views/agent-runtime/AgentRuntimePanel.tsx": 1,
+      "client/src/components/views/AgentAdvancedPage.tsx": 1,
+      "client/src/components/views/background/AutonomyStatusPanel.tsx": 1,
+      "client/src/components/views/CouncilAgentRolesPage.tsx": 1,
+      "client/src/components/views/CronPage.tsx": 1,
+      "client/src/components/views/HelpPage.tsx": 1,
+      "client/src/components/views/OAuthPage.tsx": 1,
+      "client/src/components/views/PlansPanel.tsx": 1,
+      "client/src/components/views/SettingsPage.tsx": 1,
+      "client/src/components/views/TerminalPage.tsx": 1,
+      "client/src/components/views/UserPage.tsx": 1,
+      "client/src/components/Workspace/AgentModelBindingConfig.tsx": 1,
+      "client/src/extension/hostBridgeHost.ts": 12,
+      "client/src/hooks/useInitApp.ts": 2,
+      "client/src/hooks/usePreviewPaging.ts": 1,
+      "client/src/main.tsx": 2,
+      "client/src/services/agentService.ts": 1,
+      "client/src/services/authService.ts": 1,
+      "client/src/services/autoReplyService.ts": 1,
+      "client/src/services/backgroundTaskService.ts": 1,
+      "client/src/services/capabilityService.ts": 1,
+      "client/src/services/channelService.ts": 1,
+      "client/src/services/cockpitService.ts": 1,
+      "client/src/services/configService.ts": 1,
+      "client/src/services/evalReportService.ts": 1,
+      "client/src/services/fileService.ts": 1,
+      "client/src/services/harnessPolicyService.ts": 1,
+      "client/src/services/httpClient.ts": 3,
+      "client/src/services/imageService.ts": 1,
+      "client/src/services/infrastructureHealthService.ts": 1,
+      "client/src/services/mcpMarketplaceService.ts": 1,
+      "client/src/services/memoryService.ts": 1,
+      "client/src/services/modelAdminService.ts": 1,
+      "client/src/services/modelService.ts": 1,
+      "client/src/services/modelSwitchService.ts": 1,
+      "client/src/services/monitorService.ts": 1,
+      "client/src/services/permissionService.ts": 1,
+      "client/src/services/planService.ts": 1,
+      "client/src/services/pluginMarketplaceService.ts": 2,
+      "client/src/services/providerService.ts": 1,
+      "client/src/services/routerService.ts": 1,
+      "client/src/services/sandboxService.ts": 1,
+      "client/src/services/securityService.ts": 1,
+      "client/src/services/semanticService.ts": 1,
+      "client/src/services/skillService.ts": 1,
+      "client/src/services/toolService.ts": 1,
+      "client/src/services/traceService.ts": 1,
+      "client/src/services/usageService.ts": 1,
+      "client/src/services/userService.ts": 1,
+      "client/src/services/voiceService.ts": 1,
+      "client/src/services/workspaceService.ts": 1,
+      "client/src/stores/chat/chat-file.slice.ts": 1,
+      "client/src/stores/configStore.ts": 4,
+      "client/src/stores/gitStore.ts": 1
+    },
+    "legacyMessageImporter": {
+      "client/src/services/sessionService.ts": 1,
+      "client/src/stores/chat/legacyMessageImporter.ts": 1
+    },
+    "importLegacyMessages": {
+      "client/src/services/sessionNormalize.ts": 1,
+      "client/src/services/sessionService.ts": 3,
+      "client/src/stores/chat/chat-toolcall.slice.ts": 1,
+      "client/src/stores/chat/legacyMessageImporter.ts": 1
+    },
+    "shouldFallbackToLegacy": {
+      "client/src/services/voiceService.ts": 3
+    },
+    "legacyFilePath": {
+      "packages/infra/src/oauth/services/OAuthStorage.ts": 3
+    },
+    "executeLegacy": {
+      "app/src/tools/utils/toolExecutorExecutionBase.ts": 2
+    },
+    "bridgeLegacyChannels": {},
+    "LegacyChannel": {},
+    "--legacy-repl": {
+      "app/src/cli/maintenanceCommand.ts": 1,
+      "app/src/main.ts": 2,
+      "app/src/mainRepl.ts": 1
+    }
+  }
+}

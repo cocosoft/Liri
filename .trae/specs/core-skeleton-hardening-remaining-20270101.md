@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 分类清单当前快照 3846 行/894 文件（shadow 残留清零；legacy 主桶 465 拆分为格式兼容 100、HTTP 旧客户端 82、工具别名 47、旧导入 13、旧 CLI 默认 12、旧路由 11、旧存储 8、旧端点 7 等，legacy-other 67/40 与 normal-fallback 抽样待复核）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 分类清单当前快照 3846 行/894 文件（shadow 残留清零；legacy 主桶 465 拆分为格式兼容 100、HTTP 旧客户端 82、工具别名 47、旧导入 13、旧 CLI 默认 12、旧路由 11、旧存储 8、旧端点 7 等，legacy-other 67/40 与 normal-fallback 抽样待复核）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；DT-4 运行时 legacy 符号棘轮首项落地（9 符号基线，新增/增密/已删除符号回潮即失败）；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -193,7 +193,8 @@ DT-0 分类 + DT-1/2 只处理会话迭代当前要退役的旧存储；DT-4 加
 - **DT-0 首轮**：新增 `dual-track-legacy-classification-20270102.md`。首轮 TS/TSX 生产源码扫描 3868 行/895 文件；DT-2 删除旧通道桥接后重扫 **3846 行/894 文件**。shadow 残留清零，legacy 主桶 465 进一步拆分为格式兼容 100、HTTP 旧客户端 82、工具别名 47、旧导入 13、旧 CLI 默认 12、旧路由 11、旧存储 8、旧端点 7、旧格式信封 5、旧执行路径 2、待复核 67 等；其余桶保持 normal-fallback 2028、ui-visual 478、shadow-observe 338、deprecation 167、security 112、session-surface 69、tool-visibility 65、canary 57、migration-reply 34。
 - 关键结论：`legacyMessageImporter`、`replyShadow` 之外，新增真实候选项：`httpLegacy` 旧客户端 API（82 行/61 文件）、`voiceService` 旧端点回退（7/1）、`OAuthStorage` 旧令牌路径（8/1）、`MemoryFileEnvelope` 旧明文格式（5/1）、`executeLegacy` 工具执行路径（2/1）、CLI 默认 `--legacy-repl`（12/6）、StatusFloatBar 旧 store 字段（4/1）；`bridgeLegacyChannels` 未发现调用方。`loopShadow`/`ProactiveShadowLedger`/`permissionShadow`/`builtinModuleShadow` 为显式开关的灰度或只读诊断；`ShadowedRuleDetector`、`officeLegacy`、`sessionMessagesRead` 为安全检测/格式识别/命名误报。
 - **DT-2 首项**：删除无调用方 legacy `packages/channels/src/channels/bridge/ChannelBridgeAdapter.ts`（235 行；`bridgeLegacyChannels` 无调用、无 import/barrel/package 导出命中）。删除后复扫 3846 行/894 文件；channels 包 typecheck 0、app tsc 0、`tests/channels` 831 pass / 0 fail；无残留引用。
-- 待续：legacy-other 67/40 与 normal-fallback 2028/465 逐文件复核；其余 DT-1/2/3/4/5 尚未实施，未关 flag、未新增门禁。
+- **DT-4 首项（门禁）**：新增 `.trae/architecture/dual-track-runtime-baseline.json` 与 `app/tests/gates/legacyRuntimeGate.test.ts`。冻结 9 个已登记运行时 legacy 符号（`httpLegacy` 61 文件/82 次、旧消息导入 2/2 与 4/6、旧语音回退 1/3、OAuth 旧路径 1/3、`executeLegacy` 1/2、`--legacy-repl` 3/4，`bridgeLegacyChannels`/`LegacyChannel` 为 0）；新文件、出现次数增加或零基线符号回潮即失败。验证：gate 3 pass / 0 fail（19 expect，扫描 6091 文件约 0.86s）；app tsc 0；定向 eslint 0；`gateParity` 5 pass、`gateSelfProof` 14 pass。限制：原始文本计数且仅覆盖已登记符号。
+- 待续：legacy-other 67/40 与 normal-fallback 2028/465 逐文件复核；其余 DT-1/2/3/5 尚未实施，未关 flag、未删除其他旧代码。
 
 ---
 

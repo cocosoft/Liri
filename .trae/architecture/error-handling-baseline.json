@@ -13,8 +13,8 @@
     "reported": 4752,
     "rethrow": 493,
     "structured": 431,
-    "ignoreCatch": 937,
-    "silent": 1677
+    "ignoreCatch": 945,
+    "silent": 1669
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -236,7 +236,6 @@
     "app/src/keybindings/keybindings.ts": 1,
     "app/src/keybindings/templateManager.ts": 1,
     "app/src/mainRepl.ts": 2,
-    "app/src/mainRuntimeGuard.ts": 8,
     "app/src/modules/calendar/CalendarModule.ts": 1,
     "app/src/modules/doc/api/officeEditSessionHandlers.ts": 1,
     "app/src/modules/mail/MailModule.ts": 1,

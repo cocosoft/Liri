@@ -112,12 +112,12 @@ export function setupWindowsSecurity(): void {
         shell: 'cmd.exe',
       });
     } catch (err) {
-      // 非致命，部分终端可能不支持
+      // @ignore-catch — 非致命：部分终端不支持 chcp / UTF-8 设置
     }
     try {
       process.stdout.write('\x1b]0;Liri\x07');
     } catch (err) {
-      // 非致命
+      // @ignore-catch — 终端标题写入失败不影响运行
     }
   }
 }
@@ -182,6 +182,7 @@ export function terminateZombieInstance(pid: number): boolean {
   try {
     process.kill(pid, 'SIGTERM');
   } catch {
+    // @ignore-catch — kill 失败说明目标进程已不存在（已死亡）
     return true; // 已死亡
   }
   for (let i = 0; i < 15; i++) {
@@ -205,6 +206,7 @@ export function terminateZombieInstance(pid: number): boolean {
   try {
     process.kill(pid, 'SIGKILL');
   } catch {
+    // @ignore-catch — kill 失败说明目标进程已不存在（已死亡）
     return true;
   }
   for (let i = 0; i < 10; i++) {
@@ -310,7 +312,7 @@ export function checkSingletonInstance(): void {
               size: s.size,
             };
           } catch {
-            /* stat 失败不阻断启动 */
+            /* @ignore-catch — 锁文件 stat 失败不阻断启动（仅用于诊断元数据） */
           }
           const lastExit = readLastExit();
           recordAbnormalExit({
@@ -356,13 +358,13 @@ export function checkSingletonInstance(): void {
         const s = statSync(lockFile);
         lockStat = { mtime: s.mtime.toISOString(), size: s.size };
       } catch {
-        /* stat 失败不阻断启动 */
+        /* @ignore-catch — 锁文件 stat 失败不阻断启动（仅用于诊断元数据） */
       }
       let rawPreview: string | null = null;
       try {
         rawPreview = readFileSync(lockFile, 'utf-8').slice(0, 100);
       } catch {
-        /* 读取失败不阻断 */
+        /* @ignore-catch — 锁文件读取失败不阻断启动（仅用于异常诊断摘要） */
       }
       logger.warning('锁文件内容异常，将覆盖', {
         lockFile,
@@ -416,7 +418,7 @@ export function checkSingletonInstance(): void {
     try {
       contextManager.destroy();
     } catch (err) {
-      // destroy 失败不阻塞退出
+      // @ignore-catch — destroy 失败不阻塞进程退出
     }
   };
 
@@ -461,6 +463,7 @@ export function checkSingletonInstance(): void {
         try {
           return getCoreAPI().getChatManager().hasActiveStreams();
         } catch {
+          // @ignore-catch — 只读探针失败按“无在飞流”处理，不阻断退出
           return false;
         }
       };
@@ -471,6 +474,7 @@ export function checkSingletonInstance(): void {
             ? cm.abortAllActiveStreams(reason)
             : 0;
         } catch {
+          // @ignore-catch — 只读探针失败按 0 条中止处理，不阻断退出
           return 0;
         }
       };
@@ -495,7 +499,7 @@ export function checkSingletonInstance(): void {
         }
       };
     } catch {
-      // CoreAPI 未就绪（CLI / 测试 / 早期退出）⇒ 无在飞回复可排空
+      // @ignore-catch — CoreAPI 未就绪（CLI / 测试 / 早期退出）⇒ 无在飞回复可排空
       return;
     }
     if (!hasActiveStreams || !hasActiveStreams()) return;

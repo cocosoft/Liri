@@ -133,6 +133,7 @@ async function verifyBotFrameworkJwt(
       audience: payload['aud'] as string,
     };
   } catch (err) {
+    // @ignore-catch — 校验令牌失败时返回未验证
     return { verified: false };
   }
 }
@@ -177,6 +178,7 @@ class ConversationStore {
         }
       }
     } catch (err) {
+      // @ignore-catch — 首次启动无文件或会话引用读取失败时忽略
       // 首次启动无文件是正常的
     }
     this.initialized = true;
@@ -199,6 +201,7 @@ class ConversationStore {
         'utf8'
       );
     } catch (err) {
+      // @ignore-catch — 会话引用文件持久化失败不阻塞
       // 文件持久化失败不应阻塞
     }
   }
@@ -507,6 +510,7 @@ class MSTeamsChannelPlugin extends BaseChannelPlugin {
       await getMsTeamsAccessToken(this.tenantId, this.appId, this.appPassword);
       return { healthy: true, latencyMs: Date.now() - start };
     } catch (err) {
+      // @ignore-catch — 健康检查获取令牌失败时返回不健康状态
       return { healthy: false, latencyMs: Date.now() - start };
     }
   }

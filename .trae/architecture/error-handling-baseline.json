@@ -13,8 +13,8 @@
     "reported": 4842,
     "rethrow": 486,
     "structured": 608,
-    "ignoreCatch": 1237,
-    "silent": 1117
+    "ignoreCatch": 1241,
+    "silent": 1113
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -353,7 +353,6 @@
     "packages/channels/src/channels/mattermost/monitor.ts": 1,
     "packages/channels/src/channels/MessageMirrorService.ts": 1,
     "packages/channels/src/channels/monitoring/DeliveryReplay.ts": 1,
-    "packages/channels/src/channels/msteams/MSTeamsChannel.ts": 4,
     "packages/channels/src/channels/msteams/streaming-message.ts": 2,
     "packages/channels/src/channels/qq/monitor.ts": 1,
     "packages/channels/src/channels/sms/SmsChannel.ts": 1,

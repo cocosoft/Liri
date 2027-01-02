@@ -823,3 +823,43 @@ export async function handleStartupError(
     });
   }
 }
+
+// ── 配置归属诊断面（CFG-4）────────────────────────────
+
+/**
+ * GET /v1/diagnostics/config-ownership
+ *
+ * 返回配置文件类别 owner（`CONFIG_FILE_OWNERS`）与 runtimeConfigRegistry key owner
+ * （key / owner / envVar / secret 标记）。**不含任何配置值或凭据值**（secret 仅输出标记）。
+ * 只读诊断，不写配置、不改变判定；动态导入 config 面避免诊断 handler 静态拉入配置模块。
+ */
+export async function handleConfigOwnershipSnapshot(
+  _ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { getConfigOwnershipSnapshot } = await import(
+      '@openliri/infra/config'
+    );
+    const snapshot = getConfigOwnershipSnapshot();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({
+        generatedAt: Date.now(),
+        files: snapshot.files,
+        runtimeKeys: snapshot.runtimeKeys,
+      })
+    );
+  } catch (error) {
+    await handleError(error, {
+      module: 'infra:handler:monitoring',
+      action: 'config_ownership_snapshot',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '读取配置归属诊断失败',
+    });
+  }
+}

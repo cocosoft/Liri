@@ -31,6 +31,7 @@ import type { HandlerCtx } from '../handler-utils';
 import {
   handleAcknowledgeAlert,
   handleCleanupRotatedLogs,
+  handleConfigOwnershipSnapshot,
   handleExportLogs,
   handleInfrastructureStatus,
   handleMonitorAlerts,
@@ -261,6 +262,11 @@ async function dispatchMonitorDiagnosticsRoutes(
   }
   if (method === 'POST' && url === '/v1/metrics/path-guard/reset') {
     await handlePathGuardMetricsReset(handlerCtx, req, res);
+    return true;
+  }
+  // 配置归属诊断（CFG-4）：只读元数据（不含配置值/凭据值）
+  if (method === 'GET' && url === '/v1/diagnostics/config-ownership') {
+    await handleConfigOwnershipSnapshot(handlerCtx, req, res);
     return true;
   }
   // 启动错误日志

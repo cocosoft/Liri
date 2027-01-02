@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→**0** 迁移完成（平台 env 36 单列，注册表 318 envVar，定义拆分 runtimeConfigDefinitions part1–part4）；CFG-4 已落 ownership 元数据（含 cli-diagnostic 角色）+ 快照 hash/来源测试 + ConfigLayersService 边界决策/守卫，YAML 直读门禁与诊断接线待续；CFG-5 部分收口；后续计划见 followup）** —— 实施记录见 §7–§42；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→**0** 迁移完成（平台 env 36 单列，注册表 318 envVar，定义拆分 runtimeConfigDefinitions part1–part4）；CFG-4 已落 ownership 元数据（含 cli-diagnostic 角色）+ 快照 hash/来源测试 + ConfigLayersService 边界决策/守卫 + 诊断面 `GET /v1/diagnostics/config-ownership`，YAML 直读门禁待续；CFG-5 部分收口；后续计划见 followup）** —— 实施记录见 §7–§43；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -514,3 +514,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`bun test tests/config` → 215 pass / 0 fail；infra/app `tsc` 0；`lint:env-access` ✅；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：CFG-4 YAML/配置文件直读盘点与门禁、诊断面接入 ownership；CFG-5 剩余；followup legacy cleanup 9 项。
+
+## 43. 实施记录（2027-01-02，Round 37 / CFG-4 · 诊断面接入 ownership）
+
+- 新增只读端点 `GET /v1/diagnostics/config-ownership`（`monitoring-handlers.ts#handleConfigOwnershipSnapshot` + `monitor-command-routes.ts` 注册）：返回 `{ generatedAt, files, runtimeKeys }`，只含配置类别 owner 与 runtime key 的 key/owner/envVar/secret 标记，无任何配置值/凭据值。
+- 测试：`app/tests/http/configOwnershipDiagnostics.contract.test.ts`（角色、key 元数据、无 `sk-`、顶层字段）；`httpDispatchMonitorCommandRoutes.test.ts` 增补新路由断言。
+- 文档生成物：`.trae/docs/generated/endpoint-inventory.md` 重新生成（含新端点，并修正 HEAD 已移除的 `/v1/projects/migrate*` 两条遗留路由）；`bun run docs:check` ✅。
+
+**验证（实跑）**：新契约+分发测试 11 pass / 0 fail；app `tsc` 0；`lint:env-access` ✅；`lint:arch` 0 错 0 警告；`lint:doc-drift` 的 api/tauri/config/tools/readme 子项 ✅（links 外部断链与本批无关）。
+
+**尚未实施（如实）**：CFG-4 YAML/配置文件直读盘点与门禁；CFG-5 剩余；followup legacy cleanup 9 项。

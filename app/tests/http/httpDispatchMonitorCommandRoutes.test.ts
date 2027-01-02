@@ -137,6 +137,10 @@ describe('dispatchMonitorCommandRoutes：路由接线与顺序（特征化）', 
     const monitorLogs = stub(monitoringHandlers, 'handleMonitorLogs');
     const startupError = stub(monitoringHandlers, 'handleStartupError');
     const governor = stub(monitoringHandlers, 'handleResourceGovernorSnapshot');
+    const configOwnership = stub(
+      monitoringHandlers,
+      'handleConfigOwnershipSnapshot'
+    );
     const otel = stub(monitoringHandlers, 'handleOTelMetrics');
     const orchestration = stub(
       monitoringHandlers,
@@ -156,6 +160,9 @@ describe('dispatchMonitorCommandRoutes：路由接线与顺序（特征化）', 
 
     expect(await dispatch('/v1/diagnostics/resource-governor')).toBe(true);
     expect(governor.mock.calls).toHaveLength(1);
+
+    expect(await dispatch('/v1/diagnostics/config-ownership')).toBe(true);
+    expect(configOwnership.mock.calls).toHaveLength(1);
 
     expect(await dispatch('/v1/state/all')).toBe(true);
     expect(stateAll.mock.calls).toHaveLength(1);

@@ -6,7 +6,7 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 36 后）
+## 0. 当前快照（2027-01-02，Round 37 后）
 
 | 项 | 值 |
 |---|---|
@@ -100,7 +100,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 2. ✅ 已决策（2027-01-02，Round 36）：`UnifiedConfigManager.resolveLayersConfig` 保留为 CLI 只读入口（唯一消费方 `app/src/cli/handlers/configHandler.ts`），托管其余 ConfigLoader/HotReloader/VersionController 编排；新增 `app/tests/config/configLayersBoundary.test.ts` 守卫：调用方仅 CLI、ConfigManager 不依赖 layers、layers 服务不调用 ConfigManager 写 API/不写快照。
 3. 增加“业务模块不得绕过 accessor 直接读 YAML/配置文件”的门禁（可仿 `lint:env-access` 的扫描/棘轮思路；先盘点直接 `readFileSync` YAML 的调用面）。
 4. ✅ 已完成（2027-01-02，Round 35）：新增 `app/tests/config/runtimeConfigSnapshot.test.ts`（4 例），固定“同值同 hash、源变更 sourceFingerprint 变化、运行时值变 fingerprint 变化、revision 递增、ConfigManager.saveGlobalConfig/mutateConfigFile 写入后快照元信息同步更新”。
-5. 诊断面接入：把 `getConfigOwnershipSnapshot()` / `getRuntimeConfigKeyOwner()` 接到诊断/健康接口（当前仅导出 API）。注意 `app/src/runtime/diagnostics.ts` 诊断包声明“只收集 9 项，禁止扩展”，接入需另选诊断/健康接口并同步 api-spec/测试。
+5. ✅ 已完成（2027-01-02，Round 37）：新增只读端点 `GET /v1/diagnostics/config-ownership`（`handleConfigOwnershipSnapshot`），返回 `{ generatedAt, files, runtimeKeys }` ownership 元数据（无配置值/凭据值）；契约测试见 `app/tests/http/configOwnershipDiagnostics.contract.test.ts`，路由分发测试已增补，`endpoint-inventory.md` 已重新生成。`app/src/runtime/diagnostics.ts` 诊断包仍保持“只收集 9 项，禁止扩展”，未改动。
 
 ## 4. CFG-5 环境变量命名与文档
 

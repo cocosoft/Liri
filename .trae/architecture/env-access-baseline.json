@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第十二批：38 个 packages 文件的 bare process.env 整份透传/默认注入/扫描 -> readUtilEnvSnapshot()（infra 10 / knowledge 1 / mcp 1 / plugins 2 / sandbox 4 / service 6 / skills 1 / subagent 1 / tool-agent 1 / tool-browser 1 / tool-code 5 / tool-runtime 4 / workspaces 1）",
-  "generatedAt": "2027-01-02T01:32:21.791Z",
+  "reason": "CFG 第十三批（修正）：constants/taskLimits.ts 与 constants/common.ts 登记结构性 allowlist（constants 无依赖低层，避免 constants→utils→environment→constants 内环）；其余同批",
+  "generatedAt": "2027-01-02T01:46:46.157Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -23,6 +23,10 @@
     {
       "pathPrefix": "packages/kernel/src/core/ports.ts",
       "reason": "kernel 核心端口解析的环境默认注入点（kernel 为最底层，不依赖 infra config）"
+    },
+    {
+      "pathPrefix": "packages/kernel/src/core/utils/Performance.ts",
+      "reason": "kernel 性能开关的环境默认读取（NODE_ENV；kernel 为最底层，不依赖 infra config）"
     },
     {
       "pathPrefix": "app/src/entrypoints/",
@@ -61,6 +65,14 @@
       "reason": "常量默认值 env 读取适配器（无环低层默认表）"
     },
     {
+      "pathPrefix": "packages/infra/src/constants/common.ts",
+      "reason": "常量层 APP_VERSION 环境读取（constants 为无依赖低层；避免 constants→utils→environment→constants 内环）"
+    },
+    {
+      "pathPrefix": "packages/infra/src/constants/taskLimits.ts",
+      "reason": "任务并发/规模上限常量层的 env 读取（文件为无依赖 leaf，避免 constants→utils→environment→constants 内环）"
+    },
+    {
       "pathPrefix": "packages/infra/src/utils/envAccess.ts",
       "reason": "infra 低层 env 读取适配器（与 configManager.env 等价，解环单点）"
     },
@@ -81,219 +93,16 @@
       "reason": "ACP 客户端子进程 spawn 环境透传边界（spawn env 快照/剥离 keys；acp 为 core 层，不依赖 infra config）"
     },
     {
+      "pathPrefix": "app/src/ink/utils/env.ts",
+      "reason": "Ink UI 层环境读取适配器（UI 层不依赖 infra config；ink 组件统一经此读取）"
+    },
+    {
       "pathPrefix": "packages/plugins/src/plugins/utils/pluginSignature.ts",
       "reason": "第三方插件签名信任锚/开关环境读取边界（T25-08 安全凭据适配器）"
     }
   ],
-  "files": {
-    "app/src/chat/ChatManager.ts": 1,
-    "app/src/chat/ReActToolLoop.ts": 1,
-    "app/src/cli/handlers/diagnoseHandler.ts": 1,
-    "app/src/commands/builtin/onboard/onboardCatalog.ts": 1,
-    "app/src/infrastructure/http/auth/AuthUserStore.ts": 1,
-    "app/src/infrastructure/http/handlers/config-directory-handlers.ts": 1,
-    "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": 1,
-    "app/src/ink/ink/components/Link.tsx": 1,
-    "app/src/ink/utils/env.ts": 1,
-    "app/src/mainRuntimeGuard.ts": 1,
-    "app/src/tasks/planDrivenLoopSupport.ts": 1,
-    "packages/channels/src/channels/RuntimeFooterFactory.ts": 1,
-    "packages/channels/src/channels/wechat/WechatChannel.ts": 1,
-    "packages/dream/src/dream/UnifiedDreamCycle.ts": 1,
-    "packages/evals/src/evals/cli.ts": 1,
-    "packages/infra/src/constants/common.ts": 1,
-    "packages/infra/src/constants/taskLimits.ts": 1,
-    "packages/infra/src/monitoring/BackgroundTaskEvent.ts": 1,
-    "packages/infra/src/monitoring/backup/BackupManager.ts": 1,
-    "packages/infra/src/performance/PerformanceConfig.ts": 1,
-    "packages/infra/src/permission/ApprovedCommandRegistry.ts": 1,
-    "packages/infra/src/permission/assertPermissionInjected.ts": 1,
-    "packages/infra/src/security/SecurityAuditLogger.ts": 1,
-    "packages/infra/src/security/audit/DeliveryAuditReport.ts": 1,
-    "packages/infra/src/security/files/WriteSafeRoot.ts": 1,
-    "packages/infra/src/security/redact/RedactConfig.ts": 1,
-    "packages/infra/src/utils/auth.ts": 1,
-    "packages/infra/src/utils/computerUse/LinuxAdapter.ts": 1,
-    "packages/infra/src/utils/toolContract/outputSchemaValidation.ts": 1,
-    "packages/kernel/src/core/utils/Performance.ts": 1,
-    "packages/office-mail/src/office-mail/email/crypto.ts": 1,
-    "packages/office/src/office/email/crypto.ts": 1,
-    "packages/query/src/query/QueryLogStore.ts": 1,
-    "packages/query/src/query/queryProfiler.ts": 1,
-    "packages/sandbox/src/sandbox/docker/DockerSandbox.ts": 1,
-    "packages/service/src/runtime/api/sessionTitling.ts": 1,
-    "packages/service/src/services/voice/services/environmentRuntimeDetector.ts": 1,
-    "packages/skills/src/skills/SkillConditionMatcher.ts": 1,
-    "packages/tool-agent/src/tool-agent/SkillRunTool/SkillRunTool.ts": 1,
-    "packages/tool-web/src/tool-web/HttpProbeTool/HttpProbeTool.ts": 1,
-    "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts": 1
-  },
-  "inventory": {
-    "app/src/chat/ChatManager.ts": {
-      "category": "business",
-      "owner": "chat"
-    },
-    "app/src/chat/ReActToolLoop.ts": {
-      "category": "business",
-      "owner": "chat"
-    },
-    "app/src/cli/handlers/diagnoseHandler.ts": {
-      "category": "business",
-      "owner": "cli"
-    },
-    "app/src/commands/builtin/onboard/onboardCatalog.ts": {
-      "category": "business",
-      "owner": "commands"
-    },
-    "app/src/infrastructure/http/auth/AuthUserStore.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
-    "app/src/infrastructure/http/handlers/config-directory-handlers.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
-    "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
-    "app/src/ink/ink/components/Link.tsx": {
-      "category": "business",
-      "owner": "ink"
-    },
-    "app/src/ink/utils/env.ts": {
-      "category": "business",
-      "owner": "ink"
-    },
-    "app/src/mainRuntimeGuard.ts": {
-      "category": "business",
-      "owner": "app"
-    },
-    "app/src/tasks/planDrivenLoopSupport.ts": {
-      "category": "business",
-      "owner": "tasks"
-    },
-    "packages/channels/src/channels/RuntimeFooterFactory.ts": {
-      "category": "business",
-      "owner": "channels"
-    },
-    "packages/channels/src/channels/wechat/WechatChannel.ts": {
-      "category": "business",
-      "owner": "channels"
-    },
-    "packages/dream/src/dream/UnifiedDreamCycle.ts": {
-      "category": "business",
-      "owner": "dream"
-    },
-    "packages/evals/src/evals/cli.ts": {
-      "category": "business",
-      "owner": "evals"
-    },
-    "packages/infra/src/constants/common.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/constants/taskLimits.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/monitoring/BackgroundTaskEvent.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/monitoring/backup/BackupManager.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/performance/PerformanceConfig.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/permission/ApprovedCommandRegistry.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/permission/assertPermissionInjected.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/security/SecurityAuditLogger.ts": {
-      "category": "credentials",
-      "owner": "infra"
-    },
-    "packages/infra/src/security/audit/DeliveryAuditReport.ts": {
-      "category": "credentials",
-      "owner": "infra"
-    },
-    "packages/infra/src/security/files/WriteSafeRoot.ts": {
-      "category": "credentials",
-      "owner": "infra"
-    },
-    "packages/infra/src/security/redact/RedactConfig.ts": {
-      "category": "credentials",
-      "owner": "infra"
-    },
-    "packages/infra/src/utils/auth.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/utils/computerUse/LinuxAdapter.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/utils/toolContract/outputSchemaValidation.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/kernel/src/core/utils/Performance.ts": {
-      "category": "business",
-      "owner": "kernel"
-    },
-    "packages/office-mail/src/office-mail/email/crypto.ts": {
-      "category": "business",
-      "owner": "office-mail"
-    },
-    "packages/office/src/office/email/crypto.ts": {
-      "category": "business",
-      "owner": "office"
-    },
-    "packages/query/src/query/QueryLogStore.ts": {
-      "category": "business",
-      "owner": "query"
-    },
-    "packages/query/src/query/queryProfiler.ts": {
-      "category": "business",
-      "owner": "query"
-    },
-    "packages/sandbox/src/sandbox/docker/DockerSandbox.ts": {
-      "category": "business",
-      "owner": "sandbox"
-    },
-    "packages/service/src/runtime/api/sessionTitling.ts": {
-      "category": "business",
-      "owner": "service"
-    },
-    "packages/service/src/services/voice/services/environmentRuntimeDetector.ts": {
-      "category": "business",
-      "owner": "service"
-    },
-    "packages/skills/src/skills/SkillConditionMatcher.ts": {
-      "category": "business",
-      "owner": "skills"
-    },
-    "packages/tool-agent/src/tool-agent/SkillRunTool/SkillRunTool.ts": {
-      "category": "business",
-      "owner": "tool-agent"
-    },
-    "packages/tool-web/src/tool-web/HttpProbeTool/HttpProbeTool.ts": {
-      "category": "business",
-      "owner": "tool-web"
-    },
-    "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts": {
-      "category": "business",
-      "owner": "tool-workspace"
-    }
-  },
+  "files": {},
+  "inventory": {},
   "configManagerEnvKeys": {
     "A2A_PUBLIC_URL": 1,
     "ACP_REMOTE_AUTH_TOKEN": 1,
@@ -500,7 +309,7 @@
     "MINIMAX_GROUP_ID": 1,
     "MOBILE_ENV": 1,
     "MSYSTEM": 1,
-    "NODE_ENV": 14,
+    "NODE_ENV": 15,
     "OAUTH_ENCRYPTION_KEY": 3,
     "OAUTH_TOKEN": 1,
     "OFFICECLI_BIN": 2,

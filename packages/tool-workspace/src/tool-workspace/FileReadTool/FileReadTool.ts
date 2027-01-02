@@ -239,6 +239,7 @@ import { resolveOfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter'
 import { checkPathAccessibility } from '@openliri/tool-base/utils/ToolUtils';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('tools:FileReadTool:FileReadTool');
 
 /** 二进制文件转换结果最大字符数：超过则源头截断（保留头尾，中间省略提示） */
@@ -258,7 +259,7 @@ const AUTO_INGEST_DEDUP_TTL_MS = 60_000;
  * `LIRI_FILE_READ_AUTO_INGEST=1`。
  */
 export function isFileReadAutoIngestEnabled(): boolean {
-  return process.env['LIRI_FILE_READ_AUTO_INGEST'] === '1';
+  return readUtilEnv('LIRI_FILE_READ_AUTO_INGEST') === '1';
 }
 const autoIngestDedup = new Map<string, { mtimeMs: number; at: number }>();
 

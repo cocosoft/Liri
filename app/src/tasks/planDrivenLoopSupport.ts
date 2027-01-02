@@ -35,6 +35,7 @@ import {
   shouldEscalateGranularity,
   TaskOutcomeLedger,
 } from './behaviorFeedback.js';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('tasks:planDrivenLoop');
 
@@ -195,8 +196,7 @@ export const REROLL_MAX_STEPS_PER_RUN = 3;
  * 默认不启用以免改变既有行为；DailyBudget 仍为跨 run 兜底）。
  */
 export function pdlRunTokenCap(): number {
-  const v = Number(process.env.PDCA_RUN_MAX_TOKENS);
-  return Number.isFinite(v) && v >= 0 ? v : 0;
+  return getRuntimeConfig<number>('tasks.pdca.runMaxTokens');
 }
 
 /**

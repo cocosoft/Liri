@@ -19,6 +19,7 @@ import {
 import { join, basename, dirname, resolve, extname } from 'path';
 
 import { resolveDataDir, resolveDbPath } from '@openliri/infra/environment';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('monitoring:backup');
 
@@ -120,7 +121,7 @@ export class BackupManager {
    */
   constructor(config?: Partial<BackupConfig>) {
     const envMaxTotalMb = Number.parseInt(
-      process.env['LIRI_DB_BACKUP_MAX_TOTAL_MB'] ?? '',
+      readUtilEnv('LIRI_DB_BACKUP_MAX_TOTAL_MB') ?? '',
       10
     );
     const envMaxTotalBytes =

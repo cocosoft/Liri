@@ -4,6 +4,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 /**
  * 审计维度
@@ -151,7 +152,7 @@ export function generateDeliveryAuditReport(
 
   return {
     generatedAt: new Date().toISOString(),
-    version: process.env['npm_package_version'] || '0.0.0',
+    version: readUtilEnv('npm_package_version') || '0.0.0',
     overallStatus,
     overallScore: totalScore,
     maxScore,

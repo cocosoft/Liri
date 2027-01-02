@@ -31,6 +31,7 @@ import {
   resolveTriggerSource,
 } from '@openliri/infra/runtimeHost';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
+import { configManager } from '@openliri/infra/config';
 import {
   existsSync,
   mkdirSync,
@@ -101,7 +102,7 @@ export interface LaunchOptions {
 
 export function setupWindowsSecurity(): void {
   if (process.platform === 'win32') {
-    process.env.NoDefaultCurrentDirectoryInExePath = '1';
+    configManager.setEnv('NoDefaultCurrentDirectoryInExePath', '1');
     // Windows 终端 UTF-8 编码适配
     // 必须在任何中文输出之前执行，使用 inherit 共享控制台上下文
     try {

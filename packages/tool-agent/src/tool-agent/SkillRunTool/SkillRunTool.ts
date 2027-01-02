@@ -58,6 +58,7 @@ import {
   SKILL_RUN_MAX_OUTPUT_CHARS,
   SKILL_RUN_MAX_TIMEOUT_MS,
 } from './defaults';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('tools:SkillRunTool');
 
@@ -132,7 +133,7 @@ export function buildSkillRunEnv(
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const key of ENV_ALLOWLIST) {
-    const value = process.env[key];
+  const value = readUtilEnv(key);
     if (value !== undefined) env[key] = value;
   }
   env.LIRI_SKILL_NAME = skillName;

@@ -43,6 +43,7 @@ import {
 import { TAORLoop } from '@modules/query';
 import { unregisterTAORLoop } from '@modules/infrastructure';
 import { LoopDetector } from '@modules/query';
+import { configManager } from '@openliri/infra/config';
 
 /**
  * 聊天管理器实现
@@ -257,7 +258,7 @@ export class ChatManagerImpl
    * 不抛错（链路可能已进入不可回滚中途）；dev/test 显式 error 日志由守卫测试兜底。
    */
   protected _assertSessionScopedDisposed(sessionId: string): void {
-    if (process.env.NODE_ENV === 'production') return;
+    if (configManager.env('NODE_ENV') === 'production') return;
     const residual = {
       taorLoopKeys: this._taorLoops.keysOf(sessionId).length,
       planDrivenLoopKeys: this._planDrivenLoops.keysOf(sessionId).length,

@@ -58,6 +58,7 @@ import {
   type PermissionMode,
 } from '@openliri/infra/permission';
 import { handleError } from '@openliri/infra/error';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('runtime:api:CoreAPIImpl');
 
@@ -96,7 +97,7 @@ export function isAutoTitleAllPromptsEnabled(
 ): boolean {
   const meta = session?.metadata;
   if (meta?.titleAutoAllPrompts === true) return true;
-  const raw = process.env['LIRI_AUTO_TITLE_ALL_PROMPTS'];
+  const raw = readUtilEnv('LIRI_AUTO_TITLE_ALL_PROMPTS');
   return raw === '1' || raw === 'true' || raw === 'TRUE';
 }
 

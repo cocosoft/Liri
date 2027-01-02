@@ -159,6 +159,11 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
       'kernel 核心端口解析的环境默认注入点（kernel 为最底层，不依赖 infra config）',
   },
   {
+    pathPrefix: 'packages/kernel/src/core/utils/Performance.ts',
+    reason:
+      'kernel 性能开关的环境默认读取（NODE_ENV；kernel 为最底层，不依赖 infra config）',
+  },
+  {
     pathPrefix: 'app/src/entrypoints/',
     reason: '启动/入口参数与环境装配白名单',
   },
@@ -196,6 +201,16 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     reason: '常量默认值 env 读取适配器（无环低层默认表）',
   },
   {
+    pathPrefix: 'packages/infra/src/constants/common.ts',
+    reason:
+      '常量层 APP_VERSION 环境读取（constants 为无依赖低层；避免 constants→utils→environment→constants 内环）',
+  },
+  {
+    pathPrefix: 'packages/infra/src/constants/taskLimits.ts',
+    reason:
+      '任务并发/规模上限常量层的 env 读取（文件为无依赖 leaf，避免 constants→utils→environment→constants 内环）',
+  },
+  {
     pathPrefix: 'packages/infra/src/utils/envAccess.ts',
     reason: 'infra 低层 env 读取适配器（与 configManager.env 等价，解环单点）',
   },
@@ -215,6 +230,11 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     pathPrefix: 'app/src/acp/client.ts',
     reason:
       'ACP 客户端子进程 spawn 环境透传边界（spawn env 快照/剥离 keys；acp 为 core 层，不依赖 infra config）',
+  },
+  {
+    pathPrefix: 'app/src/ink/utils/env.ts',
+    reason:
+      'Ink UI 层环境读取适配器（UI 层不依赖 infra config；ink 组件统一经此读取）',
   },
   {
     pathPrefix: 'packages/plugins/src/plugins/utils/pluginSignature.ts',

@@ -25,6 +25,7 @@ import {
   QQ_SITE_URL,
   SIGNAL_SITE_URL,
 } from '@modules/channels';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 export const CHANNEL_INFO: Record<
   string,
@@ -277,7 +278,7 @@ export const PROVIDER_INFO: Record<
 export type ProviderInfo = (typeof PROVIDER_INFO)[string];
 
 export function resolveRecommendedProvider(): string {
-  const explicit = process.env['LIRI_RECOMMENDED_PROVIDER'];
+  const explicit = getRuntimeConfig<string>('onboarding.recommendedProvider');
   if (explicit && PROVIDER_INFO[explicit]) return explicit;
   for (const p of detectUnifiedProviders()) {
     if (PROVIDER_INFO[p.name]) return p.name;

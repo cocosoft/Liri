@@ -8,6 +8,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { configManager } from '@openliri/infra/config';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('voice:envRuntimeDetector');
 
@@ -107,7 +108,7 @@ function hasSSHAgent(): boolean {
  * 安全地检查环境变量是否被设置且不为空
  */
 function isEnvVarTruthy(name: string): boolean {
-  const val = process.env[name];
+  const val = readUtilEnv(name);
   return val !== undefined && val !== null && val !== '';
 }
 

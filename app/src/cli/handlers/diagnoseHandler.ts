@@ -12,6 +12,7 @@ import { createSessionGateway } from '@modules/session';
 import { SlowQueryDetector } from '@modules/query';
 import { GOOGLE_API_BASE_URL, NPM_REGISTRY_URL } from '@openliri/kernel';
 import { GITHUB_API_BASE } from '@openliri/infra/constants';
+import { configManager } from '@openliri/infra/config';
 
 const logger = getLogger('diagnoseHandler');
 
@@ -193,7 +194,7 @@ export class DiagnoseHandler {
     // 环境变量检查
     const requiredEnvVars = ['NODE_ENV', 'Liri_HOME'];
     const missingEnvVars = requiredEnvVars.filter(
-      (v) => !process.env[v] && v !== 'NODE_ENV'
+      (v) => !configManager.env(v) && v !== 'NODE_ENV'
     );
     results.push({
       name: '环境变量',

@@ -5,6 +5,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('skills:conditionMatcher');
 
@@ -202,7 +203,7 @@ export function createDefaultConditionContext(
   return {
     platform: process.platform,
     os: process.platform,
-    environment: process.env['NODE_ENV'] || 'development',
+    environment: readUtilEnv('NODE_ENV') || 'development',
     ...overrides,
   };
 }

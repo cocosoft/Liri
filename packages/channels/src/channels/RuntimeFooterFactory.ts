@@ -1,3 +1,4 @@
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 /**
  * Gateway 运行时页脚
  * 对标 Hermes gateway/runtime_footer.py
@@ -71,7 +72,7 @@ export class RuntimeFooterFactory {
 
     const lines: string[] = [];
     const runtime: RuntimeInfo = {
-      version: info?.version || process.env['Liri_VERSION'] || 'unknown',
+      version: info?.version || readUtilEnv('Liri_VERSION') || 'unknown',
       uptimeMs: info?.uptimeMs || Date.now() - this.startTime,
       model: info?.model,
       estimatedCost: info?.estimatedCost,

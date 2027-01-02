@@ -48,6 +48,7 @@ import {
   SHELL_BUILTIN_COMMAND_HEADS,
   isDangerousApprovalCommand,
 } from './commandPatterns';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('permission:approvedCommands');
 
 /**
@@ -1020,7 +1021,7 @@ let _instance: ApprovedCommandRegistry | null = null;
 
 /** 解析放行缓存 TTL：优先环境变量 PERMISSION_APPROVAL_TTL_MS，否则默认 5 分钟（P0-1） */
 function resolveApprovalTtl(): number {
-  const raw = process.env[APPROVAL_TTL_ENV];
+  const raw = readUtilEnv(APPROVAL_TTL_ENV);
   if (raw) {
     const parsed = Number(raw);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;

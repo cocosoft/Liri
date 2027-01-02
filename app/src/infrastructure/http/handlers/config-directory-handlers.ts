@@ -6,6 +6,7 @@ import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('http:config');
 /**
@@ -213,7 +214,7 @@ export async function handleSetDataDirectory(
     const resolvedDir = path.resolve(directory);
 
     // P2-11（2026-12-05）：`LIRI_DATA_DIR` 优先级高于设置 ⇒ 存在时禁止"看起来生效"的保存
-    const envDataDir = process.env['LIRI_DATA_DIR']?.trim();
+    const envDataDir = readUtilEnv('LIRI_DATA_DIR')?.trim();
     if (envDataDir) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(

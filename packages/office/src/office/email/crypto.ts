@@ -12,6 +12,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { resolvePyappHome } from '@openliri/infra/environment';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const ALGORITHM = 'aes-256-gcm';
 
@@ -20,7 +21,7 @@ const ALGORITHM = 'aes-256-gcm';
  */
 function getKey(): Buffer {
   // 1. 环境变量（最高优先级）
-  const envKey = process.env['LIRI_SECRET_KEY'];
+  const envKey = readUtilEnv('LIRI_SECRET_KEY');
   if (envKey) return crypto.createHash('sha256').update(envKey).digest();
 
   // 2. 持久化密钥文件

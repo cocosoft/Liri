@@ -6,19 +6,21 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 13 后）
+## 0. 当前快照（2027-01-02，Round 14 后）
 
 | 项 | 值 |
 |---|---|
-| 注册表 key | 15 个（`RUNTIME_CONFIG_DEFINITIONS`，15 个 envVar） |
-| 直接 `process.env` 全量扫描 | 218 处 / 81 文件 |
-| 非 allowlist 冻结基线 | **41 处 / 41 文件**（CFG-2 剩余） |
-| allowlist 命中 | 40 文件 |
+| 注册表 key | 20 个（`RUNTIME_CONFIG_DEFINITIONS`，20 个 envVar） |
+| 直接 `process.env` 全量扫描 | 183 处 / 44 文件（全在结构性 allowlist） |
+| 非 allowlist 冻结基线 | **0 处 / 0 文件**（CFG-2 完成） |
+| allowlist 命中 | 44 文件 |
 | `configManager.env` 字面量 key 冻结 | 335 个 |
 | CFG 门禁 | `lint:env-access` ✅、`lint:doc-code` ✅、`lint:arch` 0 错 0 警 |
 | 本轮已提交 | `bfa050f4ad`（批 1-3）、`111e77fe44`（hook 格式化）、`aa3563d55a`(批 4)、`e042de4fe2`(批 5)、`6426950aa5`(批 6)、`56a63085ed`(批 7)、`7553e13321`(CFG-4/5 收口)、批 8 提交见 git log |
 
-## 1. CFG-2 剩余长尾（Round 13 后：41 处 / 41 文件；下方 Top 30 为 Round 8 快照，部分文件已在批 8–12 处理）
+## 1. CFG-2 剩余长尾（Round 14 后：0 处 / 0 文件——CFG-2 完成）
+
+> 本节以下 Top 30 为 Round 8 历史快照，仅保留追溯；当前冻结基线为空，直接 `process.env` 仅存在于 44 个结构性 allowlist 文件（kernel featureFlags/ports/Performance、constants common/taskLimits、路径/启动入口、凭据与子进程 env 适配器、ink env 适配器等，见 `scripts/envAccessCore.ts#DEFAULT_ENV_ACCESS_ALLOWLIST`）。
 
 > 最新完整清单以 `.trae/architecture/env-access-baseline.json#files` 为准；下方 Top 30 保留为批 8 前的排序参考（acp/client、multiFilePatchWarden、SettlementOutbox、Version、auth-handlers、discoverySidecar、chat-handlers、externalExecutables、login、onboardHelpers、ModelManager 已在本轮处理或转 allowlist）。
 

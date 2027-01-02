@@ -14,7 +14,7 @@ import {
 } from '@openliri/infra/environment';
 import { randomUUID } from 'crypto';
 import { OAUTH_AUTH_BASE_URL } from '@openliri/infra/constants';
-import { readUtilEnv } from './envAccess';
+import { deleteUtilEnv, readUtilEnv } from './envAccess';
 
 import { handleError } from '@openliri/kernel/errorHandler';
 import { getLogger } from '@openliri/kernel/loggerFacade';
@@ -177,6 +177,6 @@ export async function refreshOAuthToken(
 export function clearAuthConfig(): void {
   const envVars = ['LIRI_AI_API_KEY', 'Liri_API_KEY'];
   for (const envVar of envVars) {
-    delete process.env[envVar];
+    deleteUtilEnv(envVar);
   }
 }

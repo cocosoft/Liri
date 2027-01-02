@@ -23,6 +23,7 @@ import type {
 } from './DockerNetworkPolicy';
 import { compileNetworkPolicy } from './NetworkPolicyEngine';
 import { defaultDockerCliRunner, type DockerCliRunner } from './dockerCli';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('sandbox:docker:dockerSandbox');
 
@@ -192,7 +193,7 @@ export class DockerSandbox implements Sandbox {
       }
 
       for (const envKey of config.environmentWhitelist) {
-        const envValue = process.env[envKey];
+  const envValue = readUtilEnv(envKey);
         if (envValue !== undefined) {
           args.push('-e', `${envKey}=${envValue}`);
         }

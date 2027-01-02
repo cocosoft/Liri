@@ -8,13 +8,14 @@ import { logForDebugging } from '@openliri/infra/utils/debug';
 import { configManager } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('performance:PerformanceConfig');
 
 /**
  * 从环境变量获取数字值
  */
 function getEnvNumber(key: string, defaultValue: number): number {
-  const envValue = process.env[key];
+  const envValue = readUtilEnv(key);
   if (envValue !== undefined) {
     const parsed = Number(envValue);
     if (!Number.isNaN(parsed)) {

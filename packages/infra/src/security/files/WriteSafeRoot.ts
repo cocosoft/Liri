@@ -4,6 +4,7 @@
  * 限制 Agent 写入路径在指定安全根目录下
  */
 import path from 'path';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 /**
  * 环境变量名：安全写入根目录
@@ -28,7 +29,7 @@ export class WriteSafeRoot {
    * 从环境变量加载安全根目录
    */
   loadFromEnv(): void {
-    const envRoot = process.env[WRITE_SAFE_ROOT_ENV];
+  const envRoot = readUtilEnv(WRITE_SAFE_ROOT_ENV);
 
     if (envRoot && envRoot.trim().length > 0) {
       this.safeRoot = path.resolve(envRoot.trim());

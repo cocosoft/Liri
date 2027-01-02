@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（41 处 / 41 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§19；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；剩余 CFG-1/6 的 335 个 configManager.env 存量 key 与 CFG-4/5）** —— 实施记录见 §7–§20；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -276,3 +276,18 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；定向测试 209 pass / 22 文件；app `tsc` 0；infra / sandbox / service / subagent / tool-agent / tool-browser / tool-code / tool-runtime / workspaces `tsc` 0（knowledge / mcp / plugins / skills 独立 `tsc` 受既有 infra `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：CFG-2 存量 **41 处 / 41 文件**（literal 单点、app ink、kernel、写回/删除点）；`configManager.env` 335 个字面量 key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 20. 实施记录（2027-01-02，Round 14 / CFG-2 第十三批 · 清零收尾）
+
+- **CFG-2 完成**：冻结基线 **41/41 → 0/0**（全量直接读取剩 183 处 / 44 文件，全部在结构性 allowlist 中）。
+  - app 单点（ChatManager、diagnoseHandler 动态 v、onboardCatalog、AuthUserStore、project-artifact-handlers、planDrivenLoopSupport、ReActToolLoop、config-directory-handlers）→ `configManager.env` / `readUtilEnv`；其中 5 个新 key 登记注册表并改用 `getRuntimeConfig`：`auth.adminPassword`（secret）、`onboarding.recommendedProvider`、`infrastructure.http.projectUploadMaxBytes`（number）、`chat.reactLoop.maxDurationMs`（number）、`tasks.pdca.runMaxTokens`（number）。
+  - packages 单点 27 文件 → `readUtilEnv(...)`（channels / dream / infra / office-mail / office / query / sandbox / service / skills / tool-agent / tool-web / tool-workspace）。
+  - 写回 / 删除：`mainRuntimeGuard` → `configManager.setEnv`；`utils/auth.ts` → 新增低层 `deleteUtilEnv`；`evals/cli.ts` → 新增低层 `setUtilEnv`；`ink/ink/components/Link.tsx` → 经 `app/src/ink/utils/env.ts` 适配器。
+  - allowlist 新增：`packages/kernel/src/core/utils/Performance.ts`、`app/src/ink/utils/env.ts`，另 `constants/common.ts`、`constants/taskLimits.ts` 因 constants 为无依赖低层、为避免 constants→utils→environment→constants 内环而登记结构性 allowlist（allowlist 共命中 44 文件）。
+- **CFG-1 注册表**：15 → **20** envVar。
+- **CFG-6 基线**：**0 处 / 0 文件**；全量扫描 183 处 / 44 文件（全 allowlist）；`configManager.env` 字面量 key 335 个；infra 层内环 R7 环成员 0。
+- 过程纠正：codemod 对动态索引产生 10 处偏移数字误替换，已全部修回变量/常量；误进基线的 5 个新 key 已改为注册表登记并移出基线。
+
+**验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate 24 pass；app 定向测试 106 pass / 11 文件；app `tsc` 0；infra / channels / dream / evals / office-mail / sandbox / service / tool-agent / tool-web / tool-workspace `tsc` 0（office / query / skills 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：335 个 `configManager.env` 存量字面量 key 迁移；CFG-4 剩余（ConfigLayersService→ConfigManager 输入层、UnifiedConfigManager 去留、YAML 直读门禁、诊断接线）；CFG-5 剩余（env 命名登记表、legacy 前缀清理、部署文档同步、doc-code 断言扩展）；followup legacy cleanup 9 项未开始。

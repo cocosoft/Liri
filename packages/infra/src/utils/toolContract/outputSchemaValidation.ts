@@ -21,6 +21,7 @@
 import type { Tool, ToolResult } from './Tool';
 import { ToolExecutionStatus } from './ToolResult';
 import { TOOL_ERROR_CODES } from './toolErrorCodes';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 export const TOOL_OUTPUT_SCHEMA_ERROR_CODE =
   TOOL_ERROR_CODES.OUTPUT_SCHEMA_INVALID;
@@ -39,7 +40,7 @@ export function setOutputSchemaObservationMode(
 
 export function isOutputSchemaObservationMode(): boolean {
   if (observationModeOverride !== undefined) return observationModeOverride;
-  const raw = process.env.LIRI_TOOL_OUTPUT_SCHEMA_OBSERVE;
+  const raw = readUtilEnv('LIRI_TOOL_OUTPUT_SCHEMA_OBSERVE');
   return raw === '1' || raw === 'true';
 }
 

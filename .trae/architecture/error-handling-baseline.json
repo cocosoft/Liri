@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 490,
     "structured": 481,
-    "ignoreCatch": 987,
-    "silent": 1564
+    "ignoreCatch": 994,
+    "silent": 1557
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -724,7 +724,6 @@
     "packages/service/src/services/vcr/VCRCommand.ts": 3,
     "packages/service/src/services/vcr/VCRStorage.ts": 5,
     "packages/service/src/services/voice/services/audioFormatConverter.ts": 1,
-    "packages/service/src/services/voice/services/audioPlayer.ts": 7,
     "packages/service/src/services/voice/services/cloudSTTProvider.ts": 2,
     "packages/service/src/services/voice/services/commandTTSProvider.ts": 2,
     "packages/service/src/services/voice/services/edgeTTSTransport.ts": 3,

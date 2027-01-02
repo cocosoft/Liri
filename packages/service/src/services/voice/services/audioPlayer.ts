@@ -406,6 +406,7 @@ export class PCMAudioPlayer {
           ]);
         }
       } catch (err) {
+        // @ignore-catch — 终止播放进程失败忽略，继续清理 activeProcess
         // 忽略终止错误
       }
       this.activeProcess = null;
@@ -440,6 +441,7 @@ export class PCMAudioPlayer {
       try {
         this.callbacks.onStateChange?.(state);
       } catch (err) {
+        // @ignore-catch — 播放状态回调抛错不影响状态机转换
         // 忽略回调错误
       }
     }
@@ -470,6 +472,7 @@ export class PCMAudioPlayer {
             error instanceof Error ? error : new Error(String(error))
           );
         } catch (err) {
+          // @ignore-catch — 错误回调抛错不影响主播放流程
           // 忽略回调错误
         }
       });
@@ -515,6 +518,7 @@ export class PCMAudioPlayer {
       try {
         this.callbacks.onComplete?.();
       } catch (err) {
+        // @ignore-catch — 完成回调抛错不影响清理与状态复位
         // 忽略回调错误
       }
     }
@@ -535,6 +539,7 @@ export class PCMAudioPlayer {
       try {
         unlinkSync(tempFile);
       } catch (err) {
+        // @ignore-catch — 临时音频文件清理失败忽略
         // 忽略清理错误
       }
     }
@@ -587,6 +592,7 @@ export class PCMAudioPlayer {
       try {
         rmSync(this.tempDir, { recursive: true, force: true });
       } catch (err) {
+        // @ignore-catch — 临时目录删除失败忽略
         // 忽略清理错误
       }
       this.tempDir = null;
@@ -636,6 +642,7 @@ export class PCMAudioPlayer {
           try {
             proc.kill();
           } catch (err) {
+            // @ignore-catch — 结束播放进程失败忽略（随后置空 activeProcess）
             /* 忽略 */
           }
           this.activeProcess = null;

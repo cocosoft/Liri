@@ -193,13 +193,6 @@ const SKIP_REGISTRY: SkipEntry[] = [
     severity: 'platform',
   },
   {
-    file: 'app/tests/session/deleteSessionTrashRetry.test.ts',
-    match: 'process.platform !== ',
-    reason: '仅 Windows 具备"持句柄重命名"语义',
-    module: 'session',
-    severity: 'platform',
-  },
-  {
     file: 'app/tests/tools/bashSemanticSuccess.test.ts',
     match: "process.platform !== 'win32'",
     reason:

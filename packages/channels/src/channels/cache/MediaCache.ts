@@ -257,6 +257,7 @@ export class MediaCache {
         return { meta: diskMeta, data, fromDisk: true };
       }
     } catch (err) {
+      // @ignore-catch — 磁盘缓存不可用（权限/IO）：忽略磁盘缓存并继续下载
       // 磁盘缓存不可用，忽略
     }
 
@@ -311,6 +312,7 @@ export class MediaCache {
       if (diskMeta && Date.now() - diskMeta.cachedAt < effectiveTTL)
         return true;
     } catch (err) {
+      // @ignore-catch — 磁盘缓存命中探测失败返回 false（按未命中处理）
       return false;
     }
 
@@ -337,6 +339,7 @@ export class MediaCache {
       await unlink(this.diskPath(key));
       removed = true;
     } catch (err) {
+      // @ignore-catch — 磁盘缓存文件不存在：删除视为成功
       // 磁盘文件不存在
     }
 
@@ -363,6 +366,7 @@ export class MediaCache {
         files.map((f) => unlink(join(this.config.cacheDir, f)).catch(() => {}))
       );
     } catch (err) {
+      // @ignore-catch — 缓存目录可能不存在：清空按空目录继续
       // 目录可能不存在
     }
 
@@ -441,6 +445,7 @@ export class MediaCache {
               const s = await stat(p);
               return { name: f, path: p, mtimeMs: s.mtimeMs, size: s.size };
             } catch (err) {
+              // @ignore-catch — 遍历磁盘缓存文件时 stat 失败返回 null（跳过该文件）
               return null;
             }
           })
@@ -459,11 +464,13 @@ export class MediaCache {
             removed++;
             excess -= file.size;
           } catch (err) {
+            // @ignore-catch — 缓存文件可能已被删除：忽略本次删除
             // 文件可能已被删除
           }
         }
       }
     } catch (err) {
+      // @ignore-catch — 磁盘不可用（权限/IO）：跳过该缓存条目继续清理
       // 磁盘不可用
     }
 
@@ -512,6 +519,7 @@ export class MediaCache {
       const content = await readFile(this.metaPath(key), 'utf-8');
       return JSON.parse(content) as MediaMeta;
     } catch (err) {
+      // @ignore-catch — 读取/解析磁盘元数据失败返回 null（按未命中处理）
       return null;
     }
   }
@@ -641,10 +649,12 @@ export class MediaCache {
           const s = await stat(join(this.config.cacheDir, file));
           total += s.size;
         } catch (err) {
+          // @ignore-catch — 跳过无法访问的缓存文件
           // 跳过无法访问的文件
         }
       }
     } catch (err) {
+      // @ignore-catch — 缓存目录不可读时磁盘用量按 0 处理（跳过清理判断）
       return 0;
     }
     return total;

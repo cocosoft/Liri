@@ -13,8 +13,8 @@
     "reported": 4768,
     "rethrow": 490,
     "structured": 431,
-    "ignoreCatch": 967,
-    "silent": 1634
+    "ignoreCatch": 975,
+    "silent": 1626
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -404,7 +404,6 @@
     "packages/channels/src/channels/bridge/budgetReliefAction.ts": 1,
     "packages/channels/src/channels/bridge/inboxApprovalCard.ts": 1,
     "packages/channels/src/channels/bridge/inboxChannelReply.ts": 1,
-    "packages/channels/src/channels/cache/MediaCache.ts": 8,
     "packages/channels/src/channels/DeliveryRouter.ts": 1,
     "packages/channels/src/channels/dingtalk/DingTalkChannel.ts": 1,
     "packages/channels/src/channels/discord/DiscordChannel.ts": 4,

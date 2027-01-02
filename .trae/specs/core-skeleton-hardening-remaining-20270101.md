@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write）；PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write）；OBS-1 内存告警首档阈值收敛到 `MEMORY_RSS_WARNING_MB` 单一源；PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -97,6 +97,12 @@
 ### 2.4 0.5.0 最小范围
 
 OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归因补缺；文件型指标和全部领域指标迁移分批，但不再新增独立健康/阈值源。
+
+### 2.5 实施进展（2027-01-02）
+
+- **OBS-1 首个小批**：`RUNTIME_MEMORY_WARN_THRESHOLDS_MB`（`packages/infra/src/runtimeHost/defaults.ts`）首档由独立字面量 `1500` 改为派生自 `common/memoryPressure` 的 `MEMORY_RSS_WARNING_MB`，消除两处 1500MB 阈值各自维护；`RuntimeHealthProbe` 与 `MonitoringService` 仍消费该数组，首档保持 1500MB。
+- 验证：`tests/runtime/memoryAlertThreshold.test.ts` 新增单一源断言，1 pass / 0 fail；app / infra tsc 0；env-access、arch（0 error）、infra、consts 通过。
+- 待续：OBS-0 全量指标/健康/阈值源清单，OBS-1 其余资源/健康阈值与 `/v1/health/report`、UI 同源，OBS-2/3/4/5。
 
 ---
 

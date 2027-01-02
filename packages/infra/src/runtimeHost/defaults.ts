@@ -19,6 +19,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import { MEMORY_RSS_WARNING_MB } from '../common/memoryPressure';
+
 /**
  * runtimeHost 默认阈值（**B 类裸字面量归一化落点**，`lint:consts` D-2 口径）
  *
@@ -49,8 +51,15 @@ export const DEFAULT_TEMP_MAX_AGE_MS = 24 * 3600_000;
  */
 export const RUNTIME_HEALTH_PROBE_INTERVAL_MS = 15_000;
 
-/** 运行时内存告警阈值档位（MB）：与 MonitoringService 内存告警单一事实源 */
-export const RUNTIME_MEMORY_WARN_THRESHOLDS_MB = [1500, 2000, 3000] as const;
+/**
+ * 运行时内存告警阈值档位（MB）：首档与 common/memoryPressure 的
+ * MEMORY_RSS_WARNING_MB 同源，避免 1500 在两处各自维护。
+ */
+export const RUNTIME_MEMORY_WARN_THRESHOLDS_MB = [
+  MEMORY_RSS_WARNING_MB,
+  2000,
+  3000,
+] as const;
 
 /** 事件循环延迟告警阈值：2 秒 */
 export const RUNTIME_HEALTH_LAG_WARN_MS = 2_000;

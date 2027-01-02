@@ -125,6 +125,7 @@ const WalStore = {
           pending.push(entry);
         }
       } catch (err) {
+        // @ignore-catch — 跳过损坏或不可读的 WAL 文件
         // 跳过损坏的 WAL 文件
       }
     }
@@ -247,6 +248,7 @@ async function loadUndoGuard(roundId: number): Promise<UndoGuardState | null> {
       hasBeenRolledBack: false,
     };
   } catch (err) {
+    // @ignore-catch — 快照创建失败时返回 null
     return null;
   }
 }
@@ -398,6 +400,7 @@ export async function cleanupOrphanFiles(
           await unlink(change.backupPath);
           cleaned++;
         } catch (err) {
+          // @ignore-catch — 备份文件可能已被其他操作清理
           // 文件可能已被其他操作清理
         }
       }
@@ -408,6 +411,7 @@ export async function cleanupOrphanFiles(
           await unlink(change.afterBackupPath);
           cleaned++;
         } catch (err) {
+          // @ignore-catch — 操作后备份文件可能已被其他操作清理
           // 文件可能已被其他操作清理
         }
       }
@@ -422,6 +426,7 @@ export async function cleanupOrphanFiles(
           await unlink(change.newPath);
           cleaned++;
         } catch (err) {
+          // @ignore-catch — 重命名后的新路径文件可能已被其他操作清理
           // 文件可能已被其他操作清理
         }
       }

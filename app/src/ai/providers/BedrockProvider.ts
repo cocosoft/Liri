@@ -4,7 +4,7 @@
  * 使用 AWS SigV4 签名 + fetch API 调用 Bedrock 端点
  */
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type {
   ChatMessage,
   ChatResponse,
@@ -83,16 +83,19 @@ export class BedrockProvider extends BaseAIProvider {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    if (!config.accessKeyId && !configManager.env('AWS_ACCESS_KEY_ID')) {
+    if (
+      !config.accessKeyId &&
+      !getRuntimeConfig<string>('ai.bedrock.accessKeyId')
+    ) {
       errors.push('AWS_ACCESS_KEY_ID is required');
     }
     if (
       !config.secretAccessKey &&
-      !configManager.env('AWS_SECRET_ACCESS_KEY')
+      !getRuntimeConfig<string>('ai.bedrock.secretAccessKey')
     ) {
       errors.push('AWS_SECRET_ACCESS_KEY is required');
     }
-    if (!config.region && !configManager.env('AWS_REGION')) {
+    if (!config.region && !getRuntimeConfig<string>('ai.bedrock.region')) {
       warnings.push('AWS_REGION not set, defaulting to us-east-1');
     }
 
@@ -115,19 +118,19 @@ export class BedrockProvider extends BaseAIProvider {
       options?.model || (this.config.model as string) || bedrockModels[0];
     const region =
       (this.config.region as string) ||
-      configManager.env('AWS_REGION') ||
+      getRuntimeConfig<string>('ai.bedrock.region') ||
       'us-east-1';
     const accessKey =
       (this.config.accessKeyId as string) ||
-      configManager.env('AWS_ACCESS_KEY_ID') ||
+      getRuntimeConfig<string>('ai.bedrock.accessKeyId') ||
       '';
     const secretKey =
       (this.config.secretAccessKey as string) ||
-      configManager.env('AWS_SECRET_ACCESS_KEY') ||
+      getRuntimeConfig<string>('ai.bedrock.secretAccessKey') ||
       '';
     const sessionToken =
       (this.config.sessionToken as string) ||
-      configManager.env('AWS_SESSION_TOKEN') ||
+      getRuntimeConfig<string>('ai.bedrock.sessionToken') ||
       '';
 
     const endpoint = `https://bedrock-runtime.${region}.amazonaws.com/model/${model}/converse${stream ? '-stream' : ''}`;

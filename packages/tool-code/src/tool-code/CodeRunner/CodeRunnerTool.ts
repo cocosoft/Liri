@@ -27,7 +27,7 @@ import type {
 } from '@openliri/infra/utils/toolContract';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getToolRegistry } from '@openliri/tool/ToolRegistry';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 // P0-3（#1818）：宿主命令超时上限单一事实源（模型自报 timeoutMs 不得越界）
 import {
   resolveShellTimeoutPolicy,
@@ -133,7 +133,7 @@ export function whitelistForTier(tier: CodeModeToolTier): ReadonlySet<string> {
 export function resolveCodeRunnerToolWhitelist(): ReadonlySet<string> {
   if (runtimeDeps.toolWhitelist) return runtimeDeps.toolWhitelist;
   return whitelistForTier(
-    parseCodeModeToolTier(configManager.env('CODE_MODE_TOOL_TIER'))
+    parseCodeModeToolTier(getRuntimeConfig<string>('tools.codeModeToolTier'))
   );
 }
 
@@ -733,7 +733,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       language: languageKind,
       timeoutMs,
       maxRssMb: resolveCodeRunMaxRssMb(
-        configManager.env('CODE_MODE_MAX_RSS_MB')
+        getRuntimeConfig<string>('tools.codeModeMaxRssMb')
       ),
       ...(pythonRuntimePath ? { runtimePath: pythonRuntimePath } : {}),
       ...(pythonReadPaths ? { runtimeReadPaths: pythonReadPaths } : {}),

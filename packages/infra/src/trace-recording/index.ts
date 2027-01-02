@@ -42,7 +42,7 @@
  * @module
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 // 核心类型
 export type {
@@ -152,14 +152,14 @@ export function createAITracePlugin(
   }
 
   const traceDir =
-    options?.traceDir || configManager.env('AI_TRACE_DIR') || 'traces';
+    options?.traceDir || getRuntimeConfig<string>('aiTrace.dir') || 'traces';
 
   const config: TraceConfig = {
     traceDir,
-    mode: (configManager.env('AI_TRACE_MODE') as TraceConfig['mode']) || 'all',
+    mode: (getRuntimeConfig<string>('aiTrace.mode') as TraceConfig['mode']) || 'all',
     slowThresholdMs:
-      Number(configManager.env('AI_TRACE_SLOW_THRESHOLD')) || 30000,
-    liveViewPort: Number(configManager.env('AI_TRACE_LIVE_VIEW_PORT')) || 0,
+      Number(getRuntimeConfig<string>('aiTrace.slowThreshold')) || 30000,
+    liveViewPort: Number(getRuntimeConfig<string>('aiTrace.liveViewPort')) || 0,
   };
 
   // 将新的 deps 格式映射到 MonitoringDeps

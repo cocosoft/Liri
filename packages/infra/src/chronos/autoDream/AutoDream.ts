@@ -29,7 +29,7 @@ import {
   rollbackConsolidationLock,
   recordConsolidation,
 } from './ConsolidationLock';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { buildConsolidationPrompt } from './ConsolidationPrompt';
 import { DreamAgentExecutor } from './DreamAgentExecutor';
 import type { DreamExecutionResult } from './DreamAgentExecutor';
@@ -364,7 +364,7 @@ export async function initAutoDream(): Promise<void> {
     });
 
     const memoryRoot =
-      configManager.env('AUTO_MEM_PATH') || resolveKnowledgeDir();
+      getRuntimeConfig<string>('memory.autoDream.memoryRoot') || resolveKnowledgeDir();
     // U4（2026-10-06，`.trae/specs/online-quality-evaluation.md` §D6）：**消费在线质量分**。
     // 梦境原本只拿到"会话清单"（哪几个会话被触碰过），没有任何"哪几轮值得看"的信号；
     // 这里在会话行**追加**质量摘要（经 core SPI 取数 ⇒ 不引 chat、不造成 infra→app 倒挂）。

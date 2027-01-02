@@ -35,7 +35,7 @@ import type http from 'http';
 import { realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { sendError, readRequestBody } from './handler-utils';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { resolveProjectRoot } from '@openliri/infra/environment';
 // 2026-10-01 D-200（子批 C）：原**静态**导入 `@modules/sandbox`（app 层）4 个值符号
 // （`SandboxManager` · `processRegistry` · `resourceLimitManager` · `globalWorkspaceManager`）
@@ -241,7 +241,7 @@ export async function handleRepairSandboxIntegrity(
 function readPermissionLevel(): SandboxPermissionLevel {
   const configured = configManager.getValue<string>('sandbox.permissionLevel');
   const policy = (
-    configured ?? configManager.env('PERMISSION_SANDBOX_DEFAULT', 'standard')
+    configured ?? getRuntimeConfig<string>('permission.sandboxDefault')
   )?.toLowerCase();
   return (VALID_PERMISSION_LEVELS as string[]).includes(policy ?? '')
     ? (policy as SandboxPermissionLevel)

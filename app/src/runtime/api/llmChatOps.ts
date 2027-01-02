@@ -29,7 +29,7 @@
  * 避免构造期求值与循环依赖。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { DEFAULT_MODEL_SENTINEL } from '@openliri/infra/constants';
 import { AppError, handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -262,7 +262,7 @@ export class LlmChatOps {
       // 清洗截断 userMessage 作为 preliminary 标题，回复完成后由 autoGenerateTitle LLM 精化覆盖。
       // 回滚开关（规格书 §二 回滚）：TITLE_STAGE='false' 时跳过占位标题（回退单阶段精化）。
       if (
-        configManager.env('TITLE_STAGE') !== 'false' &&
+        getRuntimeConfig<string>('runtime.titleStage') !== 'false' &&
         request.sessionId &&
         request.content &&
         this.deps.getSessionTitling().shouldAutoTitle(request.sessionId)

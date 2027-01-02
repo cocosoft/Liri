@@ -8,7 +8,7 @@
 import { profileCheckpoint } from '@openliri/infra/performance/StartupProfiler';
 import { generateSystemSessionId } from '@openliri/infra/system/state/index';
 import type { SessionId } from '@openliri/infra/system/state/index';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 export type { SessionId };
 export { generateSystemSessionId };
 
@@ -70,9 +70,9 @@ function createInitialStartupState(): AppStartupState {
 
     // P3（2026-12-05）：这里的 cwd 是**应用项目根（L1）**，不是会话工具 cwd；
     // 工具实际执行目录由 `ToolUseContext.options.cwd`（会话工作区）决定，勿混用。
-    originalCwd: configManager.env('LIRI_PROJECT_DIR') || process.cwd(),
-    projectRoot: configManager.env('LIRI_PROJECT_DIR') || process.cwd(),
-    cwd: configManager.env('LIRI_PROJECT_DIR') || process.cwd(),
+    originalCwd: getRuntimeConfig<string>('paths.projectDir') || process.cwd(),
+    projectRoot: getRuntimeConfig<string>('paths.projectDir') || process.cwd(),
+    cwd: getRuntimeConfig<string>('paths.projectDir') || process.cwd(),
     sessionId: generateSystemSessionId(),
     parentSessionId: undefined,
     isInteractive: true,

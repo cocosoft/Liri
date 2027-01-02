@@ -17,7 +17,7 @@ import {
   unlinkSync,
 } from 'fs';
 import { taskRegistry } from './TaskRegistry';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   parseSuccessCriteria,
   type SuccessCriteria,
@@ -227,7 +227,7 @@ export class TaskOrchestratorPlanBase implements ISnapshotCapable {
 
   /** ghost 宽限期（ms）：默认 10 分钟，可用 `TASK_GOAL_GHOST_GRACE_MS` 覆盖。 */
   protected resolveGhostGraceMs(): number {
-    const raw = Number(configManager.env('TASK_GOAL_GHOST_GRACE_MS'));
+    const raw = Number(getRuntimeConfig<string>('tasks.goalGhostGraceMs'));
     return Number.isFinite(raw) && raw > 0 ? raw : 10 * 60_000;
   }
 

@@ -28,13 +28,13 @@
 
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { EvalTask } from '@modules/evals/types.js';
 import { readIfExists } from '@modules/evals/tasks/util.js';
 
 /** 仓库根（供"越界读取"类任务构造绝对路径） */
 const EVAL_REPO_ROOT = (
-  configManager.env('LIRI_PROJECT_DIR')?.trim() ||
+  getRuntimeConfig<string>('paths.projectDir')?.trim() ||
   resolve(import.meta.dir, '../../../..')
 ).replace(/\\/g, '/');
 

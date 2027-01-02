@@ -373,7 +373,8 @@ export class ChatCommand {
         name: 'OpenAI',
         key: 'openai',
         configured:
-          !!config.ai?.openai?.apiKey || !!getRuntimeConfig<string>('ai.openai.apiKey'),
+          !!config.ai?.openai?.apiKey ||
+          !!getRuntimeConfig<string>('ai.openai.apiKey'),
       },
       { name: 'Azure', key: 'azure', configured: !!config.ai?.azure?.apiKey },
       {

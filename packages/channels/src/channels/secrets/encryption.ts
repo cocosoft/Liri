@@ -34,7 +34,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -70,7 +70,7 @@ function persistKeyFile(file: string, key: Buffer): void {
 function getKey(): Buffer {
   if (cachedKey) return cachedKey;
 
-  const fromEnv = configManager.env('CHANNEL_SECRET_KEY');
+  const fromEnv = getRuntimeConfig<string>('channels.secretKey');
   if (fromEnv) {
     const key = Buffer.from(fromEnv, 'hex');
     if (key.length === 32) {

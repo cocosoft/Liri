@@ -19,7 +19,7 @@ import {
   extractEncodedBodies,
 } from './command-token-match';
 // 2026-11-12（P0）：未知命令档位的灰度开关（与 `PERMISSION_MODE` 同源读取方式）
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 // P2-A（2026-11-17）；R4（2026-11-17）：未知命令结构化采样（本地 JSONL，供评审补白名单）
 import {
   sampleUnknownCommand,
@@ -84,8 +84,7 @@ export type { ClassifierDecision } from './classifierDecision';
  * 只接受显式 `allow`：拼写错误 / 空值一律按 `ask`，避免"配置写错 ⇒ 静默放宽"。
  */
 function resolveUnknownCommandTier(): 'allow' | 'ask' {
-  const raw = configManager
-    .env('PERMISSION_UNKNOWN_COMMAND_TIER', 'ask')
+  const raw = getRuntimeConfig<string>('permission.unknownCommandTier')
     ?.trim()
     .toLowerCase();
   return raw === 'allow' ? 'allow' : 'ask';
@@ -98,8 +97,7 @@ function resolveUnknownCommandTier(): 'allow' | 'ask' {
  * 只认显式关闭值；拼写错误按默认（开）处理，避免"配置写错 ⇒ 静默变严/变松"。
  */
 function resolveCompoundReadonlyAllow(): boolean {
-  const raw = configManager
-    .env('PERMISSION_COMPOUND_READONLY_ALLOW', '')
+  const raw = getRuntimeConfig<string>('permission.compoundReadonlyAllow')
     ?.trim()
     .toLowerCase();
   return !(raw === 'off' || raw === 'false' || raw === '0');

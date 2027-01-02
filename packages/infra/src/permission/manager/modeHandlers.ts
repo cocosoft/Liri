@@ -6,7 +6,7 @@
  * `ModeHandlerDeps` 显式传入（不再 `this.`），便于后续按档独立演进与单测。
  */
 import { feature } from '@openliri/kernel';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { detectIntentActionDeviation } from '@openliri/infra/utils/toolContract/intentActionDeviation';
@@ -261,7 +261,7 @@ export function handleBypassPermissions(
   // F12（2026-11-22）：接入 killswitch —— 显式禁用（运行时 `disable()` 或
   // `PERMISSION_BYPASS_DISABLED=true`）后不得继续无条件放行。
   const envDisabled =
-    (configManager.env('PERMISSION_BYPASS_DISABLED', '') ?? '')
+    (getRuntimeConfig<string>('permission.bypassDisabled') ?? '')
       .trim()
       .toLowerCase() === 'true';
   if (bypassPermissionsKillswitch.isDisabled() || envDisabled) {

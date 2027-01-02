@@ -6,7 +6,7 @@
 
 import type { OAuthConfig } from './oauth-types.js';
 import type { ValidationResult } from '@openliri/infra/common/types';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { DEFAULT_OAUTH_LOCAL_BASE_URL } from '@openliri/kernel';
 import {
   OAUTH_API_BASE_URL,
@@ -68,7 +68,7 @@ function loadClientIdFromKeychain(): string | null {
  */
 function getDefaultClientId(): string {
   return (
-    configManager.env('Liri_OAUTH_CLIENT_ID') ||
+    getRuntimeConfig<string>('auth.oauthClientId') ||
     loadClientIdFromKeychain() ||
     '00000000-0000-0000-0000-000000000000'
   );
@@ -176,7 +176,7 @@ export function getOAuthProviders(): Map<string, OAuthProviderConfig> {
 
 export function getOauthConfig(inferenceOnly: boolean = false): OAuthConfig {
   const baseApiUrl =
-    configManager.env('Liri_API_BASE_URL') || DEFAULT_API_BASE_URL;
+    getRuntimeConfig<string>('auth.apiBaseUrl') || DEFAULT_API_BASE_URL;
   const clientId = getDefaultClientId();
 
   const scopes = inferenceOnly ? [Liri_INFERENCE_SCOPE] : ALL_OAUTH_SCOPES;

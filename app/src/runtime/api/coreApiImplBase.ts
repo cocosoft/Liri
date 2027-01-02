@@ -11,7 +11,7 @@ import {
   readSessionQueueEvents,
   SessionMessageSnapshotStore,
 } from '@modules/session';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { PluginAdminPort } from '@openliri/service/runtime/api/pluginAdminPorts';
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
@@ -246,9 +246,9 @@ export abstract class CoreAPIImplBase {
     this.coordinator = options?.coordinator ?? defaultCoordinator;
     this._modelName =
       options?.modelName ??
-      configManager.env('DEEPSEEK_MODEL') ??
-      configManager.env('AI_MODEL') ??
-      '';
+      (getRuntimeConfig<string>('ai.deepseek.model') ||
+        getRuntimeConfig<string>('ai.model') ||
+        '');
     setCronChangeListener((notice) => this.handleCronChangeNotice(notice));
   }
 

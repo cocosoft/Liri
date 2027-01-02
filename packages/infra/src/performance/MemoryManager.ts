@@ -5,7 +5,7 @@
  */
 
 import { logForDebugging } from '@openliri/infra/utils/debug';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import {
   getPerformanceConfig,
   performanceConfigManager,
@@ -158,7 +158,7 @@ export class HeapMemoryManager {
 
     // 记录内存使用情况
     if (
-      configManager.env('USER_TYPE') === 'ant' ||
+      getRuntimeConfig<string>('runtime.userType') === 'ant' ||
       configManager.env('NODE_ENV') === 'development'
     ) {
       logForDebugging('内存使用情况', snapshot.memory);

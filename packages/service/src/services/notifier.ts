@@ -8,7 +8,7 @@
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { platform } from 'os';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const execAsync = promisify(exec);
 
@@ -49,7 +49,7 @@ export async function sendNotification(
   notif: NotificationOptions
 ): Promise<NotificationResult> {
   const channel =
-    configManager.env('Liri_NOTIFICATION_CHANNEL') || DEFAULT_CHANNEL;
+    getRuntimeConfig<string>('notification.channel') || DEFAULT_CHANNEL;
 
   if (channel === 'notifications_disabled') {
     return { channel: 'notifications_disabled', success: true };

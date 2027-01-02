@@ -3,7 +3,7 @@
 //
 // messageRouter 串行化 / 会话键 / 准入等待助手（自 `messageRouter.ts` **纯搬迁**，2026-10-09 C3-S3）。
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { SESSION_ADMISSION_WAIT_MS } from './messageRouterContract';
 
 /**
@@ -116,7 +116,7 @@ export function releaseArrivalSlot(slot: ArrivalSlot): void {
 
 /** 解析准入等待上限（env `SESSION_ADMISSION_WAIT_MS` 覆盖；非法/缺省 ⇒ 默认 30s） */
 export function resolveAdmissionWaitMs(): number {
-  const raw = configManager.env('SESSION_ADMISSION_WAIT_MS');
+  const raw = getRuntimeConfig<string>('session.admissionWaitMs');
   const n = raw ? Number(raw) : NaN;
   return Number.isFinite(n) && n >= 0 ? n : SESSION_ADMISSION_WAIT_MS;
 }

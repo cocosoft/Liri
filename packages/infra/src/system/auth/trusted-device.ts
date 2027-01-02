@@ -4,7 +4,7 @@
  */
 
 import { randomBytes } from 'crypto';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const TRUSTED_DEVICE_TOKEN_KEY = 'Liri_TRUSTED_DEVICE_TOKEN';
 
@@ -23,7 +23,7 @@ function clearStoredToken(): void {
 }
 
 export function getTrustedDeviceToken(): string | undefined {
-  return configManager.env('Liri_TRUSTED_DEVICE_TOKEN') || getStoredToken();
+  return getRuntimeConfig<string>('auth.trustedDeviceToken') || getStoredToken();
 }
 
 export function clearTrustedDeviceToken(): void {

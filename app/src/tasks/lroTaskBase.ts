@@ -1,7 +1,7 @@
 /**
  * LongRunningTaskOrchestrator 计划执行/复核/恢复基类（P3-3 #1824/#1828 自 LongRunningTaskOrchestrator.ts 抽出）
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { taskOrchestrator } from './TaskOrchestrator';
 import { emitPdcaLiveEvent } from './PdcaLiveEvents';
 import type { Plan, PlanStep } from './TaskOrchestrator';
@@ -592,19 +592,20 @@ export abstract class LongRunningTaskOrchestratorTaskBase extends LongRunningTas
    */
   protected _resolvePdcaMaxIterations(stepCount: number): number {
     const dynamicMax = Math.max(20, stepCount * 5);
-    const configuredMax = Number(configManager.env('TASK_GOAL_MAX_TURNS')) || 0;
+    const configuredMax =
+      Number(getRuntimeConfig<string>('tasks.goalMaxTurns')) || 0;
     return configuredMax > 0 ? configuredMax : dynamicMax;
   }
 
   /** U-04：计划步骤数上限（默认 10，`TASK_GOAL_MAX_STEPS` 可覆盖）。 */
   protected resolveMaxPlanSteps(): number {
-    const raw = Number(configManager.env('TASK_GOAL_MAX_STEPS')) || 0;
+    const raw = Number(getRuntimeConfig<string>('tasks.goalMaxSteps')) || 0;
     return raw > 0 ? raw : 10;
   }
 
   /** U-04：连续无进展轮数阈值（默认 3，`TASK_GOAL_STALL_ROUNDS` 可覆盖）。 */
   protected resolveStallRounds(): number {
-    const raw = Number(configManager.env('TASK_GOAL_STALL_ROUNDS')) || 0;
+    const raw = Number(getRuntimeConfig<string>('tasks.goalStallRounds')) || 0;
     return raw > 0 ? raw : 3;
   }
 

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -183,7 +183,7 @@ export class PushNotificationService {
   private enabled: boolean;
 
   constructor() {
-    this.enabled = configManager.env('PUSH_NOTIFICATION_ENABLED') !== 'false';
+    this.enabled = getRuntimeConfig<string>('notification.pushEnabled') !== 'false';
   }
 
   get isEnabled(): boolean {

@@ -15,7 +15,7 @@ import {
 import { parsePositiveIntFromFrontmatter } from '@openliri/infra/utils/frontmatterParser';
 import { EFFORT_LEVELS, parseEffortValue } from '@openliri/infra/utils/effort';
 import { PermissionMode } from '@openliri/infra/permission';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { AgentMcpServerSpec } from './agentMcpServer';
 import { loadAgentMemoryPrompt } from './agentMemory';
 // 硬编码治理 B5-2㉙ / B5-2-65：`FILE_*_TOOL_NAME` 三个名**全部**收敛到 `@openliri/infra/constants` 单一真源
@@ -119,7 +119,7 @@ export function parseAgentFromMarkdown(
     // 解析isolation模式
     type IsolationMode = 'worktree' | 'remote';
     const VALID_ISOLATION_MODES: IsolationMode[] = ['worktree'];
-    if (configManager.env('USER_TYPE') === 'ant') {
+    if (getRuntimeConfig<string>('runtime.userType') === 'ant') {
       VALID_ISOLATION_MODES.push('remote');
     }
     const isolationRaw = frontmatter['isolation'] as string | undefined;

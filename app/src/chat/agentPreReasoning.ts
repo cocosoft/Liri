@@ -20,7 +20,7 @@ import { STATUS_TYPE } from '@shared/types';
 
 import { estimateMessagesTokens, type ChatMessage } from '@modules/ai';
 import { isEffectiveCompactionReduction } from '@modules/context-engine/compaction/compactionOutcome';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { isContextMeterEnabled } from '@openliri/infra/config/contextMeterSetting';
 import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import { compactionOrchestrator } from '@modules/context';
@@ -496,7 +496,7 @@ export async function runBeforeReasoning(
       // 把单请求封顶在 ~45K 附近，降低重复构建/分配对 RSS 与 GC STW 的压力。
       // 经统一出入口（R05-012）
       const baseWindow = Number(
-        configManager.env('REACT_LAYER_WINDOW_TOKENS', '45000')
+        getRuntimeConfig<string>('context.compaction.layerWindowTokens')
       );
       // 内存水位 tick（工具轮边界驱动；零日志除非级别变化）
       getMemoryPressureMonitor().tick();

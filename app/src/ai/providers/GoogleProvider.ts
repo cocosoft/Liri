@@ -43,7 +43,7 @@ import {
   markAsExpectedAbort,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { GeminiTransport } from '../transports/GeminiTransport';
 import { TransportProviderAdapter } from '../transports/TransportProviderAdapter';
 import { ALL_MODEL_CONFIGS, getModelsByProvider } from '../models/ModelConfigs';
@@ -332,7 +332,7 @@ export class GoogleProvider extends BaseAIProvider {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    if (!config.apiKey && !configManager.env('GOOGLE_API_KEY')) {
+    if (!config.apiKey && !getRuntimeConfig<string>('ai.google.apiKey')) {
       errors.push('API key is required (config.apiKey or GOOGLE_API_KEY)');
     }
 

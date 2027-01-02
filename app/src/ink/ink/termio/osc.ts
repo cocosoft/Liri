@@ -5,7 +5,7 @@
 
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { Buffer } from 'buffer';
 import { env } from '../../utils/env.js';
 import { BEL, ESC, ESC_TYPE, SEP } from './ansi.js';
@@ -508,7 +508,7 @@ function colorToOscSpec(color: Color): string {
  * DCS-passthrough carries the sequence to the outer terminal.
  */
 export function supportsTabStatus(): boolean {
-  return configManager.env('USER_TYPE') === 'ant';
+  return getRuntimeConfig<string>('runtime.userType') === 'ant';
 }
 
 export interface ExecFileNoThrowOptions {

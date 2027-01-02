@@ -17,7 +17,7 @@
 
 import { existsSync, lstatSync, readFileSync } from 'fs';
 import { extname, join } from 'path';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { toWorkspaceRelativePath, type AgentIsolation } from '@modules/agent';
 import type { ExecutorFn } from '../lro/contracts.js';
@@ -85,7 +85,7 @@ const DEFAULT_EVALUATE_TIMEOUT_MS = 30_000;
  * 每次调用现读（与 `isGoalEvaluateEnabled` 同口径），便于灰度期热调。
  */
 export function resolveEvaluateTimeoutMs(): number {
-  const raw = configManager.env('PDCA_GOAL_EVALUATE_TIMEOUT_MS');
+  const raw = getRuntimeConfig<string>('pdca.goalEvaluateTimeoutMs');
   if (!raw) return DEFAULT_EVALUATE_TIMEOUT_MS;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed > 0
@@ -132,7 +132,7 @@ const EVIDENCE_TEXT_EXTENSIONS = new Set([
 
 /** P1-3：是否启用目标级收敛判定（PDCA_GOAL_EVALUATE，默认启用） */
 export function isGoalEvaluateEnabled(): boolean {
-  return configManager.env('PDCA_GOAL_EVALUATE') !== 'false';
+  return getRuntimeConfig<string>('pdca.goalEvaluate') !== 'false';
 }
 
 /**
@@ -142,7 +142,7 @@ export function isGoalEvaluateEnabled(): boolean {
  * 默认关闭（`PDCA_GOAL_BLIND_REVIEW=true` 开启）：关闭时评估 prompt 与改造前逐字一致。
  */
 export function isGoalBlindReviewEnabled(): boolean {
-  return configManager.env('PDCA_GOAL_BLIND_REVIEW') === 'true';
+  return getRuntimeConfig<string>('pdca.goalBlindReview') === 'true';
 }
 
 /** 截断文本并显式标注（避免模型把"截断"误读成"内容缺失"） */

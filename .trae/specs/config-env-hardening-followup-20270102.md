@@ -6,15 +6,15 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 17 后）
+## 0. 当前快照（2027-01-02，Round 29 后）
 
 | 项 | 值 |
 |---|---|
-| 注册表 key | 25 个（`RUNTIME_CONFIG_DEFINITIONS`，25 个 envVar） |
+| 注册表 key | 214 个（`RUNTIME_CONFIG_DEFINITIONS`，214 个 envVar；定义拆分为 `runtimeConfigDefinitions/{index,part1,part2,part3}.ts`） |
 | 直接 `process.env` 全量扫描 | 183 处 / 44 文件（全在结构性 allowlist） |
 | 非 allowlist 冻结基线 | **0 处 / 0 文件**（CFG-2 完成） |
 | allowlist 命中 | 44 文件 |
-| `configManager.env` 字面量 key 冻结 | 293 个（另有 36 个平台 env key 单列 `PLATFORM_ENV_KEYS`） |
+| `configManager.env` 字面量 key 冻结 | 104 个（另有 36 个平台 env key 单列 `PLATFORM_ENV_KEYS`） |
 | CFG 门禁 | `lint:env-access` ✅、`lint:doc-code` ✅、`lint:arch` 0 错 0 警 |
 | 本轮已提交 | `bfa050f4ad`（批 1-3）、`111e77fe44`（hook 格式化）、`aa3563d55a`(批 4)、`e042de4fe2`(批 5)、`6426950aa5`(批 6)、`56a63085ed`(批 7)、`7553e13321`(CFG-4/5 收口)、批 8 提交见 git log |
 
@@ -79,9 +79,10 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 - **allowlist 放宽要克制**：allowlist 只允许结构性边界；迁移后必须以 `--update --reason` 下调基线，禁止无理由刷新。
 - **提交钩子**：pre-commit 会运行 `bun run lint --fix`（全仓 ESLint --fix），可能在工作区产生额外格式化改动；应单独提交或确认无遗漏。提交前还会跑 `lint:fn-size` 等棘轮，超限时只能缩小实现或按规则下调基线。
 
-## 2. CFG-1 / CFG-6：`configManager.env` 存量 293 个字面量 key
+## 2. CFG-1 / CFG-6：`configManager.env` 存量 104 个字面量 key
 
-- 现状：新增未登记字面量 key 已被门禁阻断；基线中 293 个既有应用配置 key 只是冻结，未迁移；已完成 AI 凭据 3 key / 24 调用点、promptSuggestion/thinking 3 key / 19 调用点；平台/终端环境事实 36 key 已单列 `PLATFORM_ENV_KEYS`。剩余优先组：LIRI_PROJECT_DIR（路径，需配合 resolveProjectRoot 语义评估）、USER_TYPE、APP_VERSION、Liri_* 旧前缀 key（Liri_API_KEY / Liri_API_BASE_URL / Liri_MODEL / Liri_PROFILE_STARTUP 等）。
+- 现状：新增未登记字面量 key 已被门禁阻断；基线中 104 个既有应用配置 key 只是冻结，未迁移；已完成 AI 凭据 3 key、promptSuggestion/thinking 3 key、路径/用户类型/版本 3 key、限流/超时/OfficeCLI 8 key、Liri_* 旧前缀 21 key、云/认证凭据 18 key、PERMISSION_* 13 key、PDCA_* 16 key、SECURITY_* 16 key、遥测/观测 35 key、记忆域 15 key、通道/通知 8 key、模型/AI 参数 18 key、运行模式/会话/任务调度 18 key（ENABLE_*/TASK_* /SESSION_*/CODE_MODE_*/CONTEXT_LAYERING）；平台/终端环境事实 36 key 已单列 `PLATFORM_ENV_KEYS`。剩余优先组：LIRI_* 其余旧前缀（约 20 key）、开关/调试（LOOP_*/DEBUG_*/ENABLE 剩余）、知识库/工具/MCP 配置（KNOWLEDGE_*/TOOL_*/MCP_*）、提供商（GROWTHBOOK_*/HONCHO_*/OLLAMA_* 之外等）、ACP/REMOTE/ACP 等运维接口。
+- 结构注意：注册表定义已按 R04-001 拆为 `packages/infra/src/config/runtimeConfigDefinitions/` 三个分片 + 索引；新增 key 用脚本插入分片（或尾部）即可，勿把定义写回 `runtimeConfigRegistry.ts`（保持其 accessor/较薄体量）。
 - 计划：
   1. 按 owner 分组统计（先跑 `bun run lint:env-access` 查看 `configManagerEnvKeys`），优先迁业务配置（AI/模型/通道/任务），凭据类进 registry `secret: true`；
   2. 每批登记 key → 替换调用点 → 跑对应测试 → `lint:env-access` → 用 `--update --reason` 减少基线 key；
@@ -109,6 +110,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 待续：
 1. 盘点全仓 env 名并按规则分类（`PYAPP_*` / `Liri_*` 存量清单、需要迁移到 `LIRI_*` 的项）；生成“env 命名登记表”文档（名称 / owner / 默认值 / 是否 secret / 是否 legacy）。
 2. 清理可安全删除的 legacy 名（结合 CFG-3 与无兼容策略）；须同步代码、测试、`project_rules §1.4`、doc-code 断言。
+   - 进展：`Liri_*` 21 个旧前缀 key 的读取已全部迁到注册表 `getRuntimeConfig`（env 名暂沿用旧前缀）；后续可评估将 envVar 重命名为 `LIRI_*` 并同步部署文档（属于 CFG-5 破坏性改名，需单独批次）。
 3. 路径/部署文档全量同步：`OUTPUT_DIR` / `DOWNLOADS_DIR` 等运行时注入说明、`LIRI_HOME` / `LIRI_PROJECT_DIR` / `LIRI_DATA_DIR` 的优先级与来源、`docs/*` 里的旧 env 示例。
 4. 文档-代码默认值一致性门禁扩展：当前 `lint:doc-code` 已断言安全开关表（21 项字面 + 1 项自动）；可把 registry 默认值/envVar 与文档/env 表示例做一致性断言。
 

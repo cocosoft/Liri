@@ -10,7 +10,7 @@ import {
   isAbortReason,
   markAsExpectedAbort,
 } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type {
   ChatMessage,
   ChatResponse,
@@ -203,11 +203,11 @@ export class AzureOpenAIProvider extends BaseAIProvider {
     const apiKey =
       this.resolveApiKey() ||
       (this.config.apiKey as string) ||
-      configManager.env('AZURE_OPENAI_API_KEY') ||
+      getRuntimeConfig<string>('ai.azureOpenai.apiKey') ||
       '';
     const endpoint =
       (this.config.baseUrl as string) ||
-      configManager.env('AZURE_OPENAI_ENDPOINT') ||
+      getRuntimeConfig<string>('ai.azureOpenai.endpoint') ||
       '';
     const deployment = (this.config.deployment as string) || '';
     const apiVersion =
@@ -298,10 +298,13 @@ export class AzureOpenAIProvider extends BaseAIProvider {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    if (!config.apiKey && !configManager.env('AZURE_OPENAI_API_KEY')) {
+    if (!config.apiKey && !getRuntimeConfig<string>('ai.azureOpenai.apiKey')) {
       errors.push('AZURE_OPENAI_API_KEY is required');
     }
-    if (!config.baseUrl && !configManager.env('AZURE_OPENAI_ENDPOINT')) {
+    if (
+      !config.baseUrl &&
+      !getRuntimeConfig<string>('ai.azureOpenai.endpoint')
+    ) {
       errors.push('AZURE_OPENAI_ENDPOINT is required');
     }
 

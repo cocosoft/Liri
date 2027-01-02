@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile } from 'fs/promises';
 import { join } from 'path';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import type { AnalyticsEvent } from './types';
 import type { StructuredAnalyticsEvent } from './AnalyticsSchema';
@@ -25,11 +25,11 @@ export interface StorageConfig {
 export function getDefaultStorageConfig(): StorageConfig {
   return {
     baseDir:
-      configManager.env('ANALYTICS_STORAGE_DIR') ||
+      getRuntimeConfig<string>('analytics.storageDir') ||
       resolveDataSubDir('analytics'),
     maxFileSize: 50 * 1024 * 1024,
     rotationCount: 5,
-    enabled: configManager.env('ANALYTICS_PERSISTENCE_ENABLED') !== 'false',
+    enabled: getRuntimeConfig<string>('analytics.persistenceEnabled') !== 'false',
   };
 }
 

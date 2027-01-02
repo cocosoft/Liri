@@ -7,7 +7,7 @@
  * `tasks:longRunning` ⇒ 日志与错误留痕不变。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDbPath } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 
@@ -91,7 +91,7 @@ export async function resolveMemoryWritebackManager(): Promise<MemoryWritebackMa
  * env `PDCA_REPLAN_MAX_RETRIES` 可调（默认 3）。
  */
 export function replanMaxRetries(): number {
-  const v = Number(configManager.env('PDCA_REPLAN_MAX_RETRIES'));
+  const v = Number(getRuntimeConfig<string>('pdca.replanMaxRetries'));
   return Number.isFinite(v) && v > 0 ? v : 3;
 }
 
@@ -103,7 +103,7 @@ export function replanMaxRetries(): number {
  * `PDCA_REPLAN_MAX_RETRIES` 约束（与 escalate 半自动闭环共用计数）。
  */
 export function isAutoReplanEnabled(): boolean {
-  return configManager.env('PDCA_AUTO_REPLAN') === 'true';
+  return getRuntimeConfig<string>('pdca.autoReplan') === 'true';
 }
 
 /**
@@ -119,5 +119,5 @@ export function isAutoReplanEnabled(): boolean {
  * 记录：`dev_docs/20261119/G5-灰度观察记录-20261119.md` §6/§7。
  */
 export function isPendingAcceptanceEnabled(): boolean {
-  return configManager.env('PDCA_PENDING_ACCEPTANCE') !== 'false';
+  return getRuntimeConfig<string>('pdca.pendingAcceptance') !== 'false';
 }

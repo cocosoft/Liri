@@ -20,7 +20,7 @@ import type {
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { buildUserAgent } from '@openliri/infra/constants';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { handleError } from '@openliri/infra/error/handleError';
 import { StringUtils } from '@openliri/infra/common/utils';
 import type { SearchResult } from './providers';
@@ -846,8 +846,8 @@ export class WebSearchTool extends BaseTool {
         5
       );
       // 2026-12-07：可选学术通道是否可用（进缓存 key，避免"配了 key 仍命中旧快照"）
-      const coreApiKey = configManager.env('CORE_API_KEY')?.trim();
-      const baseApiKey = configManager.env('BASE_API_KEY')?.trim();
+      const coreApiKey = getRuntimeConfig<string>('webSearch.coreApiKey')?.trim();
+      const baseApiKey = getRuntimeConfig<string>('webSearch.baseApiKey')?.trim();
       // P2-10：模型显式传入的研究级子查询（最多 5 条，含主查询）
       const searchQueries = resolveSearchQueries(query, input.queries);
 

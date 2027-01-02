@@ -37,7 +37,7 @@ import {
   resolveRiskClass,
   detectChainedCommand,
 } from './types/RiskClass';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isCommandToolName } from '@openliri/infra/utils/toolContract/toolRoles';
 import type { ToolSandboxLevel } from '@openliri/infra/utils/toolContract/Tool';
@@ -189,7 +189,7 @@ const DEFAULT_ASK_TIMEOUT: AskTimeoutConfig = {
  * 仅作用于非无人值守的 ask 决策路径，无人值守行为不受影响。
  */
 export function isInboxApprovalEnabled(): boolean {
-  const raw = configManager.env('PERMISSION_INBOX_APPROVAL_ENABLED');
+  const raw = getRuntimeConfig<string>('permission.inboxApprovalEnabled');
   if (raw === undefined || raw === '') return true;
   return raw !== '0' && raw.toLowerCase() !== 'false';
 }

@@ -20,7 +20,7 @@
  */
 
 import { createHash } from 'crypto';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { readPdcaCheckpoint, writePdcaCheckpoint } from '../PdcaWorkItemBridge';
 import { PLAN_STATUS_FAILED } from '../TaskOrchestrator';
@@ -70,7 +70,7 @@ export function buildDefectSignature(
  * 下限 2：1 会让首轮 escalate 就无法 replan（等于废掉 replan 闭环）。
  */
 export function defectRepeatLimit(): number {
-  const raw = Number(configManager.env('PDCA_DEFECT_REPEAT_LIMIT'));
+  const raw = Number(getRuntimeConfig<string>('pdca.defectRepeatLimit'));
   return Number.isFinite(raw) && raw >= 2 ? Math.floor(raw) : 2;
 }
 

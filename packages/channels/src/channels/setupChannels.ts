@@ -22,7 +22,7 @@ import type {
   ChannelId,
 } from './types/IChannel';
 import { routeChannelMessage } from './routing/messageRouter';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { resolveChannelDmPolicy } from './dmPolicyFallback';
 import { feature } from '@openliri/kernel';
 import { handleError } from '@openliri/infra/error';
@@ -125,10 +125,10 @@ export async function setupChannelsFromConfig(): Promise<{
 
   // DB 来源的通道不受 MAX_CHANNELS 限制（前端显式配置的凭据 → 始终注册）
   const MAX_CHANNELS = parseInt(
-    configManager.env('CHANNEL_MAX_COUNT') || '10',
+    getRuntimeConfig<string>('channels.maxCount') || '10',
     10
   );
-  const priorityStr = configManager.env('CHANNEL_PRIORITY') || '';
+  const priorityStr = getRuntimeConfig<string>('channels.priority') || '';
 
   logger.info(
     `通道上限配置: ${MAX_CHANNELS} 个（可通过 CHANNEL_MAX_COUNT 环境变量调整）`

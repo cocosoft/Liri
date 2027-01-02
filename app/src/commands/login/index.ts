@@ -33,7 +33,7 @@ import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 function hasApiKeyAuth(): boolean {
   return (
     !!getRuntimeConfig<string>('ai.anthropic.apiKey') ||
-    !!configManager.env('Liri_API_KEY')
+    !!getRuntimeConfig<string>('auth.apiKey')
   );
 }
 

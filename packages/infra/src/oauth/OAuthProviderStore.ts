@@ -43,7 +43,7 @@ import {
 } from 'fs';
 import { join, dirname } from 'path';
 import { resolvePyappHome } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 // AES-256-GCM 参数统一到真源 `utils/OAuthCrypto.ts`（硬编码治理「同名常量」B2b）——
@@ -190,7 +190,7 @@ export class OAuthProviderStore {
   // ─── 加密层（与 OAuthStorage token 加密同一方案）──────────────
 
   private getEncryptionKey(): Buffer {
-    const envKey = configManager.env('OAUTH_ENCRYPTION_KEY');
+    const envKey = getRuntimeConfig<string>('oauth.encryptionKey');
     if (!envKey) {
       throw new AppError(
         'OAUTH_ENCRYPTION_KEY 环境变量未配置，OAuth Provider clientSecret 加密存储无法初始化',

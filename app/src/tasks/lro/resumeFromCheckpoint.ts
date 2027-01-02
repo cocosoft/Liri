@@ -14,7 +14,7 @@
  * **行为等价**：错误码/文案、日志字段、回填顺序与自愈语义**逐字未变**。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -260,7 +260,8 @@ async function resumeFromCheckpointCore(
 
   // S2/B（2026-09-05，PR9）：max_turns 扩容续跑判定（决策逻辑见纯函数）
   const extLimit =
-    parseInt(configManager.env('PDCA_MAX_TURNS_EXTENSION_LIMIT') || '') || 3;
+    parseInt(getRuntimeConfig<string>('pdca.maxTurnsExtensionLimit') || '') ||
+    3;
   deps.setTurnsExtensions(Number(ck.turnsExtensions) || 0);
   // 2026-11-08（真机 `pdca_mw7vxtmt`）：**原样续跑分支同样要回填 token 累计** ——
   // replan 分支早已修（见上方 §2026-10-17 注释），但主路径漏了 ⇒ 崩溃恢复后

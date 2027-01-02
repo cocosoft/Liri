@@ -16,7 +16,7 @@ import {
   type OAuthProviderStore,
 } from '@openliri/infra/oauth';
 import { executePostLogin } from '@openliri/infra/system/auth/post-login';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import {
   DEFAULT_OAUTH_REDIRECT_URI,
   GOOGLE_ACCOUNTS_BASE_URL,
@@ -62,7 +62,7 @@ export async function executeLogin(
   try {
     const params = parseLoginArgs(args);
 
-    const existingToken = configManager.env('Liri_API_KEY');
+    const existingToken = getRuntimeConfig<string>('auth.apiKey');
 
     if (existingToken && !params.force) {
       return {

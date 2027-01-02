@@ -12,7 +12,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { InteractiveCard } from '../types/IChannel';
 import { channelRegistry } from '../registry/ChannelRegistry';
 import { channelBootstrapper } from '../bootstrap/ChannelBootstrapper';
@@ -27,7 +27,7 @@ const logger = getLogger('channels:budgetReliefCard');
  * **循环依赖**（本模块已由 `messageRouter` 引入）。故直接读同一 env 键；两处判据须同改。
  */
 function isChannelReplyEnabled(): boolean {
-  return configManager.env('INBOX_CHANNEL_REPLY_ENABLED') !== 'false';
+  return getRuntimeConfig<string>('inbox.channelReplyEnabled') !== 'false';
 }
 
 /** 按钮动作载荷（**自描述**，点击后原样回到服务端；`s` = 会话 id ⇒ 唤醒收窄） */

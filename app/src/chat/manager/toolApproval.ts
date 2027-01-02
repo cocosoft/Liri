@@ -17,7 +17,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 // P3（2026-11-17）：批量合并开关走权限域环境变量（不放内核 featureFlags —— 内核体量已锁）
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { isShellToolName } from '@openliri/infra/utils/toolContract/toolRoles';
 import type { ToolRegistry } from '@modules/tools';
 import type {
@@ -276,8 +276,9 @@ export async function submitToolApproval(
     // 合并只发生在内存合并簿（`approvalBatch`），批准时由 inboxApproval 一次写多条放行缓存；
     // 进程重启丢批 ⇒ 对应调用仍 awaiting（fail-closed），不会误放行。
     const approvalBatchEnabled =
-      configManager.env('PERMISSION_APPROVAL_BATCH')?.trim().toLowerCase() ===
-      'true';
+      getRuntimeConfig<string>('permission.approvalBatch')
+        ?.trim()
+        .toLowerCase() === 'true';
     if (approvalBatchEnabled) {
       const { canBatchApproval, addApprovalBatchEntry, getApprovalBatchSize } =
         await import('@openliri/service/runtime/approvalBatch');

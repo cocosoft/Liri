@@ -45,7 +45,7 @@ import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { redactSensitiveText } from '@openliri/infra/security';
@@ -99,7 +99,7 @@ export interface UnknownCommandSample {
 
 /** 采样文件路径（env 覆盖优先，经统一出入口 configManager.env，R05-012） */
 export function resolveUnknownCommandLogPath(): string {
-  const override = configManager.env('PERMISSION_UNKNOWN_COMMAND_LOG')?.trim();
+  const override = getRuntimeConfig<string>('permission.unknownCommandLog')?.trim();
   if (override) return override;
   return join(
     resolvePyappHome(),
@@ -112,7 +112,7 @@ export function resolveUnknownCommandLogPath(): string {
 /** 轮转阈值（env 可覆盖，便于测试与运维压缩；经统一出入口 configManager.env，R05-012） */
 export function resolveUnknownCommandLogMaxBytes(): number {
   const raw = Number(
-    configManager.env('PERMISSION_UNKNOWN_COMMAND_LOG_MAX_BYTES')
+    getRuntimeConfig<string>('permission.unknownCommandLogMaxBytes')
   );
   return Number.isFinite(raw) && raw > 0
     ? raw

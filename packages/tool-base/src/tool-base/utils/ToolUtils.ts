@@ -11,7 +11,7 @@ import { ToolProgressData } from '@openliri/infra/utils/toolContract/ToolProgres
 import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 
@@ -856,7 +856,7 @@ export function checkPathAccessibility(
 
   const suggestions: string[] = [];
 
-  const projectDir = configManager.env('LIRI_PROJECT_DIR') || process.cwd();
+  const projectDir = getRuntimeConfig<string>('paths.projectDir') || process.cwd();
   const resolvedProject = path.resolve(projectDir);
 
   if (
@@ -960,7 +960,7 @@ export async function checkPathAccessibilityAsync(
 
   const suggestions: string[] = [];
 
-  const projectDir = configManager.env('LIRI_PROJECT_DIR') || process.cwd();
+  const projectDir = getRuntimeConfig<string>('paths.projectDir') || process.cwd();
   const resolvedProject = path.resolve(projectDir);
 
   if (

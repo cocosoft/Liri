@@ -29,7 +29,7 @@
  * - CHANNEL_RATE_LIMIT_REFILL_MS = 补充一个 token 的间隔（默认 60000，即 1 条/分钟）
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('channels:routing:rate-limiter');
 
@@ -61,7 +61,7 @@ function parsePositiveIntEnv(
  */
 function getBucketCapacity(): number {
   return parsePositiveIntEnv(
-    configManager.env('CHANNEL_RATE_LIMIT_CAPACITY'),
+    getRuntimeConfig<string>('channels.rateLimit.capacity'),
     10,
     'CHANNEL_RATE_LIMIT_CAPACITY'
   );
@@ -69,7 +69,7 @@ function getBucketCapacity(): number {
 /** 补充速率：每 REFILL_MS 恢复一个 token — 惰性读取，同上 */
 function getRefillMs(): number {
   return parsePositiveIntEnv(
-    configManager.env('CHANNEL_RATE_LIMIT_REFILL_MS'),
+    getRuntimeConfig<string>('channels.rateLimit.refillMs'),
     60000,
     'CHANNEL_RATE_LIMIT_REFILL_MS'
   );
@@ -96,7 +96,7 @@ setInterval(() => {
  * @returns true=放行，false=触发限流
  */
 export function checkRateLimit(channel: string, sender: string): boolean {
-  if (configManager.env('CHANNEL_RATE_LIMIT_ENABLED') === 'false') return true;
+  if (getRuntimeConfig<string>('channels.rateLimit.enabled') === 'false') return true;
 
   const key = `${channel}:${sender}`;
   const now = Date.now();

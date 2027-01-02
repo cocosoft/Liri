@@ -8,7 +8,7 @@ import path from 'path';
 import { resolveLogsDir } from '@openliri/infra/environment';
 import { getPerformanceProfiler } from '@openliri/kernel';
 import { performanceUtils } from '@openliri/kernel';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 // B8（2026-11-01）：改走 core 剖析门面 —— 去掉 `monitoring → performance` 边（与
 // `performance → monitoring` 构成 R7 内环）。语义不变：SPI 由 performance 侧注册。
 import { profileCheckpoint } from '@openliri/kernel/profilerFacade';
@@ -214,7 +214,7 @@ export class MonitoringService {
   private loadAlertPresets(): void {
     try {
       const projectRoot =
-        configManager.env('LIRI_PROJECT_DIR') || process.cwd();
+        getRuntimeConfig<string>('paths.projectDir') || process.cwd();
       // 顺序：① 打包产物内（Tauri `resources` 映射到 `app/src/...`）→ ② 源码仓
       // （P28 迁入 `packages/infra` 后的真实位置）→ ③ 旧的同级回退位置。
       const candidates = [

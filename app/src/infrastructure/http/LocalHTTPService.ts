@@ -25,7 +25,7 @@ import {
   analyticsService,
   PerformanceMonitorService,
 } from '@openliri/infra/analytics';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 // 3.4/P1-1：流式 STT WebSocket 端点（前端按住说话实时字幕 + 统一转录链路）
 import { upgradeSTTStreamConnection } from '@openliri/service/voice/STTStreamServer';
 import {
@@ -145,7 +145,8 @@ export class LocalHTTPService {
       PerformanceMonitorService
     );
     setupInfrastructureDiagnostics();
-    this.apiSecret = configManager.env('LIRI_API_SECRET') || '';
+    this.apiSecret =
+      getRuntimeConfig<string>('infrastructure.http.apiSecret') || '';
 
     // P0-1 修复：注入 broadcastEvent 实现——handler-utils 的 broadcastEventFn 默认
     // 是空函数（`() => {}`），此前 setBroadcastHandler 从未被调用，导致 HandlerCtx

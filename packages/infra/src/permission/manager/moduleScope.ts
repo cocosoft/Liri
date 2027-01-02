@@ -5,7 +5,7 @@
  * 进程默认档解析、三层模式优先级。**零逻辑改动**，供 `PermissionManager`、
  * `manager/modeHandlers`、`manager/decisionTelemetry` 共用。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 import {
@@ -162,7 +162,7 @@ export function buildDenyInfo(
  * - 其余非法值 ⇒ 回退 `default` 并告警（不阻断启动，fail-safe）。
  */
 export function resolveInitialPermissionMode(): PermissionMode {
-  const raw = configManager.env('PERMISSION_MODE', '')?.trim();
+  const raw = getRuntimeConfig<string>('permission.mode')?.trim();
   if (!raw) return PermissionMode.DEFAULT;
 
   const matched = normalizePermissionMode(raw);

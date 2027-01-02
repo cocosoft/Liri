@@ -5,7 +5,7 @@
 
 import { isEnvTruthy } from '@openliri/infra/utils/envUtils';
 import { logForDebugging } from '@openliri/infra/utils/debug';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { readUtilEnv } from '@openliri/infra/utils/envAccess';
@@ -87,8 +87,8 @@ export interface PerformanceConfig {
 function getDefaultConfig(): PerformanceConfig {
   return {
     startupProfiling: {
-      enabled: isEnvTruthy(configManager.env('Liri_PROFILE_STARTUP')),
-      sampleRate: configManager.env('USER_TYPE') === 'ant' ? 1.0 : 0.005,
+      enabled: isEnvTruthy(getRuntimeConfig<string>('performance.profileStartup')),
+      sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
     },
     slowOperations: {
       thresholdMs: getEnvNumber(
@@ -111,7 +111,7 @@ function getDefaultConfig(): PerformanceConfig {
       expirationMs: getEnvNumber('Liri_CACHE_EXPIRATION_MS', 3600000),
     },
     lazyLoading: {
-      enabled: isEnvTruthy(configManager.env('Liri_LAZY_LOADING_ENABLED')),
+      enabled: isEnvTruthy(getRuntimeConfig<string>('performance.lazyLoadingEnabled')),
       preloadThresholdMs: getEnvNumber('Liri_PRELOAD_THRESHOLD_MS', 100),
     },
   };
@@ -153,8 +153,8 @@ export class PerformanceConfigManager {
   reloadFromEnvironment(): void {
     this.config = {
       startupProfiling: {
-        enabled: isEnvTruthy(configManager.env('Liri_PROFILE_STARTUP')),
-        sampleRate: configManager.env('USER_TYPE') === 'ant' ? 1.0 : 0.005,
+        enabled: isEnvTruthy(getRuntimeConfig<string>('performance.profileStartup')),
+        sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
       },
       slowOperations: {
         thresholdMs: getEnvNumber(
@@ -177,7 +177,7 @@ export class PerformanceConfigManager {
         expirationMs: getEnvNumber('Liri_CACHE_EXPIRATION_MS', 3600000),
       },
       lazyLoading: {
-        enabled: isEnvTruthy(configManager.env('Liri_LAZY_LOADING_ENABLED')),
+        enabled: isEnvTruthy(getRuntimeConfig<string>('performance.lazyLoadingEnabled')),
         preloadThresholdMs: getEnvNumber('Liri_PRELOAD_THRESHOLD_MS', 100),
       },
     };

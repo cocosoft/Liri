@@ -131,7 +131,7 @@ export class DefaultAuthManager implements AuthManager {
 
   private loadApiKeyFromEnv(): string {
     return (
-      configManager.env('LIRI_AI_API_KEY') ||
+      getRuntimeConfig<string>('auth.aiApiKey') ||
       getRuntimeConfig<string>('ai.deepseek.apiKey') ||
       getRuntimeConfig<string>('ai.openai.apiKey') ||
       ''
@@ -284,9 +284,9 @@ export class DefaultAuthManager implements AuthManager {
     switch (provider) {
       case 'aws':
         return {
-          accessKey: configManager.env('AWS_ACCESS_KEY_ID') || '',
-          secretKey: configManager.env('AWS_SECRET_ACCESS_KEY') || '',
-          sessionToken: configManager.env('AWS_SESSION_TOKEN'),
+          accessKey: getRuntimeConfig<string>('ai.bedrock.accessKeyId') || '',
+          secretKey: getRuntimeConfig<string>('ai.bedrock.secretAccessKey') || '',
+          sessionToken: getRuntimeConfig<string>('ai.bedrock.sessionToken'),
         };
       case 'gcp':
         return {

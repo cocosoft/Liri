@@ -9,7 +9,7 @@ import { isAnalyticsDisabled } from './config';
 import { attachAnalyticsSink } from './index';
 import type { AnalyticsSink } from './index';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('services:analytics:sink');
 
@@ -40,7 +40,7 @@ class FileSink implements AnalyticsSink {
   private flushPath: string;
 
   constructor(flushPath?: string) {
-    this.flushPath = flushPath || configManager.env('ANALYTICS_LOG_PATH') || '';
+    this.flushPath = flushPath || getRuntimeConfig<string>('analytics.logPath') || '';
     if (this.flushPath) {
       this.flushInterval = setInterval(() => this.flush(), 30000);
       // 不阻塞进程退出（周期性分析上报，可放弃）
@@ -95,7 +95,7 @@ export function initializeAnalyticsSink(options?: {
   flushPath?: string;
 }): void {
   const type =
-    options?.type || configManager.env('ANALYTICS_SINK_TYPE') || 'console';
+    options?.type || getRuntimeConfig<string>('analytics.sinkType') || 'console';
 
   let sink: AnalyticsSink;
   switch (type) {

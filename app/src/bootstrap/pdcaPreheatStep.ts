@@ -8,7 +8,7 @@
  *
  * 整段是 **fire-and-forget**（`void (async () => …)()`），失败不阻断启动 —— 这里保持同样形态。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import type { BootStepDeps } from './bootStepTypes';
 
@@ -130,10 +130,12 @@ export function startPdcaPreheat(deps: BootStepDeps): void {
       // `PDCA_AUTO_RESUME_LIMIT`（默认 3）约束；失败保留 `/goal resume` 人工入口。
       // 跨层调用放在 entry（R00-001）：infrastructure 扫描层只回传快照。
       if (
-        configManager.env('PDCA_AUTO_RESUME') === 'true' &&
+        getRuntimeConfig<string>('pdca.autoResume') === 'true' &&
         scanResult.abortedCheckpoints.length > 0
       ) {
-        const limitRaw = Number(configManager.env('PDCA_AUTO_RESUME_LIMIT'));
+        const limitRaw = Number(
+          getRuntimeConfig<string>('pdca.autoResumeLimit')
+        );
         const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 3;
         const { getOrCreateOrchestrator } = await import('@modules/tasks');
         const candidates = scanResult.abortedCheckpoints.slice(0, limit);

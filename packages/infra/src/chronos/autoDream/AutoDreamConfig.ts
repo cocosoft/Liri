@@ -3,7 +3,7 @@
  * 用于检查自动内存整合是否启用
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 interface AutoDreamConfig {
   enabled: boolean;
@@ -24,16 +24,16 @@ export function getAutoDreamConfig(): AutoDreamConfig {
     return cachedConfig;
   }
 
-  const envEnabled = configManager.env('AUTO_DREAM_ENABLED');
+  const envEnabled = getRuntimeConfig<string>('memory.autoDream.enabled');
   const enabled =
     envEnabled !== undefined ? envEnabled === 'true' : DEFAULT_CONFIG.enabled;
 
-  const envMinHours = configManager.env('AUTO_DREAM_MIN_HOURS');
+  const envMinHours = getRuntimeConfig<string>('memory.autoDream.minHours');
   const minHours = envMinHours
     ? parseInt(envMinHours, 10)
     : DEFAULT_CONFIG.minHours;
 
-  const envMinSessions = configManager.env('AUTO_DREAM_MIN_SESSIONS');
+  const envMinSessions = getRuntimeConfig<string>('memory.autoDream.minSessions');
   const minSessions = envMinSessions
     ? parseInt(envMinSessions, 10)
     : DEFAULT_CONFIG.minSessions;

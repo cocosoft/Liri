@@ -7,7 +7,7 @@
 // 不涉及消息截断本身（见 `./contextTruncation` 与外移中的 `truncateApiMessages`）。
 // 对外符号与实现逐字搬迁，行为不变。
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 /**
  * C 阶段分层开关（P2-a，2026-09-02）：`CONTEXT_LAYERING !== 'off'` 默认开。
@@ -15,7 +15,7 @@ import { configManager } from '@openliri/infra/config';
  */
 export function contextLayeringEnabled(): boolean {
   // 经统一出入口（R05-012）
-  return configManager.env('CONTEXT_LAYERING') !== 'off';
+  return getRuntimeConfig<string>('context.layering') !== 'off';
 }
 
 /**

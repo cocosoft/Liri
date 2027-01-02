@@ -8,7 +8,7 @@ import {
   EmbeddingOptions,
   EmbeddingResult,
 } from '../EmbeddingBase';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { OPENAI_API_V1_BASE_URL } from '@openliri/kernel';
 import {
@@ -53,12 +53,13 @@ export class OpenAIEmbeddingProvider extends EmbeddingBase {
 
   constructor(config: OpenAIEmbeddingConfig = {}) {
     super();
-    this.apiKey = config.apiKey || getRuntimeConfig<string>('ai.openai.apiKey') || '';
+    this.apiKey =
+      config.apiKey || getRuntimeConfig<string>('ai.openai.apiKey') || '';
     this.modelName = config.model || 'text-embedding-3-small';
     this.dimensions = config.dimensions || 1536;
     this.baseURL =
       config.baseURL ||
-      configManager.env('OPENAI_BASE_URL') ||
+      getRuntimeConfig<string>('ai.openai.baseUrl') ||
       OPENAI_EMBEDDING_BASE_URL;
   }
 

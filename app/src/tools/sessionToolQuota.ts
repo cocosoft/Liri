@@ -8,7 +8,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 const logger = getLogger('tools:sessionQuota');
 
 /** 默认会话级工具调用总上限（env SESSION_TOOL_QUOTA 可调） */
@@ -16,7 +16,7 @@ const DEFAULT_MAX_TOOL_CALLS = 150;
 
 function resolveMaxCalls(): number {
   // 经统一出入口（R05-012）
-  const raw = configManager.env('SESSION_TOOL_QUOTA');
+  const raw = getRuntimeConfig<string>('session.toolQuota');
   if (raw) {
     const n = Number.parseInt(raw, 10);
     if (Number.isInteger(n) && n > 0) return n;

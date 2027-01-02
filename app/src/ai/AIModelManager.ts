@@ -20,7 +20,7 @@ import {
 } from './models/ModelAliases.js';
 import { modelManager } from './models/ModelManager.js';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { configManager, getRuntimeConfig } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { MODEL_ALIASES, type ModelAlias } from './models/ModelAliases';
@@ -202,7 +202,7 @@ export class AIModelManager {
   }
 
   getDefaultThinkingEffort(): ThinkingEffort {
-    const envEffort = configManager.env('THINKING_EFFORT') as
+    const envEffort = getRuntimeConfig<string>('ai.thinkingEffort') as
       | ThinkingEffort
       | undefined;
     if (envEffort && ['low', 'medium', 'high'].includes(envEffort)) {

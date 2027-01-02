@@ -7,7 +7,7 @@ import { diag, DiagLogLevel } from '@opentelemetry/api';
 import type { DiagLogger } from '@opentelemetry/api';
 import { logForDebugging } from '@openliri/infra/utils/debug';
 import { errorMessage } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '..';
 const logger = getLogger('monitoring:otel:OTelLogger');
@@ -98,7 +98,7 @@ export function setupOtelDiagnostics(
  * @returns 诊断日志级别
  */
 export function getDiagLogLevelFromEnv(): DiagLogLevel {
-  const envLevel = configManager.env('OTEL_LOG_LEVEL')?.toLowerCase();
+  const envLevel = getRuntimeConfig<string>('otel.logLevel')?.toLowerCase();
   switch (envLevel) {
     case 'verbose':
       return DiagLogLevel.VERBOSE;

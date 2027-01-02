@@ -15,6 +15,7 @@ import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 // 2026-09-22：事件循环阻塞探针（P1 守株待兔 CPU profile + P2 阶段标签）挂载点。
 // 仅消费"已判定为真实阻塞"（非睡眠唤醒）的结论，不改变本监视器既有节拍与日志。
 import { onLoopLag } from './loopProbe/loopProbe.js';
+import { RUNTIME_HEALTH_LAG_WARN_MS } from '../runtimeHost/defaults';
 const logger = getLogger('diagnostics:infrastructure-diagnostics');
 
 /** 全局 HealthChecker 实例 */
@@ -35,7 +36,8 @@ export function classifyEventLoopLag(lagMs: number): {
   sleepWake: boolean;
 } {
   if (lagMs > SLEEP_WAKE_LAG_MS) return { warn: false, sleepWake: true };
-  if (lagMs > 2000) return { warn: true, sleepWake: false };
+  if (lagMs > RUNTIME_HEALTH_LAG_WARN_MS)
+    return { warn: true, sleepWake: false };
   return { warn: false, sleepWake: false };
 }
 

@@ -1,6 +1,6 @@
 # 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag、第二批再删 3 个仅文档引用死 flag，`FEATURE_FLAGS` 178→147、基线 181→147、无消费方 deadFlags 70→38；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1647（含 mainRuntimeGuard 8 处 + initDeferredPrefetches 15 处 + MemoryStore 7 处 catch 显式归类）、门禁通过；DC-0 48 组同名导出类初部分类落地（5 同包 + 28 office 同源候选 + 15 跨领域），DC-3 同包重复导出类棘轮门禁落地（5 组基线）；ST-0/ST-1 首版清单落地（top 12 表 retention 状态/缺口）；ST-2 备份恢复演练测试落地（真实 SQLite 临时库）；ST-5 analytics 保留清理 start/skip/fail/complete 事件落地；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
+- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag、第二批再删 3 个仅文档引用死 flag，`FEATURE_FLAGS` 178→147、基线 181→147、无消费方 deadFlags 70→38；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1634（含 mainRuntimeGuard 8 处 + initDeferredPrefetches 15 处 + MemoryStore 7 处 catch 显式归类 + *Logger 扫描误报修复）、门禁通过；DC-0 48 组同名导出类初部分类落地（5 同包 + 28 office 同源候选 + 15 跨领域），DC-3 同包重复导出类棘轮门禁落地（5 组基线）；ST-0/ST-1 首版清单落地（top 12 表 retention 状态/缺口）；ST-2 备份恢复演练测试落地（真实 SQLite 临时库）；ST-5 analytics 保留清理 start/skip/fail/complete 事件落地；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
 - 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
 - 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
 
@@ -91,6 +91,8 @@
 - 实施进展（2027-01-02，EH-0/EH-1）：对 `app/src/entrypoints/initDeferredPrefetches.ts` 的 15 处静默 catch 显式归类并补 `@ignore-catch` 理由（延迟预取 best-effort 模块加载失败、governance 配置加载失败、早期 CoreAPI 未就绪、记忆心跳动作/初始化失败、孤儿边清理失败下次重试、更新检查失败），不改行为；silent 合计 1669→**1654**，files 878→877，基线下调至 1654 并通过 `check`（current=baseline=1654，exit 0）。
 
 - 实施进展（2027-01-02，EH-0/EH-1）：对 `packages/infra/src/memory/stores/MemoryStore.ts` 的 7 处静默 catch 补 `@ignore-catch` 理由（损坏向量 JSON 返回 null、向量库打开失败由打开路径处理/close 幂等、sessions 目录不存在、候选文件不存在跳过、缓存路径失效重查、stat 失败跳过副本、文件 stat 失败返回 null）；不改行为。silent 合计 1654→**1647**，files 877 不变（该文件仍有其他 catch 已上报），基线下调至 1647，`check` current=baseline=1647 exit 0。
+
+- 实施进展（2027-01-02，EH 扫描口径修复）：`scripts/lint-error-handling.ts` 的 `LOG_ENTRY` 由仅匹配 `logger|console|log` 扩展为同时识别 `*Logger` 变量（如 `storeLogger.warn(`），并新增 `reported-prefixed-logger` 自证用例；避免真实已上报 catch 被误判为 silent。重新扫描 silent **1647→1634**，files **877→873**，基线同步下调并通过 `check`（current=baseline=1634，exit 0）；`typecheck:scripts`、`typecheck:root-scripts`、`lint:scripts` 均通过。
 
 ---
 

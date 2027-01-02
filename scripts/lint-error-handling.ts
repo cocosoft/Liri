@@ -86,7 +86,8 @@ const UNIFIED_ENTRY =
   /\b(handleError|handleClientError|sendError|reportError|safeLog|logError)\s*\(/;
 
 /** 日志出口 */
-const LOG_ENTRY = /\b(logger|console|log)\.\w+\s*\(/;
+const LOG_ENTRY =
+  /\b(?:[A-Za-z_$][\w$]*(?:Logger|logger)|logger|console|log)\.\w+\s*\(/;
 
 /** 前端错误态 */
 const CLIENT_STATE =
@@ -303,6 +304,11 @@ function runSelfTest(): string[] {
     {
       name: 'reported-logger',
       src: 'function f(){ try { a(); } catch (e) { logger.warn(e); } }',
+      expect: { catchTotal: 1, reported: 1 },
+    },
+    {
+      name: 'reported-prefixed-logger',
+      src: 'function f(){ try { a(); } catch (e) { storeLogger.warn(e); } }',
       expect: { catchTotal: 1, reported: 1 },
     },
     {

@@ -143,6 +143,7 @@ function getAuditLogPath(): string {
       primaryPath = join(resolveSecurityDir(), 'security-audit.log');
     }
   } catch {
+    // @ignore-catch — 安全审计目录解析失败时回退默认路径
     primaryPath = join(homedir(), '.trae', 'security-audit.log');
   }
 
@@ -209,6 +210,7 @@ export function rotateLogIfNeeded(
         .sort()
         .reverse(); // 最新的在前
     } catch (err) {
+      // @ignore-catch — 备份目录读取失败时跳过清理
       // 目录读取失败，跳过清理
     }
 
@@ -218,6 +220,7 @@ export function rotateLogIfNeeded(
       try {
         unlinkSync(join(dir, oldBackup));
       } catch (err) {
+        // @ignore-catch — 删除旧备份失败时忽略
         // 删除失败忽略
       }
     }
@@ -227,6 +230,7 @@ export function rotateLogIfNeeded(
     const backupPath = join(dir, `${baseName}.${timestamp}`);
     renameSync(filePath, backupPath);
   } catch (err) {
+    // @ignore-catch — 日志轮转失败不影响主流程
     // 轮转失败不影响主流程
   }
 }
@@ -379,6 +383,7 @@ export function queryAuditLogs(
           break;
         }
       } catch (err) {
+        // @ignore-catch — 单行审计日志解析失败时跳过
         // 单行解析失败跳过
       }
     }

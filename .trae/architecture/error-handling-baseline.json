@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8288,
-    "reported": 4841,
+    "catchTotal": 8291,
+    "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1152,
-    "silent": 1222
+    "ignoreCatch": 1158,
+    "silent": 1217
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -496,7 +496,6 @@
     "packages/infra/src/security/rollback/CleanupManager.ts": 2,
     "packages/infra/src/security/rollback/UndoManager.ts": 5,
     "packages/infra/src/security/SecurityAudit.ts": 1,
-    "packages/infra/src/security/SecurityAuditLogger.ts": 5,
     "packages/infra/src/security/SecurityIntegration.ts": 3,
     "packages/infra/src/security/services/CredentialManager.ts": 2,
     "packages/infra/src/security/services/HashUtils.ts": 2,

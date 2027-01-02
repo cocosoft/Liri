@@ -1,0 +1,274 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "2027-01-02 #2955：为 .trae/architecture 下全部 baseline/allowlist/exceptions 及 scripts 例外清单登记 owner/reviewBy/reason；到期门禁阻断",
+  "generatedAt": "2027-01-02T10:10:00.000Z",
+  "entries": {
+    ".trae/architecture/acceptance-criteria-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/architecture-health-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-03-31",
+      "reason": "2027-01-02 下调 fragments 465→438 / barrelCount 46→45（死代码清理成果）；oversizedUnregistered 13→39 仍待拆分收口，未上调"
+    },
+    ".trae/architecture/complexity-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/console-usage-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "2027-01-02 LOG-5 首批 console 棘轮：冻结生产源码现有 console 使用文件；新增 console 调用文件必须登记后迁移/使用统一 Logger"
+    },
+    ".trae/architecture/critical-modules-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/deprecated-marker-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "2027-01-02 清理死代码后下调存量基线"
+    },
+    ".trae/architecture/direct-file-write-sinks-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "2027-01-02 LOG-0/LOG-5 首批：冻结 24 个生产源码直接 appendFileSync/createWriteStream 文件；新文件必须登记并分类；log-audit-sink 待统一 Logger/LogManager，data-write 为数据持久化豁免"
+    },
+    ".trae/architecture/direct-join-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "PATH-5 direct join 棘轮：冻结 PATH-2 尚未迁移的业务代码 join(resolve<当前 PATH-0 扫描名单>()) 基线；新增文件/计数增加即失败；随 PATH-2 迁移下降后同步下调；paths.ts 内部实现不计入"
+    },
+    ".trae/architecture/doc-alias-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/doc-drift-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/dual-track-runtime-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "DT-4 首项：冻结运行时 legacy 兼容符号的现有生产使用；新增文件/出现次数增加即失败；随 DT-2 清理下降后同步下调"
+    },
+    ".trae/architecture/duplicate-export-classes-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "2027-01-02 #2961 DC-3：冻结现有 5 组同包重复导出类（逐条 owner/reason/reviewBy=2027-06-30）；新增同包同名导出类必须登记才可通过；跨包同名按领域隔离分类"
+    },
+    ".trae/architecture/dynamic-cross-layer-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-01-31",
+      "reason": "2026-12-30 已全部清偿：skills-handlers 改经 SkillsOpsPort；sessionAgentOps 的 toolVisibilityOps/taskOps 改经注入端口（无动态跨层引用）"
+    },
+    ".trae/architecture/env-access-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "CFG-1/6 第二十批（收尾）：剩余 26 key / 28 调用点（A2A/AGENT_SWARMS/APP_BUILD_COMMIT/GIT_COMMIT/AZURE_*/GCP_*/CRON_DATA_DIR/DESKTOP_ENV/MOBILE_ENV/DEVICE_ID/DISABLE_*/FIRST_PARTY_EVENT_ENDPOINT/OAUTH_TOKEN/PLUGIN_DI"
+    },
+    ".trae/architecture/error-handling-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/error-module-consumers-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/eslint-legacy-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-03-31",
+      "reason": "P1-3 切片5 (#1230)：infra/service 的 13 个 CLI/报告/Logger 输出文件登记精确 no-console 例外，infra/service 纳入严格集合，legacy 清零"
+    },
+    ".trae/architecture/feature-flag-consumer-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "FF-0/FF-3 口径修正：TOOL_FLAG_MAP 目标由 ToolFeatureFlags 遍历 TOOL_FLAG_KEYS 经 getToolFlag 动态消费，纳入消费方；flags 维持 142，deadFlags 40→9（31 个工具开关不再误报）"
+    },
+    ".trae/architecture/function-size-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/gate-parity-allowlist.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/golden-readings-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/hardcode-gate-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/infra-boundary-allowlist.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/infra-cycle-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/ink-fork-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/kernel-deep-path-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/kernel-purity-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/kernel-size-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/kernel-surface-allowlist.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/license-allowlist.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/logger-name-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/office-media-pack-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/office-media-pack-trim-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/orphan-gate-allowlist.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/package-graph-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "P1-1 (#76)：已打破 agent/tool-agent/tool-task/knowledge/docs 包级运行时与类型环，并按真实 import 对齐 45 包内部依赖声明（147 条边全部声明）"
+    },
+    ".trae/architecture/package-independence-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "S5 期 7：Chat 支撑能力（todo 提取 / 代答 / demand 记账 / 思考标签 / yield 结算台账与投递）经 service/ports/chatSupportPort 注入；ChatManager 类型改用 QueryEngine 最小接口（4 → 0，packages 对 app/src 的反向依赖清零）"
+    },
+    ".trae/architecture/route-task-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/session-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/startup-graph-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/state-literal-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "2027-01-02 state-machine closeout: drop ghost file from deleted ChannelBridgeAdapter"
+    },
+    ".trae/architecture/state-machine-allowlist-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/timer-unref-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/tool-capability-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/tool-disclosure-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/tool-enum-coverage-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "委托实现：notebookMcpBridge 的 code/markdown 为远端 MCP cellType 参数；PDFTool highlight/note 与 pdfOverlaySchemaParams 的 border_style/text_align 由 OfficeEditSessionService 共享草稿 overlay 引擎校验处理，不在工具文件内分支"
+    },
+    ".trae/architecture/tool-failure-attribution-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/tool-governance-exceptions.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/tool-governance-matrix-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/tool-risk-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/toolname-branches-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    ".trae/architecture/typecheck-baseline.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    "scripts/layer-exceptions.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    },
+    "scripts/state-machine-allowlist.json": {
+      "owner": "core-skeleton-governance",
+      "reviewBy": "2027-06-30",
+      "reason": "存量治理基线/例外：只减不增；到期须下降/续期并留理由"
+    }
+  }
+}

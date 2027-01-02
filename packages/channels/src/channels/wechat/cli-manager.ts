@@ -543,6 +543,7 @@ export class WeixinCliManager extends EventEmitter {
         const indexPath = path.resolve(pkgDir, 'index.js');
         if (fs.existsSync(indexPath)) return indexPath;
       } catch {
+        // @ignore-catch — 单个候选安装包损坏时继续尝试其他安装位
         // 单个候选损坏时继续尝试其他安装位
       }
       return null;
@@ -552,6 +553,7 @@ export class WeixinCliManager extends EventEmitter {
     try {
       candidates.push(require.resolve(`${CLI_PACKAGE}/package.json`));
     } catch {
+      // @ignore-catch — require.resolve 找不到时继续查插件安装目录
       // require.resolve 找不到时继续查插件安装目录（issue #2169）
     }
     // 自动/手动安装到应用插件目录时的解析路径

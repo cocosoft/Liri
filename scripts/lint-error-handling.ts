@@ -87,7 +87,7 @@ const UNIFIED_ENTRY =
 
 /** 日志出口 */
 const LOG_ENTRY =
-  /\b(?:[A-Za-z_$][\w$]*(?:Logger|logger)|logger|console|log)\.\w+\s*\(|\b(?:log[A-Z][A-Za-z0-9_$]*|[A-Za-z0-9_$]*Log)\s*\(|\bthis\.(?:log|logger)[A-Za-z0-9_$]*\s*\(/;
+  /\b(?:[A-Za-z_$][\w$]*(?:Logger|logger)|logger|console|log)\.\w+\s*\(|\b(?:log[A-Z][A-Za-z0-9_$]*|[A-Za-z0-9_$]*Log)\s*\(|\bthis\.(?:log|logger)[A-Za-z0-9_$]*\s*\(|\blog\s*\(/;
 
 /** 前端错误态 */
 const CLIENT_STATE =
@@ -370,6 +370,11 @@ function runSelfTest(): string[] {
     {
       name: 'reported-this-log-helper',
       src: 'class C { log(...args){ console.error(...args); } run(){ try { a(); } catch (e) { this.log("error", e); } } }',
+      expect: { catchTotal: 1, reported: 1 },
+    },
+    {
+      name: 'reported-local-log-helper',
+      src: 'function log(level, msg, e){ console.error(level, msg, e); } function f(){ try { a(); } catch (e) { log("error", "failed", e); } }',
       expect: { catchTotal: 1, reported: 1 },
     },
     {

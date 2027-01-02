@@ -10,11 +10,11 @@
   ],
   "totals": {
     "catchTotal": 8290,
-    "reported": 4842,
+    "reported": 4844,
     "rethrow": 486,
     "structured": 608,
-    "ignoreCatch": 1241,
-    "silent": 1113
+    "ignoreCatch": 1243,
+    "silent": 1109
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -357,7 +357,6 @@
     "packages/channels/src/channels/qq/monitor.ts": 1,
     "packages/channels/src/channels/sms/SmsChannel.ts": 1,
     "packages/channels/src/channels/telegram/TelegramChannel.ts": 3,
-    "packages/channels/src/channels/wechat/cli-manager.ts": 4,
     "packages/channels/src/channels/wechat/monitor.ts": 1,
     "packages/channels/src/channels/wechat/WechatChannel.ts": 1,
     "packages/channels/src/channels/wecom/WeComChannel.ts": 1,

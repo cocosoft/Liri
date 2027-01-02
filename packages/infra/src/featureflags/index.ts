@@ -30,39 +30,14 @@ const featureCache: Partial<Record<string, boolean>> = {};
 
 /** 旧 FeatureName → 环境变量名 + core flag 名映射 */
 const LEGACY_FLAG_MAP: Record<string, { flag: string; envVar: string }> = {
-  COORDINATOR_MODE: {
-    flag: 'COORDINATOR_MODE',
-    envVar: 'FEATURE_COORDINATOR_MODE',
-  },
   KAIROS: { flag: 'KAIROS', envVar: 'FEATURE_KAIROS' },
   PROACTIVE: { flag: 'PROACTIVE', envVar: 'FEATURE_PROACTIVE' },
   TEAMMEM: { flag: 'TEAMMEM', envVar: 'FEATURE_TEAMMEM' },
   BRIDGE_MODE: { flag: 'BRIDGE_MODE', envVar: 'FEATURE_BRIDGE_MODE' },
   DAEMON: { flag: 'DAEMON', envVar: 'FEATURE_DAEMON' },
-  VOICE_MODE: { flag: 'VOICE_MODE', envVar: 'FEATURE_VOICE_MODE' },
   MCP_OAUTH: { flag: 'MCP_OAUTH', envVar: 'FEATURE_MCP_OAUTH' },
-  COMMAND_PIPELINE: {
-    flag: 'COMMAND_PIPELINE',
-    envVar: 'FEATURE_COMMAND_PIPELINE',
-  },
 
-  // ───── Pro 版能力开关（版本分层，默认由 FEATURE_PRO_* 或 tier 驱动）─────
-  PRO_VIDEO_GENERATION: {
-    flag: 'PRO_VIDEO_GENERATION',
-    envVar: 'FEATURE_PRO_VIDEO_GENERATION',
-  },
-  PRO_OFFICE_SUITE: {
-    flag: 'PRO_OFFICE_SUITE',
-    envVar: 'FEATURE_PRO_OFFICE_SUITE',
-  },
-  PRO_PDCA_FULL: {
-    flag: 'PRO_PDCA_FULL',
-    envVar: 'FEATURE_PRO_PDCA_FULL',
-  },
-  PRO_SECURITY_SUITE: {
-    flag: 'PRO_SECURITY_SUITE',
-    envVar: 'FEATURE_PRO_SECURITY_SUITE',
-  },
+  // Pro 版能力开关：仅保留仍有生产消费者的旧别名
   PRO_SWARM: {
     flag: 'PRO_SWARM',
     envVar: 'FEATURE_PRO_SWARM',

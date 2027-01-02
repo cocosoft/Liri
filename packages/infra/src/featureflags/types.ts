@@ -23,15 +23,12 @@
  */
 
 export type FeatureName =
-  | 'COORDINATOR_MODE'
   | 'KAIROS'
   | 'PROACTIVE'
   | 'TEAMMEM'
   | 'BRIDGE_MODE'
   | 'DAEMON'
-  | 'VOICE_MODE'
-  | 'MCP_OAUTH'
-  | 'COMMAND_PIPELINE';
+  | 'MCP_OAUTH';
 
 export interface FeatureConfig {
   name: FeatureName;

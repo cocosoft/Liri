@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "reason": "2027-01-02 #2957 FF-2 第二批：删除 3 个仅文档/注释引用死 flag（ENABLE_ADVANCED_COMMANDS/ENABLE_CACHE/SIMPLE_MODE；FEATURE_FLAGS 150→147，deadFlags 41→38）",
-  "generatedAt": "2027-01-02T05:35:10.774Z",
+  "reason": "DT-3 清理 7 个零引用 legacy feature 别名；flags 仍为 147，deadFlags 快照 38→45（7 个核心 flag 不再经由旧 shim 字符串被计为消费方）",
+  "generatedAt": "2027-01-02T06:23:06.722Z",
   "flags": [
     "AGENT",
     "AGENT_TRIGGERS",
@@ -157,6 +157,8 @@
     "CHRONOS",
     "CLOUD_ACCOUNT",
     "CLOUD_SYNC",
+    "COMMAND_PIPELINE",
+    "COORDINATOR_MODE",
     "FEATURE_CHANNELS",
     "FILE_CONVERTER",
     "FILE_CONVERTER_AUDIO",
@@ -178,6 +180,10 @@
     "MCP_SYSTEM",
     "MODEL_FALLBACK_ON_LOOP",
     "MONITOR_TOOL",
+    "PRO_OFFICE_SUITE",
+    "PRO_PDCA_FULL",
+    "PRO_SECURITY_SUITE",
+    "PRO_VIDEO_GENERATION",
     "PUSH_NOTIFICATION",
     "REMOTE_TRIGGER",
     "SECURITY_AUDIT",
@@ -188,6 +194,7 @@
     "SNIP",
     "SUBSCRIBE_PR",
     "TUNGSTEN",
+    "VOICE_MODE",
     "WEB_FETCH",
     "WEB_SEARCH"
   ]

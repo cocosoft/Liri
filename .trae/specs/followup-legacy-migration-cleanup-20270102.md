@@ -86,7 +86,7 @@
 
 **结果（2027-01-02）**：确认 `migrateFlatFiles` 无源码/测试引用；删除该私有方法及 `ensureMemoryDirExists` 中的调用，保留 `global/`、`sessions/` 目录创建与 `fs` 导入（其他方法仍使用）。未发现需退休的旧扁平文件兼容测试。验证：`bun test tests/memory` → 630 pass / 1 fail（既有/外部 `memoryDreamKnowledgeSync` 旧水位，与本项无关）；app / infra tsc 0。提交：`refactor(memory): remove legacy flat-file migration`。
 
-### 5. 删除仓库一次性证据迁移脚本
+### 5. ✅ 已完成（2027-01-02）：删除仓库一次性证据迁移脚本
 
 涉及文件：
 - `scripts/migrate-evidence-to-jsonl.ts`
@@ -102,6 +102,8 @@
 验收：
 - `git grep "migrate-evidence-to-jsonl"` 仅剩必要历史记录或为空；
 - 相关 scripts 类型检查/测试通过。
+
+**结果（2027-01-02）**：删除 `scripts/migrate-evidence-to-jsonl.ts`；`gen-evidence-views.ts` 的 CHANGELOG 锚点报错改为提示检查 `EVIDENCE-VIEWS` 锚点与 `evidence-detail.jsonl`（不再指向已删除脚本）；`evidenceStore.ts` 顶部“使用者”注释移除一次性迁移并列出当前 `gen-evidence-views.ts` / `lint-evidence-views-drift.ts`。`git grep` 仅剩历史归档 `evidence-detail.jsonl` 与计划文档。验证：`typecheck:scripts`、`typecheck:root-scripts` 均 exit 0。附注（既有、非本项）：`lint:evidence-views-drift` 报 `fix-evidence-registry.json` 与生成结果不一致（首个差异为 `SecurityIntegration.ts`/`SecurityPermissionView.ts`，相关文件工作区无改动）；`lint:evidence-linewidth` 报此前 CFG-5 生成的 `env-naming-registry.md` 超宽行未入棘轮（留待 #7 全量验收处理）。提交：`chore(scripts): remove one-shot evidence migration script`。
 
 ### 6. 可选的旧兼容注释与残留引用清理
 

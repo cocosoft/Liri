@@ -120,7 +120,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 
 ## 5. 后续计划：旧迁移清理（来源 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`）
 
-排查结论（2027-01-02，按当前代码）：该计划 9 项按顺序执行；**当前 4/9 完成**（#1 任务数据库旧列迁移、#2 ChannelRegistry owner_key 列迁移、#3 CacheSystem 旧缓存/配置版本迁移、#4 MemoryStore 旧扁平文件迁移已清理，详见原计划文件）：
+排查结论（2027-01-02，按当前代码）：该计划 9 项按顺序执行；**当前 5/9 完成**（#1 任务数据库旧列迁移、#2 ChannelRegistry owner_key 列迁移、#3 CacheSystem 旧缓存/配置版本迁移、#4 MemoryStore 旧扁平文件迁移、#5 一次性证据迁移脚本已清理，详见原计划文件）：
 
 | # | 任务 | 现状证据 |
 |---|---|---|
@@ -128,7 +128,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 | 2 | ChannelRegistry 旧 `owner_key` 列迁移 | `packages/channels/src/channels/registry/ChannelRegistry.ts:284,334`（`migrateOwnerKeyColumn`） |
 | 3 | CacheSystem 旧缓存格式迁移 | `packages/infra/src/cache/CacheSystem.ts:217,281,589`（`migrateCache`/`migrateVersion`）；`packages/infra/src/config/types.ts:352,528`（`migrationVersion`） |
 | 4 | MemoryStore 旧扁平文件迁移 | ✅ 已删除 `migrateFlatFiles` 及调用（`MemoryStore.ts`）；保留 `global/`、`sessions/` 目录创建 |
-| 5 | 删除一次性证据迁移脚本 | `scripts/migrate-evidence-to-jsonl.ts`；引用 `scripts/gen-evidence-views.ts:246`、`scripts/lib/evidenceStore.ts:8` |
+| 5 | 删除一次性证据迁移脚本 | ✅ 已删除 `scripts/migrate-evidence-to-jsonl.ts`；更新 `gen-evidence-views.ts` 报错文案与 `evidenceStore.ts` 使用者注释；scripts 类型检查通过 |
 | 6 | 旧兼容注释与残留引用 | 未执行（需按计划 grep `messages.jsonl` / `legacy session.json` / `旧链` 等） |
 | 7 | 全量验收与 CI 门禁 | 未执行 |
 | 8 | 运行态验证 | 未执行 |
@@ -137,6 +137,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 | 进展 | #2 ChannelRegistry owner_key 列迁移 | ✅ 2027-01-02 完成：删除 migrateOwnerKeyColumn 及调用（建表已含 owner_key）；tests/channels 831 pass / app+channels tsc 0；提交见 `refactor(channels): remove legacy owner_key column migration` |
 | 进展 | #3 CacheSystem 旧缓存/配置版本迁移 | ✅ 2027-01-02 完成：删除 migrateCache/migrateVersion/MIN_MIGRATABLE_VERSION；loadCacheFromDisk 版本不匹配直接空缓存；删除 InternalState.migrationVersion 与测试种子；270 pass / app+infra tsc 0；提交见 `refactor(cache): remove legacy cache and config version migrations` |
 | 进展 | #4 MemoryStore 旧扁平文件迁移 | ✅ 2027-01-02 完成：删除私有方法 migrateFlatFiles 与 ensureMemoryDirExists 调用；memory 测试 630 pass / 1 fail（既有 memoryDreamKnowledgeSync 旧水位）/ app+infra tsc 0；提交见 `refactor(memory): remove legacy flat-file migration` |
+| 进展 | #5 一次性证据迁移脚本 | ✅ 2027-01-02 完成：删除 migrate-evidence-to-jsonl.ts；更新 gen-evidence-views 报错与 evidenceStore 注释；typecheck:scripts / root-scripts exit 0；evidence 漂移与行宽门禁失败为既有/CFG-5 超宽登记表（留 #7） |
 
 执行要求沿用原计划：每项独立提交、path-limited；删除前 `git grep` 引用；保留当前能力迁移（`LlamaCppServerManager.migrateModels`、`notebook-store.migrateSnapshotKey`、`SessionFormatV2Migration`/`kernelFormatMigration*`）；每项后跑相关测试与 `tsc`；涉及后端运行时改动才做运行态验证（health / sessions 两个 GET）。
 
@@ -146,7 +147,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 2. ✅ **CFG-1/6 335 key**：完成（字面量 key 335→0；注册表 321 envVar；平台 env 36 单列）。
 3. ✅ **CFG-4**：完成（决策：YAML layers 冻结为 CLI 只读诊断能力、不写回 ConfigManager；YAML 解析面登记守卫；诊断端点 `/v1/diagnostics/config-ownership`；快照测试）。
 4. ✅ **CFG-5**：完成（命名登记表 + legacy 清零 + 部署/路径文档 + doc-code/doc-drift 断言扩展）。
-5. ⏳ **旧迁移清理 1→5、6、7→9**（独立计划 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`，进行中：4/9 完成，逐项提交）。
+5. ⏳ **旧迁移清理 1→5、6、7→9**（独立计划 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`，进行中：5/9 完成，逐项提交）。
 
 ## 7. 验收命令（每批必跑）
 

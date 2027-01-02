@@ -243,7 +243,7 @@ function main(): void {
     problems.push(`登记文档最长行 ${maxDoc} > ${MAX_DETAIL_LINE}`);
   if (!cl.ok)
     problems.push(
-      'CHANGELOG 缺锚点 ⇒ 先跑 scripts/migrate-evidence-to-jsonl.ts'
+      'CHANGELOG 缺锚点或归档块 ⇒ 检查 EVIDENCE-VIEWS 锚点与 evidence-detail.jsonl（一次性迁移脚本已删除）'
     );
   const maxFresh = cl.fresh.reduce((m, l) => Math.max(m, l.length), 0);
   if (maxFresh > MAX_DETAIL_LINE) {

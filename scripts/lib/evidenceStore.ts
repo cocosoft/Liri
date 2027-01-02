@@ -4,10 +4,9 @@
  * 上位方案：`dev_docs/20261014/阶段B-台账单写入点与视图生成-方案.md`
  * 规则依据：`.trae/rules/session-budget.md` SB01（写入点 ≤400）/ SB03（≤300）/ SB04
  *
- * 三个使用者：
- *  - `scripts/migrate-evidence-to-jsonl.ts`（存量一次性迁移）
+ * 使用者：
  *  - `scripts/gen-evidence-views.ts`（视图生成：registry + 修复证据登记.md）
- *  - （后续）drift 门禁
+ *  - `scripts/lint-evidence-views-drift.ts`（生成物漂移门禁）
  *
  * 数据结构（**唯一事实链**）：
  *  写入点 `fix-evidence-log.jsonl`（结论 + 计数 + 指针，一行一片 ≤400）

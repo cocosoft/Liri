@@ -99,6 +99,7 @@ export class NpmDistributor {
             installedVersion = existingPkg.version;
           }
         } catch {
+          // @ignore-catch — 已安装插件版本读取失败时按未知版本处理
           installedVersion = undefined;
         }
         if (version === undefined || installedVersion === version) {
@@ -236,6 +237,7 @@ export class NpmDistributor {
                 installedAt = raw;
               }
             } catch {
+              // @ignore-catch — 安装元数据解析失败时使用当前时间
               installedAt = Date.now();
             }
           }
@@ -328,6 +330,7 @@ export class NpmDistributor {
               }
             }
           } catch {
+            // @ignore-catch — 安装时间解析失败时按未知时间处理
             installedAt = 0;
           }
 
@@ -340,10 +343,12 @@ export class NpmDistributor {
             installedAt,
           });
         } catch (err) {
+          // @ignore-catch — 跳过无效的插件包
           /* skip invalid */
         }
       }
     } catch (err) {
+      // @ignore-catch — 插件目录读取失败时返回已收集结果
       // 目录读取失败
     }
 

@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1173,
-    "silent": 1202
+    "ignoreCatch": 1178,
+    "silent": 1197
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -583,7 +583,6 @@
     "packages/plugins/src/plugins/channel/ChannelPluginPresence.ts": 1,
     "packages/plugins/src/plugins/core/PluginLoader.ts": 2,
     "packages/plugins/src/plugins/core/PythonPluginAdapter.ts": 1,
-    "packages/plugins/src/plugins/distribution/NpmDistributor.ts": 5,
     "packages/plugins/src/plugins/host/PluginHost.ts": 2,
     "packages/plugins/src/plugins/host/pluginHostEntry.ts": 4,
     "packages/plugins/src/plugins/host/pluginHostProtocol.ts": 1,

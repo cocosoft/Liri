@@ -243,6 +243,69 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
 ];
 
 /**
+ * 平台 / 终端环境事实（CFG-1/6，2027-01-02）。
+ *
+ * 由 OS / shell / 终端注入（NODE_ENV、PATH、APPDATA、TERM_PROGRAM、TMUX 等），
+ * **不属于应用配置**：不进 `RUNTIME_CONFIG_DEFINITIONS`，`configManager.env('...')`
+ * 读取这些 key 既不算未登记配置，也不计入 `configManagerEnvKeys` 基线。
+ * 仅收标准 OS / shell / 终端键（统一大写存储、比较时大小写不敏感）；Liri 自有配置
+ * （`LIRI_*` / `FEATURE_*` / `DEBUG_*` / `PYAPP_*` 等）不在此列，仍须登记注册表。
+ */
+export const PLATFORM_ENV_KEYS: ReadonlySet<string> = new Set([
+  // 运行时模式
+  'NODE_ENV',
+  // OS / shell 基础
+  'PATH',
+  'PATHEXT',
+  'COMSPEC',
+  'SHELL',
+  'HOME',
+  'USERPROFILE',
+  'USERNAME',
+  'COMPUTERNAME',
+  'HOSTNAME',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'SYSTEMROOT',
+  'SYSTEMDRIVE',
+  'PROGRAMFILES',
+  'PROGRAMFILES(X86)',
+  'PROGRAMW6432',
+  'PROGRAMDATA',
+  'APPDATA',
+  'LOCALAPPDATA',
+  // 终端 / 会话
+  'TERM',
+  'TERM_PROGRAM',
+  'TERM_PROGRAM_VERSION',
+  'COLORTERM',
+  'TMUX',
+  'WT_SESSION',
+  'STY',
+  'KITTY_WINDOW_ID',
+  'LC_TERMINAL',
+  'MSYSTEM',
+  'VTE_VERSION',
+  'ZED_TERM',
+  'CONEMUANSI',
+  'CONEMUPID',
+  'CONEMUTASK',
+  'SSH_CONNECTION',
+  'VISUAL',
+  'EDITOR',
+  // 区域设置
+  'LANG',
+  'LC_ALL',
+  'LC_MESSAGES',
+]);
+
+/** 是否为平台/终端环境事实 key（大小写不敏感） */
+export function isPlatformEnvKey(key: string): boolean {
+  return PLATFORM_ENV_KEYS.has(key.toUpperCase());
+}
+
+/**
  * 剥离注释与字符串/模板字面量内容（保留换行与引号占位），使扫描只命中真实代码。
  * `process.env` 出现在 `${...}` 模板插值中的极少数写法会漏报（如实为只漏报口径）。
  */
@@ -500,6 +563,7 @@ export function evaluateEnvAccess(
   // CFG-1/6：configManager.env 字面量 key 新增且未登记注册表 ⇒ 阻断
   for (const key of Object.keys(currentConfigManagerKeys).sort()) {
     if (registeredEnvVars.has(key)) continue;
+    if (isPlatformEnvKey(key)) continue;
     if (Object.prototype.hasOwnProperty.call(baselineConfigKeys, key)) continue;
     violations.push(
       `新增未登记配置 key：configManager.env('${key}')（${currentConfigManagerKeys[key]} 处）—— 先在 packages/infra/src/config/runtimeConfigRegistry.ts 登记 envVar 并改用 getRuntimeConfig`
@@ -562,6 +626,7 @@ export function buildEnvAccessBaseline(
   }
   const keys: Record<string, number> = {};
   for (const key of Object.keys(configManagerEnvKeys).sort()) {
+    if (isPlatformEnvKey(key)) continue;
     keys[key] = configManagerEnvKeys[key];
   }
   return {

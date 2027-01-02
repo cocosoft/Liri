@@ -33,7 +33,13 @@ function fixture(
   flagsBody: string,
   files: Record<string, string> = {},
   baselineFlags: string[] = [],
-  extraFlagsSource = ''
+  extraFlagsSource = '',
+  deadRegistry:
+    | false
+    | Record<
+        string,
+        string | { owner?: string; reason?: string; reviewBy?: string }
+      > = {}
 ): string {
   const dir = mkdtempSync(join(tmpdir(), 'liri-lint-feature-flags-'));
   temps.push(dir);
@@ -76,6 +82,25 @@ function fixture(
       2
     )
   );
+  if (deadRegistry !== false) {
+    const entries = Object.fromEntries(
+      Object.entries(deadRegistry).map(([name, value]) => [
+        name,
+        typeof value === 'string'
+          ? { owner: 'fixture', reason: 'fixture', reviewBy: value }
+          : {
+              owner: 'fixture',
+              reason: 'fixture',
+              reviewBy: '2099-01-01',
+              ...value,
+            },
+      ])
+    );
+    writeFileSync(
+      join(dir, '.trae', 'architecture', 'feature-flag-dead-registry.json'),
+      JSON.stringify({ version: 1, entries }, null, 2)
+    );
+  }
   return dir;
 }
 
@@ -137,11 +162,50 @@ describe('lint:feature-flags (FF-3 #2957)', () => {
     expect(r.out).toContain('新增合规 1');
   });
 
-  it('存量基线内无消费方旧 flag ⇒ exit 0', () => {
-    const dir = fixture('  OLD_DEAD_FLAG: false,', {}, ['OLD_DEAD_FLAG']);
+  it('存量基线内无消费方旧 flag（已登记 owner/到期）⇒ exit 0', () => {
+    const dir = fixture('  OLD_DEAD_FLAG: false,', {}, ['OLD_DEAD_FLAG'], '', {
+      OLD_DEAD_FLAG: '2099-01-01',
+    });
     const r = run(dir);
     expect(r.status).toBe(0);
     expect(r.out).toContain('无消费方存量 1');
+  });
+
+  it('存量无消费方 flag 缺 owner/到期登记 ⇒ exit 1', () => {
+    const dir = fixture(
+      '  OLD_DEAD_FLAG: false,',
+      {},
+      ['OLD_DEAD_FLAG'],
+      '',
+      {}
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('缺少 owner/到期登记');
+    expect(r.out).toContain('OLD_DEAD_FLAG');
+  });
+
+  it('存量无消费方 flag 登记已到期 ⇒ exit 1', () => {
+    const dir = fixture('  OLD_DEAD_FLAG: false,', {}, ['OLD_DEAD_FLAG'], '', {
+      OLD_DEAD_FLAG: '2000-01-01',
+    });
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('登记已到期');
+    expect(r.out).toContain('reviewBy=2000-01-01');
+  });
+
+  it('登记文件不存在 ⇒ exit 1（fail-closed）', () => {
+    const dir = fixture(
+      '  OLD_DEAD_FLAG: false,',
+      {},
+      ['OLD_DEAD_FLAG'],
+      '',
+      false
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('登记文件不存在');
   });
 
   it('动态工具映射：TOOL_FLAG_MAP 的目标视为有消费方 ⇒ exit 0', () => {

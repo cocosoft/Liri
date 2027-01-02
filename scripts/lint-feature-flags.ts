@@ -39,6 +39,9 @@ const flagsFile = resolve(repoRoot, 'packages/kernel/src/core/featureFlags.ts');
 const baselinePath = process.env.FEATURE_FLAG_BASELINE
   ? resolve(process.env.FEATURE_FLAG_BASELINE)
   : resolve(repoRoot, '.trae/architecture/feature-flag-consumer-baseline.json');
+const deadRegistryPath = process.env.FEATURE_FLAG_DEAD_REGISTRY
+  ? resolve(process.env.FEATURE_FLAG_DEAD_REGISTRY)
+  : resolve(repoRoot, '.trae/architecture/feature-flag-dead-registry.json');
 const SKIP_DIRS = new Set(['node_modules', 'dist', '__tests__', 'tests']);
 const EXTS = new Set(['.ts', '.tsx', '.js', '.jsx']);
 
@@ -46,6 +49,17 @@ interface BaselineFile {
   version?: number;
   reason?: string;
   flags?: unknown;
+}
+
+interface DeadRegistryEntry {
+  owner: string;
+  reason: string;
+  reviewBy: string;
+}
+
+interface DeadRegistryFile {
+  version?: number;
+  entries?: unknown;
 }
 
 function fail(msg: string, code = 1): never {
@@ -148,6 +162,65 @@ function loadBaseline(): { flags: Set<string>; reason: string } {
   return { flags, reason: base.reason };
 }
 
+/**
+ * 无消费方存量 flag 的 owner / 到期登记（#2957 FF-2 收口）。
+ *
+ * 存量基线只能证明「历史上被豁免」，不能说明为什么不删；本登记要求每个
+ * 无消费方 flag 都有 owner、保留理由与复核到期日（到期后门禁阻断）。
+ */
+function loadDeadRegistry(): Map<string, DeadRegistryEntry> {
+  if (!existsSync(deadRegistryPath)) {
+    fail(
+      `无消费方 flag 登记文件不存在：${deadRegistryPath}（须为每个存量死开关登记 owner/reason/reviewBy）`
+    );
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(deadRegistryPath, 'utf8'));
+  } catch (err) {
+    fail(`无消费方 flag 登记 JSON 解析失败：${String(err)}`);
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    fail('无消费方 flag 登记必须是 JSON 对象');
+  }
+  const file = raw as DeadRegistryFile;
+  if (
+    file.version !== 1 ||
+    !file.entries ||
+    typeof file.entries !== 'object' ||
+    Array.isArray(file.entries)
+  ) {
+    fail('无消费方 flag 登记缺少受支持的 version=1 / entries 对象');
+  }
+  const entries = new Map<string, DeadRegistryEntry>();
+  for (const [flag, value] of Object.entries(
+    file.entries as Record<string, unknown>
+  )) {
+    if (!/^[A-Z][A-Z0-9_]+$/.test(flag)) {
+      fail(`无消费方 flag 登记含非法 flag 名：${flag}`);
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      fail(`无消费方 flag「${flag}」登记项必须是对象`);
+    }
+    const record = value as Record<string, unknown>;
+    const owner = typeof record.owner === 'string' ? record.owner.trim() : '';
+    const reason =
+      typeof record.reason === 'string' ? record.reason.trim() : '';
+    const reviewBy =
+      typeof record.reviewBy === 'string' ? record.reviewBy.trim() : '';
+    if (!owner || !reason || !reviewBy) {
+      fail(
+        `无消费方 flag「${flag}」登记缺少 owner/reason/reviewBy（三者均须为非空字符串）`
+      );
+    }
+    if (Number.isNaN(Date.parse(reviewBy))) {
+      fail(`无消费方 flag「${flag}」reviewBy 非法日期：${reviewBy}`);
+    }
+    entries.set(flag, { owner, reason, reviewBy });
+  }
+  return entries;
+}
+
 const defaults = collectDefaultFlags();
 const consumers = collectConsumers();
 
@@ -181,6 +254,7 @@ if (process.argv.includes('--update')) {
 }
 
 const base = loadBaseline();
+const deadRegistry = loadDeadRegistry();
 let newCompliant = 0;
 let grandfathered = 0;
 let deadExisting = 0;
@@ -190,7 +264,19 @@ for (const [flag, def] of defaults) {
   const consumed = consumers.has(flag);
   if (base.flags.has(flag)) {
     grandfathered += 1;
-    if (!consumed) deadExisting += 1;
+    if (!consumed) {
+      deadExisting += 1;
+      const entry = deadRegistry.get(flag);
+      if (!entry) {
+        violations.push(
+          `无消费方存量 flag「${flag}」缺少 owner/到期登记（feature-flag-dead-registry.json）`
+        );
+      } else if (Date.parse(entry.reviewBy) < Date.now()) {
+        violations.push(
+          `无消费方存量 flag「${flag}」登记已到期（reviewBy=${entry.reviewBy}，owner=${entry.owner}），须接线/删除或评审续期`
+        );
+      }
+    }
     continue;
   }
   if (consumed) {
@@ -208,12 +294,15 @@ if (violations.length > 0) {
   );
   for (const v of violations) console.error(`   - ${v}`);
   console.error(
-    "   处置：在源码中接入消费方（feature('FLAG')/映射/默认配置），或确认需保留则 --update --reason 登记。"
+    "   处置：在源码中接入消费方（feature('FLAG')/映射/默认配置），或确认需保留则 --update --reason 登记；"
+  );
+  console.error(
+    '   保留的无消费方存量还须在 feature-flag-dead-registry.json 登记 owner/reason/reviewBy（到期阻断）。'
   );
   console.error('   禁止新增无 owner/无消费方的死开关；存量基线只减不增。');
   process.exit(1);
 }
 
 console.log(
-  `✅ [lint:feature-flags] 通过：默认 flags ${defaults.size}，存量基线 ${grandfathered}，新增合规 ${newCompliant}，无消费方存量 ${deadExisting}（仅基线豁免，待清理）`
+  `✅ [lint:feature-flags] 通过：默认 flags ${defaults.size}，存量基线 ${grandfathered}，新增合规 ${newCompliant}，无消费方存量 ${deadExisting}（均有 owner/reviewBy 登记）`
 );

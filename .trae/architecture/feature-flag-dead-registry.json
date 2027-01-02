@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "reason": "2027-01-02 #2957 FF-2 收口：剩余无生产消费方的存量 flag 逐项登记 owner/reason/reviewBy（预留功能、安全契约、变体声明、未接线灰度）",
+  "generatedAt": "2027-01-02T09:30:00.000Z",
+  "entries": {
+    "CLOUD_ACCOUNT": {
+      "owner": "cloud-account",
+      "reason": "云账号入口 Phase 2 预留开关（默认 false；当前无生产消费者，见 local-first-cloud-multitenant-auth-solution Phase 2）",
+      "reviewBy": "2027-06-30"
+    },
+    "CLOUD_SYNC": {
+      "owner": "cloud-sync",
+      "reason": "云同步 Phase 2 预留开关（默认 false；须同时开启 CLOUD_ACCOUNT，当前无生产消费者）",
+      "reviewBy": "2027-06-30"
+    },
+    "COORDINATOR_MODE": {
+      "owner": "variant-matrix",
+      "reason": "变体能力矩阵声明用 flag（仅 app/scripts/variant-matrix.ts 与文档引用，非运行时门控；无生产消费者）",
+      "reviewBy": "2027-06-30"
+    },
+    "FEATURE_CHANNELS": {
+      "owner": "channels",
+      "reason": "遗留全局通道总开关（默认 true；通道能力已由 FEATURE_CHANNEL_* 逐通道标志控制，当前无生产消费者，待评估删除）",
+      "reviewBy": "2027-06-30"
+    },
+    "MCP_SYSTEM": {
+      "owner": "variant-matrix",
+      "reason": "变体能力矩阵声明用 flag（仅 app/scripts/variant-matrix.ts 与文档引用，非运行时门控；无生产消费者）",
+      "reviewBy": "2027-06-30"
+    },
+    "MODEL_FALLBACK_ON_LOOP": {
+      "owner": "query",
+      "reason": "未接线灰度开关：decide() 仅在 enabled=true 生效，组合根尚未读取该 flag（默认 false，当前零行为；测试断言了默认值与开关值）",
+      "reviewBy": "2027-06-30"
+    },
+    "PRO_SECURITY_SUITE": {
+      "owner": "security",
+      "reason": "安全开关契约保留（project_rules 安全表/SAFETY_SWITCHES 声明；当前无生效面，开启无行为变化，不属可关闭开关）",
+      "reviewBy": "2027-06-30"
+    },
+    "SECURITY_AUDIT": {
+      "owner": "security",
+      "reason": "安全契约保留（默认 true 不得关闭，project_rules/SAFETY_SWITCHES/doc-code 断言；当前安全审计实现尚未受该 flag 门控）",
+      "reviewBy": "2027-06-30"
+    },
+    "SECURITY_SCAN": {
+      "owner": "security",
+      "reason": "安全契约保留（默认 true 不得关闭，project_rules/SAFETY_SWITCHES/doc-code 断言；当前输入安全扫描尚未受该 flag 门控）",
+      "reviewBy": "2027-06-30"
+    }
+  }
+}

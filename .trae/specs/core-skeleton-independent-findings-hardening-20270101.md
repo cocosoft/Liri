@@ -1,6 +1,6 @@
 # 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag，`FEATURE_FLAGS` 178→150、基线 181→150、无消费方 deadFlags 70→41；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1677、门禁通过；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
+- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag，`FEATURE_FLAGS` 178→150、基线 181→150、无消费方 deadFlags 70→41；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1677、门禁通过；DC-3 同包重复导出类棘轮门禁落地（5 组基线，跨包 43 组暂按领域隔离）；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
 - 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
 - 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
 
@@ -48,6 +48,8 @@
 | DC-2 app/mcp/client 同名 | `CommandManager`×3、`ToolManager`、`ExitHandler`、`UserContextService`、`SessionMemoryManager` 等确认是否历史残留/领域隔离 | 无未解释同名实现；命名明确 |
 | DC-3 门禁 | 新增同名导出类必须登记理由；同一 package/相邻 domain 重复导出类禁止（或白名单带 owner/到期）；负向自证 | 新同名导出类门禁必红；存量清单可追踪 |
 | DC-4 验收 | 重复类清单数量下降；行为/测试/typecheck 不回归；与 #2955 基线治理联动 | 清点下降；门禁通过 |
+
+- 实施进展（2027-01-02）：生产源码口径扫描 `app/src` + `client/src` + `packages/*/src`（排除 tests/specs、`__tests__`、`.d.ts`、注释）共 6092 文件，检出 **48 组同名导出类**；其中 **5 组同包重复**（`KeybindingManager`、`ToolManager`、`ErrorBoundary`、`PerformanceAnalyzer`、`CacheManager`）冻结到 `.trae/architecture/duplicate-export-classes-baseline.json`（含 owner/reviewBy/reason），其余 43 组为跨包同名、暂按领域隔离。新增 `app/tests/gates/duplicateExportClasses.test.ts`：同包新增同名导出类必红（含合成负向自证与基线元数据校验）；`bun test tests/gates/duplicateExportClasses.test.ts` → 2 pass / 0 fail、app tsc 0。待续：DC-0 全量 48 组分类、DC-1 清理 5 组同包重复、DC-4 基线逐项下降。
 
 ---
 

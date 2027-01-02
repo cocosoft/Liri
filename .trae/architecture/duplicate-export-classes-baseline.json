@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "2027-01-02 #2961 DC-3：冻结现有 5 组同包重复导出类；新增同包同名导出类必须登记才可通过；跨包同名暂按领域隔离处理，DC-0 分类待续",
+  "entries": [
+    {
+      "name": "KeybindingManager",
+      "files": [
+        "app/src/keybindings/keybindingManager.ts",
+        "app/src/keybindings/keybindings.ts"
+      ]
+    },
+    {
+      "name": "ToolManager",
+      "files": [
+        "app/src/tools/ToolManager.ts",
+        "app/src/tools/core/ToolManager.ts"
+      ]
+    },
+    {
+      "name": "ErrorBoundary",
+      "files": [
+        "client/src/components/views/image/ErrorBoundary.tsx",
+        "client/src/components/views/office/components/ErrorBoundary.tsx"
+      ]
+    },
+    {
+      "name": "PerformanceAnalyzer",
+      "files": [
+        "packages/infra/src/monitoring/performance/PerformanceAnalyzer.ts",
+        "packages/infra/src/performance/PerformanceAnalyzer.ts"
+      ]
+    },
+    {
+      "name": "CacheManager",
+      "files": [
+        "packages/infra/src/performance/CacheAndLazyLoading.ts",
+        "packages/infra/src/utils/cache.ts"
+      ]
+    }
+  ]
+}

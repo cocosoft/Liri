@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'bun:test';
 
-import { resolveModelRoutingFailure } from '../../src/ai/providers/modelRoutingGuard.js';
+import { resolveModelRoutingFailure } from '@openliri/infra/utils/aiContract/modelRoutingGuard';
 
 describe('resolveModelRoutingFailure：路由失败判据', () => {
   it('有归属映射 + 供应商未注册 ⇒ 可读错误（含供应商名与修复路径，码 AI_CRED_1001）', () => {

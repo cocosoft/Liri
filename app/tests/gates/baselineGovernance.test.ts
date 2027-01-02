@@ -21,6 +21,46 @@ interface RegistryEntry {
   owner: string;
   reviewBy: string;
   reason: string;
+  maxWeight?: number;
+}
+
+const METADATA_KEYS = new Set([
+  'version',
+  'schemaVersion',
+  'reason',
+  'owner',
+  'reviewBy',
+  'expiresAt',
+  'expiresOn',
+  'deprecatedAt',
+  'generatedAt',
+  'recordedAt',
+  'capturedAt',
+  'updatedAt',
+  'lastUpdated',
+  'note',
+  'description',
+  'baselineCommit',
+  'upstream',
+]);
+
+/** 基线内容规模（叶子条目数；忽略顶层元数据字段），用于「只减不增」棘轮。 */
+function entryWeight(value: unknown, top = true): number {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === 'object') {
+    if (Array.isArray(value)) {
+      return value.reduce((sum, item) => sum + entryWeight(item, false), 0);
+    }
+    let sum = 0;
+    for (const [key, child] of Object.entries(
+      value as Record<string, unknown>
+    )) {
+      if (top && METADATA_KEYS.has(key)) continue;
+      sum += entryWeight(child, false);
+    }
+    return sum;
+  }
+  return 1;
 }
 
 function collectBaselineFiles(): string[] {
@@ -65,6 +105,35 @@ function findGovernanceViolations(
   return violations;
 }
 
+function findBaselineExpansionViolations(
+  files: readonly string[],
+  entries: Readonly<Record<string, RegistryEntry>>
+): string[] {
+  const violations: string[] = [];
+  for (const file of files) {
+    const entry = entries[file];
+    if (!entry) continue;
+    if (typeof entry.maxWeight !== 'number' || entry.maxWeight < 0) {
+      violations.push(`${file} 缺少 maxWeight（基线只减不增上限）`);
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(join(REPO_ROOT, file), 'utf-8'));
+    } catch {
+      violations.push(`${file} 无法解析 JSON，不能核对基线规模`);
+      continue;
+    }
+    const current = entryWeight(parsed);
+    if (current > entry.maxWeight) {
+      violations.push(
+        `${file} 基线规模 ${current} 超过登记上限 ${entry.maxWeight}（只减不增；扩容须显式更新登记并说明理由）`
+      );
+    }
+  }
+  return violations;
+}
+
 function loadRegistry(): Record<string, RegistryEntry> {
   const raw = JSON.parse(readFileSync(REGISTRY_PATH, 'utf-8')) as {
     version?: number;
@@ -92,6 +161,7 @@ describe('基线/例外 owner/到期治理（#2955）', () => {
       new Date().toISOString().slice(0, 10)
     );
     expect(violations).toEqual([]);
+    expect(findBaselineExpansionViolations(files, entries)).toEqual([]);
     // 登记表不得引用不存在或未纳入扫描的陈旧文件。
     const stale = registered.filter(
       (file) => !files.includes(file) || !existsSync(join(REPO_ROOT, file))
@@ -131,5 +201,25 @@ describe('基线/例外 owner/到期治理（#2955）', () => {
         (v) => v.includes('c-exceptions.json') && v.includes('已过复核期')
       )
     ).toBe(true);
+  });
+
+  it('门禁负向自证：基线规模超过登记上限（刷新 baseline 扩容）即失败', () => {
+    const registry = loadRegistry();
+    const files = collectBaselineFiles();
+    const target = files[0]!;
+    const base = registry[target]!;
+    const violations = findBaselineExpansionViolations(
+      [target],
+      {
+        [target]: { ...base, maxWeight: 0 },
+      }
+    );
+    expect(
+      violations.some((v) => v.includes('超过登记上限') && v.includes(target))
+    ).toBe(true);
+    // 合成 JSON：上限按真实快照，不限 fake 文件
+    const weight = entryWeight({ entries: ['a', 'b', 'c'] });
+    expect(weight).toBe(3);
+    expect(weight > 2).toBe(true);
   });
 });

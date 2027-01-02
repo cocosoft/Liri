@@ -17,7 +17,7 @@
 import { providerRegistry, ToolAwareClient } from '@modules/ai';
 import type { IToolExecutor, ToolRegistry } from '@modules/ai';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { resolveModelRoutingFailure } from '../../ai/providers/modelRoutingGuard';
+import { resolveModelRoutingFailure } from '@openliri/infra/utils/aiContract/modelRoutingGuard';
 
 export interface ModelClientPorts {
   /** 当前绑定的客户端（未初始化 ⇒ `undefined`） */

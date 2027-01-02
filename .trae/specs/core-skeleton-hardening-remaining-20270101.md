@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；LOG-4 安全审计默认轮转参数引用 LOG_RETENTION_POLICY（10MB/10 份不变）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 当前 82 resolver 分 8 类 + direct join 快照（195 文件/326 次；PATH-2 skills-handlers 14→2、PromptVersionManager 11→5），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮完成（3846 行/894 文件；shadow 与 legacy-other 残留 0，normal-fallback 抽样未见旧轨，非逐行审计）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；DT-4 运行时 legacy 符号棘轮首项落地（9 符号基线，新增/增密/已删除符号回潮即失败）；DT-3 清理 7 个零引用旧 feature 别名（LEGACY_FLAG_MAP 14→7）；FF-2 第三批删除 5 个零消费核心 flag（flags 147→142、deadFlags 38→45→40）；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；LOG-4 安全审计默认轮转参数引用 LOG_RETENTION_POLICY（10MB/10 份不变）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 当前 82 resolver 分 8 类 + direct join 快照（194 文件/320 次；PATH-2 skills-handlers 14→2、PromptVersionManager 11→5、PersonalityReflector 6→0），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮完成（3846 行/894 文件；shadow 与 legacy-other 残留 0，normal-fallback 抽样未见旧轨，非逐行审计）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；DT-4 运行时 legacy 符号棘轮首项落地（9 符号基线，新增/增密/已删除符号回潮即失败）；DT-3 清理 7 个零引用旧 feature 别名（LEGACY_FLAG_MAP 14→7）；FF-2 第三批删除 5 个零消费核心 flag（flags 147→142、deadFlags 38→45→40）；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -141,7 +141,7 @@ OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归
 |---|---|---|
 | PATH-0 目录/owner 表 | 出 StorageLayout 表：类别→resolver/scope/owner/retention/清理入口；盘点所有 `paths.ts` resolver 与直接 join 调用点 | 表覆盖所有目录；direct join 清单分类 |
 | PATH-1 typed resolver/API | 为目录类别提供 typed handle/唯一 accessor；统一 `resolveLogsDir`/`resolveSessionsDir`/`resolveOutputDir` 等边界与文档 | 业务模块可只依赖 typed API；类型/文档一致 |
-| PATH-2 迁移直接拼接 | 按 owner 迁移当前候选 194 文件/271 处（先 skills/MCP/prompt/entrypoints 等高命中）；保留合法测试/迁移白名单 | 业务代码 direct join 仅剩白名单；负向门禁 |
+| PATH-2 迁移直接拼接 | 按 owner 迁移当前候选 193 文件/265 处（先 skills/MCP/prompt/entrypoints 等高命中）；保留合法测试/迁移白名单 | 业务代码 direct join 仅剩白名单；负向门禁 |
 | PATH-3 legacy/env fallback 收口 | 与 #2943/CFG-3 协同：运行时删除 `PYAPP_PROJECT_DIR`、`SESSION_LEGACY_ROOTS` 等回退；迁移逻辑移独立模块（无兼容策略 §1.3） | 运行时无旧 env/目录 fallback；测试覆盖旧 env 不影响行为 |
 | PATH-4 清理/retention 接入 | 每个目录类别接入既有 Retention/清理 owner；校验孤儿/临时/备份策略；与 #2786/#2789/#2891 等不冲突 | 目录生命周期可审计；保留/清理测试通过 |
 | PATH-5 门禁 | 禁止业务代码直接数据根 join/硬编码 `.pyapp` 目录；`validatePathConsistency` 覆盖所有入口；负向自证 | 负向样例红；路径一致性测试通过 |
@@ -157,6 +157,7 @@ PATH-0 表 + PATH-1 typed API 边界 + PATH-3 运行时旧 fallback 清理（与
 - PATH-0/1 续（2027-01-02）：direct join 只读扫描（6092 文件、匹配 `join(resolve<根/目录>(...))`）命中 195 文件 / 343 处，其中 `paths.ts` 自身 54 处、其余 194 文件 / 289 处为 PATH-2 候选；Top 为 skills-handlers 14、PromptVersionManager 11、coreApiAppDepsFacades / PersonalityReflector / EnhancedMCPConfigManager 各 6。未迁移。同步修正 `.trae/docs/路径使用规范.md` 中不存在的 `resolveSessionFilePath(id)` → `resolveSessionsDir()`（会话文件由 SessionGateway/kernel 管理）。
 - **PATH-2 首批（2027-01-02）**：`app/src/infrastructure/http/handlers/skills-handlers.ts` 的 12 处 `resolvePyappHome()` + `'skills'` 改为既有 `resolveUserSkillsDir()`（含动态 import 同步）；skills-handlers direct join 14→2，全仓 343→331 处、候选 289→277。验证：skills 测试 177 pass / 0 fail（995 expect）；app tsc 0；定向 ESLint 0。
 - **PATH-2 第二批（2027-01-02）**：新增 `resolveUserPromptsDir()`（paths.ts 导出 81→82），PromptVersionManager 6 处用户 prompts 根拼接改为该 resolver；PromptVersionManager direct join 11→5，全仓 331→326 处（paths.ts 55）、候选 277→271。验证：pathsResolvers 34 pass / 0 fail（54 expect）、prompts 测试 49 pass / 0 fail（245 expect）；app/infra/service tsc 0；service 定向 ESLint 0。
+- **PATH-2 第三批（2027-01-02）**：`packages/dream/src/dream/reflect/PersonalityReflector.ts` 6 处 `resolvePyappHome()/knowledge/raw` 拼接改为既有 `resolveKnowledgeRawDir()`；PersonalityReflector 6→0，全仓 direct join 326→320 处（194 文件）、候选 271→265（193 文件）。验证：dream 测试 50 pass / 0 fail（153 expect）；app/dream tsc 0；dream 定向 ESLint 0。
 
 ---
 

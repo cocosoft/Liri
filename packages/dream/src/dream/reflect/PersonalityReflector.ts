@@ -29,7 +29,7 @@ import { readFile, writeFile, stat, copyFile, mkdir } from 'fs/promises';
 import {
   resolveSoulPath,
   resolveUserProfilePath,
-  resolvePyappHome,
+  resolveKnowledgeRawDir,
 } from '@openliri/infra/environment';
 import { AtomicWriter } from '@modules/session';
 import { join } from 'path';
@@ -319,12 +319,10 @@ export class PersonalityReflector {
       ) {
         // 乐观锁：用户在梦境周期期间编辑了文件
         const conflictPath = join(
-          resolvePyappHome(),
-          'knowledge',
-          'raw',
+          resolveKnowledgeRawDir(),
           `soul_conflict_${Date.now()}.md`
         );
-        await mkdir(join(resolvePyappHome(), 'knowledge', 'raw'), {
+        await mkdir(resolveKnowledgeRawDir(), {
           recursive: true,
         });
         await writeFile(
@@ -376,12 +374,10 @@ export class PersonalityReflector {
         currentMtime !== this.userSnapshotMtime
       ) {
         const conflictPath = join(
-          resolvePyappHome(),
-          'knowledge',
-          'raw',
+          resolveKnowledgeRawDir(),
           `user_conflict_${Date.now()}.md`
         );
-        await mkdir(join(resolvePyappHome(), 'knowledge', 'raw'), {
+        await mkdir(resolveKnowledgeRawDir(), {
           recursive: true,
         });
         await writeFile(
@@ -424,12 +420,10 @@ export class PersonalityReflector {
     const suggestionsPath =
       targetPath ??
       join(
-        resolvePyappHome(),
-        'knowledge',
-        'raw',
+        resolveKnowledgeRawDir(),
         `personality_suggestions_${type}_${Date.now()}.md`
       );
-    await mkdir(join(resolvePyappHome(), 'knowledge', 'raw'), {
+    await mkdir(resolveKnowledgeRawDir(), {
       recursive: true,
     });
     await this.atomicWriter.write(suggestionsPath, suggestions);

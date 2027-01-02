@@ -72,8 +72,6 @@ export const FEATURE_FLAGS = {
   AGENT: true,
   /** 定时任务触发器 */
   AGENT_TRIGGERS: true,
-  /** 远程触发器 */
-  AGENT_TRIGGERS_REMOTE: false,
   /** 验证代理 */
   VERIFICATION_AGENT: true,
   /**
@@ -95,14 +93,6 @@ export const FEATURE_FLAGS = {
   PROACTIVE: true,
 
   // ───── Loop 系统（Phase 1-6）─────
-  /** Goal-based Loop (/goal 命令) */
-  LOOP_GOAL: true,
-  /** Auto Verify Skill 集成 */
-  LOOP_AUTO_VERIFY: true,
-  /** Time-based Loop (/loop 命令) */
-  LOOP_TIME: true,
-  /** 模型路由自动选择 */
-  LOOP_MODEL_ROUTING: true,
   /**
    * G2（2026-11-13）：**循环归因 → 自适应路由**开关（默认关，**当前未接线**）。
    *
@@ -112,8 +102,6 @@ export const FEATURE_FLAGS = {
    * `dev_docs/20261112/T2-T3-20261112.md` §T2.4；灰度 `FEATURE_MODEL_FALLBACK_ON_LOOP=true`。
    */
   MODEL_FALLBACK_ON_LOOP: false,
-  /** Proactive Loop (Webhook) */
-  LOOP_PROACTIVE: false,
   /**
    * AlwaysOn 自主执行（U-02，2026-10-20 用户裁定「接线并默认开」）。
    *
@@ -158,12 +146,8 @@ export const FEATURE_FLAGS = {
   VOICE_MODE: false,
   /** 后台常驻模式 */
   KAIROS: false,
-  /** KAIROS 简报 */
-  KAIROS_BRIEF: false,
   /** KAIROS GitHub Webhooks */
   KAIROS_GITHUB_WEBHOOKS: false,
-  /** KAIROS 推送通知 */
-  KAIROS_PUSH_NOTIFICATION: false,
   /** 离线/无人值守模式：所有交互降级为 Inbox 排队，计划自动审批 */
   UNATTENDED_MODE: false,
 
@@ -210,8 +194,6 @@ export const FEATURE_FLAGS = {
   MCP_SYSTEM: true,
   /** 模板系统 */
   TEMPLATES: false,
-  /** 实验性技能搜索 */
-  EXPERIMENTAL_SKILL_SEARCH: false,
   /** 工具搜索 */
   TOOL_SEARCH: true,
   /**
@@ -353,22 +335,6 @@ export const FEATURE_FLAGS = {
   TUNGSTEN: true,
   /** 多通道消息系统 */
   FEATURE_CHANNELS: true,
-  /** 企业微信通道 */
-  FEATURE_CHANNEL_WECOM: true,
-  /** 飞书通道 */
-  FEATURE_CHANNEL_FEISHU: true,
-  /** 钉钉通道 */
-  FEATURE_CHANNEL_DINGTALK: true,
-  /** Channel-Bridge 协同（跨机器任务委托） */
-  FEATURE_CHANNEL_BRIDGE: true,
-  /** 微信公众号通道 */
-  FEATURE_CHANNEL_WECHAT: true,
-  /** QQ Bot 通道 */
-  FEATURE_CHANNEL_QQ: true,
-  /** Telegram 通道 */
-  FEATURE_CHANNEL_TELEGRAM: true,
-  /** Discord 通道 */
-  FEATURE_CHANNEL_DISCORD: true,
   /**
    * U-05b（2026-10-17）：渠道交互提问“下一条消息即答案”。
    * 默认关闭；开启后仅对声明 `capabilities.interactive` 的渠道生效。
@@ -434,15 +400,6 @@ export const FEATURE_FLAGS = {
   SUBSCRIBE_PR: false,
   /** Snip 工具 */
   SNIP: false,
-
-  // ───── 状态管理 ─────
-  // 2026-11-16：`REACTIVE_COMPACT` / `CONTEXT_COLLAPSE` / `HISTORY_SNIP` 三个**零消费方死开关**已删除
-  // （按 `code-deletion.md` CD01–CD06 核查：全仓无 `feature()` 读取点、无 env/变体/配置/客户端引用；
-  // 压缩实现 `ReactiveCompact` / `ContextCollapseStrategy` 等不受影响，它们由各自触发面驱动）。
-  /** 后台会话支持 */
-  BG_SESSIONS: false,
-  /** 溢出测试工具 */
-  OVERFLOW_TEST_TOOL: false,
 
   // ───── 安全 ─────
   /** 安全扫描 */
@@ -655,31 +612,9 @@ export const FEATURE_FLAGS = {
    */
   PLAN_SYSTEM_RESUME: true,
 
-  // ───── 性能与监控 ─────
-  /** 内存监控 */
-  MEMORY_MONITORING: true,
-  /** 性能追踪 */
-  PERFORMANCE_TRACKING: true,
-
   // ───── 开发调试 ─────
-  /** 调试模式 */
-  DEBUG_MODE: false,
-  /** 开发者功能 */
-  DEV_FEATURES: false,
-  /** 测试模式 */
-  TEST_MODE: false,
-  /** 终端面板 */
-  TERMINAL_PANEL: false,
   /** 简单模式 */
   SIMPLE_MODE: false,
-  /** 用户类型 */
-  USER_TYPE_ANT: false,
-
-  // ───── 分类器 ─────
-  /** 会话分类器 */
-  TRANSCRIPT_CLASSIFIER: false,
-  /** Bash命令分类器 */
-  BASH_CLASSIFIER: false,
 
   // ───── UDS ─────
   /** UDS 收件箱 */

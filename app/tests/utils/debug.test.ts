@@ -91,18 +91,18 @@ describe('getHasFormattedOutput', () => {
     expect(typeof getHasFormattedOutput()).toBe('boolean');
   });
 
-  it('should return true when Liri_STREAM_JSON is not set', () => {
-    const orig = process.env.Liri_STREAM_JSON;
-    delete process.env.Liri_STREAM_JSON;
+  it('should return true when LIRI_STREAM_JSON is not set', () => {
+    const orig = process.env.LIRI_STREAM_JSON;
+    delete process.env.LIRI_STREAM_JSON;
     expect(getHasFormattedOutput()).toBe(true);
-    process.env.Liri_STREAM_JSON = orig;
+    process.env.LIRI_STREAM_JSON = orig;
   });
 
-  it('should return false when Liri_STREAM_JSON is true', () => {
-    const orig = process.env.Liri_STREAM_JSON;
-    process.env.Liri_STREAM_JSON = 'true';
+  it('should return false when LIRI_STREAM_JSON is true', () => {
+    const orig = process.env.LIRI_STREAM_JSON;
+    process.env.LIRI_STREAM_JSON = 'true';
     expect(getHasFormattedOutput()).toBe(false);
-    process.env.Liri_STREAM_JSON = orig;
+    process.env.LIRI_STREAM_JSON = orig;
   });
 });
 

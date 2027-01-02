@@ -17,11 +17,11 @@
 
 | 项 | 值 |
 |---|---|
-| key 总数 | 316 |
-| envVar 总数 | 316 |
+| key 总数 | 321 |
+| envVar 总数 | 321 |
 | secret key | 37 |
 | 遗留前缀 envVar | 0 |
-| 类型分布 | boolean 7 / enum 2 / number 6 / string 301 |
+| 类型分布 | boolean 7 / enum 2 / number 6 / string 306 |
 
 ## 登记表
 
@@ -227,7 +227,12 @@
 | `pdca.reviewMechanical` | `PDCA_REVIEW_MECHANICAL` | tasks | string | `""` | 否 | 否 |
 | `pdca.reviewPassThreshold` | `PDCA_REVIEW_PASS_THRESHOLD` | tasks | string | `""` | 否 | 否 |
 | `pdca.reviewVerifier` | `PDCA_REVIEW_VERIFIER` | tasks | string | `""` | 否 | 否 |
+| `performance.cacheExpirationMs` | `LIRI_CACHE_EXPIRATION_MS` | performance | string | `"3600000"` | 否 | 否 |
+| `performance.cacheSizeLimitMb` | `LIRI_CACHE_SIZE_LIMIT_MB` | performance | string | `"100"` | 否 | 否 |
 | `performance.lazyLoadingEnabled` | `LIRI_LAZY_LOADING_ENABLED` | performance | string | `""` | 否 | 否 |
+| `performance.memoryCheckIntervalMs` | `LIRI_MEMORY_CHECK_INTERVAL_MS` | performance | string | `"60000"` | 否 | 否 |
+| `performance.memoryThresholdMb` | `LIRI_MEMORY_THRESHOLD_MB` | performance | string | `"512"` | 否 | 否 |
+| `performance.preloadThresholdMs` | `LIRI_PRELOAD_THRESHOLD_MS` | performance | string | `"100"` | 否 | 否 |
 | `performance.profileStartup` | `LIRI_PROFILE_STARTUP` | performance | string | `""` | 否 | 否 |
 | `performance.slowOperationThresholdMs` | `LIRI_SLOW_OPERATION_THRESHOLD_MS` | performance | string | `""` | 否 | 否 |
 | `permission.approvalBatch` | `PERMISSION_APPROVAL_BATCH` | permission | string | `""` | 否 | 否 |

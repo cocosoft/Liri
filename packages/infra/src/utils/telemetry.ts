@@ -70,7 +70,7 @@ export class TelemetryService {
         this.level = data.trim() as TelemetryLevel;
       } else {
         this.level =
-          (readUtilEnv('Liri_TELEMETRY_LEVEL') as TelemetryLevel) || 'basic';
+          (readUtilEnv('LIRI_TELEMETRY_LEVEL') as TelemetryLevel) || 'basic';
       }
     } catch {
       this.level = 'basic';

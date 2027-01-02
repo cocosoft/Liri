@@ -7,7 +7,7 @@
  * `spawn … ENOENT` 失败，且与"仓库不存在 / 归档损坏"**完全同形**，排查成本高。
  *
  * 解析顺序（每条命令统一）：
- *   1. 显式环境变量（`PYAPP_GIT_BIN` / `PYAPP_TAR_BIN`）—— CI 与非默认安装位置
+ *   1. 显式环境变量（`LIRI_GIT_BIN` / `LIRI_TAR_BIN`）—— CI 与非默认安装位置
  *   2. `PATH` 扫描（**零子进程**，按 `PATHEXT` 扩展名逐个目录试）
  *   3. 各平台常见安装位置（Git for Windows 默认在 `%ProgramFiles%\Git\cmd`）
  * 都找不到 ⇒ 返回命令名本身：保留原行为（由子进程报 ENOENT，调用方错误文案负责说明）。
@@ -20,9 +20,9 @@ import { join } from 'node:path';
 import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /** 显式指定外部命令路径的环境变量名 */
-export const GIT_BIN_ENV = 'PYAPP_GIT_BIN';
-export const TAR_BIN_ENV = 'PYAPP_TAR_BIN';
-export const DOCKER_BIN_ENV = 'PYAPP_DOCKER_BIN';
+export const GIT_BIN_ENV = 'LIRI_GIT_BIN';
+export const TAR_BIN_ENV = 'LIRI_TAR_BIN';
+export const DOCKER_BIN_ENV = 'LIRI_DOCKER_BIN';
 
 /** 在 `PATH` 的每个目录里找命令（Windows 依次试 `.exe/.cmd/.bat` 与无扩展名） */
 function findInPath(
@@ -171,7 +171,7 @@ export function resolveTarExecutable(
 /**
  * 解析 Docker CLI 路径（Terminal-Bench 容器化执行用，2026-12-17）。
  *
- * 与 git/tar 同源解析顺序：显式变量 `PYAPP_DOCKER_BIN` → `PATH` → 常见安装位置；
+ * 与 git/tar 同源解析顺序：显式变量 `LIRI_DOCKER_BIN` → `PATH` → 常见安装位置；
  * 都找不到 ⇒ 返回 `docker`（由子进程报 ENOENT，调用方按环境问题如实报错）。
  */
 export function resolveDockerExecutable(

@@ -18,18 +18,18 @@ const logger = getLogger('bridge:utils:bridgeConfig');
  * 环境变量配置键名
  */
 const ENV_CONFIG_MAP: Record<keyof BridgeConfig, string> = {
-  bridgeId: 'Liri_BRIDGE_ID',
-  machineName: 'Liri_BRIDGE_MACHINE_NAME',
-  dir: 'Liri_BRIDGE_DIR',
-  branch: 'Liri_BRIDGE_BRANCH',
-  gitRepoUrl: 'Liri_BRIDGE_GIT_REPO_URL',
-  maxSessions: 'Liri_BRIDGE_MAX_SESSIONS',
-  workerType: 'Liri_BRIDGE_WORKER_TYPE',
-  apiBaseUrl: 'Liri_BRIDGE_API_BASE_URL',
-  sessionIngressUrl: 'Liri_BRIDGE_SESSION_INGRESS_URL',
-  reuseEnvironmentId: 'Liri_BRIDGE_REUSE_ENVIRONMENT_ID',
-  spawnMode: 'Liri_BRIDGE_SPAWN_MODE',
-  debugFile: 'Liri_BRIDGE_DEBUG_FILE',
+  bridgeId: 'LIRI_BRIDGE_ID',
+  machineName: 'LIRI_BRIDGE_MACHINE_NAME',
+  dir: 'LIRI_BRIDGE_DIR',
+  branch: 'LIRI_BRIDGE_BRANCH',
+  gitRepoUrl: 'LIRI_BRIDGE_GIT_REPO_URL',
+  maxSessions: 'LIRI_BRIDGE_MAX_SESSIONS',
+  workerType: 'LIRI_BRIDGE_WORKER_TYPE',
+  apiBaseUrl: 'LIRI_BRIDGE_API_BASE_URL',
+  sessionIngressUrl: 'LIRI_BRIDGE_SESSION_INGRESS_URL',
+  reuseEnvironmentId: 'LIRI_BRIDGE_REUSE_ENVIRONMENT_ID',
+  spawnMode: 'LIRI_BRIDGE_SPAWN_MODE',
+  debugFile: 'LIRI_BRIDGE_DEBUG_FILE',
 };
 
 /**

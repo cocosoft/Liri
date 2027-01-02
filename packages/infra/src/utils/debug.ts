@@ -51,7 +51,7 @@ export function logForDebugging(
  * 检查是否需要格式化输出
  */
 export function getHasFormattedOutput(): boolean {
-  return !isEnvTruthy(readUtilEnv('Liri_STREAM_JSON'));
+  return !isEnvTruthy(readUtilEnv('LIRI_STREAM_JSON'));
 }
 
 /**

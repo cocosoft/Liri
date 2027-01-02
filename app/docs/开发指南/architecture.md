@@ -128,4 +128,4 @@ main.ts → launch(mode)
 | `GOOGLE_API_KEY` | Google Gemini API 密钥 |
 | `DEEPSEEK_API_KEY` | DeepSeek API 密钥 |
 | `REDACT_ENABLED` | 运行时日志脱敏开关 |
-| `Liri_WRITE_SAFE_ROOT` | 文件写入安全根目录 |
+| `LIRI_WRITE_SAFE_ROOT` | 文件写入安全根目录 |

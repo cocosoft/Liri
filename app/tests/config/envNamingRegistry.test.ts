@@ -56,5 +56,20 @@ describe('CFG-5 env 命名登记守卫', () => {
     expect(getRuntimeConfigDefinition('runtime.commitLogPath')?.envVar).toBe(
       'LIRI_COMMIT_LOG'
     );
+    expect(
+      getRuntimeConfigDefinition('performance.memoryThresholdMb')?.envVar
+    ).toBe('LIRI_MEMORY_THRESHOLD_MB');
+    expect(
+      getRuntimeConfigDefinition('performance.memoryCheckIntervalMs')?.envVar
+    ).toBe('LIRI_MEMORY_CHECK_INTERVAL_MS');
+    expect(
+      getRuntimeConfigDefinition('performance.cacheSizeLimitMb')?.envVar
+    ).toBe('LIRI_CACHE_SIZE_LIMIT_MB');
+    expect(
+      getRuntimeConfigDefinition('performance.cacheExpirationMs')?.envVar
+    ).toBe('LIRI_CACHE_EXPIRATION_MS');
+    expect(
+      getRuntimeConfigDefinition('performance.preloadThresholdMs')?.envVar
+    ).toBe('LIRI_PRELOAD_THRESHOLD_MS');
   });
 });

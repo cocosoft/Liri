@@ -6,7 +6,7 @@ import { readUtilEnv } from '@openliri/infra/utils/envAccess';
  */
 
 const QUERY_PROFILER_ENABLED =
-  typeof process !== 'undefined' && readUtilEnv('Liri_PROFILE_QUERY') === '1';
+  typeof process !== 'undefined' && readUtilEnv('LIRI_PROFILE_QUERY') === '1';
 
 const checkpoints: Array<{ name: string; time: number }> = [];
 let queryCount = 0;

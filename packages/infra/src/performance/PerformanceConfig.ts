@@ -8,16 +8,15 @@ import { logForDebugging } from '@openliri/infra/utils/debug';
 import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('performance:PerformanceConfig');
 
 /**
  * 从环境变量获取数字值
  */
-function getEnvNumber(key: string, defaultValue: number): number {
-  const envValue = readUtilEnv(key);
-  if (envValue !== undefined) {
-    const parsed = Number(envValue);
+function getConfigNumber(key: string, defaultValue: number): number {
+  const raw = getRuntimeConfig<string>(key);
+  if (raw !== '') {
+    const parsed = Number(raw);
     if (!Number.isNaN(parsed)) {
       return parsed;
     }
@@ -91,28 +90,28 @@ function getDefaultConfig(): PerformanceConfig {
       sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
     },
     slowOperations: {
-      thresholdMs: getEnvNumber(
-        'LIRI_SLOW_OPERATION_THRESHOLD_MS',
+      thresholdMs: getConfigNumber(
+        'performance.slowOperationThresholdMs',
         configManager.env('NODE_ENV') === 'development' ? 20 : 300
       ),
       enabled: true,
     },
     memoryManagement: {
       enabled: true,
-      thresholdMb: getEnvNumber('Liri_MEMORY_THRESHOLD_MB', 512),
-      checkIntervalMs: getEnvNumber('Liri_MEMORY_CHECK_INTERVAL_MS', 60000),
+      thresholdMb: getConfigNumber('performance.memoryThresholdMb', 512),
+      checkIntervalMs: getConfigNumber('performance.memoryCheckIntervalMs', 60000),
       heapUsageThreshold: 85,
       growthRateThreshold: 20,
       gcThreshold: 90,
       maxSnapshots: 100,
     },
     cache: {
-      sizeLimitMb: getEnvNumber('Liri_CACHE_SIZE_LIMIT_MB', 100),
-      expirationMs: getEnvNumber('Liri_CACHE_EXPIRATION_MS', 3600000),
+      sizeLimitMb: getConfigNumber('performance.cacheSizeLimitMb', 100),
+      expirationMs: getConfigNumber('performance.cacheExpirationMs', 3600000),
     },
     lazyLoading: {
       enabled: isEnvTruthy(getRuntimeConfig<string>('performance.lazyLoadingEnabled')),
-      preloadThresholdMs: getEnvNumber('Liri_PRELOAD_THRESHOLD_MS', 100),
+      preloadThresholdMs: getConfigNumber('performance.preloadThresholdMs', 100),
     },
   };
 }
@@ -157,28 +156,28 @@ export class PerformanceConfigManager {
         sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
       },
       slowOperations: {
-        thresholdMs: getEnvNumber(
-          'LIRI_SLOW_OPERATION_THRESHOLD_MS',
+        thresholdMs: getConfigNumber(
+          'performance.slowOperationThresholdMs',
           configManager.env('NODE_ENV') === 'development' ? 20 : 300
         ),
         enabled: true,
       },
       memoryManagement: {
         enabled: true,
-        thresholdMb: getEnvNumber('Liri_MEMORY_THRESHOLD_MB', 512),
-        checkIntervalMs: getEnvNumber('Liri_MEMORY_CHECK_INTERVAL_MS', 60000),
+        thresholdMb: getConfigNumber('performance.memoryThresholdMb', 512),
+        checkIntervalMs: getConfigNumber('performance.memoryCheckIntervalMs', 60000),
         heapUsageThreshold: 85,
         growthRateThreshold: 20,
         gcThreshold: 90,
         maxSnapshots: 100,
       },
       cache: {
-        sizeLimitMb: getEnvNumber('Liri_CACHE_SIZE_LIMIT_MB', 100),
-        expirationMs: getEnvNumber('Liri_CACHE_EXPIRATION_MS', 3600000),
+        sizeLimitMb: getConfigNumber('performance.cacheSizeLimitMb', 100),
+        expirationMs: getConfigNumber('performance.cacheExpirationMs', 3600000),
       },
       lazyLoading: {
         enabled: isEnvTruthy(getRuntimeConfig<string>('performance.lazyLoadingEnabled')),
-        preloadThresholdMs: getEnvNumber('Liri_PRELOAD_THRESHOLD_MS', 100),
+        preloadThresholdMs: getConfigNumber('performance.preloadThresholdMs', 100),
       },
     };
     this.validateConfig();

@@ -52,5 +52,5 @@ export function isAntUser(): boolean {
 
 /** 检查是否为简单模式 */
 export function isSimpleMode(): boolean {
-  return isEnvTruthy(readUtilEnv('PYAPP_SIMPLE_MODE'));
+  return isEnvTruthy(readUtilEnv('LIRI_SIMPLE_MODE'));
 }

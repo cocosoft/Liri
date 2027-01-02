@@ -36,7 +36,7 @@
 
 `PathValidator.ts` 在每次写入/删除操作前自动检查 `isWriteProtected()`。
 
-`Liri_WRITE_SAFE_ROOT` 环境变量可限制所有写入仅在该根目录下。
+`LIRI_WRITE_SAFE_ROOT` 环境变量可限制所有写入仅在该根目录下。
 
 ---
 

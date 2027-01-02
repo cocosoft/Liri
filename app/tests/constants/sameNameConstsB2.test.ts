@@ -1253,23 +1253,23 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     expect(sse).toContain('每隔 SSE_FALLBACK_POLL_INTERVAL_MS 调用');
   });
 
-  test('B5-2㉔：`ENABLED` ×3 已按域消歧（取值表达式一字未改）', () => {
+  test('B5-2㉔：`ENABLED` ×3 已按域消歧（取值语义不变，env 经统一 accessor）', () => {
     // 3 处同名 `ENABLED`（各模块自己的开关）全为文件内私有，取值均为 env 表达式
     const items: Array<[string, string, string]> = [
       [
         '../packages/infra/src/monitoring/memProfile.ts',
         'MEM_PROFILE_ENABLED',
-        "configManager.env('MEM_PROFILE') === '1'",
+        "getRuntimeConfig<string>('monitoring.memProfile') === '1'",
       ],
       [
         '../packages/infra/src/monitoring/memoryPressure/MemoryPressureMonitor.ts',
         'MEM_PRESSURE_ENABLED',
-        "configManager.env('MEM_PRESSURE') !== '0'",
+        "getRuntimeConfig<string>('monitoring.memoryPressure.enabled') !== '0'",
       ],
       [
         'src/query/queryProfiler.ts',
         'QUERY_PROFILER_ENABLED',
-        "process.env?.Liri_PROFILE_QUERY === '1'",
+        "readUtilEnv('LIRI_PROFILE_QUERY') === '1'",
       ],
     ];
     for (const [rel, name, value] of items) {
@@ -2002,7 +2002,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       read(
         '../packages/service/src/services/toolResultStorage/ContentReplacementStore.ts'
       )
-    ).toContain("configManager.env('MAX_TOOL_RESULTS_PER_MESSAGE_CHARS')");
+    ).toContain(
+      "getRuntimeConfig<string>('tools.maxToolResultsPerMessageChars')"
+    );
   });
 
   test('B5-2-64：`lint:consts` 增 vendored 目录排除（`ink/ink` 上游副本不参与重复事实源治理）', () => {

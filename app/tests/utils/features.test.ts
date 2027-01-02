@@ -29,23 +29,23 @@ describe('isAntUser', () => {
 
 describe('isSimpleMode', () => {
   it('should return false when env not set', () => {
-    const orig = process.env.PYAPP_SIMPLE_MODE;
-    delete process.env.PYAPP_SIMPLE_MODE;
+    const orig = process.env.LIRI_SIMPLE_MODE;
+    delete process.env.LIRI_SIMPLE_MODE;
     expect(isSimpleMode()).toBe(false);
-    restoreEnv('PYAPP_SIMPLE_MODE', orig);
+    restoreEnv('LIRI_SIMPLE_MODE', orig);
   });
 
-  it('should return true when PYAPP_SIMPLE_MODE is true', () => {
-    const orig = process.env.PYAPP_SIMPLE_MODE;
-    process.env.PYAPP_SIMPLE_MODE = 'true';
+  it('should return true when LIRI_SIMPLE_MODE is true', () => {
+    const orig = process.env.LIRI_SIMPLE_MODE;
+    process.env.LIRI_SIMPLE_MODE = 'true';
     expect(isSimpleMode()).toBe(true);
-    restoreEnv('PYAPP_SIMPLE_MODE', orig);
+    restoreEnv('LIRI_SIMPLE_MODE', orig);
   });
 
-  it('should return false when PYAPP_SIMPLE_MODE is false', () => {
-    const orig = process.env.PYAPP_SIMPLE_MODE;
-    process.env.PYAPP_SIMPLE_MODE = 'false';
+  it('should return false when LIRI_SIMPLE_MODE is false', () => {
+    const orig = process.env.LIRI_SIMPLE_MODE;
+    process.env.LIRI_SIMPLE_MODE = 'false';
     expect(isSimpleMode()).toBe(false);
-    restoreEnv('PYAPP_SIMPLE_MODE', orig);
+    restoreEnv('LIRI_SIMPLE_MODE', orig);
   });
 });

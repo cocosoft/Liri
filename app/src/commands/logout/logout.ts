@@ -27,10 +27,6 @@ export async function executeLogout(
     delete process.env.LIRI_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
 
-    // 清除其他认证相关环境变量
-    delete process.env.Liri_SESSION_TOKEN;
-    delete process.env.Liri_REFRESH_TOKEN;
-
     if (hadToken) {
       return {
         type: 'text',

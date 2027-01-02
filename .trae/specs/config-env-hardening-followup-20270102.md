@@ -6,11 +6,11 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 40 后）
+## 0. 当前快照（2027-01-02，Round 41 后）
 
 | 项 | 值 |
 |---|---|
-| 注册表 key | 316 个（`RUNTIME_CONFIG_DEFINITIONS`，316 个 envVar，全部标准大写；定义拆分为 `runtimeConfigDefinitions/{index,part1,part2,part3,part4}.ts`） |
+| 注册表 key | 321 个（`RUNTIME_CONFIG_DEFINITIONS`，321 个 envVar，全部标准大写；定义拆分为 `runtimeConfigDefinitions/{index,part1,part2,part3,part4}.ts`） |
 | 直接 `process.env` 全量扫描 | 183 处 / 44 文件（全在结构性 allowlist） |
 | 非 allowlist 冻结基线 | **0 处 / 0 文件**（CFG-2 完成） |
 | allowlist 命中 | 44 文件 |
@@ -110,7 +110,9 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 待续：
 1. ✅ 已完成（2027-01-02，Round 40）：新增 `scripts/gen-env-naming-registry.ts`（生成 / `--check`）并生成 `.trae/architecture/env-naming-registry.md`（316 key：逻辑 key / envVar / owner / type / default / secret / legacy；汇总 envVar 316、secret 37、legacy 0）；新增 `app/tests/config/envNamingRegistryDoc.test.ts` 校验文档与注册表一致；`project_rules §1.4` 已引用。
 2. 清理可安全删除的 legacy 名（结合 CFG-3 与无兼容策略）；须同步代码、测试、`project_rules §1.4`、doc-code 断言。
-   - 进展（2027-01-02，Round 39）：注册表层遗留 env 名已清零——`Liri_*` 21 个 → `LIRI_*`；`PYAPP_*` 6 个 / `PY_APP_*` 1 个 → `LIRI_*`；重复别名 `plugins.dir`/`analytics.telemetryDisabled` 删除并入 `plugins.overrideDir`/`telemetry.disabled`；注册表 318 → 316 envVar，全部标准大写且唯一；20 文件 32 处引用（生产 setEnv/readUtilEnv、测试、脚本、文档）同步；新增 `envNamingRegistry.test.ts` 守卫。**剩余**：直读/动态名中的历史前缀（Liri_BRIDGE_* 11、Liri_MEMORY/CACHE/PRELOAD_THRESHOLD_MS 5、Liri_STREAM_JSON/TELEMETRY_LEVEL/PROFILE_QUERY/SLO_VERSION/WRITE_SAFE_ROOT/CACHE_DIR/REFRESH_TOKEN/SESSION_TOKEN、hooks Liri_PLATFORM/Liri_PLUGIN_*/Liri_SESSION_*/Liri_SKILL_ROOT、PYAPP_SIMPLE_MODE/PYAPP_GIT|TAR|DOCKER_BIN、ConfigLayers PYAPP_* 前缀等）按清单只减不增、后续批次清理；命名登记表文档、部署文档同步、doc-code 默认值断言待做。
+   - 进展（2027-01-02，Round 39）：注册表层遗留 env 名已清零——`Liri_*` 21 个 → `LIRI_*`；`PYAPP_*` 6 个 / `PY_APP_*` 1 个 → `LIRI_*`；重复别名 `plugins.dir`/`analytics.telemetryDisabled` 删除并入 `plugins.overrideDir`/`telemetry.disabled`；注册表 318 → 316 envVar；新增 `envNamingRegistry.test.ts` 守卫。
+   - 进展（2027-01-02，Round 40）：env 命名登记表 `.trae/architecture/env-naming-registry.md` + 生成器 + 一致性测试完成。
+   - 进展（2027-01-02，Round 41）：Performance 5 个动态键登记注册表（316 → **321** envVar），`PerformanceConfig` 全走 `getRuntimeConfig`；22 个核心直读旧名改 `LIRI_*`（`LIRI_CACHE_DIR`/`STREAM_JSON`/`TELEMETRY_LEVEL`/`PROFILE_QUERY`/`WRITE_SAFE_ROOT`/`SLO_VERSION`/`LIRI_BRIDGE_*` 11/`LIRI_SIMPLE_MODE`/`LIRI_GIT_BIN`/`LIRI_TAR_BIN`/`LIRI_DOCKER_BIN`）；logout 移除 2 个旧 token env 删除；修复 `sameNameConstsB2` 2 个过期断言。**剩余**：hooks env 注入名（`Liri_HOME`/`Liri_PLATFORM`/`Liri_SESSION_ID`/`Liri_SKILL_ROOT`/`Liri_PLUGIN_*`）、`ConfigLayersService` 的 `PYAPP_PROFILE`/`PYAPP_*` env layer 前缀、其余 `PYAPP_*` 引用（`PYAPP_DATA_DIR`/`PYAPP_PROJECT_DIR` 注释等）、部署/路径文档同步、doc-code 默认值/registry 断言扩展。
 3. 路径/部署文档全量同步：`OUTPUT_DIR` / `DOWNLOADS_DIR` 等运行时注入说明、`LIRI_HOME` / `LIRI_PROJECT_DIR` / `LIRI_DATA_DIR` 的优先级与来源、`docs/*` 里的旧 env 示例。
 4. 文档-代码默认值一致性门禁扩展：当前 `lint:doc-code` 已断言安全开关表（21 项字面 + 1 项自动）；可把 registry 默认值/envVar 与文档/env 表示例做一致性断言。
 

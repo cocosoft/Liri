@@ -11,14 +11,12 @@ import { getRuntimeConfig } from '@openliri/infra/config';
 /**
  * 获取插件目录
  * 2026-08-06 路径收敛：统一走 core/paths 注册表 resolvePluginsDir()（~/.pyapp/plugins/），
- * 仅允许 Liri_PLUGINS_DIR 环境变量覆盖。
+ * 仅允许标准 `LIRI_PLUGINS_DIR` 环境变量覆盖（旧驼峰 `Liri_PLUGINS_DIR` 已下线）。
  * @returns 插件目录路径
  */
 export function getPluginsDirectory(): string {
-  // 2026-08-06 环境变量规范：标准 key 为 LIRI_PLUGINS_DIR，兼容旧驼峰 key Liri_PLUGINS_DIR
   const baseDir =
     getRuntimeConfig<string>('plugins.overrideDir') ||
-    getRuntimeConfig<string>('plugins.dir') ||
     resolvePluginsDir();
 
   // 确保目录存在

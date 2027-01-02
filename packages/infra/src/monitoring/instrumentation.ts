@@ -415,7 +415,7 @@ export async function initializeTelemetry() {
   // Add customer exporters (if enabled)
   const telemetryEnabled = isTelemetryEnabled();
   logForDebugging(
-    `[3P telemetry] isTelemetryEnabled=${telemetryEnabled} (Liri_ENABLE_TELEMETRY=${getRuntimeConfig<string>('monitoring.enableTelemetry')})`
+    `[3P telemetry] isTelemetryEnabled=${telemetryEnabled} (LIRI_ENABLE_TELEMETRY=${getRuntimeConfig<string>('monitoring.enableTelemetry')})`
   );
   if (telemetryEnabled) {
     readers.push(...(await getOtlpReaders()));

@@ -228,10 +228,10 @@ export class UtilHandler {
 
   async debug(args: string[]) {
     if (args.includes('on')) {
-      process.env.Liri_DEBUG = 'true';
+      process.env.LIRI_DEBUG = 'true';
       console.log('调试模式已开启');
     } else if (args.includes('off')) {
-      delete process.env.Liri_DEBUG;
+      delete process.env.LIRI_DEBUG;
       console.log('调试模式已关闭');
     } else {
       const status = getRuntimeConfig<string>('runtime.debug')

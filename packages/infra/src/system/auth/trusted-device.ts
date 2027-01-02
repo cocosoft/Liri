@@ -6,7 +6,7 @@
 import { randomBytes } from 'crypto';
 import { getRuntimeConfig } from '@openliri/infra/config';
 
-const TRUSTED_DEVICE_TOKEN_KEY = 'Liri_TRUSTED_DEVICE_TOKEN';
+const TRUSTED_DEVICE_TOKEN_KEY = 'LIRI_TRUSTED_DEVICE_TOKEN';
 
 const tokenStorage = new Map<string, string>();
 

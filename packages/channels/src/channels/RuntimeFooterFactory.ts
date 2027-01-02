@@ -72,7 +72,7 @@ export class RuntimeFooterFactory {
 
     const lines: string[] = [];
     const runtime: RuntimeInfo = {
-      version: info?.version || readUtilEnv('Liri_VERSION') || 'unknown',
+      version: info?.version || readUtilEnv('LIRI_VERSION') || 'unknown',
       uptimeMs: info?.uptimeMs || Date.now() - this.startTime,
       model: info?.model,
       estimatedCost: info?.estimatedCost,

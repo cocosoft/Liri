@@ -6,11 +6,11 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 38 后）
+## 0. 当前快照（2027-01-02，Round 39 后）
 
 | 项 | 值 |
 |---|---|
-| 注册表 key | 318 个（`RUNTIME_CONFIG_DEFINITIONS`，318 个 envVar；定义拆分为 `runtimeConfigDefinitions/{index,part1,part2,part3,part4}.ts`） |
+| 注册表 key | 316 个（`RUNTIME_CONFIG_DEFINITIONS`，316 个 envVar，全部标准大写；定义拆分为 `runtimeConfigDefinitions/{index,part1,part2,part3,part4}.ts`） |
 | 直接 `process.env` 全量扫描 | 183 处 / 44 文件（全在结构性 allowlist） |
 | 非 allowlist 冻结基线 | **0 处 / 0 文件**（CFG-2 完成） |
 | allowlist 命中 | 44 文件 |
@@ -110,7 +110,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 待续：
 1. 盘点全仓 env 名并按规则分类（`PYAPP_*` / `Liri_*` 存量清单、需要迁移到 `LIRI_*` 的项）；生成“env 命名登记表”文档（名称 / owner / 默认值 / 是否 secret / 是否 legacy）。
 2. 清理可安全删除的 legacy 名（结合 CFG-3 与无兼容策略）；须同步代码、测试、`project_rules §1.4`、doc-code 断言。
-   - 进展：`Liri_*` 21 个旧前缀 key 的读取已全部迁到注册表 `getRuntimeConfig`（env 名暂沿用旧前缀）；后续可评估将 envVar 重命名为 `LIRI_*` 并同步部署文档（属于 CFG-5 破坏性改名，需单独批次）。
+   - 进展（2027-01-02，Round 39）：注册表层遗留 env 名已清零——`Liri_*` 21 个 → `LIRI_*`；`PYAPP_*` 6 个 / `PY_APP_*` 1 个 → `LIRI_*`；重复别名 `plugins.dir`/`analytics.telemetryDisabled` 删除并入 `plugins.overrideDir`/`telemetry.disabled`；注册表 318 → 316 envVar，全部标准大写且唯一；20 文件 32 处引用（生产 setEnv/readUtilEnv、测试、脚本、文档）同步；新增 `envNamingRegistry.test.ts` 守卫。**剩余**：直读/动态名中的历史前缀（Liri_BRIDGE_* 11、Liri_MEMORY/CACHE/PRELOAD_THRESHOLD_MS 5、Liri_STREAM_JSON/TELEMETRY_LEVEL/PROFILE_QUERY/SLO_VERSION/WRITE_SAFE_ROOT/CACHE_DIR/REFRESH_TOKEN/SESSION_TOKEN、hooks Liri_PLATFORM/Liri_PLUGIN_*/Liri_SESSION_*/Liri_SKILL_ROOT、PYAPP_SIMPLE_MODE/PYAPP_GIT|TAR|DOCKER_BIN、ConfigLayers PYAPP_* 前缀等）按清单只减不增、后续批次清理；命名登记表文档、部署文档同步、doc-code 默认值断言待做。
 3. 路径/部署文档全量同步：`OUTPUT_DIR` / `DOWNLOADS_DIR` 等运行时注入说明、`LIRI_HOME` / `LIRI_PROJECT_DIR` / `LIRI_DATA_DIR` 的优先级与来源、`docs/*` 里的旧 env 示例。
 4. 文档-代码默认值一致性门禁扩展：当前 `lint:doc-code` 已断言安全开关表（21 项字面 + 1 项自动）；可把 registry 默认值/envVar 与文档/env 表示例做一致性断言。
 

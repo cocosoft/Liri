@@ -27,7 +27,7 @@ const envKeys = [
   'OAUTH_GOOGLE_CLIENT_ID',
   'OAUTH_GOOGLE_CLIENT_SECRET',
   'OAUTH_GOOGLE_REDIRECT_URI',
-  'Liri_API_KEY',
+  'LIRI_API_KEY',
 ];
 const envSnapshot = new Map<string, string | undefined>();
 let tempDir = '';

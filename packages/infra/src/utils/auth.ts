@@ -41,7 +41,7 @@ const CONFIG_DIR = resolvePyappHome();
 const SESSION_FILE = join(CONFIG_DIR, 'session.json');
 
 function resolveApiKeyFromEnv(): string | undefined {
-  return readUtilEnv('LIRI_AI_API_KEY') || readUtilEnv('Liri_API_KEY');
+  return readUtilEnv('LIRI_AI_API_KEY') || readUtilEnv('LIRI_API_KEY');
 }
 
 function resolveApiKeyFromConfig(config: AuthConfig): string | undefined {
@@ -175,7 +175,7 @@ export async function refreshOAuthToken(
 }
 
 export function clearAuthConfig(): void {
-  const envVars = ['LIRI_AI_API_KEY', 'Liri_API_KEY'];
+  const envVars = ['LIRI_AI_API_KEY', 'LIRI_API_KEY'];
   for (const envVar of envVars) {
     deleteUtilEnv(envVar);
   }

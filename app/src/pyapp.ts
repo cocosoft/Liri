@@ -177,7 +177,7 @@ try {
     };
     const version = pkgJson.version || '0.0.0';
     process.env.APP_VERSION = version;
-    process.env.Liri_VERSION = version;
+    process.env.LIRI_VERSION = version;
   }
 } catch (err) {
   bootLogger.warn('无法读取 app/package.json 注入版本号', {

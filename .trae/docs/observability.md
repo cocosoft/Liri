@@ -88,7 +88,7 @@
 | 文件导出器是否会缓存未结束 span | **不会**。`FileSpanExporter` 无内部缓冲，`export()` 对传入 span 逐条 `appendFileSync`（JSONL） | `packages/infra/src/monitoring/instrumentation.ts#FileSpanExporter` |
 | 未结束 span 是否会被导出 | **不会**。`BatchSpanProcessor` 只接收**已结束**的 `ReadableSpan` | 同上，`spanProcessors` 构造 |
 | 未结束 span 的驻留是否无界 | **有界**。`OTelTracing.activeSpans` 受 `OTEL_MAX_ACTIVE_SPANS`（默认 5000）限制，超限不再登记；另有 30min 存活审计（P0-2） | `OTelTracing.ts#startSpan` / `auditStaleSpans` |
-| 采样 | 由 `TraceIdRatioBasedSampler`（`Liri_OTEL_SAMPLING_RATE`，默认 1.0）控制 | `instrumentation.ts` |
+| 采样 | 由 `TraceIdRatioBasedSampler`（`LIRI_OTEL_SAMPLING_RATE`，默认 1.0）控制 | `instrumentation.ts` |
 
 ---
 

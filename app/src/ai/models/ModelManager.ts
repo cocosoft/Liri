@@ -264,7 +264,7 @@ export class ModelManager {
     const envModel = getRuntimeConfig<string>('runtime.model');
     if (envModel && getModelKeyByName(envModel)) return envModel;
     const def = this._legacyDefault();
-    if (def) configManager.setEnv('Liri_MODEL', def);
+    if (def) configManager.setEnv('LIRI_MODEL', def);
     return def;
   }
 
@@ -272,7 +272,7 @@ export class ModelManager {
   setCurrentModel(modelId: string): boolean {
     const resolved = this.resolveModel(modelId);
     if (resolved) {
-      configManager.setEnv('Liri_MODEL', resolved);
+      configManager.setEnv('LIRI_MODEL', resolved);
       this.config.modelOverride = resolved;
       return true;
     }

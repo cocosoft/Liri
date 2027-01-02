@@ -29,7 +29,7 @@ const memBeforeHeap = memBefore.heapUsed;
 // ============================================================
 // 2. 启用性能分析模式
 // ============================================================
-process.env.Liri_PROFILE_STARTUP = '1';
+process.env.LIRI_PROFILE_STARTUP = '1';
 process.env.LIRI_BENCHMARK_MODE = '1'; // 防止进入交互式 REPL
 
 console.log('[benchmark] 开始启动性能基线测量...');

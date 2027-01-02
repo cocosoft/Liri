@@ -9,13 +9,13 @@ import {
 describe('isDebugMode', () => {
   it('should return false when DEBUG env is not set', () => {
     const origDebug = process.env.DEBUG;
-    const origPyAppDebug = process.env.Liri_DEBUG;
+    const origPyAppDebug = process.env.LIRI_DEBUG;
     delete process.env.DEBUG;
-    delete process.env.Liri_DEBUG;
+    delete process.env.LIRI_DEBUG;
     const result = isDebugMode();
     expect(result).toBe(false);
     process.env.DEBUG = origDebug;
-    process.env.Liri_DEBUG = origPyAppDebug;
+    process.env.LIRI_DEBUG = origPyAppDebug;
   });
 });
 

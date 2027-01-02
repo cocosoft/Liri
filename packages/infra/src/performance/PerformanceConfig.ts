@@ -92,7 +92,7 @@ function getDefaultConfig(): PerformanceConfig {
     },
     slowOperations: {
       thresholdMs: getEnvNumber(
-        'Liri_SLOW_OPERATION_THRESHOLD_MS',
+        'LIRI_SLOW_OPERATION_THRESHOLD_MS',
         configManager.env('NODE_ENV') === 'development' ? 20 : 300
       ),
       enabled: true,
@@ -158,7 +158,7 @@ export class PerformanceConfigManager {
       },
       slowOperations: {
         thresholdMs: getEnvNumber(
-          'Liri_SLOW_OPERATION_THRESHOLD_MS',
+          'LIRI_SLOW_OPERATION_THRESHOLD_MS',
           configManager.env('NODE_ENV') === 'development' ? 20 : 300
         ),
         enabled: true,

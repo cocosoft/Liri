@@ -43,7 +43,7 @@ export class AutoUpdater {
 
     this.currentVersion =
       readUtilEnv('npm_package_version') ||
-      readUtilEnv('Liri_VERSION') ||
+      readUtilEnv('LIRI_VERSION') ||
       '1.0.0';
 
     this.fetcher = new GitHubReleaseFetcher(

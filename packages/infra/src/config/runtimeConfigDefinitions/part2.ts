@@ -204,7 +204,7 @@ export const RUNTIME_CONFIG_DEFINITIONS_PART2: readonly RuntimeConfigKeyDefiniti
       hotReload: false,
       secret: true,
       precedence: DEFAULT_PRECEDENCE,
-      description: 'Liri AI API Key（旧前缀；凭据）',
+      description: 'Liri AI API Key（凭据）',
     },
     {
       key: 'permission.approvalBatch',

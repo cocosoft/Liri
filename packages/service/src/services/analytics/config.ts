@@ -18,6 +18,6 @@ export function isAnalyticsDisabled(): boolean {
 export function isFeedbackSurveyDisabled(): boolean {
   return (
     configManager.env('NODE_ENV') === 'test' ||
-    getRuntimeConfig<string>('analytics.telemetryDisabled') === 'true'
+    getRuntimeConfig<string>('telemetry.disabled') === 'true'
   );
 }

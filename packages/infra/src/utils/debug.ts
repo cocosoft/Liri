@@ -13,7 +13,7 @@ const logger = getLogger('debug');
  */
 export function isDebugMode(): boolean {
   return (
-    isEnvTruthy(readUtilEnv('DEBUG')) || isEnvTruthy(readUtilEnv('Liri_DEBUG'))
+    isEnvTruthy(readUtilEnv('DEBUG')) || isEnvTruthy(readUtilEnv('LIRI_DEBUG'))
   );
 }
 

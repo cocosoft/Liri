@@ -120,7 +120,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 
 ## 5. 后续计划：旧迁移清理（来源 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`）
 
-排查结论（2027-01-02，按当前代码）：该计划 9 项按顺序执行；**当前 8/9 完成**（#1–#7 已完成；#8 运行态验证通过，详见原计划文件）：
+排查结论（2027-01-02，按当前代码）：该计划 9 项按顺序执行；**9/9 完成**（#1–#8 已清理/验收/运行态验证通过，收尾见原计划文件）：
 
 | # | 任务 | 现状证据 |
 |---|---|---|
@@ -132,7 +132,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 | 6 | 旧兼容注释与残留引用 | ✅ 删除 inbox_reply_deadletter 与 SettlementOutbox 的 owner_key ALTER 旧库补列；清理 kernel-only 后失实的迁移/回退注释；9 个测试文件 47 pass；app/channels/service tsc 0 |
 | 7 | 全量验收与 CI 门禁 | ✅ 2027-01-02 完成：app/client/根级 typecheck 0；env-access/arch/infra/doc-code/fix-evidence 通过；全量测试 21888 pass / 206 fail（既有+外部 WIP，清理范围无失败）；遗留外部门禁与 evidence 写入点失配已记录 |
 | 8 | 运行态验证 | ✅ 2027-01-02 完成：停止旧 daemon（PID 8676），`app` 下重启（PID 21364，buildCommit 60fa406745=HEAD）；/health 200、/v1/sessions?lite=true&paginated=1&limit=2 200 |
-| 9 | 收尾（clean tree / commit 记录 / issue 更新） | 未执行 |
+| 9 | 收尾（clean tree / commit 记录 / issue 更新） | ✅ 2027-01-02 完成：9/9 提交清单与验证已记录；工作区不干净为外部并发 WIP（17 项），本会话改动全部已提交；分支 ahead 25 未 push/未合并 main；Issue #2932 已关闭未重开 |
 | 进展 | #1 任务数据库旧列迁移 | ✅ 2027-01-02 完成：删除 GoalMetricsService/SqliteTaskStore 旧库迁移方法与 work_items 回收；索引移入 schema；测试 5 pass / app tsc 0；提交见 `refactor(tasks): remove legacy task DB migrations` |
 | 进展 | #2 ChannelRegistry owner_key 列迁移 | ✅ 2027-01-02 完成：删除 migrateOwnerKeyColumn 及调用（建表已含 owner_key）；tests/channels 831 pass / app+channels tsc 0；提交见 `refactor(channels): remove legacy owner_key column migration` |
 | 进展 | #3 CacheSystem 旧缓存/配置版本迁移 | ✅ 2027-01-02 完成：删除 migrateCache/migrateVersion/MIN_MIGRATABLE_VERSION；loadCacheFromDisk 版本不匹配直接空缓存；删除 InternalState.migrationVersion 与测试种子；270 pass / app+infra tsc 0；提交见 `refactor(cache): remove legacy cache and config version migrations` |
@@ -141,6 +141,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 | 进展 | #6 旧兼容注释与残留引用 | ✅ 2027-01-02 完成：删除 inbox_reply_deadletter、SettlementOutbox 的旧库 owner_key 补列并更新测试；清理 ChatManager/messagePersistence/eventLogStore/eventLogReadStore/kernelRead/kernelFork/InboxManager 失实注释；47 pass / tsc 0 |
 | 进展 | #7 全量验收与 CI 门禁 | ✅ 2027-01-02 完成：app/client tsc 0、根 typecheck 0；lint:scripts 修复后 0、evidence-linewidth 豁免生成物后 0；全量测试 21888 pass / 206 fail（3787 文件，既有+外部 WIP，清理范围无失败）；consts/error-handling/params/tool-governance/doc-drift 为外部 WIP，evidence-views-drift 为此前 CFG 手工改 registry 未改写入点 |
 | 进展 | #8 运行态验证 | ✅ 2027-01-02 完成：停止旧 daemon PID 8676，从 app 执行 `bun run src/main.ts daemon` 得 PID 21364、buildCommit=60fa406745（=HEAD）、/health 200、/v1/sessions 200 |
+| 进展 | #9 收尾 | ✅ 2027-01-02 完成：记录全部提交/测试/运行态结果；工作区 17 项外部并发改动未触碰、未提交；分支 ahead 25 未 push/未合并；Issue #2932 已关闭；外部 WIP 与 evidence 失配列遗留阻塞 |
 
 执行要求沿用原计划：每项独立提交、path-limited；删除前 `git grep` 引用；保留当前能力迁移（`LlamaCppServerManager.migrateModels`、`notebook-store.migrateSnapshotKey`、`SessionFormatV2Migration`/`kernelFormatMigration*`）；每项后跑相关测试与 `tsc`；涉及后端运行时改动才做运行态验证（health / sessions 两个 GET）。
 
@@ -150,7 +151,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 2. ✅ **CFG-1/6 335 key**：完成（字面量 key 335→0；注册表 321 envVar；平台 env 36 单列）。
 3. ✅ **CFG-4**：完成（决策：YAML layers 冻结为 CLI 只读诊断能力、不写回 ConfigManager；YAML 解析面登记守卫；诊断端点 `/v1/diagnostics/config-ownership`；快照测试）。
 4. ✅ **CFG-5**：完成（命名登记表 + legacy 清零 + 部署/路径文档 + doc-code/doc-drift 断言扩展）。
-5. ⏳ **旧迁移清理 1→5、6、7→9**（独立计划 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`，进行中：8/9 完成，逐项提交）。
+5. ✅ **旧迁移清理 1→5、6、7→9**（独立计划 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`，**9/9 完成**，逐项提交；遗留外部 WIP 与 evidence 写入点失配见计划 #7/#9）。
 
 ## 7. 验收命令（每批必跑）
 

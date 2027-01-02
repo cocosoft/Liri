@@ -161,8 +161,27 @@
 - 端点：`GET http://127.0.0.1:18990/health` → **200**（`status:"ok", service:"LocalHTTPService"`）；`GET http://127.0.0.1:18990/v1/sessions?lite=true&paginated=1&limit=2` → **200**（`items[1]`, `total=1`, `limit=2`, `offset=0`）。
 - 说明：本次未改前端构建产物，无需前端构建；新 daemon 作为本会话托管后台任务继续运行。后续 #9 仅文档提交，daemon 的 buildCommit 保持 `60fa406745`。
 
-### 9. 收尾
+### 9. ✅ 已完成（2027-01-02）：收尾
 
 - 确认 `git status` 干净，分支与 `main`/远端保持同步。
 - 记录每个任务的 commit、测试命令与结果。
 - 如关联 issue 仍在，追加进展；本文件可逐项勾选完成状态。
+
+**结果（2027-01-02）**：
+- **9/9 完成**。旧迁移清理提交清单（按时间，均为显式 pathspec 提交）：
+  - `0d6eae7eee` `refactor(tasks): remove legacy task DB migrations`
+  - `79152b19e5` `refactor(channels): remove legacy owner_key column migration`
+  - `d2782bd79c` `refactor(cache): remove legacy cache and config version migrations`
+  - `51eaacff9f` `refactor(memory): remove legacy flat-file migration`
+  - `17ded45a7b` `chore(scripts): remove one-shot evidence migration script`
+  - `ac99ef469e` `refactor(chat): remove remaining legacy compatibility branches and stale comments`
+  - `604ec6fb74` `fix(scripts): exempt generated env naming registry from line-width ratchet`（CFG-5 遗留 CI 门禁修复）
+  - `52c9c9c3fb` `style(scripts): format env naming registry generator`（CFG-5 遗留脚本 lint 修复）
+  - `60fa406745` `docs(spec): record legacy-migration-cleanup full acceptance (item 7)`
+  - `edea50c79d` `docs(spec): record legacy-migration-cleanup runtime verification (item 8)`
+  - 本收尾提交（spec/followup/progress 更新，hash 见文末 git log）
+- 说明：提交链中另有外部并发提交 `d8b25e335d`（`fix(agent,bash): fix subagent model routing and long-task experience (#2975)`），不属本计划，本会话未生成/未纳入本次提交统计。
+- 测试与验证汇总见本文件 #1–#8 的“结果”段：#1 定向 5 pass；#2 `tests/channels` 831 pass；#3 config+cache 270 pass（ConfigMigrationV3 4 pass）；#4 `tests/memory` 630 pass / 1 fail（既有 memoryDreamKnowledgeSync）；#5 `typecheck:scripts`/`typecheck:root-scripts` 0；#6 定向 9 文件 47 pass；#7 app/client/根 typecheck 0，`lint:scripts`/`lint:evidence-linewidth` 修复后 0，全量测试 21888 pass / 30 skip / 206 fail / 7 errors（3787 文件，既有+外部 WIP，清理范围无失败）；#8 运行态 PID 21364、buildCommit `60fa406745`、/health 200、/v1/sessions 200。
+- **工作区与分支（不如计划前置条件干净，如实记录）**：收尾时 `git status` 有 17 项，全部为外部并发会话改动（3 staged spec 更新、11 unstaged 修改含外部对本会话已提交测试文件的后续修改、3 untracked）；本会话未触碰/未提交这些文件，本会话所有改动均已提交。分支 `feat/core-skeleton-config-env-20270102` 相对 `origin/feat/core-skeleton-config-env-20270102` **ahead 25**（含外部 `d8b25e335d` 及既有提交）；未 push、未合并 `main`（未获推送/合并授权，且工作区被外部 WIP 占用）。需外部 WIP 落定后由集成方统一复核、提交、推送与合并。
+- **Issue**：关联 Issue #2932（旧版本残留与旧链 fallback 清理）背景中已关闭，本轮不追加评论/不重开；本计划无其他新增 issue 操作。
+- **遗留独立阻塞（非本计划引入，均已在 #7 记录）**：外部 WIP 使 `lint:consts`（`ProviderSyncService.ts`）、`lint:error-handling:check`（`aiContract/providerFallback.ts`）、`params:check` 与 `lint:tool-governance`（`tool-runtime` PowerShell/Bash `command.trim` undefined）、`lint:doc-drift` links（外部 spec 断链）失败；`lint:evidence-views-drift` 源于此前 CFG 提交 `bfa050f4ad` 手工同步生成 registry 而未同步证据写入点，按“不改历史/证据类文件”约束未处理。生产代码中其他多处旧库运行时 `ALTER TABLE` 补列不在本 9 项范围，列为后续候选。

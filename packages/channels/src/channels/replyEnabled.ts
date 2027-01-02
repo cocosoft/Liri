@@ -7,9 +7,9 @@
  * （CoreAPIImpl → domainSnapshotOps → cockpitOps → InboxManager → inboxChannelReply）。
  * 开关只读 `configManager`，下沉为叶子模块后环消失；语义/默认值逐字不变。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 /** 渠道 ← Inbox 回复回传开关（默认开启，显式设为 'false' 时关闭） */
 export function isReplyEnabled(): boolean {
-  return configManager.env('INBOX_CHANNEL_REPLY_ENABLED') !== 'false';
+  return getRuntimeConfig<string>('inbox.channelReplyEnabled') !== 'false';
 }

@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→148 迁移中（平台 env 36 个单列，Liri_*/凭据/PERMISSION_*/PDCA_*/SECURITY_*/遥测观测 35 key/记忆域 15 key 等已登记注册表；注册表定义已拆分为 runtimeConfigDefinitions 分片））；CFG-4/5 部分收口）** —— 实施记录见 §7–§32；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→140 迁移中（平台 env 36 个单列，Liri_*/凭据/PERMISSION_*/PDCA_*/SECURITY_*/遥测观测 35 key/记忆域 15 key/通道通知 8 key 等已登记注册表；注册表定义已拆分为 runtimeConfigDefinitions 分片））；CFG-4/5 部分收口）** —— 实施记录见 §7–§33；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -414,3 +414,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/memory tests/monitoring tests/chronos` → 890 pass / 1 fail（`memoryDreamKnowledgeSync` 旧版单数值水位兼容既有回归，与本批无关）；app / infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:state-ratchet` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **148** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 33. 实施记录（2027-01-02，Round 27 / CFG-1/6 第十三批 · 通道/通知配置）
+
+- **CFG-1 注册表**：170 → **178** envVar：新增 8 个 string key：`channels.maxCount`（默认 `'10'`）、`channels.priority`、`channels.rateLimit.capacity`/`refillMs`/`enabled`、`inbox.channelReplyEnabled`、`inbox.channelBridgeEnabled`、`notification.pushEnabled`。
+- **CFG-1/6 迁移（9 调用点 / 8 key / 6 文件）**：budgetReliefCard、bridgeEnabled、replyEnabled、rateLimiter（3）、setupChannels（2）、ChronosRemoteTrigger → `getRuntimeConfig<string>(...)`；保留原 `!== 'false'` / `=== 'false'` / parseInt 语义。
+- **CFG-6 基线**：`configManager.env` 字面量 key **148 → 140**；直接读取 183/44 allowlist、基线 0/0；注册表 178 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/channels tests/chronos` → 917 pass / 0 fail；app / infra / channels `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **140** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

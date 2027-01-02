@@ -16,7 +16,7 @@ import { getTeammateManager } from '@modules/subagent/TeammateManager';
 import { join } from 'path';
 import { writeFileSync, existsSync, mkdirSync } from 'fs';
 import { resolveDataSubDir } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -153,7 +153,7 @@ export class TeamCreateTool extends BaseTool<
   }
 
   override isEnabled(): boolean {
-    return configManager.env('ENABLE_TEAMMATE') !== 'false'; // 默认启用
+    return getRuntimeConfig<string>('tools.teammateEnabled') !== 'false'; // 默认启用
   }
 
   override isDestructive(): boolean {

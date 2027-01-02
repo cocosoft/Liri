@@ -1,4 +1,4 @@
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveBaseToolTurns } from './loopTurnLimits.js';
 import { ImageContextService } from './services/ImageContextService';
 import { buildChatManagerHelpers } from './manager/assembly';
@@ -295,7 +295,7 @@ export abstract class ChatManagerStateBase {
     getRuntimeConfig<string>('telemetry.agentEnabled') === 'true';
 
   protected readonly ENABLE_ERROR_HANDLER =
-    configManager.env('ENABLE_ERROR_HANDLER') === 'true';
+    getRuntimeConfig<string>('chat.enableErrorHandler') === 'true';
 
   /**
    * RC-D（08-09）：Durable Resume 灰度开关（默认启用）
@@ -303,7 +303,7 @@ export abstract class ChatManagerStateBase {
    * 可通过 ENABLE_DURABLE_RESUME=false 关闭。
    */
   protected readonly ENABLE_DURABLE_RESUME =
-    configManager.env('ENABLE_DURABLE_RESUME') !== 'false';
+    getRuntimeConfig<string>('runtime.durableResume') !== 'false';
 
   /**
    * S3（P1-5 §5 S3）/ CM-6：PlanDrivenLoop 与 Code Mode 的**分流决策**已外移到

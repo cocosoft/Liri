@@ -19,7 +19,7 @@ import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getRuntimeCoreApi } from '@openliri/service/runtime/api/coreApiProvider';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { TeamDeleteOutputSchema, TeamDeleteOutputJsonSchema } from './schemas';
 
 const logger = getLogger('tools:teamDelete');
@@ -173,7 +173,7 @@ export class TeamDeleteTool extends BaseTool<
   }
 
   override isEnabled(): boolean {
-    return configManager.env('ENABLE_TEAMMATE') !== 'false'; // 默认启用
+    return getRuntimeConfig<string>('tools.teammateEnabled') !== 'false'; // 默认启用
   }
 
   override isDestructive(): boolean {

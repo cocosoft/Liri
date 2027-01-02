@@ -22,7 +22,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { feature as coreFeature } from '@openliri/kernel';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   classifyTaskComplexity,
   hasDangerousToolIntent,
@@ -44,7 +44,7 @@ let codeModeTrafficPercentCache: number | null = null;
 /** CM-6（2026-08-25）：Code Mode 自动分流灰度百分比（0~100，默认 0） */
 function codeModeTrafficPercent(): number {
   if (codeModeTrafficPercentCache !== null) return codeModeTrafficPercentCache;
-  const raw = configManager.env('CODE_MODE_TRAFFIC_PERCENT');
+  const raw = getRuntimeConfig<string>('chat.codeModeTrafficPercent');
   const val = raw && !isNaN(Number(raw)) ? Number(raw) : 0;
   codeModeTrafficPercentCache = Math.min(100, Math.max(0, val));
   return codeModeTrafficPercentCache;

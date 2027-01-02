@@ -13,7 +13,7 @@ import {
   resolveMemoryDir,
   resolveSessionsDir,
 } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { SessionMemoryManager } from '../memory/SessionMemoryManager';
 // 2026-10-01 D-222（子批 F `ai` 组）：原静态导入 app 层 `@modules/ai` 的 `globalEmbeddingManager`
 // ⇒ `session -> ai`(app) 倒挂；且 `getSessionMemoryManager()` 为**同步懒初始化** ⇒ 不可改异步
@@ -30,7 +30,7 @@ const logger = getLogger('session:bootstrap');
 
 /** 并发活跃会话上限（P2-29 修复：不再硬编码，可用 SESSION_MAX_ACTIVE 环境变量调整） */
 const MAX_ACTIVE_SESSIONS = parseInt(
-  configManager.env('SESSION_MAX_ACTIVE') || '5',
+  getRuntimeConfig<string>('session.maxActive') || '5',
   10
 );
 

@@ -1,4 +1,4 @@
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import type {
   ContentReplacementState,
   ContentReplacementRecord,
@@ -134,7 +134,7 @@ export function applyContentReplacement(
 export function provisionContentReplacementState(
   initialRecords?: ContentReplacementRecord[]
 ): ContentReplacementState | undefined {
-  const enabled = configManager.env('ENABLE_CONTENT_REPLACEMENT') !== 'false';
+  const enabled = getRuntimeConfig<string>('tools.contentReplacementEnabled') !== 'false';
   if (!enabled) return undefined;
   if (initialRecords && initialRecords.length > 0) {
     return reconstructContentReplacementState(initialRecords);

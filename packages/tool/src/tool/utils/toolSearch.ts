@@ -5,7 +5,7 @@
  */
 
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 
 /**
@@ -130,7 +130,7 @@ export type ToolSearchMode = 'tst' | 'tst-auto' | 'standard';
  * @returns 工具搜索模式
  */
 export function getToolSearchMode(): ToolSearchMode {
-  const value = configManager.env('ENABLE_TOOL_SEARCH');
+  const value = getRuntimeConfig<string>('tools.searchMode');
 
   // 未设置时默认启用工具搜索
   if (!value) {

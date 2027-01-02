@@ -31,10 +31,10 @@ let _circuitBreakerThreshold: number | undefined;
 export function getCircuitBreakerThreshold(): number {
   if (_circuitBreakerThreshold === undefined) {
     try {
-      const { configManager } =
+      const { getRuntimeConfig } =
         require('@openliri/infra/config') as typeof import('@openliri/infra/config');
       _circuitBreakerThreshold =
-        Number(configManager.env('TASK_CIRCUIT_BREAKER_THRESHOLD')) || 3;
+        Number(getRuntimeConfig<string>('tasks.circuitBreakerThreshold')) || 3;
     } catch {
       _circuitBreakerThreshold = 3;
     }

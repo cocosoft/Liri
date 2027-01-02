@@ -37,6 +37,7 @@ function readOutbox(questionId: string): OutboxEntry | null {
     const raw = localStorage.getItem(OUTBOX_PREFIX + questionId);
     return raw ? (JSON.parse(raw) as OutboxEntry) : null;
   } catch {
+    // @ignore-catch — outbox 读取或解析失败时返回 null
     return null;
   }
 }
@@ -45,6 +46,7 @@ function writeOutbox(questionId: string, entry: OutboxEntry): void {
   try {
     localStorage.setItem(OUTBOX_PREFIX + questionId, JSON.stringify(entry));
   } catch {
+    // @ignore-catch — outbox 写入失败时保留组件状态
     // 忽略（隐私模式等存储不可用时），本次尝试仍保留在组件状态
   }
 }
@@ -53,6 +55,7 @@ function clearOutbox(questionId: string): void {
   try {
     localStorage.removeItem(OUTBOX_PREFIX + questionId);
   } catch {
+    // @ignore-catch — outbox 清除失败时忽略
     // 忽略
   }
 }
@@ -90,6 +93,7 @@ function QuestionBlock({
         );
       return match && typeof match.content === "string" ? match.content : null;
     } catch {
+      // @ignore-catch — 历史回答查询失败时按无记录处理
       return null;
     }
   });

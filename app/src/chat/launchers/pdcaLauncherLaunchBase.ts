@@ -428,6 +428,7 @@ export abstract class PdcaLauncherLaunchBase extends PdcaLauncherHelpersBase {
             pjStore.addPdca(projectId, taskId);
           }
         } catch {
+          // @ignore-catch — 项目 PDCA 关联失败时跳过
           /* skip */
         }
 
@@ -485,6 +486,7 @@ export abstract class PdcaLauncherLaunchBase extends PdcaLauncherHelpersBase {
           requirementId =
             reqs.length > 0 ? reqs[reqs.length - 1].id : undefined;
         } catch {
+          // @ignore-catch — 无需求登记时不关联，阶段链正常运行
           /* 无需求登记时不关联（阶段链正常运行） */
         }
 
@@ -694,6 +696,7 @@ export abstract class PdcaLauncherLaunchBase extends PdcaLauncherHelpersBase {
             );
           });
       } catch {
+        // @ignore-catch — 隐性 PDCA 启动失败不影响主流程
         /* 隐性 PDCA 启动失败不影响主流程 */
       }
     } finally {
@@ -712,6 +715,7 @@ export abstract class PdcaLauncherLaunchBase extends PdcaLauncherHelpersBase {
       try {
         otel.endSpanSafe(span);
       } catch {
+        // @ignore-catch — OTel span 可能已结束
         /* span 可能已结束 */
       }
     }

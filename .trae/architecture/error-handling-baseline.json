@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1211,
-    "silent": 1164
+    "ignoreCatch": 1215,
+    "silent": 1160
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -72,7 +72,6 @@
     "app/src/chat/agentIncompleteTurn.ts": 1,
     "app/src/chat/launchers/PdcaLauncher.ts": 1,
     "app/src/chat/launchers/pdcaLauncherHelpers.ts": 1,
-    "app/src/chat/launchers/pdcaLauncherLaunchBase.ts": 4,
     "app/src/chat/manager/bootstrap.ts": 2,
     "app/src/chat/manager/facadeWiringSupport.ts": 1,
     "app/src/chat/manager/messageProjection.ts": 1,

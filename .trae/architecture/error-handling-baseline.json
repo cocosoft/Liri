@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1207,
-    "silent": 1168
+    "ignoreCatch": 1211,
+    "silent": 1164
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -55,7 +55,6 @@
     "app/src/ai/providers/GoogleProvider.ts": 2,
     "app/src/ai/providers/LlamaCppProvider.ts": 1,
     "app/src/ai/providers/ModelFetcher.ts": 1,
-    "app/src/ai/providers/OllamaProvider.ts": 4,
     "app/src/ai/providers/OpenAIProvider.ts": 3,
     "app/src/ai/providers/openAIProviderMedia.ts": 1,
     "app/src/ai/providers/openaiStreamFailure.ts": 1,

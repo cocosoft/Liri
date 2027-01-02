@@ -409,6 +409,7 @@ export class OllamaProvider extends BaseAIProvider {
                             unknown
                           >;
                         } catch {
+                          // @ignore-catch — 工具参数 JSON 解析失败时保留原始参数
                           return { _raw: func.arguments };
                         }
                       })()
@@ -417,6 +418,7 @@ export class OllamaProvider extends BaseAIProvider {
               });
             }
           } catch (err) {
+            // @ignore-catch — 跳过畸形的流式响应行
             // skip malformed lines
           }
         }
@@ -464,6 +466,7 @@ export class OllamaProvider extends BaseAIProvider {
       this.cachedModelsAt = Date.now();
       return this.cachedModels;
     } catch (err) {
+      // @ignore-catch — 拉取模型列表失败时返回空数组
       return [];
     }
   }
@@ -476,6 +479,7 @@ export class OllamaProvider extends BaseAIProvider {
       });
       return response.ok;
     } catch (err) {
+      // @ignore-catch — 可用性探测失败时返回 false
       return false;
     }
   }

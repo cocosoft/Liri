@@ -337,6 +337,24 @@ export class SkillDB {
   }
 
   /**
+   * 按时间删除 `skill_usage_records`（#2960 ST-1 表级 retention）。
+   * `timestamp` 为 epoch ms（见 insertUsage）。
+   */
+  async pruneUsageBefore(cutoffMs: number): Promise<number> {
+    await this.init();
+    return new Promise<number>((resolve, reject) => {
+      this.db!.run(
+        `DELETE FROM ${USAGE_TABLE} WHERE timestamp < ?`,
+        [cutoffMs],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) reject(err);
+          else resolve(this.changes ?? 0);
+        }
+      );
+    });
+  }
+
+  /**
    * 清理旧记录（保留最近的 N 条）
    */
   async pruneUsage(keepCount: number = 10000): Promise<number> {

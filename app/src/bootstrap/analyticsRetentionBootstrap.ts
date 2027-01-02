@@ -26,7 +26,12 @@ export function resolveAnalyticsRetentionDays(
 export async function runAnalyticsRetentionCleanup(
   nowMs: number = Date.now(),
   retentionDays: number = resolveAnalyticsRetentionDays()
-): Promise<{ queryLogsDeleted: number; usageLogsDeleted: number }> {
+): Promise<{
+  queryLogsDeleted: number;
+  usageLogsDeleted: number;
+  llmCallsDeleted: number;
+  skillUsageDeleted: number;
+}> {
   const cutoffMs = nowMs - retentionDays * DAY_MS;
   logger.info('分析日志保留清理开始', {
     phase: 'start',
@@ -35,6 +40,8 @@ export async function runAnalyticsRetentionCleanup(
   });
   let queryLogsDeleted = 0;
   let usageLogsDeleted = 0;
+  let llmCallsDeleted = 0;
+  let skillUsageDeleted = 0;
   let failed = false;
   try {
     const { getQueryLogStore } = await import('@modules/query');
@@ -61,14 +68,49 @@ export async function runAnalyticsRetentionCleanup(
       retentionDays,
     });
   }
+  try {
+    const { pruneLLMCallRecordsBefore } =
+      await import('@openliri/infra/monitoring/llm/getLLMTracker');
+    llmCallsDeleted = await pruneLLMCallRecordsBefore(
+      new Date(cutoffMs).toISOString()
+    );
+  } catch (error) {
+    failed = true;
+    logger.warn('llm_call_records 清理失败', {
+      phase: 'fail',
+      store: 'llm_call_records',
+      error: String(error),
+      retentionDays,
+    });
+  }
+  try {
+    const { getSkillDB } =
+      await import('@modules/skills/persistence/SkillDB.js');
+    skillUsageDeleted = await getSkillDB().pruneUsageBefore(cutoffMs);
+  } catch (error) {
+    failed = true;
+    logger.warn('skill_usage_records 清理失败', {
+      phase: 'fail',
+      store: 'skill_usage_records',
+      error: String(error),
+      retentionDays,
+    });
+  }
   if (failed) {
     logger.warn('分析日志保留清理结束（含失败）', {
       phase: 'fail',
       queryLogsDeleted,
       usageLogsDeleted,
+      llmCallsDeleted,
+      skillUsageDeleted,
       retentionDays,
     });
-  } else if (queryLogsDeleted === 0 && usageLogsDeleted === 0) {
+  } else if (
+    queryLogsDeleted === 0 &&
+    usageLogsDeleted === 0 &&
+    llmCallsDeleted === 0 &&
+    skillUsageDeleted === 0
+  ) {
     logger.info('分析日志保留清理跳过', {
       phase: 'skip',
       reason: 'no_expired_rows',
@@ -79,10 +121,17 @@ export async function runAnalyticsRetentionCleanup(
       phase: 'complete',
       queryLogsDeleted,
       usageLogsDeleted,
+      llmCallsDeleted,
+      skillUsageDeleted,
       retentionDays,
     });
   }
-  return { queryLogsDeleted, usageLogsDeleted };
+  return {
+    queryLogsDeleted,
+    usageLogsDeleted,
+    llmCallsDeleted,
+    skillUsageDeleted,
+  };
 }
 
 export function startAnalyticsRetentionSchedule(

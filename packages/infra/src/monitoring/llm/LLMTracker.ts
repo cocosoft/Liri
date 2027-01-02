@@ -755,6 +755,27 @@ export class LLMTracker {
   }
 
   /**
+   * 按时间删除持久化的 `llm_call_records`（#2960 ST-1 表级 retention）。
+   *
+   * `timestamp` 以 ISO 字符串写入（见 recordLLMCall），按字典序比较即可。
+   * DB 未初始化/不可用时返回 0，不阻断调用方。
+   */
+  async pruneBefore(cutoffIso: string): Promise<number> {
+    if (!this.db) await this.init();
+    if (!this.db) return 0;
+    return new Promise<number>((resolve, reject) => {
+      this.db!.run(
+        `DELETE FROM llm_call_records WHERE timestamp < ?`,
+        [cutoffIso],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) reject(err);
+          else resolve(this.changes ?? 0);
+        }
+      );
+    });
+  }
+
+  /**
    * 清理超过指定天数的会话
    */
   cleanupOldSessions(daysToKeep: number): number {

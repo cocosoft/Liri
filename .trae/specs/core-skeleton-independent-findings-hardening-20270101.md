@@ -165,3 +165,13 @@
 2. 0.5.0 前最小切片：ST-2/ST-4/ST-5、DC-1/DC-3、TS-1/TS-3、FF-2/FF-3、EH-1/EH-3；批量删除按 CD01–CD09 独立提交；
 3. 大迁移（DB 大表清理、semantic-index/traces retention、重复类合并、silent catch 清理）与当前会话迭代/存储迁移冻结窗口对齐，避免并发改共享文件/基线；
 4. 每项验收用负向门禁 + dry-run/测试 + 可度量下降；不把清理任务与功能重构混合提交；清理执行前保留本地数据/回滚证据。
+
+---
+
+## 8. ST-1 大表按时间 retention 实施进展（2027-01-02）
+
+- `LLMTracker.pruneBefore(cutoffIso)`：按 `llm_call_records.timestamp < cutoffIso` 删除（ISO 字符串字典序）；`getLLMTracker.ts` 新增 `pruneLLMCallRecordsBefore` 覆盖本地实例与当前已打开租户实例，单库失败不阻断其它库。
+- `SkillDB.pruneUsageBefore(cutoffMs)`：按 `skill_usage_records.timestamp < cutoffMs` 删除（epoch ms）。
+- `app/src/bootstrap/analyticsRetentionBootstrap.ts`：定时清理（默认 30 天 / 每 6 小时）新增清理 `llm_call_records` 与 `skill_usage_records`，返回统计扩展为 `queryLogsDeleted / usageLogsDeleted / llmCallsDeleted / skillUsageDeleted`；失败按 store 记录 phase=fail，全部为 0 时记录 skip。
+- 测试：`app/tests/monitoring/retentionPruneTables.test.ts`（真实临时 SQLite）**2 pass / 0 fail**：cutoff 前记录删除、二次清理为 0；`app` tsc 0；改动文件 ESLint 0 error。
+- 边界：`task_audit_log` 明确保留审计；多租户已打开库会被清理、未打开租户库待其下次打开或用租户清理流程；`semantic-index/traces/transcripts`（ST-3）继续按目录 owner 推进。

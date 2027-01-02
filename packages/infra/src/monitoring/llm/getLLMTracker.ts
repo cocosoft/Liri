@@ -53,3 +53,22 @@ export function resetLLMTrackerForTest(): void {
   for (const tracker of scopedTrackers.values()) tracker.close();
   scopedTrackers.clear();
 }
+
+/**
+ * 按时间清理本地与当前已打开租户库的 `llm_call_records`（#2960 ST-1）。
+ * 返回删除行数；单个库失败不阻断其它库。
+ */
+export async function pruneLLMCallRecordsBefore(
+  cutoffIso: string
+): Promise<number> {
+  let deleted = 0;
+  const trackers = [llmTracker, ...scopedTrackers.values()];
+  for (const tracker of trackers) {
+    try {
+      deleted += await tracker.pruneBefore(cutoffIso);
+    } catch {
+      // @ignore-catch — 单个库清理失败不应阻断其它库；调用方记录失败告警
+    }
+  }
+  return deleted;
+}

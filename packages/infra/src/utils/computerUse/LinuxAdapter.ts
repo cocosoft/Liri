@@ -177,7 +177,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
           height = parts[1];
         }
       } catch {
-        // 尺寸获取失败时使用默认值
+        // @ignore-catch — identify 尺寸探测失败时宽高按 0 占位
         width = 0;
         height = 0;
       }
@@ -247,6 +247,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
 
       return { width: 0, height: 0, scaleFactor: 1 };
     } catch {
+      // @ignore-catch — xrandr 查询失败时显示器几何返回不可用占位
       return { width: 0, height: 0, scaleFactor: 1 };
     }
   }
@@ -279,6 +280,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
 
       return displays;
     } catch {
+      // @ignore-catch — xrandr 查询失败时按无显示器返回
       return [];
     }
   }
@@ -484,6 +486,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
       ]);
       return stdout;
     } catch {
+      // @ignore-catch — 主剪贴板读取失败时回退 primary 选区
       // 尝试退回到主选择区
       try {
         const stdout = await this.execCommand('xclip', [
@@ -615,6 +618,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
           await this.execCommand('xdotool', ['getwindowname', wid])
         ).trim();
       } catch {
+        // @ignore-catch — 窗口名探测失败时使用 unknown 占位
         name = 'unknown';
       }
 
@@ -623,11 +627,13 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
         const pidStr = await this.execCommand('xdotool', ['getwindowpid', wid]);
         pid = parseInt(pidStr.trim(), 10);
       } catch {
+        // @ignore-catch — 窗口 PID 探测失败时按未知处理
         pid = undefined;
       }
 
       return { name: name || 'unknown', pid, isFrontmost: true };
     } catch {
+      // @ignore-catch — 前台窗口探测失败时按无前台应用返回
       return null;
     }
   }
@@ -637,6 +643,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
       await this.execCommand('xdg-open', [bundleIdOrPath]);
       return true;
     } catch {
+      // @ignore-catch — xdg-open 失败时尝试直接执行目标应用
       // xdg-open 失败时尝试直接执行
       try {
         const child = spawn(bundleIdOrPath, [], {
@@ -679,6 +686,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
 
       return false;
     } catch {
+      // @ignore-catch — 窗口激活命令失败时按未激活返回
       return false;
     }
   }

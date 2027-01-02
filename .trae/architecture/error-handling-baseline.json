@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 490,
     "structured": 481,
-    "ignoreCatch": 1012,
-    "silent": 1539
+    "ignoreCatch": 1021,
+    "silent": 1530
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -583,7 +583,6 @@
     "packages/infra/src/utils/aws.ts": 2,
     "packages/infra/src/utils/caCerts.ts": 1,
     "packages/infra/src/utils/computerUse/index.ts": 3,
-    "packages/infra/src/utils/computerUse/LinuxAdapter.ts": 9,
     "packages/infra/src/utils/computerUse/MacAdapter.ts": 8,
     "packages/infra/src/utils/computerUse/screenshotStore.ts": 2,
     "packages/infra/src/utils/computerUse/WindowsAdapter.ts": 2,

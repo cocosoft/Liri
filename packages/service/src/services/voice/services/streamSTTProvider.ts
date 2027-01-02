@@ -153,6 +153,7 @@ function createWebSocket(url: string, options?: WebSocketOptions): WebSocket {
       options?: WebSocketOptions
     ) => WebSocket)(url, options);
   } catch (err) {
+    // @ignore-catch — 动态 WebSocket 模块不可用时回退全局 WebSocket
     return new WebSocket(url);
   }
 }
@@ -196,6 +197,7 @@ export class AnthropicStreamMessageParser implements StreamMessageParser {
     try {
       msg = JSON.parse(raw) as Record<string, unknown>;
     } catch (err) {
+      // @ignore-catch — 消息 JSON 解析失败返回 null（非法/非 JSON 事件忽略）
       return null;
     }
 
@@ -369,6 +371,7 @@ export class StreamSTTProvider implements STTProvider {
         try {
           ws?.close();
         } catch (err) {
+          // @ignore-catch — 探测结束清理 WebSocket 时 close 失败忽略
           // ignore close errors during probe cleanup
         }
         resolve(available);
@@ -389,6 +392,7 @@ export class StreamSTTProvider implements STTProvider {
           finish(false);
         };
       } catch (err) {
+        // @ignore-catch — WebSocket 探测创建/连接失败返回不可用
         finish(false);
       }
     });
@@ -617,6 +621,7 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
         try {
           ws.close();
         } catch {
+          // @ignore-catch — 已关闭连接的 close 失败忽略
           // 忽略已关闭连接
         }
         return;
@@ -827,6 +832,7 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
       try {
         this.ws.close();
       } catch {
+        // @ignore-catch — 浏览器 CONNECTING 阶段 close 可能抛错，忽略
         // 浏览器 CONNECTING 阶段 close 可能抛错，忽略
       }
     }
@@ -876,6 +882,7 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
       try {
         cb(text, isFinal);
       } catch (err) {
+        // @ignore-catch — 单条 transcript 回调异常不影响其他回调
         // 回调异常不影响其他回调
       }
     }
@@ -889,6 +896,7 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
       try {
         cb(error);
       } catch (err) {
+        // @ignore-catch — 单条 error 回调异常不影响其他回调
         // 回调异常不影响其他回调
       }
     }
@@ -902,6 +910,7 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
       try {
         cb();
       } catch (err) {
+        // @ignore-catch — 单条 end 回调异常不影响其他回调
         // 回调异常不影响其他回调
       }
     }

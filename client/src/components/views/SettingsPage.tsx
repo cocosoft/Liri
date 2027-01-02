@@ -330,6 +330,7 @@ function getPersistedNav(fallback: string): string {
     const s = localStorage.getItem(SETTINGS_PAGE_ACTIVE_NAV_KEY);
     if (s && ALL_NAV_ITEMS.some((n) => n.id === s)) return s;
   } catch {
+    // @ignore-catch — localStorage 读取失败回退默认设置导航项
     /* ignore */
   }
   return fallback;
@@ -359,6 +360,7 @@ function SettingsPage() {
       const stored = localStorage.getItem("liri-settings-view-mode");
       if (stored === "simple" || stored === "advanced") return stored;
     } catch {
+      // @ignore-catch — localStorage 读取失败回退 tier 默认视图模式
       /* ignore */
     }
     return getCurrentTier() === "pro" ? "advanced" : "simple";
@@ -368,6 +370,7 @@ function SettingsPage() {
     try {
       localStorage.setItem("liri-settings-view-mode", mode);
     } catch {
+      // @ignore-catch — localStorage 写入失败忽略（页面内存态已更新）
       /* ignore */
     }
   };
@@ -438,6 +441,7 @@ function SettingsPage() {
     try {
       localStorage.setItem(SETTINGS_PAGE_ACTIVE_NAV_KEY, id);
     } catch {
+      // @ignore-catch — localStorage 写入失败忽略（状态与 URL 已更新）
       /* ignore */
     }
     setSearchParams({ nav: id }, { replace: true });
@@ -473,6 +477,7 @@ function SettingsPage() {
         if ("envLiriDataDir" in r) setEnvLiriDataDir(r.envLiriDataDir ?? null);
       }
     } catch {
+      // @ignore-catch — 数据目录配置读取失败保持当前 UI 状态
       /* ignore */
     }
   };
@@ -496,6 +501,7 @@ function SettingsPage() {
           : null,
       );
     } catch {
+      // @ignore-catch — 数据目录体积预估失败置空，不阻塞目录设置
       /* ignore — 体积预估失败不影响目录设置 */
       setDataDirStats(null);
     } finally {
@@ -560,6 +566,7 @@ function SettingsPage() {
       setDataDirCleanupScheduled(false);
       setTimeout(() => setDataDirSaved(false), 3000);
     } catch {
+      // @ignore-catch — 保存数据目录后刷新配置失败保持当前状态
       /* ignore */
     }
   };
@@ -577,6 +584,7 @@ function SettingsPage() {
         setEnvProjectsDir(r.envProjectsDir ?? null);
       }
     } catch {
+      // @ignore-catch — 项目目录配置读取失败保持当前状态
       /* ignore */
     }
   };
@@ -615,6 +623,7 @@ function SettingsPage() {
       setProjectsSaved(true);
       setTimeout(() => setProjectsSaved(false), 3000);
     } catch {
+      // @ignore-catch — 保存项目目录后刷新配置失败保持当前状态
       /* ignore */
     }
   };
@@ -625,6 +634,7 @@ function SettingsPage() {
       const a = await appConfigService.get();
       setBackendPort(String(a.httpPort));
     } catch {
+      // @ignore-catch — 后端端口读取失败保持当前输入值
       /* ignore */
     }
   };
@@ -654,6 +664,7 @@ function SettingsPage() {
           if (c && typeof c.invoke === "function")
             await c.invoke("set_backend_port", { port });
         } catch {
+          // @ignore-catch — Tauri set_backend_port 不可用时忽略（浏览器环境）
           /* ignore */
         }
       }
@@ -671,6 +682,7 @@ function SettingsPage() {
       setBackendStatus(s);
       if (s.port) setBackendPort(String(s.port));
     } catch {
+      // @ignore-catch — 后端状态探测失败按未运行展示
       setBackendStatus({ running: false, port: null });
     }
   };

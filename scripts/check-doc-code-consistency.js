@@ -135,6 +135,80 @@ const ASSERTIONS = [
             },
         ],
     },
+    // CFG-5（2027-01-02）：runtimeConfigRegistry 的 envVar 不得回退到旧前缀
+    // （Liri_ / PYAPP_ / PY_APP_）；登记表生成物必须显示遗留前缀 0。
+    ...['part1', 'part2', 'part3', 'part4'].map((part) => ({
+        id: `env-registry-no-legacy-prefix-${part}`,
+        why: `注册表 envVar 不得使用 Liri_/PYAPP_/PY_APP_ 旧前缀（CFG-5 已清零）；新增/改名须同步 env-naming-registry.md`,
+        code: {
+            file: `packages/infra/src/config/runtimeConfigDefinitions/${part}.ts`,
+            notContains: /envVar: '(?:Liri_|PYAPP_|PY_APP_)/,
+        },
+        docs: [
+            {
+                file: '.trae/architecture/env-naming-registry.md',
+                contains: /\| 遗留前缀 envVar \| 0 \|/,
+            },
+        ],
+    })),
+    // CFG-5：registry 默认值与生成的 env 命名登记表逐项对偶（抽样锁定高风险默认值；
+    // 全量由 scripts/gen-env-naming-registry.ts --check 与 envNamingRegistryDoc.test.ts 保证）
+    {
+        id: 'env-registry-default-chat-stream-idle',
+        why: 'STREAM_IDLE_TIMEOUT_MS 注册表默认值必须为 120000，并与登记表一致',
+        code: {
+            file: 'packages/infra/src/config/runtimeConfigDefinitions/part4.ts',
+            contains: /key: 'chat\.streamIdleTimeoutMs',[\s\S]{0,260}?defaultValue: '120000'/,
+        },
+        docs: [
+            {
+                file: '.trae/architecture/env-naming-registry.md',
+                contains: /\| `chat\.streamIdleTimeoutMs` \| `STREAM_IDLE_TIMEOUT_MS` \| chat \| string \| `"120000"` \| 否 \| 否 \|/,
+            },
+        ],
+    },
+    {
+        id: 'env-registry-default-performance-memory',
+        why: 'performance.memoryThresholdMb 注册表默认值必须为 512，并与登记表一致',
+        code: {
+            file: 'packages/infra/src/config/runtimeConfigDefinitions/part4.ts',
+            contains: /key: 'performance\.memoryThresholdMb',[\s\S]{0,260}?defaultValue: '512'/,
+        },
+        docs: [
+            {
+                file: '.trae/architecture/env-naming-registry.md',
+                contains: /\| `performance\.memoryThresholdMb` \| `LIRI_MEMORY_THRESHOLD_MB` \| performance \| string \| `"512"` \| 否 \| 否 \|/,
+            },
+        ],
+    },
+    {
+        id: 'env-registry-default-permission-sandbox',
+        why: 'PERMISSION_SANDBOX_DEFAULT 注册表默认值必须为 standard，并与登记表一致',
+        code: {
+            file: 'packages/infra/src/config/runtimeConfigDefinitions/part2.ts',
+            contains: /key: 'permission\.sandboxDefault',[\s\S]{0,260}?defaultValue: 'standard'/,
+        },
+        docs: [
+            {
+                file: '.trae/architecture/env-naming-registry.md',
+                contains: /\| `permission\.sandboxDefault` \| `PERMISSION_SANDBOX_DEFAULT` \| permission \| string \| `"standard"` \| 否 \| 否 \|/,
+            },
+        ],
+    },
+    {
+        id: 'env-registry-default-knowledge-daily-budget',
+        why: 'KNOWLEDGE_LLM_DAILY_BUDGET 注册表默认值必须为 100000，并与登记表一致',
+        code: {
+            file: 'packages/infra/src/config/runtimeConfigDefinitions/part4.ts',
+            contains: /key: 'knowledge\.llmDailyBudget',[\s\S]{0,260}?defaultValue: '100000'/,
+        },
+        docs: [
+            {
+                file: '.trae/architecture/env-naming-registry.md',
+                contains: /\| `knowledge\.llmDailyBudget` \| `KNOWLEDGE_LLM_DAILY_BUDGET` \| knowledge \| string \| `"100000"` \| 否 \| 否 \|/,
+            },
+        ],
+    },
 ];
 
 /**

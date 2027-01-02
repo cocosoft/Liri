@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-4 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→**0** 迁移完成（平台 env 36 单列，注册表 321 envVar，定义拆分 runtimeConfigDefinitions part1–part4）；CFG-4 完成；CFG-5 注册表层遗留 env 前缀清零、命名登记表完成；核心直读旧名 22 个改 LIRI_*、Performance 5 动态键登记注册表；hooks env 注入改 LIRI_*、ConfigLayers env layer 改 LIRI_LAYERS_*，生产代码功能性遗留 env 名清零；部署文档与 doc-code 断言待续；后续计划见 followup）** —— 实施记录见 §7–§48；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：✅ **CFG-0–CFG-6 全部完成（2027-01-02）**：CFG-2 冻结基线 0/0（直接读取 181 处 / 44 个结构性 allowlist 文件）；CFG-1/6 `configManager.env` 字面量 key 335→0（平台 env 36 单列，注册表 321 envVar，定义 part1–part4）；CFG-4 完成（ownership / 快照 hash / layers 只读边界 / 诊断端点 / YAML 解析面守卫）；CFG-5 完成（命名登记表、遗留 env 名清零、部署路径文档、doc-code + doc-drift 一致性门禁）。后续独立计划（未开始）：followup legacy migration cleanup 9 项。实施记录见 §7–§49；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -571,3 +571,12 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`tests/config` + `toolHookCwd` + `diagnoseIntegrity` → 227 pass / 0 fail；ConfigLayers/boundary/envDoc 11 pass；app/infra/hooks `tsc` 0。
 
 **尚未实施（如实）**：CFG-5 部署/路径文档同步、doc-code 默认值/registry 断言扩展；followup legacy cleanup 9 项。
+
+## 49. 实施记录（2027-01-02，Round 43 / CFG-5 收尾 · 部署路径文档 + 一致性门禁扩展）
+
+- `configuration.md` 新增“路径与运行目录”（LIRI_HOME/LIRI_DATA_DIR/LIRI_PROJECT_DIR 优先级与 resolver；OUTPUT_DIR/DOWNLOADS_DIR 由 main.ts 启动注入且源码用 resolver）；`.env.example` 增加 5 个路径 env 注释示例。
+- `scripts/check-doc-code-consistency.js` 断言 45→53（4 个 part 旧前缀禁止 + 4 个 registry 默认值 ↔ 登记表行）；`scripts/doc-drift/check.ts` 新增 `env-registry` 子项并纳入 `all`（全量比对生成登记表与 `RUNTIME_CONFIG_DEFINITIONS`）。
+
+**验证（实跑）**：`lint:doc-code`（53 断言）✅；`docs:check` ✅；`doc-drift config` ✅；`doc-drift env-registry` ✅。
+
+**状态**：CFG-5 完成，**CFG-0–CFG-6 全部完成**。后续独立计划（未开始）：followup legacy migration cleanup 9 项（见 [followup-legacy-migration-cleanup-20270102.md](followup-legacy-migration-cleanup-20270102.md)）。

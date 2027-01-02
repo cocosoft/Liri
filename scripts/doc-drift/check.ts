@@ -2,7 +2,7 @@
  * 文档漂移门禁 CLI。
  *
  * 子命令：
- *   links | commands | api | tauri | config | tools | readme-tree | all | baseline
+ *   links | commands | api | tauri | config | env-registry | tools | readme-tree | all | baseline
  *
  * 基线更新（仅 links/commands）：
  *   bun run scripts/doc-drift/check.ts links --update --reason "原因"
@@ -25,9 +25,11 @@ import {
   renderTauriCommands,
   TAURI_FILE,
 } from './generate';
+import { buildEnvNamingRegistryMarkdown } from '../gen-env-naming-registry';
 
 const API_SPEC = '.trae/docs/api-spec.md';
 const CONFIG_DOC = 'app/docs/配置与安全/configuration.md';
+const ENV_NAMING_REGISTRY_DOC = '.trae/architecture/env-naming-registry.md';
 const TOOLS_DOC = 'app/docs/TOOLS.md';
 const TOOLS_INDEX = 'app/docs/工具参考/index.md';
 const ENDPOINT_GENERATED_REF = 'generated/endpoint-inventory.md';
@@ -237,6 +239,29 @@ export function runConfig(root: string): number {
   return 0;
 }
 
+/**
+ * CFG-5：env 命名登记表（生成物）必须与 RUNTIME_CONFIG_DEFINITIONS 完全一致。
+ * 覆盖默认值 / envVar / owner / secret / legacy 列（不只看汇总数字）。
+ */
+export function runEnvNamingRegistry(root: string): number {
+  const abs = join(root, ENV_NAMING_REGISTRY_DOC);
+  if (!existsSync(abs)) {
+    console.error(`❌ 缺少 ${ENV_NAMING_REGISTRY_DOC}`);
+    return 1;
+  }
+  const expected = buildEnvNamingRegistryMarkdown();
+  if (readFileSync(abs, 'utf8') !== expected) {
+    console.error(
+      `❌ ${ENV_NAMING_REGISTRY_DOC} 与 RUNTIME_CONFIG_DEFINITIONS 不一致（运行 bun run scripts/gen-env-naming-registry.ts）`
+    );
+    return 1;
+  }
+  console.log(
+    '✅ env 命名登记表与 RUNTIME_CONFIG_DEFINITIONS 一致（envVar/owner/默认值/secret/legacy）'
+  );
+  return 0;
+}
+
 interface ToolCoverage {
   names: Set<string>;
   documented: Set<string>;
@@ -408,6 +433,7 @@ async function runAll(root: string): Promise<number> {
     ['api', await runApi(root)],
     ['tauri', runTauri(root)],
     ['config', runConfig(root)],
+    ['env-registry', runEnvNamingRegistry(root)],
     ['tools', runTools(root)],
     ['readme-tree', runReadmeTree(root)],
   ];
@@ -453,6 +479,8 @@ async function main(argv: string[]): Promise<number> {
       return runTauri(REPO_ROOT);
     case 'config':
       return runConfig(REPO_ROOT);
+    case 'env-registry':
+      return runEnvNamingRegistry(REPO_ROOT);
     case 'tools':
       return runTools(REPO_ROOT);
     case 'readme-tree':

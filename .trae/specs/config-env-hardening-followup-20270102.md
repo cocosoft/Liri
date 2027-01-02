@@ -6,7 +6,7 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 42 后）
+## 0. 当前快照（2027-01-02，Round 43 后）
 
 | 项 | 值 |
 |---|---|
@@ -17,6 +17,7 @@
 | `configManager.env` 字面量 key 冻结 | **0 个**（迁移完成；另有 36 个平台 env key 单列 `PLATFORM_ENV_KEYS`） |
 | CFG 门禁 | `lint:env-access` ✅、`lint:doc-code` ✅、`lint:arch` 0 错 0 警 |
 | 本轮已提交 | `bfa050f4ad`（批 1-3）、`111e77fe44`（hook 格式化）、`aa3563d55a`(批 4)、`e042de4fe2`(批 5)、`6426950aa5`(批 6)、`56a63085ed`(批 7)、`7553e13321`(CFG-4/5 收口)、批 8 提交见 git log |
+| CFG 总状态 | ✅ CFG-0–CFG-6 全部完成（2027-01-02）；独立后续计划 `followup-legacy-migration-cleanup` 9 项未开始 |
 
 ## 1. CFG-2 剩余长尾（Round 14 后：0 处 / 0 文件——CFG-2 完成）
 
@@ -102,20 +103,20 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 4. ✅ 已完成（2027-01-02，Round 35）：新增 `app/tests/config/runtimeConfigSnapshot.test.ts`（4 例），固定“同值同 hash、源变更 sourceFingerprint 变化、运行时值变 fingerprint 变化、revision 递增、ConfigManager.saveGlobalConfig/mutateConfigFile 写入后快照元信息同步更新”。
 5. ✅ 已完成（2027-01-02，Round 37）：新增只读端点 `GET /v1/diagnostics/config-ownership`（`handleConfigOwnershipSnapshot`），返回 `{ generatedAt, files, runtimeKeys }` ownership 元数据（无配置值/凭据值）；契约测试见 `app/tests/http/configOwnershipDiagnostics.contract.test.ts`，路由分发测试已增补，`endpoint-inventory.md` 已重新生成。`app/src/runtime/diagnostics.ts` 诊断包仍保持“只收集 9 项，禁止扩展”，未改动。
 
-## 4. CFG-5 环境变量命名与文档
+## 4. CFG-5 环境变量命名与文档（✅ 2027-01-02 完成）
 
 已完成（本轮）：
 - `project_rules.md §1.4` 增加“环境变量命名与读取规范（CFG-5）”：命名归属（LIRI_* / FEATURE_* / SECURITY_* / LOG_* / CHANNEL_* / A2A_* / OTEL_* / PROVIDER_<NAME>_*，供应商标准凭据名为生态例外）、存量遗留（PYAPP_* / Liri_* 只减不增）、读取入口（registry / getRuntimeConfig / configManager.env(Snapshot) / readUtilEnv(Snapshot) / allowlist）、新 key 门禁、路径类 env 走 environment resolver；`lint:doc-code` 通过。
 
 待续：
-1. ✅ 已完成（2027-01-02，Round 40）：新增 `scripts/gen-env-naming-registry.ts`（生成 / `--check`）并生成 `.trae/architecture/env-naming-registry.md`（316 key：逻辑 key / envVar / owner / type / default / secret / legacy；汇总 envVar 316、secret 37、legacy 0）；新增 `app/tests/config/envNamingRegistryDoc.test.ts` 校验文档与注册表一致；`project_rules §1.4` 已引用。
-2. 清理可安全删除的 legacy 名（结合 CFG-3 与无兼容策略）；须同步代码、测试、`project_rules §1.4`、doc-code 断言。
+1. ✅ 已完成（2027-01-02，Round 40）：新增 `scripts/gen-env-naming-registry.ts`（生成 / `--check`）并生成 `.trae/architecture/env-naming-registry.md`（当前 321 key：逻辑 key / envVar / owner / type / default / secret / legacy；汇总 envVar 321、secret 37、legacy 0）；新增 `app/tests/config/envNamingRegistryDoc.test.ts` 校验文档与注册表一致；`project_rules §1.4` 已引用。
+2. ✅ 已完成（2027-01-02，Round 39–42）：注册表层遗留 env 名清零（`Liri_*`/`PYAPP_*`/`PY_APP_*` 28 个改名/去重）；核心直读旧名 22 个 + hooks env 注入 + ConfigLayers `LIRI_LAYERS_*` 全部改标准名；生产代码功能性遗留 env 名 = 0；同步代码/测试/`project_rules §1.4` 与 `envNamingRegistry.test.ts` 守卫。
    - 进展（2027-01-02，Round 39）：注册表层遗留 env 名已清零——`Liri_*` 21 个 → `LIRI_*`；`PYAPP_*` 6 个 / `PY_APP_*` 1 个 → `LIRI_*`；重复别名 `plugins.dir`/`analytics.telemetryDisabled` 删除并入 `plugins.overrideDir`/`telemetry.disabled`；注册表 318 → 316 envVar；新增 `envNamingRegistry.test.ts` 守卫。
    - 进展（2027-01-02，Round 40）：env 命名登记表 `.trae/architecture/env-naming-registry.md` + 生成器 + 一致性测试完成。
    - 进展（2027-01-02，Round 41）：Performance 5 个动态键登记注册表（316 → **321** envVar），`PerformanceConfig` 全走 `getRuntimeConfig`；22 个核心直读旧名改 `LIRI_*`（`LIRI_CACHE_DIR`/`STREAM_JSON`/`TELEMETRY_LEVEL`/`PROFILE_QUERY`/`WRITE_SAFE_ROOT`/`SLO_VERSION`/`LIRI_BRIDGE_*` 11/`LIRI_SIMPLE_MODE`/`LIRI_GIT_BIN`/`LIRI_TAR_BIN`/`LIRI_DOCKER_BIN`）；logout 移除 2 个旧 token env 删除；修复 `sameNameConstsB2` 2 个过期断言。
    - 进展（2027-01-02，Round 42）：hooks env 注入改 `LIRI_HOME`/`LIRI_SESSION_ID`/`LIRI_PLATFORM`/`LIRI_SKILL_ROOT`/`LIRI_PLUGIN_<key>`；ConfigLayers（CLI 只读）`parseEnvLayer` 默认前缀 `PYAPP_`→`LIRI_LAYERS_`、profile 选择 `PYAPP_PROFILE`→`LIRI_LAYERS_PROFILE`（tests/注释同步）；生产代码功能性遗留 env 名清零（剩余仅历史注释/代码常量/`PYAPP_PROJECT_DIR` 门禁）。**剩余**：部署/路径文档同步、doc-code 默认值/registry 断言扩展。
-3. 路径/部署文档全量同步：`OUTPUT_DIR` / `DOWNLOADS_DIR` 等运行时注入说明、`LIRI_HOME` / `LIRI_PROJECT_DIR` / `LIRI_DATA_DIR` 的优先级与来源、`docs/*` 里的旧 env 示例。
-4. 文档-代码默认值一致性门禁扩展：当前 `lint:doc-code` 已断言安全开关表（21 项字面 + 1 项自动）；可把 registry 默认值/envVar 与文档/env 表示例做一致性断言。
+3. ✅ 已完成（2027-01-02，Round 43）：`app/docs/配置与安全/configuration.md` 新增“路径与运行目录”（`LIRI_HOME` / `LIRI_DATA_DIR` / `LIRI_PROJECT_DIR` 优先级与 resolver；`OUTPUT_DIR` / `DOWNLOADS_DIR` 由 `main.ts` 注入供子进程继承、源码用 resolver）；`app/.env.example` 增加路径 env 注释示例。
+4. ✅ 已完成（2027-01-02，Round 43）：`lint:doc-code` 断言 45→53（4 个 part 禁止旧前缀 envVar + 4 个 registry 默认值 ↔ 登记表行）；`doc-drift` 新增 `env-registry` 子项并将生成登记表与 `RUNTIME_CONFIG_DEFINITIONS` 全量比对。
 
 ## 5. 后续计划：旧迁移清理（来源 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`）
 
@@ -137,11 +138,11 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 
 ## 6. 建议执行顺序（顺序执行，不并行）
 
-1. **CFG-2 批次 8+**：从 Top 30 开始，每批 5–10 个文件，按 1.3 的形态归类处理；每批：测试 → `lint:env-access --update --reason` → 类型检查/arch/doc-code → 路径限定提交 → 更新 progress.md 与主 spec。
-2. **CFG-1/6 335 key**：按 owner 分批迁往 `getRuntimeConfig`（凭据 secret）。
-3. **CFG-4**：定案并实施 ConfigLayersService→ConfigManager 输入层统一、UnifiedConfigManager 去留、YAML 直读门禁、诊断接口接线。
-4. **CFG-5**：env 命名登记表 + legacy 清理 + 文档同步 + doc-code 断言扩展。
-5. **旧迁移清理 1→5、6、7→9**（独立计划，逐项提交）。
+1. ✅ **CFG-2**：完成（冻结基线 0/0；直接读取 181 处 / 44 个结构性 allowlist 文件）。
+2. ✅ **CFG-1/6 335 key**：完成（字面量 key 335→0；注册表 321 envVar；平台 env 36 单列）。
+3. ✅ **CFG-4**：完成（决策：YAML layers 冻结为 CLI 只读诊断能力、不写回 ConfigManager；YAML 解析面登记守卫；诊断端点 `/v1/diagnostics/config-ownership`；快照测试）。
+4. ✅ **CFG-5**：完成（命名登记表 + legacy 清零 + 部署/路径文档 + doc-code/doc-drift 断言扩展）。
+5. ⏳ **旧迁移清理 1→5、6、7→9**（独立计划 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`，未开始，逐项提交）。
 
 ## 7. 验收命令（每批必跑）
 

@@ -74,6 +74,18 @@ Liri 的配置从高到低生效：
 - 修改端口只需设置 `LIRI_HTTP_PORT`（客户端 Vite 代理与 Playwright 会跟随）。
 - Docker 部署由镜像内环境变量覆盖为 `3000` / `0.0.0.0`。
 
+## 路径与运行目录
+
+路径解析统一走 `@openliri/infra/environment` 的 resolver；业务代码不要直接读取这些 env。
+
+| 变量 | 解析器 | 优先级 / 默认 | 说明 |
+|---|---|---|---|
+| `LIRI_HOME` | `resolvePyappHome()` | `setUserDataDirOverride()` > `LIRI_HOME` > `~/.pyapp` | 用户级根目录（`resolveBuiltinPyappHome()` 不含运行时 override） |
+| `LIRI_DATA_DIR` | `resolveDataDir()` | `setUserDataDirOverride()`（取 `<override>/data`）> `LIRI_DATA_DIR` > `<用户数据根>/data` | 数据目录（第二层） |
+| `LIRI_PROJECT_DIR` | `resolveProjectRoot()` | `LIRI_PROJECT_DIR` > 编译 exe 目录（仅 cwd 为空/根时）> `INIT_CWD` > `process.cwd()` | 项目根；`<root>/app` 归一为 `<root>` |
+| `OUTPUT_DIR` | `resolveOutputDir()` | `<resolvePyappHome()>/output`，由 `main.ts` 启动注入 | AI 生成文件目录；源码用 resolver，env 仅供子进程继承 |
+| `DOWNLOADS_DIR` | `resolveDownloadsDir()` | `<resolvePyappHome()>/downloads`，由 `main.ts` 启动注入 | AI 下载材料目录；同上 |
+
 ## 运行时查看
 
 ```bash

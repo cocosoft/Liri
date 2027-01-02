@@ -31,6 +31,7 @@ import fs from 'fs';
 import path from 'path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from './logs/Logger.js';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('observability:background-task');
 
 export type BackgroundTaskPhase = 'start' | 'skip' | 'fail' | 'complete';
@@ -57,7 +58,7 @@ const TASK_LOG_ARCHIVE_KEEP_DAYS = 30;
 const TASK_LOG_MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 function resolveTaskLogRotateBytes(): number {
-  const raw = process.env['LIRI_BACKGROUND_TASK_LOG_MB'];
+  const raw = readUtilEnv('LIRI_BACKGROUND_TASK_LOG_MB');
   const parsed = raw ? Number.parseInt(raw, 10) : NaN;
   return Number.isFinite(parsed) && parsed > 0
     ? parsed * 1024 * 1024

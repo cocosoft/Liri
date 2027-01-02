@@ -40,6 +40,7 @@ import type {
   ArtifactKindDto,
   ProjectArtifactDto,
 } from '@openliri/service/runtime/api/projectOpsPorts';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('project:artifactHandlers');
 
@@ -942,16 +943,10 @@ export async function handleListProjectFiles(
   }
 }
 
-/** #1494：项目文件上传默认上限（20MB，可用环境变量覆盖；base64 解码前预检） */
-const DEFAULT_PROJECT_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
-
 function resolveProjectUploadMaxBytes(): number {
-  const raw = process.env['LIRI_PROJECT_UPLOAD_MAX_BYTES'];
-  if (raw !== undefined) {
-    const n = Number(raw);
-    if (Number.isFinite(n) && n > 0) return Math.floor(n);
-  }
-  return DEFAULT_PROJECT_UPLOAD_MAX_BYTES;
+  return getRuntimeConfig<number>(
+    'infrastructure.http.projectUploadMaxBytes'
+  );
 }
 
 /** 有界读取请求体：超过上限立即停止收集（避免 base64 JSON 撑爆内存） */

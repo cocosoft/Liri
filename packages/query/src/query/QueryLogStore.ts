@@ -26,6 +26,7 @@ import type {
   QueryLogFilter,
   QueryLogStats,
 } from './QueryLogTypes';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('query:logStore');
 
@@ -47,7 +48,7 @@ export class QueryLogStore {
   constructor(dbPath?: string) {
     this.dbPath =
       dbPath ??
-      (process.env.NODE_ENV === 'test' ? ':memory:' : resolveDbPath());
+      (readUtilEnv('NODE_ENV') === 'test' ? ':memory:' : resolveDbPath());
   }
 
   /**

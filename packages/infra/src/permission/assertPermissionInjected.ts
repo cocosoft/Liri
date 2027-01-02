@@ -14,6 +14,7 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 /**
  * 断言权限管理器已注入（未注入 ⇒ 抛 `AppError`，**fail-fast**）。
@@ -28,7 +29,7 @@ export function assertPermissionManagerInjected(
 ): void {
   if (manager) return;
   // 测试环境保留 fail-open（既有约定：单测常不注入）；生产/开发路径 fail-fast。
-  if (process.env.NODE_ENV === 'test') return;
+  if (readUtilEnv('NODE_ENV') === 'test') return;
   throw new AppError(
     `权限管理器未注入（上下文: ${context}）—— 生产路径应经 createPermissionManager() 注入；` +
       '此为装配错误，拒绝在「无权限检查」下继续执行（D2 fail-fast）',

@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const execFileAsync = promisify(execFile);
 
@@ -118,7 +119,7 @@ async function defaultProbe(candidate: string): Promise<PythonProbeResult> {
 export async function resolvePythonRuntime(
   options: ResolvePythonRuntimeOptions = {}
 ): Promise<PythonRuntimeResolution> {
-  const env = options.env ?? process.env;
+  const env = options.env ?? readUtilEnvSnapshot();
   const platform = options.platform ?? process.platform;
   const probe = options.probe ?? defaultProbe;
   const resolveExecutable =

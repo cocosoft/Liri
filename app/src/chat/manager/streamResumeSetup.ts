@@ -14,11 +14,9 @@ import type {
   ToolDefinition,
 } from '@modules/ai';
 import { estimateMessagesTokens } from '@modules/ai';
-import { resolveModelIdentifier } from '@modules/ai/models/resolveModelIdentifier';
 import { SimpleMutex } from '@openliri/kernel';
 import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
-import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { LoopDetector } from '@modules/query';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import type { Message } from '@modules/session/types/message.js';
@@ -43,6 +41,7 @@ import { takeSuspensionForResume } from './resumeSuspension.js';
 import { persistTurnSummary } from '../services/context/turnSummary';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 import { getQuestionAnswerResumeRegistry } from '../services/questionAnswerResume';
+import { resolveSessionModel } from '../services/sessionModelResolution';
 import {
   clearTurnSuspended,
   markTurnSuspended,
@@ -300,21 +299,7 @@ export async function* prepareResumeSetup(
   // 4. 获取工具定义（P1 收口 2026-11-05：按会话 `chatMode` 裁剪，同一实现）
   // 2026-12-06：**按会话模型取客户端**，不得使用全局绑定（见 StreamResumeDeps 注释）。
   // 解析失败 ⇒ fail-closed（与 modelClient 的 BUG-08 同口径），避免把模型名发给错误供应商。
-  const rawSessionModel = (
-    session.metadata as Record<string, unknown> | undefined
-  )?.model;
-  const resolvedSessionModel = await resolveModelIdentifier(
-    typeof rawSessionModel === 'string' ? rawSessionModel : undefined
-  );
-  if (resolvedSessionModel.isUuid && !resolvedSessionModel.resolved) {
-    throw new AppError(
-      '会话模型无法解析（模型记录不存在）。为避免把模型名发给错误的供应商，本次续跑已中止；请重新选择模型后重试。',
-      ErrorCategory.CONFIGURATION,
-      ErrorSeverity.MEDIUM,
-      'AI_MODEL_UNRESOLVED'
-    );
-  }
-  const sessionModel = resolvedSessionModel.model;
+  const sessionModel = await resolveSessionModel(session);
   const activeClient = deps.getClientForModel(sessionModel);
   const chatModePolicy = resolveChatModePolicy(
     (session.metadata as Record<string, unknown> | undefined)?.chatMode

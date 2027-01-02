@@ -4,6 +4,7 @@ import { c as _c } from 'react/compiler-runtime';
 import type { ReactNode } from 'react';
 import React from 'react';
 import Text from './Text.js';
+import { env as inkEnv } from '../../utils/env';
 export type Props = {
   readonly children?: ReactNode;
   readonly url: string;
@@ -74,7 +75,7 @@ export function supportsHyperlinks(
     return true;
   }
 
-  const env = options?.env ?? process.env;
+  const env = options?.env ?? inkEnv;
 
   // Check for additional terminals not detected by supports-hyperlinks
   const termProgram = env['TERM_PROGRAM'];

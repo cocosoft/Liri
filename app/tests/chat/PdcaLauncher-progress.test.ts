@@ -168,6 +168,48 @@ describe('P2-C: PDCA 进度回写失败补 warn 日志', () => {
     ).toBe('file_write');
     expect(captured[1]).toHaveLength(0);
   });
+
+  it('快速路径把会话模型随 TAOR 上下文下发（不再退回全局默认 Provider）', async () => {
+    const capturedOptions: Array<Record<string, unknown> | undefined> = [];
+    const deps = {
+      enablePlanDrivenLoop: true,
+      taorLoopFactory: () => ({}) as never,
+      buildTAORContext: (
+        _sid: string,
+        _defs: unknown[],
+        options?: Record<string, unknown>
+      ) => {
+        capturedOptions.push(options);
+        return {};
+      },
+      sessionMap: new Map([
+        [
+          'sess-model',
+          { id: 'sess-model', metadata: { model: 'deepseek-v4-flash' } },
+        ],
+      ]),
+      messageService: {
+        createAssistantMessage: (content: string, opts?: unknown) => ({
+          content,
+          ...(opts as object),
+        }),
+      },
+      persistMessage: () => {},
+      planLoopFactory: (config: Record<string, unknown>) =>
+        new FakePlanDrivenLoop(config) as unknown as PlanDrivenLoop,
+    } as unknown as PdcaLauncherDeps;
+
+    await new PdcaLauncher(deps).launch(
+      'proj1',
+      'desc',
+      'sess-model',
+      undefined,
+      true
+    );
+
+    expect(capturedOptions).toHaveLength(1);
+    expect(capturedOptions[0]?.model).toBe('deepseek-v4-flash');
+  });
 });
 
 // ── 13-P1-1 Step 2（2026-10-06，`任务计划-20261004.md` §20.6）：阻断结果回灌 ──

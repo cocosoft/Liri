@@ -16,7 +16,7 @@ import {
 } from './handler-utils';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 
 const logger = getLogger('http:voice');
@@ -119,7 +119,7 @@ async function ensureDefaultSTTProvidersRegistered(): Promise<void> {
 
   const { isCloudSttExplicitlyEnabled } =
     await import('@openliri/service/services/voice/services/sttBootstrap');
-  const openAIApiKey = configManager.env('OPENAI_API_KEY') || undefined;
+  const openAIApiKey = getRuntimeConfig<string>('ai.openai.apiKey') || undefined;
   await STTRegistry.registerDefaults({
     apiKey: openAIApiKey,
     allowCloudSTT: isCloudSttExplicitlyEnabled(),
@@ -373,7 +373,7 @@ export async function handleSTTTranscribe(
     // 自动注册 STT 提供者（如尚未注册）：复用 registerDefaults（与 voice_input / bridge 同源，
     // 含本地 Whisper + SenseVoice）；云端/流式仍受 LIRI_ALLOW_CLOUD_STT 隐私门约束。
     if (STTRegistry.getAllProviders().length === 0) {
-      const openAIApiKey = configManager.env('OPENAI_API_KEY') || undefined;
+      const openAIApiKey = getRuntimeConfig<string>('ai.openai.apiKey') || undefined;
       await STTRegistry.registerDefaults({
         apiKey: openAIApiKey,
         allowCloudSTT: isCloudSttExplicitlyEnabled(),
@@ -916,7 +916,7 @@ export async function handleListVoiceProviders(
     // 自动注册默认 STT 提供者（如尚未注册）：统一走 registerDefaults，
     // 与 `/v1/voice/transcribe` / voice_input 同源；云端/流式仍受 LIRI_ALLOW_CLOUD_STT 隐私门约束。
     if (STTRegistry.getAllProviders().length === 0) {
-      const openAIApiKey = configManager.env('OPENAI_API_KEY') || undefined;
+      const openAIApiKey = getRuntimeConfig<string>('ai.openai.apiKey') || undefined;
       await STTRegistry.registerDefaults({
         apiKey: openAIApiKey,
         allowCloudSTT: isCloudSttExplicitlyEnabled(),

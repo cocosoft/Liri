@@ -37,6 +37,7 @@
  *   STREAM_HEARTBEAT_MS       静默心跳间隔（默认 45000，见 resolveStreamHeartbeatMs，T-⑥11）
  */
 import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 const logger = getLogger('chat:TurnLivenessWatchdog');
 
 export const DEFAULT_LIVENESS_TIMEOUT_MS = 600_000;
@@ -62,7 +63,7 @@ export interface TurnLivenessOptions {
 
 /** 解析空闲阈值：环境变量优先，非正数/非数字回退默认值（对标 Hermes 配置校验，绝不静默禁用） */
 export function resolveLivenessTimeout(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): number {
   const raw = env['TURN_LIVENESS_TIMEOUT_MS']?.trim();
   if (!raw) return DEFAULT_LIVENESS_TIMEOUT_MS;
@@ -76,7 +77,7 @@ export function resolveLivenessTimeout(
 
 /** 解析采样间隔：环境变量优先，非法/过小回退默认（对标 Hermes MIN_TURN_LIVENESS_POLL_S） */
 export function resolveLivenessPoll(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): number {
   const raw = env['TURN_LIVENESS_POLL_MS']?.trim();
   if (!raw) return DEFAULT_LIVENESS_POLL_MS;
@@ -97,7 +98,7 @@ export function resolveLivenessPoll(
  * （与 `resolveLivenessTimeout` 同口径：绝不静默禁用）。
  */
 export function resolveStreamHeartbeatMs(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): number {
   const raw = env['STREAM_HEARTBEAT_MS']?.trim();
   if (!raw) return DEFAULT_STREAM_HEARTBEAT_MS;

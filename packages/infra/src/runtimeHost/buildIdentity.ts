@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_VERSION } from '@openliri/infra/constants';
 import { resolveProjectRoot } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export type BuildCommitSource = 'env' | 'stamp' | 'git' | 'none';
 
@@ -86,7 +87,7 @@ export function resolveBuildIdentity(
   options: { projectRoot?: string; env?: NodeJS.ProcessEnv } = {}
 ): BuildIdentity {
   const projectRoot = options.projectRoot ?? resolveProjectRoot();
-  const env = options.env ?? process.env;
+  const env = options.env ?? readUtilEnvSnapshot();
   const appVersion = (env.APP_VERSION ?? APP_VERSION ?? 'n/a').trim() || 'n/a';
 
   const injected = env.LIRI_BUILD_COMMIT?.trim();

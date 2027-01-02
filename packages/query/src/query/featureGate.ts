@@ -85,7 +85,7 @@ export function resolveFeatureGate(
   readUserValue: UserFeatureReader = readUserFeatureValue
 ): boolean {
   // env 已显式指定 ⇒ 不读用户设置（与 AlwaysOn 同口径：运维/灰度优先）
-  if (process.env[`FEATURE_${flag}`] !== undefined) return feature(flag);
+  if (configManager.env(`FEATURE_${flag}`) !== undefined) return feature(flag);
   // 准入点是**登记表**：未登记的开关不读用户设置（注入 reader 也不能绕过，零行为变化）
   if (!USER_CONFIG_KEYS[flag]) return feature(flag);
   const userValue = readUserValue(flag);
@@ -107,7 +107,7 @@ export function resolveOptInFeatureGate(
   flag: FeatureFlag,
   readUserValue: UserFeatureReader = readUserFeatureValue
 ): boolean {
-  const env = process.env[`FEATURE_${flag}`];
+  const env = configManager.env(`FEATURE_${flag}`);
   if (env !== undefined) return env === 'true' || env === '1';
   return readUserValue(flag) === true;
 }

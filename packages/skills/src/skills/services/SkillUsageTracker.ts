@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('skills:usage');
 
@@ -143,7 +144,7 @@ export function summarizeSkillUsage(
 }
 
 /** 遥测侧车文件路径：~/.pyapp/data/skills-usage.json */
-function usageFilePath(env: NodeJS.ProcessEnv = process.env): string {
+function usageFilePath(env: NodeJS.ProcessEnv = readUtilEnvSnapshot()): string {
   return join(resolveDataDir(env), 'skills-usage.json');
 }
 

@@ -244,7 +244,9 @@ export class ChatStreamFinalize {
     streamSpan: ReturnType<ReturnType<typeof getOTelTracing>['startSpan']>,
     options?: StreamMessageOptions,
     /** TB-16（2026-09-24）：主循环终止判定（写入 `turn/end.terminationReason`） */
-    terminationReason?: string
+    terminationReason?: string,
+    /** 本流实际分配的 turn 编号（缺省回退事件日志最大 turn） */
+    turnNo?: number
   ): Promise<Message> {
     const deps = this.deps;
 
@@ -329,7 +331,8 @@ export class ChatStreamFinalize {
         session,
         assistantMessage,
         finalResponse,
-        terminationReason
+        terminationReason,
+        turnNo
       );
     } catch (err) {
       turnEndError = err;
@@ -660,7 +663,8 @@ export class ChatStreamFinalize {
     session: ChatSession,
     assistantMessage: Message,
     finalResponse: ChatResponse | null,
-    terminationReason?: string
+    terminationReason?: string,
+    turnNo?: number
   ): Promise<void> {
     const deps = this.deps;
     const hasFinalToolCalls =
@@ -696,7 +700,11 @@ export class ChatStreamFinalize {
     if (awaitingApproval) {
       const persistedTurn = await deps.getStreamMaxTurn(session.id);
       const turn =
-        persistedTurn > 0 ? persistedTurn : deps.getToolRound(session.id) + 1;
+        turnNo && turnNo > 0
+          ? turnNo
+          : persistedTurn > 0
+            ? persistedTurn
+            : deps.getToolRound(session.id) + 1;
       const suspension = getSessionSuspensionRegistry().peek(session.id);
       const appended = await deps.appendStreamEvent(session.id, {
         type: 'session/suspension',
@@ -738,7 +746,11 @@ export class ChatStreamFinalize {
     // turn 编号与 turn/start 一致：turn/start 已写入事件日志，读取最大 turn 即为当前轮编号
     const persistedTurn = await deps.getStreamMaxTurn(session.id);
     const turn =
-      persistedTurn > 0 ? persistedTurn : deps.getToolRound(session.id) + 1;
+      turnNo && turnNo > 0
+        ? turnNo
+        : persistedTurn > 0
+          ? persistedTurn
+          : deps.getToolRound(session.id) + 1;
     // Fix2（2026-09-05）：turn/end 单写者幂等——若该 turn 已被 streamMessageFlow
     // 或本 finalize 写过 end（appendStreamEvent 中央登记），跳过，杜绝双 end。
     // 阶段 A（A1-d）：本轮若以 sessions_yield 让出（act 阶段已登记等待），

@@ -62,6 +62,7 @@ import {
   buildPlanLoopTerminalNotice,
 } from './pdcaLauncherHelpers';
 import { PdcaLauncherHelpersBase } from './pdcaLauncherHelpersBase';
+import { resolveSessionModel } from '../services/sessionModelResolution';
 
 const logger = getLogger('chat:pdcaLauncher');
 
@@ -115,12 +116,17 @@ export abstract class PdcaLauncherLaunchBase extends PdcaLauncherHelpersBase {
       if (useFastPath ?? this.deps.enablePlanDrivenLoop) {
         try {
           const taorLoop = this.deps.taorLoopFactory(sessionId);
+          // 会话模型必须随 TAOR 上下文下发：PDCA 接管轮此前固定传 undefined ⇒
+          // 使用全局默认客户端（真机误用 Gemini 且无凭据，单次卡 63s）。
+          const sessionModel = await resolveSessionModel(
+            this.deps.sessionMap.get(sessionId)
+          );
           // 2026-11-19（真机验证修复）：此前固定传 `[]` ⇒ 模型请求不带 tools ⇒ 步骤无工具可用
           // （表现为 blocked 或"伪造调用文本被当完成"）。改为与聊天发送路径同源的工具集。
           const taorContext = this.deps.buildTAORContext(
             sessionId,
             this.deps.getToolDefinitions?.(sessionId) ?? [],
-            undefined
+            sessionModel ? { model: sessionModel } : undefined
           );
           const deps = createChatManagerTAORDeps(taorContext);
           // 进度回写（档位节流）整段外移为私有方法，P3-2（2026-11-17）：见

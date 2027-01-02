@@ -376,7 +376,9 @@ export interface ChatOrchestratorHost {
     streamSpan: Span,
     options?: StreamMessageOptions,
     /** TB-16（2026-09-24）：主循环终止判定（透传落 `turn/end.terminationReason`） */
-    terminationReason?: string
+    terminationReason?: string,
+    /** 本流实际分配的 turn 编号（收尾只闭合它，不得覆盖并发接管的更新 turn） */
+    turnNo?: number
   ): Promise<Message>;
   /** 回滚轮次启动（streamMessage 工具循环） */
   startRollbackRound(sessionId: string, roundId: number): Promise<unknown>;

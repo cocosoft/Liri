@@ -32,6 +32,7 @@ import {
   type DomainState,
 } from '../domainState.js';
 import type { DomainToolDef } from '../types.js';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export const EVAL_DOMAIN_TOOLS_SPEC_ENV = 'LIRI_EVAL_DOMAIN_TOOLS_SPEC';
 export const EVAL_DOMAIN_STATE_FILE_ENV = 'LIRI_EVAL_DOMAIN_STATE_FILE';
@@ -49,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** 从 env 读规格与状态文件路径；缺失/非法 ⇒ 抛错（fail-closed：不提供任何工具） */
 export function loadDomainToolSpec(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = readUtilEnvSnapshot()
 ): DomainToolServerContext {
   const specPath = env[EVAL_DOMAIN_TOOLS_SPEC_ENV];
   const stateFile = env[EVAL_DOMAIN_STATE_FILE_ENV];

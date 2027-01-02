@@ -1,3 +1,4 @@
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 /** 2026-12-26：知识库 raw 摄取配额（根因：file_read/附件持续摄取无上限，raw 达 4600+ 文件 / 331MB） */
 export interface KnowledgeRawQuota {
   maxFiles: number;
@@ -14,7 +15,7 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 }
 
 export function resolveKnowledgeRawQuota(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = readUtilEnvSnapshot()
 ): KnowledgeRawQuota {
   return {
     maxFiles: parsePositiveInt(

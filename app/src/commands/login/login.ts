@@ -168,7 +168,7 @@ async function executeOAuthLogin(
     await executePostLogin(tokens, {
       onAuthChanged() {
         if (tokens.accessToken) {
-          process.env.Liri_API_KEY = tokens.accessToken;
+          configManager.setEnv('Liri_API_KEY', tokens.accessToken);
         }
       },
     });
@@ -219,7 +219,7 @@ async function executeApiKeyLogin(params: LoginParams): Promise<CommandResult> {
 
   if (loginResult.success) {
     if (loginResult.token) {
-      process.env.Liri_API_KEY = loginResult.token;
+      configManager.setEnv('Liri_API_KEY', loginResult.token);
     }
 
     return {

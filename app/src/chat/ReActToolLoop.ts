@@ -116,6 +116,7 @@ import {
   createNegotiationState,
   type NegotiationState,
 } from './services/NegotiationState';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 export class ReActToolLoop extends ReActLoop<
   ToolLoopInput,
@@ -156,7 +157,8 @@ export class ReActToolLoop extends ReActLoop<
   private static readonly CONVERGE_WINDOW = 5;
   /** 观察点修复（2026-08-26）：会话级总时长上限（默认 3 小时，env 可覆盖） */
   private static readonly MAX_TOTAL_DURATION_MS =
-    Number(process.env.REACT_LOOP_MAX_DURATION_MS) || 3 * 60 * 60 * 1000;
+    getRuntimeConfig<number>('chat.reactLoop.maxDurationMs') ||
+    3 * 60 * 60 * 1000;
   /** 动态工具轮次上限（2026-09-01：长程任务卡壳治理，对标 PDCA max(20, steps*5)）
    *  常量统一来自 loopTurnLimits（调用方分级单一事实来源）：
    *  基础阈值 ctx.maxToolTurns（默认 30，env MAX_TOOL_TURNS/MAX_TAOR_TURNS 可覆盖）；

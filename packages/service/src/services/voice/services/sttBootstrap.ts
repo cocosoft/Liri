@@ -8,8 +8,9 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { STTRegistry } from './sttRegistry';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('services:voice:sttBootstrap');
 
@@ -20,7 +21,7 @@ export interface STTReadiness {
 
 /** 云端 STT 显式开关（G11）：默认 false，只有显式开启才允许注册/升级云端 provider */
 export function isCloudSttExplicitlyEnabled(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): boolean {
   const value = env.LIRI_ALLOW_CLOUD_STT;
   return value === 'true' || value === '1';
@@ -33,7 +34,7 @@ export async function ensureSTTProvidersReady(): Promise<STTReadiness> {
     if (!registerInFlight) {
       // issue #2054：传递显式云端 STT 开关与 API Key，避免云端配置被忽略
       const allowCloudSTT = isCloudSttExplicitlyEnabled();
-      const apiKey = configManager.env('OPENAI_API_KEY') || undefined;
+      const apiKey = getRuntimeConfig<string>('ai.openai.apiKey') || undefined;
       registerInFlight = STTRegistry.registerDefaults({
         apiKey,
         allowCloudSTT,

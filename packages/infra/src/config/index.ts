@@ -47,6 +47,19 @@ export type {
   RuntimeConfigValueType,
 } from './runtimeConfigRegistry.js';
 
+export {
+  CONFIG_FILE_OWNERS,
+  getConfigFileOwner,
+  getConfigOwnershipSnapshot,
+  getRuntimeConfigKeyOwner,
+  listConfigFileOwners,
+} from './configOwnership.js';
+export type {
+  ConfigFileContractRole,
+  ConfigFileOwner,
+  RuntimeConfigKeyOwnership,
+} from './configOwnership.js';
+
 // 导出环境变量注入
 export { injectTrustedWorkspaceFromEnv } from './envInject.js';
 

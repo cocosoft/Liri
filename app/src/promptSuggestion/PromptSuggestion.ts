@@ -2,7 +2,7 @@
  * Prompt Suggestion核心服务模块
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('PromptSuggestion');
@@ -62,7 +62,7 @@ function getAnalytics(): Analytics {
   if (!analytics) {
     analytics = {
       logSuggestionSuppressed: (reason, suggestion, promptId, source) => {
-        if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+        if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
           logger.debug('建议被抑制', { reason, suggestion, promptId, source });
         }
       },
@@ -73,7 +73,7 @@ function getAnalytics(): Analytics {
         promptId,
         generationRequestId
       ) => {
-        if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+        if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
           logger.debug('建议结果', {
             suggestion,
             userInput,

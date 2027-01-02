@@ -6,13 +6,14 @@ import {
   ToolExecutionStatus,
   type ToolResult,
 } from '@openliri/infra/utils/toolContract/ToolResult';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 import type { ShellPolicyDecision, ShellKind } from './shellContract';
 import { evaluateShellPolicy } from './shellPolicy';
 
 export const WRONG_SHELL_ROUTING_ENV_FLAG = 'FEATURE_SHELL_WRONG_SHELL_ROUTING';
 
 export function isWrongShellRoutingEnabled(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = readUtilEnvSnapshot()
 ): boolean {
   return (
     env[WRONG_SHELL_ROUTING_ENV_FLAG] === 'true' ||
@@ -23,7 +24,7 @@ export function isWrongShellRoutingEnabled(
 export function buildWrongShellRoutingDecision(
   shell: ShellKind,
   command: string,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = readUtilEnvSnapshot()
 ): ShellPolicyDecision | null {
   if (!isWrongShellRoutingEnabled(env)) return null;
   const decision = evaluateShellPolicy({ shell, command });
@@ -33,7 +34,7 @@ export function buildWrongShellRoutingDecision(
 export function buildWrongShellRoutingResult(
   shell: ShellKind,
   command: string,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = readUtilEnvSnapshot()
 ): ToolResult<unknown> | null {
   const decision = buildWrongShellRoutingDecision(shell, command, env);
   if (!decision) return null;

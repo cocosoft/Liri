@@ -23,6 +23,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { DEFAULT_OFFICE_CONVERT_TIMEOUT_MS } from '../../constants/mediaLimits';
 import { findExecutableInPath } from './officeRenderAdapter';
 import { DocumentRenderError } from './renderErrors';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('media:doc:office-kit');
 
@@ -181,7 +182,7 @@ function kitRuntimeCandidates(
 export function resolveOfficeKitCli(
   options: OfficeKitResolveOptions = {}
 ): OfficeKitCli | null {
-  const env = options.env ?? process.env;
+  const env = options.env ?? readUtilEnvSnapshot();
   const platform = options.platform ?? process.platform;
   const pyappHome = options.pyappHome ?? resolvePyappHome(env);
   const exeDir = options.exeDir ?? dirname(process.execPath);

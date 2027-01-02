@@ -6,7 +6,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { randomUUID } from 'crypto';
 import { join } from 'path';
 import {
@@ -37,11 +37,11 @@ function getOverlayPath(id: string): string {
  */
 function safeRemoveOverlay(overlayPath: string): void {
   try {
-    if (configManager.env('DEBUG_SPECULATION') === 'true') {
+    if (getRuntimeConfig<string>('promptSuggestion.debugSpeculation') === 'enabled') {
       logger.debug('准备移除叠加层', { overlayPath });
     }
   } catch (error) {
-    if (configManager.env('DEBUG_SPECULATION') === 'true') {
+    if (getRuntimeConfig<string>('promptSuggestion.debugSpeculation') === 'enabled') {
       logger.error('[Speculation] Error removing overlay:', error);
     }
   }
@@ -94,7 +94,7 @@ export async function startSpeculation(
   setAppState?: (state: Partial<SpeculationState>) => void
 ): Promise<SpeculationResult | null> {
   if (currentState.status === 'active') {
-    if (configManager.env('DEBUG_SPECULATION') === 'true') {
+    if (getRuntimeConfig<string>('promptSuggestion.debugSpeculation') === 'enabled') {
       logger.debug('已有活跃推测，跳过');
     }
     return null;
@@ -116,7 +116,7 @@ export async function startSpeculation(
     setAppState(getSpeculationState());
   }
 
-  if (configManager.env('DEBUG_SPECULATION') === 'true') {
+  if (getRuntimeConfig<string>('promptSuggestion.debugSpeculation') === 'enabled') {
     logger.info('推测已开始', { id, suggestion, overlayPath });
   }
 
@@ -138,7 +138,7 @@ export function abortSpeculation(): void {
     return;
   }
 
-  if (configManager.env('DEBUG_SPECULATION') === 'true') {
+  if (getRuntimeConfig<string>('promptSuggestion.debugSpeculation') === 'enabled') {
     logger.info('推测已中止', { id: currentState.id });
   }
 
@@ -154,7 +154,7 @@ export async function acceptSpeculation(): Promise<boolean> {
     return false;
   }
 
-  if (configManager.env('DEBUG_SPECULATION') === 'true') {
+  if (getRuntimeConfig<string>('promptSuggestion.debugSpeculation') === 'enabled') {
     logger.info('推测已接受', { id: currentState.id });
   }
 
@@ -167,7 +167,7 @@ export async function acceptSpeculation(): Promise<boolean> {
  * 检查是否应该启用Speculation
  */
 export function shouldEnableSpeculation(): boolean {
-  if (configManager.env('DEBUG_SPECULATION') === 'false') {
+  if (getRuntimeConfig<string>('promptSuggestion.debugSpeculation') === 'disabled') {
     return false;
   }
 

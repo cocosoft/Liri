@@ -45,6 +45,7 @@ import {
   ErrorSeverity,
   handleError,
 } from '@openliri/infra/error';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('http:authUserStore');
 
@@ -245,7 +246,7 @@ export class AuthUserStore {
    * 不设置环境变量则不播种——不引入默认口令安全风险；损坏文件时不播种也不覆盖。
    */
   private seedAdminFromEnv(): void {
-    const password = process.env['LIRI_ADMIN_PASSWORD'];
+    const password = getRuntimeConfig<string>('auth.adminPassword');
     if (this.loadFailed || !password || this.users.size > 0) return;
     this.addUser('admin', password, 'admin');
     logger.info('auth:adminSeeded', { username: 'admin' });

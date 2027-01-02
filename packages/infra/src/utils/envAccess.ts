@@ -40,3 +40,13 @@ export function readUtilEnvSnapshot(): Record<string, string> {
   }
   return snapshot;
 }
+
+/** 写入运行时 env（统一低层写入口，供无法依赖 config 的低层/工具包使用） */
+export function setUtilEnv(name: string, value: string): void {
+  process.env[name] = value;
+}
+
+/** 删除运行时 env（统一低层删除入口） */
+export function deleteUtilEnv(name: string): void {
+  delete process.env[name];
+}

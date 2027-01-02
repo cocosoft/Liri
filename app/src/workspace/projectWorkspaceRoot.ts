@@ -15,6 +15,7 @@ import {
   PROJECTS_DIRECTORY_SETTING_KEY,
 } from '@openliri/infra/config';
 import { resolveDefaultProjectWorkspaceRoot } from '@openliri/infra/environment';
+import { configManager } from '@openliri/infra/config';
 
 export { PROJECTS_DIRECTORY_SETTING_KEY };
 
@@ -25,7 +26,7 @@ export { PROJECTS_DIRECTORY_SETTING_KEY };
  */
 export function resolveProjectWorkspaceRoot(): string {
   const configured = loadUserSettings()[PROJECTS_DIRECTORY_SETTING_KEY];
-  return resolveDefaultProjectWorkspaceRoot(process.env, {
+  return resolveDefaultProjectWorkspaceRoot(configManager.envSnapshot(), {
     configuredDir: typeof configured === 'string' ? configured : null,
   });
 }

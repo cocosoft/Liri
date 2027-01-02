@@ -31,6 +31,7 @@
 import fs from 'fs';
 import path from 'path';
 import { resolveDataDir } from '@openliri/infra/environment';
+import { readUtilEnv } from '../utils/envAccess';
 import { getLogger } from '@openliri/kernel/loggerFacade';
 // 2026-09-30 G2 倒挂收口：预期中断判据已下沉 core 侧（core 层不得引 infra 层，判据零依赖故可共用）
 import { isAbortReason } from '@openliri/kernel/abortReason';
@@ -79,10 +80,10 @@ export interface AbnormalExitRecord {
 
 /** #2913：解析启动/退出触发源（显式 env 优先，其次识别 dev watcher / test / cli / daemon） */
 export function resolveTriggerSource(): string {
-  const explicit = process.env['LIRI_LAUNCH_SOURCE'];
+  const explicit = readUtilEnv('LIRI_LAUNCH_SOURCE');
   if (explicit && explicit.trim()) return explicit.trim();
   if (
-    process.env['NODE_ENV'] === 'test' ||
+    readUtilEnv('NODE_ENV') === 'test' ||
     process.argv.some((arg) => /(^|[\\/])(vitest|jest|bun-test)/.test(arg))
   ) {
     return 'test';

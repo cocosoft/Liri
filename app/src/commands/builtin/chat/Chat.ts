@@ -24,6 +24,7 @@ import { handleError } from '@openliri/infra/error';
 // G-2/M（2026-10-11，Spec §5-D-1 M）：CLI `/chat` 的日预算闸门与计账
 import { recordDailyBudgetFromUsage } from '@modules/query/DailyBudgetManager';
 import { resolveEntryBudgetDenial } from '@modules/query/dailyBudgetGate';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('Chat');
 
@@ -77,7 +78,7 @@ export class ChatCommand {
         const apiKey =
           config['ai.deepseek.apiKey'] ||
           config.ai?.deepseek?.apiKey ||
-          configManager.env('DEEPSEEK_API_KEY') ||
+          getRuntimeConfig<string>('ai.deepseek.apiKey') ||
           '';
         provider = providerRegistry.getOrCreate('deepseek', { apiKey });
       }
@@ -359,20 +360,20 @@ export class ChatCommand {
         configured:
           !!config['ai.deepseek.apiKey'] ||
           !!config.ai?.deepseek?.apiKey ||
-          !!configManager.env('DEEPSEEK_API_KEY'),
+          !!getRuntimeConfig<string>('ai.deepseek.apiKey'),
       },
       {
         name: 'Anthropic',
         key: 'anthropic',
         configured:
           !!config.ai?.anthropic?.apiKey ||
-          !!configManager.env('ANTHROPIC_API_KEY'),
+          !!getRuntimeConfig<string>('ai.anthropic.apiKey'),
       },
       {
         name: 'OpenAI',
         key: 'openai',
         configured:
-          !!config.ai?.openai?.apiKey || !!configManager.env('OPENAI_API_KEY'),
+          !!config.ai?.openai?.apiKey || !!getRuntimeConfig<string>('ai.openai.apiKey'),
       },
       { name: 'Azure', key: 'azure', configured: !!config.ai?.azure?.apiKey },
       {

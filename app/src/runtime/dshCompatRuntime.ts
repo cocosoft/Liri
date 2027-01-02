@@ -62,7 +62,7 @@ export interface DshCompatPanelStatus {
  * `LIRI_DSH_COMPAT_ENABLED=true` 为启动即装配；`false` 为显式关闭。
  */
 export function isDshCompatEnabled(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): boolean {
   return (
     getRuntimeConfig<string>('runtime.dshCompat.enabled', { env }) !==
@@ -71,7 +71,7 @@ export function isDshCompatEnabled(
 }
 
 export function isDshCompatEager(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): boolean {
   return (
     getRuntimeConfig<string>('runtime.dshCompat.enabled', { env }) === 'eager'
@@ -85,7 +85,7 @@ export function registerDshCompatLazyStarter(
 }
 
 export function getDshCompatPanelStatus(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): DshCompatPanelStatus {
   if (!isDshCompatEnabled(env)) {
     return {
@@ -140,7 +140,7 @@ export function requestDshCompatStart(
 }
 
 export function resolveDshCompatPaths(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): DshRuntimePaths {
   const profileName = getRuntimeConfig<string>('runtime.dshCompat.profile', {
     env,

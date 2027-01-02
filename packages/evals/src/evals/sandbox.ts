@@ -55,6 +55,7 @@ import {
   EVAL_DOMAIN_TOOLS_SPEC_ENV,
 } from '@modules/evals/benchmarks/domainToolServer.js';
 import { EVAL_DOMAIN_TOOLS_ENV } from '@openliri/infra/permission/evalDomainAllowlist';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export interface EvalSandbox {
   /** 临时根（本次评测全部产物） */
@@ -353,7 +354,7 @@ export async function createSandbox(opts: {
     {
       cwd: join(opts.repoRoot, 'app'),
       env: {
-        ...process.env,
+        ...readUtilEnvSnapshot(),
         // P0-4（2026-10-04，D-5）：重定向 `HOME`（POSIX）/ `USERPROFILE`（Windows）到隔离 home ——
         // 否则 shell 的 `~` 仍指**真实** home ⇒ 沙箱内 bash 可读真实 `~/.pyapp/config.json` / `credentials.json`。
         HOME: home,

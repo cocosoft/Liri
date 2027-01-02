@@ -121,7 +121,7 @@ export class CliRunner {
 
       const { stdout } = await execAsync(command, {
         cwd: opts.cwd,
-        env: { ...process.env, ...opts.env },
+        env: { ...configManager.envSnapshot(), ...opts.env },
         timeout: opts.timeout,
         shell: shellPath,
         maxBuffer: opts.maxBuffer,
@@ -178,7 +178,7 @@ export class CliRunner {
   ): ChildProcess {
     const proc = spawn(command, args, {
       cwd: options?.cwd ?? this.options.cwd,
-      env: { ...process.env, ...options?.env },
+      env: { ...configManager.envSnapshot(), ...options?.env },
       shell: this.options.shell,
       stdio: ['pipe', 'pipe', 'pipe'],
     });

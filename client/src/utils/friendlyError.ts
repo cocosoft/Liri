@@ -100,6 +100,20 @@ function withOriginalInfo(message: string, raw: string): string {
 }
 
 /**
+ * 后端已经给出可读的中文业务文案（如「读取会话输入队列失败」）时直接透传，
+ * 不再退化成笼统的「操作异常」；含技术栈/异常类型/系统错误码的原始串不直通。
+ */
+const TECHNICAL_RAW_HINT =
+  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError|Error:|Exception|SQLITE|ECONN|ENOENT|ETIMEDOUT|EPERM|EACCES|stack|undefined|null)\b/i;
+
+function isReadableBusinessMessage(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (!/[\u4e00-\u9fff]/.test(trimmed)) return false;
+  return !TECHNICAL_RAW_HINT.test(trimmed);
+}
+
+/**
  * 将技术异常翻译为用户可读的中文提示
  *
  * @returns "人看得懂的信息\n\n（原异常信息）"
@@ -132,7 +146,8 @@ export function friendlyErrorMessage(error: unknown): string {
     }
   }
 
-  // 3. 没有匹配，返回原文
+  // 3. 没有匹配：可读的业务文案直通，其余兜底为「操作异常」
+  if (isReadableBusinessMessage(raw)) return raw;
   return withOriginalInfo(i18n.t("errors.operationFailed"), raw);
 }
 

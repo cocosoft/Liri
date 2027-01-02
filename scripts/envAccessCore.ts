@@ -149,6 +149,21 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     reason: '功能开关 env 适配器（FEATURE_* 覆盖读取点）',
   },
   {
+    pathPrefix: 'packages/kernel/src/core/featureFlags.ts',
+    reason:
+      'kernel 层特性开关 env 适配器（FEATURE_* / 构建变体；kernel 为最底层，不依赖 infra config）',
+  },
+  {
+    pathPrefix: 'packages/kernel/src/core/ports.ts',
+    reason:
+      'kernel 核心端口解析的环境默认注入点（kernel 为最底层，不依赖 infra config）',
+  },
+  {
+    pathPrefix: 'packages/kernel/src/core/utils/Performance.ts',
+    reason:
+      'kernel 性能开关的环境默认读取（NODE_ENV；kernel 为最底层，不依赖 infra config）',
+  },
+  {
     pathPrefix: 'app/src/entrypoints/',
     reason: '启动/入口参数与环境装配白名单',
   },
@@ -163,6 +178,11 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
   {
     pathPrefix: 'app/src/pyapp.ts',
     reason: '进程入口（启动参数/环境最早期读取）',
+  },
+  {
+    pathPrefix: 'app/src/mainLaunchFlow.ts',
+    reason:
+      '启动引导（加载配置前注入 LIRI_HOME 数据根目录并编排启动模式；bootstrap 边界）',
   },
   {
     pathPrefix: 'packages/plugins/src/plugins/host/',
@@ -181,6 +201,16 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     reason: '常量默认值 env 读取适配器（无环低层默认表）',
   },
   {
+    pathPrefix: 'packages/infra/src/constants/common.ts',
+    reason:
+      '常量层 APP_VERSION 环境读取（constants 为无依赖低层；避免 constants→utils→environment→constants 内环）',
+  },
+  {
+    pathPrefix: 'packages/infra/src/constants/taskLimits.ts',
+    reason:
+      '任务并发/规模上限常量层的 env 读取（文件为无依赖 leaf，避免 constants→utils→environment→constants 内环）',
+  },
+  {
     pathPrefix: 'packages/infra/src/utils/envAccess.ts',
     reason: 'infra 低层 env 读取适配器（与 configManager.env 等价，解环单点）',
   },
@@ -197,10 +227,83 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     reason: 'CLI 调试环境变量开关/子进程 env 展示边界',
   },
   {
+    pathPrefix: 'app/src/acp/client.ts',
+    reason:
+      'ACP 客户端子进程 spawn 环境透传边界（spawn env 快照/剥离 keys；acp 为 core 层，不依赖 infra config）',
+  },
+  {
+    pathPrefix: 'app/src/ink/utils/env.ts',
+    reason:
+      'Ink UI 层环境读取适配器（UI 层不依赖 infra config；ink 组件统一经此读取）',
+  },
+  {
     pathPrefix: 'packages/plugins/src/plugins/utils/pluginSignature.ts',
     reason: '第三方插件签名信任锚/开关环境读取边界（T25-08 安全凭据适配器）',
   },
 ];
+
+/**
+ * 平台 / 终端环境事实（CFG-1/6，2027-01-02）。
+ *
+ * 由 OS / shell / 终端注入（NODE_ENV、PATH、APPDATA、TERM_PROGRAM、TMUX 等），
+ * **不属于应用配置**：不进 `RUNTIME_CONFIG_DEFINITIONS`，`configManager.env('...')`
+ * 读取这些 key 既不算未登记配置，也不计入 `configManagerEnvKeys` 基线。
+ * 仅收标准 OS / shell / 终端键（统一大写存储、比较时大小写不敏感）；Liri 自有配置
+ * （`LIRI_*` / `FEATURE_*` / `DEBUG_*` / `PYAPP_*` 等）不在此列，仍须登记注册表。
+ */
+export const PLATFORM_ENV_KEYS: ReadonlySet<string> = new Set([
+  // 运行时模式
+  'NODE_ENV',
+  // OS / shell 基础
+  'PATH',
+  'PATHEXT',
+  'COMSPEC',
+  'SHELL',
+  'HOME',
+  'USERPROFILE',
+  'USERNAME',
+  'COMPUTERNAME',
+  'HOSTNAME',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'SYSTEMROOT',
+  'SYSTEMDRIVE',
+  'PROGRAMFILES',
+  'PROGRAMFILES(X86)',
+  'PROGRAMW6432',
+  'PROGRAMDATA',
+  'APPDATA',
+  'LOCALAPPDATA',
+  // 终端 / 会话
+  'TERM',
+  'TERM_PROGRAM',
+  'TERM_PROGRAM_VERSION',
+  'COLORTERM',
+  'TMUX',
+  'WT_SESSION',
+  'STY',
+  'KITTY_WINDOW_ID',
+  'LC_TERMINAL',
+  'MSYSTEM',
+  'VTE_VERSION',
+  'ZED_TERM',
+  'CONEMUANSI',
+  'CONEMUPID',
+  'CONEMUTASK',
+  'SSH_CONNECTION',
+  'VISUAL',
+  'EDITOR',
+  // 区域设置
+  'LANG',
+  'LC_ALL',
+  'LC_MESSAGES',
+]);
+
+/** 是否为平台/终端环境事实 key（大小写不敏感） */
+export function isPlatformEnvKey(key: string): boolean {
+  return PLATFORM_ENV_KEYS.has(key.toUpperCase());
+}
 
 /**
  * 剥离注释与字符串/模板字面量内容（保留换行与引号占位），使扫描只命中真实代码。
@@ -460,6 +563,7 @@ export function evaluateEnvAccess(
   // CFG-1/6：configManager.env 字面量 key 新增且未登记注册表 ⇒ 阻断
   for (const key of Object.keys(currentConfigManagerKeys).sort()) {
     if (registeredEnvVars.has(key)) continue;
+    if (isPlatformEnvKey(key)) continue;
     if (Object.prototype.hasOwnProperty.call(baselineConfigKeys, key)) continue;
     violations.push(
       `新增未登记配置 key：configManager.env('${key}')（${currentConfigManagerKeys[key]} 处）—— 先在 packages/infra/src/config/runtimeConfigRegistry.ts 登记 envVar 并改用 getRuntimeConfig`
@@ -522,6 +626,7 @@ export function buildEnvAccessBaseline(
   }
   const keys: Record<string, number> = {};
   for (const key of Object.keys(configManagerEnvKeys).sort()) {
+    if (isPlatformEnvKey(key)) continue;
     keys[key] = configManagerEnvKeys[key];
   }
   return {

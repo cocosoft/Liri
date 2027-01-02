@@ -7,6 +7,7 @@ import { ServerStatus } from './types/index.js';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('tools:lsp:LSPServer');
 
 /**
@@ -81,7 +82,7 @@ export class LSPServer {
         {
           cwd: this.config.cwd || process.cwd(),
           env: {
-            ...process.env,
+            ...readUtilEnvSnapshot(),
             ...this.config.env,
           },
           stdio: ['pipe', 'pipe', 'pipe'],

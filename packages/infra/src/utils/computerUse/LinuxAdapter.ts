@@ -29,6 +29,7 @@ import { handleError } from '@openliri/kernel/errorHandler';
 import { getLogger } from '@openliri/kernel/loggerFacade';
 // 2026-11-21（P0）：数字入参范围校验（几何参数会拼进命令行参数）
 import { requireInt, requireNumber } from './safety';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('utils:computerUse:LinuxAdapter');
 
 const execAsync = promisify(execFile);
@@ -71,7 +72,7 @@ export class LinuxComputerUseAdapter implements ComputerUseAdapter {
    * Wayland 下 xdotool 不可用
    */
   private isX11Session(): boolean {
-    const sessionType = process.env.XDG_SESSION_TYPE || '';
+    const sessionType = readUtilEnv('XDG_SESSION_TYPE') || '';
     return sessionType.toLowerCase() !== 'wayland';
   }
 

@@ -6,6 +6,7 @@ import {
   createRuntimeRedactEngine,
   RuntimeRedactEngine,
 } from './RuntimeRedactEngine';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 /**
  * 脱敏模式
@@ -45,7 +46,7 @@ export const DEFAULT_REDACT_CONFIG: RedactConfig = {
  * @returns 脱敏配置
  */
 export function loadRedactConfigFromEnv(): RedactConfig {
-  const redactEnv = process.env['REDACT_ENABLED'];
+  const redactEnv = readUtilEnv('REDACT_ENABLED');
 
   let mode: RedactMode = 'enabled';
 

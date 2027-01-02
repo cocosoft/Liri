@@ -18,6 +18,7 @@ import {
   SHELL_STATUS_ABORTED,
   SHELL_STATUS_ERROR,
 } from './shellContract';
+import { resolvePowerShellExecutable } from './powerShellExecutable';
 
 export interface NormalizeShellFailureInput {
   aborted?: boolean;
@@ -161,7 +162,7 @@ function shellSpawnSpec(
   }
   if (shell === 'pwsh') {
     return {
-      program: 'pwsh',
+      program: resolvePowerShellExecutable(),
       args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command],
       options: {},
     };

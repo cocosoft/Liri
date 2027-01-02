@@ -18,6 +18,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveProjectRoot } from '@openliri/infra/environment';
 import { SANDBOX_HELPER_BIN_DIR } from '../SandboxTypes';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /** helper 可执行文件名（与 Cargo/native 无关，纯 C 编译产物） */
 export const LANDLOCK_HELPER_BIN_NAME = 'landlock-run';
@@ -68,7 +69,7 @@ export function resolveLandlockHelperPath(
   const platform = input.platform ?? process.platform;
   if (platform !== 'linux') return LANDLOCK_HELPER_BIN_NAME;
 
-  const env = input.env ?? process.env;
+  const env = input.env ?? readUtilEnvSnapshot();
   const explicit = env[LANDLOCK_HELPER_ENV]?.trim();
   if (explicit) return explicit;
 

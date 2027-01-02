@@ -24,6 +24,7 @@ import {
   isSafePathSegment,
   resolveDataSubDir,
 } from '@openliri/infra/environment';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import {
@@ -80,13 +81,13 @@ const DEFAULT_PROJECT_HISTORY_MAX_FILES = 366;
 const HISTORY_FILE_RE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
 
 function resolveRetentionDays(): number {
-  const raw = process.env['LIRI_PROJECT_HISTORY_RETENTION_DAYS'];
+  const raw = readUtilEnv('LIRI_PROJECT_HISTORY_RETENTION_DAYS');
   const n = raw === undefined ? NaN : Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : DEFAULT_RETENTION_DAYS;
 }
 
 function resolveMaxHistoryFiles(): number {
-  const raw = process.env['LIRI_PROJECT_HISTORY_MAX_FILES'];
+  const raw = readUtilEnv('LIRI_PROJECT_HISTORY_MAX_FILES');
   const n = raw === undefined ? NaN : Number(raw);
   return Number.isFinite(n) && n > 0
     ? Math.floor(n)

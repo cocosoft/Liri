@@ -17,6 +17,7 @@ import {
   evaluateEnvAccess,
   findDeadLegacyFlagReferences,
   collectConfigManagerEnvLiteralKeys,
+  isPlatformEnvKey,
   type EnvAccessBaseline,
 } from '../../../scripts/envAccessCore.js';
 
@@ -185,6 +186,39 @@ describe('lint:env-access 核心（CFG-6）', () => {
       },
     ]);
     expect(keys).toEqual({ REAL_KEY: 2 });
+  });
+
+  test('CFG-1/6 平台 env：标准 OS/终端 key 不需注册表、不进基线；Liri 配置 key 仍需登记', () => {
+    expect(isPlatformEnvKey('NODE_ENV')).toBe(true);
+    expect(isPlatformEnvKey('Path')).toBe(true);
+    expect(isPlatformEnvKey('ProgramFiles(x86)')).toBe(true);
+    expect(isPlatformEnvKey('LIRI_NEW_KEY')).toBe(false);
+    const baseline: EnvAccessBaseline = {
+      version: 1,
+      allowlist: [],
+      files: {},
+      inventory: {},
+      configManagerEnvKeys: {},
+    };
+    const ok = evaluateEnvAccess({}, baseline, new Set(), {
+      NODE_ENV: 2,
+      TERM_PROGRAM: 1,
+      'ProgramFiles(x86)': 1,
+    });
+    expect(ok.violations).toEqual([]);
+    const built = buildEnvAccessBaseline(
+      {},
+      [],
+      'test-reason',
+      { TERM_PROGRAM: 1, LIRI_NEW_KEY: 1 }
+    );
+    expect(built.configManagerEnvKeys).toEqual({ LIRI_NEW_KEY: 1 });
+    const bad = evaluateEnvAccess({}, baseline, new Set(), {
+      LIRI_NEW_KEY: 1,
+      TMUX: 1,
+    });
+    expect(bad.violations.some((v) => v.includes('LIRI_NEW_KEY'))).toBe(true);
+    expect(bad.violations.some((v) => v.includes('TMUX'))).toBe(false);
   });
 
   test('基线缺失分类/owner ⇒ 校验失败（无未分类）', () => {

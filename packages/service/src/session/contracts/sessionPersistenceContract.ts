@@ -11,6 +11,7 @@
  */
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { LiriEvent, LiriEventType } from '../types/events';
+import type { SessionInvariantViolation } from '../state/sessionInvariant';
 
 /** 2026-12-25：v2 生产默认代（v1 通过默认迁移链只读内存迁移 / 写打开发布 v2 文件） */
 export const SESSION_FORMAT_GENERATION = 2 as const;
@@ -132,6 +133,8 @@ export interface SessionAppendFailure {
     | 'SESSION_OWNERSHIP_LOST'
     | 'IO_ERROR';
   message: string;
+  /** `SESSION_INVARIANT_VIOLATION` 时的结构化违规详情（诊断用） */
+  violation?: SessionInvariantViolation;
 }
 
 export type SessionAppendResult = SessionAppendSuccess | SessionAppendFailure;

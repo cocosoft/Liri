@@ -43,6 +43,7 @@ import {
 } from '@openliri/tool-base/utils/ToolUtils';
 import type { InterruptBehavior } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 import {
   BashSecurityAnalyzer,
   securityIntegrationService,
@@ -283,7 +284,7 @@ export function buildBashSpawnEnv(
 ): { env: NodeJS.ProcessEnv; stripped: string[] } {
   const sanitized = sanitizeCallerEnv(callerEnv || {});
   const env: NodeJS.ProcessEnv = {
-    ...stripSensitiveEnv(opts.parentEnv ?? process.env),
+    ...stripSensitiveEnv(opts.parentEnv ?? readUtilEnvSnapshot()),
     ...sanitized.env,
   };
   if (opts.isWindows) {

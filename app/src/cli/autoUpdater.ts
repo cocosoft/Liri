@@ -5,6 +5,7 @@
 
 import chalk from 'chalk';
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import type { UpdateChannel } from '@openliri/infra/constants/product';
 import { GitHubReleaseFetcher } from './updater/GitHubReleaseFetcher';
 import { UpdateDownloader } from './updater/UpdateDownloader';
@@ -41,8 +42,8 @@ export class AutoUpdater {
     };
 
     this.currentVersion =
-      process.env['npm_package_version'] ||
-      process.env['Liri_VERSION'] ||
+      readUtilEnv('npm_package_version') ||
+      readUtilEnv('Liri_VERSION') ||
       '1.0.0';
 
     this.fetcher = new GitHubReleaseFetcher(
@@ -220,7 +221,7 @@ export class AutoUpdater {
    * 获取更新命令提示
    */
   private getUpdateCommand(): string {
-    const hasGlobal = process.env['npm_config_global'];
+    const hasGlobal = readUtilEnv('npm_config_global');
     return hasGlobal ? 'npm update -g Liri' : 'bun run update';
   }
 

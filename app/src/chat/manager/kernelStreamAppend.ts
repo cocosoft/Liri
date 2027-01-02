@@ -87,7 +87,23 @@ export function createKernelStreamAppend(
 
     const result = await runtime.append(sessionId, input);
     if (!result.ok) {
-      return { ok: false, reason: result.code, tailSeq: 0 };
+      const failure = {
+        ok: false,
+        tailSeq: 0,
+        ...(result.message ? { message: result.message } : {}),
+        ...(result.violation ? { violation: result.violation } : {}),
+      };
+      // 新内核把「重复 turn/end」判为不变量违规；对调用方保持既有幂等语义
+      // （duplicate-turn-end），同时保留结构化 violation 供诊断日志留痕。
+      if (
+        event.type === 'turn/end' &&
+        result.code === 'SESSION_INVARIANT_VIOLATION' &&
+        result.violation?.code === 'ILLEGAL_TRANSITION' &&
+        result.violation.detail?.['reason'] === 'turn/end without open turn'
+      ) {
+        return { ...failure, reason: 'duplicate-turn-end' };
+      }
+      return { ...failure, reason: result.code };
     }
     if (KERNEL_DURABLE_EVENT_TYPES.has(event.type)) {
       try {

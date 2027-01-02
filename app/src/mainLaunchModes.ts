@@ -12,6 +12,8 @@ import {
   getPhaseSummary,
 } from '@openliri/infra/performance/StartupProfiler';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
+import { configManager } from '@openliri/infra/config';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import {
   resolveProjectRoot,
   resolveDataDir,
@@ -119,7 +121,7 @@ export async function launchDaemon(options: LaunchOptions): Promise<void> {
   // 之前走 launchRepl(useLegacyRepl=true) 的问题：后台 no-tty 下 stdin EOF 立即触发
   //   REPL 退出 → launchDaemon return → HTTP 没 listen 进程就自杀 → 前端 127.0.0.1:18990 连不上
   // 端口解析 + 占用顺延 + 实际端口写回 env 统一在 `startLaunchHTTPServer`（同 launchREPL）
-  const httpHost = process.env.LIRI_HTTP_HOST?.trim() || LOCAL_HTTP_HOST;
+  const httpHost = readUtilEnv('LIRI_HTTP_HOST')?.trim() || LOCAL_HTTP_HOST;
   let httpPort = resolveHttpPort();
 
   const { startHTTPServer, startLaunchHTTPServer } =
@@ -136,7 +138,7 @@ export async function launchDaemon(options: LaunchOptions): Promise<void> {
       );
     }
     setActiveHttpService(httpService);
-    process.env.LIRI_HTTP_STARTED = '1';
+    configManager.setEnv('LIRI_HTTP_STARTED', '1');
     logger.info(`HTTP 服务已启动: http://${httpHost}:${httpPort}`);
   } catch (e: unknown) {
     const errMsg = e instanceof Error ? e.message : String(e);
@@ -306,8 +308,8 @@ export function launchHealthcheck(): void {
   console.log('=== Liri healthcheck ===');
   console.log(`version: ${APP_VERSION}`);
   console.log(`platform: ${process.platform}-${process.arch}`);
-  console.log(`projectDir: ${process.env.LIRI_PROJECT_DIR ?? '(unset)'}`);
-  console.log(`home: ${process.env.LIRI_HOME ?? '(unset)'}`);
+  console.log(`projectDir: ${readUtilEnv('LIRI_PROJECT_DIR') ?? '(unset)'}`);
+  console.log(`home: ${readUtilEnv('LIRI_HOME') ?? '(unset)'}`);
   console.log('bootstrap: ok');
   console.log('LIRI_HEALTHCHECK_OK');
   process.exit(0);

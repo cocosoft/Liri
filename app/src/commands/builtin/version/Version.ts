@@ -14,6 +14,7 @@ import type { CommandContext } from '@modules/commands';
 
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 const logger = getLogger('commands:builtin:version:Version');
 
 /**
@@ -48,7 +49,7 @@ function readPackageInfo(): Record<string, unknown> {
   if (!cachedPackage) {
     cachedPackage = {
       name: 'Liri',
-      version: process.env.APP_VERSION || '0.0.0',
+      version: configManager.env('APP_VERSION') || '0.0.0',
       description: '基于 TypeScript + Rust 架构的 AI Agent 项目',
     };
   }
@@ -64,7 +65,7 @@ function getVersionInfo() {
 
   return {
     appName: pkg.name || 'Liri',
-    version: pkg.version || process.env.APP_VERSION || '0.0.0',
+    version: pkg.version || configManager.env('APP_VERSION') || '0.0.0',
     description: pkg.description || '',
     nodeVersion: process.version,
     platform: process.platform,

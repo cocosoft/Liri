@@ -5,6 +5,8 @@
  * 同一轮只提示一次，同一文件多次修改不重复计数，跨轮重置；可通过环境变量关闭/调阈值豁免。
  */
 
+import { configManager } from '@openliri/infra/config';
+
 export const MULTI_FILE_PATCH_WARDEN_DEFAULT_THRESHOLD = 3;
 
 const MUTATING_FILE_TOOLS = new Set([
@@ -22,14 +24,15 @@ export function resolveMultiFilePatchWardenConfig(): {
   enabled: boolean;
   threshold: number;
 } {
-  const rawEnabled = process.env['MULTI_FILE_PATCH_WARDEN'];
+  const env = configManager.envSnapshot();
+  const rawEnabled = env['MULTI_FILE_PATCH_WARDEN'];
   const enabled = !(
     rawEnabled === '0' ||
     rawEnabled === 'false' ||
     rawEnabled === 'off'
   );
   const parsed = Number(
-    process.env['MULTI_FILE_PATCH_WARDEN_THRESHOLD'] ??
+    env['MULTI_FILE_PATCH_WARDEN_THRESHOLD'] ??
       MULTI_FILE_PATCH_WARDEN_DEFAULT_THRESHOLD
   );
   const threshold =

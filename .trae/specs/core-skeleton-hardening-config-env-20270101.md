@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02 第一/二/三批：CFG-0 / CFG-1 / CFG-3 / CFG-5 部分 / CFG-6；CFG-2 存量迁移与 CFG-4 分层收口待续）** —— 实施记录见 §7/§8/§9
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→293 迁移中（平台 env 36 个单列）；CFG-4/5 部分收口）** —— 实施记录见 §7–§23；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -166,3 +166,159 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`cd app && bun run lint:env-access` → ✅；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`bun run lint:arch` → 0 错 0 警告；`bun run lint:doc-code` ✅。
 
 **尚未实施（如实）**：CFG-2 存量仍 203 处 / 144 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 12. 实施记录（2027-01-02，第六批 · app 运行时默认参数与旧开关）
+
+- **CFG-1 注册表扩展**：12 → **13** key：新增 `promptSuggestion.nonInteractive`（`PYAPP_NON_INTERACTIVE`，boolean，默认 false）。
+- **CFG-2 迁移（19 处 / 6 文件 + allowlist 1 文件）**：
+  - `app/src/chat/services/TurnLivenessWatchdog.ts`：3 处默认参数 → `configManager.envSnapshot()`。
+  - `app/src/runtime/dshCompatRuntime.ts`：4 处默认参数 → `configManager.envSnapshot()`。
+  - `app/src/cli/autoUpdater.ts`：3 处 → `configManager.envSnapshot()`。
+  - `app/src/promptSuggestion/PromptSuggestionConfig.ts`：3 处 → `configManager.env('DEBUG_PROMPT_SUGGESTION')` / `configManager.env(envKey)` / `getRuntimeConfig('promptSuggestion.nonInteractive')`。
+  - `app/src/infrastructure/http/handlers/files-handlers.ts`：3 处 → environment 路径 resolver（`resolveOutputDir` / `resolveDownloadsDir` / `resolveAttachmentsDir`），不再直接读 `OUTPUT_DIR` / `DOWNLOADS_DIR` / `ATTACHMENTS_DIR` 旧 env 覆盖。
+  - `app/src/mainLaunchFlow.ts`：登记 bootstrap allowlist（加载配置前注入 `LIRI_HOME`）；删除 `LIRI_USE_LEGACY_MODULE_SYSTEM` 旧版模块系统开关守卫（CFG-3 死开关清理）。
+- **CFG-6 基线下降**：非 allowlist 直接 `process.env` 冻结面 **203 处 / 144 文件 → 184 处 / 138 文件**（总扫描 352 处 / 175 文件；allowlist 命中 37 文件；`configManager.env` 字面量 key 335 个；注册表 13 个 envVar）。
+
+**验证（实跑）**：`cd app && bun run lint:env-access` → ✅；定向测试 50 pass / 10 文件（TurnLivenessWatchdog / dshCompatBoundary / files-registry-contract / runtimeConfigRegistry / envAccessGate 等）；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`bun run lint:arch` → 0 错 0 警告。
+
+**尚未实施（如实）**：CFG-2 存量仍 184 处 / 138 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 13. 实施记录（2027-01-02，第七批 · shell / secret / mcp / bridge + kernel 白名单）
+
+- **CFG-2 迁移（12 处 / 4 文件）+ allowlist（2 文件）**：
+  - `packages/tool-runtime/src/tool-runtime/shell/shellRouting.ts`：3 处默认参数 → `readUtilEnvSnapshot()`。
+  - `packages/channels/src/channels/secrets/ChannelSecretStore.ts`：3 处 → `configManager.envSnapshot()`。
+  - `packages/mcp/src/mcp/MCPSecurityFilter.ts`：3 处 → `configManager.env(key)`（逐 key，保留 Windows 环境变量名大小写不敏感语义）。
+  - `packages/service/src/bridge/utils/bridgeConfig.ts`：3 处 → `configManager.envSnapshot()`。
+  - `packages/kernel/src/core/featureFlags.ts`、`packages/kernel/src/core/ports.ts` → 结构性 allowlist（kernel 最底层不依赖 infra config）。
+  - 顺带修复：`PlatformHints.ts`、`autoUpdater.ts` 改用 `readUtilEnv`，避免 Windows 下 `envSnapshot` 大小写敏感问题。
+- **CFG-6 基线下降**：**184/138 → 166/132**（总扫描 340/171；allowlist 命中 39 文件；`configManager.env` 字面量 key 335 个；注册表 13 个 envVar）。
+
+**验证（实跑）**：`bun run lint:env-access` ✅；`lint:arch` 0 错 0 警告；定向测试 47 pass / 7 文件；app `tsc` 0；kernel / tool-runtime / channels / service 独立 `tsc` 0（mcp 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）。
+
+**尚未实施（如实）**：CFG-2 存量仍 166 处 / 132 文件；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 14. 实施记录（2027-01-02，第八批 · CFG-4/5 收口 + 后续计划）
+
+- **CFG-4 部分收口**：
+  - 新增 `packages/infra/src/config/configOwnership.ts`：`CONFIG_FILE_OWNERS`（9 类：`global-config` / `user-settings` / `project-settings` / `local-settings` / `flag-settings` / `policy-settings` / `config-layers` / `workspace-config` / `environment-profile`，各带 owner / location / role），`getConfigFileOwner`、`getRuntimeConfigKeyOwner`、`getConfigOwnershipSnapshot` 诊断查询；从 `@openliri/infra/config` 导出。
+  - `app/tests/config/configOwnership.test.ts`：4 例 —— 元数据完整性、`environment-profile`=capability-snapshot / `workspace-config`=domain-local、runtime key owner 查询、**RuntimeConfigSnapshot 只能由 ConfigManager 写入**（单一 config 来源源码守卫）。
+  - `environmentProfile.ts` 头部标注非配置的能力快照（capability-snapshot），不进入 ConfigManager / RuntimeConfigSnapshot / runtimeConfigRegistry。
+  - 现状结论：`RuntimeConfigSnapshot` 当前只有 `ConfigManager` 写入（单一来源已成立并被测试守护）；`LiriConfigManager` 不读 env / configManager（domain-local）；`ConfigLayersService` 目前是 `UnifiedConfigManager.resolveLayersConfig` 的合并解析器（CLI 使用），尚未写回 ConfigManager → 列入后续计划。
+- **CFG-5 部分收口**：`project_rules.md §1.4` 增加“环境变量命名与读取规范（CFG-5）”：命名归属（`LIRI_*` / `FEATURE_*` / `SECURITY_*` / `LOG_*` / `CHANNEL_*` / `A2A_*` / `OTEL_*` / `PROVIDER_<NAME>_*`；供应商标准凭据名为生态例外）、存量遗留（`PYAPP_*` / `Liri_*` 只减不增）、读取入口（registry → getRuntimeConfig / configManager.env(Snapshot) / readUtilEnv(Snapshot) / allowlist）、新 key 门禁、路径类 env 走 environment resolver；`lint:doc-code` ✅。
+- **后续计划文档**：新增 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)：CFG-2 剩余 166/132（Top 30 文件 + owner 分布 + 迁移策略 + Windows 大小写踩坑）、335 个 configManager literal key、CFG-4/5 待续项、`followup-legacy-migration-cleanup` 9 项现状排查（均尚未开始）与顺序执行建议、验收命令。
+
+**验证（实跑）**：`bun test tests/config/configOwnership.test.ts tests/config/runtimeConfigRegistry.test.ts tests/gates/envAccessGate.test.ts` → 24 pass；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:env-access` ✅（全量 340/171；基线 166/132；allowlist 39；注册表 13 envVar）。
+
+## 15. 实施记录（2027-01-02，Round 9 / CFG-2 第八批 · app 域 + 统一 env 写入口）
+
+- **CFG-1 注册表扩展**：13 → **15** key：新增 `infrastructure.http.tenantSelfRegister`（`LIRI_TENANT_SELF_REGISTER`，boolean，默认 false）与 `infrastructure.http.allowPublicRegister`（`LIRI_ALLOW_PUBLIC_REGISTER`，boolean，默认 false = fail-closed）。
+- **ConfigManager 统一写入口**：新增 `setEnv(name, value)`（Allowlisted 的配置基础设施本体），业务代码回写 env 改走 `configManager.setEnv`（过渡性 API；新代码优先显式配置 / registry override）。
+- **CFG-2 迁移（21 处 / 10 文件 + allowlist 1 文件 = 23 处 / 11 文件）**：
+  - `app/src/chat/multiFilePatchWarden.ts`：2 处 → `configManager.envSnapshot()`。
+  - `app/src/chat/yield/SettlementOutbox.ts`：2 处 → `configManager.env('NODE_ENV')` / `configManager.env('LIRI_DATA_DIR')`。
+  - `app/src/commands/builtin/version/Version.ts`：2 处 → `configManager.env('APP_VERSION')`。
+  - `app/src/infrastructure/http/handlers/auth-handlers.ts`：2 处 → 新注册 boolean key（`getRuntimeConfig`）。
+  - `app/src/infrastructure/http/a2a/discoverySidecar.ts`：2 处 → `configManager.env(ENV_HOST/ENV_PORT)`。
+  - `app/src/infrastructure/http/handlers/chat-handlers.ts`：2 处 → `readUtilEnv('LIRI_HOME'/'LIRI_DATA_DIR')`。
+  - `packages/evals/src/evals/externalExecutables.ts`：3 处默认注入 → `readUtilEnvSnapshot()`。
+  - `app/src/commands/login/login.ts`（2）、`app/src/commands/builtin/onboard/onboardHelpers.ts`（2）、`app/src/ai/models/ModelManager.ts`（2）的 env 写回 → `configManager.setEnv(...)`。
+  - `app/src/acp/client.ts`：acp 属 core 层不可依赖 infra/config ⇒ 保留原样并登记结构性 allowlist（ACP 子进程 spawn env 透传边界）。
+- **CFG-6 基线下降**：**166/132 → 143/121**（全量扫描 340/171 → 320/161；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate → 24 pass；受影响域测试：9 文件 46 pass（acp / multiFilePatchWarden / loginOAuth / onboardWizard / discoverySidecar / chatStreamExecution / loginAsyncVerify / externalExecutables）；另一组 10 文件 55 pass / 3 fail（`publicRegistrationGate`×2、`registerAsyncAddUser`×1，均因测试口令 `pw` 低于最小长度 8 触发 400，属 #2440 既有基线漂移、与本批无关）；app `tsc` 0；`packages/infra` `tsc` 0；`lint:arch` 0 错 0 警告。
+
+**尚未实施（如实）**：CFG-2 存量仍 **143 处 / 121 文件**；`configManager.env` 335 个字面量 key 未迁移；CFG-4 层收口与 CFG-5 文档全量同步待续（见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)）。
+
+## 16. 实施记录（2027-01-02，Round 10 / CFG-2 第九批 · MCP 桥/启动/子进程默认 env）
+
+- **CFG-2 迁移（18 处 / 9 文件）**：
+  - `app/src/tools/packs/evalsMcpBridge.ts`（2）、`notebookMcpBridge.ts`（2）、`mailCalendarMcpBridge.ts`（2）、`mcpServerPath.ts`（2）→ `readUtilEnv(...)`。
+  - `app/src/modules/startupSurfaceProbe.ts`（2）→ 默认参数 `readUtilEnvSnapshot()` + `LIRI_HTTP_STARTED` 用 `readUtilEnv`。
+  - `app/src/mainLaunchModes.ts`（棘轮口径 2 处；模板内 2 处一并处理）与 `app/src/mainRepl.ts`（2）→ `readUtilEnv('LIRI_HTTP_HOST'/'LIRI_PROJECT_DIR'/'LIRI_HOME')` + `configManager.setEnv('LIRI_HTTP_STARTED','1')`。
+  - `packages/agent/src/agent/cli-runner/index.ts`（2）→ `configManager.envSnapshot()`。
+  - `packages/dsh-compat/src/dsh-compat/dshCli.ts`（2）→ `readUtilEnvSnapshot()`。
+- **CFG-6 基线下降**：**143/121 → 125/112**（总扫描 302/152；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；定向测试 30 pass / 7 文件（mcp 各桥、mcpServerPath、mailCalendarMcpPack、startupSurfaceProbe、launchModes、mcpBridgeCommon）+ `tests/tools/spawnCwdGuard.test.ts` 6 pass；app `tsc` 0；agent `tsc` 0；dsh-compat `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量 **125 处 / 112 文件**；`configManager.env` 335 个字面量 key；CFG-4 剩余（ConfigLayersService→ConfigManager 输入层、UnifiedConfigManager 去留、YAML 直读门禁、诊断接线）；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 17. 实施记录（2027-01-02，Round 11 / CFG-2 第十批 · packages 域 13 文件）
+
+- **CFG-2 迁移（26 处 / 13 文件）**：
+  - `SecretContract.ts`、`featureGate.ts`、`loop-config.ts`、`ToolUtils.ts`、`ImageDownloader.ts`（各 2 处，动态 key）→ `configManager.env(name)`。
+  - `officeRenderAdapter.ts`、`officeWordComAdapter.ts`、`PowerShellTool.ts`（各 2 处）→ `readUtilEnvSnapshot()`。
+  - `ExitRecorder.ts`、`ProjectHistoryStore.ts`、`voiceKeyterms.ts`、`VoiceSession.ts`、`bashWindowsInvocation.ts`（各 2 处）→ `readUtilEnv(...)`。
+- **CFG-6 基线下降**：**125/112 → 99/99**（总扫描 276/139；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；定向测试 129 pass / 14 文件 + `tests/tools/documentRender.test.ts` 23 pass；app `tsc` 0；infra / channels / project / service / tool-base / tool-media / tool-runtime `tsc` 0（query 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量 **99 处 / 99 文件**；`configManager.env` 335 个字面量 key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 18. 实施记录（2027-01-02，Round 12 / CFG-2 第十一批 · 整份 env 透传/默认注入）
+
+- **CFG-2 迁移（20 处 / 20 文件）**：
+  - app（7）：`versionedUpdate.ts`、`Parallel.ts`、`DiscoverySidecarSupervisor.ts`、`ExposurePolicy.ts`、`LocalBashTask.ts`、`ForkedDreamExecutor.ts`、`projectWorkspaceRoot.ts` → `configManager.envSnapshot()`。
+  - packages（13）：`packages/hooks` 4 文件、`packages/dsh-compat` 5 文件、`packages/evals` 3 文件（domainToolServer / sandbox / sourceTask）、`packages/channels/src/channels/wechat/cli-manager.ts` → `readUtilEnvSnapshot()`。
+- **CFG-6 基线下降**：**99/99 → 79/79**（总扫描 256/119；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；定向测试 78 pass / 9 文件（domainToolServer / sourceTask / toolHookCwd / discoverySidecarSupervisor / dsh-compat providerEnv / bridgeSession / runtimeInspector / runtimeProvisioner / runtimeSupervisor）；app `tsc` 0；hooks / dsh-compat / evals / channels `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量 **79 处 / 79 文件**；`configManager.env` 335 个字面量 key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 19. 实施记录（2027-01-02，Round 13 / CFG-2 第十二批 · packages 整份 env 透传/默认注入收尾）
+
+- **CFG-2 迁移（38 处 / 38 文件，bare `process.env` → `readUtilEnvSnapshot()`）**：
+  - infra 10（DreamAgentExecutor、costPersistenceGuard、loopProbeCore、officeKitAdapter、toolResultImages、SystemMonitor、demandAutoAllowQuota、buildIdentity、pathShield、parentLiveness）；knowledge 1（rawQuota）；mcp 1（EnhancedMCPConfigManager）；plugins 2（PythonPluginInstaller、pluginCapabilityGrantsStore）；sandbox 4（PTYSandbox、landlock config、landlock helperPaths、win helperPaths）；service 6（NotificationPersistence、notificationPersistenceGuard、localSTTProvider、senseVoiceSTTProvider、sttBootstrap、ttsPrivacy）；skills 1（SkillUsageTracker）；subagent 1（ProcessSubAgent）；tool-agent 1（AgentRunStore）；tool-browser 1（PlaywrightDriver）；tool-code 5（WindowsSandboxRunner、bunRuntime、pythonRuntime、LSPServer、REPLToolImpl）；tool-runtime 4（BashTool、windowsShellSandbox、ToolSidecarSupervisor、lspConnection）；workspaces 1（WorktreeEnvironment）。
+- **CFG-6 基线下降**：**79/79 → 41/41**（总扫描 218/81；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；定向测试 209 pass / 22 文件；app `tsc` 0；infra / sandbox / service / subagent / tool-agent / tool-browser / tool-code / tool-runtime / workspaces `tsc` 0（knowledge / mcp / plugins / skills 独立 `tsc` 受既有 infra `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量 **41 处 / 41 文件**（literal 单点、app ink、kernel、写回/删除点）；`configManager.env` 335 个字面量 key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 20. 实施记录（2027-01-02，Round 14 / CFG-2 第十三批 · 清零收尾）
+
+- **CFG-2 完成**：冻结基线 **41/41 → 0/0**（全量直接读取剩 183 处 / 44 文件，全部在结构性 allowlist 中）。
+  - app 单点（ChatManager、diagnoseHandler 动态 v、onboardCatalog、AuthUserStore、project-artifact-handlers、planDrivenLoopSupport、ReActToolLoop、config-directory-handlers）→ `configManager.env` / `readUtilEnv`；其中 5 个新 key 登记注册表并改用 `getRuntimeConfig`：`auth.adminPassword`（secret）、`onboarding.recommendedProvider`、`infrastructure.http.projectUploadMaxBytes`（number）、`chat.reactLoop.maxDurationMs`（number）、`tasks.pdca.runMaxTokens`（number）。
+  - packages 单点 27 文件 → `readUtilEnv(...)`（channels / dream / infra / office-mail / office / query / sandbox / service / skills / tool-agent / tool-web / tool-workspace）。
+  - 写回 / 删除：`mainRuntimeGuard` → `configManager.setEnv`；`utils/auth.ts` → 新增低层 `deleteUtilEnv`；`evals/cli.ts` → 新增低层 `setUtilEnv`；`ink/ink/components/Link.tsx` → 经 `app/src/ink/utils/env.ts` 适配器。
+  - allowlist 新增：`packages/kernel/src/core/utils/Performance.ts`、`app/src/ink/utils/env.ts`，另 `constants/common.ts`、`constants/taskLimits.ts` 因 constants 为无依赖低层、为避免 constants→utils→environment→constants 内环而登记结构性 allowlist（allowlist 共命中 44 文件）。
+- **CFG-1 注册表**：15 → **20** envVar。
+- **CFG-6 基线**：**0 处 / 0 文件**；全量扫描 183 处 / 44 文件（全 allowlist）；`configManager.env` 字面量 key 335 个；infra 层内环 R7 环成员 0。
+- 过程纠正：codemod 对动态索引产生 10 处偏移数字误替换，已全部修回变量/常量；误进基线的 5 个新 key 已改为注册表登记并移出基线。
+
+**验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate 24 pass；app 定向测试 106 pass / 11 文件；app `tsc` 0；infra / channels / dream / evals / office-mail / sandbox / service / tool-agent / tool-web / tool-workspace `tsc` 0（office / query / skills 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：335 个 `configManager.env` 存量字面量 key 迁移；CFG-4 剩余（ConfigLayersService→ConfigManager 输入层、UnifiedConfigManager 去留、YAML 直读门禁、诊断接线）；CFG-5 剩余（env 命名登记表、legacy 前缀清理、部署文档同步、doc-code 断言扩展）；followup legacy cleanup 9 项未开始。
+
+## 21. 实施记录（2027-01-02，Round 15 / CFG-1/6 第一批 · AI 供应商凭据 key）
+
+- **CFG-1 注册表**：20 → **22** envVar：新增 `ai.openai.apiKey`（OPENAI_API_KEY）、`ai.deepseek.apiKey`（DEEPSEEK_API_KEY），均 `secret: true`；`ai.anthropic.apiKey` 复用既有定义。
+- **CFG-1/6 迁移（24 调用点 / 3 key）**：`OPENAI_API_KEY`（11）、`ANTHROPIC_API_KEY`（8）、`DEEPSEEK_API_KEY`（5）→ `getRuntimeConfig<string>(...)`（voice-handlers、aiService、OpenAIEmbeddingProvider、OpenAIProvider、Chat、AuthManager、ProviderDiscovery、sttBootstrap、AnthropicProvider、login、logout、research-handlers）。调用点均为真值判断或 `||` 回退，`''` 与 `undefined` 语义等价。
+- **CFG-6 基线**：`configManager.env` 字面量 key **335 → 332**；直接读取 183/44 allowlist、基线 0/0 不变。
+
+**验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate 24 pass；`bun test tests/ai tests/plugins` → 994 pass / 3 fail（均为既有失败：providerManagerOwnerScope SQL 条数、translateStream 并行偶发、balanceRecurringWarn 的 LIRI_HOME 断言）；app / infra / service `tsc` 0（plugins 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）。
+
+**尚未实施（如实）**：`configManager.env` 存量 **332** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 22. 实施记录（2027-01-02，Round 16 / CFG-1/6 第二批 · 平台/终端 env 分类）
+
+- **平台 env 分类**：`scripts/envAccessCore.ts` 新增 `PLATFORM_ENV_KEYS`（36 个在用平台 key：NODE_ENV、PATH、PATHEXT、ComSpec、SHELL、HOME、USERPROFILE、APPDATA、LOCALAPPDATA、ProgramFiles*、ProgramData/PROGRAMDATA、SystemRoot、SYSTEMDRIVE、TERM*、TMUX、WT_SESSION、ConEmu*、SSH_CONNECTION、VISUAL、EDITOR、LANG 等）与 `isPlatformEnvKey`（大小写不敏感）。`evaluateEnvAccess` 跳过平台 key；`buildEnvAccessBaseline` 不把平台 key 计入 `configManagerEnvKeys`；Liri 自有配置仍须登记注册表。
+- **门禁测试**：新增 1 例（平台 key 不需注册表、不进基线；Liri 配置 key 仍需登记），envAccessGate + runtimeConfigRegistry 21 pass。
+- **CFG-5**：`project_rules.md §1.4` 增加“平台 env（非应用配置）”条款，指向 `PLATFORM_ENV_KEYS`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **332 → 296**；直接读取 183/44 allowlist、基线 0/0；注册表 22 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；gate + registry 测试 21 pass。
+
+**尚未实施（如实）**：`configManager.env` 存量 **296** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 23. 实施记录（2027-01-02，Round 17 / CFG-1/6 第三批 · promptSuggestion/thinking 开关）
+
+- **CFG-1 注册表**：22 → **25** envVar：`promptSuggestion.debug`（DEBUG_PROMPT_SUGGESTION，boolean，默认 false）、`promptSuggestion.debugSpeculation`（DEBUG_SPECULATION，enum enabled/disabled/unset，默认 unset）、`ai.disableThinking`（DISABLE_THINKING，boolean，默认 false）。
+- **CFG-1/6 迁移（19 调用点 / 3 key）**：DEBUG_PROMPT_SUGGESTION 8 处（Analytics / PromptSuggestion / PromptSuggestionConfig / SuggestionFilter）→ `getRuntimeConfig<boolean>('promptSuggestion.debug')`；DEBUG_SPECULATION 7 处（Speculation：`=== 'true'` → `=== 'enabled'`，`=== 'false'` → `=== 'disabled'`）→ `getRuntimeConfig<string>('promptSuggestion.debugSpeculation')`；DISABLE_THINKING 4 处（thinking / AIModelManager）→ `getRuntimeConfig<boolean>('ai.disableThinking')`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **296 → 293**；直接读取 183/44 allowlist、基线 0/0；注册表 25 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`tests/ai/thinkingWiring.test.ts` 13 pass；app `tsc` 0；infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **293** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

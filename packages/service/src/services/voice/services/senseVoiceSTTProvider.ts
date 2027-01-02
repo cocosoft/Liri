@@ -49,6 +49,7 @@ import type {
   STTTranscribeOptions,
   STTStreamOptions,
 } from '../models/types';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('voice:stt:senseVoice');
 
@@ -407,7 +408,7 @@ export class SenseVoiceSTTProvider implements STTProvider {
       {
         stdio: ['pipe', 'pipe', 'pipe'],
         env: {
-          ...(process.env as Record<string, string>),
+          ...(readUtilEnvSnapshot() as Record<string, string>),
           ...(this.config.hfEndpoint
             ? { HF_ENDPOINT: this.config.hfEndpoint }
             : {}),

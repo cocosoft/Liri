@@ -145,6 +145,15 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
           sessionId,
           type: event.type,
           reason: kernelResult.reason,
+          ...(kernelResult.message ? { message: kernelResult.message } : {}),
+          ...(kernelResult.violation
+            ? {
+                violationCode: kernelResult.violation.code,
+                violationSeq: kernelResult.violation.seq,
+                violationTurn: kernelResult.violation.turn,
+                violationDetail: kernelResult.violation.detail,
+              }
+            : {}),
         });
       }
       return kernelResult;

@@ -15,6 +15,10 @@
  *  - 反向失效：运行期命中 `not recognized` / `where xxx` 失败时把命令标为不可用。
  *
  * 只记录**命令可用性**，不记录完整 PATH（隐私），也不涉及模型属性（model-usage.md）。
+ *
+ * **非配置快照（CFG-4）**：本模块产物是环境能力快照（owner: infra/environment，
+ * kind: `environment-profile`，role: `capability-snapshot`），**不进入** ConfigManager /
+ * RuntimeConfigSnapshot / runtimeConfigRegistry；不要把 `<data>/state/env.json` 当配置源读取。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

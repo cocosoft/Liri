@@ -31,6 +31,8 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
   const [reordering, setReordering] = useState(false);
   const refreshSeqRef = useRef(0);
   const sessionIdRef = useRef(sessionId);
+  /** 轮询失败已提示/已上报：同一故障周期内不重复 toast，恢复成功后重置 */
+  const refreshErrorReportedRef = useRef(false);
   const isObsoleteError = (err: unknown): boolean => {
     if (!(err instanceof Error)) return false;
     if (err.name === "AbortError") return true;
@@ -44,6 +46,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
     const seq = ++refreshSeqRef.current;
     if (!targetSessionId) {
       setItems([]);
+      refreshErrorReportedRef.current = false;
       return;
     }
     try {
@@ -55,6 +58,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
         return;
       }
       setItems(result.items ?? []);
+      refreshErrorReportedRef.current = false;
     } catch (err) {
       // #2746：会话切换/删除后的旧 refresh 结果直接丢弃，不 toast/不上报。
       if (
@@ -64,6 +68,8 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
       ) {
         return;
       }
+      if (refreshErrorReportedRef.current) return;
+      refreshErrorReportedRef.current = true;
       toastError(err instanceof Error ? err : new Error(String(err)));
       handleClientError(
         err,
@@ -76,6 +82,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
   useEffect(() => {
     sessionIdRef.current = sessionId;
     refreshSeqRef.current += 1;
+    refreshErrorReportedRef.current = false;
     return () => {
       refreshSeqRef.current += 1;
     };

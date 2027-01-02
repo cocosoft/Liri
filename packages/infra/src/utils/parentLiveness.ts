@@ -16,6 +16,7 @@
  *  - 检测间隔默认 2s（`intervalMs` 可覆写），即最坏约 2s 后自清。
  */
 import { getProductIdentity } from '@openliri/kernel';
+import { readUtilEnvSnapshot } from './envAccess';
 
 /** 注入给子进程的环境变量名（默认 `LIRI_SIDECAR_PARENT_PID`） */
 export function parentPidEnvKey(): string {
@@ -60,7 +61,7 @@ export interface ParentGuardDeps {
 export function installParentLivenessGuard(
   deps: ParentGuardDeps = {}
 ): () => void {
-  const env = deps.env ?? process.env;
+  const env = deps.env ?? readUtilEnvSnapshot();
   const parentPid = Number.parseInt(env[parentPidEnvKey()]?.trim() ?? '', 10);
   if (!Number.isInteger(parentPid) || parentPid <= 0) {
     return () => undefined;

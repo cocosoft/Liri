@@ -9,6 +9,7 @@ import {
   LOCAL_HTTP_HOST,
   LOCAL_SERVICE_HOST,
 } from '@openliri/kernel';
+import { configManager } from '@openliri/infra/config';
 
 /**
  * 回环地址集合。
@@ -33,7 +34,7 @@ const LOOPBACK_HOSTS = new Set([
  * 桌面 / CLI 默认绑定回环地址 ⇒ **恒为 false**（行为零变更）。
  */
 export function isExposedDeployment(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = configManager.envSnapshot()
 ): boolean {
   if (getBuildVariant() === 'headless') return true;
   const host = env['LIRI_HTTP_HOST']?.trim().toLowerCase() ?? '';

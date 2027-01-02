@@ -31,6 +31,7 @@ import { splitMessage } from '../messageSplitter';
 import { SafeInterval } from '@openliri/infra/utils/SafeInterval';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('channels:wechat:WechatChannel');
 
 const WECHAT_META: ChannelMeta = {
@@ -111,7 +112,7 @@ class WechatChannelPlugin extends BaseChannelPlugin {
   protected async onConnect(config: Record<string, unknown>): Promise<void> {
     this.botHttpUrl =
       (config['botHttpUrl'] as string) ||
-      (process.env['WECHAT_BOT_HTTP_URL'] as string) ||
+      (readUtilEnv('WECHAT_BOT_HTTP_URL') as string) ||
       DEFAULT_WECHAT_BOT_ENDPOINT;
 
     // 自动检测并启动 weixin-cli（默认插件管理）

@@ -3,7 +3,7 @@
  */
 
 import type { PromptVariant, SuggestionSource } from './types';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('PromptSuggestionAnalytics');
@@ -60,7 +60,7 @@ export function logSuggestionSuppressed(
   analyticsData.suppressReasons[reason] =
     (analyticsData.suppressReasons[reason] || 0) + 1;
 
-  if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+  if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
     logger.debug('建议被抑制', { reason, suggestion, promptId, source });
   }
 }
@@ -84,7 +84,7 @@ export function logSuggestionShown(
   analyticsData.suggestionShown++;
   analyticsData.totalSuggestions++;
 
-  if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+  if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
     logger.debug('建议已显示', { suggestion, promptId, source });
   }
 }
@@ -115,7 +115,7 @@ export function logSuggestionAccepted(
       (totalTime + timeToAcceptMs) / analyticsData.suggestionAccepted;
   }
 
-  if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+  if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
     logger.debug('建议已接受', {
       suggestion,
       userInput,
@@ -143,7 +143,7 @@ export function logSuggestionIgnored(
 
   analyticsData.suggestionIgnored++;
 
-  if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+  if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
     logger.debug('建议已忽略', { suggestion, promptId });
   }
 }

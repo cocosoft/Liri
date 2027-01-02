@@ -49,6 +49,7 @@ import type {
   STTTranscribeOptions,
   STTStreamOptions,
 } from '../models/types';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('voice:stt:local');
 
@@ -514,7 +515,7 @@ export class LocalSTTProvider implements STTProvider {
     });
 
     const procEnv: Record<string, string> = {
-      ...(process.env as Record<string, string>),
+      ...(readUtilEnvSnapshot() as Record<string, string>),
     };
     // 国内用户可通过 hfEndpoint 配置 HuggingFace 镜像（如 https://hf-mirror.com）
     if (this.config.hfEndpoint) {

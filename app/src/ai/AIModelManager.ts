@@ -20,7 +20,7 @@ import {
 } from './models/ModelAliases.js';
 import { modelManager } from './models/ModelManager.js';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { MODEL_ALIASES, type ModelAlias } from './models/ModelAliases';
@@ -40,9 +40,7 @@ export class AIModelManager {
 
   private constructor() {
     this.defaultThinkingEffort = DEFAULT_THINKING_EFFORT;
-    this.thinkingEnabled =
-      configManager.env('DISABLE_THINKING') !== 'true' &&
-      configManager.env('DISABLE_THINKING') !== '1';
+    this.thinkingEnabled = !getRuntimeConfig<boolean>('ai.disableThinking');
     // 构造函数中验证 modelManager 可用性，避免运行时委托调用失败
     this.ensureModelManager();
   }

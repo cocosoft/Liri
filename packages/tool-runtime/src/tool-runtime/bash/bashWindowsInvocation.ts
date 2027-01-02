@@ -25,6 +25,8 @@
  * 行为与导出逐字不变；`bashWindowsSandbox.ts` 保留同名 re-export 兼容既有调用方。
  */
 
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
+
 /** 命令转交用的环境变量名（见 `buildWindowsBashInvocation` 的引号说明） */
 export const WINDOWS_BASH_CMD_ENV = 'LIRI_BASH_CMD';
 
@@ -103,12 +105,12 @@ export function translateWindowsPath(unixPath: string): string {
   if (result.startsWith('/tmp')) {
     result = result.replace(
       /^\/tmp/,
-      process.env['TEMP'] || 'C:\\Windows\\Temp'
+      readUtilEnv('TEMP') || 'C:\\Windows\\Temp'
     );
   } else if (result.startsWith('/home/') || result.startsWith('/Users/')) {
     result = result.replace(
       /^\/(home|Users)\/[^/]+/,
-      process.env['USERPROFILE'] || 'C:\\Users\\Default'
+      readUtilEnv('USERPROFILE') || 'C:\\Users\\Default'
     );
   }
   return result;

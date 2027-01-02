@@ -85,6 +85,7 @@ import {
   isLoopShadowObserve,
   recordLoopShadow,
 } from '@openliri/infra/system/loopShadow';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('dream:unifiedDreamCycle');
 
@@ -171,7 +172,7 @@ const INITIAL_BACKTRACK_DAYS = 7;
 /** #2608：默认梦境周期超时 10 分钟，可通过 DREAM_CYCLE_TIMEOUT_MS 覆盖 */
 const _DEFAULT_CYCLE_TIMEOUT_MS = 600_000;
 function resolveDreamCycleTimeoutMs(): number {
-  const raw = process.env['DREAM_CYCLE_TIMEOUT_MS'];
+  const raw = readUtilEnv('DREAM_CYCLE_TIMEOUT_MS');
   if (raw !== undefined && raw.trim() !== '') {
     const parsed = Number(raw);
     if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);

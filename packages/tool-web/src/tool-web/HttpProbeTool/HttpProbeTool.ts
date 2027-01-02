@@ -38,6 +38,7 @@ import {
 } from '@openliri/infra/utils/outboundFetch';
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 import { LOCAL_LOOPBACK_HOSTS } from '../WebFetchTool/preapproved';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 export const HTTP_PROBE_ALLOWLIST_ENV = 'LIRI_HTTP_PROBE_ALLOWLIST';
 const DEFAULT_ALLOWED_HOSTS = LOCAL_LOOPBACK_HOSTS;
@@ -97,7 +98,7 @@ function parseAllowEntry(raw: string): HttpProbeAllowEntry | null {
  * 环境变量缺省 / 空白 ⇒ 默认回环；显式设置 ⇒ 以配置为准（可收紧到单个端口）。
  */
 export function parseHttpProbeAllowlist(
-  raw: string | undefined = process.env[HTTP_PROBE_ALLOWLIST_ENV]
+  raw: string | undefined = readUtilEnv(HTTP_PROBE_ALLOWLIST_ENV)
 ): HttpProbeAllowEntry[] {
   const trimmed = raw?.trim();
   if (!trimmed) {

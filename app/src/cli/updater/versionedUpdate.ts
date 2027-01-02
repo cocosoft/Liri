@@ -25,6 +25,7 @@ import {
 } from 'node:fs/promises';
 import { join, resolve, basename } from 'node:path';
 import { resolvePyappHome } from '@openliri/infra/environment';
+import { configManager } from '@openliri/infra/config';
 
 const execFileAsync = promisify(execFile);
 
@@ -243,7 +244,7 @@ export async function runVersionHealthcheck(
       {
         timeout,
         windowsHide: true,
-        env: { ...process.env, LIRI_UPDATER_HEALTHCHECK: '1' },
+        env: { ...configManager.envSnapshot(), LIRI_UPDATER_HEALTHCHECK: '1' },
       }
     );
     return { ok: true, output: `${stdout ?? ''}${stderr ?? ''}` };

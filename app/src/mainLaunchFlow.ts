@@ -364,12 +364,6 @@ export async function launch(options: LaunchOptions): Promise<void> {
     profileCheckpoint('module_init_start');
     profilePhaseStart('T1_module_init');
 
-    // 灰度回退已移除
-    if (process.env.LIRI_USE_LEGACY_MODULE_SYSTEM === '1') {
-      logger.error('V1 旧版模块系统已移除。请使用默认 V2 路径启动。');
-      process.exit(1);
-    }
-
     // V2 统一路径：使用 DIContainer.bootstrap()
     // 显示加载提示（在 T1 执行期间给用户进度反馈）
     process.stdout.write('⏳ Liri 正在加载模块...\r');

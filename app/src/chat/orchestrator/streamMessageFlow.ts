@@ -589,7 +589,7 @@ export async function* runStreamMessage(
       streamSpan,
       options,
       // TB-16（2026-09-24）：主循环终止判定（无工具调用时为 undefined）
-      toolLoopTermination
+      toolLoopTermination, turnTrace.turnNo || undefined
     );
     turnTrace.ended = true;
 

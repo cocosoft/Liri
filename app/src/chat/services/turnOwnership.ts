@@ -24,7 +24,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { EventLogQuery } from '@modules/session';
-import { clearTurnSuspended } from '../turnEndRegistry';
+import { clearTurnSuspended, markTurnEnded } from '../turnEndRegistry';
 import { getSessionSuspensionRegistry } from './SessionSuspensionRegistry';
 
 const logger = getLogger('chat:turnOwnership');
@@ -300,6 +300,7 @@ export async function closeSupersededTurnsBeforeNewTurn(
       continue;
     }
     clearTurnSuspended(ports.sessionId, turnInfo.turn);
+    markTurnEnded(ports.sessionId, turnInfo.turn);
     result.closedTurns.push(turnInfo.turn);
     if (turnInfo.suspended || turnInfo.hasCloseoutSuspension) {
       result.closedSuspendedTurns.push(turnInfo.turn);

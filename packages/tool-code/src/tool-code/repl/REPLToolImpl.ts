@@ -30,6 +30,7 @@ import { describeUnusableSpawnCwd } from '@openliri/infra/utils/cwd';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('tools:repl:REPLToolImpl');
 
 /**
@@ -62,7 +63,7 @@ export class REPLToolImpl implements REPLTool {
       const { command, args } = resolveReplCommand(language, options);
       const cwd = options.cwd || process.cwd();
       const env = {
-        ...process.env,
+        ...readUtilEnvSnapshot(),
         ...options.env,
       };
 

@@ -46,6 +46,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 // B4-2（2026-09-23）：恢复通路的相位标签（`yield:*`）—— 台账认领/状态写是恢复期的
 // 两个真实阻塞点（SQLite 同步写），包相位后可由 `loopProbe` 逐条归因。
 import { withPhase } from '@openliri/infra/diagnostics';
+import { configManager } from '@openliri/infra/config';
 
 const logger = getLogger('chat:yield:settlementOutbox');
 
@@ -79,7 +80,10 @@ export const CLAIM_STALE_MS = 60_000;
  */
 export function resolveOutboxDbPath(explicitPath?: string): string {
   if (explicitPath) return explicitPath;
-  if (process.env.NODE_ENV === 'test' && !process.env.LIRI_DATA_DIR) {
+  if (
+    configManager.env('NODE_ENV') === 'test' &&
+    !configManager.env('LIRI_DATA_DIR')
+  ) {
     return ':memory:';
   }
   return resolveDbPath();

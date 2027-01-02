@@ -1,0 +1,153 @@
+# 配置/环境变量加固后续计划（CFG 收尾 · 2027-01-02）
+
+- 状态：🟡 待续（CFG-0 / CFG-1 / CFG-3 / CFG-6 已完成；CFG-2 长尾与 CFG-4/5 剩余项见下）
+- 主 spec：[core-skeleton-hardening-config-env-20270101.md](core-skeleton-hardening-config-env-20270101.md)
+- 实施台账：`.superpowers/sdd/config-env-hardening-20270102/progress.md`
+- 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
+- 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
+
+## 0. 当前快照（2027-01-02，Round 17 后）
+
+| 项 | 值 |
+|---|---|
+| 注册表 key | 25 个（`RUNTIME_CONFIG_DEFINITIONS`，25 个 envVar） |
+| 直接 `process.env` 全量扫描 | 183 处 / 44 文件（全在结构性 allowlist） |
+| 非 allowlist 冻结基线 | **0 处 / 0 文件**（CFG-2 完成） |
+| allowlist 命中 | 44 文件 |
+| `configManager.env` 字面量 key 冻结 | 293 个（另有 36 个平台 env key 单列 `PLATFORM_ENV_KEYS`） |
+| CFG 门禁 | `lint:env-access` ✅、`lint:doc-code` ✅、`lint:arch` 0 错 0 警 |
+| 本轮已提交 | `bfa050f4ad`（批 1-3）、`111e77fe44`（hook 格式化）、`aa3563d55a`(批 4)、`e042de4fe2`(批 5)、`6426950aa5`(批 6)、`56a63085ed`(批 7)、`7553e13321`(CFG-4/5 收口)、批 8 提交见 git log |
+
+## 1. CFG-2 剩余长尾（Round 14 后：0 处 / 0 文件——CFG-2 完成）
+
+> 本节以下 Top 30 为 Round 8 历史快照，仅保留追溯；当前冻结基线为空，直接 `process.env` 仅存在于 44 个结构性 allowlist 文件（kernel featureFlags/ports/Performance、constants common/taskLimits、路径/启动入口、凭据与子进程 env 适配器、ink env 适配器等，见 `scripts/envAccessCore.ts#DEFAULT_ENV_ACCESS_ALLOWLIST`）。
+
+> 最新完整清单以 `.trae/architecture/env-access-baseline.json#files` 为准；下方 Top 30 保留为批 8 前的排序参考（acp/client、multiFilePatchWarden、SettlementOutbox、Version、auth-handlers、discoverySidecar、chat-handlers、externalExecutables、login、onboardHelpers、ModelManager 已在本轮处理或转 allowlist）。
+
+### 1.1 按 owner 分布（读取处数）
+
+infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, evals:7, dsh-compat:7, chat:6, query:6, app:5, channels:5, sandbox:5, tool-code:5, hooks:4, tasks:3, acp:2, ai:2, modules:2, agent:2, project:2, tool-base:2, tool-media:2, cli:2, ink:2, plugins:2, skills:2, tool-agent:2, workspace:1, dream:1, kernel:1, knowledge:1, mcp:1, office-mail:1, office:1, subagent:1, tool-browser:1, tool-web:1, tool-workspace:1, workspaces:1
+
+### 1.2 命中数 Top 30（建议按此顺序继续）
+
+| 处数 | owner | 文件 |
+|---:|---|---|
+| 3 | evals | packages/evals/src/evals/externalExecutables.ts |
+| 2 | acp | app/src/acp/client.ts |
+| 2 | ai | app/src/ai/models/ModelManager.ts |
+| 2 | chat | app/src/chat/multiFilePatchWarden.ts |
+| 2 | chat | app/src/chat/yield/SettlementOutbox.ts |
+| 2 | commands | app/src/commands/builtin/onboard/onboardHelpers.ts |
+| 2 | commands | app/src/commands/builtin/version/Version.ts |
+| 2 | commands | app/src/commands/login/login.ts |
+| 2 | infrastructure | app/src/infrastructure/http/a2a/discoverySidecar.ts |
+| 2 | infrastructure | app/src/infrastructure/http/handlers/auth-handlers.ts |
+| 2 | infrastructure | app/src/infrastructure/http/handlers/chat-handlers.ts |
+| 2 | app | app/src/mainLaunchModes.ts |
+| 2 | app | app/src/mainRepl.ts |
+| 2 | modules | app/src/modules/startupSurfaceProbe.ts |
+| 2 | tools | app/src/tools/packs/evalsMcpBridge.ts |
+| 2 | tools | app/src/tools/packs/mailCalendarMcpBridge.ts |
+| 2 | tools | app/src/tools/packs/mcpServerPath.ts |
+| 2 | tools | app/src/tools/packs/notebookMcpBridge.ts |
+| 2 | agent | packages/agent/src/agent/cli-runner/index.ts |
+| 2 | channels | packages/channels/src/channels/secrets/SecretContract.ts |
+| 2 | dsh-compat | packages/dsh-compat/src/dsh-compat/dshCli.ts |
+| 2 | infra | packages/infra/src/media/doc/officeRenderAdapter.ts |
+| 2 | infra | packages/infra/src/media/doc/officeWordComAdapter.ts |
+| 2 | infra | packages/infra/src/runtimeHost/ExitRecorder.ts |
+| 2 | project | packages/project/src/project/ProjectHistoryStore.ts |
+| 2 | query | packages/query/src/query/featureGate.ts |
+| 2 | query | packages/query/src/query/loop-config.ts |
+| 2 | service | packages/service/src/services/voice/voiceKeyterms.ts |
+| 2 | service | packages/service/src/voice/VoiceSession.ts |
+| 2 | tool-base | packages/tool-base/src/tool-base/utils/ToolUtils.ts |
+
+完整 132 文件清单以 `.trae/architecture/env-access-baseline.json#files` 为准（含 inventory.category/owner）。
+
+### 1.3 迁移策略（按形态分批）
+
+1. **默认 env 注入参数**（`env = process.env` / `options?.env ?? process.env`）：app 用 `configManager.envSnapshot()`，infra utils 用 `readUtilEnvSnapshot()`，packages 用 `@openliri/infra/utils/envAccess`（kernel 不允许依赖 infra config，走 allowlist）。
+2. **固定 key 读取**：先登记 `RUNTIME_CONFIG_DEFINITIONS`（owner/type/default/envVar/secret/hotReload），改用 `getRuntimeConfig`；凭据一律 `secret: true`，禁止进入普通快照。
+3. **动态 key / 整表扫描**：`configManager.env(name)` / `configManager.envSnapshot()`（app、channels、mcp、service 可依赖 infra config）；infra 低层用 `readUtilEnv` / `readUtilEnvSnapshot`。
+4. **结构性边界**（子进程 env 透传、插件宿主隔离、运行时/沙箱探测、kernel 最底层配置、路径核心）：评估后加入 `DEFAULT_ENV_ACCESS_ALLOWLIST`（必须带 reason），不要为凑数字硬塞注册表。
+5. **旧 env 覆盖 / 旧开关**：按 CFG-3 直接删除（如已删 `LIRI_USE_LEGACY_MODULE_SYSTEM`），同步测试与文档。
+
+### 1.4 注意事项（踩坑记录）
+
+- **Windows 下 env 名大小写不敏感**：`process.env.PATH` 可读，但 `Object.entries(process.env)` 枚举出的键是 `Path`；`envSnapshot` 是普通对象，`snapshot['PATH']` ⇒ `undefined`（本轮已修复 MCP `buildSafeEnv` 回归）。需要大小写不敏感语义时用 `configManager.env(name)` / `readUtilEnv(name)`；用快照时按枚举出的原始 key 取值。
+- **allowlist 放宽要克制**：allowlist 只允许结构性边界；迁移后必须以 `--update --reason` 下调基线，禁止无理由刷新。
+- **提交钩子**：pre-commit 会运行 `bun run lint --fix`（全仓 ESLint --fix），可能在工作区产生额外格式化改动；应单独提交或确认无遗漏。提交前还会跑 `lint:fn-size` 等棘轮，超限时只能缩小实现或按规则下调基线。
+
+## 2. CFG-1 / CFG-6：`configManager.env` 存量 293 个字面量 key
+
+- 现状：新增未登记字面量 key 已被门禁阻断；基线中 293 个既有应用配置 key 只是冻结，未迁移；已完成 AI 凭据 3 key / 24 调用点、promptSuggestion/thinking 3 key / 19 调用点；平台/终端环境事实 36 key 已单列 `PLATFORM_ENV_KEYS`。剩余优先组：LIRI_PROJECT_DIR（路径，需配合 resolveProjectRoot 语义评估）、USER_TYPE、APP_VERSION、Liri_* 旧前缀 key（Liri_API_KEY / Liri_API_BASE_URL / Liri_MODEL / Liri_PROFILE_STARTUP 等）。
+- 计划：
+  1. 按 owner 分组统计（先跑 `bun run lint:env-access` 查看 `configManagerEnvKeys`），优先迁业务配置（AI/模型/通道/任务），凭据类进 registry `secret: true`；
+  2. 每批登记 key → 替换调用点 → 跑对应测试 → `lint:env-access` → 用 `--update --reason` 减少基线 key；
+  3. 目标：335 → 0（结构性动态名除外），并在 CFG-6 加“基线 key 只减不增”的更严门禁（当前已阻断新增）。
+
+## 3. CFG-4 层/边界收口
+
+已完成（本轮）：
+- 新增 `packages/infra/src/config/configOwnership.ts`（`CONFIG_FILE_OWNERS` / `getConfigFileOwner` / `getConfigOwnershipSnapshot` / `getRuntimeConfigKeyOwner`），从 `@openliri/infra/config` 导出；每类配置文件登记 owner/location/role（config-source / domain-local / capability-snapshot）；诊断可查询 runtime key owner。
+- `app/tests/config/configOwnership.test.ts`：元数据完整性、environmentProfile=capability-snapshot、workspace-config=domain-local、key owner 查询、**RuntimeConfigSnapshot 只能由 ConfigManager 写入**（单一来源源码守卫）。
+- `environmentProfile.ts` 头部明确“非配置快照（capability-snapshot）”；`LiriConfigManager` 现状确认不读 env/configManager（domain-local）。
+
+待续：
+1. `ConfigLayersService`（YAML profile/bundle/home patch）当前是 `UnifiedConfigManager.resolveLayersConfig` 的“合并解析器”，结果返回 CLI（`configHandler.ts` 调用），**尚未作为 ConfigManager 的输入层写回/统一**；需要定方案：合并源注入 ConfigManager，还是冻结为 CLI 诊断能力并明确边界。推荐：将 YAML layers 作为 ConfigManager 输入源之一（owner=infra/config-layers），避免两套运行时配置源。
+2. 决策 `UnifiedConfigManager` 与 `ConfigManager` 分工：若仅 `resolveLayersConfig` 一个方法仍被 CLI 消费，可考虑删除/降级为诊断入口，保留单一实现。
+3. 增加“业务模块不得绕过 accessor 直接读 YAML/配置文件”的门禁（可仿 `lint:env-access` 的扫描/棘轮思路；先盘点直接 `readFileSync` YAML 的调用面）。
+4. 快照 hash 与来源一致性：已有 `RuntimeConfigSnapshot` 的 fingerprint/sourceFingerprint 计算，建议补测试固定“同值同 hash、源变更 hash 变化、snapshot 元信息随 ConfigManager 写入更新”。
+5. 诊断面接入：把 `getConfigOwnershipSnapshot()` / `getRuntimeConfigKeyOwner()` 接到诊断/健康接口（当前仅导出 API）。
+
+## 4. CFG-5 环境变量命名与文档
+
+已完成（本轮）：
+- `project_rules.md §1.4` 增加“环境变量命名与读取规范（CFG-5）”：命名归属（LIRI_* / FEATURE_* / SECURITY_* / LOG_* / CHANNEL_* / A2A_* / OTEL_* / PROVIDER_<NAME>_*，供应商标准凭据名为生态例外）、存量遗留（PYAPP_* / Liri_* 只减不增）、读取入口（registry / getRuntimeConfig / configManager.env(Snapshot) / readUtilEnv(Snapshot) / allowlist）、新 key 门禁、路径类 env 走 environment resolver；`lint:doc-code` 通过。
+
+待续：
+1. 盘点全仓 env 名并按规则分类（`PYAPP_*` / `Liri_*` 存量清单、需要迁移到 `LIRI_*` 的项）；生成“env 命名登记表”文档（名称 / owner / 默认值 / 是否 secret / 是否 legacy）。
+2. 清理可安全删除的 legacy 名（结合 CFG-3 与无兼容策略）；须同步代码、测试、`project_rules §1.4`、doc-code 断言。
+3. 路径/部署文档全量同步：`OUTPUT_DIR` / `DOWNLOADS_DIR` 等运行时注入说明、`LIRI_HOME` / `LIRI_PROJECT_DIR` / `LIRI_DATA_DIR` 的优先级与来源、`docs/*` 里的旧 env 示例。
+4. 文档-代码默认值一致性门禁扩展：当前 `lint:doc-code` 已断言安全开关表（21 项字面 + 1 项自动）；可把 registry 默认值/envVar 与文档/env 表示例做一致性断言。
+
+## 5. 后续计划：旧迁移清理（来源 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`）
+
+排查结论（2027-01-02，按当前代码）：**该计划 9 项尚未开始执行**（相关代码均仍在）：
+
+| # | 任务 | 现状证据 |
+|---|---|---|
+| 1 | 任务数据库旧列迁移清理 | `app/src/tasks/db/GoalMetricsService.ts:160,178`（`_migrateSchema`）、`app/src/tasks/db/SqliteTaskStore.ts:55,60`（`migrateSchema`） |
+| 2 | ChannelRegistry 旧 `owner_key` 列迁移 | `packages/channels/src/channels/registry/ChannelRegistry.ts:284,334`（`migrateOwnerKeyColumn`） |
+| 3 | CacheSystem 旧缓存格式迁移 | `packages/infra/src/cache/CacheSystem.ts:217,281,589`（`migrateCache`/`migrateVersion`）；`packages/infra/src/config/types.ts:352,528`（`migrationVersion`） |
+| 4 | MemoryStore 旧扁平文件迁移 | `packages/infra/src/memory/stores/MemoryStore.ts:1022,1136`（`migrateFlatFiles`） |
+| 5 | 删除一次性证据迁移脚本 | `scripts/migrate-evidence-to-jsonl.ts`；引用 `scripts/gen-evidence-views.ts:246`、`scripts/lib/evidenceStore.ts:8` |
+| 6 | 旧兼容注释与残留引用 | 未执行（需按计划 grep `messages.jsonl` / `legacy session.json` / `旧链` 等） |
+| 7 | 全量验收与 CI 门禁 | 未执行 |
+| 8 | 运行态验证 | 未执行 |
+| 9 | 收尾（clean tree / commit 记录 / issue 更新） | 未执行 |
+
+执行要求沿用原计划：每项独立提交、path-limited；删除前 `git grep` 引用；保留当前能力迁移（`LlamaCppServerManager.migrateModels`、`notebook-store.migrateSnapshotKey`、`SessionFormatV2Migration`/`kernelFormatMigration*`）；每项后跑相关测试与 `tsc`；涉及后端运行时改动才做运行态验证（health / sessions 两个 GET）。
+
+## 6. 建议执行顺序（顺序执行，不并行）
+
+1. **CFG-2 批次 8+**：从 Top 30 开始，每批 5–10 个文件，按 1.3 的形态归类处理；每批：测试 → `lint:env-access --update --reason` → 类型检查/arch/doc-code → 路径限定提交 → 更新 progress.md 与主 spec。
+2. **CFG-1/6 335 key**：按 owner 分批迁往 `getRuntimeConfig`（凭据 secret）。
+3. **CFG-4**：定案并实施 ConfigLayersService→ConfigManager 输入层统一、UnifiedConfigManager 去留、YAML 直读门禁、诊断接口接线。
+4. **CFG-5**：env 命名登记表 + legacy 清理 + 文档同步 + doc-code 断言扩展。
+5. **旧迁移清理 1→5、6、7→9**（独立计划，逐项提交）。
+
+## 7. 验收命令（每批必跑）
+
+```bash
+cd app
+bun run lint:env-access
+bun test <相关测试文件>
+node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json
+bunx --cwd ../packages/infra tsc --noEmit
+bun run lint:arch
+bun run lint:doc-code
+```
+
+说明：`tests/ai` 存在既有失败（`balanceRecurringWarn` LIRI_HOME 断言、`providerManagerOwnerScope` SQL 条数断言），`tests/tools/toolNameLists` 存在既有 `COMPACTABLE_TOOL_NAMES` 清单失败，均与本加固无关，修复前按“既有失败”记录、不要混入本计划提交。

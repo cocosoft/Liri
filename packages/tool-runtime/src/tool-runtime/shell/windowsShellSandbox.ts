@@ -7,6 +7,7 @@ import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { ShellFailureKind } from './shellContract';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const WINDOWS_SANDBOX_TEMP_PREFIX = 'liri-sandbox-';
 const WINDOWS_SANDBOX_TEMP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -64,7 +65,7 @@ export function cleanupStaleWindowsSandboxTempDirs(
 }
 
 export function buildWindowsShellSandboxEnv(
-  baseEnv: NodeJS.ProcessEnv = process.env,
+  baseEnv: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   pid: number = process.pid
 ): NodeJS.ProcessEnv {
   const windowsTemp = resolveWindowsSandboxTempDir(pid);

@@ -7,6 +7,7 @@
 
 import type { SerializedTool } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import {
   buildStdioMcpConfig,
   connectConfiguredMcpServer,
@@ -145,8 +146,8 @@ const EVALS_MCP_TOOL_SPECS: ReadonlyArray<{
 
 export function isEvalsMcpConfigured(): boolean {
   return Boolean(
-    process.env['LIRI_EVALS_MCP_COMMAND']?.trim() ||
-    process.env['LIRI_EVALS_MCP_AUTOSTART'] === 'true'
+    readUtilEnv('LIRI_EVALS_MCP_COMMAND')?.trim() ||
+    readUtilEnv('LIRI_EVALS_MCP_AUTOSTART') === 'true'
   );
 }
 

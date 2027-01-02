@@ -5,6 +5,7 @@
  */
 
 import type { ValidationResult } from '@openliri/infra/common/types';
+import { configManager } from '@openliri/infra/config';
 
 /** 密钥规格定义 */
 export interface SecretSpec {
@@ -119,7 +120,7 @@ export class SecretContract {
       ) {
         resolved[spec.key] = resolvedVal;
       } else if (spec.envVar) {
-        const envVal = process.env[spec.envVar];
+        const envVal = configManager.env(spec.envVar);
         if (envVal !== undefined && envVal !== '') {
           resolved[spec.key] = this.coerceType(spec, envVal);
         } else if (spec.defaultValue !== undefined) {
@@ -228,7 +229,7 @@ export class SecretContract {
 
     // 3. 环境变量（向后兼容）
     if (spec.envVar) {
-      const envVal = process.env[spec.envVar];
+      const envVal = configManager.env(spec.envVar);
       if (envVal !== undefined && envVal !== '') {
         return this.coerceType(spec, envVal);
       }

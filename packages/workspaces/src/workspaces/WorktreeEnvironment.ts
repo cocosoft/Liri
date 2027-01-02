@@ -19,6 +19,7 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 // #2577：脚本 spawn 环境与 BashTool 同口径 —— 敏感 env 单一事实源在 infra/security
 import { sanitizeCallerEnv, stripSensitiveEnv } from '@openliri/infra/security';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('workspaces:environment');
 
@@ -508,7 +509,7 @@ export function buildWorktreeScriptEnv(params: {
   const { env: callerEnv, stripped } = sanitizeCallerEnv(params.env ?? {});
   return {
     env: {
-      ...stripSensitiveEnv(params.baseEnv ?? process.env),
+      ...stripSensitiveEnv(params.baseEnv ?? readUtilEnvSnapshot()),
       ...callerEnv,
       LIRI_WORKTREE_PATH: params.worktreePath,
       LIRI_WORKTREE_PHASE: params.envPhase,

@@ -31,6 +31,7 @@ import { tryParseJson } from './session-handlers-utils';
 import { deriveYieldState } from './session-handlers';
 import { resolvePendingWake } from './sessionWaitFields';
 import { handleError } from '@openliri/infra/error';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI';
 import { CLIENT_DISCONNECT_GRACE_MS } from '@openliri/infra/constants';
@@ -638,12 +639,12 @@ export async function handleGetDataDirectory(
     const builtinDir = resolveBuiltinPyappHome({} as NodeJS.ProcessEnv);
 
     // 读取环境变量，判断是否有外部覆盖
-    const envLiriHomeRaw = process.env['LIRI_HOME']?.trim() || null;
+    const envLiriHomeRaw = readUtilEnv('LIRI_HOME')?.trim() || null;
     const envLiriHome =
       envLiriHomeRaw && !arePathsEqual(envLiriHomeRaw, builtinDir)
         ? envLiriHomeRaw
         : null;
-    const envLiriDataDir = process.env['LIRI_DATA_DIR']?.trim() || null;
+    const envLiriDataDir = readUtilEnv('LIRI_DATA_DIR')?.trim() || null;
 
     // P3（2026-12-05）：`?stats=1` ⇒ 预估迁移体积/文件数（设置页勾选"迁移现有数据"时按需请求，
     // 避免每次打开设置页都遍历大目录）。

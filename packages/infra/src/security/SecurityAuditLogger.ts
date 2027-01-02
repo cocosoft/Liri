@@ -19,6 +19,7 @@ import { homedir, tmpdir } from 'os';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { productEnvKey } from '@openliri/kernel';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('security:auditLogger');
 
@@ -132,7 +133,7 @@ function getAuditLogPath(): string {
   // 落进用户真实 `security-audit.log`）⇒ 污染围栏 S1/S2 抽样与证据链。测试 preload
   // 用本变量把审计面隔离到临时目录；生产不设该变量 ⇒ 行为不变。
   const auditDirOverride =
-    process.env[productEnvKey('SECURITY_AUDIT_DIR')]?.trim();
+  readUtilEnv(productEnvKey('SECURITY_AUDIT_DIR'))?.trim();
   try {
     if (auditDirOverride) {
       primaryPath = join(auditDirOverride, 'security-audit.log');

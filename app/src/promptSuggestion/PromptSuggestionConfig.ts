@@ -3,7 +3,7 @@
  */
 
 import type { SuggestionSource } from './types';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('PromptSuggestionConfig');
@@ -45,7 +45,7 @@ function getAnalytics(): Analytics {
   if (!analytics) {
     analytics = {
       logEvent: (eventName: string, metadata: AnalyticsEvent) => {
-        if (process.env.DEBUG_PROMPT_SUGGESTION === 'true') {
+        if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
           logger.debug('分析事件', {
             eventName,
             metadata: JSON.stringify(metadata),
@@ -107,7 +107,7 @@ function getFeatureManager(): FeatureManager {
         defaultValue: boolean
       ) => {
         const envKey = `FEATURE_${key.toUpperCase()}`;
-        const envValue = process.env[envKey];
+        const envValue = configManager.env(envKey);
         if (envValue !== undefined) {
           return envValue !== 'false';
         }
@@ -128,7 +128,7 @@ function getSessionChecker(): SessionChecker {
   if (!sessionChecker) {
     sessionChecker = {
       getIsNonInteractiveSession: () => {
-        return process.env.PYAPP_NON_INTERACTIVE === 'true';
+        return getRuntimeConfig<boolean>('promptSuggestion.nonInteractive');
       },
     };
   }

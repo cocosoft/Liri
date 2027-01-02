@@ -44,6 +44,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { resolveTempDir } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from '../../utils/envAccess';
 import { getLogger } from '@openliri/infra/monitoring';
 import { WORD_COM_DEFAULT_TIMEOUT_MS } from '../../constants/mediaLimits';
 import { findExecutableInPath } from './officeRenderAdapter';
@@ -119,7 +120,7 @@ export function isWordComSupportedFormat(inputPath: string): boolean {
 
 /** 探测本机是否安装 Microsoft Word（win32：常见安装路径 + PATH） */
 export function isWordComAvailable(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   platform: NodeJS.Platform = process.platform,
   pathExists: (path: string) => boolean = existsSync
 ): boolean {
@@ -137,7 +138,7 @@ export function isWordComAvailable(
 }
 
 function resolvePowerShellPath(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   pathExists: (path: string) => boolean = existsSync
 ): string {
   const systemRoot = env.SystemRoot ?? env.SYSTEMROOT ?? 'C:\\Windows';

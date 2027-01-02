@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 
 import { DshCompatError } from './errors';
 import { terminateProcessTree } from './processControl';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export interface ProcessRunRequest {
   command: string;
@@ -30,7 +31,7 @@ export const defaultProcessRunner: ProcessRunner = (
   new Promise((resolve, reject) => {
     const child = spawn(request.command, request.args, {
       cwd: request.cwd,
-      env: (request.env ?? process.env) as NodeJS.ProcessEnv,
+      env: (request.env ?? readUtilEnvSnapshot()) as NodeJS.ProcessEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       detached: process.platform !== 'win32',

@@ -11,6 +11,7 @@ import {
 import { defaultProcessRunner, type ProcessRunner } from './processRunner';
 import type { DshRuntimePaths } from './runtimePaths';
 import { parseNodeVersion, satisfiesNodeEngine } from './version';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export interface RuntimeInspectionOptions {
   expectedDshVersion?: string;
@@ -46,7 +47,7 @@ export async function inspectRuntime(
       ? verifiedVersions
       : [DSH_COMPAT_DSH_VERSION];
   const runner = options.runner ?? defaultProcessRunner;
-  const env = options.env ?? process.env;
+  const env = options.env ?? readUtilEnvSnapshot();
   const probeTimeoutMs = options.timeoutMs ?? 15000;
 
   let nodeVersion: string | undefined;

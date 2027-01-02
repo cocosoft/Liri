@@ -8,7 +8,7 @@
  * `canceled / superseded_by_user_input`（前端会显示“回复已中断”）；应使用独立归因
  * `superseded_by_auto_takeover` 并以正常收尾 `stop` 结案。
  */
-import { describe, expect, it } from 'bun:test';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { EventLogQuery } from '@modules/session';
 import {
@@ -18,8 +18,16 @@ import {
   type TurnOwnershipPorts,
 } from '../../src/chat/services/turnOwnership';
 import { beginTurn } from '../../src/chat/services/turnRuntime';
+import {
+  __resetTurnEndRegistry,
+  hasTurnEnded,
+} from '../../src/chat/turnEndRegistry';
 
 const SESSION_ID = 'sess-turn-auto-takeover';
+
+beforeEach(() => {
+  __resetTurnEndRegistry();
+});
 
 function ev(
   seq: number,
@@ -92,6 +100,8 @@ describe('#2622 自动接管收口语义', () => {
     expect(data.terminationReason).not.toBe(
       TURN_SUPERSEDED_BY_USER_INPUT_REASON
     );
+    // auto_takeover 收口的父轮必须同步登记已闭合，流式收尾据此跳过重复 turn/end
+    expect(hasTurnEnded(SESSION_ID, 3)).toBe(true);
   });
 
   it('普通用户输入语义保持不变（仍是 canceled + superseded_by_user_input）', async () => {

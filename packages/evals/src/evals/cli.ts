@@ -73,6 +73,7 @@ import { join, resolve } from 'node:path';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { resolveDbPath, resolvePyappHome } from '@openliri/infra/environment';
+import { setUtilEnv } from '@openliri/infra/utils/envAccess';
 import { createSandbox } from '@modules/evals/sandbox.js';
 import type { EvalSandbox } from '@modules/evals/sandbox.js';
 import {
@@ -188,7 +189,7 @@ import type {
  *   （`sandbox/landlock/native/main.c`），仅编译产物不入库。
  *   （2026-10-05 WSL2 真机复验：门控路由与拒绝面均正确，另见两处环境相关缺口记录。）
  */
-process.env[ENV_EVAL_BASH_LANDLOCK] = '1';
+  setUtilEnv(ENV_EVAL_BASH_LANDLOCK, '1');
 
 /** CLI 输出（项目禁 console；与 ProgressBar 一致走 stdout） */
 const out = (line = ''): void => void process.stdout.write(`${line}\n`);

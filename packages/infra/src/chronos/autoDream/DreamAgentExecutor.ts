@@ -3,6 +3,7 @@ import path from 'path';
 import { EventEmitter } from 'events';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { ManagedProcess } from '@openliri/infra/daemon';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('chronos:autoDream:dreamAgentExecutor');
 
@@ -97,7 +98,7 @@ export class DreamAgentExecutor extends EventEmitter implements ManagedProcess {
       const child = fork(workerPath, [], {
         stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
         env: {
-          ...process.env,
+          ...readUtilEnvSnapshot(),
           LIRI_DREAM_PROMPT: this.config.prompt,
           LIRI_DREAM_MEMORY_ROOT: this.config.memoryRoot,
           LIRI_DREAM_MAX_DURATION: String(maxDuration),

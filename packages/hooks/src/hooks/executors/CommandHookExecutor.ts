@@ -15,6 +15,7 @@ import { promisify } from 'util';
 import { handleError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('hooks:executors:CommandHookExecutor');
 
 const execPromise = promisify(exec);
@@ -50,7 +51,7 @@ export class CommandHookExecutor {
 
       // 设置环境变量
       const env = {
-        ...process.env,
+        ...readUtilEnvSnapshot(),
         HOOK_EVENT: context.event,
         HOOK_MATCHER: context.matcher || '',
         HOOK_INPUT: input,

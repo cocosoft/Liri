@@ -25,6 +25,10 @@ import { join } from 'node:path';
 
 import { resolveDataDir } from '@openliri/infra/environment';
 import {
+  readUtilEnv,
+  readUtilEnvSnapshot,
+} from '@openliri/infra/utils/envAccess';
+import {
   deferredLoader,
   DynamicLoadMode,
   ModuleLoadPriority,
@@ -185,7 +189,7 @@ const SEGMENT_DEFINITIONS: ReadonlyArray<{
 
 /** 是否启用取证件（`LIRI_STARTUP_REPORT=1` / `true`） */
 export function isStartupSurfaceReportEnabled(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): boolean {
   const raw = (env['LIRI_STARTUP_REPORT'] ?? '').trim().toLowerCase();
   return raw === '1' || raw === 'true';
@@ -427,7 +431,7 @@ async function collectAndWrite(): Promise<void> {
 
   // 等：① 批次全部落定 ② HTTP 就绪（`LIRI_HTTP_STARTED` 由 main.ts 既有逻辑设置）
   while (Date.now() < deadline) {
-    if (readyAtOffsetMs === null && process.env['LIRI_HTTP_STARTED'] === '1') {
+    if (readyAtOffsetMs === null && readUtilEnv('LIRI_HTTP_STARTED') === '1') {
       readyAtOffsetMs = roundMs(Date.now() - originWall);
     }
     if (deferredLoader.getPendingCount() === 0 && readyAtOffsetMs !== null)

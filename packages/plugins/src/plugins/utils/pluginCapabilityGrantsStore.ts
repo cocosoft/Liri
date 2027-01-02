@@ -25,6 +25,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { resolvePluginsDir } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /** 授权文件名（位于插件根目录下） */
 export const PLUGIN_CAPABILITY_GRANTS_FILE = 'capability-grants.json';
@@ -34,7 +35,7 @@ const GRANTS_FILE_VERSION = 1;
 
 /** 授权文件路径（跟随当前进程的 LIRI_HOME / LIRI_DATA_DIR） */
 export function resolveCapabilityGrantsPath(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string {
   return join(resolvePluginsDir(env), PLUGIN_CAPABILITY_GRANTS_FILE);
 }

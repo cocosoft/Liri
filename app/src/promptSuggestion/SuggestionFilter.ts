@@ -3,7 +3,7 @@
  */
 
 import type { PromptVariant, SuggestionSource } from './types';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('SuggestionFilter');
@@ -28,7 +28,7 @@ function getAnalytics(): Analytics {
         promptId?: PromptVariant,
         source?: SuggestionSource
       ) => {
-        if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+        if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
           logger.debug('建议被过滤', { reason, suggestion, promptId, source });
         }
       },

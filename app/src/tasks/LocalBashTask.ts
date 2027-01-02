@@ -21,6 +21,7 @@ import { describeUnusableSpawnCwd } from '@openliri/infra/utils/cwd';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { configManager } from '@openliri/infra/config';
 const logger = getLogger('tasks:LocalBashTask');
 
 /** 卡死检测间隔（毫秒） */
@@ -269,7 +270,7 @@ export class LocalBashTask extends BaseTask {
 
       this.subprocess = spawn(this.options.command, [], {
         cwd: this.options.cwd,
-        env: { ...process.env, ...this.options.env },
+        env: { ...configManager.envSnapshot(), ...this.options.env },
         shell: true,
         signal: this.abortController.signal,
       });

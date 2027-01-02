@@ -64,6 +64,7 @@ import {
 import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
 import { resolvePythonRuntime } from './pythonRuntime';
 import type { CodeRunResult } from './types';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('tools:CodeRunner:windows');
 const execFileAsync = promisify(execFile);
@@ -263,7 +264,7 @@ export async function runCodeRunnerWithWindowsSandbox(
     child = spawn(helperPath, argv, {
       cwd: runDir,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, TEMP: lowTemp, TMP: lowTemp, TMPDIR: lowTemp },
+      env: { ...readUtilEnvSnapshot(), TEMP: lowTemp, TMP: lowTemp, TMPDIR: lowTemp },
     });
   } catch (err) {
     // 2026-11-21 真机发现：Bun 在 CreateProcess 被系统策略拒绝时会**同步抛出**

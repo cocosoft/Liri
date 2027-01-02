@@ -22,6 +22,7 @@ import { handleError } from '@openliri/infra/error';
 import { resolvePluginsInstalledDir } from '@openliri/infra/environment';
 import { StateMachine } from '@openliri/infra/state/engine/StateMachine';
 import { StateMachineRegistry } from '@openliri/infra/state/engine/StateMachineRegistry';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('channels:wechat:cli-manager');
 
 // ─── 日志工具（独立轻量，不依赖外部 logger） ─────────────
@@ -316,7 +317,7 @@ export class WeixinCliManager extends EventEmitter {
 
       const proc = spawn('node', [binPath], {
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env },
+        env: { ...readUtilEnvSnapshot() },
       });
 
       this._process = proc;

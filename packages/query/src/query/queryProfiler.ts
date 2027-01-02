@@ -1,3 +1,4 @@
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 /**
  * 查询性能分析器
  * 参考CC源码 cc_code/backend/utils/queryProfiler.ts 实现
@@ -5,7 +6,7 @@
  */
 
 const QUERY_PROFILER_ENABLED =
-  typeof process !== 'undefined' && process.env?.Liri_PROFILE_QUERY === '1';
+  typeof process !== 'undefined' && readUtilEnv('Liri_PROFILE_QUERY') === '1';
 
 const checkpoints: Array<{ name: string; time: number }> = [];
 let queryCount = 0;

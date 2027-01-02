@@ -16,6 +16,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { resolveProjectRoot } from '@openliri/infra/environment';
 import { SANDBOX_HELPER_BIN_DIR } from '../SandboxTypes';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /** helper 可执行文件名（C 编译产物，不入库） */
 export const WIN_SANDBOX_HELPER_BIN_NAME = 'win-sandbox-run.exe';
@@ -101,7 +102,7 @@ export function resolveWinSandboxHelperPath(
   const platform = input.platform ?? process.platform;
   if (platform !== 'win32') return WIN_SANDBOX_HELPER_BIN_NAME;
 
-  const env = input.env ?? process.env;
+  const env = input.env ?? readUtilEnvSnapshot();
   const explicit = env[WIN_SANDBOX_HELPER_ENV]?.trim();
   if (explicit) return explicit;
 

@@ -97,6 +97,10 @@ const CLIENT_STATE =
 const STRUCTURED_RETURN =
   /\breturn\s*\{[^}]*\b(error|success\s*:\s*false|ok\s*:\s*false)\b/;
 
+/** 结构化结果写入（如 catch 将失败转成 { name, level, message } 诊断对象） */
+const STRUCTURED_RESULT_WRITER =
+  /\b(?:addResult|recordResult|addDiagnostic|pushResult)\s*\(\s*\{[^}]*\b(?:message|name|level|status)\b/;
+
 interface FileReading {
   catchTotal: number;
   reported: number;
@@ -198,6 +202,7 @@ function classify(
     return 'reported';
   if (/\b(throw|reject)\b/.test(statements)) return 'rethrow';
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
+  if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
   for (const name of wrappers) {
     if (new RegExp(`\\b${name}\\s*\\(`).test(statements)) return 'reported';
   }
@@ -330,6 +335,16 @@ function runSelfTest(): string[] {
       name: 'structured',
       src: 'function f(){ try { a(); } catch (e) { return { success: false, error: e }; } }',
       expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-result-writer',
+      src: 'function f(){ try { a(); } catch (e) { this.addResult({ name: "x", level: 2, message: "failed" }); } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'silent-result-without-structured-object',
+      src: 'function f(){ try { a(); } catch (e) { this.addResult(e); } }',
+      expect: { catchTotal: 1, silent: 1 },
     },
     {
       name: 'string-braces',

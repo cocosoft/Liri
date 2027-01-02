@@ -1,6 +1,6 @@
 # StorageLayout 首版（PATH-0，2027-01-02）
 
-- 状态：PATH-2 前六批完成（86 resolver；direct join 当前 184 文件/296 处，skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0；typed API/门禁/其余迁移待续）
+- 状态：PATH-5 direct join 棘轮已落地（基线 183 文件/237 处，`paths.ts` 排除）；PATH-2 前六批完成（86 resolver；direct join 当前 184 文件/296 处，skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0）；typed API/硬编码目录门禁/其余迁移待续
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`packages/infra/src/environment/paths.ts` 导出、`.trae/docs/路径使用规范.md`、ST-0 `data-retention-inventory-20270102.md`
 - 说明：以下按职责分组；每行列出该类 resolver（全部 86 个均在表内）。retention 细节与缺口见 ST-0/ST-1。
@@ -27,7 +27,19 @@
 - PATH-2 第四批（2027-01-02）：9 个文件 10 处替换：initDeferredPrefetches/LocalHTTPServiceHelpers/FileDocsProvider/KnowledgeScanner/MemoryDreamService → `resolveKnowledgeDir`（5）；AutoDream/knowledgeMaintenance → `resolveKnowledgeRawDir`（2）；ModelRuntimeAPI → `resolveUserSkillsDir`（1）；promptHandler → `resolveUserPromptsDir`（2）。保留仍有其他用途的 `resolvePyappHome` import。
 - PATH-2 第五批（2027-01-02）：`paths.ts` 新增 `resolveProjectPromptsDir()`（`<project>/.liri/prompts/`，resolver 82→83），PromptVersionManager 剩余 5 处项目级 prompts 拼接改为该 resolver，文件 direct join 5→0；paths resolver 单测同步覆盖。
 - PATH-2 第六批（2027-01-02）：`paths.ts` 新增 3 个 MCP 配置 resolver（`resolveMcpGlobalConfigPath`/`resolveMcpUserConfigPath`/`resolveMcpProjectConfigPath`，resolver 83→86）；EnhancedMCPConfigManager、mcp/config.ts、marketplace/ConfigWriter 共 13 处 MCP 路径拼接改用 resolver，三文件 direct join 13→0；paths resolver 单测新增 3 个断言。
-- 验证汇总：pathsResolvers 38 pass / 0 fail（61 expect）、MCP 测试 102 pass / 18 skip / 0 fail（461 expect）；app/infra tsc 0；MCP 三文件与 infra 定向 ESLint 0 errors（既有 warning 保留）；direct join 重扫 296 处。后续 PATH-2 继续按 owner 分批，PATH-5 评估对新增 direct join 建基线/门禁。
+- 验证汇总：pathsResolvers 38 pass / 0 fail（61 expect）、MCP 测试 102 pass / 18 skip / 0 fail（461 expect）；app/infra tsc 0；MCP 三文件与 infra 定向 ESLint 0 errors（既有 warning 保留）；direct join 重扫 296 处。
+
+## PATH-5 direct join 棘轮（2027-01-02）
+
+- 基线 `.trae/architecture/direct-join-baseline.json`：version 1、owner `core-skeleton-governance`、reviewBy `2027-06-30`；按文件冻结当前扫描口径下 PATH-2 尚未迁移的 **183 文件 / 237 处** `join(resolve<根/目录>(...))`。
+- 门禁 `app/tests/gates/directJoinGate.test.ts`：
+  - 真实仓库中出现基线外新文件，或既有文件计数增加 => 失败；
+  - 计数下降允许，随 PATH-2 迁移同步下调基线；
+  - 校验基线 metadata（version/owner/reviewBy/reason/正整数计数）；
+  - 合成正向（同计数/下降）与负向（增密/新文件）自证。
+- 扫描范围：`app/src`、`client/src`、`packages/*/src`（主源码根复用 `resolveSourceRootPaths`），排除测试、`__tests__`、`.d.ts`、`node_modules`/`dist`/`vendor`/`third_party`；`packages/infra/src/environment/paths.ts` 自身实现不计入。
+- 边界：复用的普通 `join(resolve*())` 仍属规范用法（例如 `resolveUserSkillsDir()`/`resolveUserPromptsDir()` 下的子路径），因此门禁沿用 PATH-0 当前 legacy 根/目录 resolver 扫描名单，不等于禁止所有 `join(resolve*())`；新增 legacy 根 resolver 时需同步维护名单。硬编码 `.pyapp` 目录、typed API 门禁仍待续。
+- 验证：`bun test tests/gates/directJoinGate.test.ts` **2 pass / 0 fail**（561 expect）；app `tsc` 0；门禁测试定向 ESLint 0。
 
 ## 待续
 
@@ -35,4 +47,5 @@
 - PATH-1 文档同步：`.trae/docs/路径使用规范.md` 已修正不存在的 `resolveSessionFilePath(id)` 引用为 `resolveSessionsDir()`（会话文件由 SessionGateway/kernel 管理）；其余历史问题清单条目待专项复核。
 - PATH-1：typed resolver/accessor 与文档边界；PATH-2：direct join 按 owner 迁移。
 - PATH-3：运行时旧 `PYAPP_PROJECT_DIR`/`SESSION_LEGACY_ROOTS` 已无（2027-01-02 复核）。
-- PATH-4：目录 retention 接入（ST-0/ST-1 继续）；PATH-5：硬编码数据根/直接 join 负向门禁。
+- PATH-4：目录 retention 接入（ST-0/ST-1 继续）；PATH-5：direct join 棘轮已落地，硬编码数据根/目录与 typed API 门禁继续补齐。
+- 后续：PATH-2 继续按 owner 迁移当前 Top（coreApiAppDepsFacades 6、DiagnosticsService 5、ReadProtectionService 5 等），迁移后同步下调冻结基线。

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { configManager, getRuntimeConfig } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -26,10 +26,10 @@ export interface RemoteTriggerConfig {
  */
 export function getDefaultTriggerConfig(): RemoteTriggerConfig {
   return {
-    webhookUrl: configManager.env('CHRONOS_WEBHOOK_URL'),
-    webhookSecret: configManager.env('CHRONOS_WEBHOOK_SECRET'),
+    webhookUrl: getRuntimeConfig<string>('chronos.webhookUrl'),
+    webhookSecret: getRuntimeConfig<string>('chronos.webhookSecret'),
     allowedEvents: ['push', 'schedule', 'manual'],
-    enabled: configManager.env('CHRONOS_REMOTE_TRIGGER_ENABLED') === 'true',
+    enabled: getRuntimeConfig<string>('chronos.remoteTriggerEnabled') === 'true',
   };
 }
 

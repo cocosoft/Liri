@@ -17,7 +17,7 @@ import type {
   ExternalMemoryEntry,
   MemoryQuery,
 } from './ExternalMemoryProvider';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { withRetry, RetryableError } from '@openliri/infra/utils/withRetry';
 const logger = getLogger('memory:providers:honcho');
@@ -45,10 +45,10 @@ export class HonchoMemoryProvider implements ExternalMemoryProvider {
   private initialized = false;
 
   constructor(config?: Partial<HonchoConfig>) {
-    const apiKey = config?.apiKey || configManager.env('HONCHO_API_KEY') || '';
+    const apiKey = config?.apiKey || getRuntimeConfig<string>('memory.honcho.apiKey') || '';
     const baseUrl =
       config?.baseUrl ||
-      configManager.env('HONCHO_BASE_URL') ||
+      getRuntimeConfig<string>('memory.honcho.baseUrl') ||
       DEFAULT_HONCHO_CONFIG.baseUrl!;
     const timeoutMs = config?.timeoutMs ?? DEFAULT_HONCHO_CONFIG.timeoutMs!;
     const maxRetries = config?.maxRetries ?? DEFAULT_HONCHO_CONFIG.maxRetries!;

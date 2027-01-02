@@ -1,4 +1,4 @@
-import { configManager, getRuntimeConfig } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 export interface GrowthBookUserAttributes {
   id: string;
@@ -28,9 +28,9 @@ export interface GrowthBookConfig {
 
 export const DEFAULT_GROWTHBOOK_CONFIG: GrowthBookConfig = {
   apiHost:
-    configManager.env('GROWTHBOOK_API_HOST') || 'https://cdn.growthbook.io',
-  clientKey: configManager.env('GROWTHBOOK_CLIENT_KEY') || '',
-  enabled: configManager.env('GROWTHBOOK_ENABLED') !== 'false',
+    getRuntimeConfig<string>('growthbook.apiHost') || 'https://cdn.growthbook.io',
+  clientKey: getRuntimeConfig<string>('growthbook.clientKey') || '',
+  enabled: getRuntimeConfig<string>('growthbook.enabled') !== 'false',
   remoteEval: true,
   timeout: 5000,
   refreshInterval: 60_000,

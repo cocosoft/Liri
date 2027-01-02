@@ -33,7 +33,7 @@ export interface RemoteSettingsPayload {
   timestamp: number;
 }
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 export interface RemoteSettingsClientConfig {
   apiUrl: string;
@@ -45,15 +45,15 @@ export interface RemoteSettingsClientConfig {
 }
 
 export const DEFAULT_REMOTE_SETTINGS_CONFIG: RemoteSettingsClientConfig = {
-  apiUrl: configManager.env('REMOTE_SETTINGS_API_URL') || '',
-  apiKey: configManager.env('REMOTE_SETTINGS_API_KEY'),
+  apiUrl: getRuntimeConfig<string>('remoteSettings.apiUrl') || '',
+  apiKey: getRuntimeConfig<string>('remoteSettings.apiKey'),
   pollInterval: parseInt(
-    configManager.env('REMOTE_SETTINGS_POLL_INTERVAL') || '300000',
+    getRuntimeConfig<string>('remoteSettings.pollIntervalMs') || '300000',
     10
   ),
   timeout: 10000,
   cacheTTL: 600_000,
   enabled:
-    configManager.env('REMOTE_SETTINGS_ENABLED') === 'true' ||
-    !!configManager.env('REMOTE_SETTINGS_API_URL'),
+    getRuntimeConfig<string>('remoteSettings.enabled') === 'true' ||
+    !!getRuntimeConfig<string>('remoteSettings.apiUrl'),
 };

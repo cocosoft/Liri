@@ -19,7 +19,7 @@ import {
   setDefaultModuleBridge,
 } from './ModuleBridgeRuntime.js';
 import type { AcpWebSocketServerConfig } from '@modules/acp/types.js';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { AcpRuntime } from '@modules/acp';
 import { LOCAL_HTTP_HOST, LOCAL_SERVICE_HOST } from '@openliri/kernel';
 
@@ -34,7 +34,7 @@ const logger = getLogger('bridge:moduleSetup');
  *   （见 {@link resolveAcpRemoteRefusalReason}）
  */
 function resolveAcpRemoteConfig(): AcpWebSocketServerConfig | null {
-  const portStr = configManager.env('ACP_REMOTE_PORT') || '';
+  const portStr = getRuntimeConfig<string>('acp.remotePort') || '';
   const port = parseInt(portStr, 10);
 
   if (!portStr || isNaN(port) || port <= 0) {
@@ -42,10 +42,10 @@ function resolveAcpRemoteConfig(): AcpWebSocketServerConfig | null {
   }
 
   return {
-    host: configManager.env('ACP_REMOTE_HOST') || LOCAL_HTTP_HOST,
+    host: getRuntimeConfig<string>('acp.remoteHost') || LOCAL_HTTP_HOST,
     port,
-    path: configManager.env('ACP_REMOTE_PATH') || '/acp',
-    authToken: configManager.env('ACP_REMOTE_AUTH_TOKEN') || undefined,
+    path: getRuntimeConfig<string>('acp.remotePath') || '/acp',
+    authToken: getRuntimeConfig<string>('acp.remoteAuthToken') || undefined,
     maxMessageSize: 1 * 1024 * 1024,
   };
 }

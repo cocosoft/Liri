@@ -6,7 +6,7 @@
 
 import type { OAuthConfig } from './oauth-types.js';
 import type { ValidationResult } from '@openliri/infra/common/types';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { DEFAULT_OAUTH_LOCAL_BASE_URL } from '@openliri/kernel';
 import {
   OAUTH_API_BASE_URL,
@@ -128,8 +128,8 @@ export interface OAuthProviderConfig extends OAuthConfig {
  * 获取自定义OAuth配置
  */
 function getCustomOAuthConfig(): OAuthConfig {
-  const baseApiUrl = configManager.env('CUSTOM_OAUTH_API_BASE_URL') || '';
-  const clientId = configManager.env('CUSTOM_OAUTH_CLIENT_ID') || '';
+  const baseApiUrl = getRuntimeConfig<string>('auth.customOAuth.apiBaseUrl') || '';
+  const clientId = getRuntimeConfig<string>('auth.customOAuth.clientId') || '';
 
   return {
     authorizeUrl: `${baseApiUrl}/oauth/authorize`,
@@ -159,12 +159,12 @@ export function getOAuthProviders(): Map<string, OAuthProviderConfig> {
   });
 
   // 自定义提供商（如果启用）
-  if (configManager.env('CUSTOM_OAUTH_ENABLED') === 'true') {
+  if (getRuntimeConfig<string>('auth.customOAuth.enabled') === 'true') {
     const customConfig = getCustomOAuthConfig();
     providers.set('custom', {
       providerId: 'custom',
       providerName:
-        configManager.env('CUSTOM_OAUTH_PROVIDER_NAME') || 'Custom OAuth',
+        getRuntimeConfig<string>('auth.customOAuth.providerName') || 'Custom OAuth',
       ...customConfig,
       enabled: true,
       priority: 2,

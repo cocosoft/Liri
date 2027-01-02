@@ -18,7 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 export enum LimitType {
   DAILY_MESSAGES = 'daily_messages',
@@ -67,14 +67,14 @@ export interface LimitCheckResult {
 }
 
 export const DEFAULT_POLICY_CONFIG: PolicyLimitConfig = {
-  apiUrl: configManager.env('POLICY_LIMITS_API_URL') || '',
-  apiKey: configManager.env('POLICY_LIMITS_API_KEY'),
+  apiUrl: getRuntimeConfig<string>('policyLimits.apiUrl') || '',
+  apiKey: getRuntimeConfig<string>('policyLimits.apiKey'),
   pollInterval: parseInt(
-    configManager.env('POLICY_LIMITS_POLL_INTERVAL') || '60000',
+    getRuntimeConfig<string>('policyLimits.pollIntervalMs') || '60000',
     10
   ),
   timeout: 5000,
-  enabled: configManager.env('POLICY_LIMITS_ENABLED') === 'true',
+  enabled: getRuntimeConfig<string>('policyLimits.enabled') === 'true',
   defaultLimits: new Map([
     [
       LimitType.DAILY_TOKENS,

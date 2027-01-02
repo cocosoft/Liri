@@ -1,6 +1,6 @@
 # 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag，`FEATURE_FLAGS` 178→150、基线 181→150、无消费方 deadFlags 70→41；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1677、门禁通过；DC-3 同包重复导出类棘轮门禁落地（5 组基线，跨包 43 组暂按领域隔离）；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
+- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag、第二批再删 3 个仅文档引用死 flag，`FEATURE_FLAGS` 178→147、基线 181→147、无消费方 deadFlags 70→38；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1677、门禁通过；DC-3 同包重复导出类棘轮门禁落地（5 组基线，跨包 43 组暂按领域隔离）；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
 - 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
 - 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
 
@@ -67,6 +67,7 @@
 - 证据：`packages/kernel/src/core/featureFlags.ts` 默认表 181 个 flag；按“除定义/测试外无精确引用”启发式约 50 个疑似无读取方（含已文档化的 `PERMISSION_CHECKS`/`SANDBOX`；其它需排除变量/映射式读取）。
 - 任务：FF-0 精确消费方映射（含 `feature(...)`、env 映射、字符串/变量 key）；FF-1 逐项分类有效/映射读取/废弃/待接入；FF-2 删除死 flag，同步安全开关表/project_rules/env 文档/lint:doc-code；FF-3 `注册-消费方` 门禁（新增 flag 必须有读取方或明确登记理由）；FF-4 与测试/README/defaults 同步；验收：181 项有结论，无死开关，门禁负向自证。
 - 实施进展（2027-01-02）：FF-3 门禁 + 基线已落地（`scripts/lint-feature-flags.ts`、`.trae/architecture/feature-flag-consumer-baseline.json`、`app/tests/gates/featureFlagsGate.test.ts`）；FF-2 首批按精确引用扫描删除 28 个“默认表定义外零引用”死 flag（通道 8 项、KAIROS 2 项、LOOP 5 项、调试/测试/监控类等，清单见提交 diff），并清理因此变空的注释分区；同步基线后用 `lint:feature-flags --update --reason` 刷新为 flags 150 / deadFlags 41（旧基线含 3 个此前 CFG-3 已删别名，一并同步）。验证：`lint:feature-flags` ✅、`featureFlagsGate.test.ts` + `featureFlagContract.test.ts` 22 pass / 0 fail、app tsc 0、`lint:doc-code`/`lint:env-access`/`lint:arch`/`lint:infra` 通过。剩余 41 个 dead flag（部分有内部映射/测试/文档引用）需逐项分类后继续清理（FF-0/FF-2 待续）。
+- 实施进展（2027-01-02，FF-2 第二批）：删除 `ENABLE_ADVANCED_COMMANDS`、`ENABLE_CACHE`（仅 `app/docs/CORE_MODULES.md` 提及）与 `SIMPLE_MODE`（仅历史 env 改名注释提及）；同步移除文档条目与空的“开发调试”分区。基线刷新：flags 150→**147**，deadFlags 41→**38**。验证：`lint:feature-flags` ✅（默认 147 / 基线 147 / dead 38）、featureFlagsGate + featureFlagContract 22 pass / 0 fail、app tsc 0、`lint:doc-code` ✅。剩余 38 个 dead flag 待逐项分类。
 
 ---
 

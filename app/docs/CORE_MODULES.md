@@ -403,11 +403,8 @@ if (isTestMode()) {
 - `ENABLE_PLUGINS`: 启用插件系统
 - `ENABLE_SKILLS`: 启用技能系统
 - `ENABLE_MCP`: 启用MCP（Model Context Protocol）
-- `ENABLE_ADVANCED_COMMANDS`: 启用高级命令
-
 #### 性能相关
 
-- `ENABLE_CACHE`: 启用缓存
 - `ENABLE_MEMORY_MONITORING`: 启用内存监控
 - `ENABLE_PERFORMANCE_TRACKING`: 启用性能跟踪
 

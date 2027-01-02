@@ -186,8 +186,6 @@ export const FEATURE_FLAGS = {
    * `.trae/specs/default-off-switches-review-gates.md` §2 #23。
    */
   EXECUTABLE_SKILLS: false,
-  /** 高级命令 */
-  ENABLE_ADVANCED_COMMANDS: false,
   /** 命令管道 */
   COMMAND_PIPELINE: false,
   /** MCP 系统 */
@@ -238,8 +236,6 @@ export const FEATURE_FLAGS = {
   TOOL_PACK_WEB: true,
   /** 能力包：代码智能 / REPL / 多语言执行（C1，2026-11-21）—— 见 `TOOL_PACK_MEDIA_IMAGE` */
   TOOL_PACK_CODE: true,
-  /** 缓存 */
-  ENABLE_CACHE: true,
 
   // ───── 核心工具 ─────
   /** Bash 工具 */
@@ -611,10 +607,6 @@ export const FEATURE_FLAGS = {
    * 回退 `FEATURE_PLAN_SYSTEM_RESUME=false` ⇒ 保持一期"消息注入"式续跑（模型自行继续）。
    */
   PLAN_SYSTEM_RESUME: true,
-
-  // ───── 开发调试 ─────
-  /** 简单模式 */
-  SIMPLE_MODE: false,
 
   // ───── UDS ─────
   /** UDS 收件箱 */

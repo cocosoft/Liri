@@ -10,6 +10,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 const logger = getLogger('mcp:securityFilter');
 
 // ==========================================
@@ -182,7 +183,8 @@ export function buildSafeEnv(extraKeys?: string[]): Record<string, string> {
   }
 
   for (const key of allowedKeys) {
-    const value = process.env[key];
+    // 逐 key 走 ConfigManager.env（Windows 下 env 名大小写不敏感，如 Path/PATH）
+    const value = configManager.env(key);
     if (value !== undefined) {
       safe[key] = value;
     }
@@ -217,7 +219,8 @@ export function auditExplicitEnv(
   });
 
   const hostCopiedKeys = sensitiveKeys.filter(
-    (key) => process.env[key] !== undefined && process.env[key] === env[key]
+    (key) =>
+      configManager.env(key) !== undefined && configManager.env(key) === env[key]
   );
   if (hostCopiedKeys.length > 0) {
     logger.warn('mcp:explicit_env_value_from_host', {

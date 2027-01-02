@@ -10,6 +10,7 @@ import { BridgeConfig, PollConfig, BackoffConfig } from '../types';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { configManager } from '@openliri/infra/config';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 const logger = getLogger('bridge:utils:bridgeConfig');
 
@@ -60,10 +61,11 @@ export function readBridgeConfig(configPath: string): BridgeConfig {
  */
 export function applyEnvironmentOverrides(config: BridgeConfig): BridgeConfig {
   const result = { ...config };
+  const env = configManager.envSnapshot();
 
   // 遍历环境变量配置映射
   for (const [key, envKey] of Object.entries(ENV_CONFIG_MAP)) {
-    const envValue = process.env[envKey];
+    const envValue = env[envKey];
     if (envValue !== undefined) {
       // 根据类型进行转换
       switch (key) {
@@ -180,8 +182,9 @@ export function getBridgeEnvironmentVariables(): Record<
   string | undefined
 > {
   const result: Record<string, string | undefined> = {};
+  const env = configManager.envSnapshot();
   for (const [_, envKey] of Object.entries(ENV_CONFIG_MAP)) {
-    result[envKey] = process.env[envKey];
+    result[envKey] = env[envKey];
   }
   return result;
 }
@@ -190,7 +193,8 @@ export function getBridgeEnvironmentVariables(): Record<
  * 检查是否有任何Bridge相关的环境变量被设置
  */
 export function hasBridgeEnvironmentVariables(): boolean {
+  const env = configManager.envSnapshot();
   return Object.values(ENV_CONFIG_MAP).some(
-    (envKey) => process.env[envKey] !== undefined
+    (envKey) => env[envKey] !== undefined
   );
 }

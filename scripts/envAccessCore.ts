@@ -149,6 +149,16 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     reason: '功能开关 env 适配器（FEATURE_* 覆盖读取点）',
   },
   {
+    pathPrefix: 'packages/kernel/src/core/featureFlags.ts',
+    reason:
+      'kernel 层特性开关 env 适配器（FEATURE_* / 构建变体；kernel 为最底层，不依赖 infra config）',
+  },
+  {
+    pathPrefix: 'packages/kernel/src/core/ports.ts',
+    reason:
+      'kernel 核心端口解析的环境默认注入点（kernel 为最底层，不依赖 infra config）',
+  },
+  {
     pathPrefix: 'app/src/entrypoints/',
     reason: '启动/入口参数与环境装配白名单',
   },

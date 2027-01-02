@@ -5,7 +5,7 @@ import {
   formatEnvironmentProfileForPrompt,
   getEnvironmentProfile,
 } from '@openliri/infra/environment/environmentProfile';
-import { configManager } from '@openliri/infra/config';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 /**
  * 平台格式提示 — 简短描述各平台格式规则
@@ -322,18 +322,19 @@ export function buildPlatformContext(platform: string): string {
 export function buildEnvironmentHints(): string {
   const hints: string[] = [];
   const isWindows = process.platform === 'win32';
-  const env = configManager.envSnapshot();
   // 2026-12-06（P1-B）：启动探测得到的命令能力快照（无快照 ⇒ 退回静态结论）
   const profile = getEnvironmentProfile();
 
   hints.push(`操作系统：${process.platform}`);
-  hints.push(`Shell：${env['SHELL'] || env['ComSpec'] || '未知'}`);
+  hints.push(
+    `Shell：${readUtilEnv('SHELL') || readUtilEnv('ComSpec') || '未知'}`
+  );
   hints.push(`日期：${new Date().toISOString()}`);
   if (profile) {
     hints.push(formatEnvironmentProfileForPrompt(profile));
   }
 
-  const username = env['USER'] || env['USERNAME'];
+  const username = readUtilEnv('USER') || readUtilEnv('USERNAME');
   if (username) {
     hints.push(`用户：${username}`);
   }

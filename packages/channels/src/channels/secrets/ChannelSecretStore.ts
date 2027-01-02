@@ -24,6 +24,7 @@ import {
 } from './encryption';
 // 多租户 P3：身份感知（env 回退只允许本地身份，租户不得继承宿主机凭据）
 import { currentOwnerKey } from '@openliri/kernel/identity/requestScope';
+import { configManager } from '@openliri/infra/config';
 
 /**
  * ChannelRegistry 最小接口（避免 import type 被 madge 视作循环依赖）
@@ -75,9 +76,10 @@ function toCamelCase(snake: string): string {
 function getEnvCredentials(channelId: string): Record<string, unknown> {
   const prefix = `LIRI_CHANNEL_${channelId.toUpperCase()}_`;
   const result: Record<string, unknown> = {};
+  const env = configManager.envSnapshot();
 
   // 1. 优先读取 LIRI_CHANNEL_ 前缀格式
-  for (const [key, value] of Object.entries(process.env)) {
+  for (const [key, value] of Object.entries(env)) {
     if (key.startsWith(prefix) && value) {
       result[toCamelCase(key.slice(prefix.length))] = value;
     }
@@ -86,8 +88,9 @@ function getEnvCredentials(channelId: string): Record<string, unknown> {
   // 2. DEEP-2：渠道→标准 env 变量名映射（对齐 setupChannels 的启用判定）
   const standardEnvVars = getStandardEnvVarMap(channelId);
   for (const [fieldKey, envVarName] of Object.entries(standardEnvVars)) {
-    if (!result[fieldKey] && process.env[envVarName]) {
-      result[fieldKey] = process.env[envVarName]!;
+    const envValue = env[envVarName];
+    if (!result[fieldKey] && envValue) {
+      result[fieldKey] = envValue;
     }
   }
 

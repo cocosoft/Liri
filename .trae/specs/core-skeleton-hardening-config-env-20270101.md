@@ -182,3 +182,18 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`cd app && bun run lint:env-access` → ✅；定向测试 50 pass / 10 文件（TurnLivenessWatchdog / dshCompatBoundary / files-registry-contract / runtimeConfigRegistry / envAccessGate 等）；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`bun run lint:arch` → 0 错 0 警告。
 
 **尚未实施（如实）**：CFG-2 存量仍 184 处 / 138 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 13. 实施记录（2027-01-02，第七批 · shell / secret / mcp / bridge + kernel 白名单）
+
+- **CFG-2 迁移（12 处 / 4 文件）+ allowlist（2 文件）**：
+  - `packages/tool-runtime/src/tool-runtime/shell/shellRouting.ts`：3 处默认参数 → `readUtilEnvSnapshot()`。
+  - `packages/channels/src/channels/secrets/ChannelSecretStore.ts`：3 处 → `configManager.envSnapshot()`。
+  - `packages/mcp/src/mcp/MCPSecurityFilter.ts`：3 处 → `configManager.env(key)`（逐 key，保留 Windows 环境变量名大小写不敏感语义）。
+  - `packages/service/src/bridge/utils/bridgeConfig.ts`：3 处 → `configManager.envSnapshot()`。
+  - `packages/kernel/src/core/featureFlags.ts`、`packages/kernel/src/core/ports.ts` → 结构性 allowlist（kernel 最底层不依赖 infra config）。
+  - 顺带修复：`PlatformHints.ts`、`autoUpdater.ts` 改用 `readUtilEnv`，避免 Windows 下 `envSnapshot` 大小写敏感问题。
+- **CFG-6 基线下降**：**184/138 → 166/132**（总扫描 340/171；allowlist 命中 39 文件；`configManager.env` 字面量 key 335 个；注册表 13 个 envVar）。
+
+**验证（实跑）**：`bun run lint:env-access` ✅；`lint:arch` 0 错 0 警告；定向测试 47 pass / 7 文件；app `tsc` 0；kernel / tool-runtime / channels / service 独立 `tsc` 0（mcp 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）。
+
+**尚未实施（如实）**：CFG-2 存量仍 166 处 / 132 文件；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。

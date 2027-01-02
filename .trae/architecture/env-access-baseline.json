@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第六批：TurnLivenessWatchdog(3)/dshCompatRuntime(4) 默认 env 注入 -> configManager.envSnapshot()；autoUpdater(3)/PromptSuggestionConfig(3) 改 configManager.env/envSnapshot 并新增 promptSuggestion.nonInteractive 注册 key；files-handlers(3) 改 environment 路径 resolver；mainLaunchFlow 登记 bootstrap allowlist 并移除 LIRI_USE_LEGACY_MODULE_SYSTEM 旧开关守卫",
-  "generatedAt": "2027-01-02T00:38:58.246Z",
+  "reason": "CFG 第七批：shellRouting(3)/ChannelSecretStore(3)/MCPSecurityFilter(3)/bridgeConfig(3) 直接 process.env -> configManager.envSnapshot()/configManager.env；kernel featureFlags.ts(3) 与 ports.ts(3) 登记结构性 allowlist（kernel 最底层不依赖 infra config）",
+  "generatedAt": "2027-01-02T00:47:18.573Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -15,6 +15,14 @@
     {
       "pathPrefix": "packages/infra/src/featureflags/",
       "reason": "功能开关 env 适配器（FEATURE_* 覆盖读取点）"
+    },
+    {
+      "pathPrefix": "packages/kernel/src/core/featureFlags.ts",
+      "reason": "kernel 层特性开关 env 适配器（FEATURE_* / 构建变体；kernel 为最底层，不依赖 infra config）"
+    },
+    {
+      "pathPrefix": "packages/kernel/src/core/ports.ts",
+      "reason": "kernel 核心端口解析的环境默认注入点（kernel 为最底层，不依赖 infra config）"
     },
     {
       "pathPrefix": "app/src/entrypoints/",
@@ -111,7 +119,6 @@
     "app/src/workspace/projectWorkspaceRoot.ts": 1,
     "packages/agent/src/agent/cli-runner/index.ts": 2,
     "packages/channels/src/channels/RuntimeFooterFactory.ts": 1,
-    "packages/channels/src/channels/secrets/ChannelSecretStore.ts": 3,
     "packages/channels/src/channels/secrets/SecretContract.ts": 2,
     "packages/channels/src/channels/wechat/WechatChannel.ts": 1,
     "packages/channels/src/channels/wechat/cli-manager.ts": 1,
@@ -158,12 +165,9 @@
     "packages/infra/src/utils/computerUse/LinuxAdapter.ts": 1,
     "packages/infra/src/utils/parentLiveness.ts": 1,
     "packages/infra/src/utils/toolContract/outputSchemaValidation.ts": 1,
-    "packages/kernel/src/core/featureFlags.ts": 3,
-    "packages/kernel/src/core/ports.ts": 3,
     "packages/kernel/src/core/utils/Performance.ts": 1,
     "packages/knowledge/src/knowledge/ingestion/rawQuota.ts": 1,
     "packages/mcp/src/mcp/EnhancedMCPConfigManager.ts": 1,
-    "packages/mcp/src/mcp/MCPSecurityFilter.ts": 3,
     "packages/office-mail/src/office-mail/email/crypto.ts": 1,
     "packages/office/src/office/email/crypto.ts": 1,
     "packages/plugins/src/plugins/install/PythonPluginInstaller.ts": 1,
@@ -178,7 +182,6 @@
     "packages/sandbox/src/sandbox/landlock/config.ts": 1,
     "packages/sandbox/src/sandbox/landlock/helperPaths.ts": 1,
     "packages/sandbox/src/sandbox/win/helperPaths.ts": 1,
-    "packages/service/src/bridge/utils/bridgeConfig.ts": 3,
     "packages/service/src/runtime/NotificationPersistence.ts": 1,
     "packages/service/src/runtime/api/sessionTitling.ts": 1,
     "packages/service/src/runtime/notificationPersistenceGuard.ts": 1,
@@ -205,7 +208,6 @@
     "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts": 2,
     "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts": 1,
     "packages/tool-runtime/src/tool-runtime/bash/bashWindowsInvocation.ts": 2,
-    "packages/tool-runtime/src/tool-runtime/shell/shellRouting.ts": 3,
     "packages/tool-runtime/src/tool-runtime/shell/windowsShellSandbox.ts": 1,
     "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts": 1,
     "packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts": 1,
@@ -359,10 +361,6 @@
       "owner": "agent"
     },
     "packages/channels/src/channels/RuntimeFooterFactory.ts": {
-      "category": "business",
-      "owner": "channels"
-    },
-    "packages/channels/src/channels/secrets/ChannelSecretStore.ts": {
       "category": "business",
       "owner": "channels"
     },
@@ -550,14 +548,6 @@
       "category": "business",
       "owner": "infra"
     },
-    "packages/kernel/src/core/featureFlags.ts": {
-      "category": "business",
-      "owner": "kernel"
-    },
-    "packages/kernel/src/core/ports.ts": {
-      "category": "business",
-      "owner": "kernel"
-    },
     "packages/kernel/src/core/utils/Performance.ts": {
       "category": "business",
       "owner": "kernel"
@@ -567,10 +557,6 @@
       "owner": "knowledge"
     },
     "packages/mcp/src/mcp/EnhancedMCPConfigManager.ts": {
-      "category": "business",
-      "owner": "mcp"
-    },
-    "packages/mcp/src/mcp/MCPSecurityFilter.ts": {
       "category": "business",
       "owner": "mcp"
     },
@@ -629,10 +615,6 @@
     "packages/sandbox/src/sandbox/win/helperPaths.ts": {
       "category": "business",
       "owner": "sandbox"
-    },
-    "packages/service/src/bridge/utils/bridgeConfig.ts": {
-      "category": "business",
-      "owner": "service"
     },
     "packages/service/src/runtime/NotificationPersistence.ts": {
       "category": "business",
@@ -735,10 +717,6 @@
       "owner": "tool-runtime"
     },
     "packages/tool-runtime/src/tool-runtime/bash/bashWindowsInvocation.ts": {
-      "category": "business",
-      "owner": "tool-runtime"
-    },
-    "packages/tool-runtime/src/tool-runtime/shell/shellRouting.ts": {
       "category": "business",
       "owner": "tool-runtime"
     },

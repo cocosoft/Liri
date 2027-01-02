@@ -13,8 +13,8 @@
     "reported": 4842,
     "rethrow": 486,
     "structured": 608,
-    "ignoreCatch": 1229,
-    "silent": 1125
+    "ignoreCatch": 1233,
+    "silent": 1121
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -263,7 +263,6 @@
     "client/src/components/views/image/canvas-editor/core/floodFill.worker.ts": 1,
     "client/src/components/views/image/canvas-editor/core/imageFilters.worker.ts": 1,
     "client/src/components/views/image/canvas-editor/tools/FillTool.ts": 1,
-    "client/src/components/views/image/canvas-editor/utils/autoSave.ts": 4,
     "client/src/components/views/image/canvas-editor/utils/logger.ts": 1,
     "client/src/components/views/image/taskHistoryStore.ts": 2,
     "client/src/components/views/image/useImageGallery.ts": 1,

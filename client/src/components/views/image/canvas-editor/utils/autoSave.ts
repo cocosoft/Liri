@@ -81,6 +81,7 @@ export async function saveSnapshot(
       tx.onerror = () => reject(tx.error);
     });
   } catch {
+    // @ignore-catch — 保存自动保存快照失败时跳过
     // 静默跳过，不阻塞用户操作
   }
 }
@@ -92,6 +93,7 @@ export async function hasSnapshot(canvasId: string): Promise<boolean> {
     const keys = await getKeys(db, `${canvasId}:`);
     return keys.some((k) => /^\d+$/.test(k.slice(canvasId.length + 1)));
   } catch {
+    // @ignore-catch — 检测快照失败时返回 false
     return false;
   }
 }
@@ -134,6 +136,7 @@ export async function getLatestSnapshot(
 
     return { dataUrl, meta: JSON.parse(metaRaw) as SnapMeta };
   } catch {
+    // @ignore-catch — 读取最新快照失败时返回 null
     return null;
   }
 }
@@ -153,6 +156,7 @@ export async function clearAutoSave(canvasId: string): Promise<void> {
       tx.onerror = () => reject(tx.error);
     });
   } catch {
+    // @ignore-catch — 清除自动保存快照失败时跳过
     // 静默跳过
   }
 }

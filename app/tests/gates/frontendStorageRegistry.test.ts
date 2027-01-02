@@ -100,6 +100,28 @@ function collectProductionFiles(): string[] {
   return out.sort();
 }
 
+function stripComments(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+}
+
+function findUnregisteredMentionFiles(
+  files: ReadonlyArray<{ file: string; text: string }>,
+  registry: Readonly<Record<string, RegistryEntry>>
+): string[] {
+  const violations: string[] = [];
+  for (const { file, text } of files) {
+    if (!/(?:window\.|globalThis\.)?(?:localStorage|sessionStorage)\b/.test(stripComments(text))) {
+      continue;
+    }
+    if (!registry[file]) {
+      violations.push(`${file} 使用 localStorage/sessionStorage 但未登记`);
+    }
+  }
+  return violations;
+}
+
 function findUnregistered(
   current: ReadonlyMap<string, StorageCall[]>,
   registry: Readonly<Record<string, RegistryEntry>>
@@ -166,6 +188,13 @@ describe('前端 storage 访问点与敏感数据策略（#2968）', () => {
     }
     expect(current.size).toBeGreaterThanOrEqual(30);
     expect(findUnregistered(current, registry.entries)).toEqual([]);
+    const mentionFiles = collectProductionFiles().map((file) => ({
+      file,
+      text: readFileSync(join(REPO_ROOT, file), 'utf-8'),
+    }));
+    expect(findUnregisteredMentionFiles(mentionFiles, registry.entries)).toEqual(
+      []
+    );
 
     for (const [file, entry] of Object.entries(registry.entries)) {
       expect(existsSync(join(REPO_ROOT, file)), `${file} 不存在`).toBe(true);
@@ -224,6 +253,18 @@ describe('前端 storage 访问点与敏感数据策略（#2968）', () => {
     expect(fileViolations.some((v) => v.includes('未在 frontend-storage-registry.json 登记'))).toBe(
       true
     );
+    const mentionViolations = findUnregisteredMentionFiles(
+      [
+        {
+          file: 'client/src/components/NewObjectPass.tsx',
+          text: 'const s = window.localStorage; s.getItem("x");',
+        },
+      ],
+      registry.entries
+    );
+    expect(
+      mentionViolations.some((v) => v.includes('NewObjectPass.tsx'))
+    ).toBe(true);
     expect(entry.keys.length).toBeGreaterThan(0);
   });
 });

@@ -2,7 +2,7 @@
   "version": 1,
   "owner": "core-skeleton-governance",
   "reviewBy": "2027-06-30",
-  "reason": "2027-01-02 #2968 前端 storage 访问点清单（38 个生产文件）：逐文件 owner/category/sensitivity/TTL/cleanup 与 key 表达式清单；新增未登记访问点/key 门禁阻断",
+  "reason": "2027-01-02 #2968 前端 storage 访问点清单（42 个生产文件，含直接调用与 localStorage 对象传递/accessor）：逐文件 owner/category/sensitivity/TTL/cleanup 与 key 表达式清单；新增未登记访问点/key 门禁阻断",
   "policy": {
     "credential": "凭据（auth token / auth user）写入与清除仅允许 authService；已登记的 API 客户端（httpUtils/chatService/sttStream/voiceStore/useMediaPreviewSrc）仅可读取；禁止日志/同步/导出，禁止新增凭据写入方或凭据类 key。",
     "userContent": "用户内容（草稿/消息/笔记/分析结果/历史）不得跨设备同步；持久化必须有 TTL 或数量上限，并提供显式清理入口。",
@@ -927,6 +927,94 @@
             {
               "storage": "localStorage",
               "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/ChatArea/SessionHistorySidebar.tsx": {
+      "owner": "client/chat-ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent session filter/section/group preferences",
+      "cleanup": "explicit reset / site-data clear; helpers remove/replace keys on reset",
+      "keys": [
+        {
+          "expr": "window.localStorage (passed to session filter/section/group helpers)",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/ChatArea/useSidebarWidth.ts": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; optional storage injection in tests",
+      "keys": [
+        {
+          "expr": "SIDEBAR_WIDTH_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/services/officeEditSessionPersistence.ts": {
+      "owner": "client/office",
+      "category": "office-edit-session",
+      "sensitivity": "user-content",
+      "ttl": "session-scoped (sessionStorage; cleared on tab close / session reset)",
+      "cleanup": "removeItem when no active/conflict sessions; storage unavailable degrades safely",
+      "keys": [
+        {
+          "expr": "STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "sessionStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "sessionStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "sessionStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/services/officeEditSessionSync.ts": {
+      "owner": "client/office",
+      "category": "office-edit-session",
+      "sensitivity": "user-content",
+      "ttl": "last signal only; overwritten on each broadcast",
+      "cleanup": "single signal key overwritten per broadcast; storage event listener is passive",
+      "keys": [
+        {
+          "expr": "SIGNAL_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "setItem"
             }
           ]
         }

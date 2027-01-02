@@ -26,7 +26,7 @@ import {
 import { basename, extname, join, resolve } from 'path';
 import {
   resolveDataSubDir,
-  resolveKnowledgeDir,
+  resolveQuickNotesDir,
 } from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -532,8 +532,7 @@ export async function captureTurnNote(
   }
 
   const notesDir = deps.notesDir ?? resolveDataSubDir('notebooks');
-  const quickNotesDir =
-    deps.quickNotesDir ?? join(resolveKnowledgeDir(), 'quick-notes');
+  const quickNotesDir = deps.quickNotesDir ?? resolveQuickNotesDir();
   const configuredMax: number =
     deps.maxAutoNotes ??
     configManager.getValue<number>(

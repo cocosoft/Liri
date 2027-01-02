@@ -6,13 +6,13 @@
  * 返回带上下文的片段；仅读取，不修改任何文件。
  */
 import { existsSync, readdirSync, readFileSync } from 'fs';
-import { basename, extname, join, resolve } from 'path';
+import { basename, extname, resolve } from 'path';
 import type { MarkdownCell, Notebook } from '@openliri/tool-office';
 import {
   isPathWithin,
   resolveDataSubDir,
-  resolveKnowledgeDir,
-  resolveOutputDir,
+  resolveOutputNotebooksDir,
+  resolveQuickNotesDir,
 } from '@openliri/infra/environment';
 import { notebookManager } from './NotebookManager.js';
 import {
@@ -177,8 +177,8 @@ function isMarkdownName(fileName: string): boolean {
 function markdownNoteDirs(): string[] {
   return [
     resolveDataSubDir('notebooks'),
-    join(resolveOutputDir(), 'notebooks'),
-    join(resolveKnowledgeDir(), 'quick-notes'),
+    resolveOutputNotebooksDir(),
+    resolveQuickNotesDir(),
   ];
 }
 
@@ -305,7 +305,7 @@ export function searchNotesInStore(
     });
   }
 
-  const quickNotesDir = join(resolveKnowledgeDir(), 'quick-notes');
+  const quickNotesDir = resolveQuickNotesDir();
   for (const filePath of listMarkdownNoteFiles(markdownNoteDirs())) {
     try {
       const content = readFileSync(filePath, 'utf8');

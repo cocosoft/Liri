@@ -32,6 +32,8 @@ import {
   resolveGlobalMemoryDir,
   resolveFeatureFlagsPath,
   resolveDiagnosticsDir,
+  resolveQuickNotesDir,
+  resolveOutputNotebooksDir,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -229,6 +231,20 @@ describe('user path resolvers', () => {
     const result = resolveDiagnosticsDir({ LIRI_HOME: '/home/user/.pyapp' });
     expect(result).toContain('pyapp');
     expect(result).toContain('diagnostics');
+  });
+
+  it('should resolve quick notes dir', () => {
+    const result = resolveQuickNotesDir({ LIRI_HOME: '/home/user/.pyapp' });
+    expect(result).toContain('knowledge');
+    expect(result).toContain('quick-notes');
+  });
+
+  it('should resolve output notebooks dir', () => {
+    const result = resolveOutputNotebooksDir({
+      LIRI_HOME: '/home/user/.pyapp',
+    });
+    expect(result).toContain('output');
+    expect(result).toContain('notebooks');
   });
 
   it('should resolve user config path', () => {

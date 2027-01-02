@@ -1458,7 +1458,8 @@ export async function handleExportToNotebook(
     const { docPath, title } = validation.value;
     const { readFile, writeFile, mkdir, stat } = await import('fs/promises');
     const { join } = await import('path');
-    const { resolveOutputDir } = await import('@openliri/infra/environment');
+    const { resolveOutputNotebooksDir } =
+      await import('@openliri/infra/environment');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
     const sourcePath = await assertDocPathWithin(knowledgeRoot, docPath);
@@ -1469,7 +1470,7 @@ export async function handleExportToNotebook(
       return;
     }
     const content = await readFile(sourcePath, 'utf-8');
-    const notebooksDir = join(resolveOutputDir(), 'notebooks');
+    const notebooksDir = resolveOutputNotebooksDir();
     await mkdir(notebooksDir, { recursive: true });
     const safeName = (title || docPath.replace(/\.md$/i, '')).replace(
       /[\\/:*?"<>|]/g,

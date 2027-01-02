@@ -30,7 +30,8 @@ import {
   isPathWithin,
   resolveDataSubDir,
   resolveKnowledgeDir,
-  resolveOutputDir,
+  resolveOutputNotebooksDir,
+  resolveQuickNotesDir,
   resolvePyappHome,
 } from '@openliri/infra/environment';
 import {
@@ -509,7 +510,7 @@ export function resolveMarkdownPath(rawPath: string): string {
 export function allowedMarkdownRoots(): string[] {
   return [
     resolveDataSubDir('notebooks'),
-    path.join(resolveOutputDir(), 'notebooks'),
+    resolveOutputNotebooksDir(),
     resolveKnowledgeDir(),
   ];
 }
@@ -641,7 +642,7 @@ export async function readMarkdownDetail(
   }
   markdownDetailCacheMisses++;
   const content = await readFile(canonicalPath, 'utf8');
-  const quickNoteDir = path.join(resolveKnowledgeDir(), 'quick-notes');
+  const quickNoteDir = resolveQuickNotesDir();
   const isQuickNote = isPathWithin(quickNoteDir, canonicalPath);
   const frontmatter = parseFrontmatterFields(content);
   const frontmatterTitle = frontmatter.title?.trim();
@@ -711,8 +712,8 @@ export function toMarkdownSummary(detail: NotebookDetail): NotebookSummary {
 export async function listMarkdownDetails(): Promise<NotebookDetail[]> {
   const dirs = [
     resolveDataSubDir('notebooks'),
-    path.join(resolveOutputDir(), 'notebooks'),
-    path.join(resolveKnowledgeDir(), 'quick-notes'),
+    resolveOutputNotebooksDir(),
+    resolveQuickNotesDir(),
   ];
   const seen = new Set<string>();
   const result: NotebookDetail[] = [];

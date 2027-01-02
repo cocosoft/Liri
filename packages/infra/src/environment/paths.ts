@@ -812,6 +812,13 @@ export function resolveKnowledgeRawDir(
   return join(resolveKnowledgeDir(env), 'raw');
 }
 
+/** 知识库速记目录（~/.pyapp/knowledge/quick-notes/） */
+export function resolveQuickNotesDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveKnowledgeDir(env), 'quick-notes');
+}
+
 /** 知识库域名根目录（~/.pyapp/knowledge/domains/） */
 export function resolveDomainsRoot(
   env: NodeJS.ProcessEnv = process.env
@@ -1021,6 +1028,13 @@ export function resolveAttachmentsDateDir(
 /** 用户输出目录（~/.pyapp/output/）—— 用户生产文件的默认导出位置 */
 export function resolveOutputDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolvePyappHome(env), 'output');
+}
+
+/** 输出目录下的笔记本目录（~/.pyapp/output/notebooks/） */
+export function resolveOutputNotebooksDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveOutputDir(env), 'notebooks');
 }
 
 /** 诊断包输出目录（~/.pyapp/diagnostics/） */

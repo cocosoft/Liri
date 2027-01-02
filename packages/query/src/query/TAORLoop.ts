@@ -1771,7 +1771,11 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       event: 'start',
     });
     if (this.runtime.verifier) {
-      const modelFn = this.taorConfig.verifierModel ?? null;
+      // #2976：`verifierModel` 为 null 表示“共享主模型”（TAORLoopConfig 既有契约）。
+      // PDCA 步骤走私有 TAOR 实例时未配置独立 verifier 角色 ⇒ 旧实现不注入 callModel，
+      // 导致 VerifierAgent fail-closed 返回 ESCALATE，步骤在第 1 轮即被提级终止。
+      const modelFn =
+        this.taorConfig.verifierModel ?? this.deps.callModel ?? null;
       if (modelFn) {
         this.runtime.verifier.setCallModel(
           modelFn as (

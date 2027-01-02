@@ -70,6 +70,7 @@ export async function resolveGitDir(
     resolveGitDirCache.set(cwd, gitPath);
     return gitPath;
   } catch {
+    // @ignore-catch — 解析 .git 文件/目录失败时按无法解析 gitDir 返回 null
     return null;
   }
 }
@@ -105,6 +106,7 @@ export async function readHeadRef(
     }
     return null;
   } catch {
+    // @ignore-catch — 读取 HEAD 失败按无法解析返回 null
     return null;
   }
 }
@@ -160,6 +162,7 @@ export async function isShallowRepository(gitDir: string): Promise<boolean> {
     await stat(join(gitDir, 'shallow'));
     return true;
   } catch {
+    // @ignore-catch — shallow 文件不存在或不可读时按非浅克隆返回 false
     return false;
   }
 }
@@ -173,6 +176,7 @@ export async function listBranches(gitDir: string): Promise<string[]> {
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
+      // @ignore-catch — 分支目录不存在/不可读时跳过
       return;
     }
     for (const entry of entries) {
@@ -207,7 +211,7 @@ export async function listBranches(gitDir: string): Promise<string[]> {
       }
     }
   } catch {
-    // 无 packed-refs 属正常
+    // @ignore-catch — packed-refs 缺失/不可读时跳过（正常）
   }
 
   return Array.from(new Set(branches)).sort();
@@ -274,6 +278,7 @@ export async function getRemoteUrl(
     }
     return null;
   } catch {
+    // @ignore-catch — Git config 不可读时按无远程 URL 返回 null
     return null;
   }
 }

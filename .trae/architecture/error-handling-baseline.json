@@ -13,8 +13,8 @@
     "reported": 4800,
     "rethrow": 488,
     "structured": 486,
-    "ignoreCatch": 1091,
-    "silent": 1423
+    "ignoreCatch": 1097,
+    "silent": 1417
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -576,7 +576,6 @@
     "packages/infra/src/utils/cwd.ts": 1,
     "packages/infra/src/utils/EffectScope.ts": 1,
     "packages/infra/src/utils/execFileNoThrow.ts": 1,
-    "packages/infra/src/utils/git/GitFilesystem.ts": 6,
     "packages/infra/src/utils/git/GitignoreParser.ts": 1,
     "packages/infra/src/utils/killProcessTree.ts": 1,
     "packages/infra/src/utils/MemoryFileEnvelope.ts": 2,

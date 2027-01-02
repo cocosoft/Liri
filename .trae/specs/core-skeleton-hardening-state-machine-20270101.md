@@ -166,3 +166,12 @@
 - **验证**：`cd app && bun run lint:arch` 错误 0；`lint:state-ratchet` ✅；`state-governance-report --check` ✅；`lint:doc-code` ✅；相关包 typecheck 0；改动文件 ESLint 0 error（保留既有 warning）。
 
 **结论**：`SM-0…SM-5` 与两批 `to-migrate` 迁移全部完成；内联字面量仍由 `state-literal-ratchet` 增量覆盖；仍需持续维护的是新域登记纪律（见新域清单 + PR 模板）与 SM-04 人工取证机的长期演进。
+
+---
+
+## 11. SM-04 source-read 机器核对收口（2027-01-02，#2954）
+
+- 新增 `scripts/lib/state-source-read.ts`：对 `verification:'source-read'` 条目逐个校验状态值在 `sourceFile` 中以带引号字面量出现，源文件缺失同样报漂移。
+- `state-governance-report --check` 增加指标「source-read 字面量核对：12 台，漂移 0 处」；出现漂移时 fail-closed 退出 1。
+- `app/tests/state/stateMachineCatalog.test.ts` 新增真实仓库机器核对用例 + 负向自证（篡改状态值、源文件缺失均失败）：**11 pass / 0 fail**（516 expects）。
+- 边界：machine check 覆盖「目录状态值 ↔ 源码字面量」漂移；转移逻辑/语义仍需人工复核，准入风险已显著低于仅“条目存在”断言。

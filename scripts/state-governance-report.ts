@@ -27,6 +27,7 @@ import {
   type StateMachineAllowlistBaseline,
   type StateMachineAllowlistEntry,
 } from './state-machine-allowlist-core';
+import { collectSourceReadViolations } from './lib/state-source-read';
 
 const repoRoot = resolve(import.meta.dir, '..');
 const checkMode = process.argv.includes('--check');
@@ -122,6 +123,18 @@ const ghostFiles = [
   ...new Set(baselineValues.flatMap((v) => baselineFiles[v] ?? [])),
 ].filter((f) => !existsSync(join(repoRoot, f)));
 
+// SM-04（2027-01-02，#2954）：source-read 条目按「状态值在源文件出现为字面量」机器核对。
+const sourceReadEntries = STATE_MACHINES.filter(
+  (m) => m.verification === 'source-read'
+);
+const sourceReadViolations = collectSourceReadViolations(
+  sourceReadEntries,
+  (rel) => {
+    const abs = join(repoRoot, rel);
+    return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+  }
+);
+
 const derivationsList = derivations?.derivations ?? [];
 const concepts = derivationsList.map((d) => d.concept ?? '');
 const dupConcepts = concepts.filter((c, i) => c && concepts.indexOf(c) !== i);
@@ -155,6 +168,8 @@ const lines = [
   `  · 治理字段缺失：owner ${missingOwner} / persistence ${missingPersistence} / terminalStates ${missingTerminal}`,
   `  · 持久化机器：${persistent.length} 台，其中声明对账 ${persistentWithReconcile} 台`,
   `  · 转移审计：${auditedSessionEvent + auditedExempt}/${auditable.length}（session-event ${auditedSessionEvent} / exempt ${auditedExempt}）`,
+  `  · source-read 字面量核对：${sourceReadEntries.length} 台，漂移 ${sourceReadViolations.length} 处`,
+
   `基线：v${baseline?.version ?? '?'}（${baseline?.reason ? 'reason ✓' : 'reason ✗'}）`,
   `  · 值 ${baselineValues.length} / 文件对 ${baselinePairs}`,
   `  · 幽灵值 ${ghostValues.length}${ghostValues.length ? `（${ghostValues.slice(0, 5).join(', ')}）` : ''}`,
@@ -186,6 +201,11 @@ if (persistent.length !== persistentWithReconcile) {
 }
 if (auditedSessionEvent + auditedExempt !== auditable.length) {
   problems.push('存在未声明审计的持久化机器');
+}
+if (sourceReadViolations.length > 0) {
+  problems.push(
+    `source-read 状态字面量漂移（${sourceReadViolations.length} 处）`
+  );
 }
 if (ghostValues.length > 0) problems.push('基线含幽灵值（不在词汇表）');
 if (ghostFiles.length > 0) problems.push('基线含幽灵文件（不存在）');

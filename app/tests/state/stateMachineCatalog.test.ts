@@ -8,7 +8,7 @@
  * ④ 同名不同物**显式登记**且带理由（不假装"全仓只有一个 TaskStatus"）。
  */
 import { describe, expect, it } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -18,6 +18,7 @@ import {
   listStateMachineIds,
   type StateMachineVerifyRef,
 } from '@openliri/infra/state/engine/stateMachineCatalog';
+import { collectSourceReadViolations } from '../../../scripts/lib/state-source-read';
 
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
 
@@ -139,5 +140,50 @@ describe('状态机定义目录（阶段 1 / 1.3）', () => {
         `${m.id} 的规则表锚点不存在：${ref.module}#${ref.exportName}`
       ).toBe(true);
     }
+  });
+
+  it('SM-04（#2954）：source-read 状态值在 sourceFile 中以字面量逐项核对', () => {
+    const sourceRead = STATE_MACHINES.filter(
+      (m) => m.verification === 'source-read'
+    );
+    expect(sourceRead.length).toBeGreaterThan(0);
+    const violations = collectSourceReadViolations(sourceRead, (rel) => {
+      const abs = join(REPO_ROOT, rel);
+      return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+    });
+    expect(violations).toEqual([]);
+  });
+
+  it('SM-04 负向自证：source-read 状态值被改动/源文件缺失即报漂移', () => {
+    const sourceRead = STATE_MACHINES.filter(
+      (m) => m.verification === 'source-read'
+    );
+    const base = sourceRead[0]!;
+    const read = (rel: string): string | null => {
+      const abs = join(REPO_ROOT, rel);
+      return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+    };
+    const mutated = [
+      {
+        id: base.id,
+        sourceFile: base.sourceFile,
+        states: [...base.states, 'NOT_A_REAL_STATE_#2954'],
+        verification: 'source-read' as const,
+      },
+    ];
+    expect(collectSourceReadViolations(mutated, read)).toContain(
+      `${base.id}: 状态 NOT_A_REAL_STATE_#2954 未在 ${base.sourceFile} 中以字面量出现`
+    );
+    const missingFile = [
+      {
+        id: 'missing-file',
+        sourceFile: 'packages/does-not-exist/#2954.ts',
+        states: ['idle'],
+        verification: 'source-read' as const,
+      },
+    ];
+    expect(collectSourceReadViolations(missingFile, read)).toContain(
+      'missing-file: 源文件不存在 packages/does-not-exist/#2954.ts'
+    );
   });
 });

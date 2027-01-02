@@ -79,7 +79,9 @@
 - `lint:infra`：R1–R47 合规、层内环 0；`lint:fn-size`：未增长。
 - 更广泛既有套件仍有基线失败（如 `tests/tools/AgentTool` 全量 48 fail、`longTaskRoutingHint` 4 fail）；抽查 `agentTasksModelName` 用 HEAD 版本亦失败，确认非本轮引入。
 
-## 5. 仍待处理
+## 5. 状态与遗留
 
-- 本轮改动与上一轮（后台 AI 回退、edgeTTS 冷却、provider-sync 告警去重、写循环相似度、只读 WMI/CIM 放行等）仍在工作区，**未提交、未重启后端**。
-- P1：单轮 280 秒无用户可见输出（缺进度心跳）、大工具结果 `single_budget` 裁剪仅 info 日志无显式告警、任意脚本的 Windows 沙箱固定开销、历史污染清洗等，尚未在本轮修复。
+- 本轮 P0 修复与上一轮（后台 AI 回退、edgeTTS 冷却、provider-sync 告警去重、写循环相似度、只读 WMI/CIM 放行等）已于 2027-01-02 提交（commit `d8b25e335d`）。
+- P1：长任务可见进度心跳、大工具结果截断显式告知、只读 PowerShell 包裹快速路径已随同一提交修复，详见 `issue-2975-p1-remediation-20270102.md`。
+- 真机复验需重启后端后执行（本轮未启动/重启 daemon）。
+- 任意 `node -e` / 非只读脚本仍进入 Low IL 写隔离，固定 1–2s 是保障写隔离的安全成本，不视为缺陷。

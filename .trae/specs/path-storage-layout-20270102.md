@@ -16,9 +16,17 @@
 | 用户配置/身份文件 | `resolveUserConfigPath` `resolveUserSettingsPath` `resolveUserEnvPath` `resolveBundledEnvPath` `resolveEnvExamplePath` `resolveBundledTrustedKeysDir` `resolveSoulPath` `resolveUserProfilePath` `resolveUserMemoryDir` `resolveOnboardedFlagPath` | L1/L3 | config/identity；用户维护，无自动删除 |
 | 路径校验/展示工具 | `resolveContainedRealPath` `validatePathSafe` `getDisplayPath` `validatePathConsistency` | 校验/展示（非目录） | infra/environment；PATH-5 门禁继续扩展 |
 
+## direct join 扫描快照（2027-01-02，PATH-0 续）
+
+- 口径：生产源码（app/src + client/src + packages/*/src，排除测试/`__tests__`/d.ts）；匹配 `join(resolve<根/目录>(...))` 形式。
+- 结果：6092 文件中 **195 个文件 / 343 处**命中；其中 `paths.ts` 自身 54 处（内部实现），其余 **194 个文件 / 289 处**为 PATH-2 迁移候选。
+- Top：skills-handlers.ts 14、PromptVersionManager.ts 11、coreApiAppDepsFacades.ts 6、PersonalityReflector.ts 6、EnhancedMCPConfigManager.ts 6、DiagnosticsService.ts 5、ReadProtectionService.ts 5、notebook-store.ts 4、runtime/diagnostics.ts 4、ConfigWriter.ts 4、agentMemory.ts 4。
+- 本轮只做只读扫描，未迁移；后续 PATH-2 按 owner 分批，PATH-5 评估对新增 direct join 建基线/门禁。
+
 ## 待续
 
-- PATH-0 余项：直接根路径 `join(...resolveDataDir()...)` 调用点盘点与分类（遗留 .trae/docs 规范中的部分 resolver 名称已与 paths.ts 不同，需 PATH-1 同步文档）。
+- PATH-0 余项：direct join 调用点的逐文件 owner 分类（上方为快照 Top，完整清单留在本地台账）。
+- PATH-1 文档同步：`.trae/docs/路径使用规范.md` 已修正不存在的 `resolveSessionFilePath(id)` 引用为 `resolveSessionsDir()`（会话文件由 SessionGateway/kernel 管理）；其余历史问题清单条目待专项复核。
 - PATH-1：typed resolver/accessor 与文档边界；PATH-2：direct join 按 owner 迁移。
 - PATH-3：运行时旧 `PYAPP_PROJECT_DIR`/`SESSION_LEGACY_ROOTS` 已无（2027-01-02 复核）。
 - PATH-4：目录 retention 接入（ST-0/ST-1 继续）；PATH-5：硬编码数据根/直接 join 负向门禁。

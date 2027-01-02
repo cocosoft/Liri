@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-1 内存告警首档与事件循环滞后阈值收敛到单一源；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）、PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-1 内存告警首档与事件循环滞后阈值收敛到单一源；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -146,6 +146,8 @@ PATH-0 表 + PATH-1 typed API 边界 + PATH-3 运行时旧 fallback 清理（与
 - PATH-3 只读复核（2027-01-02）：全仓已无 `SESSION_LEGACY_ROOTS` / `LEGACY_ROOTS`；`PYAPP_PROJECT_DIR` 仅剩门禁/测试夹具与 `paths.ts` 历史注释，运行时读取已由 CFG-3 清理；未发现仍需删除的旧路径运行时 fallback。
 
 - PATH-0 首版（2027-01-02）：新增 `path-storage-layout-20270102.md`，将 `paths.ts` 81 个导出 resolver 按职责分为 8 类（根/项目/工作区、主库/租户库、会话记忆、日志/安全/治理、缓存/临时/附件/输出、知识/技能/插件/模型、用户配置、校验工具），标注层级/scope/owner 与 ST-0/ST-1 retention 关联；direct join 调用点盘点、doc 同步与 typed API/门禁留待 PATH-1/2/5。
+
+- PATH-0/1 续（2027-01-02）：direct join 只读扫描（6092 文件、匹配 `join(resolve<根/目录>(...))`）命中 195 文件 / 343 处，其中 `paths.ts` 自身 54 处、其余 194 文件 / 289 处为 PATH-2 候选；Top 为 skills-handlers 14、PromptVersionManager 11、coreApiAppDepsFacades / PersonalityReflector / EnhancedMCPConfigManager 各 6。未迁移。同步修正 `.trae/docs/路径使用规范.md` 中不存在的 `resolveSessionFilePath(id)` → `resolveSessionsDir()`（会话文件由 SessionGateway/kernel 管理）。
 
 ---
 

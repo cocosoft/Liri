@@ -310,7 +310,7 @@ export class InboxManager {
         await this._createTable(opened);
       } catch (err) {
         // 初始化失败**不得缓存**：原实现先赋值 `this.db` 再建表，建表抛错后
-        // `if (this.db) return this.db` 会让后续每次调用都跳过迁移 ⇒ 首次失败被永久固化。
+        // `if (this.db) return this.db` 会让后续每次调用都跳过建表 ⇒ 首次失败被永久固化。
         // 实测 2026-10-27：旧库缺 `owner_key` ⇒ 建索引抛错 ⇒ 审批通道整日不可用。
         try {
           opened.close();
@@ -356,8 +356,8 @@ export class InboxManager {
   }
 
   private async _createTable(db: Database): Promise<void> {
-    // 修复: 原实现提前 return 导致 Phase 3/4/5（审计表、列迁移、session_inbox_map）成为死代码，
-    // 旧库 inbox_items 缺 channel_id 等列使 submit() 必抛 SQLiteError，审批链路整体降级。
+    // 修复: 原实现提前 return 导致 Phase 3/4/5（审计表、schema 自检、session_inbox_map）成为死代码；
+    // 表结构缺列现由 _assertSchemaComplete 显式 error 暴露，不再运行时 ALTER 补列。
     await new Promise<void>((resolve, reject) => {
       db.exec(
         `

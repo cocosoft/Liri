@@ -105,7 +105,7 @@
 
 **结果（2027-01-02）**：删除 `scripts/migrate-evidence-to-jsonl.ts`；`gen-evidence-views.ts` 的 CHANGELOG 锚点报错改为提示检查 `EVIDENCE-VIEWS` 锚点与 `evidence-detail.jsonl`（不再指向已删除脚本）；`evidenceStore.ts` 顶部“使用者”注释移除一次性迁移并列出当前 `gen-evidence-views.ts` / `lint-evidence-views-drift.ts`。`git grep` 仅剩历史归档 `evidence-detail.jsonl` 与计划文档。验证：`typecheck:scripts`、`typecheck:root-scripts` 均 exit 0。附注（既有、非本项）：`lint:evidence-views-drift` 报 `fix-evidence-registry.json` 与生成结果不一致（首个差异为 `SecurityIntegration.ts`/`SecurityPermissionView.ts`，相关文件工作区无改动）；`lint:evidence-linewidth` 报此前 CFG-5 生成的 `env-naming-registry.md` 超宽行未入棘轮（留待 #7 全量验收处理）。提交：`chore(scripts): remove one-shot evidence migration script`。
 
-### 6. 可选的旧兼容注释与残留引用清理
+### 6. ✅ 已完成（2027-01-02）：旧兼容注释与残留引用清理
 
 执行要求：
 - 搜索会话/聊天旧链代码中的 `messages.jsonl`、`legacy session.json`、`旧链`、`legacy` 等注释，清理已失实的旧链描述。
@@ -115,6 +115,12 @@
 验收：
 - 无新增行为回归；
 - 相关定向测试与 `tsc` 通过。
+
+**结果（2027-01-02）**：
+- 旧兼容分支：删除 `inboxChannelReply.ts` 中 `inbox_reply_deadletter` 的 `ALTER TABLE ... ADD COLUMN owner_key` 旧库补列及告警（建表 DDL 已含 `owner_key`）；同步 `app/tests/channels/inboxDeadLetterOwnerScope.test.ts`（只断言 CREATE/INSERT 带 `owner_key`，并断言无 ALTER 补列）。删除 `SettlementOutbox._ensureOwnerColumn()` 及调用（`CREATE TABLE` 已含 `owner_key`）。
+- 失实注释清理：移除“首次使用触发旧数据迁移”（`ChatManager.ts`、`messagePersistence.ts`、`messagePersistenceSupport.ts`、`eventLogReadStore.ts`）与“未注入钩子走旧事件日志路径”（`eventLogStore.ts`）等 kernel-only 改造后已不存在的迁移/回退描述；`kernelRead.ts` 回收站注释去掉“legacy 合并展示”；`kernelFork.ts` 改为 provider unavailable（无旧事件日志回退）；`InboxManager.ts` 注释去掉“运行时列迁移”。保留：`messages.jsonl` 现行投影/事件日志说明、`MessageToEventMigrator`（现行消息→事件转换仍被 `appendEventsForMessage` 使用）、“旧实现”缺陷背景与历史归档记录。
+- 验证：定向 9 个测试文件 47 pass / 0 fail（channels 死信门禁、settlement outbox 4 文件、eventLogStoreKernelIntegration、bootstrapYieldRecovery、kernelFork）；app / channels / service tsc 0；lint:env-access ✅；lint:arch 0 错 1 警告（外部）；lint:doc-code ✅。
+- 说明：生产代码中仍存在多处面向旧库的运行时 `ALTER TABLE` 补列（AI 模型/供应商、workspace、knowledge、query、execution 等），不在本 9 项计划既定范围内，列为后续候选（逐存储评估、单独提交），本项未扩大改动面。
 
 ### 7. 全量验收与 CI 门禁
 

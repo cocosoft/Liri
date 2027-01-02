@@ -338,7 +338,7 @@ export abstract class EventLogReadStoreBase {
   /**
    * M1 事件溯源：获取当前会话的 tailSeq（供 streamMessageFlow 分配新 seq）
    */
-  /** 公开判定：该会话是否由内核承载（供消息持久化跳过旧日志迁移等使用）。 */
+  /** 公开判定：该会话是否由内核承载。 */
   async isKernelSession(sessionId: string): Promise<boolean> {
     return this.isKernelStreamSession(sessionId);
   }
@@ -395,7 +395,7 @@ export abstract class EventLogReadStoreBase {
   ): Promise<LiriEvent[] | null> {
     const hook = this.deps?.getKernelStreamRead?.();
     if (!hook) return [];
-    // 读前 flush 内核正文缓冲：与旧事件日志 read 前自动 flush 同口径（Read-Your-Writes）
+    // 读前 flush 内核正文缓冲（Read-Your-Writes）
     const pendingBuffer = this._kernelTextBuffers.get(sessionId);
     if (pendingBuffer?.hasPending()) {
       try {

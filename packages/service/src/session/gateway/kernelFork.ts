@@ -1,7 +1,7 @@
 /**
  * SessionGateway 内核 fork 能力钩子与全局提供器注册。
  *
- * 未注册或提供器返回 null 时，`SessionGateway.forkSession` 继续走旧事件日志实现；
+ * 未注册或提供器返回 null 时，`SessionGateway.forkSession` 返回 provider unavailable（无旧事件日志回退）；
  * 内核承载会话必须由提供器完成前缀复制，避免源/子事件落到旧分区导致分叉丢失。
  */
 import type { LiriEvent } from '../types/events.js';

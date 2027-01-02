@@ -22,7 +22,7 @@ export interface MessagePersistenceDeps {
   ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   /** 流式正文是否已进入内核事件文本缓冲；缺省按内存状态判定 */
   hasStreamedTextForMessage?: (sessionId: string, messageId: string) => boolean;
-  /** 会话是否由内核承载（缺省视为未接入内核）；内核会话跳过旧 messages→events 迁移 */
+  /** 会话是否由内核承载（缺省视为未接入内核） */
   isKernelSession?: (sessionId: string) => Promise<boolean>;
   /** 重启后从事件日志懒重建 `toolCallId → seq`（宿主实现） */
   rebuildToolCallSeqMap: (sessionId: string) => Promise<void>;

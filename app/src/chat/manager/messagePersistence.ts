@@ -407,10 +407,9 @@ export class ChatMessagePersistence {
    *
    * 流程：
    *   1. 通过内核 appendEventChecked 写入事件
-   *   2. 首次使用时检测并迁移旧数据
-   *   3. 复用 MessageToEventMigrator.convertMessage 转换
-   *   4. 内存维护 toolCallId → seq 映射，回填 tool/result.callSeq
-   *   5. 逐条 append（不批量，避免阻塞主路径）
+   *   2. 复用 MessageToEventMigrator.convertMessage 转换
+   *   3. 内存维护 toolCallId → seq 映射，回填 tool/result.callSeq
+   *   4. 逐条 append（不批量，避免阻塞主路径）
    *
    * 失败处理：
    *   - append 返回 `session-dir-missing`：主动放弃（会话已被删除），不告警

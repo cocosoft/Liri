@@ -505,20 +505,6 @@ async function _writeDeadLetter(inboxItem: InboxItem): Promise<void> {
         }
       );
     });
-    // 旧库（单身份）补列：无回调会被兼容层静默吞错 ⇒ 带回调，只对非重复列告警
-    await new Promise<void>((resolve) => {
-      db!.run(
-        `ALTER TABLE inbox_reply_deadletter ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
-        (err: Error | null) => {
-          if (err && !/duplicate column/i.test(err.message)) {
-            logger.warn('inbox_reply_deadletter 补 owner_key 列失败', {
-              error: err.message,
-            });
-          }
-          resolve();
-        }
-      );
-    });
     await new Promise<void>((resolve, reject) => {
       db!.run(
         `INSERT INTO inbox_reply_deadletter (inbox_id, channel_name, target, content, failed_at, owner_key) VALUES (?, ?, ?, ?, ?, ?)`,

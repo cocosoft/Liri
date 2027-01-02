@@ -174,7 +174,6 @@ export class SettlementOutbox {
         owner_key   TEXT NOT NULL DEFAULT 'local:local'
       )`
     );
-    await this._ensureOwnerColumn();
     await this.run(
       `CREATE INDEX IF NOT EXISTS idx_settlement_outbox_state
        ON ${SETTLEMENT_OUTBOX_TABLE} (state, created_at)`
@@ -204,20 +203,6 @@ export class SettlementOutbox {
     }
   }
 
-  /**
-   * 旧库补 `owner_key` 列（租户库 §6.1）。
-   *
-   * 新库由 `CREATE TABLE` 直接带上；旧库（单身份）补列默认 `local:local` ⇒ 行为不变。
-   */
-  private async _ensureOwnerColumn(): Promise<void> {
-    const columns = await this.all<{ name: string }>(
-      `PRAGMA table_info(${SETTLEMENT_OUTBOX_TABLE})`
-    );
-    if (columns.some((c) => c.name === 'owner_key')) return;
-    await this.run(
-      `ALTER TABLE ${SETTLEMENT_OUTBOX_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`
-    );
-  }
   /**
    * 预存债务修复（2026-09-23）：折叠**历史遗留**的重复"未终结"行（每组保留最新一条）。
    *

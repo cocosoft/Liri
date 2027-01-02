@@ -23,7 +23,7 @@
  * 租户级 DB 期 3：`inboxChannelReply` 的死信表（基础设施专项 §6.1）。
  *
  * 该表**只写不读**（失败回传的死信留痕），无法从外部驱动失败路径 ⇒ 以静态门禁锁定：
- * 落租户库、行带 `owner_key`、旧库补列。
+ * 落租户库、行带 `owner_key`（建表已含该列；无旧库补列分支）。
  */
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -45,14 +45,15 @@ describe('门禁：inbox_reply_deadletter 落在租户库且带 owner_key', () =
     expect(src).not.toContain('resolveScopedDbPath');
   });
 
-  it('建表 / INSERT 都带 owner_key，且旧库有补列语句', () => {
+  it('建表 / INSERT 都带 owner_key，且不再有 ALTER 补列', () => {
     const templates = [
       ...src.matchAll(/`[^`]*\binbox_reply_deadletter\b[^`]*`/g),
     ].map((m) => m[0]);
     const rowSql = templates.filter((sql) =>
-      /\b(CREATE|INSERT|ALTER)\b/.test(sql)
+      /\b(CREATE|INSERT)\b/.test(sql)
     );
-    expect(rowSql.length).toBeGreaterThanOrEqual(3);
+    expect(rowSql.length).toBeGreaterThanOrEqual(2);
     for (const sql of rowSql) expect(sql).toContain('owner_key');
+    expect(src).not.toContain('ALTER TABLE inbox_reply_deadletter');
   });
 });

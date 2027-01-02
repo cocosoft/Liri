@@ -105,7 +105,7 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
     event: LiriEvent,
     options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
-    // v0.5.0：内核写入为唯一事实源；未注入测试钩子时才走下方旧事件日志路径，
+    // v0.5.0：内核写入为唯一事实源；未注入测试钩子时下方直接返回不可用（无旧事件日志回退）
     const kernelAppend = this.deps?.getKernelStreamAppend?.();
     if (kernelAppend) {
       // 保持 seq 顺序：非正文事件写内核前先 flush 待落盘正文缓冲（正文事件自身不触发递归）

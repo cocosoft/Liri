@@ -50,7 +50,7 @@ export interface SessionGatewayKernelRead {
     sessionId: string,
     trashId?: string
   ) => Promise<boolean>;
-  /** #2917：列出内核回收站条目（供网关与 legacy 回收站合并展示） */
+  /** #2917：列出内核回收站条目（供网关展示） */
   listTrashSessions?: () => Promise<TrashSessionEntry[]>;
   /** 读取内核承载会话的完整事件日志（null 表示未启用/非内核事实源） */
   readSessionEvents?: (sessionId: string) => Promise<LiriEvent[] | null>;

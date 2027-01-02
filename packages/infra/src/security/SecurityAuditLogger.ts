@@ -16,7 +16,7 @@ import {
 } from 'fs';
 import { join, dirname, basename } from 'path';
 import { homedir, tmpdir } from 'os';
-import { getLogger } from '@openliri/infra/monitoring';
+import { getLogger, LOG_RETENTION_POLICY } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { productEnvKey } from '@openliri/kernel';
 import { readUtilEnv } from '@openliri/infra/utils/envAccess';
@@ -109,8 +109,8 @@ interface LogRotationConfig {
 }
 
 const DEFAULT_ROTATION_CONFIG: LogRotationConfig = {
-  maxFileSize: 10 * 1024 * 1024, // 10MB
-  maxBackupFiles: 10,
+  maxFileSize: LOG_RETENTION_POLICY.maxFileSizeBytes,
+  maxBackupFiles: LOG_RETENTION_POLICY.maxRotatedFiles,
 };
 
 /** 日志文件路径（首次写入时初始化） */
@@ -132,8 +132,9 @@ function getAuditLogPath(): string {
   // 为什么需要：测试会经由真实权限链写审计事件（实测 `boom` / `failing_tool` 等 fixture
   // 落进用户真实 `security-audit.log`）⇒ 污染围栏 S1/S2 抽样与证据链。测试 preload
   // 用本变量把审计面隔离到临时目录；生产不设该变量 ⇒ 行为不变。
-  const auditDirOverride =
-  readUtilEnv(productEnvKey('SECURITY_AUDIT_DIR'))?.trim();
+  const auditDirOverride = readUtilEnv(
+    productEnvKey('SECURITY_AUDIT_DIR')
+  )?.trim();
   try {
     if (auditDirOverride) {
       primaryPath = join(auditDirOverride, 'security-audit.log');

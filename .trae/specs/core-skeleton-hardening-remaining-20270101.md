@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮完成（3846 行/894 文件；shadow 与 legacy-other 残留 0，normal-fallback 抽样未见旧轨，非逐行审计）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；DT-4 运行时 legacy 符号棘轮首项落地（9 符号基线，新增/增密/已删除符号回潮即失败）；DT-3 清理 7 个零引用旧 feature 别名（LEGACY_FLAG_MAP 14→7）；FF-2 第三批删除 5 个零消费核心 flag（flags 147→142、deadFlags 38→45→40）；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；LOG-4 安全审计默认轮转参数引用 LOG_RETENTION_POLICY（10MB/10 份不变）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮完成（3846 行/894 文件；shadow 与 legacy-other 残留 0，normal-fallback 抽样未见旧轨，非逐行审计）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；DT-4 运行时 legacy 符号棘轮首项落地（9 符号基线，新增/增密/已删除符号回潮即失败）；DT-3 清理 7 个零引用旧 feature 别名（LEGACY_FLAG_MAP 14→7）；FF-2 第三批删除 5 个零消费核心 flag（flags 147→142、deadFlags 38→45→40）；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -64,7 +64,8 @@
 - **LOG-0 首轮盘点**：生产源码（app/src + client/src + packages/*/src，排除测试/__tests__/.d.ts）中 `appendFileSync(` / `createWriteStream(` 调用分布在 **24 个文件**：14 个 `log-audit-sink`（待统一 Logger/LogManager/AuditSink：LlamaServerLogs、ChannelLogManager、evals sandbox、BackgroundTaskEvent、FileExporter、instrumentation、SlowOperationDetector、SecurityAuditLogger、OfficeAuditLogger×2、SessionRunner、workflowTemplateAudit、SkillAuditService、ink reconciler）与 10 个 `data-write`（编排历史、任务输出、学习候选、归档 gzip、runtime-health 快照、trace JSONL、项目历史、文件提取、会话 JSONL 持久化、会话日志压缩临时流）。清单与分类见 `.trae/architecture/direct-file-write-sinks-baseline.json`（含 owner/reviewBy/reason/category）。
 - **LOG-5 门禁**：新增 `app/tests/gates/directFileWriteSinks.test.ts`：新增直接写入文件未登记即失败；`appendFileSync`/`createWriteStream` 调用被检测，注释/import 不误报（合成负向自证）；基线元数据校验。验证：测试 2 pass / 0 fail（102 expect）；app tsc 0。
 - **LOG-5 扩展（console 棘轮）**：生产源码 6092 文件中 70 个存在实际 `console.*(` 调用（排除注释/字符串/测试；此前 `git grep` 114 文件含注释/字符串命中）；基线 `.trae/architecture/console-usage-baseline.json`（70 files + owner/reviewBy/reason）；新增 `app/tests/gates/consoleUsageGate.test.ts`：新文件未登记即失败、注释/字符串不误报（合成自证）；预筛优化后扫描约 0.7s；测试 2 pass / 0 fail（78 expect）；app tsc 0。
-- **范围说明**：console 现有 70 个文件已纳入棘轮基线（CLI 输出等既存使用待迁移）；LOG-1/2 统一 sink/审计 adapter、LOG-3 直接写入迁移、LOG-4 轮转/保留/查询收口仍待推进。
+- **LOG-4 小批（ST-4 联动）**：`packages/infra/src/security/SecurityAuditLogger.ts` 默认轮转参数由独立 10MB/10 改引用 `LOG_RETENTION_POLICY.maxFileSizeBytes`/`maxRotatedFiles`（值不变）；新增默认阈值/保留数回归测试（10MB 文件触发、保留 10 份并删除最旧）；rotation 3 pass / 0 fail；app/infra tsc 0；定向 eslint 0 error。
+- **范围说明**：console 现有 70 个文件已纳入棘轮基线（CLI 输出等既存使用待迁移）；LOG-1/2 统一 sink/审计 adapter、LOG-3 直接写入迁移、LOG-4 其余轮转/保留/查询收口仍待推进。
 
 ---
 

@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rotateLogIfNeeded } from '@openliri/infra/security';
+import { LOG_RETENTION_POLICY } from '@openliri/infra/monitoring';
 
 const dirs: string[] = [];
 function newDir(): string {
@@ -47,5 +48,29 @@ describe('Phase 28 安全审计日志轮转', () => {
     writeFileSync(current, 'small');
     rotateLogIfNeeded(current, { maxFileSize: 100, maxBackupFiles: 2 });
     expect(readdirSync(dir)).toEqual(['security-audit.log']);
+  });
+
+  it('默认阈值与默认保留数来自 LOG_RETENTION_POLICY', () => {
+    const dir = newDir();
+    const current = join(dir, 'security-audit.log');
+    writeFileSync(current, 'x'.repeat(LOG_RETENTION_POLICY.maxFileSizeBytes));
+    for (let i = 1; i <= LOG_RETENTION_POLICY.maxRotatedFiles; i++) {
+      writeFileSync(
+        join(
+          dir,
+          `security-audit.log.2026-01-${String(i).padStart(2, '0')}T00-00-00-000Z`
+        ),
+        'old'
+      );
+    }
+
+    rotateLogIfNeeded(current);
+    const backups = readdirSync(dir).filter((name) =>
+      name.startsWith('security-audit.log.')
+    );
+    expect(backups).toHaveLength(LOG_RETENTION_POLICY.maxRotatedFiles);
+    expect(backups).not.toContain(
+      'security-audit.log.2026-01-01T00-00-00-000Z'
+    );
   });
 });

@@ -1,6 +1,6 @@
 # 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag、第二批再删 3 个仅文档引用死 flag，`FEATURE_FLAGS` 178→142、基线 181→142、无消费方 deadFlags 70→38→45→40（DT-3 移除 7 个旧别名后口径修正，FF-2 再删 5 个核心死 flag）；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1583（含 mainRuntimeGuard 8 处 + initDeferredPrefetches 15 处 + MemoryStore 7 处 + MediaCache 8 处 catch 显式归类 + *Logger 扫描误报修复）、门禁通过；DC-0 48 组同名导出类初部分类落地（5 同包 + 28 office 同源候选 + 15 跨领域），DC-3 同包重复导出类棘轮门禁落地（5 组基线）；ST-0/ST-1 首版清单落地（top 12 表 retention 状态/缺口）；ST-2 备份恢复演练测试落地（真实 SQLite 临时库）；ST-5 analytics 保留清理 start/skip/fail/complete 事件落地；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
+- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag、第二批再删 3 个仅文档引用死 flag，`FEATURE_FLAGS` 178→142、基线 181→142、无消费方 deadFlags 70→38→45→40（DT-3 移除 7 个旧别名后口径修正，FF-2 再删 5 个核心死 flag）；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1583（含 mainRuntimeGuard 8 处 + initDeferredPrefetches 15 处 + MemoryStore 7 处 + MediaCache 8 处 catch 显式归类 + *Logger 扫描误报修复）、门禁通过；DC-0 48 组同名导出类初部分类落地（5 同包 + 28 office 同源候选 + 15 跨领域），DC-3 同包重复导出类棘轮门禁落地（5 组基线）；ST-0/ST-1 首版清单落地（top 12 表 retention 状态/缺口）；ST-2 备份恢复演练测试落地（真实 SQLite 临时库）；ST-4 安全审计默认轮转参数引用统一策略（10MB/10 份不变）；ST-5 analytics 保留清理 start/skip/fail/complete 事件落地；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
 - 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
 - 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
 
@@ -35,6 +35,8 @@
 - 实施进展（2027-01-02，ST-1 首版）：新增 `data-retention-tables-st1-20270102.md`（只读盘点，无删除）。`model_usage_logs`/`query_logs` 已有 30 天定时清理；`llm_call_records`（283,354 行）与 `skill_usage_records`（157,144）仅有内存/租户清理，无表级年龄保留；`task_audit_log`（59,604）明确保留审计；`kg_edges`/`kg_lineage`、`goal_metrics` 无年龄保留；`file_files` 的 `FileCleanupService` 与 `cost_records` 的 `pruneOrphanSessions` 有方法但无生产调用方。所有缺口均未删除，待 owner/窗口/归档与回滚方案确认。
 
 - 实施进展（2027-01-02，ST-2 恢复演练）：新增 `app/tests/infra/backupManagerRestore.test.ts`（真实 SQLite 临时库）：`backupDatabase` → 修改数据 → `restore` 回到备份时点；无可用备份时返回失败且不覆盖当前库。验证：restore 测试 2 pass / 0 fail、既有 `backupManagerRetention` 2 pass / 0 fail；app tsc 0。未对真实生产库执行恢复。
+
+- 实施进展（2027-01-02，ST-4 与 LOG-4 联动小批）：`packages/infra/src/security/SecurityAuditLogger.ts` 的默认轮转参数改为引用 `LOG_RETENTION_POLICY.maxFileSizeBytes` / `maxRotatedFiles`（保持 10MB / 10 份）；`app/tests/security/securityAuditLoggerRotation.test.ts` 新增默认阈值/保留数测试（10MB 文件触发轮转、保留 10 份并删除最旧），rotation 测试 3 pass / 0 fail（6 expect）；app/infra tsc 0；定向 eslint 0 error。缺口：FTS shard 孤儿清理仍未实现；app.log 清理与安全审计轮转已有既有测试覆盖。
 
 ---
 

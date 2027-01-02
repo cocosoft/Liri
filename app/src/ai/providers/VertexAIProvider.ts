@@ -7,7 +7,7 @@
  */
 import { createSign } from 'crypto';
 import { readFileSync, existsSync } from 'fs';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { GOOGLE_API_BASE_URL, GOOGLE_OAUTH2_BASE_URL } from '@openliri/kernel';
 import type {
   ChatMessage,
@@ -76,11 +76,11 @@ export class VertexAIProvider extends BaseAIProvider {
       getRuntimeConfig<string>('ai.vertex.region') ||
       DEFAULT_REGION;
     this.defaultModel = (cfg.model ||
-      configManager.env('VERTEX_AI_MODEL') ||
+      getRuntimeConfig<string>('ai.vertex.model') ||
       '') as string;
     this.timeout =
       (cfg.timeout as number) ||
-      parseInt(configManager.env('VERTEX_AI_TIMEOUT') || '120000', 10);
+      parseInt(getRuntimeConfig<string>('ai.vertex.timeoutMs') || '120000', 10);
     this.adapter = new TransportProviderAdapter(new GeminiTransport());
   }
 

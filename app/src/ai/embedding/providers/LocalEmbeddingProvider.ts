@@ -34,7 +34,7 @@ import {
   EmbeddingOptions,
   EmbeddingResult,
 } from '../EmbeddingBase';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { handleError } from '@openliri/infra/error';
 import { DEFAULT_OLLAMA_ENDPOINT } from '@openliri/kernel';
 
@@ -92,7 +92,7 @@ export class LocalEmbeddingProvider extends EmbeddingBase {
       provider: config.provider || 'ollama',
       baseUrl:
         config.baseUrl ||
-        configManager.env('OLLAMA_URL') ||
+        getRuntimeConfig<string>('ai.ollama.url') ||
         DEFAULT_OLLAMA_ENDPOINT,
       model: config.model || DEFAULT_EMBED_MODEL,
       apiKey: config.apiKey || '',

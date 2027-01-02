@@ -249,14 +249,14 @@ export class ModelManager {
 
   /** @deprecated 用 getDefaultModel() 替代 */
   private _legacyDefault(): string {
-    return configManager.env('DEFAULT_MODEL') || '';
+    return getRuntimeConfig<string>('ai.defaultModel') || '';
   }
 
   /** @deprecated 用 getDefaultModel() 替代 */
   getDefaultMainLoopModel(): string {
     if (this.config.modelOverride)
       return this.parseModel(this.config.modelOverride);
-    return configManager.env('DEFAULT_MODEL') || '';
+    return getRuntimeConfig<string>('ai.defaultModel') || '';
   }
 
   /** @deprecated 用 getDefaultModel() 替代 */

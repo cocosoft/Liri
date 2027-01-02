@@ -25,7 +25,7 @@
  * **纯搬迁**（只搬不改）：宿主成员经 `ChatStreamOpsDeps` 端口取用；`_fileOldContentCache`
  * 随之归本类所有（原只被 chatStream 使用）。行为、日志与顺序均逐字不变。
  */
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   resolveStreamFinishReason,
   terminationReasonField,
@@ -732,7 +732,7 @@ export class ChatStreamOps {
     sessionId: string
   ): void {
     if (
-      configManager.env('TITLE_STAGE') !== 'false' &&
+      getRuntimeConfig<string>('runtime.titleStage') !== 'false' &&
       sessionId &&
       request.content &&
       this.deps.getSessionTitling().shouldAutoTitle(sessionId)

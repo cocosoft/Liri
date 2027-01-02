@@ -17,7 +17,7 @@ import {
   closeSync,
 } from 'fs';
 import { basename, extname, join } from 'path';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   AppError,
   ErrorCategory,
@@ -296,8 +296,8 @@ export abstract class LlamaCppConfigBase {
   /** 合并配置：configProvider → 环境变量 LLAMA_CPP_PORT/LLAMA_CPP_MODEL → 默认值 */
   reloadConfig(): void {
     const user = this.configProvider() ?? {};
-    const envPort = Number(configManager.env('LLAMA_CPP_PORT'));
-    const envModel = configManager.env('LLAMA_CPP_MODEL');
+    const envPort = Number(getRuntimeConfig<string>('ai.llamaCpp.port'));
+    const envModel = getRuntimeConfig<string>('ai.llamaCpp.model');
     this.config = {
       host: String(user.host ?? DEFAULT_CONFIG.host),
       port:

@@ -1,4 +1,4 @@
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 
 export interface GrowthBookUserAttributes {
   id: string;
@@ -38,7 +38,7 @@ export const DEFAULT_GROWTHBOOK_CONFIG: GrowthBookConfig = {
 };
 
 export function getApiBaseUrlHost(): string | undefined {
-  const baseUrl = configManager.env('API_BASE_URL');
+  const baseUrl = getRuntimeConfig<string>('api.baseUrl');
   if (!baseUrl) return undefined;
   try {
     const host = new URL(baseUrl).host;

@@ -47,7 +47,7 @@ export function isLoopObserveOnly(): boolean {
 
 /** 从环境变量读取整数阈值，fallback 到默认值 */
 function envInt(key: string, defaultVal: number): number {
-  const raw = process.env[key];
+  const raw = configManager.env(key);
   if (raw === undefined || raw === '') return defaultVal;
   const val = parseInt(raw, 10);
   if (isNaN(val) || val < 0) {
@@ -59,7 +59,7 @@ function envInt(key: string, defaultVal: number): number {
 
 /** 从环境变量读取浮点数阈值 */
 function envFloat(key: string, defaultVal: number): number {
-  const raw = process.env[key];
+  const raw = configManager.env(key);
   if (raw === undefined || raw === '') return defaultVal;
   const val = parseFloat(raw);
   if (isNaN(val) || val < 0) {

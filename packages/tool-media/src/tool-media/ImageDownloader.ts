@@ -6,6 +6,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 import { buildUserAgent } from '@openliri/infra/constants';
 import { handleError } from '@openliri/infra/error/handleError';
 import { resolveCacheDir } from '@openliri/infra/environment';
@@ -26,14 +27,14 @@ const logger = getLogger('tool-media:ImageDownloader');
 
 /** 从环境变量读取配置，不存在时使用默认值 */
 function envInt(key: string, fallback: number): number {
-  const raw = process.env[key];
+  const raw = configManager.env(key);
   if (raw === undefined || raw === '') return fallback;
   const parsed = parseInt(raw, 10);
   return Number.isNaN(parsed) || parsed <= 0 ? fallback : parsed;
 }
 
 function envStr(key: string, fallback: string): string {
-  return process.env[key]?.trim() || fallback;
+  return configManager.env(key)?.trim() || fallback;
 }
 
 /** 默认最大下载大小（50MB），可通过 IMAGE_DOWNLOAD_MAX_SIZE_MB 覆盖 */

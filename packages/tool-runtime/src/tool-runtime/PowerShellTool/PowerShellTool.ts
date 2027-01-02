@@ -112,6 +112,7 @@ import {
 } from '@openliri/infra/config/shellTimeoutPolicy';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 // R-09（2026-12-05）：写能力命令执行前抓控制面快照（内容不变不重复复制）
 import { snapshotControlPlaneFiles } from '@openliri/infra/environment/controlPlaneBackup';
 const logger = getLogger('tools:PowerShellTool:PowerShellTool');
@@ -1244,7 +1245,7 @@ export class PowerShellTool extends BaseTool {
         invocation,
         cwd: workingDirectory,
         timeoutMs: timeout,
-        env: { ...process.env, POWERSHELL_TEAPOT: '1' },
+        env: { ...readUtilEnvSnapshot(), POWERSHELL_TEAPOT: '1' },
         // 原始脚本仅供"写拒绝"归因的写意图判定（不参与执行）
         commandIntent: command,
         sandboxRequired,
@@ -1260,7 +1261,7 @@ export class PowerShellTool extends BaseTool {
                     workingDirectory
                   ),
                   ...collectEnvWriteTargetsForCommand(
-                    process.env,
+                    readUtilEnvSnapshot(),
                     workingDirectory
                   ),
                   ...collectTestRunnerWriteTargetsForCommand(

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第九批：tools/packs 4 文件(8处) MCP 配置读取 -> readUtilEnv；startupSurfaceProbe(2) -> readUtilEnvSnapshot/readUtilEnv；mainLaunchModes(2)/mainRepl(2) HTTP host/started -> readUtilEnv/configManager.setEnv；agent cli-runner(2) spawn env -> configManager.envSnapshot()；dsh-compat dshCli(2) 默认 env -> readUtilEnvSnapshot()",
-  "generatedAt": "2027-01-02T01:13:04.590Z",
+  "reason": "CFG 第十批：SecretContract(2)/featureGate(2)/loop-config(2)/ToolUtils(2)/ImageDownloader(2) 动态 env -> configManager.env；officeRenderAdapter(2)/officeWordComAdapter(2)/PowerShellTool(2) 默认/子进程 env -> readUtilEnvSnapshot；ExitRecorder(2)/ProjectHistoryStore(2)/voiceKeyterms(2)/VoiceSession(2)/bashWindowsInvocation(2) -> readUtilEnv",
+  "generatedAt": "2027-01-02T01:19:43.227Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -105,7 +105,6 @@
     "app/src/tasks/planDrivenLoopSupport.ts": 1,
     "app/src/workspace/projectWorkspaceRoot.ts": 1,
     "packages/channels/src/channels/RuntimeFooterFactory.ts": 1,
-    "packages/channels/src/channels/secrets/SecretContract.ts": 2,
     "packages/channels/src/channels/wechat/WechatChannel.ts": 1,
     "packages/channels/src/channels/wechat/cli-manager.ts": 1,
     "packages/dream/src/dream/UnifiedDreamCycle.ts": 1,
@@ -128,8 +127,6 @@
     "packages/infra/src/cost/costPersistenceGuard.ts": 1,
     "packages/infra/src/diagnostics/loopProbe/loopProbeCore.ts": 1,
     "packages/infra/src/media/doc/officeKitAdapter.ts": 1,
-    "packages/infra/src/media/doc/officeRenderAdapter.ts": 2,
-    "packages/infra/src/media/doc/officeWordComAdapter.ts": 2,
     "packages/infra/src/media/toolResultImages.ts": 1,
     "packages/infra/src/monitoring/BackgroundTaskEvent.ts": 1,
     "packages/infra/src/monitoring/backup/BackupManager.ts": 1,
@@ -138,7 +135,6 @@
     "packages/infra/src/permission/ApprovedCommandRegistry.ts": 1,
     "packages/infra/src/permission/assertPermissionInjected.ts": 1,
     "packages/infra/src/permission/demandAutoAllowQuota.ts": 1,
-    "packages/infra/src/runtimeHost/ExitRecorder.ts": 2,
     "packages/infra/src/runtimeHost/buildIdentity.ts": 1,
     "packages/infra/src/security/SecurityAuditLogger.ts": 1,
     "packages/infra/src/security/audit/DeliveryAuditReport.ts": 1,
@@ -156,10 +152,7 @@
     "packages/office/src/office/email/crypto.ts": 1,
     "packages/plugins/src/plugins/install/PythonPluginInstaller.ts": 1,
     "packages/plugins/src/plugins/utils/pluginCapabilityGrantsStore.ts": 1,
-    "packages/project/src/project/ProjectHistoryStore.ts": 2,
     "packages/query/src/query/QueryLogStore.ts": 1,
-    "packages/query/src/query/featureGate.ts": 2,
-    "packages/query/src/query/loop-config.ts": 2,
     "packages/query/src/query/queryProfiler.ts": 1,
     "packages/sandbox/src/sandbox/PTYSandbox.ts": 1,
     "packages/sandbox/src/sandbox/docker/DockerSandbox.ts": 1,
@@ -174,24 +167,18 @@
     "packages/service/src/services/voice/services/senseVoiceSTTProvider.ts": 1,
     "packages/service/src/services/voice/services/sttBootstrap.ts": 1,
     "packages/service/src/services/voice/services/ttsPrivacy.ts": 1,
-    "packages/service/src/services/voice/voiceKeyterms.ts": 2,
-    "packages/service/src/voice/VoiceSession.ts": 2,
     "packages/skills/src/skills/SkillConditionMatcher.ts": 1,
     "packages/skills/src/skills/services/SkillUsageTracker.ts": 1,
     "packages/subagent/src/subagent/types/ProcessSubAgent.ts": 1,
     "packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts": 1,
     "packages/tool-agent/src/tool-agent/SkillRunTool/SkillRunTool.ts": 1,
-    "packages/tool-base/src/tool-base/utils/ToolUtils.ts": 2,
     "packages/tool-browser/src/tool-browser/PlaywrightDriver.ts": 1,
     "packages/tool-code/src/tool-code/CodeRunner/WindowsSandboxRunner.ts": 1,
     "packages/tool-code/src/tool-code/CodeRunner/bunRuntime.ts": 1,
     "packages/tool-code/src/tool-code/CodeRunner/pythonRuntime.ts": 1,
     "packages/tool-code/src/tool-code/lsp/LSPServer.ts": 1,
     "packages/tool-code/src/tool-code/repl/REPLToolImpl.ts": 1,
-    "packages/tool-media/src/tool-media/ImageDownloader.ts": 2,
-    "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts": 2,
     "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts": 1,
-    "packages/tool-runtime/src/tool-runtime/bash/bashWindowsInvocation.ts": 2,
     "packages/tool-runtime/src/tool-runtime/shell/windowsShellSandbox.ts": 1,
     "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts": 1,
     "packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts": 1,
@@ -273,10 +260,6 @@
       "owner": "workspace"
     },
     "packages/channels/src/channels/RuntimeFooterFactory.ts": {
-      "category": "business",
-      "owner": "channels"
-    },
-    "packages/channels/src/channels/secrets/SecretContract.ts": {
       "category": "business",
       "owner": "channels"
     },
@@ -368,14 +351,6 @@
       "category": "business",
       "owner": "infra"
     },
-    "packages/infra/src/media/doc/officeRenderAdapter.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/media/doc/officeWordComAdapter.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
     "packages/infra/src/media/toolResultImages.ts": {
       "category": "business",
       "owner": "infra"
@@ -405,10 +380,6 @@
       "owner": "infra"
     },
     "packages/infra/src/permission/demandAutoAllowQuota.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/runtimeHost/ExitRecorder.ts": {
       "category": "business",
       "owner": "infra"
     },
@@ -480,19 +451,7 @@
       "category": "business",
       "owner": "plugins"
     },
-    "packages/project/src/project/ProjectHistoryStore.ts": {
-      "category": "business",
-      "owner": "project"
-    },
     "packages/query/src/query/QueryLogStore.ts": {
-      "category": "business",
-      "owner": "query"
-    },
-    "packages/query/src/query/featureGate.ts": {
-      "category": "business",
-      "owner": "query"
-    },
-    "packages/query/src/query/loop-config.ts": {
       "category": "business",
       "owner": "query"
     },
@@ -552,14 +511,6 @@
       "category": "business",
       "owner": "service"
     },
-    "packages/service/src/services/voice/voiceKeyterms.ts": {
-      "category": "business",
-      "owner": "service"
-    },
-    "packages/service/src/voice/VoiceSession.ts": {
-      "category": "business",
-      "owner": "service"
-    },
     "packages/skills/src/skills/SkillConditionMatcher.ts": {
       "category": "business",
       "owner": "skills"
@@ -579,10 +530,6 @@
     "packages/tool-agent/src/tool-agent/SkillRunTool/SkillRunTool.ts": {
       "category": "business",
       "owner": "tool-agent"
-    },
-    "packages/tool-base/src/tool-base/utils/ToolUtils.ts": {
-      "category": "business",
-      "owner": "tool-base"
     },
     "packages/tool-browser/src/tool-browser/PlaywrightDriver.ts": {
       "category": "business",
@@ -608,19 +555,7 @@
       "category": "business",
       "owner": "tool-code"
     },
-    "packages/tool-media/src/tool-media/ImageDownloader.ts": {
-      "category": "business",
-      "owner": "tool-media"
-    },
-    "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts": {
-      "category": "business",
-      "owner": "tool-runtime"
-    },
     "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts": {
-      "category": "business",
-      "owner": "tool-runtime"
-    },
-    "packages/tool-runtime/src/tool-runtime/bash/bashWindowsInvocation.ts": {
       "category": "business",
       "owner": "tool-runtime"
     },

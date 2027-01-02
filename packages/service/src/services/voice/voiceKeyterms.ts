@@ -7,6 +7,7 @@ import { basename } from 'path';
 import { handleError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('services:voice:voiceKeyterms');
 
 const GLOBAL_KEYTERMS: readonly string[] = [
@@ -51,8 +52,8 @@ export async function getVoiceKeyterms(
 
   // 隐私默认：不把 cwd/最近文件名中的路径词发送给云端 STT；需显式开启
   const includePaths =
-    process.env.LIRI_VOICE_KEYTERMS_INCLUDE_PATHS === 'true' ||
-    process.env.LIRI_VOICE_KEYTERMS_INCLUDE_PATHS === '1';
+    readUtilEnv('LIRI_VOICE_KEYTERMS_INCLUDE_PATHS') === 'true' ||
+    readUtilEnv('LIRI_VOICE_KEYTERMS_INCLUDE_PATHS') === '1';
   if (!includePaths) {
     return Array.from(terms).slice(0, MAX_KEYTERMS);
   }

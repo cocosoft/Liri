@@ -52,11 +52,11 @@ export function expandEnvVarsInPath(inputPath: string): string {
   if (!inputPath.includes('%') && !inputPath.includes('${')) return inputPath;
   return inputPath
     .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (matched, name: string) => {
-      const value = process.env[name];
+      const value = configManager.env(name);
       return value === undefined ? matched : value;
     })
     .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (matched, name: string) => {
-      const value = process.env[name];
+      const value = configManager.env(name);
       return value === undefined ? matched : value;
     });
 }

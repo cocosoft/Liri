@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'crypto';
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import { handleError } from '@openliri/infra/error';
 import { VoiceEventBus } from './VoiceEventBus';
 import { buildVoiceToolDeclarations } from './toolDeclarations';
@@ -821,7 +822,8 @@ export class VoiceSession {
    */
   private resolveApiKey(provider: string): string {
     const envKey = `${provider.toUpperCase()}_API_KEY`;
-    const key = process.env[envKey] || process.env[`${provider}_API_KEY`] || '';
+    const key =
+      readUtilEnv(envKey) || readUtilEnv(`${provider}_API_KEY`) || '';
 
     if (!key) {
       throw new Error(`未设置 ${provider} API Key，请设置环境变量 ${envKey}`);

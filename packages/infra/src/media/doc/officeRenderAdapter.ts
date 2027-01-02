@@ -36,6 +36,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolveTempDir } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from '../../utils/envAccess';
 import { getLogger } from '@openliri/infra/monitoring';
 import { DEFAULT_OFFICE_CONVERT_TIMEOUT_MS } from '../../constants/mediaLimits';
 import { DocumentRenderError } from './renderErrors';
@@ -70,7 +71,7 @@ export interface ConvertOfficeToPdfResult {
 /** 在 PATH 中查找可执行文件（按平台补 PATHEXT） */
 export function findExecutableInPath(
   name: string,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   platform: NodeJS.Platform = process.platform
 ): string | null {
   const pathEnv = env.PATH ?? env.Path ?? '';
@@ -103,7 +104,7 @@ export function findExecutableInPath(
  * 顺序：平台常见安装路径 → PATH。找不到返回 `null`（不抛错，由调用方给结构化不可用）。
  */
 export function resolveSofficePath(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   platform: NodeJS.Platform = process.platform
 ): string | null {
   const candidates: string[] = [];

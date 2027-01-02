@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（125 处 / 112 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§16；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（99 处 / 99 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§17；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -243,3 +243,15 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；定向测试 30 pass / 7 文件（mcp 各桥、mcpServerPath、mailCalendarMcpPack、startupSurfaceProbe、launchModes、mcpBridgeCommon）+ `tests/tools/spawnCwdGuard.test.ts` 6 pass；app `tsc` 0；agent `tsc` 0；dsh-compat `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：CFG-2 存量 **125 处 / 112 文件**；`configManager.env` 335 个字面量 key；CFG-4 剩余（ConfigLayersService→ConfigManager 输入层、UnifiedConfigManager 去留、YAML 直读门禁、诊断接线）；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 17. 实施记录（2027-01-02，Round 11 / CFG-2 第十批 · packages 域 13 文件）
+
+- **CFG-2 迁移（26 处 / 13 文件）**：
+  - `SecretContract.ts`、`featureGate.ts`、`loop-config.ts`、`ToolUtils.ts`、`ImageDownloader.ts`（各 2 处，动态 key）→ `configManager.env(name)`。
+  - `officeRenderAdapter.ts`、`officeWordComAdapter.ts`、`PowerShellTool.ts`（各 2 处）→ `readUtilEnvSnapshot()`。
+  - `ExitRecorder.ts`、`ProjectHistoryStore.ts`、`voiceKeyterms.ts`、`VoiceSession.ts`、`bashWindowsInvocation.ts`（各 2 处）→ `readUtilEnv(...)`。
+- **CFG-6 基线下降**：**125/112 → 99/99**（总扫描 276/139；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；定向测试 129 pass / 14 文件 + `tests/tools/documentRender.test.ts` 23 pass；app `tsc` 0；infra / channels / project / service / tool-base / tool-media / tool-runtime `tsc` 0（query 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量 **99 处 / 99 文件**；`configManager.env` 335 个字面量 key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 490,
     "structured": 481,
-    "ignoreCatch": 968,
-    "silent": 1583
+    "ignoreCatch": 975,
+    "silent": 1576
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -27,7 +27,6 @@
     "app/src/ai/credentials/CredentialStore.ts": 1,
     "app/src/ai/formatters/AnthropicFormatter.ts": 1,
     "app/src/ai/formatters/GeminiFormatter.ts": 1,
-    "app/src/ai/local/llama/HardwareDetector.ts": 7,
     "app/src/ai/local/llama/llamaCppConfigBase.ts": 1,
     "app/src/ai/local/llama/llamaCppManagerCore.ts": 3,
     "app/src/ai/local/llama/LlamaCppServerManager.ts": 1,

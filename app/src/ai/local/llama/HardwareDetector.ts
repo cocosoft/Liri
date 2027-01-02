@@ -92,6 +92,7 @@ export class HardwareDetector {
       const os = await import('os');
       return os.cpus().length;
     } catch {
+      // @ignore-catch — CPU 核心数探测失败返回保守默认 4，供默认配置使用
       return 4;
     }
   }
@@ -381,6 +382,7 @@ export class HardwareDetector {
         logger.info(`检测到 nvidia-smi: ${p}`);
         return true;
       } catch {
+        // @ignore-catch — nvidia-smi 探测失败则继续尝试其他 GPU 探测路径
         continue;
       }
     }
@@ -409,6 +411,7 @@ export class HardwareDetector {
           return Math.round(memMB / 1024);
         }
       } catch {
+        // @ignore-catch — 单次 GPU 内存查询失败或输出无效则继续其他探测方式
         continue;
       }
     }
@@ -460,6 +463,7 @@ export class HardwareDetector {
         return { name, memoryGB, backend: 'cuda' };
       }
     } catch {
+      // @ignore-catch — nvidia-smi 不可用或输出非 NVIDIA GPU，继续尝试 lspci
       // 非 NVIDIA
     }
 
@@ -478,6 +482,7 @@ export class HardwareDetector {
         };
       }
     } catch {
+      // @ignore-catch — lspci 不可用或解析失败时按无独显降级为 CPU
       // lspci 不可用
     }
 
@@ -508,6 +513,7 @@ export class HardwareDetector {
         });
         return true;
       } catch {
+        // @ignore-catch — 硬件探测外部命令失败则继续检查其他路径，最终返回 false
         // 继续
       }
       return false;
@@ -530,6 +536,7 @@ export class HardwareDetector {
         });
         return true;
       } catch {
+        // @ignore-catch — 探测对应运行时库失败返回 false（视为未安装）
         return false;
       }
     }

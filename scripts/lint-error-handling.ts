@@ -97,6 +97,10 @@ const CLIENT_STATE =
 const STRUCTURED_RETURN =
   /\breturn\s*\{[^}]*\b(error|errors|success\s*:\s*false|ok\s*:\s*false|valid\s*:\s*false|skippedReason)\b/;
 
+/** 结构化失败返回（含一层嵌套对象后声明 error/errors 字段） */
+const STRUCTURED_NESTED_RETURN =
+  /\breturn\s*\{[^{}]*\{[^{}]*\}[^{}]*\b(?:errors?)\s*:/;
+
 /** 失败变量赋值（在 catch 中记录错误，随后作为结果字段返回） */
 const STRUCTURED_ERROR_ASSIGN = /\berror\s*=(?!\s*(?:null|undefined)\b)/;
 
@@ -232,6 +236,7 @@ function classify(
   )
     return 'rethrow';
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
+  if (STRUCTURED_NESTED_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_ERROR_ASSIGN.test(statements)) return 'structured';
   if (STRUCTURED_CLI_RESULT_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
@@ -410,6 +415,11 @@ function runSelfTest(): string[] {
     {
       name: 'structured',
       src: 'function f(){ try { a(); } catch (e) { return { success: false, error: e }; } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-nested-error-return',
+      src: 'function f(){ try { a(); } catch (e) { return { settings: {}, errors: [{ message: String(e) }] }; } }',
       expect: { catchTotal: 1, structured: 1 },
     },
     {

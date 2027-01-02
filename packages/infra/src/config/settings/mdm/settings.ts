@@ -216,6 +216,7 @@ function hasManagedSettingsFile(): boolean {
       }
     }
   } catch (err) {
+    // @ignore-catch — 主托管设置文件读取或解析失败时继续检查 drop-in
     // fall through
   }
 
@@ -233,10 +234,12 @@ function hasManagedSettingsFile(): boolean {
           return true;
         }
       } catch (err) {
+        // @ignore-catch — 单个 drop-in 文件无法读取或解析时跳过
         // skip
       }
     }
   } catch (err) {
+    // @ignore-catch — drop-in 目录不可读时按不存在处理
     // drop-in dir doesn't exist
   }
 

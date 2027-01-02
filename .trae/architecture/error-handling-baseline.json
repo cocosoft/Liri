@@ -12,9 +12,9 @@
     "catchTotal": 8290,
     "reported": 4844,
     "rethrow": 486,
-    "structured": 618,
-    "ignoreCatch": 1240,
-    "silent": 1102
+    "structured": 619,
+    "ignoreCatch": 1243,
+    "silent": 1098
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -389,7 +389,6 @@
     "packages/infra/src/config/RuntimeConfigSnapshot.ts": 1,
     "packages/infra/src/config/schema/ConfigDocGenerator.ts": 1,
     "packages/infra/src/config/settings/CheckpointLogConfig.ts": 1,
-    "packages/infra/src/config/settings/mdm/settings.ts": 4,
     "packages/infra/src/constants/common.ts": 1,
     "packages/infra/src/cost/CostMetricsBridge.ts": 1,
     "packages/infra/src/cost/index.ts": 3,

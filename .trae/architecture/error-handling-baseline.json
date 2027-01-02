@@ -13,8 +13,8 @@
     "reported": 4836,
     "rethrow": 486,
     "structured": 535,
-    "ignoreCatch": 1110,
-    "silent": 1321
+    "ignoreCatch": 1115,
+    "silent": 1316
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -421,7 +421,6 @@
     "packages/governance/src/governance/managers/GovernanceConfigManager.ts": 1,
     "packages/infra/src/chronos/maintenance/cleanup.ts": 1,
     "packages/infra/src/chronos/service/StorageOptimizationService.ts": 1,
-    "packages/infra/src/config/ConfigManager.ts": 5,
     "packages/infra/src/config/ConfigReloader.ts": 2,
     "packages/infra/src/config/enterprise/audit/EnterpriseAuditService.ts": 2,
     "packages/infra/src/config/enterprise/sandbox/SandboxPolicy.ts": 1,

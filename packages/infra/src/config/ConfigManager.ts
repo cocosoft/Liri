@@ -189,6 +189,7 @@ function stableStringify(value: unknown, debugLabel?: string): string {
         try {
           return JSON.stringify(value)?.length ?? 0;
         } catch {
+          // @ignore-catch — 调试快照 JSON.stringify 失败（循环引用等）时返回 -1
           return -1; // 循环引用等 JSON.stringify 失败，标记为 -1 方便识别
         }
       })()
@@ -229,6 +230,7 @@ function stableStringify(value: unknown, debugLabel?: string): string {
       try {
         return JSON.stringify(normalized)?.length ?? 0;
       } catch {
+        // @ignore-catch — 归一化后调试快照 JSON.stringify 失败时返回 -1
         return -1;
       }
     })();
@@ -671,6 +673,7 @@ export class ConfigManager {
     try {
       return readFileSync(this.globalConfigPath, 'utf-8');
     } catch {
+      // @ignore-catch — 配置快照读取失败按无内容返回 null
       return null;
     }
   }
@@ -1526,6 +1529,7 @@ export class ConfigManager {
       const value = this.getGlobalConfig().internal?.numStartups;
       return typeof value === 'number' ? value : null;
     } catch {
+      // @ignore-catch — 启动计数更新失败时返回 null
       return null;
     }
   }
@@ -1745,6 +1749,7 @@ export class ConfigManager {
       const content = readFileSync(filePath, 'utf-8');
       return JSON.parse(content) as Record<string, unknown>;
     } catch {
+      // @ignore-catch — JSON 文件读取/解析失败时返回 null
       return null;
     } finally {
       this.configIO.releaseLock(lockPath);

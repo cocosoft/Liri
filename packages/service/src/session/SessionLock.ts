@@ -98,7 +98,7 @@ export class SessionLock {
             continue;
           }
         } catch (err) {
-          // Lock file doesn't exist or can't be read, proceed to acquire
+          // @ignore-catch — 读取现有锁文件失败时按无锁继续尝试获取
         }
 
         const acquiredAt = Date.now();
@@ -200,7 +200,7 @@ export class SessionLock {
           await fs.unlink(lockFile);
         }
       } catch (err) {
-        // Lock file may already be deleted
+        // @ignore-catch — 释放时锁文件已被删除或清理竞争，忽略 unlink 失败
       }
 
       this.heldLocks.delete(sessionId);
@@ -227,6 +227,7 @@ export class SessionLock {
       // 清理权归 acquire 独占（acquire 循环内置 stale 清理）。
       return data !== null;
     } catch (err) {
+      // @ignore-catch — 锁文件读取失败时按未锁定返回 false
       return false;
     }
   }
@@ -238,6 +239,7 @@ export class SessionLock {
       // H4 修复：纯查询 holder，不触发 stale 清理（清理权归 acquire 独占）。
       return data ? data.holder : null;
     } catch (err) {
+      // @ignore-catch — 锁文件读取失败时按无持有者返回 null
       return null;
     }
   }
@@ -323,7 +325,7 @@ export class SessionLock {
     try {
       await fs.mkdir(this.lockDir, { recursive: true });
     } catch (err) {
-      // Directory already exists
+      // @ignore-catch — 创建锁目录失败时忽略，由后续锁文件写入暴露错误
     }
   }
 
@@ -348,6 +350,7 @@ export class SessionLock {
           : {}),
       };
     } catch (err) {
+      // @ignore-catch — 锁文件缺失/损坏/不可读时按无锁返回 null
       return null;
     }
   }
@@ -390,7 +393,7 @@ export class SessionLock {
         );
       }
     } catch (err) {
-      // Another process may have already released it
+      // @ignore-catch — 清理过期锁时文件已被其他进程释放，忽略
     }
 
     if (this.heldLocks.get(sessionId)?.holder === expected.holder) {

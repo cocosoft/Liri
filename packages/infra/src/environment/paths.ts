@@ -867,6 +867,13 @@ export function resolveUserPromptsDir(
   return join(resolvePyappHome(env), 'prompts');
 }
 
+/** 项目级 Prompt 覆盖目录（<project>/.liri/prompts/） */
+export function resolveProjectPromptsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveProjectRoot(env), WORKSPACE_CONFIG_DIR_NAME, 'prompts');
+}
+
 /**
  * 第三方技能目录（~/.pyapp/skills/vendor/）
  * 2026-08-06：ClawHub 等市场安装的技能独立存放，与用户手工创建的技能物理隔离。

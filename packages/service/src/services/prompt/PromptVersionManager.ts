@@ -27,8 +27,7 @@ import { readFileSync, existsSync } from 'fs';
 import { basename, join, resolve } from 'path';
 import {
   resolveUserPromptsDir,
-  resolveProjectRoot,
-  WORKSPACE_CONFIG_DIR_NAME,
+  resolveProjectPromptsDir,
 } from '@openliri/infra/environment';
 import {
   SECTION_NAMES,
@@ -134,11 +133,7 @@ export function listPromptOverrides(locale = 'zh-CN'): PromptOverrideHit[] {
   if (!entries) return [];
 
   const userDir = resolveUserPromptsDir();
-  const projectDir = join(
-    resolveProjectRoot(),
-    WORKSPACE_CONFIG_DIR_NAME,
-    'prompts'
-  );
+  const projectDir = resolveProjectPromptsDir();
   const hits: PromptOverrideHit[] = [];
 
   for (const entry of entries) {
@@ -350,13 +345,7 @@ function walkPromptChain(
 
   // ② 项目覆盖（.liri 名取 core/paths 的唯一事实源）
   const projectOverride = validatedOverride(
-    join(
-      resolveProjectRoot(),
-      WORKSPACE_CONFIG_DIR_NAME,
-      'prompts',
-      locale,
-      overrideRel
-    )
+    join(resolveProjectPromptsDir(), locale, overrideRel)
   );
   if (projectOverride) return projectOverride;
 
@@ -426,9 +415,7 @@ export function listToolResourceOverrides(
     },
     {
       scope: 'project',
-      dir:
-        roots.projectDir ??
-        join(resolveProjectRoot(), WORKSPACE_CONFIG_DIR_NAME, 'prompts'),
+      dir: roots.projectDir ?? resolveProjectPromptsDir(),
     },
   ];
 
@@ -521,13 +508,7 @@ export function resolveToolParam(
 
   // ② 项目
   const projectMap = readToolResource(
-    join(
-      resolveProjectRoot(),
-      WORKSPACE_CONFIG_DIR_NAME,
-      'prompts',
-      locale,
-      'tool-params.json'
-    ),
+    join(resolveProjectPromptsDir(), locale, 'tool-params.json'),
     `toolparam:project:${locale}`
   );
   if (projectMap?.[key]) return projectMap[key];
@@ -573,13 +554,7 @@ export function resolveToolDescription(
 
   // ② 项目
   const projectMap = readToolResource(
-    join(
-      resolveProjectRoot(),
-      WORKSPACE_CONFIG_DIR_NAME,
-      'prompts',
-      locale,
-      'tool-descriptions.json'
-    ),
+    join(resolveProjectPromptsDir(), locale, 'tool-descriptions.json'),
     `tooldesc:project:${locale}`
   );
   if (projectMap?.[toolName]) return projectMap[toolName];

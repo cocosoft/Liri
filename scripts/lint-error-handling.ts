@@ -87,7 +87,7 @@ const UNIFIED_ENTRY =
 
 /** 日志出口 */
 const LOG_ENTRY =
-  /\b(?:[A-Za-z_$][\w$]*(?:Logger|logger)|logger|console|log)\.\w+\s*\(/;
+  /\b(?:[A-Za-z_$][\w$]*(?:Logger|logger)|logger|console|log)\.\w+\s*\(|\b(?:log[A-Z][A-Za-z0-9_$]*|[A-Za-z0-9_$]*Log)\s*\(/;
 
 /** 前端错误态 */
 const CLIENT_STATE =
@@ -342,6 +342,16 @@ function runSelfTest(): string[] {
     {
       name: 'reported-prefixed-logger',
       src: 'function f(){ try { a(); } catch (e) { storeLogger.warn(e); } }',
+      expect: { catchTotal: 1, reported: 1 },
+    },
+    {
+      name: 'reported-log-helper',
+      src: 'function f(){ try { a(); } catch (e) { logForDebugging(e); } }',
+      expect: { catchTotal: 1, reported: 1 },
+    },
+    {
+      name: 'reported-suffixed-log-helper',
+      src: 'function f(){ try { a(); } catch (e) { cg3Log("m", "warn", "x", { error: e }); } }',
       expect: { catchTotal: 1, reported: 1 },
     },
     {

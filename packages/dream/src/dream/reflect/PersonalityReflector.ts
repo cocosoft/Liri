@@ -162,6 +162,7 @@ export class PersonalityReflector {
       this.soulSnapshotMtime = s.mtimeMs;
       return await readFile(this.soulPath, 'utf-8');
     } catch {
+      // @ignore-catch — SOUL.md 不存在/读取失败时按空快照返回
       this.soulSnapshotMtime = 0;
       return '';
     }
@@ -174,6 +175,7 @@ export class PersonalityReflector {
       this.userSnapshotMtime = s.mtimeMs;
       return await readFile(this.userPath, 'utf-8');
     } catch {
+      // @ignore-catch — USER.md 不存在/读取失败时按空快照返回
       this.userSnapshotMtime = 0;
       return '';
     }
@@ -339,7 +341,7 @@ export class PersonalityReflector {
       try {
         await copyFile(this.soulPath, backupPath);
       } catch {
-        /* no existing file to backup */
+        // @ignore-catch — 源文件不存在/备份失败时跳过备份
       }
 
       // 追加变更（原子写：tmp+rename，防止写入中途崩溃损坏核心文件）
@@ -393,7 +395,7 @@ export class PersonalityReflector {
       try {
         await copyFile(this.userPath, backupPath);
       } catch {
-        /* no existing file to backup */
+        // @ignore-catch — 源文件不存在/备份失败时跳过备份
       }
 
       // 追加变更（原子写：tmp+rename，防止写入中途崩溃损坏核心文件）
@@ -436,6 +438,7 @@ export class PersonalityReflector {
     try {
       return JSON.parse(result);
     } catch {
+      // @ignore-catch — 直接 JSON 解析失败时回退提取 fenced JSON 块
       // 尝试提取 JSON 块
       const match = result.match(/```(?:json)?\s*([\s\S]*?)```/);
       if (match) {

@@ -13,8 +13,8 @@
     "reported": 4836,
     "rethrow": 486,
     "structured": 535,
-    "ignoreCatch": 1120,
-    "silent": 1311
+    "ignoreCatch": 1125,
+    "silent": 1306
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -403,7 +403,6 @@
     "packages/docs/src/docs/i18n/LanguageManager.ts": 1,
     "packages/docs/src/docs/TemplateService.ts": 1,
     "packages/dream/src/dream/dreamResume.ts": 2,
-    "packages/dream/src/dream/reflect/PersonalityReflector.ts": 5,
     "packages/dsh-compat/src/dsh-compat/bridgeSession.ts": 1,
     "packages/dsh-compat/src/dsh-compat/dshSkillAdapter.ts": 1,
     "packages/dsh-compat/src/dsh-compat/dshWebProxy.ts": 2,

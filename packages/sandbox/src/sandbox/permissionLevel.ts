@@ -17,7 +17,7 @@
  * - 未配置 / 非法值 ⇒ `standard`（不是 `full`，避免"写错一个字符就放宽到可执行"）。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
 import type { SandboxPermissionLevel } from '@openliri/infra/utils/toolContract/Tool';
 
@@ -80,9 +80,6 @@ export function resolveSandboxPermissionLevel(
 export function readSandboxPermissionLevel(): SandboxPermissionLevel {
   return resolveSandboxPermissionLevel(
     configManager.getValue<string>('sandbox.permissionLevel'),
-    configManager.env(
-      'PERMISSION_SANDBOX_DEFAULT',
-      DEFAULT_SANDBOX_PERMISSION_LEVEL
-    )
+    getRuntimeConfig<string>('permission.sandboxDefault')
   );
 }

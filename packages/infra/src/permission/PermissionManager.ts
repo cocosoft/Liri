@@ -25,7 +25,7 @@ import {
 // （`autoAllowIfSandboxed` 硬编码 false 且无配置读取 ⇒ 分支恒不命中），且其"是否需要沙箱"
 // 按**工具名 includes** 猜测（CS02 违规）。已由 `sandboxExemption`（S1–S4，信号驱动）取代并删除。
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
 import { loadAllPermissionSettings } from './permissionsLoader';
@@ -142,8 +142,7 @@ export class PermissionManager {
     this.classifierManager = classifierManager;
 
     // P0-2：读取默认行为配置（fail-closed 路径：PERMISSION_DEFAULT_BEHAVIOR=deny）
-    const configuredDefault = configManager
-      .env('PERMISSION_DEFAULT_BEHAVIOR', 'allow')
+    const configuredDefault = getRuntimeConfig<string>('permission.defaultBehavior')
       ?.toLowerCase();
     this.defaultBehavior = configuredDefault === 'deny' ? 'deny' : 'allow';
     if (this.defaultBehavior === 'deny') {

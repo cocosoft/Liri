@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→243 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key 已迁注册表、云/认证凭据 18 key 已登记 secret））；CFG-4/5 部分收口）** —— 实施记录见 §7–§27；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→230 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key 已迁注册表、云/认证凭据 18 key + PERMISSION_* 13 key 已登记））；CFG-4/5 部分收口）** —— 实施记录见 §7–§28；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -363,3 +363,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/ai tests/analytics tests/oauth` → 865 pass / 4 fail（既有/外部：ProviderManager SQL 条数、translateStream 并行偶发、MCPOAuthProvider.revokeToken 的 `config.scopes` undefined、balanceRecurringWarn LIRI_HOME）；app / infra / channels `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **243** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 28. 实施记录（2027-01-02，Round 22 / CFG-1/6 第八批 · PERMISSION_* 权限配置）
+
+- **CFG-1 注册表**：75 → **88** envVar：新增 13 个 string key：`permission.approvalBatch`、`permission.sandboxDefault`（默认 `'standard'`）、`permission.unknownCommandTier`（默认 `'ask'`）、`permission.compoundReadonlyAllow`、`permission.readViaShellCorrection`、`permission.unknownCommandLog`、`permission.unknownCommandLogMaxBytes`、`permission.bypassDisabled`、`permission.mode`、`permission.inboxApprovalEnabled`、`permission.defaultBehavior`（默认 `'allow'`）、`permission.shadow`、`permission.ruleHitStats`。
+- **CFG-1/6 迁移（14 调用点 / 13 key / 12 文件）**：`PERMISSION_*` 全部 → `getRuntimeConfig<string>(...)`；双参数调用统一走注册表默认（sandbox-handlers / permissionLevel 的 `PERMISSION_SANDBOX_DEFAULT`→`'standard'`、AutoModeClassifier 的 `unknownCommandTier`→`'ask'`、PermissionManager 的 `defaultBehavior`→`'allow'`）。
+- **CFG-6 基线**：`configManager.env` 字面量 key **243 → 230**；直接读取 183/44 allowlist、基线 0/0；注册表 88 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/permission tests/sandbox` → 1339 pass / 6 skip（Landlock 仅 Linux）/ 0 fail；app / infra / sandbox `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **230** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

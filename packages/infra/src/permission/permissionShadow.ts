@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -29,7 +29,7 @@ const logger = getLogger('permission:shadow');
 /** 开关（默认关）：只认显式 `true`；进程启动期读一次 */
 export function isPermissionShadowEnabled(): boolean {
   return (
-    configManager.env('PERMISSION_SHADOW')?.trim().toLowerCase() === 'true'
+    getRuntimeConfig<string>('permission.shadow')?.trim().toLowerCase() === 'true'
   );
 }
 

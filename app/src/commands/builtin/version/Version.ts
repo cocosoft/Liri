@@ -65,7 +65,8 @@ function getVersionInfo() {
 
   return {
     appName: pkg.name || 'Liri',
-    version: pkg.version || getRuntimeConfig<string>('runtime.appVersion') || '0.0.0',
+    version:
+      pkg.version || getRuntimeConfig<string>('runtime.appVersion') || '0.0.0',
     description: pkg.description || '',
     nodeVersion: process.version,
     platform: process.platform,

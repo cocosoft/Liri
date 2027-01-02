@@ -944,9 +944,7 @@ export async function handleListProjectFiles(
 }
 
 function resolveProjectUploadMaxBytes(): number {
-  return getRuntimeConfig<number>(
-    'infrastructure.http.projectUploadMaxBytes'
-  );
+  return getRuntimeConfig<number>('infrastructure.http.projectUploadMaxBytes');
 }
 
 /** 有界读取请求体：超过上限立即停止收集（避免 base64 JSON 撑爆内存） */

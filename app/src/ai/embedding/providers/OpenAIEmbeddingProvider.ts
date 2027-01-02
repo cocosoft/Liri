@@ -53,7 +53,8 @@ export class OpenAIEmbeddingProvider extends EmbeddingBase {
 
   constructor(config: OpenAIEmbeddingConfig = {}) {
     super();
-    this.apiKey = config.apiKey || getRuntimeConfig<string>('ai.openai.apiKey') || '';
+    this.apiKey =
+      config.apiKey || getRuntimeConfig<string>('ai.openai.apiKey') || '';
     this.modelName = config.model || 'text-embedding-3-small';
     this.dimensions = config.dimensions || 1536;
     this.baseURL =

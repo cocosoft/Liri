@@ -206,12 +206,10 @@ describe('lint:env-access 核心（CFG-6）', () => {
       'ProgramFiles(x86)': 1,
     });
     expect(ok.violations).toEqual([]);
-    const built = buildEnvAccessBaseline(
-      {},
-      [],
-      'test-reason',
-      { TERM_PROGRAM: 1, LIRI_NEW_KEY: 1 }
-    );
+    const built = buildEnvAccessBaseline({}, [], 'test-reason', {
+      TERM_PROGRAM: 1,
+      LIRI_NEW_KEY: 1,
+    });
     expect(built.configManagerEnvKeys).toEqual({ LIRI_NEW_KEY: 1 });
     const bad = evaluateEnvAccess({}, baseline, new Set(), {
       LIRI_NEW_KEY: 1,

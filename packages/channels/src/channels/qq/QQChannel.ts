@@ -906,6 +906,7 @@ class QQChannelPlugin extends BaseChannelPlugin {
         const body = (await resp.json()) as { message?: string; code?: number };
         detail = body.message || body.code?.toString() || '';
       } catch {
+        // @ignore-catch — 错误响应 JSON 解析失败时回退读取原始文本
         detail = await resp.text().catch(() => '');
       }
 
@@ -961,7 +962,7 @@ class QQChannelPlugin extends BaseChannelPlugin {
               staleWs.close(4000, 'superseded');
             }
           } catch {
-            // 旧连接关闭失败不影响新连接建立
+            // @ignore-catch — 旧连接关闭失败不影响新连接建立
           }
         }
 
@@ -1408,7 +1409,7 @@ class QQChannelPlugin extends BaseChannelPlugin {
       try {
         ws.close(4000, 'heartbeat ack timeout');
       } catch {
-        // TCP 已死的连接 close 报错是预期行为，忽略
+        // @ignore-catch — TCP 已死连接 close 报错为预期行为，忽略
       }
       this.ws = null;
     }
@@ -1462,7 +1463,7 @@ class QQChannelPlugin extends BaseChannelPlugin {
         consecutiveSessionFailures: this.consecutiveSessionFailures,
       });
     } catch {
-      // CS03：publish 内部若出 bug 不影响断开处理主流程
+      // @ignore-catch — 断开事件 publish 失败不影响断开主流程
     }
     this.logger.info('QQ Bot WebSocket 断开，开始处理断开事件', {
       code: this.lastCloseCode,
@@ -1602,7 +1603,7 @@ class QQChannelPlugin extends BaseChannelPlugin {
         closeCode: this.lastCloseCode,
       });
     } catch {
-      // CS03：publish 内部若出 bug 不影响重连调度主流程
+      // @ignore-catch — 重连事件 publish 失败不影响重连调度
     }
 
     // 2026-08-21 重连风暴修复：先清除未触发的旧定时器。

@@ -13,8 +13,8 @@
     "reported": 4836,
     "rethrow": 486,
     "structured": 535,
-    "ignoreCatch": 1115,
-    "silent": 1316
+    "ignoreCatch": 1120,
+    "silent": 1311
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -391,7 +391,6 @@
     "packages/channels/src/channels/msteams/MSTeamsChannel.ts": 4,
     "packages/channels/src/channels/msteams/streaming-message.ts": 2,
     "packages/channels/src/channels/qq/monitor.ts": 1,
-    "packages/channels/src/channels/qq/QQChannel.ts": 5,
     "packages/channels/src/channels/sms/SmsChannel.ts": 1,
     "packages/channels/src/channels/telegram/TelegramChannel.ts": 3,
     "packages/channels/src/channels/wechat/cli-manager.ts": 4,

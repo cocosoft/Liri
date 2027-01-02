@@ -2,12 +2,13 @@
  * 文档漂移门禁 CLI。
  *
  * 子命令：
- *   links | commands | api | tauri | config | env-registry | tools | readme-tree | all | baseline
+ *   links | commands | api | tauri | config | env-registry | tools | readme-tree | rules | all | baseline
  *
  * 基线更新（仅 links/commands）：
  *   bun run scripts/doc-drift/check.ts links --update --reason "原因"
  *   bun run scripts/doc-drift/check.ts commands --update --reason "原因"
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -436,6 +437,7 @@ async function runAll(root: string): Promise<number> {
     ['env-registry', runEnvNamingRegistry(root)],
     ['tools', runTools(root)],
     ['readme-tree', runReadmeTree(root)],
+    ['rules', runRuleRefs(root)],
   ];
   const failed = results.filter(([, code]) => code !== 0);
   if (failed.length > 0) {
@@ -445,6 +447,69 @@ async function runAll(root: string): Promise<number> {
     return 1;
   }
   console.log('✅ doc-drift 全部检查通过');
+  return 0;
+}
+
+/**
+ * AGENTS / 规则索引引用守卫（DG10 · #2966）：
+ * - AGENTS.md 引用的 `.trae/rules/*.md` 必须存在且被 Git 跟踪；
+ * - AGENTS.md 声明的规则文件总数必须与 `.trae/rules/*.md` 实际数量一致。
+ *
+ * fail-closed：git 不可用/不在仓库内 ⇒ 直接失败，不静默通过。
+ */
+function runRuleRefs(root: string): number {
+  const agentsPath = join(root, 'AGENTS.md');
+  if (!existsSync(agentsPath)) {
+    console.error('❌ 缺少 AGENTS.md，无法校验规则引用');
+    return 1;
+  }
+  let tracked: Set<string>;
+  try {
+    const out = execFileSync('git', ['-C', root, 'ls-files'], {
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    tracked = new Set(out.split(/\r?\n/).filter((line) => line.length > 0));
+  } catch {
+    console.error('❌ 无法执行 git ls-files（规则引用门禁 fail-closed）');
+    return 1;
+  }
+  const agents = readFileSync(agentsPath, 'utf-8');
+  const rulesDir = join(root, '.trae', 'rules');
+  const actualRuleFiles = existsSync(rulesDir)
+    ? readdirSync(rulesDir).filter((name) => name.endsWith('.md'))
+    : [];
+  const errors: string[] = [];
+  const references = [
+    ...new Set(
+      [...agents.matchAll(/\.trae\/rules\/([A-Za-z0-9._-]+\.md)/g)].map(
+        (match) => match[1]!
+      )
+    ),
+  ];
+  for (const name of references) {
+    const rel = `.trae/rules/${name}`;
+    if (!existsSync(join(root, rel))) {
+      errors.push(`${rel} 被 AGENTS.md 引用但文件不存在`);
+    } else if (!tracked.has(rel)) {
+      errors.push(`${rel} 被 AGENTS.md 引用但未被 Git 跟踪`);
+    }
+  }
+  const declared = agents.match(/规则文件总数\*\*[：:]\s*(\d+)\s*个/);
+  if (!declared) {
+    errors.push('AGENTS.md 缺少「规则文件总数**：N 个」声明');
+  } else if (Number(declared[1]) !== actualRuleFiles.length) {
+    errors.push(
+      `AGENTS.md 声明规则文件总数 ${declared[1]} 个，实际 .trae/rules/*.md 为 ${actualRuleFiles.length} 个`
+    );
+  }
+  if (errors.length > 0) {
+    printList(`doc-rules 校验失败（${errors.length} 条）`, errors);
+    return 1;
+  }
+  console.log(
+    `✅ AGENTS 规则引用检查通过（引用 ${references.length} 个规则文件，实际 ${actualRuleFiles.length} 个，全部存在且被 Git 跟踪）`
+  );
   return 0;
 }
 
@@ -485,6 +550,8 @@ async function main(argv: string[]): Promise<number> {
       return runTools(REPO_ROOT);
     case 'readme-tree':
       return runReadmeTree(REPO_ROOT);
+    case 'rules':
+      return runRuleRefs(REPO_ROOT);
     case 'baseline':
       return runBaseline(REPO_ROOT, rest);
     case 'all':

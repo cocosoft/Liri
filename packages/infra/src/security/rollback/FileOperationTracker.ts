@@ -116,7 +116,7 @@ export class FileOperationTracker {
     try {
       hash = await xxHash(checkPath);
     } catch (err) {
-      // 文件可能不存在（如 deleted 操作的目标已不存在），忽略 hash 计算
+      // @ignore-catch — 文件可能不存在（如 deleted 目标），hash 计算失败忽略
     }
 
     this.roundChanges.set(operation.path, {
@@ -225,12 +225,12 @@ export class FileOperationTracker {
               mtime: fileStat.mtime.toISOString(),
             });
           } catch (err) {
-            // 文件可能在 stat 前被删除，忽略
+            // @ignore-catch — 文件可能在 stat 前被删除，忽略
           }
         }
       }
     } catch (err) {
-      // 目录可能不可读，忽略
+      // @ignore-catch — 目录可能不可读，忽略
     }
   }
 
@@ -251,7 +251,7 @@ export class FileOperationTracker {
           mtime: fileStat.mtime.toISOString(),
         });
       } catch (err) {
-        // 文件已被删除
+        // @ignore-catch — 文件已被删除，忽略
       }
     }
 
@@ -312,7 +312,7 @@ export class FileOperationTracker {
             }
           }
         } catch {
-          // 目录不可读
+          // @ignore-catch — 目录不可读，忽略
         }
       };
 
@@ -333,7 +333,7 @@ export class FileOperationTracker {
               originalSize: 0,
             });
           } catch {
-            // 文件在扫描后被删除
+            // @ignore-catch — 文件在扫描后被删除，忽略
           }
         }
       }

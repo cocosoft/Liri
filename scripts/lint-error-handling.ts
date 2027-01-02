@@ -95,7 +95,10 @@ const CLIENT_STATE =
 
 /** 结构化失败返回（错误被交给调用方，不算静默吞掉） */
 const STRUCTURED_RETURN =
-  /\breturn\s*\{[^}]*\b(error|errors|success\s*:\s*false|ok\s*:\s*false|valid\s*:\s*false)\b/;
+  /\breturn\s*\{[^}]*\b(error|errors|success\s*:\s*false|ok\s*:\s*false|valid\s*:\s*false|skippedReason)\b/;
+
+/** 失败变量赋值（在 catch 中记录错误，随后作为结果字段返回） */
+const STRUCTURED_ERROR_ASSIGN = /\berror\s*=(?!\s*(?:null|undefined)\b)/;
 
 /** 结构化结果写入（如 catch 将失败转成 { name, level, message } 诊断对象） */
 const STRUCTURED_RESULT_WRITER =
@@ -222,6 +225,7 @@ function classify(
   )
     return 'rethrow';
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
+  if (STRUCTURED_ERROR_ASSIGN.test(statements)) return 'structured';
   if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
   if (STRUCTURED_PUSH.test(statements)) return 'structured';
   if (FAILURE_COLLECTION_PUSH.test(statements)) return 'structured';
@@ -413,6 +417,21 @@ function runSelfTest(): string[] {
       name: 'structured-failure-collection-push',
       src: 'function f(){ const errors=[]; try { a(); } catch (e) { errors.push(String(e)); } return errors; }',
       expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-skipped-reason-return',
+      src: 'function f(){ try { a(); } catch (e) { return { skippedReason: String(e) }; } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-error-variable-assign',
+      src: 'let error; function f(){ try { a(); } catch (e) { error = String(e); } return { error }; }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'silent-error-reset',
+      src: 'let error; function f(){ try { a(); } catch (e) { error = null; } }',
+      expect: { catchTotal: 1, silent: 1 },
     },
     {
       name: 'silent-result-without-structured-object',

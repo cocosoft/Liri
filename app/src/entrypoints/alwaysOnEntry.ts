@@ -419,6 +419,7 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
                     ? path
                     : dirname(path);
               } catch {
+                // @ignore-catch — stat 失败时回退到父目录作为 workspacePath
                 workspacePath = dirname(path);
               }
             }

@@ -6,7 +6,7 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 39 后）
+## 0. 当前快照（2027-01-02，Round 40 后）
 
 | 项 | 值 |
 |---|---|
@@ -108,7 +108,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 - `project_rules.md §1.4` 增加“环境变量命名与读取规范（CFG-5）”：命名归属（LIRI_* / FEATURE_* / SECURITY_* / LOG_* / CHANNEL_* / A2A_* / OTEL_* / PROVIDER_<NAME>_*，供应商标准凭据名为生态例外）、存量遗留（PYAPP_* / Liri_* 只减不增）、读取入口（registry / getRuntimeConfig / configManager.env(Snapshot) / readUtilEnv(Snapshot) / allowlist）、新 key 门禁、路径类 env 走 environment resolver；`lint:doc-code` 通过。
 
 待续：
-1. 盘点全仓 env 名并按规则分类（`PYAPP_*` / `Liri_*` 存量清单、需要迁移到 `LIRI_*` 的项）；生成“env 命名登记表”文档（名称 / owner / 默认值 / 是否 secret / 是否 legacy）。
+1. ✅ 已完成（2027-01-02，Round 40）：新增 `scripts/gen-env-naming-registry.ts`（生成 / `--check`）并生成 `.trae/architecture/env-naming-registry.md`（316 key：逻辑 key / envVar / owner / type / default / secret / legacy；汇总 envVar 316、secret 37、legacy 0）；新增 `app/tests/config/envNamingRegistryDoc.test.ts` 校验文档与注册表一致；`project_rules §1.4` 已引用。
 2. 清理可安全删除的 legacy 名（结合 CFG-3 与无兼容策略）；须同步代码、测试、`project_rules §1.4`、doc-code 断言。
    - 进展（2027-01-02，Round 39）：注册表层遗留 env 名已清零——`Liri_*` 21 个 → `LIRI_*`；`PYAPP_*` 6 个 / `PY_APP_*` 1 个 → `LIRI_*`；重复别名 `plugins.dir`/`analytics.telemetryDisabled` 删除并入 `plugins.overrideDir`/`telemetry.disabled`；注册表 318 → 316 envVar，全部标准大写且唯一；20 文件 32 处引用（生产 setEnv/readUtilEnv、测试、脚本、文档）同步；新增 `envNamingRegistry.test.ts` 守卫。**剩余**：直读/动态名中的历史前缀（Liri_BRIDGE_* 11、Liri_MEMORY/CACHE/PRELOAD_THRESHOLD_MS 5、Liri_STREAM_JSON/TELEMETRY_LEVEL/PROFILE_QUERY/SLO_VERSION/WRITE_SAFE_ROOT/CACHE_DIR/REFRESH_TOKEN/SESSION_TOKEN、hooks Liri_PLATFORM/Liri_PLUGIN_*/Liri_SESSION_*/Liri_SKILL_ROOT、PYAPP_SIMPLE_MODE/PYAPP_GIT|TAR|DOCKER_BIN、ConfigLayers PYAPP_* 前缀等）按清单只减不增、后续批次清理；命名登记表文档、部署文档同步、doc-code 默认值断言待做。
 3. 路径/部署文档全量同步：`OUTPUT_DIR` / `DOWNLOADS_DIR` 等运行时注入说明、`LIRI_HOME` / `LIRI_PROJECT_DIR` / `LIRI_DATA_DIR` 的优先级与来源、`docs/*` 里的旧 env 示例。

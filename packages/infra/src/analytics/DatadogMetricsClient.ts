@@ -1,4 +1,4 @@
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('DatadogMetricsClient');
@@ -18,15 +18,15 @@ export interface DatadogConfig {
 // 惰性计算：避免模块加载时立即访问 configManager 触发 TDZ（循环导入）
 export function getDefaultDatadogConfig(): DatadogConfig {
   return {
-    apiKey: configManager.env('DD_API_KEY') || '',
-    appKey: configManager.env('DD_APP_KEY') || '',
+    apiKey: getRuntimeConfig<string>('analytics.datadog.apiKey') || '',
+    appKey: getRuntimeConfig<string>('analytics.datadog.appKey') || '',
     site: configManager.env('DD_SITE') || 'datadoghq.com',
     serviceName: configManager.env('DD_SERVICE') || 'Liri',
     env: configManager.env('DD_ENV') || 'production',
     version: configManager.env('DD_VERSION') || '1.0.0',
     enabled:
       configManager.env('DD_ENABLED') === 'true' ||
-      !!configManager.env('DD_API_KEY'),
+      !!getRuntimeConfig<string>('analytics.datadog.apiKey'),
     flushInterval: parseInt(
       configManager.env('DD_FLUSH_INTERVAL') || '10000',
       10

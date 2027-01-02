@@ -13,7 +13,7 @@ import {
   resolvePyappHome,
   resolveProjectRoot,
 } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getSystemCpuPercent, getDiskInfo } from '@openliri/infra/monitoring';
 import { probeExternalModule } from '@openliri/infra/utils/externalDeps';
 import { getMemoryDegradation } from '@openliri/infra/memory';
@@ -310,7 +310,7 @@ export class SystemHealthChecker extends EventEmitter {
     const warnings: string[] = [];
     const suggestions: string[] = [];
 
-    const oauthKey = configManager.env('OAUTH_ENCRYPTION_KEY');
+    const oauthKey = getRuntimeConfig<string>('oauth.encryptionKey');
     if (!oauthKey) {
       warnings.push('OAUTH_ENCRYPTION_KEY');
       suggestions.push(

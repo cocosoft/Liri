@@ -7,7 +7,7 @@
  */
 import { createSign } from 'crypto';
 import { readFileSync, existsSync } from 'fs';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { GOOGLE_API_BASE_URL, GOOGLE_OAUTH2_BASE_URL } from '@openliri/kernel';
 import type {
   ChatMessage,
@@ -69,11 +69,11 @@ export class VertexAIProvider extends BaseAIProvider {
     const cfg = extraConfig || {};
 
     this.projectId = (cfg.projectId ||
-      configManager.env('GOOGLE_PROJECT_ID') ||
+      getRuntimeConfig<string>('ai.vertex.projectId') ||
       '') as string;
     this.region =
       (cfg.region as string) ||
-      configManager.env('GOOGLE_REGION') ||
+      getRuntimeConfig<string>('ai.vertex.region') ||
       DEFAULT_REGION;
     this.defaultModel = (cfg.model ||
       configManager.env('VERTEX_AI_MODEL') ||
@@ -346,8 +346,8 @@ export class VertexAIProvider extends BaseAIProvider {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    const credPath = configManager.env('GOOGLE_APPLICATION_CREDENTIALS');
-    if (!config.projectId && !configManager.env('GOOGLE_PROJECT_ID')) {
+    const credPath = getRuntimeConfig<string>('ai.vertex.credentialsPath');
+    if (!config.projectId && !getRuntimeConfig<string>('ai.vertex.projectId')) {
       errors.push(
         'Project ID is required (config.projectId or GOOGLE_PROJECT_ID)'
       );
@@ -463,7 +463,7 @@ export class VertexAIProvider extends BaseAIProvider {
   private loadServiceAccount(): ServiceAccountKey {
     if (this.serviceAccount) return this.serviceAccount;
 
-    const credPath = configManager.env('GOOGLE_APPLICATION_CREDENTIALS');
+    const credPath = getRuntimeConfig<string>('ai.vertex.credentialsPath');
     if (!credPath) {
       throw new AppError(
         'GOOGLE_APPLICATION_CREDENTIALS environment variable is not set',

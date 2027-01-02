@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { GITHUB_API_BASE } from '@openliri/infra/constants';
 const logger = getLogger('hooks:usePrStatus');
@@ -94,7 +94,7 @@ export function usePrStatus(repo: string, prNumber: number): UsePrStatusResult {
     setError(null);
 
     try {
-      const token = configManager.env('GITHUB_TOKEN') || '';
+      const token = getRuntimeConfig<string>('hooks.githubToken') || '';
       const headers: Record<string, string> = {
         Accept: 'application/vnd.github.v3+json',
       };

@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→261 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key 已迁注册表）；CFG-4/5 部分收口）** —— 实施记录见 §7–§26；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→243 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key 已迁注册表、云/认证凭据 18 key 已登记 secret））；CFG-4/5 部分收口）** —— 实施记录见 §7–§27；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -353,3 +353,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；定向测试 144 pass / 1 fail（`mcpOAuthProviderRevoke`：`config.scopes` 为 undefined 触发 `MCPOAuthProvider.ts:78` 展开错误，与本批 env key 迁移无关）；app `tsc` 0；infra / service `tsc` 0（plugins 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **261** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 27. 实施记录（2027-01-02，Round 21 / CFG-1/6 第七批 · 云/认证凭据与端点）
+
+- **CFG-1 注册表**：57 → **75** envVar：新增 18 个 string key（默认 `''`）：`ai.azureOpenai.apiKey`（secret）/`endpoint`、`ai.bedrock.accessKeyId`/`secretAccessKey`/`sessionToken`（secret）/`region`、`ai.google.apiKey`（secret）、`ai.vertex.projectId`/`region`/`credentialsPath`（secret）、`hooks.githubToken`（secret）、`infrastructure.http.apiSecret`（secret）、`channels.secretKey`（secret）、`analytics.datadog.apiKey`/`appKey`（secret）、`auth.enterpriseApiKey`/`aiApiKey`（secret）、`oauth.encryptionKey`（secret）。
+- **CFG-1/6 迁移（31 调用点 / 18 key / 13 文件）**：AzureOpenAIProvider、BedrockProvider、GoogleProvider、VertexAIProvider、usePrStatus、LocalHTTPService、channels encryption、DatadogMetricsClient、AuthChain、SystemHealthChecker、OAuthProviderStore、OAuthStorage、AuthManager → `getRuntimeConfig<string>(...)`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **261 → 243**；直接读取 183/44 allowlist、基线 0/0；注册表 75 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/ai tests/analytics tests/oauth` → 865 pass / 4 fail（既有/外部：ProviderManager SQL 条数、translateStream 并行偶发、MCPOAuthProvider.revokeToken 的 `config.scopes` undefined、balanceRecurringWarn LIRI_HOME）；app / infra / channels `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **243** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

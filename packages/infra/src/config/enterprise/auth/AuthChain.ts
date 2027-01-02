@@ -19,7 +19,7 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/kernel/loggerFacade';
-import { configManager } from '../../ConfigManager.js';
+import { getRuntimeConfig } from '../../runtimeConfigRegistry.js';
 // A5：JWT 验签。此处直接用 node:crypto 而非 `security/services/HashUtils`：
 // 后者只能经 `@openliri/infra/security` 桶文件导入（R03-002 禁止子目录直连），
 // 而该桶会把审计/扫描等整条安全子系统拉进认证模块，得不偿失（CS01 允许的
@@ -111,7 +111,7 @@ export class ApiKeyAuthenticator implements AuthStrategy {
       return null;
     }
 
-    const validKey = configManager.env('LIRI_ENTERPRISE_API_KEY');
+    const validKey = getRuntimeConfig<string>('auth.enterpriseApiKey');
     if (!validKey) {
       logger.info('LIRI_ENTERPRISE_API_KEY 未配置，跳过 API Key 认证');
       return null;

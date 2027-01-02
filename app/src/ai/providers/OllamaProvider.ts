@@ -22,7 +22,7 @@ import {
   markAsExpectedAbort,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { DEFAULT_OLLAMA_ENDPOINT } from '@openliri/kernel';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { OllamaTransport } from '../transports/OllamaTransport';
@@ -136,7 +136,7 @@ export class OllamaProvider extends BaseAIProvider {
   protected resolveRequestTimeoutMs(): number {
     const raw =
       configManager.env('OLLAMA_TIMEOUT') ??
-      configManager.env('AI_MODEL_TIMEOUT_MS');
+      getRuntimeConfig<string>('ai.modelTimeoutMs');
     const parsed = raw ? Number(raw) : NaN;
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 600_000;
   }

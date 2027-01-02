@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 // 2026-12-07（R05-012）：环境变量统一经 ConfigManager 读取
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import type { OfficeCLIInfo, OfficeCLIVersionConstraint } from '../types';
 
 const logger = getLogger('doc:detection');
@@ -65,7 +65,7 @@ function nativeBinaryCandidates(): string[] {
   // 1. 显式覆盖（运维/自定义安装位置）
   //    只接受原生可执行文件：`.cmd`/`.bat`/`.ps1` 在 execFile/spawn 下不可执行，
   //    接受它们会把"未安装"变成"启动时崩溃"。
-  const override = configManager.env('OFFICECLI_BIN')?.trim();
+  const override = getRuntimeConfig<string>('office.cliBin')?.trim();
   if (override) {
     if (/\.(?:cmd|bat|ps1)$/i.test(override)) {
       logger.warn('OFFICECLI_BIN 指向脚本 shim，已忽略', { override });

@@ -30,7 +30,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { BaseAIProvider } from './BaseAIProvider';
 import { OpenAIProvider } from './OpenAIProvider';
 import type { ProviderConfig, ProviderValidationResult } from './AIProvider';
@@ -182,7 +182,7 @@ export class LlamaCppProvider extends OpenAIProvider {
    * 环境变量 AI_MODEL_TIMEOUT_MS 若显式设置则优先（用户可强制覆盖）。
    */
   protected override resolveRequestTimeoutMs(): number {
-    const raw = configManager.env('AI_MODEL_TIMEOUT_MS');
+    const raw = getRuntimeConfig<string>('ai.modelTimeoutMs');
     const parsed = raw ? Number(raw) : NaN;
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 300_000;
   }

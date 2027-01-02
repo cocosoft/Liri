@@ -18,13 +18,13 @@
  * app 原址保留转发 shim，既有 `./utils/toolDeadline` 相对引用零改动。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { DEFAULT_TOOL_EXEC_TIMEOUT_MS } from '@openliri/infra/constants';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 /** 解析 `TOOL_EXEC_TIMEOUT_MS`（非法/缺省 ⇒ 常量真源） */
 export function resolveToolExecTimeoutMs(): number {
-  const raw = parseInt(configManager.env('TOOL_EXEC_TIMEOUT_MS') || '', 10);
+  const raw = parseInt(getRuntimeConfig<string>('tools.execTimeoutMs') || '', 10);
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TOOL_EXEC_TIMEOUT_MS;
 }
 

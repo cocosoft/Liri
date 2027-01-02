@@ -52,7 +52,7 @@ import {
   markAsExpectedAbort,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { ChatCompletionsTransport } from '../transports/ChatCompletionsTransport';
 import { TransportProviderAdapter } from '../transports/TransportProviderAdapter';
 import { ALL_MODEL_CONFIGS, getModelsByProvider } from '../models/ModelConfigs';
@@ -95,7 +95,7 @@ import {
  * 默认提升到 300s，可通过环境变量 AI_MODEL_TIMEOUT_MS 覆盖。
  */
 function resolveModelTimeoutMs(): number {
-  const raw = configManager.env('AI_MODEL_TIMEOUT_MS');
+  const raw = getRuntimeConfig<string>('ai.modelTimeoutMs');
   const parsed = raw ? Number(raw) : NaN;
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 300_000;
 }

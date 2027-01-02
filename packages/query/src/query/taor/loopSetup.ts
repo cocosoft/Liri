@@ -5,7 +5,7 @@
  * 对象身份逐字保持不变。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import { resolveToolParamNames } from '@openliri/tool/ToolRegistry';
 import {
@@ -43,7 +43,7 @@ const DEFAULT_TAOR_MAX_TURNS = 300;
 export function resolveMaxTurns(config: TAORLoopConfig): number {
   return (
     config.maxTurns ??
-    (parseInt(configManager.env('MAX_TAOR_TURNS') || '') ||
+    (parseInt(getRuntimeConfig<string>('chat.maxTaorTurns') || '') ||
       DEFAULT_TAOR_MAX_TURNS)
   );
 }

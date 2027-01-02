@@ -3,7 +3,7 @@
  * 支持 Claude extended thinking 配置，包含 effort 值（low/medium/high）和 thinking budget token 控制
  */
 
-import { configManager, getRuntimeConfig } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 /**
  * 2026-12-10（S3 期 2）：`ThinkingEffort` / `ThinkingConfig` / `ThinkingOptions`
@@ -114,8 +114,8 @@ export function toReasoningEffort(
 }
 
 export function shouldEnableThinkingByDefault(): boolean {
-  if (configManager.env('MAX_THINKING_TOKENS')) {
-    return parseInt(configManager.env('MAX_THINKING_TOKENS')!, 10) > 0;
+  if (getRuntimeConfig<string>('ai.maxThinkingTokens')) {
+    return parseInt(getRuntimeConfig<string>('ai.maxThinkingTokens')!, 10) > 0;
   }
 
   if (getRuntimeConfig<boolean>('ai.disableThinking')) {

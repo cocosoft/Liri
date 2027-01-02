@@ -6,15 +6,15 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 18 后）
+## 0. 当前快照（2027-01-02，Round 19 后）
 
 | 项 | 值 |
 |---|---|
-| 注册表 key | 28 个（`RUNTIME_CONFIG_DEFINITIONS`，28 个 envVar） |
+| 注册表 key | 36 个（`RUNTIME_CONFIG_DEFINITIONS`，36 个 envVar） |
 | 直接 `process.env` 全量扫描 | 183 处 / 44 文件（全在结构性 allowlist） |
 | 非 allowlist 冻结基线 | **0 处 / 0 文件**（CFG-2 完成） |
 | allowlist 命中 | 44 文件 |
-| `configManager.env` 字面量 key 冻结 | 290 个（另有 36 个平台 env key 单列 `PLATFORM_ENV_KEYS`） |
+| `configManager.env` 字面量 key 冻结 | 282 个（另有 36 个平台 env key 单列 `PLATFORM_ENV_KEYS`） |
 | CFG 门禁 | `lint:env-access` ✅、`lint:doc-code` ✅、`lint:arch` 0 错 0 警 |
 | 本轮已提交 | `bfa050f4ad`（批 1-3）、`111e77fe44`（hook 格式化）、`aa3563d55a`(批 4)、`e042de4fe2`(批 5)、`6426950aa5`(批 6)、`56a63085ed`(批 7)、`7553e13321`(CFG-4/5 收口)、批 8 提交见 git log |
 
@@ -79,9 +79,9 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 - **allowlist 放宽要克制**：allowlist 只允许结构性边界；迁移后必须以 `--update --reason` 下调基线，禁止无理由刷新。
 - **提交钩子**：pre-commit 会运行 `bun run lint --fix`（全仓 ESLint --fix），可能在工作区产生额外格式化改动；应单独提交或确认无遗漏。提交前还会跑 `lint:fn-size` 等棘轮，超限时只能缩小实现或按规则下调基线。
 
-## 2. CFG-1 / CFG-6：`configManager.env` 存量 290 个字面量 key
+## 2. CFG-1 / CFG-6：`configManager.env` 存量 282 个字面量 key
 
-- 现状：新增未登记字面量 key 已被门禁阻断；基线中 290 个既有应用配置 key 只是冻结，未迁移；已完成 AI 凭据 3 key / 24 调用点、promptSuggestion/thinking 3 key / 19 调用点、路径/用户类型/版本 3 key / 21 调用点；平台/终端环境事实 36 key 已单列 `PLATFORM_ENV_KEYS`。剩余优先组：Liri_* 旧前缀 key（Liri_API_KEY / Liri_API_BASE_URL / Liri_MODEL / Liri_PROFILE_STARTUP 等）、凭据类（AWS_* / AZURE_* / OAUTH_ENCRYPTION_KEY / Liri_API_KEY 等）、其余业务配置 key（AI_MODEL_TIMEOUT_MS / MAX_TAOR_TURNS / PERMISSION_* / PDCA_* / SECURITY_* 等）。
+- 现状：新增未登记字面量 key 已被门禁阻断；基线中 282 个既有应用配置 key 只是冻结，未迁移；已完成 AI 凭据 3 key / 24 调用点、promptSuggestion/thinking 3 key / 19 调用点、路径/用户类型/版本 3 key / 21 调用点、限流/超时/OfficeCLI 8 key / 19 调用点；平台/终端环境事实 36 key 已单列 `PLATFORM_ENV_KEYS`。剩余优先组：Liri_* 旧前缀 key（Liri_API_KEY / Liri_API_BASE_URL / Liri_MODEL / Liri_PROFILE_STARTUP 等）、凭据类（AWS_* / AZURE_* / OAUTH_ENCRYPTION_KEY 等）、其余业务配置 key（PERMISSION_* / PDCA_* / SECURITY_* / 通道与记忆配置等）。
 - 计划：
   1. 按 owner 分组统计（先跑 `bun run lint:env-access` 查看 `configManagerEnvKeys`），优先迁业务配置（AI/模型/通道/任务），凭据类进 registry `secret: true`；
   2. 每批登记 key → 替换调用点 → 跑对应测试 → `lint:env-access` → 用 `--update --reason` 减少基线 key；

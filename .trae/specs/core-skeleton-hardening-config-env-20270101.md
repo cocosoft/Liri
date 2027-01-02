@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→290 迁移中（平台 env 36 个单列）；CFG-4/5 部分收口）** —— 实施记录见 §7–§24；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→282 迁移中（平台 env 36 个单列）；CFG-4/5 部分收口）** —— 实施记录见 §7–§25；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -332,3 +332,14 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；相关目录测试 1659 pass / 8 fail（既有失败：ProviderManager SQL 条数、translateStream 并行偶发、balanceRecurringWarn LIRI_HOME、CoreAPIImpl getCurrentSession/updateSessionMeta ×5 来自外部并发会话改动）；app `tsc` 0；infra / evals / tool-base / service `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **290** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 25. 实施记录（2027-01-02，Round 19 / CFG-1/6 第五批 · 限流/超时/OfficeCLI）
+
+- **CFG-1 注册表**：28 → **36** envVar：新增 8 个 string key（默认 `''`；`context.compaction.layerWindowTokens` 默认 `'45000'`）：`ai.maxThinkingTokens`、`ai.modelTimeoutMs`、`chat.maxTaorTurns`、`chat.maxToolTurns`、`tools.execTimeoutMs`、`context.compaction.layerWindowTokens`、`office.cliBin`、`office.installScriptSha256`。
+- **CFG-1/6 迁移（19 调用点 / 8 key / 16 文件）**：MAX_THINKING_TOKENS 2、AI_MODEL_TIMEOUT_MS 3、MAX_TAOR_TURNS 3、MAX_TOOL_TURNS 1、TOOL_EXEC_TIMEOUT_MS 2、REACT_LAYER_WINDOW_TOKENS 2、OFFICECLI_BIN 2、OFFICECLI_INSTALL_SCRIPT_SHA256 4 → `getRuntimeConfig<string>(...)`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **290 → 282**；直接读取 183/44 allowlist、基线 0/0；注册表 36 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；定向测试 74 pass / 8 fail（8 个均为 `taorLoopResumeWiring.test.ts` 的 `CoreAPIImpl: app 层依赖未注入（组合根未调用 setCoreApiAppDeps）`，属外部并发会话的依赖注入重构，与本批 env key 迁移无关）；app `tsc` 0；infra / context-engine / office-doc / tool-base `tsc` 0（office / query 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+- **附带修正（Round 17）**：`promptSuggestion.debugSpeculation` 由 enum(enabled/disabled/unset) 改为 string 默认 `''`（代码判断恢复 `'true'`/`'false'`），消除 `lint:state-ratchet` 对 `'enabled'` 字面量的阻断；行为不变。
+
+**尚未实施（如实）**：`configManager.env` 存量 **282** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

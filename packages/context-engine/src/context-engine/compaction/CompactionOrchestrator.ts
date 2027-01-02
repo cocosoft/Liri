@@ -26,7 +26,7 @@
  */
 import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import { estimateMessagesTokens } from '@openliri/token-budget/tokenizer/TokenEstimator';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   type CompactionDecision,
   evaluateCompactionFallback,
@@ -142,7 +142,7 @@ const FOLD_BATCH_SOURCE_TOKENS = 12_000;
 const FOLD_MAX_ITERATIONS = 20;
 /** R1（2026-09-16）：Tier3 折叠目标窗口——剩余上下文低于该 token 即停（与 ReActToolLoop 层窗口同源） */
 const FOLD_TARGET_TOKENS =
-  Number(configManager.env('REACT_LAYER_WINDOW_TOKENS')) || 45_000; // 经统一出入口（R05-012），保留 || 语义
+  Number(getRuntimeConfig<string>('context.compaction.layerWindowTokens')) || 45_000; // 经统一出入口（R05-012），保留 || 语义
 
 /**
  * C5（2026-11-05）：后台压缩的 CAS 冲突重试上限。

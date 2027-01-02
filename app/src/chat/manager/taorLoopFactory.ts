@@ -13,7 +13,7 @@
  * 日志 module 仍为 `chat:manager`（与迁移前一致）。
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { registerTAORLoop } from '@modules/infrastructure';
 import type { TAORLoopConfig } from '@modules/query';
@@ -55,7 +55,7 @@ export interface TaorLoopOptions {
 
 function resolveBaseMaxTurns(): number {
   return (
-    parseInt(configManager.env('MAX_TAOR_TURNS') || '') ||
+    parseInt(getRuntimeConfig<string>('chat.maxTaorTurns') || '') ||
     DEFAULT_MAX_TAOR_TURNS
   );
 }

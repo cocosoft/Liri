@@ -16,7 +16,7 @@ import { createHash } from 'crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { GITHUB_RAW_BASE } from '@openliri/infra/constants';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -80,8 +80,7 @@ function buildInstallScriptUrl(): string {
  * 的 SHA-256 与之完全一致；格式非法或不匹配均抛错中止安装。
  */
 export function assertPinnedInstallScriptChecksum(actualSha256: string): void {
-  const expected = configManager
-    .env('OFFICECLI_INSTALL_SCRIPT_SHA256')
+  const expected = getRuntimeConfig<string>('office.installScriptSha256')
     ?.trim()
     .toLowerCase();
   if (!expected) return;
@@ -132,7 +131,7 @@ async function downloadInstallScript(controller: AbortController): Promise<{
     logger.info('OfficeCLI 安装脚本已下载', {
       url,
       sha256,
-      pinned: Boolean(configManager.env('OFFICECLI_INSTALL_SCRIPT_SHA256')),
+      pinned: Boolean(getRuntimeConfig<string>('office.installScriptSha256')),
     });
     const tempDir = mkdtempSync(join(tmpdir(), 'liri-officecli-install-'));
     const scriptPath = join(

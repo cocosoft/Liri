@@ -62,7 +62,7 @@ function measure<T>(
       const text = JSON.stringify(params);
       return text.length > 300 ? `${text.slice(0, 300)}...` : text;
     } catch {
-      // 参数含 BigInt/循环引用等 JSON 不可序列化值时降级为计数摘要
+      // @ignore-catch — 参数含 BigInt/循环引用等不可序列化值时降级为计数摘要
       return `[${params.length} params 不可序列化]`;
     }
   };
@@ -207,6 +207,7 @@ class Database {
       this._db.run('SELECT 1');
       return true;
     } catch {
+      // @ignore-catch — 只读探活查询失败时按数据库未打开返回 false
       return false;
     }
   }

@@ -166,3 +166,19 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`cd app && bun run lint:env-access` → ✅；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`bun run lint:arch` → 0 错 0 警告；`bun run lint:doc-code` ✅。
 
 **尚未实施（如实）**：CFG-2 存量仍 203 处 / 144 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 12. 实施记录（2027-01-02，第六批 · app 运行时默认参数与旧开关）
+
+- **CFG-1 注册表扩展**：12 → **13** key：新增 `promptSuggestion.nonInteractive`（`PYAPP_NON_INTERACTIVE`，boolean，默认 false）。
+- **CFG-2 迁移（19 处 / 6 文件 + allowlist 1 文件）**：
+  - `app/src/chat/services/TurnLivenessWatchdog.ts`：3 处默认参数 → `configManager.envSnapshot()`。
+  - `app/src/runtime/dshCompatRuntime.ts`：4 处默认参数 → `configManager.envSnapshot()`。
+  - `app/src/cli/autoUpdater.ts`：3 处 → `configManager.envSnapshot()`。
+  - `app/src/promptSuggestion/PromptSuggestionConfig.ts`：3 处 → `configManager.env('DEBUG_PROMPT_SUGGESTION')` / `configManager.env(envKey)` / `getRuntimeConfig('promptSuggestion.nonInteractive')`。
+  - `app/src/infrastructure/http/handlers/files-handlers.ts`：3 处 → environment 路径 resolver（`resolveOutputDir` / `resolveDownloadsDir` / `resolveAttachmentsDir`），不再直接读 `OUTPUT_DIR` / `DOWNLOADS_DIR` / `ATTACHMENTS_DIR` 旧 env 覆盖。
+  - `app/src/mainLaunchFlow.ts`：登记 bootstrap allowlist（加载配置前注入 `LIRI_HOME`）；删除 `LIRI_USE_LEGACY_MODULE_SYSTEM` 旧版模块系统开关守卫（CFG-3 死开关清理）。
+- **CFG-6 基线下降**：非 allowlist 直接 `process.env` 冻结面 **203 处 / 144 文件 → 184 处 / 138 文件**（总扫描 352 处 / 175 文件；allowlist 命中 37 文件；`configManager.env` 字面量 key 335 个；注册表 13 个 envVar）。
+
+**验证（实跑）**：`cd app && bun run lint:env-access` → ✅；定向测试 50 pass / 10 文件（TurnLivenessWatchdog / dshCompatBoundary / files-registry-contract / runtimeConfigRegistry / envAccessGate 等）；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`bun run lint:arch` → 0 错 0 警告。
+
+**尚未实施（如实）**：CFG-2 存量仍 184 处 / 138 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。

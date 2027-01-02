@@ -51,23 +51,16 @@ function resolveStorePath(rawPath: string): string {
 
   const firstSegment = rawPath.split(/[/\\]/).filter(Boolean)[0] || rawPath;
 
-  // 尝试从环境变量中获取已知目录的绝对路径
+  // 已知存储分区统一走 environment 路径 resolver（CFG-3/4：不再直接读 OUTPUT_DIR 等旧 env 覆盖）
+  const {
+    resolveAttachmentsDir,
+    resolveDownloadsDir,
+    resolveOutputDir,
+  } = require('@openliri/infra/environment');
   const ENV_MAP: Record<string, string | undefined> = {
-    output: process.env.OUTPUT_DIR,
-    downloads: process.env.DOWNLOADS_DIR,
-    attachments:
-      process.env.ATTACHMENTS_DIR ||
-      (() => {
-        // 从已知解析函数回退
-        try {
-          const {
-            resolveAttachmentsDir,
-          } = require('@openliri/infra/environment');
-          return resolveAttachmentsDir();
-        } catch {
-          return undefined;
-        }
-      })(),
+    output: resolveOutputDir(),
+    downloads: resolveDownloadsDir(),
+    attachments: resolveAttachmentsDir(),
     home: resolveHomeDir(),
   };
 

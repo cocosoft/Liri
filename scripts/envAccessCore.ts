@@ -165,6 +165,11 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     reason: '进程入口（启动参数/环境最早期读取）',
   },
   {
+    pathPrefix: 'app/src/mainLaunchFlow.ts',
+    reason:
+      '启动引导（加载配置前注入 LIRI_HOME 数据根目录并编排启动模式；bootstrap 边界）',
+  },
+  {
     pathPrefix: 'packages/plugins/src/plugins/host/',
     reason: '插件宿主 env 隔离/子进程环境透传边界',
   },

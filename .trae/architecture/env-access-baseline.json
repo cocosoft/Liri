@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第五批：caCerts(4)、i18n/extended(3)、DiagnosticsService(4 counted / 6 occurrences)、DependencyHealthChecker(3) 直接 process.env -> 低层 readUtilEnv 适配器（与 configManager.env 等价，避免 infra 低层引入 config 重依赖链）",
-  "generatedAt": "2027-01-02T00:31:35.742Z",
+  "reason": "CFG 第六批：TurnLivenessWatchdog(3)/dshCompatRuntime(4) 默认 env 注入 -> configManager.envSnapshot()；autoUpdater(3)/PromptSuggestionConfig(3) 改 configManager.env/envSnapshot 并新增 promptSuggestion.nonInteractive 注册 key；files-handlers(3) 改 environment 路径 resolver；mainLaunchFlow 登记 bootstrap allowlist 并移除 LIRI_USE_LEGACY_MODULE_SYSTEM 旧开关守卫",
+  "generatedAt": "2027-01-02T00:38:58.246Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -31,6 +31,10 @@
     {
       "pathPrefix": "app/src/pyapp.ts",
       "reason": "进程入口（启动参数/环境最早期读取）"
+    },
+    {
+      "pathPrefix": "app/src/mainLaunchFlow.ts",
+      "reason": "启动引导（加载配置前注入 LIRI_HOME 数据根目录并编排启动模式；bootstrap 边界）"
     },
     {
       "pathPrefix": "packages/plugins/src/plugins/host/",
@@ -75,9 +79,7 @@
     "app/src/chat/ChatManager.ts": 1,
     "app/src/chat/ReActToolLoop.ts": 1,
     "app/src/chat/multiFilePatchWarden.ts": 2,
-    "app/src/chat/services/TurnLivenessWatchdog.ts": 3,
     "app/src/chat/yield/SettlementOutbox.ts": 2,
-    "app/src/cli/autoUpdater.ts": 3,
     "app/src/cli/handlers/diagnoseHandler.ts": 1,
     "app/src/cli/updater/versionedUpdate.ts": 1,
     "app/src/commands/builtin/onboard/onboardCatalog.ts": 1,
@@ -92,17 +94,13 @@
     "app/src/infrastructure/http/handlers/auth-handlers.ts": 2,
     "app/src/infrastructure/http/handlers/chat-handlers.ts": 2,
     "app/src/infrastructure/http/handlers/config-directory-handlers.ts": 1,
-    "app/src/infrastructure/http/handlers/files-handlers.ts": 3,
     "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": 1,
     "app/src/ink/ink/components/Link.tsx": 1,
     "app/src/ink/utils/env.ts": 1,
-    "app/src/mainLaunchFlow.ts": 3,
     "app/src/mainLaunchModes.ts": 2,
     "app/src/mainRepl.ts": 2,
     "app/src/mainRuntimeGuard.ts": 1,
     "app/src/modules/startupSurfaceProbe.ts": 2,
-    "app/src/promptSuggestion/PromptSuggestionConfig.ts": 3,
-    "app/src/runtime/dshCompatRuntime.ts": 4,
     "app/src/tasks/LocalBashTask.ts": 1,
     "app/src/tasks/dream/ForkedDreamExecutor.ts": 1,
     "app/src/tasks/planDrivenLoopSupport.ts": 1,
@@ -236,17 +234,9 @@
       "category": "business",
       "owner": "chat"
     },
-    "app/src/chat/services/TurnLivenessWatchdog.ts": {
-      "category": "business",
-      "owner": "chat"
-    },
     "app/src/chat/yield/SettlementOutbox.ts": {
       "category": "business",
       "owner": "chat"
-    },
-    "app/src/cli/autoUpdater.ts": {
-      "category": "business",
-      "owner": "cli"
     },
     "app/src/cli/handlers/diagnoseHandler.ts": {
       "category": "business",
@@ -304,10 +294,6 @@
       "category": "business",
       "owner": "infrastructure"
     },
-    "app/src/infrastructure/http/handlers/files-handlers.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
     "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": {
       "category": "business",
       "owner": "infrastructure"
@@ -319,10 +305,6 @@
     "app/src/ink/utils/env.ts": {
       "category": "business",
       "owner": "ink"
-    },
-    "app/src/mainLaunchFlow.ts": {
-      "category": "business",
-      "owner": "app"
     },
     "app/src/mainLaunchModes.ts": {
       "category": "business",
@@ -339,14 +321,6 @@
     "app/src/modules/startupSurfaceProbe.ts": {
       "category": "business",
       "owner": "modules"
-    },
-    "app/src/promptSuggestion/PromptSuggestionConfig.ts": {
-      "category": "business",
-      "owner": "promptSuggestion"
-    },
-    "app/src/runtime/dshCompatRuntime.ts": {
-      "category": "business",
-      "owner": "runtime"
     },
     "app/src/tasks/LocalBashTask.ts": {
       "category": "business",
@@ -874,7 +848,7 @@
     "DD_SITE": 1,
     "DD_VERSION": 1,
     "DEBUG_GROWTHBOOK": 1,
-    "DEBUG_PROMPT_SUGGESTION": 7,
+    "DEBUG_PROMPT_SUGGESTION": 8,
     "DEBUG_SPECULATION": 7,
     "DEBUG_TOOL_SCRUBBER": 1,
     "DEEPSEEK_API_KEY": 5,

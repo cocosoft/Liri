@@ -209,6 +209,18 @@ export const RUNTIME_CONFIG_DEFINITIONS: readonly RuntimeConfigKeyDefinition[] =
       precedence: DEFAULT_PRECEDENCE,
       description: 'Stability AI API Key（凭据，禁止写入普通配置快照/日志）',
     },
+    {
+      key: 'promptSuggestion.nonInteractive',
+      owner: 'promptSuggestion',
+      type: 'boolean',
+      defaultValue: false,
+      envVar: 'PYAPP_NON_INTERACTIVE',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description:
+        '是否非交互会话（非交互模式下关闭 Prompt Suggestion 自动启用；默认 false）',
+    },
   ];
 
 const DEFINITIONS_BY_KEY = new Map<string, RuntimeConfigKeyDefinition>(

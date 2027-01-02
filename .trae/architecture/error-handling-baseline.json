@@ -13,8 +13,8 @@
     "reported": 4752,
     "rethrow": 493,
     "structured": 431,
-    "ignoreCatch": 945,
-    "silent": 1669
+    "ignoreCatch": 960,
+    "silent": 1654
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -166,7 +166,6 @@
     "app/src/entrypoints/alwaysOnEntry.ts": 5,
     "app/src/entrypoints/channelRuntime.ts": 2,
     "app/src/entrypoints/init.ts": 2,
-    "app/src/entrypoints/initDeferredPrefetches.ts": 15,
     "app/src/entrypoints/repl.ts": 1,
     "app/src/entrypoints/spiWiring.ts": 1,
     "app/src/hooks/useReplBridge.ts": 2,

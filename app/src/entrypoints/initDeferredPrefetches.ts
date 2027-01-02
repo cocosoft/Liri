@@ -35,6 +35,7 @@ export async function runDeferredPrefetches(
             globalToolManager.getTools(); // 触发工具加载
           }
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错误
         }
       })(),
@@ -44,6 +45,7 @@ export async function runDeferredPrefetches(
         try {
           await import('../ai/providers/OpenAIProvider.js');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错�?
         }
       })(),
@@ -56,6 +58,7 @@ export async function runDeferredPrefetches(
             await import('@modules/governance/managers/GovernanceManager');
           }
         } catch {
+          // @ignore-catch — governance 配置加载失败或已禁用：跳过该预取
           // 配置文件加载失败或 governance 已禁用，跳过
         }
       })(),
@@ -65,6 +68,7 @@ export async function runDeferredPrefetches(
         try {
           await import('@modules/sandbox/SandboxManager');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错�?
         }
       })(),
@@ -74,6 +78,7 @@ export async function runDeferredPrefetches(
         try {
           await import('@openliri/infra/utils/history');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错�?
         }
       })(),
@@ -83,6 +88,7 @@ export async function runDeferredPrefetches(
         try {
           await import('../ui/UIEnhancer.js');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错�?
         }
       })(),
@@ -92,6 +98,7 @@ export async function runDeferredPrefetches(
         try {
           await import('@modules/session/SessionGateway.js');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错�?
         }
       })(),
@@ -122,6 +129,7 @@ export async function runDeferredPrefetches(
                 try {
                   return getCoreAPI().getChatManager().hasActiveStreams();
                 } catch {
+                  // @ignore-catch — 早期 CoreAPI 未就绪：无活跃流，按不忙处理
                   // 早期 CoreAPI 未就绪 ⇒ 视为不忙（此时也尚无会话）
                   return false;
                 }
@@ -223,6 +231,7 @@ export async function runDeferredPrefetches(
         try {
           await import('../chat/ChatManager.js');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错�?
         }
       })(),
@@ -232,6 +241,7 @@ export async function runDeferredPrefetches(
         try {
           await import('@openliri/infra/memory/MemoryManager');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错�?
         }
       })(),
@@ -393,6 +403,7 @@ export async function runDeferredPrefetches(
                   return false;
               }
             } catch {
+              // @ignore-catch — 自动记忆心跳动作失败按未执行处理，不阻断启动
               return false;
             }
           });
@@ -402,6 +413,7 @@ export async function runDeferredPrefetches(
             stopAutoArchive();
           });
         } catch {
+          // @ignore-catch — 心跳初始化失败不阻塞启动
           // 心跳初始化失败不阻塞启动
         }
       })(),
@@ -554,6 +566,7 @@ export async function runDeferredPrefetches(
                       logger.info('已清理知识图谱孤儿边', { cleaned });
                     }
                   } catch (cleanErr) {
+                    // @ignore-catch — 知识图谱孤儿边清理失败不报错，下次操作时重试
                     // 清理失败不报错，下次操作时再清理
                   }
                 }, 5000);
@@ -589,6 +602,7 @@ export async function runDeferredPrefetches(
         try {
           await import('@modules/docs/HelpSystem.js');
         } catch (error) {
+          // @ignore-catch — 延迟预取为 best-effort：模块预加载失败不阻断启动
           // 忽略预加载错误
         }
       })(),
@@ -599,6 +613,7 @@ export async function runDeferredPrefetches(
           const { autoUpdater } = await import('../cli/autoUpdater.js');
           await autoUpdater.checkAndNotify();
         } catch (err) {
+          // @ignore-catch — 更新检查失败不影响启动
           // 更新检查失败不影响启动
         }
       })(),

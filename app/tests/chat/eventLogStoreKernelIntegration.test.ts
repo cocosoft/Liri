@@ -124,7 +124,40 @@ describe('ChatEventLogStore 新内核写入接入（P2/P3）', () => {
     );
     expect(r2.ok).toBe(false);
     expect(r2.reason).toBe('SESSION_INVARIANT_VIOLATION');
+    expect(r2.message).toContain('TURN_OVERLAP');
+    expect(r2.violation?.code).toBe('TURN_OVERLAP');
     expect((await runtime.readAllEvents('s-inv')).length).toBe(1);
+    await runtime.close();
+  });
+
+  test('重复 turn/end：保持 duplicate-turn-end 幂等语义，同时保留结构化 violation', async () => {
+    const { runtime, append } = await setup();
+    const logStore = new ChatEventLogStore(deps(() => append));
+    const sid = 's-dup-end';
+    const start = await logStore.appendStreamEvent(
+      sid,
+      ev(0, 'turn/start', { turn: 1 }, sid)
+    );
+    expect(start.ok).toBe(true);
+    const firstEnd = await logStore.appendStreamEvent(
+      sid,
+      ev(0, 'turn/end', { turn: 1, finishReason: 'stop' }, sid)
+    );
+    expect(firstEnd.ok).toBe(true);
+    const duplicateEnd = await logStore.appendStreamEvent(
+      sid,
+      ev(0, 'turn/end', { turn: 1, finishReason: 'stop' }, sid)
+    );
+    expect(duplicateEnd.ok).toBe(false);
+    expect(duplicateEnd.reason).toBe('duplicate-turn-end');
+    expect(duplicateEnd.violation?.code).toBe('ILLEGAL_TRANSITION');
+    expect(duplicateEnd.violation?.detail?.['reason']).toBe(
+      'turn/end without open turn'
+    );
+    expect((await runtime.readAllEvents(sid)).map((e) => e.type)).toEqual([
+      'turn/start',
+      'turn/end',
+    ]);
     await runtime.close();
   });
 });

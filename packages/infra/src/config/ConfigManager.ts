@@ -644,6 +644,25 @@ export class ConfigManager {
   }
 
   /**
+   * 文件侧 hash 是稀疏 config.json 的 hash（只含持久化键）；内存配置含默认值补出的
+   * 仅内存键。比较前必须按文件存在的顶层键裁剪内存配置，否则 hash 恒不匹配。
+   */
+  private computeFileSubsetHash(
+    memoryConfig: GlobalConfig | Record<string, unknown>,
+    fileParsed: Record<string, unknown>,
+    callerLabel: string
+  ): string {
+    const configObj = memoryConfig as Record<string, unknown>;
+    const memorySubset: Record<string, unknown> = {};
+    for (const key of Object.keys(fileParsed)) {
+      if (Object.prototype.hasOwnProperty.call(configObj, key)) {
+        memorySubset[key] = configObj[key];
+      }
+    }
+    return this.computeHash(memorySubset, callerLabel);
+  }
+
+  /**
    * 无锁读取配置文件内容（用于 Hash 校验）
    * 不获取文件锁，避免并发竞争
    * @returns 文件内容字符串，读取失败返回 null
@@ -693,15 +712,9 @@ export class ConfigManager {
       // 而磁盘 config.json 仅持久化部分键（稀疏配置），两者键集合不同 → hash 恒不匹配。
       // hash 校验语义应为「检测外部对已持久化配置的修改」，
       // 故 expected 侧按文件存在的顶层键裁剪内存配置后计算。
-      const configObj = this.configCache.config as Record<string, unknown>;
-      const memorySubset: Record<string, unknown> = {};
-      for (const key of Object.keys(fileParsed)) {
-        if (Object.prototype.hasOwnProperty.call(configObj, key)) {
-          memorySubset[key] = configObj[key];
-        }
-      }
-      const expectedFull = this.computeHash(
-        memorySubset,
+      const expectedFull = this.computeFileSubsetHash(
+        this.configCache.config,
+        fileParsed,
         `verifyConfigHash:mem#${checkSeq}`
       );
       const actualFull = fileHash;
@@ -1005,8 +1018,15 @@ export class ConfigManager {
           fileParsed,
           `mutateConfigFile:preCheck:file#expectedSeq=${this.configHashRevision}`
         );
+        const expectedFileHash = this.configCache.config
+          ? this.computeFileSubsetHash(
+              this.configCache.config,
+              fileParsed,
+              `mutateConfigFile:preCheck:mem#expectedSeq=${this.configHashRevision}`
+            )
+          : expectedHash;
 
-        if (expectedHash !== null && fileHash !== expectedHash) {
+        if (expectedHash !== null && fileHash !== expectedFileHash) {
           this.stats.hashMismatches = (this.stats.hashMismatches ?? 0) + 1;
           // 🔴 hash-debug (冲突)：输出内存 vs 文件的 leaf-type + 顶层 key 差异
           const memoryLeaves = this.configCache.config
@@ -1025,7 +1045,7 @@ export class ConfigManager {
           logger.warn(
             '[hash-debug] mutateConfigFile: 预检冲突 — 配置自上次加载后已被外部修改，抛出 ConfigMutationConflictError',
             {
-              expectedHash_full: expectedHash,
+              expectedHash_full: expectedFileHash,
               actualHash_full: fileHash,
               fileRawSize: fileContent.length,
               topLevelKeysDelta: [
@@ -1044,14 +1064,14 @@ export class ConfigManager {
           );
           throw new ConfigMutationConflictError(
             '配置自上次加载后已被外部修改，写入冲突',
-            { expectedHash, actualHash: fileHash }
+            { expectedHash: expectedFileHash, actualHash: fileHash }
           );
         } else {
           logger.debug(
             '[hash-debug] mutateConfigFile: 预检通过（内存 hash 与文件 hash 一致）',
             {
-              expectedHash_prefix: expectedHash
-                ? `${expectedHash.slice(0, 8)}…${expectedHash.slice(-6)}`
+              expectedHash_prefix: expectedFileHash
+                ? `${expectedFileHash.slice(0, 8)}…${expectedFileHash.slice(-6)}`
                 : 'null(expectedHash 未初始化，首次写入跳过)',
               actualHash_prefix: `${fileHash.slice(0, 8)}…${fileHash.slice(-6)}`,
               fileRawSize: fileContent.length,

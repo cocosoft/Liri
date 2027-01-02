@@ -38,6 +38,7 @@ import {
   resolveWindowsSandboxTempDir,
 } from '../shell/windowsShellSandbox';
 import { runShellProcess } from '../shell/shellExecutor';
+import { resolvePowerShellExecutable } from '../shell/powerShellExecutable';
 
 const logger = getLogger('tools:PowerShellTool:sandbox');
 
@@ -60,7 +61,12 @@ export function buildPowerShellInvocation(
   command: string,
   executionPolicy: string,
   depth?: number,
-  exclude?: string
+  exclude?: string,
+  options: {
+    program?: string;
+    env?: Record<string, string | undefined>;
+    platform?: NodeJS.Platform;
+  } = {}
 ): PowerShellInvocation {
   let finalCommand = command;
 
@@ -84,10 +90,16 @@ export function buildPowerShellInvocation(
     '-EncodedCommand',
     encoded,
   ];
+  const program =
+    options.program ??
+    resolvePowerShellExecutable({
+      ...(options.env ? { env: options.env } : {}),
+      ...(options.platform ? { platform: options.platform } : {}),
+    });
   return {
-    program: 'pwsh',
+    program,
     args,
-    commandLine: `pwsh ${args.join(' ')}`,
+    commandLine: `${/\s/.test(program) ? `"${program}"` : program} ${args.join(' ')}`,
   };
 }
 
@@ -126,11 +138,13 @@ export interface PowerShellRunInput {
 export type PowerShellSandboxRefusalReason =
   | 'integrity-blocked'
   | 'helper-unavailable'
+  | 'program-not-found'
   | 'grant-failed';
 
 export type PowerShellSandboxRefusalErrorCode =
   | 'G1A_WIN_INTEGRITY_BLOCKED'
-  | 'SANDBOX_UNAVAILABLE';
+  | 'SANDBOX_UNAVAILABLE'
+  | 'POWERSHELL_EXECUTABLE_NOT_FOUND';
 
 export type PowerShellRunResult =
   | {
@@ -421,9 +435,26 @@ export async function runPowerShellInWindowsSandbox(
     );
   }
   if (outcome.result.helperFailed) {
-    return initFailure(
-      outcome.result.stderr.slice(0, 300) || 'helper 退出码 126'
-    );
+    const detail =
+      outcome.result.stderr.slice(0, 300) || 'helper 退出码 126';
+    // helper 已启动，但 CreateProcessAsUser 找不到目标程序（GetLastError=2）：
+    // 这是「子程序不存在」，不是「写隔离未就绪」，不能建议重新构建 helper。
+    if (/GetLastError=2\b|ERROR_FILE_NOT_FOUND|ENOENT/i.test(detail)) {
+      recordSandboxViolation(
+        'init-failed',
+        'PowerShell 可执行程序不存在 ⇒ 拒绝执行 powershell',
+        { tool: 'powershell' }
+      );
+      return {
+        kind: 'refused',
+        reason: 'program-not-found',
+        errorCode: 'POWERSHELL_EXECUTABLE_NOT_FOUND',
+        message:
+          `PowerShell 可执行程序不存在（${detail}）⇒ 无法启动 powershell；` +
+          `已尝试 pwsh 与 powershell.exe，请检查 PowerShell 安装或 PATH。［sandbox_denied: init］`,
+      };
+    }
+    return initFailure(detail);
   }
 
   logger.info('powershell: exec_ok', {
@@ -515,10 +546,14 @@ export async function runPowerShellCommand(
       });
     }
     if (result.exitCode === null) {
-      executionFailure(result.stderr || 'PowerShell 启动失败', {
-        stdout: result.stdout,
-        stderr: result.stderr,
-      });
+      executionFailure(
+        result.stderr ||
+          `PowerShell 启动失败（可执行程序：${input.invocation.program}）`,
+        {
+          stdout: result.stdout,
+          stderr: result.stderr,
+        }
+      );
     }
     if (result.exitCode !== 0) {
       executionFailure(

@@ -9,10 +9,11 @@
  * 全部用注入的 `run` / `runIcacls`，**不碰真实 ACL**、不真起 helper。
  */
 import { describe, test, expect, beforeEach, afterAll } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveWindowsSandboxTempDir } from '@openliri/tool-runtime/shell/windowsShellSandbox';
+import { resolvePowerShellExecutable } from '@openliri/tool-runtime/shell/powerShellExecutable';
 import {
   buildPowerShellInvocation,
   isSandboxWriteDeniedError,
@@ -84,7 +85,15 @@ function makeInput(
   env: NodeJS.ProcessEnv = { PATH: 'C:\\Windows' }
 ): PowerShellRunInput {
   return {
-    invocation: buildPowerShellInvocation('Get-ChildItem .', 'Bypass'),
+    invocation: buildPowerShellInvocation(
+      'Get-ChildItem .',
+      'Bypass',
+      undefined,
+      undefined,
+      {
+        program: 'pwsh',
+      }
+    ),
     cwd: workDir,
     timeoutMs: 5000,
     env,
@@ -177,7 +186,10 @@ describe('buildPowerShellInvocation', () => {
   test('EncodedCommand 可还原原脚本，命令行与原实现逐字一致', () => {
     const invocation = buildPowerShellInvocation(
       'Get-ChildItem "C:\\a b"',
-      'Bypass'
+      'Bypass',
+      undefined,
+      undefined,
+      { program: 'pwsh' }
     );
 
     expect(invocation.program).toBe('pwsh');
@@ -211,6 +223,38 @@ describe('buildPowerShellInvocation', () => {
     expect(decoded).toBe(
       "Get-ChildItem | Select-Object -First 5 | Select-String -NotMatch -SimpleMatch 'a''b'"
     );
+  });
+});
+
+describe('resolvePowerShellExecutable（pwsh → powershell.exe 回退）', () => {
+  test('Windows PATH 中存在 pwsh ⇒ 使用 pwsh', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pwsh-exe-'));
+    try {
+      const candidate = join(dir, 'pwsh.exe');
+      writeFileSync(candidate, '');
+      expect(
+        resolvePowerShellExecutable({
+          env: { PATH: dir },
+          platform: 'win32',
+        })
+      ).toBe(candidate);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('Windows PATH 无 pwsh 且无内置 powershell ⇒ 回落到 powershell.exe', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pwsh-exe-fallback-'));
+    try {
+      expect(
+        resolvePowerShellExecutable({
+          env: { PATH: dir, SystemRoot: dir },
+          platform: 'win32',
+        })
+      ).toBe('powershell.exe');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -550,6 +594,31 @@ describe('runPowerShellInWindowsSandbox', () => {
     expect(attempt.kind).toBe('refused');
     if (attempt.kind === 'refused') {
       expect(attempt.message).toContain('CreateProcessAsUser failed');
+    }
+  });
+
+  test('helper 找不到目标程序（GetLastError=2）⇒ program-not-found，不再误导重建 helper', async () => {
+    const attempt = await runPowerShellInWindowsSandbox(
+      makeInput(),
+      { failClosed: true, extraWritablePaths: [] },
+      {
+        ...baseDeps,
+        detect: () => ({ available: true }),
+        run: async () =>
+          sandboxRunResult({
+            exitCode: 126,
+            helperFailed: true,
+            stderr:
+              'win-sandbox-run: CreateProcessAsUser failed (low IL token) (GetLastError=2)',
+          }),
+      }
+    );
+    expect(attempt.kind).toBe('refused');
+    if (attempt.kind === 'refused') {
+      expect(attempt.reason).toBe('program-not-found');
+      expect(attempt.errorCode).toBe('POWERSHELL_EXECUTABLE_NOT_FOUND');
+      expect(attempt.message).toContain('PowerShell 可执行程序不存在');
+      expect(attempt.message).not.toContain('build:win-sandbox');
     }
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import QueuedInputsBar from "../components/ChatArea/QueuedInputsBar";
 
 const mocks = vi.hoisted(() => ({
@@ -128,5 +128,47 @@ describe("QueuedInputsBar 输入队列操作", () => {
     mocks.getInputQueue.mockRejectedValueOnce(new Error("network down"));
     render(<QueuedInputsBar sessionId="s-fail" />);
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+  });
+
+  it("轮询连续失败只提示/上报一次，恢复成功后新故障才再次提示", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.getInputQueue.mockRejectedValue(
+        new Error("读取会话输入队列失败"),
+      );
+      render(<QueuedInputsBar sessionId="s-poll" />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocks.toastError).toHaveBeenCalledTimes(1);
+      expect(mocks.handleClientError).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(mocks.getInputQueue.mock.calls.length).toBeGreaterThanOrEqual(3);
+      expect(mocks.toastError).toHaveBeenCalledTimes(1);
+      expect(mocks.handleClientError).toHaveBeenCalledTimes(1);
+
+      // 恢复成功
+      mocks.getInputQueue.mockResolvedValue({ items: [] });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(mocks.toastError).toHaveBeenCalledTimes(1);
+
+      // 再次故障 ⇒ 新一轮提示
+      mocks.getInputQueue.mockRejectedValue(new Error("network down"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(mocks.toastError).toHaveBeenCalledTimes(2);
+      expect(mocks.handleClientError).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

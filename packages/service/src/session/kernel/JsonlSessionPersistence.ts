@@ -493,6 +493,47 @@ async function readFormatGeneration(
   return parsed.generation;
 }
 
+const KERNEL_EVENT_LOG_FILE_PATTERN = /^events(?:\.v\d+)?\.jsonl(?:\.gz)?$/;
+
+/**
+ * 新会话只写 metadata sidecar 时，内核事件日志尚未初始化（不会有 format.json）。
+ * 读路径须把「目录无事件日志 + 无 format.json」视作空会话，而不是格式损坏。
+ * 一旦存在事件日志却缺 format.json，仍按原契约 fail-closed。
+ */
+async function readReadableFormatGeneration(
+  fsImpl: typeof fs,
+  dir: string,
+  currentGeneration: number
+): Promise<number> {
+  try {
+    return await readFormatGeneration(dir, currentGeneration);
+  } catch (err) {
+    if (
+      !(
+        err instanceof SessionFormatUnsupportedError &&
+        err.kind === SESSION_FORMAT_ERROR_KIND.missingFormat
+      )
+    ) {
+      throw err;
+    }
+    let entries: string[];
+    try {
+      entries = await fsImpl.readdir(dir);
+    } catch (readdirErr) {
+      if (
+        (readdirErr as NodeJS.ErrnoException).code === 'ENOENT'
+      ) {
+        return currentGeneration;
+      }
+      throw readdirErr;
+    }
+    if (entries.some((name) => KERNEL_EVENT_LOG_FILE_PATTERN.test(name))) {
+      throw err;
+    }
+    return currentGeneration;
+  }
+}
+
 interface LockHandle {
   lockPath: string;
   /** 当前句柄仍持有该锁（token 未被替换） */
@@ -1470,7 +1511,8 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       }
       throw err;
     }
-    const storedGeneration = await readFormatGeneration(
+    const storedGeneration = await readReadableFormatGeneration(
+      this.fsImpl,
       dir,
       this.currentGeneration
     );
@@ -1623,7 +1665,8 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       }
       throw err;
     }
-    const storedGeneration = await readFormatGeneration(
+    const storedGeneration = await readReadableFormatGeneration(
+      this.fsImpl,
       dir,
       this.currentGeneration
     );
@@ -1907,7 +1950,8 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       const sessionId = decodeURIComponent(entry.slice(2));
       const dir = path.join(this.rootDir, entry);
       try {
-        const storedGeneration = await readFormatGeneration(
+        const storedGeneration = await readReadableFormatGeneration(
+          this.fsImpl,
           dir,
           this.currentGeneration
         );

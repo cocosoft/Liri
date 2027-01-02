@@ -550,7 +550,8 @@ export function createOrchestratorHost(
       abortCtl,
       span,
       options,
-      terminationReason
+      terminationReason,
+      turnNo
     ) =>
       host._streamFinalize.finalize(
         session,
@@ -561,7 +562,8 @@ export function createOrchestratorHost(
         abortCtl,
         span as ReturnType<ReturnType<typeof getOTelTracing>['startSpan']>,
         options,
-        terminationReason
+        terminationReason,
+        turnNo
       ),
     startRollbackRound: (sid, roundId) =>
       host._startRollbackRound(sid, roundId),

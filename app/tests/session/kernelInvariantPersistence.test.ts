@@ -64,7 +64,14 @@ describe('不变量校验的新内核持久化包装（P2）', () => {
     // 同 turn 重复 start ⇒ 不变量违规，不落盘
     const bad = await handle.append(input('turn/start', { turn: 1 }));
     expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.code).toBe('SESSION_INVARIANT_VIOLATION');
+    if (!bad.ok) {
+      expect(bad.code).toBe('SESSION_INVARIANT_VIOLATION');
+      expect(bad.violation?.code).toBe('TURN_OVERLAP');
+      expect(bad.violation?.detail).toMatchObject({
+        activeTurnId: 1,
+        newTurn: 1,
+      });
+    }
 
     expect(
       await handle.append(

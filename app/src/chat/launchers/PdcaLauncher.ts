@@ -68,6 +68,7 @@ import {
   buildPlanLoopTerminalNotice,
 } from './pdcaLauncherHelpers';
 import { PdcaLauncherLaunchBase } from './pdcaLauncherLaunchBase';
+import { resolveSessionModel } from '../services/sessionModelResolution';
 export {
   looksLikeSerializedJson,
   buildPdcaTerminalSnapshot,
@@ -125,7 +126,14 @@ export class PdcaLauncher extends PdcaLauncherLaunchBase {
       report(
         '🔬 研究模式已启动：生成多视角候选方案并逐一对抗评审，被驳路线 objection 会保留。完成后结论将呈现于此。'
       );
-      const taorContext = this.deps.buildTAORContext(sessionId, [], undefined);
+      const sessionModel = await resolveSessionModel(
+        this.deps.sessionMap.get(sessionId)
+      );
+      const taorContext = this.deps.buildTAORContext(
+        sessionId,
+        [],
+        sessionModel ? { model: sessionModel } : undefined
+      );
       const taorDeps = createChatManagerTAORDeps(taorContext);
       // 研究编排的轻量 callModel：剥掉 TAOR deps 的 type 字段，只透传 content
       const callModel: ResearchCallModel = async function* (messages, signal) {

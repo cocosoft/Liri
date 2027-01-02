@@ -147,6 +147,8 @@ export interface AppendStreamEventResult {
   ok: boolean;
   reason?: string;
   tailSeq: number;
+  /** 内核拒绝原因的可读说明（诊断用） */
+  message?: string;
   /** reason='SESSION_INVARIANT_VIOLATION' 时的结构化违规详情 */
   violation?: SessionInvariantViolation;
 }

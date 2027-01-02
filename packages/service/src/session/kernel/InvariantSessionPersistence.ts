@@ -151,6 +151,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
           message: `${violation.code}${
             violation.turn !== undefined ? ` (turn=${violation.turn})` : ''
           }`,
+          violation,
         },
         state,
       };

@@ -12,6 +12,7 @@
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
+import type { SessionInvariantViolation } from '@openliri/service/session/state/sessionInvariant';
 
 const logger = getLogger('chat:executionScope');
 
@@ -26,6 +27,10 @@ export interface ScopedStreamAppendResult {
   ok: boolean;
   reason?: string;
   tailSeq: number;
+  /** 内核拒绝原因的可读说明（诊断用） */
+  message?: string;
+  /** `SESSION_INVARIANT_VIOLATION` 时的结构化违规详情（诊断用） */
+  violation?: SessionInvariantViolation;
 }
 
 export interface ScopedStreamAppendOptions {

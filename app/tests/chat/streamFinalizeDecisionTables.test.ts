@@ -128,6 +128,7 @@ async function runFinalize(args: {
   deps: StreamFinalizeDeps;
   terminationReason?: string;
   finalResponse?: unknown;
+  turnNo?: number;
 }): Promise<void> {
   const finalize = new ChatStreamFinalize(args.deps);
   const content =
@@ -141,7 +142,8 @@ async function runFinalize(args: {
     new AbortController(),
     spanStub,
     undefined,
-    args.terminationReason
+    args.terminationReason,
+    args.turnNo
   );
 }
 
@@ -417,6 +419,41 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
     expect(turnEnd?.data?.turn).toBe(3);
     // 2026-08-24 修复的正是这一格：工具活动轮次即便最终响应无 tool_calls 也必须闭合 turn
     expect(turnEnd?.data?.finishReason).toBe('stop');
+  });
+
+  it('并发接管已开更大 turn ⇒ 流式收尾只闭合本流实际分配的 turn', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('已完成'),
+      blocks: [{ type: 'tool_call' }],
+    } as unknown as Message;
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-turn-own'),
+      assistant,
+      deps: makeDeps(capture, { getStreamMaxTurn: async () => 5 }),
+      turnNo: 4,
+    });
+    const turnEnd = capture.events.find((e) => e.type === 'turn/end');
+    expect(turnEnd).toBeDefined();
+    expect(turnEnd?.data?.turn).toBe(4);
+  });
+
+  it('本流 turn 已被自动接管闭合 ⇒ 即使最新 turn 更大也不再重复写 turn/end', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('已完成'),
+      blocks: [{ type: 'tool_result' }],
+    } as unknown as Message;
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-turn-closed-by-takeover'),
+      assistant,
+      deps: makeDeps(capture, {
+        getStreamMaxTurn: async () => 5,
+        hasTurnEnded: (_sid, turn) => turn === 4,
+      }),
+      turnNo: 4,
+    });
+    expect(capture.events.some((e) => e.type === 'turn/end')).toBe(false);
   });
 
   it('最终响应带 tool_calls ⇒ finishReason=tool_use', async () => {

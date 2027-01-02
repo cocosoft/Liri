@@ -28,23 +28,55 @@ export async function runAnalyticsRetentionCleanup(
   retentionDays: number = resolveAnalyticsRetentionDays()
 ): Promise<{ queryLogsDeleted: number; usageLogsDeleted: number }> {
   const cutoffMs = nowMs - retentionDays * DAY_MS;
+  logger.info('分析日志保留清理开始', {
+    phase: 'start',
+    retentionDays,
+    cutoffMs,
+  });
   let queryLogsDeleted = 0;
   let usageLogsDeleted = 0;
+  let failed = false;
   try {
     const { getQueryLogStore } = await import('@modules/query');
     queryLogsDeleted = await getQueryLogStore().pruneAll(cutoffMs);
   } catch (error) {
-    logger.warn('query_logs 清理失败', { error: String(error) });
+    failed = true;
+    logger.warn('query_logs 清理失败', {
+      phase: 'fail',
+      store: 'query_logs',
+      error: String(error),
+      retentionDays,
+    });
   }
   try {
     usageLogsDeleted = await usageStatsService.prune(
       Math.floor(cutoffMs / 1000)
     );
   } catch (error) {
-    logger.warn('model_usage_logs 清理失败', { error: String(error) });
+    failed = true;
+    logger.warn('model_usage_logs 清理失败', {
+      phase: 'fail',
+      store: 'model_usage_logs',
+      error: String(error),
+      retentionDays,
+    });
   }
-  if (queryLogsDeleted > 0 || usageLogsDeleted > 0) {
+  if (failed) {
+    logger.warn('分析日志保留清理结束（含失败）', {
+      phase: 'fail',
+      queryLogsDeleted,
+      usageLogsDeleted,
+      retentionDays,
+    });
+  } else if (queryLogsDeleted === 0 && usageLogsDeleted === 0) {
+    logger.info('分析日志保留清理跳过', {
+      phase: 'skip',
+      reason: 'no_expired_rows',
+      retentionDays,
+    });
+  } else {
     logger.info('分析日志保留清理完成', {
+      phase: 'complete',
       queryLogsDeleted,
       usageLogsDeleted,
       retentionDays,

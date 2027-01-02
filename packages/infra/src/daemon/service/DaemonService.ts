@@ -455,6 +455,7 @@ export class DaemonService {
       const output = stdout.trim();
       return { running: output === 'active', enabled: true };
     } catch {
+      // @ignore-catch — systemd 状态查询失败时返回未运行
       return { running: false, enabled: false };
     }
   }
@@ -473,6 +474,7 @@ export class DaemonService {
       const output = stdout.toString();
       return { running: output.length > 0, enabled: true };
     } catch {
+      // @ignore-catch — launchd 状态查询失败时返回未运行
       return { running: false, enabled: false };
     }
   }
@@ -491,6 +493,7 @@ export class DaemonService {
       const running = output.includes('Running') || output.includes('正在运行');
       return { running, enabled: true };
     } catch {
+      // @ignore-catch — schtasks 状态查询失败时返回未运行
       return { running: false, enabled: false };
     }
   }
@@ -512,6 +515,7 @@ export class DaemonService {
       const running = output.includes('SERVICE_RUNNING');
       return { running, enabled: true };
     } catch {
+      // @ignore-catch — nssm 状态查询失败时返回未运行
       return { running: false, enabled: false };
     }
   }

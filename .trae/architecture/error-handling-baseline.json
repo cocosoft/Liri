@@ -13,8 +13,8 @@
     "reported": 4844,
     "rethrow": 486,
     "structured": 619,
-    "ignoreCatch": 1243,
-    "silent": 1098
+    "ignoreCatch": 1247,
+    "silent": 1094
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -394,7 +394,6 @@
     "packages/infra/src/cost/index.ts": 3,
     "packages/infra/src/daemon/IPCService.ts": 1,
     "packages/infra/src/daemon/metricsSink.ts": 1,
-    "packages/infra/src/daemon/service/DaemonService.ts": 4,
     "packages/infra/src/diagnostics/DiagnosticsService.ts": 1,
     "packages/infra/src/diagnostics/loopProbe/loopProbe.ts": 1,
     "packages/infra/src/diagnostics/SystemHealthChecker.ts": 3,

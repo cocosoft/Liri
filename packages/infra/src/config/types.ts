@@ -348,8 +348,6 @@ export interface InternalState {
   firstStartTime?: string;
   /** 缓存的统计门值 */
   cachedStatsigGates: { [gateName: string]: boolean };
-  /** 迁移版本 */
-  migrationVersion?: number;
 }
 
 // ===== 工作空间信任机制类型 =====
@@ -520,13 +518,12 @@ export interface GlobalConfig {
 
   // ===== 旧扁平字段（已删声明）=====
   // 2026-10-06（P2-8 ② 配置字段迁移收尾）：原 23 个 `@deprecated` 扁平字段
-  // （preferredNotifChannel / messageIdleNotifThresholdMs / … / migrationVersion）的
+  // （preferredNotifChannel / messageIdleNotifThresholdMs / …）的
   // **类型声明已删除** —— 它们已由历史配置迁移折入
   // `notifications` / `features` / `internal`，且生产代码**零读取**（唯一读取点
   // `companion.ts` 已改读 `internal.userID`）。旧配置文件仍由迁移器兼容处理
   // （其读取走 `any` + 字符串键，不依赖此声明）。
-  // ⚠️ `migrationVersion` 顶层版本标记字段保留兼容，
-  //    仅其「扁平业务字段」身份被取消 ⇒ 见索引签名兜底。
+  // 旧顶层版本标记字段亦已删除（生产代码零读写；无兼容迁移）。
 
   /** 自定义配置项 */
   [key: string]: any;

@@ -29,7 +29,6 @@ describe('injectTrustedWorkspaceFromEnv（仅合并 trustedWorkspaces）', () =>
     writeFileSync(
       configPath,
       JSON.stringify({
-        migrationVersion: 3,
         permission: {
           mode: 'default',
           customRules: { commandRules: { mode: 'blacklist', blacklist: [] } },
@@ -65,7 +64,6 @@ describe('injectTrustedWorkspaceFromEnv（仅合并 trustedWorkspaces）', () =>
     writeFileSync(
       configPath,
       JSON.stringify({
-        migrationVersion: 3,
         permission: {
           mode: 'default',
           trustedWorkspaces: [
@@ -101,7 +99,7 @@ describe('ConfigManager 点号路径读写一致（M0 语义统一，§六b）',
     const tmpDir = mkdtempSync(join(tmpdir(), 'cfg-test-'));
     tmpDirs.push(tmpDir);
     const configPath = join(tmpDir, 'config.json');
-    writeFileSync(configPath, JSON.stringify({ migrationVersion: 3 }));
+    writeFileSync(configPath, JSON.stringify({}));
 
     const cm = new ConfigManager(configPath);
     cm.enableConfigs();
@@ -125,7 +123,7 @@ describe('ConfigManager 点号路径读写一致（M0 语义统一，§六b）',
     const tmpDir = mkdtempSync(join(tmpdir(), 'cfg-test-'));
     tmpDirs.push(tmpDir);
     const configPath = join(tmpDir, 'config.json');
-    writeFileSync(configPath, JSON.stringify({ migrationVersion: 3 }));
+    writeFileSync(configPath, JSON.stringify({}));
 
     const cm = new ConfigManager(configPath);
     cm.enableConfigs();

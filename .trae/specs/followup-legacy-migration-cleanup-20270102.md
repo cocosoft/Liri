@@ -53,7 +53,7 @@
 
 **结果（2027-01-02）**：确认 `createTable` 的 `channel_configs` DDL 已含 `owner_key`；删除 `migrateOwnerKeyColumn()` 及 `initPersistence()` 调用；`handleError` 保留（其他路径仍用）。验证：`bun test tests/channels` → 831 pass / 0 fail；app / channels tsc 0。提交：`refactor(channels): remove legacy owner_key column migration`。
 
-### 3. 评估并清理 CacheSystem 旧缓存格式迁移
+### 3. ✅ 已完成（2027-01-02）：评估并清理 CacheSystem 旧缓存格式迁移
 
 涉及文件：
 - `packages/infra/src/cache/CacheSystem.ts`：`migrateCache`、`migrateVersion` 及相关旧格式分支
@@ -67,6 +67,8 @@
 验收：
 - cache/config 相关测试通过；
 - `tsc --noEmit -p app/tsconfig.json` 通过。
+
+**结果（2027-01-02）**：确认 `CACHE_VERSION = MIN_MIGRATABLE_VERSION = 1` ⇒ `migrateCache` 仅接受与当前版本相同的缓存（分支不可达）；删除 `migrateCache`、`MIN_MIGRATABLE_VERSION` 与空实现 `migrateVersion`；`loadCacheFromDisk` 版本不匹配直接返回空缓存（不写盘迁移）。删除 `InternalState.migrationVersion` 字段及测试 JSON 中的 4 处旧标记（生产/测试引用清零），同步注释。验证：`tests/config` + 15 个 cache 测试文件 270 pass / 0 fail；`ConfigMigrationV3.test.ts` 4 pass；app / infra tsc 0；lint:env-access / arch（0 错 1 警告为外部 modelRoutingGuard.ts）通过。提交：`refactor(cache): remove legacy cache and config version migrations`。
 
 ### 4. 清理 MemoryStore 旧扁平文件迁移
 

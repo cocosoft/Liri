@@ -37,7 +37,6 @@ const logger = getLogger('cache:CacheSystem');
  * 缓存版本常量
  */
 export const CACHE_VERSION = 1;
-export const MIN_MIGRATABLE_VERSION = 1;
 
 /**
  * 全局锁机制
@@ -212,50 +211,6 @@ export class DiskStorage implements PersistentCacheStorage {
   }
 
   /**
-   * 迁移旧版本缓存
-   */
-  private migrateCache(parsed: unknown): PersistentCache | null {
-    const cacheData = parsed as Record<string, unknown>;
-    if (
-      typeof cacheData.version !== 'number' ||
-      cacheData.version < MIN_MIGRATABLE_VERSION ||
-      cacheData.version > CACHE_VERSION
-    ) {
-      return null;
-    }
-
-    if (typeof cacheData.data !== 'object' || cacheData.data === null) {
-      return null;
-    }
-
-    const migrated: PersistentCache = {
-      version: CACHE_VERSION,
-      lastUpdated: (cacheData.lastUpdated as number) || Date.now(),
-      data: {},
-    };
-
-    for (const [key, item] of Object.entries(
-      cacheData.data as Record<string, unknown>
-    )) {
-      if (item && typeof item === 'object' && 'value' in item) {
-        const record = item as Record<string, unknown>;
-        migrated.data[key] = {
-          key,
-          value: record.value,
-          timestamp: (record.timestamp as number) || Date.now(),
-          expiry: record.expiry as number | undefined,
-          metadata: record.metadata as Record<string, unknown> | undefined,
-        };
-      }
-    }
-
-    logForDebugging(
-      `缓存已从版本 ${String(cacheData.version)} 迁移到 ${CACHE_VERSION}`
-    );
-    return migrated;
-  }
-
-  /**
    * 创建空缓存
    */
   private createEmptyCache(): PersistentCache {
@@ -278,14 +233,10 @@ export class DiskStorage implements PersistentCacheStorage {
 
       // 检查版本
       if (parsed.version !== CACHE_VERSION) {
-        const migrated = this.migrateCache(parsed);
-        if (!migrated) {
-          logForDebugging(`缓存版本 ${parsed.version} 不可迁移，使用空缓存`);
-          return this.createEmptyCache();
-        }
-        // 保存迁移后的缓存
-        await this.saveCacheToDisk(migrated);
-        return migrated;
+        logForDebugging(
+          `缓存版本 ${String(parsed.version)} 与当前版本 ${CACHE_VERSION} 不兼容，使用空缓存`
+        );
+        return this.createEmptyCache();
       }
 
       // 验证结构
@@ -583,18 +534,6 @@ export class CacheSystem {
     return [...this.versionHistory];
   }
 
-  /**
-   * 执行版本迁移
-   */
-  async migrateVersion(
-    fromVersion: string,
-    toVersion: string
-  ): Promise<boolean> {
-    // 这里可以实现版本迁移逻辑
-    // 例如从旧版本的缓存格式迁移到新版本
-    logForDebugging(`执行版本迁移: ${fromVersion} -> ${toVersion}`);
-    return true;
-  }
 }
 
 /**

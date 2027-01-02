@@ -1,0 +1,507 @@
+{
+  "version": 1,
+  "reason": "2027-01-02 #2963 收口：为存量废弃标记基线逐项登记 owner/reason/reviewBy=2027-06-30，到期门禁阻断",
+  "generatedAt": "2027-01-02T09:50:00.000Z",
+  "entries": {
+    "app/src/ai/local/llama/HardwareDetector.ts|zh|* Windows 内存检测（PowerShell，替代已弃用的 WMIC）": {
+      "owner": "ai",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/ai/models/ModelManager.ts|jsdoc|* 保留 Anthropic 命名的方法作为 @deprecated 兼容层。": {
+      "owner": "ai",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/ai/models/ModelManager.ts|jsdoc|/** @deprecated */": {
+      "owner": "ai",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/ai/models/ModelManager.ts|jsdoc|/** @deprecated 用 getDefaultModel() 替代 */": {
+      "owner": "ai",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/ai/models/ModelManager.ts|jsdoc|// ─── @deprecated — 模型默认值兼容层（DB 驱动，无模型名硬编码）────": {
+      "owner": "ai",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/bootstrap/pipeline/BootPipelineIntegrator.ts|jsdoc|// @deprecated — 此初始化路径仅被 benchmark-startup.ts 使用。": {
+      "owner": "bootstrap",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/bootstrap/pipeline/BootPipelineIntegrator.ts|jsdoc|// （见上方 @deprecated 说明），黏性会让**同会话后续轮复用首轮档位** ⇒ 破坏基准": {
+      "owner": "bootstrap",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/cli/config.ts|jsdoc|* @deprecated 请使用 @openliri/infra/config/ConfigManager 替代。": {
+      "owner": "cli",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/context/ContextInjector.ts|jsdoc|* @deprecated 旧 __context__ 属性注入接口，迁移期间保留兼容": {
+      "owner": "context",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/context/GitContextService.ts|jsdoc|* @deprecated P2-2（2026-12-05）：本实现**未接线**（全仓无业务消费者，且内部固定用": {
+      "owner": "context",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/context/services/SystemContextService.ts|jsdoc|* @deprecated P2-2（2026-12-05）：本实现**未接线**（`contextCollector` 单例无外部消费者）；": {
+      "owner": "context",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/entrypoints/init.ts|jsdoc|* @deprecated 环境初始化已集成到 ModuleRegistry.bootstrap()。": {
+      "owner": "entrypoints",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/entrypoints/initDeferredPrefetches.ts|jsdoc|// knowledgeRouter（读取/enrichContext），替代已 @deprecated 的 SemanticStore": {
+      "owner": "entrypoints",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/infrastructure/http/handlers/files-handlers.ts|zh|* 2026-11-06：不再读已弃用别名 `PYAPP_HOME`（`resolvePyappHome()` 不认它，": {
+      "owner": "infrastructure",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/infrastructure/http/handlers/inbox-handlers.ts|jsdoc|* @deprecated 已迁移至通知中心（/v1/notifications/*）。审批/提问交互请使用 notification-handlers。": {
+      "owner": "infrastructure",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/infrastructure/http/handlers/memory-handlers.ts|zh|// v1.2: 旧端点已废弃，返回 410 Gone": {
+      "owner": "infrastructure",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/mainLaunchModes.ts|jsdoc|* @deprecated 启动路径已统一到 ModuleRegistry.bootstrap()。": {
+      "owner": "mainLaunchModes.ts",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/mainRepl.ts|jsdoc|* @deprecated 启动路径已统一到 ModuleRegistry.bootstrap()。": {
+      "owner": "mainRepl.ts",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/modules/ModuleRegistry.ts|jsdoc|* @deprecated 语义已移除：该模块并非\"废弃\"，而是明确降级为内部实现。": {
+      "owner": "modules",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/modules/lifecycleDescriptor.ts|jsdoc|* - `initialize`/`destroy`（@deprecated 兼容字段）不写入新契约（A0-4 三选一结论）；": {
+      "owner": "modules",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/modules/moduleTypes.ts|jsdoc|/** @deprecated 由 onDestroy 替代，保留向后兼容 */": {
+      "owner": "modules",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/modules/moduleTypes.ts|jsdoc|/** @deprecated 由 onLoad 替代，保留向后兼容 */": {
+      "owner": "modules",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/promptSuggestion/Speculation.ts|jsdoc|* @deprecated B9（2026-12-06）：全仓**无调用点**（`startSpeculation` 仅定义 + 桶再导出）。": {
+      "owner": "promptSuggestion",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/tasks/dream/DreamPhases.ts|jsdoc|* @deprecated 2026-11-25（`.trae/specs/dream-buddy-wiring.md` P1-1）：本目录**零构造点**。": {
+      "owner": "tasks",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/tasks/dream/ForkedDreamExecutor.ts|jsdoc|* @deprecated 2026-11-25（`.trae/specs/dream-buddy-wiring.md` P1-1）：本目录**零构造点**。": {
+      "owner": "tasks",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/tasks/dream/dreamWorker.ts|jsdoc|* @deprecated 2026-11-25（`.trae/specs/dream-buddy-wiring.md` P1-1）：本 worker 由": {
+      "owner": "tasks",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/tools/ToolManager.ts|jsdoc|* - **非 @deprecated**：仍是执行/查询的主消费 API；长期保留为兼容门面。": {
+      "owner": "tools",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/tools/security/ToolPermissionManager.ts|jsdoc|* @deprecated 请使用 `@openliri/infra/permission` 的 `PermissionManager` / `authorizeToolCall`；": {
+      "owner": "tools",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/types/index.ts|jsdoc|* 会话消息事实规范为 session/types/message.ts（@deprecated 迁 @modules/core/data-models 的 DataMessage）。": {
+      "owner": "types",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "app/src/workspace/types.ts|jsdoc|* @deprecated 2026-12-03（Agent 治理）：全仓**零读取方**（仅定义/内建模板字面量/测试）。": {
+      "owner": "workspace",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "client/src/components/ChatArea/ApprovalModeToggle.tsx|jsdoc|* @deprecated 未挂载（自 `912c1aa1f` 收敛输入区控件后无任何 import）。": {
+      "owner": "client",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "client/src/routes/index.tsx|zh|// 开发者工具（DevPage 已废弃：7 个子页均有独立路由，其中 5 项已有工作台/高区入口，": {
+      "owner": "client",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "client/src/services/httpClient.ts|jsdoc|/** @deprecated 使用 http（返回 ApiResponse<T>）替代。保留为后向兼容层。 */": {
+      "owner": "client",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "client/src/stores/chatInspectorStore.ts|zh|// 旧版存储值可能是已废弃的 \"tools\"（被 log 替代），落到 \"context\" 兜底": {
+      "owner": "client",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "client/src/stores/root-store/workspaceSlice.ts|jsdoc|/** @deprecated 使用 enterModule() 替代模块级操作。此方法仅保留工作空间级联动（gitStore/knowledge）。 */": {
+      "owner": "client",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/agent/src/agent/events/index.ts|jsdoc|* @deprecated 请使用 globalEventBus（EventBusImpl）替代。": {
+      "owner": "agent",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/channels/src/channels/GatewaySessionTracer.ts|jsdoc|* @deprecated 全仓零调用点；且模型阶段已有 `llm.provider.*` / chat 链路 span 覆盖。": {
+      "owner": "channels",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/channels/src/channels/GatewaySessionTracer.ts|jsdoc|* @deprecated 全仓零调用点；工具阶段已有 `chat.executeTool.*` span 覆盖。": {
+      "owner": "channels",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/channels/src/channels/feishu/config-schema.ts|jsdoc|* @deprecated 2026-10-19 起长连接改走官方 SDK `WSClient`：ping / 重连由服务端下发": {
+      "owner": "channels",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/channels/src/channels/feishu/config-schema.ts|jsdoc|/** @deprecated 同 `wsReconnectDelayMs`（SDK 管理） */": {
+      "owner": "channels",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/channels/src/channels/registry/ChannelRegistry.ts|jsdoc|* @deprecated 过渡接口（B-2 下线计划）：legacy 直注册路径保留至 **v0.5.0（不晚于": {
+      "owner": "channels",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/compaction/src/compaction/utils.ts|jsdoc|* @deprecated（BUG-L，2026-10-05 标记）请改用 `@modules/ai` 的 **`estimateMessagesTokens()`**": {
+      "owner": "compaction",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/context-engine/src/context-engine/types/SystemPromptParts.ts|zh|* 三个已废弃（deprecated）的模板函数（功能已迁移至 systemPromptSections +": {
+      "owner": "context-engine",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/analytics/CostAnalyticsTracker.ts|jsdoc|* @deprecated Phase 4 架构收敛：已转为 COST_RECORDED 事件的只读消费者。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/config/ConfigValidator.ts|zh|// 2026-10-06（P2-8 ② 配置字段迁移收尾）：原 14 条「向后兼容的已废弃字段」": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/config/types.ts|jsdoc|// 2026-10-06（P2-8 ② 配置字段迁移收尾）：原 23 个 `@deprecated` 扁平字段": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/memory/retrievers/MemoryRetriever.ts|zh|* - 已弃用（`metadata.deprecatedBy` 非空）⇒ 不召回；": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/memory/retrievers/MemoryRetriever.ts|zh|// issue #107：过期 / 已弃用条目不进入检索索引": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/memory/retrievers/MemoryRetriever.ts|zh|// issue #107：过期 / 已弃用的记忆不进入检索索引。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/memory/services/MemorySummarizer.ts|zh|// GitHub #178：统一过滤已过期与已弃用记忆（与检索/索引口径一致）": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/monitoring/HealthMonitor.ts|jsdoc|* @deprecated 请使用 @modules/core/events/EventBus 的 EventBusImpl 替代 Node.js EventEmitter。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/monitoring/HealthMonitor.ts|jsdoc|* @deprecated 请使用 @modules/core/health/types.js 的 HealthStatus（字符串联合类型）作为标准健康状态。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/monitoring/performance/PerformanceAnalyzer.ts|jsdoc|* @deprecated 请优先使用 @openliri/infra/performance/PerformanceAnalyzer（功能重叠）。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/oauth/services/TokenManager.ts|jsdoc|* @deprecated 请优先使用 cacheToken + scheduleAutoRefresh，此接口为 OAuthTokenManager 兼容保留": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/performance/CodeOptimizer.ts|jsdoc|* @deprecated 请使用 @modules/utils/withRetry 中的 withRetry / withRetryAsync": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/PermissionChecker.ts|zh|* 仅传名字的过渡调用方仍走已弃用的 `inferRiskClass`（行为零变更）。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/PermissionPolicies.ts|jsdoc|'PermissionPolicyManager 已标记 @deprecated（零生产调用，观察期保留）：危险命令判据请使用 ' +": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/PermissionPolicies.ts|jsdoc|* @deprecated UW-6 裁定 ①（2026-11-19）：本类**生产侧零调用**（仅由 `permission/index.ts:170-177`": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/PermissionPolicies.ts|jsdoc|/** @deprecated 见类级说明（UW-6 观察期） */": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/PermissionPolicies.ts|jsdoc|/** @deprecated 见类级说明（UW-6 观察期；改用 `tools/bash/bashSecurityGate`） */": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/manager/toolPermission.ts|zh|* 缺省 ⇒ 回退已弃用的名字启发式（仅过渡，行为零变更）。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/types/RiskClass.ts|jsdoc|* @deprecated PR-0（2026-10-23）：**禁止新增调用**。风险必须来自工具声明": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/permission/types/RiskClass.ts|zh|* - 只传**工具名**（过渡）：沿用已弃用的 `inferRiskClass`，保证未改造调用点**行为零变更**。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/security/index.ts|jsdoc|// ==================== 向后兼容导出（@deprecated — 请使用门面 API 替代） ====================": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/utils/cache.ts|jsdoc|* @deprecated 请使用 @modules/cache/services/CacheService（内存缓存 + TTL）替代。": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/infra/src/utils/toolContract/PermissionContext.ts|zh|* 旧值域 `'default' | 'auto' | 'strict' | 'bypass'` 是第三套副本 —— 含已废弃的 `strict`，": {
+      "owner": "infra",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/kernel/src/core/connections/ConnectionRegistry.ts|zh|/** 标记连接为已废弃 */": {
+      "owner": "kernel",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/kernel/src/core/deprecationNotice.ts|jsdoc|'如确为在役依赖：请移除该模块的 @deprecated 标记并补测试；否则按 CD01–CD07 取证后下线'": {
+      "owner": "kernel",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/kernel/src/core/deprecationNotice.ts|jsdoc|* 记录一次「已标记 @deprecated 的内核模块被加载」。": {
+      "owner": "kernel",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/kernel/src/core/di/ContainerScope.ts|jsdoc|* @deprecated 用 {@link runInRequestScope}：本方法基于 `enterWith`，**没有作用域边界**，": {
+      "owner": "kernel",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/kernel/src/core/di/DIContainer.ts|jsdoc|* @deprecated 与 {@link beginRequest} 成对；推荐改用 {@link runInRequestScope}": {
+      "owner": "kernel",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/kernel/src/core/di/DIContainer.ts|jsdoc|* @deprecated 用 {@link runInRequestScope}": {
+      "owner": "kernel",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/kernel/src/core/index.ts|jsdoc|// J-7 清理：旧版 PluginSDK 双轨已删除（@deprecated 由 pluginSystem 统一替代），re-export 一并移除": {
+      "owner": "kernel",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/knowledge/src/knowledge/KnowledgeRouter.ts|jsdoc|* @deprecated 使用 vectorStore 替代。保留以兼容旧调用方。": {
+      "owner": "knowledge",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/knowledge/src/knowledge/ingestion/FileIngestionService.ts|jsdoc|* @deprecated 审批职责已迁移至 KnowledgeImportTool，本服务保留用于后台自动摄取。": {
+      "owner": "knowledge",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/plugins/src/plugins/api/PluginAPI.ts|jsdoc|* @deprecated 4.6 迁移：推荐改用声明式服务注入（manifest `inject` / `injectOptional` 声明 +": {
+      "owner": "plugins",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/plugins/src/plugins/core/PluginLoader.ts|zh|// 2026-08-06 路径收敛：默认插件目录统一为 ~/.pyapp/plugins/installed（原项目根 plugins/ 双基地已废弃）": {
+      "owner": "plugins",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/query/src/query/withRetry.ts|jsdoc|* @deprecated 核心重试功能已迁移至 @openliri/infra/utils/withRetry；新代码优先使用": {
+      "owner": "query",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/sandbox/src/sandbox/landlock/config.ts|zh|* ✅ **\"名义契约\"已修复（G1-A2，2026-09-26）；本注记 2026-09-28 更新（原标题已过时）**：": {
+      "owner": "sandbox",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/execution/budgetLease.ts|jsdoc|* @deprecated B4（2026-12-06）：全仓**无生产消费者**（仅单测 + `execution/index.ts` 再导出）。": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/runtime/approvalBatch.ts|zh|* ⇒ 不再合并（避免用户离开后回来，一次点击批量放行早已过时的调用）。": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/runtime/approvalBatch.ts|zh|* （B8，2026-11-18；避免\"离开回来一次点击批量放行早已过时的调用\"）；": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/services/api/errors.ts|jsdoc|* @deprecated 请使用 @openliri/infra/error/types 中的 NetworkError 替代。": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/services/api/errors.ts|jsdoc|* @deprecated 请改用 `AppError`（`@openliri/infra/error`）或其工厂 `AppError.fromCode()`；": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/services/lsp/index.ts|jsdoc|* @deprecated A6-2c 评估（2026-12-15）：全仓零外部消费者，属未接线残留": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/services/teamMemorySync/TeamMemorySyncService.ts|jsdoc|* @deprecated **模拟实现，未接线，不产生任何真实网络同步**（P3-1 处置，2026-11-25）。": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/session/types/eventPayloads.ts|zh|* 生产者仅产 action='write'（携带完整 taskCard）。增量 update 事件已废弃：": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/service/src/streaming/backpressure.ts|jsdoc|* @deprecated B4（2026-12-06）：全仓**无生产消费者**（仅 `streaming/index.ts` 再导出）。": {
+      "owner": "service",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubMeta.ts|jsdoc|* @deprecated 通过 ClawHubConverter.toSkill() 转换为统一 Skill 类型": {
+      "owner": "skills",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tasks/src/tasks/cg3Env.ts|zh|// 2026-11-06：只读契约键 `LIRI_DATA_DIR`（`PYAPP_DATA_DIR` 是已弃用别名，": {
+      "owner": "tasks",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tokenBudget/src/tokenBudget/TokenBudgetController.ts|jsdoc|* ┌─ TokenBudgetManager (services/) — @deprecated → QueryEngine.ts 使用": {
+      "owner": "tokenBudget",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tokenBudget/src/tokenBudget/TokenBudgetController.ts|jsdoc|* ├─ TokenBudgetManagerImpl (query/) — @deprecated → ChatManager/TAORLoop 使用": {
+      "owner": "tokenBudget",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-agent/src/tool-agent/memory/MemoryGetTool.ts|jsdoc|* @deprecated 2026-11-25（记录 #13）：**未注册进工具注册表**，全仓零构造点": {
+      "owner": "tool-agent",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-agent/src/tool-agent/memory/MemoryTool.ts|jsdoc|* @deprecated 2026-11-25（记录 #13，`agent-memory-optimization.md` §8.4 如实边界）：": {
+      "owner": "tool-agent",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-agent/src/tool-agent/memory/UnifiedSearchTool.ts|jsdoc|* @deprecated 2026-11-25（记录 #13）：**未注册进工具注册表**，全仓零构造点": {
+      "owner": "tool-agent",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-session/src/tool-session/ChannelTool/ChannelTool.ts|jsdoc|* - ChannelManagerTool → @deprecated，委托到本工具": {
+      "owner": "tool-session",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-session/src/tool-session/ChannelTool/ChannelTool.ts|jsdoc|* - GatewayTool → @deprecated，委托到本工具": {
+      "owner": "tool-session",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-task/src/tool-task/TaskOrchestratorTools/TaskOrchestratorTools.ts|zh|* 三个 LLM 可调用工具，替代已废弃的 TaskTool 独立存储工具。": {
+      "owner": "tool-task",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-web/src/tool-web/WebSearchTool/providers.ts|jsdoc|* @deprecated 2026-12-07：当前 `WebSearchTool` **未调用**本管理器（生产通道为": {
+      "owner": "tool-web",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    },
+    "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts|jsdoc|/** @deprecated 使用 MAX_PAGES_PER_READ */": {
+      "owner": "tool-workspace",
+      "reason": "存量 @deprecated/废弃标记（基线 grandfather）；按 CD08/CD09 在到期前删除迁移或评审续期",
+      "reviewBy": "2027-06-30"
+    }
+  }
+}

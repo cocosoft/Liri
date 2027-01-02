@@ -100,3 +100,13 @@
 - **0.5.0 前**：完成 DEP-0 清单/分类 + DEP-1 过期/开主项核查 + 规则/门禁 MVP；只做低风险注释/过期条目/明确无消费者删除。
 - 涉及会话/权限/状态机等文件时，等对应迭代/冻结窗口；每批独立提交，不与功能重构混提。
 - 当前会话系统迭代活跃，避免并发改其共享文件/基线；优先处理独立模块与规则/台账项。
+
+---
+
+## 6. DEP-4/DEP-5 收口进展（2027-01-02，#2963）
+
+- 门禁 `scripts/lint-deprecated.ts`（CD08/CD09）已接入 CI：新标记必须带 owner/replace/removeBy|removeWhen/tracking；过期 removeBy 阻断；存量基线 `deprecated-marker-baseline.json` 100 项 / 106 处 grandfather。
+- 新增存量登记 `.trae/architecture/deprecated-marker-registry.json`：基线 100 项逐项登记 `owner`（按所属包/模块）、`reason`、`reviewBy=2027-06-30`；门禁对基线条目校验登记存在性、字段完整与复核到期（缺失/到期即阻断）。
+- 负向自证：`app/tests/gates/deprecatedGate.test.ts` 覆盖缺元数据/过期 removeBy/中文废弃/存量缺登记/存量登记到期/登记文件缺失，共 **10 pass / 0 fail**。
+- 验证：`bun run lint:deprecated` ✅（6090 文件，存量豁免 106 处，新增合规 0）；`typecheck:scripts` / `lint:scripts` ✅。
+- 边界：基线中 5 处标记出现次数已因清理下降，可后续用 `--update --reason` 继续下调；具体删除批次按 CD01–CD09 在到期前推进（本 issue 的可追踪性与 owner/到期验收已满足）。

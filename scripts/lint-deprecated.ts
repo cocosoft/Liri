@@ -37,6 +37,9 @@ const repoRoot = process.env.DEPRECATED_REPO_ROOT
 const baselinePath = process.env.DEPRECATED_BASELINE
   ? resolve(process.env.DEPRECATED_BASELINE)
   : resolve(repoRoot, '.trae/architecture/deprecated-marker-baseline.json');
+const registryPath = process.env.DEPRECATED_REGISTRY
+  ? resolve(process.env.DEPRECATED_REGISTRY)
+  : resolve(repoRoot, '.trae/architecture/deprecated-marker-registry.json');
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '__tests__', 'tests']);
 const EXTS = new Set(['.ts', '.tsx', '.js', '.jsx']);
@@ -56,6 +59,12 @@ interface BaselineFile {
   markers?: Record<string, number>;
   reason?: string;
   generatedAt?: string;
+}
+
+interface DeprecatedRegistryEntry {
+  owner: string;
+  reason: string;
+  reviewBy: string;
 }
 
 const ZH_DEPRECATED_RE = /已废弃|已弃用|已过时/;
@@ -199,6 +208,61 @@ function parseBaseline(): { markers: Record<string, number>; reason: string } {
   return { markers, reason: base.reason };
 }
 
+/**
+ * 存量豁免标记的 owner / 复核到期登记（#2963 收口）。
+ * 基线只证明「历史上被 grandfather」，登记说明谁负责、何时复核/删除。
+ */
+function loadRegistry(): Map<string, DeprecatedRegistryEntry> {
+  if (!existsSync(registryPath)) {
+    fail(
+      `存量废弃标记登记文件不存在：${registryPath}（须为每个基线标记登记 owner/reason/reviewBy）`
+    );
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(registryPath, 'utf8'));
+  } catch (err) {
+    fail(`存量废弃标记登记 JSON 解析失败：${String(err)}`);
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    fail('存量废弃标记登记必须是 JSON 对象');
+  }
+  const file = raw as {
+    version?: number;
+    entries?: unknown;
+  };
+  if (
+    file.version !== 1 ||
+    !file.entries ||
+    typeof file.entries !== 'object' ||
+    Array.isArray(file.entries)
+  ) {
+    fail('存量废弃标记登记缺少受支持的 version=1 / entries 对象');
+  }
+  const entries = new Map<string, DeprecatedRegistryEntry>();
+  for (const [key, value] of Object.entries(
+    file.entries as Record<string, unknown>
+  )) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      fail(`登记项「${key}」必须是对象`);
+    }
+    const record = value as Record<string, unknown>;
+    const owner = typeof record.owner === 'string' ? record.owner.trim() : '';
+    const reason =
+      typeof record.reason === 'string' ? record.reason.trim() : '';
+    const reviewBy =
+      typeof record.reviewBy === 'string' ? record.reviewBy.trim() : '';
+    if (!owner || !reason || !reviewBy) {
+      fail(`登记项「${key}」缺少 owner/reason/reviewBy（三者均须非空）`);
+    }
+    if (Number.isNaN(Date.parse(reviewBy))) {
+      fail(`登记项「${key}」reviewBy 非法日期：${reviewBy}`);
+    }
+    entries.set(key, { owner, reason, reviewBy });
+  }
+  return entries;
+}
+
 const files = collectFiles();
 if (files.length === 0) fail('未扫描到任何源文件');
 const markers = collectMarkers(files);
@@ -235,6 +299,7 @@ if (process.argv.includes('--update')) {
 }
 
 const base = parseBaseline();
+const registry = loadRegistry();
 const remaining = new Map(Object.entries(base.markers));
 const today = new Date().toISOString().slice(0, 10);
 let grandfathered = 0;
@@ -246,6 +311,16 @@ for (const marker of markers) {
   if (left > 0) {
     remaining.set(marker.key, left - 1);
     grandfathered += 1;
+    const entry = registry.get(marker.key);
+    if (!entry) {
+      violations.push(
+        `${marker.file}:${marker.line} 存量废弃标记缺少 owner/到期登记（deprecated-marker-registry.json）`
+      );
+    } else if (entry.reviewBy < today) {
+      violations.push(
+        `${marker.file}:${marker.line} 存量废弃标记登记已到期（reviewBy=${entry.reviewBy}，owner=${entry.owner}）：须删除/整改或评审续期（更新登记并留理由）`
+      );
+    }
     continue;
   }
 

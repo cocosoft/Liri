@@ -32,7 +32,14 @@ afterAll(() => {
 
 function fixture(
   files: Record<string, string>,
-  markers: Record<string, number> = {}
+  markers: Record<string, number> = {},
+  registry:
+    | false
+    | 'auto'
+    | Record<
+        string,
+        string | { owner?: string; reason?: string; reviewBy?: string }
+      > = 'auto'
 ): string {
   const dir = mkdtempSync(join(tmpdir(), 'liri-lint-deprecated-'));
   temps.push(dir);
@@ -58,6 +65,31 @@ function fixture(
     baseline,
     JSON.stringify({ version: 1, reason: 'fixture', markers }, null, 2)
   );
+  if (registry !== false) {
+    const source =
+      registry === 'auto'
+        ? Object.fromEntries(
+            Object.keys(markers).map((key) => [key, '2099-01-01'])
+          )
+        : registry;
+    const entries = Object.fromEntries(
+      Object.entries(source).map(([key, value]) => [
+        key,
+        typeof value === 'string'
+          ? { owner: 'fixture', reason: 'fixture', reviewBy: value }
+          : {
+              owner: 'fixture',
+              reason: 'fixture',
+              reviewBy: '2099-01-01',
+              ...value,
+            },
+      ])
+    );
+    writeFileSync(
+      join(dir, '.trae', 'architecture', 'deprecated-marker-registry.json'),
+      JSON.stringify({ version: 1, entries }, null, 2)
+    );
+  }
   return dir;
 }
 
@@ -146,5 +178,43 @@ describe('lint:deprecated (CD08/CD09)', () => {
     const r = run(dir);
     expect(r.status).toBe(0);
     expect(r.out).toContain('存量豁免 1 处');
+  });
+
+  it('存量标记缺少 owner/到期登记 ⇒ exit 1', () => {
+    const line = '/** @deprecated old */';
+    const dir = fixture(
+      { 'app/src/old.ts': `${line}\nexport function oldFn() {}\n` },
+      { [`app/src/old.ts|jsdoc|${line.trim()}`]: 1 },
+      {}
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('缺少 owner/到期登记');
+  });
+
+  it('存量标记登记已到期 ⇒ exit 1', () => {
+    const line = '/** @deprecated old */';
+    const key = `app/src/old.ts|jsdoc|${line.trim()}`;
+    const dir = fixture(
+      { 'app/src/old.ts': `${line}\nexport function oldFn() {}\n` },
+      { [key]: 1 },
+      { [key]: '2000-01-01' }
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('登记已到期');
+    expect(r.out).toContain('reviewBy=2000-01-01');
+  });
+
+  it('存量标记登记文件不存在 ⇒ exit 1（fail-closed）', () => {
+    const line = '/** @deprecated old */';
+    const dir = fixture(
+      { 'app/src/old.ts': `${line}\nexport function oldFn() {}\n` },
+      { [`app/src/old.ts|jsdoc|${line.trim()}`]: 1 },
+      false
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('登记文件不存在');
   });
 });

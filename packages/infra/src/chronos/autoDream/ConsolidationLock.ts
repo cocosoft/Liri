@@ -86,7 +86,7 @@ export async function tryAcquireConsolidationLock(): Promise<number | null> {
     const parsed = parseInt(raw.trim(), 10);
     holderPid = Number.isFinite(parsed) ? parsed : undefined;
   } catch (err) {
-    // ENOENT - no prior lock
+    // @ignore-catch — 无既有锁文件/锁读取失败时按首次获取处理
   }
 
   if (mtimeMs !== undefined && Date.now() - mtimeMs < HOLDER_STALE_MS) {
@@ -154,7 +154,7 @@ export async function listSessionsTouchedSince(
   try {
     entries = await readdir(kernelRoot, { withFileTypes: true });
   } catch {
-    // 会话根不存在（首次启动/未产生会话）⇒ 无候选，不报错
+    // @ignore-catch — 内核会话根不存在时按无候选返回 []
     return [];
   }
 
@@ -165,6 +165,7 @@ export async function listSessionsTouchedSince(
     try {
       sessionId = decodeURIComponent(entry.name.slice(2));
     } catch {
+      // @ignore-catch — 会话目录名解码失败时跳过该条目
       continue;
     }
     const sessionPath = join(kernelRoot, entry.name);
@@ -172,6 +173,7 @@ export async function listSessionsTouchedSince(
     try {
       files = await readdir(sessionPath, { withFileTypes: true });
     } catch {
+      // @ignore-catch — 会话目录不可读时跳过
       continue;
     }
     let touched = false;
@@ -184,7 +186,7 @@ export async function listSessionsTouchedSince(
           break;
         }
       } catch {
-        // 读取期间被删除/压缩切换 ⇒ 跳过该文件
+        // @ignore-catch — 会话文件在读取前被删除/切换，跳过
       }
     }
     if (touched) candidates.push(sessionId);

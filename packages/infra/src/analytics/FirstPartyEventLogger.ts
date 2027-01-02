@@ -1,5 +1,5 @@
 import type { StructuredAnalyticsEvent } from './AnalyticsSchema';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 // C1（2026-10-09）：事件 id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -53,7 +53,7 @@ export class FirstPartyEventLogger implements FirstPartyEventSink {
     this.deviceId =
       options?.deviceId || configManager.env('DEVICE_ID') || 'unknown';
     this.platform = process.platform;
-    this.sourceVersion = configManager.env('APP_VERSION') || APP_VERSION;
+    this.sourceVersion = getRuntimeConfig<string>('runtime.appVersion') || APP_VERSION;
     this.endpoint =
       options?.endpoint || configManager.env('FIRST_PARTY_EVENT_ENDPOINT');
     this.enabled = options?.enabled !== false;

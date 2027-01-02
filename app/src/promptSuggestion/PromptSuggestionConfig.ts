@@ -245,7 +245,7 @@ export function getSuggestionSuppressReason(appState: AppState): string | null {
     return 'plan_mode';
   }
 
-  if (configManager.env('USER_TYPE') === 'external' && !isRateLimitAllowed()) {
+  if (getRuntimeConfig<string>('runtime.userType') === 'external' && !isRateLimitAllowed()) {
     return 'rate_limit';
   }
 

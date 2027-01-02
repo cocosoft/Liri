@@ -50,7 +50,7 @@ import {
   ErrorCategory,
   ErrorSeverity,
 } from '@openliri/infra/error/types';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 
 import { getLogger } from './index';
 const logger = getLogger('monitoring:instrumentation');
@@ -87,7 +87,7 @@ export function bootstrapTelemetry() {
   asyncHooksContextManager.enable();
   context.setGlobalContextManager(asyncHooksContextManager);
 
-  if (configManager.env('USER_TYPE') === 'ant') {
+  if (getRuntimeConfig<string>('runtime.userType') === 'ant') {
     // Read from ANT_ prefixed variables that are defined at build time
     const antMetricsExporter = configManager.env('ANT_OTEL_METRICS_EXPORTER');
     if (antMetricsExporter) {

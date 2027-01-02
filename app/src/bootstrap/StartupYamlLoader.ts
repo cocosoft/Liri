@@ -6,7 +6,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { join, resolve } from 'path';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error';
 import type {
@@ -351,7 +351,7 @@ export function parseYaml(content: string): Record<string, unknown> {
  * 搜索 startup.yaml 文件
  */
 function findStartupFile(): string | null {
-  const cwd = configManager.env('LIRI_PROJECT_DIR') || process.cwd();
+  const cwd = getRuntimeConfig<string>('paths.projectDir') || process.cwd();
 
   for (const dir of SEARCH_PATHS) {
     for (const name of FILE_NAMES) {
@@ -367,7 +367,7 @@ function findStartupFile(): string | null {
 
 /** A5：按 profile 名搜索 `startup.<profile>.yaml/.yml`（与 startup.yaml 同搜索路径） */
 function findProfileFile(profile: string): string | null {
-  const cwd = configManager.env('LIRI_PROJECT_DIR') || process.cwd();
+  const cwd = getRuntimeConfig<string>('paths.projectDir') || process.cwd();
   const names = [`startup.${profile}.yaml`, `startup.${profile}.yml`];
 
   for (const dir of SEARCH_PATHS) {

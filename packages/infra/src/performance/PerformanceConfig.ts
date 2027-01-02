@@ -5,7 +5,7 @@
 
 import { isEnvTruthy } from '@openliri/infra/utils/envUtils';
 import { logForDebugging } from '@openliri/infra/utils/debug';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { readUtilEnv } from '@openliri/infra/utils/envAccess';
@@ -88,7 +88,7 @@ function getDefaultConfig(): PerformanceConfig {
   return {
     startupProfiling: {
       enabled: isEnvTruthy(configManager.env('Liri_PROFILE_STARTUP')),
-      sampleRate: configManager.env('USER_TYPE') === 'ant' ? 1.0 : 0.005,
+      sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
     },
     slowOperations: {
       thresholdMs: getEnvNumber(
@@ -154,7 +154,7 @@ export class PerformanceConfigManager {
     this.config = {
       startupProfiling: {
         enabled: isEnvTruthy(configManager.env('Liri_PROFILE_STARTUP')),
-        sampleRate: configManager.env('USER_TYPE') === 'ant' ? 1.0 : 0.005,
+        sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
       },
       slowOperations: {
         thresholdMs: getEnvNumber(

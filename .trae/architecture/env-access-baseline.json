@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG-1/6 第三批：DEBUG_PROMPT_SUGGESTION(8)/DEBUG_SPECULATION(7)/DISABLE_THINKING(4) 共 19 处 -> getRuntimeConfig；新增 promptSuggestion.debug(boolean)、promptSuggestion.debugSpeculation(enum enabled/disabled/unset)、ai.disableThinking(boolean)；注册表 22 -> 25 envVar",
-  "generatedAt": "2027-01-02T01:53:46.436Z",
+  "reason": "CFG-1/6 第四批：LIRI_PROJECT_DIR(10)/USER_TYPE(8)/APP_VERSION(3) 共 21 处 -> getRuntimeConfig；新增 paths.projectDir、runtime.userType、runtime.appVersion（string，默认 ''，保持 ||/=== 语义）；注册表 25 -> 28 envVar",
+  "generatedAt": "2027-01-02T01:56:02.993Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -130,7 +130,6 @@
     "API_BASE_URL": 2,
     "API_KEY": 1,
     "APP_BUILD_COMMIT": 1,
-    "APP_VERSION": 3,
     "AUTO_DREAM_ENABLED": 1,
     "AUTO_DREAM_MIN_HOURS": 1,
     "AUTO_DREAM_MIN_SESSIONS": 1,
@@ -238,7 +237,6 @@
     "LIRI_PLUGIN_SEED_DIRS": 1,
     "LIRI_PLUGIN_TRUSTED_IDS": 1,
     "LIRI_PROFILE": 1,
-    "LIRI_PROJECT_DIR": 10,
     "LIRI_PROVIDER_CONFIG": 1,
     "LIRI_REMOTE": 1,
     "LIRI_TELEMETRY_DISABLED": 1,
@@ -392,7 +390,6 @@
     "TOOL_EXEC_TIMEOUT_MS": 2,
     "TOOL_SLOW_WARN_MS": 1,
     "TTFB_MAX_WAIT_MS": 1,
-    "USER_TYPE": 8,
     "VCR_STORAGE_DIR": 1,
     "VERBOSE": 1,
     "VERTEX_AI_MODEL": 1,

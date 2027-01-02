@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→293 迁移中（平台 env 36 个单列）；CFG-4/5 部分收口）** —— 实施记录见 §7–§23；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→290 迁移中（平台 env 36 个单列）；CFG-4/5 部分收口）** —— 实施记录见 §7–§24；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -322,3 +322,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`tests/ai/thinkingWiring.test.ts` 13 pass；app `tsc` 0；infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **293** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 24. 实施记录（2027-01-02，Round 18 / CFG-1/6 第四批 · 路径/用户类型/版本）
+
+- **CFG-1 注册表**：25 → **28** envVar：`paths.projectDir`（LIRI_PROJECT_DIR）、`runtime.userType`（USER_TYPE）、`runtime.appVersion`（APP_VERSION），均 string 默认 `''`。
+- **CFG-1/6 迁移（21 调用点 / 3 key / 15 文件）**：LIRI_PROJECT_DIR 10（StartupYamlLoader、state、evals smoke、AlertPresetLoader、MonitoringService、ToolUtils）；USER_TYPE 8（ink osc、PromptSuggestionConfig、instrumentation、MemoryManager、PerformanceConfig、StartupProfiler、parseAgent）；APP_VERSION 3（Version、FirstPartyEventLogger）→ `getRuntimeConfig<string>(...)`。StartupProfiler 保持延迟 require 并解构 `getRuntimeConfig`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **293 → 290**；直接读取 183/44 allowlist、基线 0/0；注册表 28 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；相关目录测试 1659 pass / 8 fail（既有失败：ProviderManager SQL 条数、translateStream 并行偶发、balanceRecurringWarn LIRI_HOME、CoreAPIImpl getCurrentSession/updateSessionMeta ×5 来自外部并发会话改动）；app `tsc` 0；infra / evals / tool-base / service `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **290** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

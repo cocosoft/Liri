@@ -14,7 +14,7 @@ import {
 import { alertRuleService } from '../AlertRuleService.js';
 import { getLogger } from '..';
 import { handleError } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('monitoring:alert_preset');
 
@@ -78,7 +78,7 @@ export class AlertPresetLoader {
     const presetsDir = this.config.presetsDir;
     if (!presetsDir || !fs.existsSync(presetsDir)) {
       const projectRoot =
-        configManager.env('LIRI_PROJECT_DIR') || process.cwd();
+        getRuntimeConfig<string>('paths.projectDir') || process.cwd();
       const candidates = [
         path.join(projectRoot, 'app', 'src', 'monitoring', 'alerts', 'presets'),
         path.join(

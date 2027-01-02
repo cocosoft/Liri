@@ -101,6 +101,7 @@ export class MediaStore {
 
       return filePath;
     } catch {
+      // @ignore-catch — 保存媒体文件失败时返回 null
       return null;
     }
   }
@@ -117,6 +118,7 @@ export class MediaStore {
 
       return targetPath;
     } catch {
+      // @ignore-catch — 复制媒体文件失败时返回 null
       return null;
     }
   }
@@ -134,6 +136,7 @@ export class MediaStore {
 
       return false;
     } catch {
+      // @ignore-catch — 删除媒体文件失败时返回 false
       return false;
     }
   }
@@ -164,6 +167,7 @@ export class MediaStore {
         createdAt: stat.birthtimeMs,
       };
     } catch {
+      // @ignore-catch — 读取媒体文件信息失败时返回 null
       return null;
     }
   }

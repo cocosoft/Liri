@@ -13,8 +13,8 @@
     "reported": 4844,
     "rethrow": 486,
     "structured": 619,
-    "ignoreCatch": 1247,
-    "silent": 1094
+    "ignoreCatch": 1251,
+    "silent": 1090
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -402,7 +402,6 @@
     "packages/infra/src/media/image/ImageFormatDetector.ts": 1,
     "packages/infra/src/media/pdf/PdfPageExtractor.ts": 1,
     "packages/infra/src/media/qr/QRCodeManager.ts": 3,
-    "packages/infra/src/media/store/MediaStore.ts": 4,
     "packages/infra/src/media/temp/TempMediaManager.ts": 3,
     "packages/infra/src/media/video/VideoProcessor.ts": 1,
     "packages/infra/src/memory/AutoMemoryHeartbeat.ts": 1,

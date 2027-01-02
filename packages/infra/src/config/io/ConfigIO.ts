@@ -7,7 +7,8 @@ import path from 'path';
 import { getLogger } from '@openliri/kernel/loggerFacade';
 import {
   resolvePyappHome,
-  resolveProjectRoot,
+  resolveProjectFilePath,
+  resolveUserConfigPath,
 } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error/handleError';
 
@@ -264,7 +265,7 @@ export class ConfigIO {
     this.sources = [
       {
         scope: 'global',
-        path: path.join(resolvePyappHome(), 'config.json'),
+        path: resolveUserConfigPath(),
         priority: 10,
         format: 'json',
         exists: false,
@@ -278,7 +279,7 @@ export class ConfigIO {
       },
       {
         scope: 'local',
-        path: path.join(resolveProjectRoot(), '.pyapp.local.json'),
+        path: resolveProjectFilePath('.pyapp.local.json'),
         priority: 30,
         format: 'json',
         exists: false,

@@ -41,6 +41,7 @@ import {
   resolvePricingConfigPath,
   resolveUserAgentsDir,
   resolveUserProfilesDir,
+  resolveUserBundlesDir,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -253,6 +254,7 @@ describe('user path resolvers', () => {
     const env = { LIRI_HOME: '/home/user/.pyapp' };
     expect(resolveUserAgentsDir(env)).toContain('agents');
     expect(resolveUserProfilesDir(env)).toContain('profiles');
+    expect(resolveUserBundlesDir(env)).toContain('bundles');
   });
 
   it('should resolve global memory dir', () => {

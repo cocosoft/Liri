@@ -23,8 +23,8 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { load as yamlLoad } from 'js-yaml';
 import {
-  resolveProjectRoot,
-  resolvePyappHome,
+  resolveConfigDir,
+  resolveUserBundlesDir,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/kernel/loggerFacade';
 
@@ -68,12 +68,12 @@ export function getBuiltinBundlesDir(): string {
     'bundles'
   );
   if (existsSync(moduleRelative)) return moduleRelative;
-  return join(resolveProjectRoot(), 'app', 'config', 'layers', 'bundles');
+  return join(resolveConfigDir(), 'layers', 'bundles');
 }
 
 /** 用户/项目 bundle 目录（只追加，禁止同名覆盖内置——11.11 决策） */
 export function getUserBundlesDir(): string {
-  return join(resolvePyappHome(), 'bundles');
+  return resolveUserBundlesDir();
 }
 
 function parseBundleYaml(filePath: string): {

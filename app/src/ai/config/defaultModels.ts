@@ -5,11 +5,11 @@
  */
 
 import { readFileSync, existsSync, writeFileSync } from 'fs';
-import { dirname, join } from 'path';
+import { dirname } from 'path';
 import { load, dump } from 'js-yaml';
 
 import { handleError } from '@openliri/infra/error/handleError';
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import { resolveProjectFilePath } from '@openliri/infra/environment';
 
 export interface ModelYamlConfig {
   displayName: string;
@@ -43,8 +43,7 @@ const INLINE_FALLBACK: DefaultModelsData = {
 
 let cachedDefaultModels: DefaultModelsData | null = null;
 
-const DEFAULT_MODELS_YAML_PATH = join(
-  resolveProjectRoot(),
+const DEFAULT_MODELS_YAML_PATH = resolveProjectFilePath(
   'app/src/ai/config/models.default.yaml'
 );
 
@@ -57,7 +56,7 @@ const DEFAULT_MODELS_YAML_PATH = join(
 function findYamlPath(): string | null {
   const candidates = [
     DEFAULT_MODELS_YAML_PATH,
-    join(resolveProjectRoot(), 'dist/ai/config/models.default.yaml'),
+    resolveProjectFilePath('dist/ai/config/models.default.yaml'),
   ];
 
   for (const p of candidates) {

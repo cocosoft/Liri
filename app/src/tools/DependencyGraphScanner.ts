@@ -20,11 +20,11 @@ import {
 } from '@modules/modules';
 import { getLogger } from '@openliri/infra/monitoring';
 import { resolveCacheDir } from '@openliri/infra/environment';
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import { resolveProjectFilePath } from '@openliri/infra/environment';
 
 const logger = getLogger('DependencyGraphScanner');
 
-const SRC_ROOT = join(resolveProjectRoot(), 'app/src');
+const SRC_ROOT = resolveProjectFilePath('app/src');
 
 /**
  * SRC_ROOT 基于 resolveProjectRoot()（check:paths 合规）；此工具仅开发时使用

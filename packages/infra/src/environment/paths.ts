@@ -793,6 +793,13 @@ export function resolveUserProfilesDir(
   return join(resolvePyappHome(env), 'profiles');
 }
 
+/** 用户级 bundle 配置目录（~/.pyapp/bundles/） */
+export function resolveUserBundlesDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'bundles');
+}
+
 /**
  * 用户级环境变量文件（`~/.pyapp/.env`）—— `.env` 的**唯一写入目标**
  *

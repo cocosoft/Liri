@@ -26,7 +26,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { basename, join, resolve } from 'path';
 import {
-  resolvePyappHome,
+  resolveUserPromptsDir,
   resolveProjectRoot,
   WORKSPACE_CONFIG_DIR_NAME,
 } from '@openliri/infra/environment';
@@ -133,7 +133,7 @@ export function listPromptOverrides(locale = 'zh-CN'): PromptOverrideHit[] {
   const entries = readPromptManifest();
   if (!entries) return [];
 
-  const userDir = join(resolvePyappHome(), 'prompts');
+  const userDir = resolveUserPromptsDir();
   const projectDir = join(
     resolveProjectRoot(),
     WORKSPACE_CONFIG_DIR_NAME,
@@ -342,7 +342,7 @@ function walkPromptChain(
   locale: string
 ): string | null {
   // ① 用户覆盖（locale 子目录优先，旧扁平路径兜底兼容 P3-10 存量数据）
-  const userDir = join(resolvePyappHome(), 'prompts');
+  const userDir = resolveUserPromptsDir();
   const userOverride =
     validatedOverride(join(userDir, locale, overrideRel)) ??
     validatedOverride(join(userDir, overrideRel));
@@ -422,7 +422,7 @@ export function listToolResourceOverrides(
   const dirs: Array<{ scope: 'user' | 'project'; dir: string }> = [
     {
       scope: 'user',
-      dir: roots.userDir ?? join(resolvePyappHome(), 'prompts'),
+      dir: roots.userDir ?? resolveUserPromptsDir(),
     },
     {
       scope: 'project',
@@ -514,7 +514,7 @@ export function resolveToolParam(
 
   // ① 用户（locale 子目录）
   const userMap = readToolResource(
-    join(resolvePyappHome(), 'prompts', locale, 'tool-params.json'),
+    join(resolveUserPromptsDir(), locale, 'tool-params.json'),
     `toolparam:user:${locale}`
   );
   if (userMap?.[key]) return userMap[key];
@@ -566,7 +566,7 @@ export function resolveToolDescription(
 ): string {
   // ① 用户（locale 子目录）
   const userMap = readToolResource(
-    join(resolvePyappHome(), 'prompts', locale, 'tool-descriptions.json'),
+    join(resolveUserPromptsDir(), locale, 'tool-descriptions.json'),
     `tooldesc:user:${locale}`
   );
   if (userMap?.[toolName]) return userMap[toolName];
@@ -602,7 +602,7 @@ export function resolveToolDescription(
  * 获取所有追加段落（P3-10 语义不变：`custom.md` 追加到提示词末尾，无 locale 维度）
  */
 export function getPromptAppendices(): string[] {
-  const path = join(resolvePyappHome(), 'prompts', CUSTOM_APPENDIX_FILE);
+  const path = join(resolveUserPromptsDir(), CUSTOM_APPENDIX_FILE);
   const content = readSectionFile(path);
   return content ? [content] : [];
 }

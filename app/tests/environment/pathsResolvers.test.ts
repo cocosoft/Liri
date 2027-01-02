@@ -21,6 +21,7 @@ import {
   resolveSoulPath,
   resolveDataSubDir,
   resolveDefaultProjectWorkspaceRoot,
+  resolveUserPromptsDir,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -147,6 +148,12 @@ describe('path resolvers', () => {
 });
 
 describe('user path resolvers', () => {
+  it('should resolve user prompts dir', () => {
+    const result = resolveUserPromptsDir({ LIRI_HOME: '/home/user/.pyapp' });
+    expect(result).toContain('pyapp');
+    expect(result).toContain('prompts');
+  });
+
   it('should resolve user config path', () => {
     const result = resolveUserConfigPath({ LIRI_HOME: '/home/user/.pyapp' });
     expect(result).toContain('pyapp');

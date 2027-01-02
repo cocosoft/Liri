@@ -860,6 +860,13 @@ export function resolveUserSkillsDir(
   return join(resolvePyappHome(env), 'skills');
 }
 
+/** 用户 Prompt 覆盖目录（~/.pyapp/prompts/） */
+export function resolveUserPromptsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'prompts');
+}
+
 /**
  * 第三方技能目录（~/.pyapp/skills/vendor/）
  * 2026-08-06：ClawHub 等市场安装的技能独立存放，与用户手工创建的技能物理隔离。

@@ -1,9 +1,9 @@
 # StorageLayout 首版（PATH-0，2027-01-02）
 
-- 状态：PATH-2 首批完成（81 resolver 分组；direct join 当前 195 文件/331 处，skills-handlers 14→2；typed API/门禁/其余迁移待续）
+- 状态：PATH-2 前两批完成（82 resolver；direct join 当前 195 文件/326 处，skills-handlers 14→2、PromptVersionManager 11→5；typed API/门禁/其余迁移待续）
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`packages/infra/src/environment/paths.ts` 导出、`.trae/docs/路径使用规范.md`、ST-0 `data-retention-inventory-20270102.md`
-- 说明：以下按职责分组；每行列出该类 resolver（全部 81 个均在表内）。retention 细节与缺口见 ST-0/ST-1。
+- 说明：以下按职责分组；每行列出该类 resolver（全部 82 个均在表内）。retention 细节与缺口见 ST-0/ST-1。
 
 | 类别 | resolver（paths.ts） | 层级/scope | owner / retention |
 |---|---|---|---|
@@ -13,16 +13,17 @@
 | 日志/安全/治理/定时 | `resolveLogsDir` `resolveSecurityDir` `resolveOAuthDir` `resolvePermissionsDir` `resolveUserPermissionsDir` `resolveChronosDir` `resolveGovernanceDir` | L2/tenant/L3 | monitoring/security/permissions/chronos；LogRetentionPolicy/SecurityAuditLogger/ST-0 |
 | 缓存/临时/附件/输出 | `resolveCacheDir` `resolveTempDir` `resolveSessionTempDir` `resolveAttachmentsDir` `resolveAttachmentsDateDir` `resolvePairingsDir` `resolveMediaDir` `resolveDownloadsDir` `resolveOutputDir` `resolveTaskDeliveryPath` `resolveSnapshotsDir` `resolveArtifactsDir` | L2/tenant/session/L3 | infra/environment + owners；ArtifactRetention/ST-0 |
 | 知识/技能/插件/模型 | `resolveDocsDir` `resolveKnowledgeBaseDir` `resolveConfigDir` `resolveKnowledgeDir` `resolveKnowledgeRawDir` `resolveDomainsRoot` `resolveDomainDir` `resolveDomainSchemaDir` `resolveInboundBaseDir` `resolveInboundDir` `resolveUserSkillsDir` `resolveVendorSkillsDir` `resolveExecutableSkillsDir` `resolvePluginsDir` `resolvePluginsInstalledDir` `resolvePluginsCacheDir` `resolvePluginsConfigDir` `resolveModelsDir` `resolveLlamaDir` `resolveLlamaBinaryPath` `resolveLlamaModelsDir` `resolveDocTemplatesDir` | L1/L3/tenant | knowledge/skills/plugins/ai；用户手工/包管理；无常驻自动 aging（semantic-index 待补） |
-| 用户配置/身份文件 | `resolveUserConfigPath` `resolveUserSettingsPath` `resolveUserEnvPath` `resolveBundledEnvPath` `resolveEnvExamplePath` `resolveBundledTrustedKeysDir` `resolveSoulPath` `resolveUserProfilePath` `resolveUserMemoryDir` `resolveOnboardedFlagPath` | L1/L3 | config/identity；用户维护，无自动删除 |
+| 用户配置/身份文件 | `resolveUserConfigPath` `resolveUserSettingsPath` `resolveUserPromptsDir` `resolveUserEnvPath` `resolveBundledEnvPath` `resolveEnvExamplePath` `resolveBundledTrustedKeysDir` `resolveSoulPath` `resolveUserProfilePath` `resolveUserMemoryDir` `resolveOnboardedFlagPath` | L1/L3 | config/identity；用户维护，无自动删除 |
 | 路径校验/展示工具 | `resolveContainedRealPath` `validatePathSafe` `getDisplayPath` `validatePathConsistency` | 校验/展示（非目录） | infra/environment；PATH-5 门禁继续扩展 |
 
 ## direct join 扫描快照（2027-01-02，PATH-0 续）
 
 - 口径：生产源码（app/src + client/src + packages/*/src，排除测试/`__tests__`/d.ts）；匹配 `join(resolve<根/目录>(...))` 形式。
-- 最新结果（PATH-2 首批后重扫）：**195 个文件 / 331 处**命中；其中 `paths.ts` 自身 54 处（内部实现），其余 **194 个文件 / 277 处**为 PATH-2 迁移候选（原 343/289）。
-- 当前 Top：PromptVersionManager.ts 11、coreApiAppDepsFacades.ts 6、PersonalityReflector.ts 6、EnhancedMCPConfigManager.ts 6、DiagnosticsService.ts 5、ReadProtectionService.ts 5、notebook-store.ts 4、runtime/diagnostics.ts 4、ConfigWriter.ts 4、agentMemory.ts 4；skills-handlers.ts 已从 14 降至 2。
+- 最新结果（PATH-2 第二批后重扫）：**195 个文件 / 326 处**命中；其中 `paths.ts` 自身 55 处（新增 resolver 内部实现 +1），其余 **194 个文件 / 271 处**为 PATH-2 迁移候选（原 343/289）。
+- 当前 Top：coreApiAppDepsFacades.ts 6、PersonalityReflector.ts 6、EnhancedMCPConfigManager.ts 6、PromptVersionManager.ts 5、DiagnosticsService.ts 5、ReadProtectionService.ts 5、notebook-store.ts 4、runtime/diagnostics.ts 4、ConfigWriter.ts 4、agentMemory.ts 4；skills-handlers.ts 2、PromptVersionManager 从 11 降至 5。
 - PATH-2 首批（2027-01-02）：`app/src/infrastructure/http/handlers/skills-handlers.ts` 的 12 处 `resolvePyappHome()` + `'skills'` 拼接改为既有 `resolveUserSkillsDir()`（含动态 import 同步），skills 相关路径语义不变。
-- 验证：skills 测试 177 pass / 0 fail（995 expect）；app tsc 0；定向 ESLint 0；direct join 重扫 331 处。后续 PATH-2 继续按 owner 分批，PATH-5 评估对新增 direct join 建基线/门禁。
+- PATH-2 第二批（2027-01-02）：`packages/infra/src/environment/paths.ts` 新增 `resolveUserPromptsDir()`（等价 `~/.pyapp/prompts`，resolver 81→82）；`packages/service/src/services/prompt/PromptVersionManager.ts` 6 处用户 prompts 根拼接改为该 resolver；paths resolver 单测补 `resolveUserPromptsDir`。
+- 验证：pathsResolvers 34 pass / 0 fail（54 expect）、prompts 测试 49 pass / 0 fail（245 expect）、skills 测试 177 pass / 0 fail（995 expect）；app/infra/service tsc 0；service 定向 ESLint 0；direct join 重扫 326 处。后续 PATH-2 继续按 owner 分批，PATH-5 评估对新增 direct join 建基线/门禁。
 
 ## 待续
 

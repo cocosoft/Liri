@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→**0** 迁移完成（平台 env 36 单列，注册表 318 envVar，定义拆分 runtimeConfigDefinitions part1–part4）；CFG-4 已落 ownership 元数据（含 cli-diagnostic 角色）+ 快照 hash/来源测试 + ConfigLayersService 边界决策/守卫 + 诊断面 `GET /v1/diagnostics/config-ownership`，YAML 直读门禁待续；CFG-5 部分收口；后续计划见 followup）** —— 实施记录见 §7–§43；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-4 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→**0** 迁移完成（平台 env 36 单列，注册表 318 envVar，定义拆分 runtimeConfigDefinitions part1–part4）；CFG-4 完成（ownership 元数据含 cli-diagnostic 角色、快照 hash/来源测试、ConfigLayersService 只读边界决策/守卫、诊断面 `GET /v1/diagnostics/config-ownership`、YAML 解析面登记守卫）；CFG-5 部分收口；后续计划见 followup）** —— 实施记录见 §7–§44；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -524,3 +524,12 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：新契约+分发测试 11 pass / 0 fail；app `tsc` 0；`lint:env-access` ✅；`lint:arch` 0 错 0 警告；`lint:doc-drift` 的 api/tauri/config/tools/readme 子项 ✅（links 外部断链与本批无关）。
 
 **尚未实施（如实）**：CFG-4 YAML/配置文件直读盘点与门禁；CFG-5 剩余；followup legacy cleanup 9 项。
+
+## 44. 实施记录（2027-01-02，Round 38 / CFG-4 收尾 · YAML 解析面边界守卫）
+
+- 盘点生产 `js-yaml` 使用者 13 个文件（config layers 3 / infra config loader 1 / AI config 2 + capabilities 2 / knowledge domain 5）。
+- 新增 `app/tests/config/yamlReadBoundary.test.ts`（3 例）：YAML 解析面登记表（owner/reason/唯一存在）；生产源码 js-yaml 使用者必须与登记表一致（新增未登记 ⇒ 失败）；owner 限定允许域。
+
+**验证（实跑）**：`bun test tests/config` → 218 pass / 0 fail；app `tsc` 0；`lint:env-access` ✅；`lint:doc-code` ✅；`lint:arch` 0 错 1 警告（外部 `modelRoutingGuard.ts` <10 行，非本批）。
+
+**CFG-4 状态**：五项全部完成（ownership / 快照测试 / layers 边界 / 诊断接线 / YAML 直读守卫）。**尚未实施（如实）**：CFG-5 剩余；followup legacy cleanup 9 项。

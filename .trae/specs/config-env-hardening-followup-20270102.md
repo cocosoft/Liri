@@ -6,7 +6,7 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 37 后）
+## 0. 当前快照（2027-01-02，Round 38 后）
 
 | 项 | 值 |
 |---|---|
@@ -88,7 +88,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
   2. 每批登记 key → 替换调用点 → 跑对应测试 → `lint:env-access` → 用 `--update --reason` 减少基线 key；
   3. 目标：335 → 0（结构性动态名除外），并在 CFG-6 加“基线 key 只减不增”的更严门禁（当前已阻断新增）。
 
-## 3. CFG-4 层/边界收口
+## 3. CFG-4 层/边界收口（✅ 2027-01-02 完成）
 
 已完成（本轮）：
 - 新增 `packages/infra/src/config/configOwnership.ts`（`CONFIG_FILE_OWNERS` / `getConfigFileOwner` / `getConfigOwnershipSnapshot` / `getRuntimeConfigKeyOwner`），从 `@openliri/infra/config` 导出；每类配置文件登记 owner/location/role（config-source / cli-diagnostic / domain-local / capability-snapshot）；诊断可查询 runtime key owner。
@@ -98,7 +98,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 待续：
 1. ✅ 已决策（2027-01-02，Round 36）：`ConfigLayersService` 冻结为 **CLI `config dump/explain/reload` 只读解析/诊断能力**——只读出 ConfigManager 5 源并合并/校验，不写回 ConfigManager / RuntimeConfigSnapshot，不是运行时配置源；运行时配置唯一源 = ConfigManager（sync sources + env + registry）。YAML layers 变更需显式落到 ConfigManager 源文件才生效。`configOwnership` 中 `config-layers` 角色改为 `cli-diagnostic`。
 2. ✅ 已决策（2027-01-02，Round 36）：`UnifiedConfigManager.resolveLayersConfig` 保留为 CLI 只读入口（唯一消费方 `app/src/cli/handlers/configHandler.ts`），托管其余 ConfigLoader/HotReloader/VersionController 编排；新增 `app/tests/config/configLayersBoundary.test.ts` 守卫：调用方仅 CLI、ConfigManager 不依赖 layers、layers 服务不调用 ConfigManager 写 API/不写快照。
-3. 增加“业务模块不得绕过 accessor 直接读 YAML/配置文件”的门禁（可仿 `lint:env-access` 的扫描/棘轮思路；先盘点直接 `readFileSync` YAML 的调用面）。
+3. ✅ 已完成（2027-01-02，Round 38）：新增 `app/tests/config/yamlReadBoundary.test.ts`（3 例）——生产 `js-yaml` 解析面登记表（13 文件，owner/reason）与源码使用者集合必须完全一致，owner 限定允许域（ai/config、ai/capabilities、infra/config、infra/config-layers、knowledge），新增 YAML 解析面必须显式登记；盘点确认 config 层只读解析面与 domain 配置/数据 YAML（knowledge、capability、AI model）归属清晰。
 4. ✅ 已完成（2027-01-02，Round 35）：新增 `app/tests/config/runtimeConfigSnapshot.test.ts`（4 例），固定“同值同 hash、源变更 sourceFingerprint 变化、运行时值变 fingerprint 变化、revision 递增、ConfigManager.saveGlobalConfig/mutateConfigFile 写入后快照元信息同步更新”。
 5. ✅ 已完成（2027-01-02，Round 37）：新增只读端点 `GET /v1/diagnostics/config-ownership`（`handleConfigOwnershipSnapshot`），返回 `{ generatedAt, files, runtimeKeys }` ownership 元数据（无配置值/凭据值）；契约测试见 `app/tests/http/configOwnershipDiagnostics.contract.test.ts`，路由分发测试已增补，`endpoint-inventory.md` 已重新生成。`app/src/runtime/diagnostics.ts` 诊断包仍保持“只收集 9 项，禁止扩展”，未改动。
 

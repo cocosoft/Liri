@@ -187,7 +187,7 @@ export async function handleListSystemSkills(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { resolveProjectRoot, resolveUserSkillsDir } =
+    const { resolveBuiltinSkillsDir, resolveUserSkillsDir } =
       await import('@openliri/infra/environment');
     const { readdir, readFile, stat } = await import('fs/promises');
     const { existsSync, readFileSync } = await import('fs');
@@ -356,8 +356,7 @@ export async function handleListSystemSkills(
     };
 
     // 扫描内置技能
-    const projectRoot = resolveProjectRoot();
-    const builtinDir = join(projectRoot, 'app', 'src', 'builtin', 'skills');
+    const builtinDir = resolveBuiltinSkillsDir();
     await scanDir(builtinDir, 'builtin');
 
     // 扫描用户技能（userSkillsDir 已在 resolveStatus 前声明）
@@ -514,19 +513,12 @@ export async function handleSystemSkillContent(
 
     const { readFile } = await import('fs/promises');
     const { existsSync } = await import('fs');
-    const { resolveProjectRoot, resolveUserSkillsDir } =
+    const { resolveBuiltinSkillsDir, resolveUserSkillsDir } =
       await import('@openliri/infra/environment');
     const pathMod = await import('path');
 
     const candidateDirs = [
-      pathMod.join(
-        resolveProjectRoot(),
-        'app',
-        'src',
-        'builtin',
-        'skills',
-        decodedId
-      ),
+      pathMod.join(resolveBuiltinSkillsDir(), decodedId),
       pathMod.join(resolveUserSkillsDir(), decodedId),
     ];
 
@@ -967,17 +959,10 @@ export async function handleSystemSkillFileContent(
       return;
     }
 
-    const { resolveProjectRoot, resolveUserSkillsDir } =
+    const { resolveBuiltinSkillsDir, resolveUserSkillsDir } =
       await import('@openliri/infra/environment');
     const candidateDirs = [
-      path.join(
-        resolveProjectRoot(),
-        'app',
-        'src',
-        'builtin',
-        'skills',
-        decodedId
-      ),
+      path.join(resolveBuiltinSkillsDir(), decodedId),
       path.join(resolveUserSkillsDir(), decodedId),
     ];
 

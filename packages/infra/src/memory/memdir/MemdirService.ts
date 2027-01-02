@@ -10,7 +10,8 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import {
   resolvePyappHome,
-  resolveProjectRoot,
+  resolveProjectFilePath,
+  resolveUserMemoryDir,
 } from '@openliri/infra/environment';
 
 const logger = getLogger('memory:memdir:memdirService');
@@ -141,7 +142,7 @@ export class MemdirService {
       entrypointName: 'MEMORY.md',
       maxEntrypointLines: 200,
       maxEntrypointBytes: 25000,
-      autoMemBaseDir: join(resolvePyappHome(), 'memory'),
+      autoMemBaseDir: resolveUserMemoryDir(),
       autoMemoryEnabled: true,
       ...config,
     };
@@ -224,7 +225,7 @@ export class MemdirService {
     ];
 
     for (const fileName of projectFiles) {
-      const filePath = join(resolveProjectRoot(), fileName);
+      const filePath = resolveProjectFilePath(fileName);
 
       if (existsSync(filePath)) {
         try {

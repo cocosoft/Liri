@@ -793,6 +793,13 @@ export function resolveUserProfilesDir(
   return join(resolvePyappHome(env), 'profiles');
 }
 
+/** 用户导出目录（~/.pyapp/exports/） */
+export function resolveUserExportsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'exports');
+}
+
 /** 用户级 bundle 配置目录（~/.pyapp/bundles/） */
 export function resolveUserBundlesDir(
   env: NodeJS.ProcessEnv = process.env
@@ -951,6 +958,13 @@ export function resolveUserSkillsDir(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   return join(resolvePyappHome(env), 'skills');
+}
+
+/** 内置技能目录（<project>/app/src/builtin/skills/） */
+export function resolveBuiltinSkillsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveProjectRoot(env), 'app', 'src', 'builtin', 'skills');
 }
 
 /** 用户 Prompt 覆盖目录（~/.pyapp/prompts/） */
@@ -1112,6 +1126,13 @@ export function resolveDiagnosticsDir(
 /** 用户临时文件目录（~/.pyapp/temp/）—— 临时文件的统一存放位置，启动时可清理 */
 export function resolveTempDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolvePyappHome(env), 'temp');
+}
+
+/** PDF 页面渲染临时目录（temp/pdf-pages/） */
+export function resolvePdfPagesTempDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveTempDir(env), 'pdf-pages');
 }
 
 /**

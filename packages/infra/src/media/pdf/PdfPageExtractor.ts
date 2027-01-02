@@ -35,7 +35,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
 import { PDF_RENDER_TEMP_TTL_MS } from '@openliri/infra/constants';
-import { resolveTempDir } from '@openliri/infra/environment';
+import { resolvePdfPagesTempDir } from '@openliri/infra/environment';
 import { findExecutableInPath } from '../doc/officeRenderAdapter';
 import { loadPdfjsLegacyRuntime, resolvePdfjsWorkerPath } from './pdfjsRuntime';
 
@@ -87,7 +87,7 @@ export function cleanupExpiredPdfRenderPages(
   maxAgeMs: number = PDF_RENDER_TEMP_TTL_MS,
   nowMs: number = Date.now()
 ): number {
-  const baseDir = path.join(resolveTempDir(), 'pdf-pages');
+  const baseDir = resolvePdfPagesTempDir();
   if (!fs.existsSync(baseDir)) return 0;
   let removed = 0;
   for (const entry of fs.readdirSync(baseDir, { withFileTypes: true })) {
@@ -139,7 +139,7 @@ export async function extractPdfPages(
   } catch {
     // @ignore-catch — 清理旧临时目录失败不阻断本次提取
   }
-  const outputDir = path.join(resolveTempDir(), 'pdf-pages', randomUUID());
+  const outputDir = path.join(resolvePdfPagesTempDir(), randomUUID());
 
   logger.info('PdfPageExtractor · 开始提取', {
     pdfPath,

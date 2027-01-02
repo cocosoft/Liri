@@ -42,6 +42,9 @@ import {
   resolveUserAgentsDir,
   resolveUserProfilesDir,
   resolveUserBundlesDir,
+  resolveUserExportsDir,
+  resolveBuiltinSkillsDir,
+  resolvePdfPagesTempDir,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -255,6 +258,16 @@ describe('user path resolvers', () => {
     expect(resolveUserAgentsDir(env)).toContain('agents');
     expect(resolveUserProfilesDir(env)).toContain('profiles');
     expect(resolveUserBundlesDir(env)).toContain('bundles');
+    expect(resolveUserExportsDir(env)).toContain('exports');
+  });
+
+  it('should resolve builtin skills and pdf temp dirs', () => {
+    expect(
+      resolveBuiltinSkillsDir({ LIRI_PROJECT_DIR: '/test/project' })
+    ).toContain('builtin');
+    expect(
+      resolvePdfPagesTempDir({ LIRI_HOME: '/home/user/.pyapp' })
+    ).toContain('pdf-pages');
   });
 
   it('should resolve global memory dir', () => {

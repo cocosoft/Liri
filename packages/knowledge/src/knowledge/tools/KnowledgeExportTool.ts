@@ -42,7 +42,7 @@ import { handleError } from '@openliri/infra/error';
 import {
   isPathWithin,
   resolveOutputDir,
-  resolvePyappHome,
+  resolveUserExportsDir,
 } from '@openliri/infra/environment';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 import { writeAuditLog } from '../KnowledgeAuditLogger';
@@ -131,7 +131,7 @@ export class KnowledgeExportTool implements Tool {
       typeof input.targetDir === 'string'
         ? input.targetDir
         : input.targetDir == null
-          ? join(resolvePyappHome(), 'exports', 'knowledge')
+          ? join(resolveUserExportsDir(), 'knowledge')
           : String(input.targetDir);
     const targetDir = resolve(rawTargetDir);
 
@@ -149,10 +149,7 @@ export class KnowledgeExportTool implements Tool {
       };
     }
 
-    const allowedRoots = [
-      join(resolvePyappHome(), 'exports'),
-      resolveOutputDir(),
-    ];
+    const allowedRoots = [resolveUserExportsDir(), resolveOutputDir()];
     if (!allowedRoots.some((root) => isPathWithin(root, targetDir))) {
       return {
         status: ToolExecutionStatus.FAILURE,

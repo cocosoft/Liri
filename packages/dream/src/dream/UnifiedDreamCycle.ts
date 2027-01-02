@@ -48,7 +48,7 @@ import {
   resolveDataSubDir,
   resolveSoulPath,
   resolveUserProfilePath,
-  resolvePyappHome,
+  resolveKnowledgeRawDir,
 } from '@openliri/infra/environment';
 import { globalEventBus, SystemEvents } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -1108,9 +1108,7 @@ export class UnifiedDreamCycle {
       );
     } else if (soulAnalysis.needsUpdate && soulAnalysis.confidence >= 0.5) {
       const suggestionsPath = join(
-        resolvePyappHome(),
-        'knowledge',
-        'raw',
+        resolveKnowledgeRawDir(),
         `personality_suggestions_soul_${Date.now()}.md`
       );
       txOps.push(
@@ -1166,9 +1164,7 @@ export class UnifiedDreamCycle {
       );
     } else if (userAnalysis.needsUpdate && userAnalysis.confidence >= 0.5) {
       const suggestionsPath = join(
-        resolvePyappHome(),
-        'knowledge',
-        'raw',
+        resolveKnowledgeRawDir(),
         `personality_suggestions_user_${Date.now()}.md`
       );
       txOps.push(

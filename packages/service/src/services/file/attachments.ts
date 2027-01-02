@@ -189,6 +189,7 @@ export class AttachmentManager {
       try {
         this.db.close();
       } catch (err) {
+        // @ignore-catch — 关闭附件数据库连接失败时忽略
         /* 忽略关闭错误 */
       }
       this.db = null;
@@ -239,6 +240,7 @@ export class AttachmentManager {
         }));
       }
     } catch (err) {
+      // @ignore-catch — 索引文件读取或解析失败时重建索引
       // 索引文件损坏时重建
     }
     return [];
@@ -571,6 +573,7 @@ export class AttachmentManager {
           type: attachment.type,
         });
       } catch (err) {
+        // @ignore-catch — 附件自动摄取失败时不影响主流程
         // 静默失败，不干扰主流程
       }
 
@@ -617,6 +620,7 @@ export class AttachmentManager {
           sourceId: metadata?.sourceId,
         });
       } catch (err) {
+        // @ignore-catch — 写入附件 raw 元数据失败时不影响主流程
         // 静默失败，不干扰主流程
       }
     });
@@ -660,6 +664,7 @@ export class AttachmentManager {
           fileId: attachment.id,
         });
       } catch (err) {
+        // @ignore-catch — 注册附件到 FileRegistry 失败时不影响主流程
         // 静默失败，不干扰主流程
       }
     });

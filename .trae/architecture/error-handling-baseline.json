@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1178,
-    "silent": 1197
+    "ignoreCatch": 1183,
+    "silent": 1192
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -624,7 +624,6 @@
     "packages/service/src/services/analytics/index.ts": 4,
     "packages/service/src/services/analytics/sink.ts": 1,
     "packages/service/src/services/api/logging.ts": 1,
-    "packages/service/src/services/file/attachments.ts": 5,
     "packages/service/src/services/file/FileGCService.ts": 2,
     "packages/service/src/services/file/FileRegistry.ts": 1,
     "packages/service/src/services/growthbook/GrowthBookConfig.ts": 1,

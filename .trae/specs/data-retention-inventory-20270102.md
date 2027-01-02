@@ -25,4 +25,4 @@
 - `semantic-index/`：由 knowledge 语义索引使用，存在手动清空/重建入口（semantic-index-handlers），未见自动时间保留策略，需补 owner/retention 决策。
 - `transcripts/`、`fts-index/`：旧链布局；`tenantPurge.ts` 注释显示随旧链清理，诊断报告当前为 0 文件，若再次出现需登记。
 - `projects/<id>/items.db` 等项目库：随项目删除，暂无时间 aging 策略，待 owner 复核。
-- data 根下其余目录（attachments、pairings、knowledge、workspace、temp 等）与 app.db 表级清单：ST-0/ST-1 后续补齐；ST-4 日志/FTS 保留与 FTS shard 清理仍需专项核对。
+- data 根下其余目录（attachments、pairings、knowledge、workspace、temp 等）与 app.db 表级清单：ST-0/ST-1 后续补齐。ST-4 已核对闭环：`app.log.<时间戳>` 由 `ArtifactRetention` 按 14 天/100MB 总量预算清理且活跃 `app.log` 不删；`security-audit.log` 由 `SecurityAuditLogger` 10MB×10 轮转，默认参数引用 `LOG_RETENTION_POLICY`，均有测试覆盖；旧 FTS 分片实现 `FTSIndexStore`/`FTS5SearchEngine` 已不在当前树，会话搜索经 kernel hook，`skippedShards` 恒 0，无 shard 孤儿清理对象。

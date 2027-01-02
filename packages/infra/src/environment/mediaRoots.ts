@@ -31,6 +31,7 @@ import { join } from 'node:path';
 import {
   resolveAttachmentsDir,
   resolveMediaDir,
+  resolveOutputImagesDir,
   resolveOutputDir,
   resolveTempDir,
 } from './paths';
@@ -39,7 +40,7 @@ import {
 export function resolveImagesRoot(
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  return join(resolveOutputDir(env), 'images');
+  return resolveOutputImagesDir(env);
 }
 
 /** 图片媒体根目录（AI 生成持久化）；运行期解析以跟随数据目录切换 */

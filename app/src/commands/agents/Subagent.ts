@@ -13,7 +13,7 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import {
-  resolveProjectRoot,
+  resolveProjectFilePath,
   resolveUserAgentsDir,
 } from '@openliri/infra/environment';
 
@@ -176,7 +176,7 @@ function getAgentsDirs(): { source: AgentSource; dir: string }[] {
     { source: 'userSettings', dir: resolveUserAgentsDir() },
     {
       source: 'projectSettings',
-      dir: join(resolveProjectRoot(), '.pyapp', 'agents'),
+      dir: resolveProjectFilePath('.pyapp/agents'),
     },
   ];
 }

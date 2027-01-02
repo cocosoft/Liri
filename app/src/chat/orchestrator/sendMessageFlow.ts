@@ -86,7 +86,7 @@ import {
 
 import { calculateTotalCost } from '@openliri/infra/cost';
 import { compactionOrchestrator } from '@modules/context';
-import { resolveOutputDir } from '@openliri/infra/environment';
+import { resolveOutputImagesDir } from '@openliri/infra/environment';
 import { agentTelemetry } from '@modules/agent';
 import type { ToolAwareClient } from '@modules/ai';
 import type { ChatMessage, ToolDefinition, ParsedToolCall } from '@modules/ai';
@@ -253,7 +253,7 @@ export async function prepareApiMessages(
 
   // 附带图片路径 → 多模态直连主模型（不满足条件回落文本路径块 + image_analysis）
   if (options?.images && options.images.length > 0) {
-    const imagesRoot = join(resolveOutputDir(), 'images');
+    const imagesRoot = resolveOutputImagesDir();
     const lastUserMsg = [...apiMessages]
       .reverse()
       .find((m: Record<string, unknown>) => m.role === 'user');

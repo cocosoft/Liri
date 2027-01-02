@@ -14,7 +14,7 @@
 
 import { join } from 'path';
 import { existsSync } from 'fs';
-import { resolveOutputDir } from '@openliri/infra/environment';
+import { resolveOutputImagesDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   handleError,
@@ -110,7 +110,7 @@ export class StreamPipeline {
       return;
     }
 
-    const imagesRoot = join(resolveOutputDir(), 'images');
+    const imagesRoot = resolveOutputImagesDir();
     const lastUserMsg = [...this.ctx.apiMessages]
       .reverse()
       .find((m: Record<string, unknown>) => m.role === 'user');

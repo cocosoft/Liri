@@ -8,8 +8,7 @@
  */
 
 import { readFileSync, existsSync } from 'fs';
-import { resolveProjectRoot } from '@openliri/infra/environment';
-import { join } from 'path';
+import { resolveProjectFilePath } from '@openliri/infra/environment';
 import type { CommandContext } from '@modules/commands';
 
 import { handleError } from '@openliri/infra/error';
@@ -32,7 +31,7 @@ function readPackageInfo(): Record<string, unknown> {
 
   try {
     // 版本号唯一事实来源：app/package.json（根目录无 package.json）
-    const packagePath = join(resolveProjectRoot(), 'app', 'package.json');
+    const packagePath = resolveProjectFilePath('app/package.json');
     if (existsSync(packagePath)) {
       const content = readFileSync(packagePath, 'utf8');
       cachedPackage = JSON.parse(content);

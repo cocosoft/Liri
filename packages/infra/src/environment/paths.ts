@@ -1152,6 +1152,13 @@ export function resolveOutputTracesDir(
   return join(resolveOutputDir(env), 'traces');
 }
 
+/** 图片上传/生成根目录（~/.pyapp/output/images/） */
+export function resolveOutputImagesDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveOutputDir(env), 'images');
+}
+
 /** Trace Viewer 默认输出（~/.pyapp/output/trace-viewer.html） */
 export function resolveTraceViewerOutputPath(
   env: NodeJS.ProcessEnv = process.env

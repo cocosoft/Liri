@@ -160,9 +160,9 @@ export class UtilHandler {
 
   async showVersion() {
     const { readFileSync, existsSync } = await import('fs');
-    const { join } = await import('path');
-    const { resolveProjectRoot } = await import('@openliri/infra/environment');
-    const packagePath = join(resolveProjectRoot(), 'package.json');
+    const { resolveProjectFilePath } =
+      await import('@openliri/infra/environment');
+    const packagePath = resolveProjectFilePath('package.json');
     let version = '0.0.0';
     if (existsSync(packagePath)) {
       try {

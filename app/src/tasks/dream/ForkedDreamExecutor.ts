@@ -6,9 +6,8 @@
  * 按 `code-deletion.md` CD05 先标记观察，暂不删除；观察期后仍无消费者再删。
  */
 import { fork, ChildProcess } from 'child_process';
-import path from 'path';
 import { EventEmitter } from 'events';
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import { resolveProjectFilePath } from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
 
 export interface ForkedDreamConfig {
@@ -44,14 +43,7 @@ export class ForkedDreamExecutor extends EventEmitter {
   private init(): Promise<ForkedDreamResult> {
     const workerPath =
       this.config.workerScript ||
-      path.join(
-        resolveProjectRoot(),
-        'app',
-        'src',
-        'tasks',
-        'dream',
-        'dreamWorker.js'
-      );
+      resolveProjectFilePath('app/src/tasks/dream/dreamWorker.js');
 
     return new Promise((resolve) => {
       const child = fork(workerPath, [], {

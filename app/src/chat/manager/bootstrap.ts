@@ -95,11 +95,11 @@ export class ChatBootstrap {
    */
   private async cleanStalePidFiles(): Promise<void> {
     try {
-      const { resolveSessionsDir } =
+      const { resolveSessionsPidDir } =
         await import('@openliri/infra/environment');
       const { readdirSync, statSync, unlinkSync, existsSync } = require('fs');
       const { join } = require('path');
-      const pidDir = join(resolveSessionsDir(), 'pid');
+      const pidDir = resolveSessionsPidDir();
       if (!existsSync(pidDir)) return;
 
       const now = Date.now();

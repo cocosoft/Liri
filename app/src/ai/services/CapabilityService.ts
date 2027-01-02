@@ -27,7 +27,10 @@
  */
 
 import { Database } from '@openliri/infra/external';
-import { resolveDbPath, resolveProjectRoot } from '@openliri/infra/environment';
+import {
+  resolveDbPath,
+  resolveProjectFilePath,
+} from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error';
@@ -58,13 +61,8 @@ export type {
 } from './capabilityTypes';
 
 /** YAML 配置文件路径 */
-const YAML_CONFIG_PATH = path.join(
-  resolveProjectRoot(),
-  'app',
-  'src',
-  'ai',
-  'config',
-  'capabilities.default.yaml'
+const YAML_CONFIG_PATH = resolveProjectFilePath(
+  'app/src/ai/config/capabilities.default.yaml'
 );
 
 /**

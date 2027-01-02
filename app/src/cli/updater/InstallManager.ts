@@ -6,7 +6,10 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { join } from 'path';
 import { accessSync, constants, copyFileSync, unlinkSync } from 'fs';
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import {
+  resolveProjectFilePath,
+  resolveProjectRoot,
+} from '@openliri/infra/environment';
 
 const logger = getLogger('cli:updater:installManager');
 
@@ -32,7 +35,7 @@ export class InstallManager {
    * @param backupDir 备份目录
    */
   constructor(backupDir?: string) {
-    this.backupDir = backupDir || join(resolveProjectRoot(), '.backup');
+    this.backupDir = backupDir || resolveProjectFilePath('.backup');
   }
 
   /**

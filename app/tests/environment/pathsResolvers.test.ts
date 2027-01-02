@@ -50,6 +50,7 @@ import {
   resolveSessionMemoriesDir,
   resolveCacheSubDir,
   resolveOutputTracesDir,
+  resolveOutputImagesDir,
   resolveTraceViewerOutputPath,
   getProjectWorkspaceEnvOverride,
   ensureDir,
@@ -281,6 +282,7 @@ describe('user path resolvers', () => {
     expect(resolveCacheSubDir('vision', dataEnv)).toContain('vision');
     const homeEnv = { LIRI_HOME: '/home/user/.pyapp' };
     expect(resolveOutputTracesDir(homeEnv)).toContain('traces');
+    expect(resolveOutputImagesDir(homeEnv)).toContain('images');
     expect(resolveTraceViewerOutputPath(homeEnv)).toContain(
       'trace-viewer.html'
     );

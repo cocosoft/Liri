@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1193,
-    "silent": 1182
+    "ignoreCatch": 1198,
+    "silent": 1177
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -696,7 +696,6 @@
     "packages/tool-browser/src/tool-browser/PlaywrightDriver.ts": 3,
     "packages/tool-code/src/tool-code/adapters/NotebookToolAdapter.ts": 1,
     "packages/tool-code/src/tool-code/CodeAnalysisTool/CodeAnalysisTool.ts": 1,
-    "packages/tool-code/src/tool-code/CodeRunner/CrossPlatformRunner.ts": 5,
     "packages/tool-code/src/tool-code/lsp/CallHierarchy.ts": 3,
     "packages/tool-code/src/tool-code/lsp/HoverProvider.ts": 1,
     "packages/tool-code/src/tool-code/lsp/ReferenceFinder.ts": 1,

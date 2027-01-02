@@ -344,6 +344,7 @@ export async function runRpcChildProcess(
       try {
         msg = JSON.parse(line) as Record<string, unknown>;
       } catch {
+        // @ignore-catch — 非 JSON 帧输出记录后跳过
         logs.push(`[CodeRunner] non-frame stdout: ${line.slice(0, 200)}`);
         return;
       }
@@ -540,6 +541,7 @@ export function twoPhaseKill(child: ChildProcess): void {
       process.kill(-pid, signal); // 负 pid = 进程组
       return true;
     } catch {
+      // @ignore-catch — 发送进程组信号失败时返回 false
       return false;
     }
   };
@@ -548,6 +550,7 @@ export function twoPhaseKill(child: ChildProcess): void {
     try {
       child.kill('SIGTERM');
     } catch {
+      // @ignore-catch — 子进程可能已退出
       /* already exited */
     }
   }
@@ -558,6 +561,7 @@ export function twoPhaseKill(child: ChildProcess): void {
       try {
         child.kill('SIGKILL');
       } catch {
+        // @ignore-catch — 子进程可能已退出
         /* already exited */
       }
     }
@@ -574,10 +578,12 @@ function killWindowsProcessTree(child: ChildProcess): void {
       stdio: 'ignore',
     });
   } catch {
+    // @ignore-catch — taskkill 失败时回退单进程强杀
     // 进程已退出 / taskkill 不可用 ⇒ 回退单进程强杀（与旧行为等价）
     try {
       child.kill();
     } catch {
+      // @ignore-catch — 子进程可能已退出
       /* already exited */
     }
   }

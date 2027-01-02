@@ -242,6 +242,7 @@ export class SenseVoiceSTTProvider implements STTProvider {
       this._lastProbeAt = Date.now();
       return true;
     } catch (err) {
+      // @ignore-catch — 可用性探测失败时返回 false
       this._cachedAvailable = false;
       this._lastProbeAt = Date.now();
       return false;
@@ -315,6 +316,7 @@ export class SenseVoiceSTTProvider implements STTProvider {
           try {
             await unlink(audioPath);
           } catch (err) {
+            // @ignore-catch — 临时音频清理失败时不影响主流程
             // 临时文件清理失败不影响主流程
           }
         }
@@ -530,6 +532,7 @@ export class SenseVoiceSTTProvider implements STTProvider {
     try {
       proc.stdin!.write(JSON.stringify({ command: 'shutdown' }) + '\n');
     } catch (err) {
+      // @ignore-catch — 通知工作进程退出写入失败时随后强制结束进程
       // 写入失败，直接 kill
     }
 
@@ -537,6 +540,7 @@ export class SenseVoiceSTTProvider implements STTProvider {
       try {
         proc.kill('SIGKILL');
       } catch (err) {
+        // @ignore-catch — 强制结束工作进程失败时忽略（进程可能已退出）
         // 进程可能已自然退出
       }
     }, 3000);
@@ -726,6 +730,7 @@ export class SenseVoiceSTTProvider implements STTProvider {
       try {
         unlinkSync(this._workerScriptPath);
       } catch (err) {
+        // @ignore-catch — 清理工作进程脚本失败时不影响主流程
         // 清理失败不影响主流程
       }
       this._workerScriptPath = null;

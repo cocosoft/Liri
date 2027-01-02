@@ -13,8 +13,8 @@
     "reported": 4800,
     "rethrow": 488,
     "structured": 486,
-    "ignoreCatch": 1097,
-    "silent": 1417
+    "ignoreCatch": 1103,
+    "silent": 1411
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -334,7 +334,6 @@
     "client/src/lib/browserWindow.ts": 1,
     "client/src/main.tsx": 1,
     "client/src/monitoring/otel/OTelTracing.ts": 2,
-    "client/src/services/chatService.ts": 6,
     "client/src/services/harnessPolicyService.ts": 1,
     "client/src/services/httpUtils.ts": 1,
     "client/src/services/knowledgeService.ts": 1,

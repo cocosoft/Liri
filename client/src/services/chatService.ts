@@ -91,7 +91,7 @@ async function ensureSessionModelSync(sessionId?: string): Promise<void> {
         );
         if (!target) return;
       } catch {
-        // 校验接口失败按原逻辑尝试切换
+        // @ignore-catch — 模型列表校验接口失败时按原逻辑尝试切换
       }
       await modelSwitchService.switch(session.modelId);
     }
@@ -311,6 +311,7 @@ function parseSseChunk(chunk: Record<string, unknown>): StreamChunk | null {
         try {
           parsedArgs = JSON.parse(rawArgs || "{}");
         } catch {
+          // @ignore-catch — 工具参数 JSON 解析失败时按空对象继续
           parsedArgs = {};
         }
       } else if (rawArgs && typeof rawArgs === "object") {
@@ -1565,7 +1566,7 @@ export const chatService = {
                 yield parsed;
               }
             } catch {
-              /* skip malformed */
+              // @ignore-catch — 跳过无法解析的 SSE 事件
             }
             continue;
           }
@@ -1724,7 +1725,7 @@ export const chatService = {
                     yield parsed;
                   }
                 } catch {
-                  /* skip malformed */
+                  // @ignore-catch — 跳过无法解析的 SSE 事件
                 }
                 continue;
               }
@@ -1758,7 +1759,7 @@ export const chatService = {
                   yield parsed;
                 }
               } catch {
-                /* skip malformed */
+                // @ignore-catch — 跳过无法解析的 SSE 事件
               }
             }
           }
@@ -1772,7 +1773,7 @@ export const chatService = {
         } catch (err: unknown) {
           const e = err as Error & { name?: string };
           if (e.name === "AbortError") return;
-          // 恢复失败 → 进入重试逻辑
+          // @ignore-catch — 恢复失败时交由循环重试逻辑继续处理
         }
       } else {
         // 正常路径：委托现有 streamMessage，并统计已生成内容（断线时用于进度提示）

@@ -126,6 +126,7 @@ import type { RepeatedReadCache } from './repeatedReads.js';
 // 2026-12-08：任务消息正文超限时复用既有「head 75% + tail 25% + 显式省略标注」裁剪，
 // 不再用 `.slice(0, 500)` 静默丢掉结尾结论（与 AgentTool 摘要裁剪同一实现，CS01）。
 import { trimSummaryWithFooter } from '@openliri/tool-agent/AgentTool/summaryTrim';
+import { createLroVerifierCallModel } from './verifierCallModel.js';
 
 const logger = getLogger('tasks:longRunning');
 
@@ -482,6 +483,14 @@ export async function executeSingleStep(
   // 返回的 release 在本步收尾时移除登记，避免已完成的 loop 被后续 abort 再打一次。
   const releaseLoop = loop ? deps.registerStepLoop(loop) : undefined;
   if (loop) {
+    // #2977：LRO 步骤的 deps.callModel 是 executor 包装，不能作为 VerifierAgent 的通道。
+    // 显式配置（用户 verifier 模型）优先；缺省时注入独立的无工具验证通道。
+    loop.setVerifierModelFallback?.(
+      createLroVerifierCallModel({
+        executor: deps.executor,
+        isolation: deps.isolation,
+      })
+    );
     logger.info('[orchestrator] 进入 TAORLoop 分支（真实工具执行）', {
       taskId: deps.taskId,
       stepId: step.id,

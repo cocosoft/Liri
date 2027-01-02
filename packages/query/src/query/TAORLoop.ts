@@ -281,6 +281,21 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     this.runtime.verifier.resetConfig();
   }
 
+  /**
+   * #2977：为验证器设置**回落通道**（仅当未显式配置 `verifierModel` 时生效）。
+   *
+   * LRO/PDCA 步骤的 `deps.callModel` 是 executor 包装（固定执行器 systemPrompt + 工具集），
+   * 不符合 VerifierAgent 的纯文本 JSON 契约。步骤层应在拿到 loop 后注入独立的验证器
+   * callModel；用户通过工厂显式配置的 verifierModel 优先级更高，不得被覆盖。
+   */
+  setVerifierModelFallback(
+    fn: NonNullable<TAORLoopConfig['verifierModel']>
+  ): boolean {
+    if (this.taorConfig.verifierModel) return false;
+    this.taorConfig.verifierModel = fn;
+    return true;
+  }
+
   registerStopHook(hook: StopHook): void {
     this.runtime.stopHookManager.registerHook(hook);
   }

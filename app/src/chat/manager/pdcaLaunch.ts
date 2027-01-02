@@ -139,6 +139,8 @@ export class PdcaLaunchCoordinator {
       ),
       codeMode: this.deps.shouldUseCodeMode(lastUserContent),
       userMessageCount,
+      userMessageLength: lastUserOnly.length,
+      userMessageText: lastUserOnly,
     });
     if (!shouldEscalate) {
       logger.debug('pdca:long_task_signal_skipped', {

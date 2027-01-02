@@ -243,6 +243,34 @@ describe('D3 长任务信号 ⇒ 自动升级闸门', () => {
     expect(shouldEscalateLongTask({ ...base, longTask: false })).toBe(false);
   });
 
+  it('短确认/复核消息（继续、代码做了变更请复检）⇒ 不自动升级', () => {
+    expect(
+      shouldEscalateLongTask({
+        ...base,
+        userMessageText: '继续',
+        userMessageLength: 2,
+      })
+    ).toBe(false);
+    expect(
+      shouldEscalateLongTask({
+        ...base,
+        userMessageText: '代码做了变更，请复检',
+        userMessageLength: 11,
+      })
+    ).toBe(false);
+  });
+
+  it('达到最小实质长度的任务消息 + 长任务信号 ⇒ 仍允许升级', () => {
+    const text = '请帮我详细核查当前代码变更并运行相关测试确认是否存在回归问题';
+    expect(
+      shouldEscalateLongTask({
+        ...base,
+        userMessageText: text,
+        userMessageLength: text.length,
+      })
+    ).toBe(true);
+  });
+
   it('loop.getLongTaskSignal() 公开读数与 G3 判定同源（宿主据此分流）', async () => {
     const loop = new ReActToolLoop(
       makeCtx({

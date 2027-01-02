@@ -65,4 +65,28 @@ describe('#2976 TAORLoop verifier callModel 回落', () => {
 
     expect(internals.runtime.verifier.callModel).toBe(verifierModel);
   });
+
+  it('步骤级 fallback 不覆盖显式 verifierModel，缺省时可被验证器使用', () => {
+    const explicitVerifier: NonNullable<TAORLoopConfig['verifierModel']> =
+      async function* () {
+        yield { content: 'explicit' };
+      };
+    const fallback: NonNullable<TAORLoopConfig['verifierModel']> =
+      async function* () {
+        yield { content: 'fallback' };
+      };
+    const withExplicit = new TAORLoop({} as never, {
+      sessionId: 'verifier-explicit',
+      verifierModel: explicitVerifier,
+    });
+    expect(withExplicit.setVerifierModelFallback(fallback)).toBe(false);
+
+    const withoutExplicit = new TAORLoop({} as never, {
+      sessionId: 'verifier-fallback',
+    });
+    expect(withoutExplicit.setVerifierModelFallback(fallback)).toBe(true);
+    const internals = withoutExplicit as unknown as LoopInternals;
+    internals._initRunState();
+    expect(internals.runtime.verifier.callModel).toBe(fallback);
+  });
 });

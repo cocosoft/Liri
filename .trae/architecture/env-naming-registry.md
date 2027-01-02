@@ -11,7 +11,7 @@
 - **命名**：envVar 必须为标准大写 snake（`^[A-Z][A-Z0-9_]*$`）；注册表层遗留前缀（`Liri_*` / `PYAPP_*` / `PY_APP_*`）为 0（2027-01-02 CFG-5 改名/去重）。
 - **默认值**：`secret=true` 的 key 默认值列显示 `—`（不输出值）；其余列为注册表默认值。
 - **读取入口**：`getRuntimeConfig`（未登记 key / 非法值 fail-closed）；动态名走 `configManager.env(name)`，infra 低层 utils 走 `readUtilEnv`。
-- **不在本表**：平台/终端环境事实（`scripts/envAccessCore.ts#PLATFORM_ENV_KEYS`，36 个）、结构性 `process.env` allowlist（44 文件）、配置层 `PYAPP_*` env layer（CLI 只读预览）、domain 数据文件（AI 能力 / 知识库 YAML 等）。
+- **不在本表**：平台/终端环境事实（`scripts/envAccessCore.ts#PLATFORM_ENV_KEYS`，36 个）、结构性 `process.env` allowlist（44 文件）、配置层 `LIRI_LAYERS_*` env layer（CLI 只读预览；原 `PYAPP_*` 命名空间已下线）、domain 数据文件（AI 能力 / 知识库 YAML 等）。
 
 ## 汇总
 

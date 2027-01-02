@@ -6,7 +6,7 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 41 后）
+## 0. 当前快照（2027-01-02，Round 42 后）
 
 | 项 | 值 |
 |---|---|
@@ -112,7 +112,8 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 2. 清理可安全删除的 legacy 名（结合 CFG-3 与无兼容策略）；须同步代码、测试、`project_rules §1.4`、doc-code 断言。
    - 进展（2027-01-02，Round 39）：注册表层遗留 env 名已清零——`Liri_*` 21 个 → `LIRI_*`；`PYAPP_*` 6 个 / `PY_APP_*` 1 个 → `LIRI_*`；重复别名 `plugins.dir`/`analytics.telemetryDisabled` 删除并入 `plugins.overrideDir`/`telemetry.disabled`；注册表 318 → 316 envVar；新增 `envNamingRegistry.test.ts` 守卫。
    - 进展（2027-01-02，Round 40）：env 命名登记表 `.trae/architecture/env-naming-registry.md` + 生成器 + 一致性测试完成。
-   - 进展（2027-01-02，Round 41）：Performance 5 个动态键登记注册表（316 → **321** envVar），`PerformanceConfig` 全走 `getRuntimeConfig`；22 个核心直读旧名改 `LIRI_*`（`LIRI_CACHE_DIR`/`STREAM_JSON`/`TELEMETRY_LEVEL`/`PROFILE_QUERY`/`WRITE_SAFE_ROOT`/`SLO_VERSION`/`LIRI_BRIDGE_*` 11/`LIRI_SIMPLE_MODE`/`LIRI_GIT_BIN`/`LIRI_TAR_BIN`/`LIRI_DOCKER_BIN`）；logout 移除 2 个旧 token env 删除；修复 `sameNameConstsB2` 2 个过期断言。**剩余**：hooks env 注入名（`Liri_HOME`/`Liri_PLATFORM`/`Liri_SESSION_ID`/`Liri_SKILL_ROOT`/`Liri_PLUGIN_*`）、`ConfigLayersService` 的 `PYAPP_PROFILE`/`PYAPP_*` env layer 前缀、其余 `PYAPP_*` 引用（`PYAPP_DATA_DIR`/`PYAPP_PROJECT_DIR` 注释等）、部署/路径文档同步、doc-code 默认值/registry 断言扩展。
+   - 进展（2027-01-02，Round 41）：Performance 5 个动态键登记注册表（316 → **321** envVar），`PerformanceConfig` 全走 `getRuntimeConfig`；22 个核心直读旧名改 `LIRI_*`（`LIRI_CACHE_DIR`/`STREAM_JSON`/`TELEMETRY_LEVEL`/`PROFILE_QUERY`/`WRITE_SAFE_ROOT`/`SLO_VERSION`/`LIRI_BRIDGE_*` 11/`LIRI_SIMPLE_MODE`/`LIRI_GIT_BIN`/`LIRI_TAR_BIN`/`LIRI_DOCKER_BIN`）；logout 移除 2 个旧 token env 删除；修复 `sameNameConstsB2` 2 个过期断言。
+   - 进展（2027-01-02，Round 42）：hooks env 注入改 `LIRI_HOME`/`LIRI_SESSION_ID`/`LIRI_PLATFORM`/`LIRI_SKILL_ROOT`/`LIRI_PLUGIN_<key>`；ConfigLayers（CLI 只读）`parseEnvLayer` 默认前缀 `PYAPP_`→`LIRI_LAYERS_`、profile 选择 `PYAPP_PROFILE`→`LIRI_LAYERS_PROFILE`（tests/注释同步）；生产代码功能性遗留 env 名清零（剩余仅历史注释/代码常量/`PYAPP_PROJECT_DIR` 门禁）。**剩余**：部署/路径文档同步、doc-code 默认值/registry 断言扩展。
 3. 路径/部署文档全量同步：`OUTPUT_DIR` / `DOWNLOADS_DIR` 等运行时注入说明、`LIRI_HOME` / `LIRI_PROJECT_DIR` / `LIRI_DATA_DIR` 的优先级与来源、`docs/*` 里的旧 env 示例。
 4. 文档-代码默认值一致性门禁扩展：当前 `lint:doc-code` 已断言安全开关表（21 项字面 + 1 项自动）；可把 registry 默认值/envVar 与文档/env 表示例做一致性断言。
 

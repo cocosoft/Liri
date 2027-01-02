@@ -67,7 +67,7 @@ export interface ResolveLayersResult extends ConfigLayersResult {
   selection: { name: string; source: 'cli' | 'env' | 'default' };
 }
 
-/** 敏感 key 名片段（PYAPP_* 层跳过，11.12"只承载非敏感配置"） */
+/** 敏感 key 名片段（LIRI_LAYERS_* 层跳过，11.12"只承载非敏感配置"） */
 const SENSITIVE_KEY_SEGMENTS = [
   'apikey',
   'api_key',
@@ -109,11 +109,11 @@ function parseEnvValue(value: string): unknown {
 }
 
 /**
- * 解析 PYAPP_* 环境变量层（11.12 定案）：
- * - `__` 嵌套分隔符（PYAPP_AI__DEFAULTMODEL → ai.defaultModel），小写归一化；
+ * 解析 LIRI_LAYERS_* 环境变量层（11.12 定案；原 PYAPP_* 命名空间已下线）：
+ * - `__` 嵌套分隔符（LIRI_LAYERS_AI__DEFAULTMODEL → ai.defaultModel），小写归一化；
  * - 跳过敏感 key（apiKey/token/secret 等），仅承载非敏感配置。
  */
-export function parseEnvLayer(prefix = 'PYAPP_'): Record<string, unknown> {
+export function parseEnvLayer(prefix = 'LIRI_LAYERS_'): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (!key.startsWith(prefix)) continue;
@@ -122,7 +122,7 @@ export function parseEnvLayer(prefix = 'PYAPP_'): Record<string, unknown> {
     const segments = rawPath.split('__').filter((s) => s.length > 0);
     if (segments.length === 0) continue;
     if (isSensitivePath(segments)) {
-      logger.warn('PYAPP_* 跳过敏感 key', { key });
+      logger.warn('LIRI_LAYERS_* 跳过敏感 key', { key });
       continue;
     }
     setNested(out, segments, parseEnvValue(value));
@@ -184,7 +184,7 @@ export async function resolveLayers(
 ): Promise<ResolveLayersResult> {
   const selection = selectProfile({
     cli: opts.profileName,
-    env: process.env['PYAPP_PROFILE'],
+    env: process.env['LIRI_LAYERS_PROFILE'],
   });
   const profile = loadProfile(selection.name, {
     allowOverride: opts.allowOverride,

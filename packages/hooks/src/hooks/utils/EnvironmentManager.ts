@@ -51,16 +51,16 @@ export class EnvironmentManager {
     // 基础环境变量
     const env: Record<string, string> = {
       ...readUtilEnvSnapshot(),
-      Liri_HOME: this.getPyAppHome(),
-      Liri_SESSION_ID: options.sessionId || '',
-      Liri_PLATFORM: platform(),
-      Liri_SKILL_ROOT: options.skillRoot || '',
+      LIRI_HOME: this.getPyAppHome(),
+      LIRI_SESSION_ID: options.sessionId || '',
+      LIRI_PLATFORM: platform(),
+      LIRI_SKILL_ROOT: options.skillRoot || '',
     };
 
     // 添加插件选项
     if (options.pluginOptions) {
       for (const [key, value] of Object.entries(options.pluginOptions)) {
-        env[`Liri_PLUGIN_${key.toUpperCase().replace(/[^a-zA-Z0-9_]/g, '_')}`] =
+        env[`LIRI_PLUGIN_${key.toUpperCase().replace(/[^a-zA-Z0-9_]/g, '_')}`] =
           value;
       }
     }
@@ -90,7 +90,7 @@ export class EnvironmentManager {
   }
 
   /**
-   * 获取Liri_HOME路径
+   * 获取 LIRI_HOME 路径
    */
   private getPyAppHome(): string {
     return resolveProjectRoot();

@@ -184,7 +184,7 @@ export function resolveConfigLayers(
     layers.push({ name: 'home-patch', config: filtered });
   }
 
-  // 10. 环境变量层（PYAPP_*；受 policy 保护；locked 跳过）
+  // 10. 环境变量层（LIRI_LAYERS_*；受 policy 保护；locked 跳过）
   if (!input.locked && !isEmpty(input.envLayer)) {
     const filtered = filterLocked(input.envLayer!, lockedPaths);
     config = deepMerge(config, filtered);

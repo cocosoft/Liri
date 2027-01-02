@@ -39,6 +39,7 @@ export function useChatDraft(sessionId?: string) {
         draftLength: saved?.length ?? 0,
       });
     } catch {
+      // @ignore-catch — 草稿恢复失败时清空输入
       setInputState("");
     }
 
@@ -71,6 +72,7 @@ export function useChatDraft(sessionId?: string) {
             });
           }
         } catch {
+          // @ignore-catch — 切换会话时草稿写入或删除失败忽略
           // localStorage 不可用时静默忽略
         }
       }
@@ -88,6 +90,7 @@ export function useChatDraft(sessionId?: string) {
           localStorage.removeItem(key);
         }
       } catch {
+        // @ignore-catch — 保存草稿失败时忽略
         // localStorage 不可用时静默忽略
       }
     },
@@ -105,6 +108,7 @@ export function useChatDraft(sessionId?: string) {
         key,
       });
     } catch {
+      // @ignore-catch — 清除草稿失败时忽略
       // 静默忽略
     }
   }, [sessionId, getDraftKey]);

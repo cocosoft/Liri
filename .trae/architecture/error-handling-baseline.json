@@ -13,8 +13,8 @@
     "reported": 4842,
     "rethrow": 486,
     "structured": 608,
-    "ignoreCatch": 1225,
-    "silent": 1129
+    "ignoreCatch": 1229,
+    "silent": 1125
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -245,7 +245,6 @@
     "client/src/components/ChatArea/RoundNavigator.tsx": 1,
     "client/src/components/ChatArea/SessionHeader.tsx": 2,
     "client/src/components/ChatArea/SessionHistorySidebar.tsx": 1,
-    "client/src/components/ChatArea/useChatDraft.ts": 4,
     "client/src/components/ChatArea/useDreamSessionIds.ts": 1,
     "client/src/components/ChatInspector/ContextTab.tsx": 1,
     "client/src/components/ChatInspector/PatternsTab.tsx": 1,

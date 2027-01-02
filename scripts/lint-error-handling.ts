@@ -91,7 +91,7 @@ const LOG_ENTRY =
 
 /** 前端错误态 */
 const CLIENT_STATE =
-  /(set\w*Error|setError|showToast|addToast|toast|notification|message\.error|set\s*\(\s*\{[^}]*\berror\s*:|this\.error\s*=|errorMsg\s*=|errorMessage\s*=)/;
+  /(set\w*Error|setError|showToast|addToast|showNotification|toast|notification|message\.error|set\s*\(\s*\{[^}]*\berror\s*:|this\.error\s*=|errorMsg\s*=|errorMessage\s*=)/;
 
 /** 结构化失败返回（错误被交给调用方，不算静默吞掉） */
 const STRUCTURED_RETURN =
@@ -104,6 +104,10 @@ const STRUCTURED_RESULT_WRITER =
 /** 结构化结果数组写入（如 catch 将失败项 push 到 results） */
 const STRUCTURED_PUSH =
   /\.push\s*\(\s*\{[^}]*(?:\b(?:error|errors|severity)\b|\b(?:ok|success|valid)\s*:\s*false\b)[^}]*\}/;
+
+/** 失败集合写入（errors/failedIds/failures 等数组累积失败信息） */
+const FAILURE_COLLECTION_PUSH =
+  /\b(?:errors|failures|failed[A-Za-z0-9_$]*)\.push\s*\(/;
 
 /** 结构化 HTTP 错误响应（res.end(JSON.stringify({ success:false/error }))） */
 const STRUCTURED_RESPONSE =
@@ -220,6 +224,7 @@ function classify(
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
   if (STRUCTURED_PUSH.test(statements)) return 'structured';
+  if (FAILURE_COLLECTION_PUSH.test(statements)) return 'structured';
   if (STRUCTURED_RESPONSE.test(statements)) return 'structured';
   for (const name of wrappers) {
     if (new RegExp(`\\b${name}\\s*\\(`).test(statements)) return 'reported';
@@ -340,6 +345,11 @@ function runSelfTest(): string[] {
       expect: { catchTotal: 1, reported: 1 },
     },
     {
+      name: 'reported-showNotification',
+      src: 'function f(){ try { a(); } catch (e) { showNotification(String(e), "error"); } }',
+      expect: { catchTotal: 1, reported: 1 },
+    },
+    {
       name: 'reported-wrapper',
       src: 'function failure(e){ handleError(e, {}); } function f(){ try { a(); } catch (e) { return failure(e); } }',
       expect: { catchTotal: 1, reported: 1 },
@@ -387,6 +397,11 @@ function runSelfTest(): string[] {
     {
       name: 'structured-http-error-response',
       src: 'function f(res){ try { a(); } catch (e) { res.end(JSON.stringify({ success: false, error: String(e) })); } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-failure-collection-push',
+      src: 'function f(){ const errors=[]; try { a(); } catch (e) { errors.push(String(e)); } return errors; }',
       expect: { catchTotal: 1, structured: 1 },
     },
     {

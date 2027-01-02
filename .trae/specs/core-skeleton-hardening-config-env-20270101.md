@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02 第一/二/三批：CFG-0 / CFG-1 / CFG-3 / CFG-5 部分 / CFG-6；CFG-2 存量迁移与 CFG-4 分层收口待续）** —— 实施记录见 §7/§8/§9
+- 状态：🟡 **部分实施（2027-01-02 第一~八批：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中；CFG-4/5 部分收口）** —— 实施记录见 §7–§14；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -197,3 +197,15 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`bun run lint:env-access` ✅；`lint:arch` 0 错 0 警告；定向测试 47 pass / 7 文件；app `tsc` 0；kernel / tool-runtime / channels / service 独立 `tsc` 0（mcp 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）。
 
 **尚未实施（如实）**：CFG-2 存量仍 166 处 / 132 文件；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 14. 实施记录（2027-01-02，第八批 · CFG-4/5 收口 + 后续计划）
+
+- **CFG-4 部分收口**：
+  - 新增 `packages/infra/src/config/configOwnership.ts`：`CONFIG_FILE_OWNERS`（9 类：`global-config` / `user-settings` / `project-settings` / `local-settings` / `flag-settings` / `policy-settings` / `config-layers` / `workspace-config` / `environment-profile`，各带 owner / location / role），`getConfigFileOwner`、`getRuntimeConfigKeyOwner`、`getConfigOwnershipSnapshot` 诊断查询；从 `@openliri/infra/config` 导出。
+  - `app/tests/config/configOwnership.test.ts`：4 例 —— 元数据完整性、`environment-profile`=capability-snapshot / `workspace-config`=domain-local、runtime key owner 查询、**RuntimeConfigSnapshot 只能由 ConfigManager 写入**（单一 config 来源源码守卫）。
+  - `environmentProfile.ts` 头部标注非配置的能力快照（capability-snapshot），不进入 ConfigManager / RuntimeConfigSnapshot / runtimeConfigRegistry。
+  - 现状结论：`RuntimeConfigSnapshot` 当前只有 `ConfigManager` 写入（单一来源已成立并被测试守护）；`LiriConfigManager` 不读 env / configManager（domain-local）；`ConfigLayersService` 目前是 `UnifiedConfigManager.resolveLayersConfig` 的合并解析器（CLI 使用），尚未写回 ConfigManager → 列入后续计划。
+- **CFG-5 部分收口**：`project_rules.md §1.4` 增加“环境变量命名与读取规范（CFG-5）”：命名归属（`LIRI_*` / `FEATURE_*` / `SECURITY_*` / `LOG_*` / `CHANNEL_*` / `A2A_*` / `OTEL_*` / `PROVIDER_<NAME>_*`；供应商标准凭据名为生态例外）、存量遗留（`PYAPP_*` / `Liri_*` 只减不增）、读取入口（registry → getRuntimeConfig / configManager.env(Snapshot) / readUtilEnv(Snapshot) / allowlist）、新 key 门禁、路径类 env 走 environment resolver；`lint:doc-code` ✅。
+- **后续计划文档**：新增 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)：CFG-2 剩余 166/132（Top 30 文件 + owner 分布 + 迁移策略 + Windows 大小写踩坑）、335 个 configManager literal key、CFG-4/5 待续项、`followup-legacy-migration-cleanup` 9 项现状排查（均尚未开始）与顺序执行建议、验收命令。
+
+**验证（实跑）**：`bun test tests/config/configOwnership.test.ts tests/config/runtimeConfigRegistry.test.ts tests/gates/envAccessGate.test.ts` → 24 pass；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:env-access` ✅（全量 340/171；基线 166/132；allowlist 39；注册表 13 envVar）。

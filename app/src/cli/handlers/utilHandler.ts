@@ -3,7 +3,7 @@
  * 提供通用工具命令处理
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('utilHandler');
@@ -234,7 +234,9 @@ export class UtilHandler {
       delete process.env.Liri_DEBUG;
       console.log('调试模式已关闭');
     } else {
-      const status = configManager.env('Liri_DEBUG') ? '开启' : '关闭';
+      const status = getRuntimeConfig<string>('runtime.debug')
+        ? '开启'
+        : '关闭';
       console.log(`调试模式: ${status}`);
       console.log(`Node版本: ${process.version}`);
       console.log(`平台: ${process.platform}`);

@@ -5,7 +5,7 @@
  */
 
 import type { CommandContext, CommandResult } from '@modules/commands';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('commands:logout:logout');
@@ -20,7 +20,7 @@ export async function executeLogout(
   try {
     // 清除API Key
     const hadToken = !!(
-      configManager.env('Liri_API_KEY') ||
+      getRuntimeConfig<string>('auth.apiKey') ||
       getRuntimeConfig<string>('ai.anthropic.apiKey')
     );
 

@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→282 迁移中（平台 env 36 个单列）；CFG-4/5 部分收口）** —— 实施记录见 §7–§25；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→261 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key 已迁注册表）；CFG-4/5 部分收口）** —— 实施记录见 §7–§26；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -343,3 +343,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 - **附带修正（Round 17）**：`promptSuggestion.debugSpeculation` 由 enum(enabled/disabled/unset) 改为 string 默认 `''`（代码判断恢复 `'true'`/`'false'`），消除 `lint:state-ratchet` 对 `'enabled'` 字面量的阻断；行为不变。
 
 **尚未实施（如实）**：`configManager.env` 存量 **282** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 26. 实施记录（2027-01-02，Round 20 / CFG-1/6 第六批 · Liri_* 旧前缀全量迁移）
+
+- **CFG-1 注册表**：36 → **57** envVar：新增 21 个 string key（默认 `''`）：`auth.apiKey`（Liri_API_KEY，secret）、`runtime.debug`、`runtime.model`、`memory.disableAuto`、`memory.autoPath`、`monitoring.enableTelemetry`、`monitoring.otelSamplingRate`、`monitoring.otelFlushTimeoutMs`、`auth.apiBaseUrl`、`performance.profileStartup`、`performance.lazyLoadingEnabled`、`performance.slowOperationThresholdMs`、`security.enterpriseMcpConfig`、`auth.oauthClientId`、`auth.trustedDeviceToken`（secret）、`plugins.dir`、`memory.remoteDir`、`memory.extraGuidelines`、`analytics.telemetryDisabled`、`runtime.version`、`notification.channel`。
+- **CFG-1/6 迁移（31 调用点 / 21 key / 20 文件）**：全部 `Liri_*` 旧前缀调用 → `getRuntimeConfig<string>(...)`；`StartupProfiler` 延迟 `require` 解构改为 `{ getRuntimeConfig }`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **282 → 261**；直接读取 183/44 allowlist、基线 0/0；注册表 57 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；定向测试 144 pass / 1 fail（`mcpOAuthProviderRevoke`：`config.scopes` 为 undefined 触发 `MCPOAuthProvider.ts:78` 展开错误，与本批 env key 迁移无关）；app `tsc` 0；infra / service `tsc` 0（plugins 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **261** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

@@ -3,7 +3,7 @@
  * 提供统一的打印输出功能
  */
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { ANSI_RESET } from '@openliri/infra/constants';
 
 export interface PrintOptions {
@@ -108,7 +108,7 @@ export function printError(text: string): void {
 }
 
 export function printDebug(text: string): void {
-  if (configManager.env('Liri_DEBUG') === 'true') {
+  if (getRuntimeConfig<string>('runtime.debug') === 'true') {
     console.log(formatText(text, { color: 'magenta', prefix: '🔍  ' }));
   }
 }

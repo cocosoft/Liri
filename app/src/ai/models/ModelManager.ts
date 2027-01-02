@@ -21,7 +21,7 @@ import {
   type ModelKey,
 } from './ModelConfigs.js';
 import { ModelRegistry } from './ModelRegistry.js';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 
 import { calculateTotalCost } from '@openliri/infra/cost';
 import type { ModelPricing } from '@openliri/infra/cost';
@@ -261,7 +261,7 @@ export class ModelManager {
 
   /** @deprecated 用 getDefaultModel() 替代 */
   getCurrentModel(): string {
-    const envModel = configManager.env('Liri_MODEL');
+    const envModel = getRuntimeConfig<string>('runtime.model');
     if (envModel && getModelKeyByName(envModel)) return envModel;
     const def = this._legacyDefault();
     if (def) configManager.setEnv('Liri_MODEL', def);

@@ -6,7 +6,7 @@
 
 import { createOAuthStorage } from './OAuthStorage';
 import { TokenManager } from './TokenManager';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { OAUTH_API_BASE_URL } from '@openliri/infra/constants';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -130,7 +130,7 @@ export class OAuthStartupManager {
 
     try {
       const apiUrl =
-        configManager.env('Liri_API_BASE_URL') || OAUTH_API_BASE_URL;
+        getRuntimeConfig<string>('auth.apiBaseUrl') || OAUTH_API_BASE_URL;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
 

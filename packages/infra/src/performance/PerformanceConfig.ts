@@ -87,7 +87,7 @@ export interface PerformanceConfig {
 function getDefaultConfig(): PerformanceConfig {
   return {
     startupProfiling: {
-      enabled: isEnvTruthy(configManager.env('Liri_PROFILE_STARTUP')),
+      enabled: isEnvTruthy(getRuntimeConfig<string>('performance.profileStartup')),
       sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
     },
     slowOperations: {
@@ -111,7 +111,7 @@ function getDefaultConfig(): PerformanceConfig {
       expirationMs: getEnvNumber('Liri_CACHE_EXPIRATION_MS', 3600000),
     },
     lazyLoading: {
-      enabled: isEnvTruthy(configManager.env('Liri_LAZY_LOADING_ENABLED')),
+      enabled: isEnvTruthy(getRuntimeConfig<string>('performance.lazyLoadingEnabled')),
       preloadThresholdMs: getEnvNumber('Liri_PRELOAD_THRESHOLD_MS', 100),
     },
   };
@@ -153,7 +153,7 @@ export class PerformanceConfigManager {
   reloadFromEnvironment(): void {
     this.config = {
       startupProfiling: {
-        enabled: isEnvTruthy(configManager.env('Liri_PROFILE_STARTUP')),
+        enabled: isEnvTruthy(getRuntimeConfig<string>('performance.profileStartup')),
         sampleRate: getRuntimeConfig<string>('runtime.userType') === 'ant' ? 1.0 : 0.005,
       },
       slowOperations: {
@@ -177,7 +177,7 @@ export class PerformanceConfigManager {
         expirationMs: getEnvNumber('Liri_CACHE_EXPIRATION_MS', 3600000),
       },
       lazyLoading: {
-        enabled: isEnvTruthy(configManager.env('Liri_LAZY_LOADING_ENABLED')),
+        enabled: isEnvTruthy(getRuntimeConfig<string>('performance.lazyLoadingEnabled')),
         preloadThresholdMs: getEnvNumber('Liri_PRELOAD_THRESHOLD_MS', 100),
       },
     };

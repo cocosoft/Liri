@@ -262,7 +262,7 @@ async function getOtlpTraceExporters() {
 }
 
 export function isTelemetryEnabled() {
-  const envValue = configManager.env('Liri_ENABLE_TELEMETRY');
+  const envValue = getRuntimeConfig<string>('monitoring.enableTelemetry');
   if (envValue !== undefined) {
     return isEnvTruthy(envValue);
   }
@@ -419,7 +419,7 @@ export async function initializeTelemetry() {
   // Add customer exporters (if enabled)
   const telemetryEnabled = isTelemetryEnabled();
   logForDebugging(
-    `[3P telemetry] isTelemetryEnabled=${telemetryEnabled} (Liri_ENABLE_TELEMETRY=${configManager.env('Liri_ENABLE_TELEMETRY')})`
+    `[3P telemetry] isTelemetryEnabled=${telemetryEnabled} (Liri_ENABLE_TELEMETRY=${getRuntimeConfig<string>('monitoring.enableTelemetry')})`
   );
   if (telemetryEnabled) {
     readers.push(...(await getOtlpReaders()));
@@ -520,7 +520,7 @@ export async function initializeTelemetry() {
     );
 
     const samplingRate = parseFloat(
-      configManager.env('Liri_OTEL_SAMPLING_RATE') || '1.0'
+      getRuntimeConfig<string>('monitoring.otelSamplingRate') || '1.0'
     );
     const sampler = new TraceIdRatioBasedSampler(samplingRate);
 
@@ -552,7 +552,7 @@ export async function flushTelemetry(): Promise<void> {
   }
 
   const timeoutMs = parseInt(
-    configManager.env('Liri_OTEL_FLUSH_TIMEOUT_MS') || '5000'
+    getRuntimeConfig<string>('monitoring.otelFlushTimeoutMs') || '5000'
   );
 
   try {

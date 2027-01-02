@@ -11,7 +11,7 @@ import {
 import { getConfigHomeDir } from '@openliri/infra/utils/envUtils';
 import { getCwd } from '@openliri/infra/utils/cwd';
 
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('services:agent:agentMemory');
@@ -101,7 +101,7 @@ function sanitizeAgentTypeForPath(agentType: string): string {
  * 返回本地Agent内存目录，特定于项目且不签入VCS
  */
 function getLocalAgentMemoryDir(dirName: string): string {
-  const remoteMemoryDir = configManager.env('Liri_REMOTE_MEMORY_DIR');
+  const remoteMemoryDir = getRuntimeConfig<string>('memory.remoteDir');
   if (remoteMemoryDir) {
     return (
       path.join(
@@ -158,7 +158,7 @@ export function isAgentMemoryPath(absolutePath: string): boolean {
   }
 
   // 本地范围：根据环境变量决定
-  const remoteMemoryDir = configManager.env('Liri_REMOTE_MEMORY_DIR');
+  const remoteMemoryDir = getRuntimeConfig<string>('memory.remoteDir');
   if (remoteMemoryDir) {
     if (
       normalizedPath.includes(path.sep + 'agent-memory-local' + path.sep) &&
@@ -236,7 +236,7 @@ export function loadAgentMemoryPrompt(
   // 异步创建目录（非阻塞）
   void ensureMemoryDirExists(memoryDir);
 
-  const extraGuidelines = configManager.env('Liri_MEMORY_EXTRA_GUIDELINES');
+  const extraGuidelines = getRuntimeConfig<string>('memory.extraGuidelines');
   return buildMemoryPrompt({
     displayName: 'Persistent Agent Memory',
     memoryDir,

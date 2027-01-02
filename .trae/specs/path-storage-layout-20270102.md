@@ -1,6 +1,6 @@
 # StorageLayout 首版（PATH-0，2027-01-02）
 
-- 状态：PATH-0 首轮（覆盖 paths.ts 的 81 个导出 resolver 分组；direct join 清单/typed API/门禁待续）
+- 状态：PATH-2 首批完成（81 resolver 分组；direct join 当前 195 文件/331 处，skills-handlers 14→2；typed API/门禁/其余迁移待续）
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`packages/infra/src/environment/paths.ts` 导出、`.trae/docs/路径使用规范.md`、ST-0 `data-retention-inventory-20270102.md`
 - 说明：以下按职责分组；每行列出该类 resolver（全部 81 个均在表内）。retention 细节与缺口见 ST-0/ST-1。
@@ -19,9 +19,10 @@
 ## direct join 扫描快照（2027-01-02，PATH-0 续）
 
 - 口径：生产源码（app/src + client/src + packages/*/src，排除测试/`__tests__`/d.ts）；匹配 `join(resolve<根/目录>(...))` 形式。
-- 结果：6092 文件中 **195 个文件 / 343 处**命中；其中 `paths.ts` 自身 54 处（内部实现），其余 **194 个文件 / 289 处**为 PATH-2 迁移候选。
-- Top：skills-handlers.ts 14、PromptVersionManager.ts 11、coreApiAppDepsFacades.ts 6、PersonalityReflector.ts 6、EnhancedMCPConfigManager.ts 6、DiagnosticsService.ts 5、ReadProtectionService.ts 5、notebook-store.ts 4、runtime/diagnostics.ts 4、ConfigWriter.ts 4、agentMemory.ts 4。
-- 本轮只做只读扫描，未迁移；后续 PATH-2 按 owner 分批，PATH-5 评估对新增 direct join 建基线/门禁。
+- 最新结果（PATH-2 首批后重扫）：**195 个文件 / 331 处**命中；其中 `paths.ts` 自身 54 处（内部实现），其余 **194 个文件 / 277 处**为 PATH-2 迁移候选（原 343/289）。
+- 当前 Top：PromptVersionManager.ts 11、coreApiAppDepsFacades.ts 6、PersonalityReflector.ts 6、EnhancedMCPConfigManager.ts 6、DiagnosticsService.ts 5、ReadProtectionService.ts 5、notebook-store.ts 4、runtime/diagnostics.ts 4、ConfigWriter.ts 4、agentMemory.ts 4；skills-handlers.ts 已从 14 降至 2。
+- PATH-2 首批（2027-01-02）：`app/src/infrastructure/http/handlers/skills-handlers.ts` 的 12 处 `resolvePyappHome()` + `'skills'` 拼接改为既有 `resolveUserSkillsDir()`（含动态 import 同步），skills 相关路径语义不变。
+- 验证：skills 测试 177 pass / 0 fail（995 expect）；app tsc 0；定向 ESLint 0；direct join 重扫 331 处。后续 PATH-2 继续按 owner 分批，PATH-5 评估对新增 direct join 建基线/门禁。
 
 ## 待续
 

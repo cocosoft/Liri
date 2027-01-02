@@ -187,7 +187,7 @@ export async function handleListSystemSkills(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { resolveProjectRoot, resolvePyappHome } =
+    const { resolveProjectRoot, resolveUserSkillsDir } =
       await import('@openliri/infra/environment');
     const { readdir, readFile, stat } = await import('fs/promises');
     const { existsSync, readFileSync } = await import('fs');
@@ -196,7 +196,7 @@ export async function handleListSystemSkills(
     // 5.6：status 反映真实启用状态 —— 本地技能（导入审批 .enabled 标记）优先，其次 registry
     const adapter = await getClawHubAdapter();
     const registry = adapter.getSkillRegistry();
-    const userSkillsDir = join(resolvePyappHome(), 'skills');
+    const userSkillsDir = resolveUserSkillsDir();
     const resolveStatus = (name: string): string => {
       try {
         // 本地技能：.enabled 文件为导入权限审批标记（true/false）
@@ -459,9 +459,10 @@ async function skillExists(
       return true;
     }
     if (await getCoreAPI().validateSkillId(skillId)) return false;
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
+    const { resolveUserSkillsDir } =
+      await import('@openliri/infra/environment');
     return fs.existsSync(
-      path.join(resolvePyappHome(), 'skills', skillId, 'SKILL.md')
+      path.join(resolveUserSkillsDir(), skillId, 'SKILL.md')
     );
   } catch {
     return false;
@@ -513,7 +514,7 @@ export async function handleSystemSkillContent(
 
     const { readFile } = await import('fs/promises');
     const { existsSync } = await import('fs');
-    const { resolveProjectRoot, resolvePyappHome } =
+    const { resolveProjectRoot, resolveUserSkillsDir } =
       await import('@openliri/infra/environment');
     const pathMod = await import('path');
 
@@ -526,7 +527,7 @@ export async function handleSystemSkillContent(
         'skills',
         decodedId
       ),
-      pathMod.join(resolvePyappHome(), 'skills', decodedId),
+      pathMod.join(resolveUserSkillsDir(), decodedId),
     ];
 
     let skillFile = '';
@@ -627,10 +628,11 @@ export async function handleExportSkills(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
+    const { resolveUserSkillsDir } =
+      await import('@openliri/infra/environment');
     const { default: AdmZipClass } = await import('adm-zip');
 
-    const userSkillsDir = path.join(resolvePyappHome(), 'skills');
+    const userSkillsDir = resolveUserSkillsDir();
     const zip = new AdmZipClass();
 
     if (fs.existsSync(userSkillsDir)) {
@@ -690,10 +692,11 @@ export async function handleImportSkill(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
+    const { resolveUserSkillsDir } =
+      await import('@openliri/infra/environment');
     const body = JSON.parse((await readRequestBody(req)) || '{}');
 
-    const userSkillsDir = path.join(resolvePyappHome(), 'skills');
+    const userSkillsDir = resolveUserSkillsDir();
     let skillId = '';
     let files: Record<string, string> = {};
 
@@ -858,8 +861,9 @@ export async function handleCloneSkill(
     const decoded = await validateSkillIdParam(skillId, res);
     if (decoded === null) return;
 
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
-    const userSkillsDir = path.join(resolvePyappHome(), 'skills');
+    const { resolveUserSkillsDir } =
+      await import('@openliri/infra/environment');
+    const userSkillsDir = resolveUserSkillsDir();
     const src = path.join(userSkillsDir, decoded);
 
     if (!fs.existsSync(src)) {
@@ -899,8 +903,9 @@ export async function handleSkillFiles(
     const decoded = await validateSkillIdParam(skillId, res);
     if (decoded === null) return;
 
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
-    const userSkillsDir = path.join(resolvePyappHome(), 'skills');
+    const { resolveUserSkillsDir } =
+      await import('@openliri/infra/environment');
+    const userSkillsDir = resolveUserSkillsDir();
     const skillDir = path.join(userSkillsDir, decoded);
 
     if (!fs.existsSync(skillDir)) {
@@ -962,7 +967,7 @@ export async function handleSystemSkillFileContent(
       return;
     }
 
-    const { resolveProjectRoot, resolvePyappHome } =
+    const { resolveProjectRoot, resolveUserSkillsDir } =
       await import('@openliri/infra/environment');
     const candidateDirs = [
       path.join(
@@ -973,7 +978,7 @@ export async function handleSystemSkillFileContent(
         'skills',
         decodedId
       ),
-      path.join(resolvePyappHome(), 'skills', decodedId),
+      path.join(resolveUserSkillsDir(), decodedId),
     ];
 
     let target = '';
@@ -1583,8 +1588,8 @@ async function createLocalSkill(
   description: string,
   category: string
 ): Promise<Record<string, unknown>> {
-  const { resolvePyappHome } = await import('@openliri/infra/environment');
-  const userSkillsDir = path.join(resolvePyappHome(), 'skills');
+  const { resolveUserSkillsDir } = await import('@openliri/infra/environment');
+  const userSkillsDir = resolveUserSkillsDir();
   // 目录名清洗（v1.5 阶段 4：safeSkillId）
   const safeName =
     (await getCoreAPI().sanitizeSkillId(name)) || 'unnamed-skill';
@@ -1635,10 +1640,10 @@ export async function handleUpdateSkillById(
 
     // S2-1 ④：PUT 携带本地技能内容更新字段 → 更新本地 SKILL.md（原实现丢弃 body）
     if (body && typeof body === 'object' && Object.keys(body).length > 0) {
-      const { resolvePyappHome } = await import('@openliri/infra/environment');
+      const { resolveUserSkillsDir } =
+        await import('@openliri/infra/environment');
       const skillMdPath = path.join(
-        resolvePyappHome(),
-        'skills',
+        resolveUserSkillsDir(),
         decoded,
         'SKILL.md'
       );
@@ -1784,8 +1789,9 @@ export async function handleDeleteSkill(
       });
       return;
     }
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
-    const userSkillsDir = path.join(resolvePyappHome(), 'skills');
+    const { resolveUserSkillsDir } =
+      await import('@openliri/infra/environment');
+    const userSkillsDir = resolveUserSkillsDir();
     const skillDir = path.join(userSkillsDir, decoded);
     if (fs.existsSync(skillDir)) {
       fs.rmSync(skillDir, { recursive: true, force: true });
@@ -1823,8 +1829,9 @@ async function applyLocalSkillEnabled(
       });
       return;
     }
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
-    const skillDir = path.join(resolvePyappHome(), 'skills', skillId);
+    const { resolveUserSkillsDir } =
+      await import('@openliri/infra/environment');
+    const skillDir = path.join(resolveUserSkillsDir(), skillId);
     if (!fs.existsSync(path.join(skillDir, 'SKILL.md'))) return;
     const enabledFile = path.join(skillDir, '.enabled');
     if (enabled) {

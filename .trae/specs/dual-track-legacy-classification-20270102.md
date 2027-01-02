@@ -1,6 +1,6 @@
 # 双轨/遗留轨分类清单（DT-0 首轮，2027-01-02）
 
-- 状态：🚧 DT-0 首轮分类（关键项已定性；shadow 残留已清零，legacy 486 行/199 文件与 normal-fallback 抽样仍待复核；DT-1/2/4 未实施）
+- 状态：🚧 DT-0 首轮分类（关键项已定性；shadow 残留 0，legacy 已拆分为格式/API/存储/CLI/工具别名等类别，legacy-other 67 行/40 文件与 normal-fallback 抽样仍待复核；DT-1/2/4 未实施）
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`.trae/specs/core-skeleton-hardening-remaining-20270101.md` §4（#2956）
 - 口径：生产 TS/TSX（`app/src`、`client/src`、`packages/*/src`），排除 `*.test.*`、`*.spec.*`、`__tests__`、`*.d.ts`；对 `legacy|canary|shadow|fallback|deprecated` 做大小写不敏感静态扫描，包含注释与字符串，因此含误报。
@@ -12,20 +12,39 @@
 | 规则桶 | 行数 | 文件数 | 处置方向 |
 |---|---:|---:|---|
 | normal-fallback（模型/配置/错误恢复 fallback） | 2029 | 466 | 多为合理容错；未发现需要删除的双实现，保留并随域复核 |
-| legacy-terminology-review（legacy 术语） | 486 | 199 | **待人工复核**：格式兼容/桥接兼容/旧字段命名的混合，需区分合理格式兼容与旧运行时 |
 | ui-visual-shadow（Tailwind shadow 类、textShadow、Office/PDF 视觉阴影等） | 478 | 167 | UI/文档视觉样式，非双轨；不纳入治理 |
 | shadow-observe（已识别影子观察模块及消费者） | 338 | 28 | 逐项见 §2；只读诊断或能力灰度，均登记 owner/退出条件 |
 | deprecation-annotation（`@deprecated` 等） | 167 | 86 | 弃用债务标注，转域 owner 跟踪；不是运行时双轨 |
 | security-rule-detector（ShadowedRuleDetector 及权限规则 shadowed 展示） | 112 | 7 | 安全检测器保留；权限观察台账按 §2 退出 |
+| legacy-format-compat（Office/PDF/pdfjs 旧格式） | 100 | 23 | 合理格式兼容；保留，文件格式退场另行评估 |
+| legacy-http-client（`httpLegacy` 旧客户端 API） | 82 | 61 | **旧客户端 API 兼容层**；owner client/services/http；迁移消费者到 `http` 后删除（DT-1/2） |
 | session-event-surface-shadowed（事件 surface=current/shadowed/log-only） | 69 | 11 | 会话事件可见性概念，非旧存储双轨；保留但不得变成存储回退 |
+| legacy-other-review（legacy 剩余待复核） | 67 | 40 | **待人工复核**；owner core-skeleton-governance + 域 owner |
+| legacy-comment-mention（legacy 注释/字符串） | 66 | 48 | 静态文本，不是行为；随 owner 文档/注释维护 |
 | tool-visibility-shadow-name（未接线/conditional 工具命名） | 65 | 8 | `shadow tool` 是“声明但未接线”的命名，非运行时双轨；不纳入治理 |
 | canary-rollout（工具版本 canary） | 57 | 2 | 能力灰度，登记到期/退场；非旧轨 |
+| tool-name-alias-compat（工具 legacyName/legacyAliases） | 47 | 10 | 工具名兼容别名；保留需登记弃用/退场，非旧存储双轨 |
 | migration-reply-shadow（replyShadow 迁移影子双写） | 34 | 8 | **DT-2/DT-3 候选**，见 §2 |
+| legacy-channel-bridge（ChannelBridgeAdapter） | 21 | 1 | **DT-2 候选**；`bridgeLegacyChannels` 未发现调用方，owner channels/bridge |
 | security-os-path-false-positive（`/etc/shadow`、`/etc/gshadow`） | 19 | 11 | 敏感路径词表，非双轨；保留 |
 | legacy-importer-fallback（旧消息格式回退） | 13 | 5 | **DT-2 候选**，见 §2 |
+| legacy-cli-flag-default（`--legacy-repl` 默认） | 12 | 6 | **DT-2/DT-3 候选**；legacy REPL 仍为默认，owner entrypoints/CLI，切到 Ink TUI 后删除旧 REPL |
+| legacy-route-redirect（旧路由重定向） | 11 | 5 | API 兼容重定向；owner HTTP routes，版本弃用后删除 |
+| legacy-provider-mapping（旧 provider 映射检测） | 10 | 1 | provider 配置迁移；owner AI providers，迁移完成后保留只读迁移或删除 |
+| legacy-field-compat（旧权限/session 字段） | 10 | 2 | 旧入参字段兼容；owner permission/session handlers，迁移后删除 |
+| legacy-model-default-fallback（旧默认模型回退） | 8 | 2 | 旧默认模型配置回退；owner AI model manager，DB 默认唯一后删除 |
+| legacy-state-migration（session/root store 持久态迁移） | 8 | 2 | hydration/启动迁移；owner client/stores，有限期一次性迁移，不进运行时双读 |
+| legacy-audit-report-only（legacy 重投只报告） | 8 | 1 | 只读审计，不自动删；owner channels/monitoring，迁移后删除 |
+| legacy-storage-fallback（OAuth 旧令牌路径） | 8 | 1 | **DT-2 候选**；owner infra/oauth，启动迁移后删旧路径 fallback |
+| legacy-api-endpoint-fallback（voice 旧端点） | 7 | 1 | **DT-2 候选**；owner client/voice，删除旧端点回退 |
+| third-party-reconciler-constant（React `LegacyRoot`） | 5 | 2 | 第三方常量，非双轨 |
+| legacy-flag-alias-map（旧 flag 映射/别名） | 5 | 2 | 配置兼容；owner infra/featureflags，与 CFG/DT-3 联动退场 |
+| legacy-data-format-support（MemoryFileEnvelope 旧明文） | 5 | 1 | **DT-2 候选**；owner infra/utils，一次性迁移后删除旧格式解码 |
+| legacy-store-field-fallback（StatusFloatBar 旧 store 字段） | 4 | 1 | **DT-2 候选**；owner client/chat，移除旧字段回退 |
+| legacy-tool-execution-path（`executeLegacy`） | 2 | 1 | **DT-2 候选**；owner tools/execution，去掉旧执行路径 |
 | tool-loop-termination-naming（`shadowed_by_max_turns` 日志键） | 1 | 1 | loop 终止语义命名，非双轨；保留 |
 
-> 说明：分桶文件数可跨桶重复，故不能相加；行数分桶合计等于 3868。`shadow` 相关残留桶本轮已清零（路径/模块/UI 规则归并后逐类核对）；`legacy` 486 行/199 文件与 `normal-fallback` 2029 行/466 文件尚未逐行人工确认，DT-0 仍未达到“无未分类”的最终验收。
+> 说明：分桶文件数可跨桶重复，故不能相加；行数分桶合计等于 3868。`legacy` 关键词原始命中 514 行（其中 28 行与其他主管关键词交叠，已计入更主管桶）；主桶 486 行已按运行语义拆分。`shadow` 残留为 0；`legacy-other-review` 67 行/40 文件与 `normal-fallback` 2029 行/466 文件尚未逐行人工确认，DT-0 仍未达到“无未分类”的最终验收。
 
 ## 2. 关键项逐项分类
 
@@ -33,6 +52,15 @@
 |---|---|---|---|---|
 | `legacyMessageImporter` + `client/src/services/sessionService.ts` 回退路径 | events/投影不可用时回退到旧 `messages.jsonl` 规整路径（10 行/2 文件） | **旧运行时兼容（真实双轨）** | client/chat | events 全量迁移（M3）后删除 importer 与 fallback；单测改 kernel/events-only；DT-2 |
 | `app/src/tasks/effects/replyShadow.ts`、`replyEffectRuntime.ts`、`replyEffectWiring.ts`、`inboxChannelReply.ts`、`EFFECT_REPLY_MIGRATION` | 影子只写 `effect_queue` 不派发；开关打开后走真实队列派发（15 行/6 文件） | **迁移期影子双写（DT-2/DT-3 候选）** | app/tasks/effects + channels/bridge | 迁移正式切换后删除影子写分支与 `EFFECT_REPLY_MIGRATION` 双轨开关；或到期重新评估去留；DT-1/2/3 |
+| `client/src/services/httpClient.ts` 的 `httpLegacy` 导出（82 行/61 文件使用） | 旧客户端 HTTP API，保持后向兼容的抛异常语义；与新版 `http` 并存 | **旧客户端 API 兼容层（迁移债务）** | client/services/http | 消费者迁移到新版 `http` 后删除 `httpLegacy` 及别名导入；不是旧后端端点，但需登记退场；DT-1/2 |
+| `client/src/services/voiceService.ts` 的 `shouldFallbackToLegacy` | 统一设置端点返回 0/404/405/501 时回退 `GET /v1/voice/settings` 旧端点（7 行/1 文件） | **旧端点运行时回退（DT-2 候选）** | client/voice | 统一设置端点稳定后删除旧端点回退；保留 4xx 直接报错语义；补双端点测试 |
+| `packages/infra/src/oauth/services/OAuthStorage.ts` 的 `legacyFilePath` | 新 `v2_<hash>` 文件不存在时读旧 `<serverKey>.token.enc`；删除时同时删新旧路径（8 行/1 文件） | **旧令牌存储回退（DT-2 候选）** | infra/oauth | 增加一次性启动迁移（旧→v2）并迁移测试，之后删除旧路径读取/删除分支 |
+| `packages/channels/src/channels/bridge/ChannelBridgeAdapter.ts` | `LegacyChannel` + `bridgeLegacyChannels` 旧通道接口包装（21 行/1 文件） | **旧通道桥接（DT-2 候选）** | channels/bridge | 精确搜索 `bridgeLegacyChannels` 未发现调用方；确认导出消费面后删除或接入明确迁移入口 |
+| `packages/infra/src/utils/MemoryFileEnvelope.ts` | 解码区分 envelope/legacy 旧明文 JSON（5 行/1 文件） | **旧数据格式兼容（DT-2 候选）** | infra/utils | 一次性迁移/重写旧文件后删除 legacy 解码分支；保留 corrupt 判定 |
+| `app/src/tools/utils/toolExecutorExecutionBase.ts` 的 `executeLegacy` | 工具执行仍保留旧执行路径（2 行/1 文件） | **旧工具执行路径（DT-2 候选）** | tools/execution | 确认调用条件，迁移到新执行器后删除 `executeLegacy` 与旧输入修正分支；补行为测试 |
+| `app/src/main.ts`、`mainRepl.ts` 等 `--legacy-repl` 默认选择 | 未显式指定时默认 push `--legacy-repl`（12 行/6 文件） | **旧 REPL 仍为默认运行路径（DT-2/DT-3 候选）** | app/entrypoints + CLI | Ink TUI 功能对齐后切换默认并删除 legacy REPL 路径；过渡期只允许显式 flag；补 CLI 启动测试 |
+| `client/src/components/ChatArea/StatusFloatBar.tsx` | `sessionRuntime` 缺失时回退旧 `streamingStatus`/`executionPhase` store 字段（4 行/1 文件） | **旧 UI store 字段回退（DT-2 候选）** | client/chat | 移除旧字段回退并完成 store 迁移；补组件测试 |
+| `client/src/stores/sessionStore.ts`、`root-store/index.ts` | hydration 时迁移旧 sessions/清理 phantom worktree（8 行/2 文件） | 启动态迁移（允许边界） | client/stores | 一次性迁移保留 owner/到期，完成后删除旧持久化字段处理；不得在渲染路径双读 |
 | `packages/infra/src/system/loopShadow.ts` 及 pdcaLaunch/AdaptationEvolutionService 等消费者 | `LOOP_SHADOW=observe` 时只写 `<dataDir>/loops/shadow.jsonl` 不执行，否则照常执行 | 能力灰度观察（非旧实现并存） | infra/system loops | 灰度结束后移除 observe 分支与台账，或转为独立诊断命令；设置 review/到期（DT-3） |
 | `packages/proactive/src/proactive/ProactiveShadowLedger.ts` | `PROACTIVE_SHADOW=true` 时照常消费队列但不投递，只写台账 | 能力灰度观察 | proactive | 灰度结束后删除 observe 分支/台账，未投递条目语义需先确认；DT-3 |
 | `app/src/entrypoints/builtinModuleShadowFlag.ts`、`builtinModuleShadowObservation.ts` | 显式 `observe`/`true` 才注册只读影子描述符并与真实 registry 对拍，不执行生命周期钩子 | 只读诊断（合理） | app/entrypoints + modules/plugins | 模块 registry 迁移完成后删除；若长期保留须移入独立诊断命名空间/命令；DT-1/4 |
@@ -51,14 +79,14 @@
 
 ## 3. 风险排序与下一步
 
-1. **DT-2 优先**：`legacyMessageImporter` 回退与 `replyShadow` 影子双写是当前可见的真实运行时兼容/迁移双轨；先补调用链与行为测试，确认 events/Effects 队列正式路径可独立工作后删除旧分支与开关，避免以“兼容”无限延期。
+1. **DT-2 优先**：真实运行时候选包括 `legacyMessageImporter`、`replyShadow` 迁移影子双写、`httpLegacy` 客户端 API、`voiceService` 旧端点、`OAuthStorage` 旧令牌路径、`MemoryFileEnvelope` 旧格式、`executeLegacy`、CLI 默认 legacy REPL、StatusFloatBar 旧 store 字段；先补调用链/行为测试，确认新路径可独立工作后删除旧分支与开关。`bridgeLegacyChannels` 未发现调用方，优先确认后删除。
 2. **DT-3 容量/到期**：为 `LOOP_SHADOW`、`PROACTIVE_SHADOW`、`PERMISSION_SHADOW`、`BUILTIN_MODULE_SHADOW`、`ToolVersionManager` canary 登记 owner、复审到期与退出条件；只允许能力灰度，不允许长期新旧双实现。
 3. **DT-1/4**：后续将仍属迁移/诊断的模块移入明确命名空间，并建立“新增运行时 legacy fallback/shadow dual-write 必红”的门禁；诊断只读入口独立目录/命令。
-4. **剩余人工复核**：`shadow` 残留已清零；下一步复核 `legacy-terminology-review` Top（ChannelBridgeAdapter、CronFamilyTool、hostBridgeHost、OfficeEditSessionService、pdfjsRuntime、detectUnifiedProviders 等）并把合理格式兼容/桥接与旧运行时分开，再抽样 normal-fallback 是否夹带旧轨。
+4. **剩余人工复核**：`shadow` 残留已清零；下一步复核 `legacy-other-review` 67 行/40 文件（Top：chat-message-set-messages、swarmPath、toolCapability、CodeRunnerTool、toolCategories、installedExtensionNav、DreamEngine、permissionMode、ConfigManager、renderService 等），再抽样 normal-fallback 2029 行/466 文件是否夹带旧轨。
 5. **未做的变更**：本轮仅盘点，不删除 legacy 代码、不关闭 feature flag、不迁移目录、不新增门禁；上述动作留给 DT-1/2/3/4/5 独立提交。
 
 ## 4. 复核方法
 
 - 计数命令：生产 TS/TSX + `git grep -n -I -i -E 'legacy|canary|shadow|fallback|deprecated'`，排除测试/声明/`__tests__`。
-- 关键项用精确词边界 `git grep -l '\\b<Symbol>\\b'` 与文件头注释、调用点人工核对；分桶用规则 + 文件路径/模块消费者 + UI 类名归一化，`shadow` 残留逐条确认后清零；剩余桶按 Top 文件排序逐批复核。
+- 关键项用精确词边界 `git grep -l '\\b<Symbol>\\b'` 与文件头注释、调用点人工核对；分桶用规则 + 文件路径/模块消费者 + UI 类名/legacy 运行语义归一化，`shadow` 残留清零、`legacy` 由 486 主桶拆分为格式/API/存储/CLI/工具别名等类别；剩余桶按 Top 文件排序逐批复核。
 - 本清单是静态快照，不表示运行时行为已改变；后续变更必须附测试与验证结果。

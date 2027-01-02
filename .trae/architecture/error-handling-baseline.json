@@ -13,8 +13,8 @@
     "reported": 4844,
     "rethrow": 486,
     "structured": 619,
-    "ignoreCatch": 1255,
-    "silent": 1086
+    "ignoreCatch": 1259,
+    "silent": 1082
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -414,7 +414,6 @@
     "packages/infra/src/memory/providers/HonchoMemoryProvider.ts": 1,
     "packages/infra/src/memory/providers/Mem0MemoryProvider.ts": 1,
     "packages/infra/src/memory/scanners/MemoryScanner.ts": 2,
-    "packages/infra/src/memory/scanners/MemoryWatcher.ts": 4,
     "packages/infra/src/memory/services/MemoryFileService.ts": 1,
     "packages/infra/src/memory/services/MemoryWikiService.ts": 1,
     "packages/infra/src/memory/services/PYAppIntegrationService.ts": 1,

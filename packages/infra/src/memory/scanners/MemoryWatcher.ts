@@ -176,6 +176,7 @@ export class MemoryWatcher {
           const { mtimeMs } = await stat(filePath);
           scanned.set(relativePath, mtimeMs);
         } catch (err) {
+          // @ignore-catch — 初始扫描单个文件 stat 失败时跳过
           // ignore
         }
       }
@@ -284,6 +285,7 @@ export class MemoryWatcher {
             });
           }
         } catch (err) {
+          // @ignore-catch — 轮询单个文件 stat 失败时跳过
           // ignore
         }
       }
@@ -343,6 +345,7 @@ export class MemoryWatcher {
 
         this.knownFiles.set(filename, mtimeMs);
       } catch (err) {
+        // @ignore-catch — 已跟踪文件 stat 失败时按删除处理
         const oldMtime = this.knownFiles.get(filename);
         if (oldMtime !== undefined) {
           this.emitEvent({
@@ -370,6 +373,7 @@ export class MemoryWatcher {
 
         this.knownFiles.set(filename, mtimeMs);
       } catch (err) {
+        // @ignore-catch — 新路径 stat 失败时按删除处理
         if (this.knownFiles.has(filename)) {
           this.emitEvent({
             type: 'deleted',

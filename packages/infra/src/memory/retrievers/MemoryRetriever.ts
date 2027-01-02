@@ -181,6 +181,7 @@ export function loadMemorySearchConfig(): MemorySearchConfig {
       },
     };
   } catch {
+    // @ignore-catch — 搜索配置解析失败时回退默认值
     return MEMORY_SEARCH_DEFAULTS;
   }
 }
@@ -1161,6 +1162,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     try {
       regex = new RegExp(pattern, 'i');
     } catch {
+      // @ignore-catch — 非法正则回退字面匹配（GitHub #464）
       // GitHub #464：非法正则回退字面匹配，公共检索 API 不因用户输入崩溃
       const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       regex = new RegExp(escaped, 'i');
@@ -1233,6 +1235,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       const stat = await fs.stat(this.indexFilePath);
       this.lastIndexFileStamp = `${stat.mtimeMs}:${stat.size}`;
     } catch {
+      // @ignore-catch — 索引文件 stat 失败时重置文件签名
       this.lastIndexFileStamp = null;
     }
   }
@@ -1246,6 +1249,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       const stat = await fs.stat(this.indexFilePath);
       stamp = `${stat.mtimeMs}:${stat.size}`;
     } catch {
+      // @ignore-catch — 索引文件 stat 失败时跳过本次刷新
       return;
     }
     if (stamp === this.lastIndexFileStamp) return;
@@ -1286,6 +1290,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         const stat = await fs.stat(this.indexFilePath);
         stamp = `${stat.mtimeMs}:${stat.size}`;
       } catch {
+        // @ignore-catch — 索引文件 stat 失败时跳过本次加载
         return;
       }
 

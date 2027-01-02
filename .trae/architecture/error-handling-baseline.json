@@ -13,8 +13,8 @@
     "reported": 4841,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1147,
-    "silent": 1227
+    "ignoreCatch": 1152,
+    "silent": 1222
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -435,7 +435,6 @@
     "packages/infra/src/memory/MemorySyncService.ts": 1,
     "packages/infra/src/memory/providers/HonchoMemoryProvider.ts": 1,
     "packages/infra/src/memory/providers/Mem0MemoryProvider.ts": 1,
-    "packages/infra/src/memory/retrievers/MemoryRetriever.ts": 5,
     "packages/infra/src/memory/scanners/MemoryScanner.ts": 2,
     "packages/infra/src/memory/scanners/MemorySecretScanner.ts": 4,
     "packages/infra/src/memory/scanners/MemoryWatcher.ts": 4,

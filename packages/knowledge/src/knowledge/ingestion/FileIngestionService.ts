@@ -366,6 +366,7 @@ export class FileIngestionService {
           typeof rawCat === 'string' && rawCat.trim() ? rawCat.trim() : 'other';
         categories[cat] = (categories[cat] || 0) + 1;
       } catch (_err) {
+        // @ignore-catch — 跳过损坏或不可读的元数据文件
         // 跳过损坏的元数据文件
       }
     }
@@ -483,6 +484,7 @@ export class FileIngestionService {
       ];
       return validCategories.includes(category) ? category : 'reference';
     } catch (_err) {
+      // @ignore-catch — 文件分类失败时回退 reference
       return 'reference';
     }
   }
@@ -529,6 +531,7 @@ export class FileIngestionService {
       }
       return { hash: hash.digest('hex'), size };
     } catch {
+      // @ignore-catch — 读取文件计算哈希失败时返回 null
       return null;
     }
   }
@@ -569,10 +572,12 @@ export class FileIngestionService {
         const result = native.readFileWithEncoding(filePath);
         if (result && result.encoding !== 'error') return result.content;
       } catch {
+        // @ignore-catch — native 编码读取不可用时回退 UTF-8
         /* native 不可用，回退 UTF-8 */
       }
       return await readFile(filePath, 'utf-8');
     } catch (_err) {
+      // @ignore-catch — 安全读取文件失败时返回 null
       return null;
     }
   }

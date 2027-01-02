@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→214 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key、云/认证凭据 18 key、PERMISSION_* 13 key、PDCA_* 16 key 已登记））；CFG-4/5 部分收口）** —— 实施记录见 §7–§29；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→198 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key、云/认证凭据 18 key、PERMISSION_* 13 key、PDCA_* 16 key、SECURITY_* 16 key 已登记））；CFG-4/5 部分收口）** —— 实施记录见 §7–§30；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -383,3 +383,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；PDCA 相关 10 文件 59 pass / 0 fail；app / infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **214** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 30. 实施记录（2027-01-02，Round 24 / CFG-1/6 第十批 · SECURITY_* 配置）
+
+- **CFG-1 注册表**：104 → **120** envVar：新增 16 个 string key（默认 `''`）：`security.auditEnabled`、`security.auditLogFile`、`security.auditRetentionDays`、`security.auditMaxLogSize`、`security.auditVerbose`、`security.inputValidationEnabled`、`security.outputEncodingEnabled`、`security.dangerousCommandCheck`、`security.pathTraversalCheck`、`security.xssProtectionEnabled`、`security.unicodeSanitizationEnabled`、`security.permissionEnforcement`、`security.maxInputLength`、`security.maxFilePathLength`、`security.allowedProtocols`、`security.logLevel`。
+- **CFG-1/6 迁移（16 调用点 / 16 key / 1 文件 `securityConfig.ts`）**：全部 → `getRuntimeConfig<string>(...)`；import 由 ConfigManager 改为 runtimeConfigRegistry。
+- **CFG-6 基线**：`configManager.env` 字面量 key **214 → 198**；直接读取 183/44 allowlist、基线 0/0；注册表 120 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/security tests/config` → 934 pass / 0 fail；app / infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **198** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

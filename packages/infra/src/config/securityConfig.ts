@@ -3,7 +3,7 @@
  * 管理所有安全相关的配置选项
  */
 
-import { configManager } from './ConfigManager.js';
+import { getRuntimeConfig } from './runtimeConfigRegistry.js';
 
 /**
  * 安全配置接口
@@ -102,89 +102,75 @@ export class SecurityConfigManager {
    */
   private loadFromEnvironment(): void {
     // 安全审计配置
-    const auditEnabled = configManager.env('SECURITY_AUDIT_ENABLED');
+    const auditEnabled = getRuntimeConfig<string>('security.auditEnabled');
     if (auditEnabled) {
       this.config.securityAuditEnabled = auditEnabled === 'true';
     }
-    const auditLogFile = configManager.env('SECURITY_AUDIT_LOG_FILE');
+    const auditLogFile = getRuntimeConfig<string>('security.auditLogFile');
     if (auditLogFile) {
       this.config.securityAuditLogFile = auditLogFile;
     }
-    const auditRetentionDays = configManager.env(
-      'SECURITY_AUDIT_RETENTION_DAYS'
-    );
+    const auditRetentionDays = getRuntimeConfig<string>('security.auditRetentionDays');
     if (auditRetentionDays) {
       this.config.securityAuditRetentionDays = parseInt(auditRetentionDays);
     }
-    const auditMaxLogSize = configManager.env('SECURITY_AUDIT_MAX_LOG_SIZE');
+    const auditMaxLogSize = getRuntimeConfig<string>('security.auditMaxLogSize');
     if (auditMaxLogSize) {
       this.config.securityAuditMaxLogSize = parseInt(auditMaxLogSize);
     }
-    const auditVerbose = configManager.env('SECURITY_AUDIT_VERBOSE');
+    const auditVerbose = getRuntimeConfig<string>('security.auditVerbose');
     if (auditVerbose) {
       this.config.securityAuditVerbose = auditVerbose === 'true';
     }
 
     // 安全功能配置
-    const inputValidation = configManager.env(
-      'SECURITY_INPUT_VALIDATION_ENABLED'
-    );
+    const inputValidation = getRuntimeConfig<string>('security.inputValidationEnabled');
     if (inputValidation) {
       this.config.securityInputValidationEnabled = inputValidation === 'true';
     }
-    const outputEncoding = configManager.env(
-      'SECURITY_OUTPUT_ENCODING_ENABLED'
-    );
+    const outputEncoding = getRuntimeConfig<string>('security.outputEncodingEnabled');
     if (outputEncoding) {
       this.config.securityOutputEncodingEnabled = outputEncoding === 'true';
     }
-    const dangerousCommand = configManager.env(
-      'SECURITY_DANGEROUS_COMMAND_CHECK'
-    );
+    const dangerousCommand = getRuntimeConfig<string>('security.dangerousCommandCheck');
     if (dangerousCommand) {
       this.config.securityDangerousCommandCheck = dangerousCommand === 'true';
     }
-    const pathTraversal = configManager.env('SECURITY_PATH_TRAVERSAL_CHECK');
+    const pathTraversal = getRuntimeConfig<string>('security.pathTraversalCheck');
     if (pathTraversal) {
       this.config.securityPathTraversalCheck = pathTraversal === 'true';
     }
-    const xssProtection = configManager.env('SECURITY_XSS_PROTECTION_ENABLED');
+    const xssProtection = getRuntimeConfig<string>('security.xssProtectionEnabled');
     if (xssProtection) {
       this.config.securityXssProtectionEnabled = xssProtection === 'true';
     }
-    const unicodeSanitization = configManager.env(
-      'SECURITY_UNICODE_SANITIZATION_ENABLED'
-    );
+    const unicodeSanitization = getRuntimeConfig<string>('security.unicodeSanitizationEnabled');
     if (unicodeSanitization) {
       this.config.securityUnicodeSanitizationEnabled =
         unicodeSanitization === 'true';
     }
-    const permissionEnforcement = configManager.env(
-      'SECURITY_PERMISSION_ENFORCEMENT'
-    );
+    const permissionEnforcement = getRuntimeConfig<string>('security.permissionEnforcement');
     if (permissionEnforcement) {
       this.config.securityPermissionEnforcement =
         permissionEnforcement === 'true';
     }
 
     // 安全限制配置
-    const maxInputLength = configManager.env('SECURITY_MAX_INPUT_LENGTH');
+    const maxInputLength = getRuntimeConfig<string>('security.maxInputLength');
     if (maxInputLength) {
       this.config.securityMaxInputLength = parseInt(maxInputLength);
     }
-    const maxFilePathLength = configManager.env(
-      'SECURITY_MAX_FILE_PATH_LENGTH'
-    );
+    const maxFilePathLength = getRuntimeConfig<string>('security.maxFilePathLength');
     if (maxFilePathLength) {
       this.config.securityMaxFilePathLength = parseInt(maxFilePathLength);
     }
-    const allowedProtocols = configManager.env('SECURITY_ALLOWED_PROTOCOLS');
+    const allowedProtocols = getRuntimeConfig<string>('security.allowedProtocols');
     if (allowedProtocols) {
       this.config.securityAllowedProtocols = allowedProtocols.split(',');
     }
 
     // 日志配置
-    const logLevel = configManager.env('SECURITY_LOG_LEVEL');
+    const logLevel = getRuntimeConfig<string>('security.logLevel');
     if (logLevel) {
       const level = logLevel.toLowerCase();
       if (['debug', 'info', 'warn', 'error'].includes(level)) {

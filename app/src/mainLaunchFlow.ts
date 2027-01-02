@@ -40,10 +40,11 @@ import {
 import { join } from 'path';
 import {
   resolveProjectRoot,
-  resolveDataDir,
+  resolveDataSubDir,
   resolveOutputDir,
   resolveDownloadsDir,
   resolvePyappHome,
+  resolveStartupErrorLogPath,
   ensureDataDirectories,
   validatePathConsistency,
 } from '@openliri/infra/environment';
@@ -191,7 +192,7 @@ export async function launch(options: LaunchOptions): Promise<void> {
     error: unknown
   ): void {
     try {
-      const dir = join(resolveDataDir(), 'crashes');
+      const dir = resolveDataSubDir('crashes');
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
       const file = join(dir, `crash-${ts}.json`);
@@ -526,9 +527,7 @@ export async function launch(options: LaunchOptions): Promise<void> {
     // 写入启动错误日志供客户端读取展示
     try {
       const { writeFileSync } = await import('fs');
-      const { join } = await import('path');
-      const { resolveLogsDir } = await import('@openliri/infra/environment');
-      const logPath = join(resolveLogsDir(), 'startup-error.log');
+      const logPath = resolveStartupErrorLogPath();
       writeFileSync(
         logPath,
         `${new Date().toISOString()} 启动失败\n${String(error)}\n`

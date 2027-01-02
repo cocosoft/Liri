@@ -4,9 +4,12 @@
  */
 
 import { readFileSync, existsSync, mkdirSync } from 'fs';
-import { join, dirname } from 'path';
 import { load } from 'js-yaml';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import {
+  resolveModelsConfigPath,
+  resolvePricingConfigPath,
+  resolveProvidersConfigPath,
+} from '@openliri/infra/environment';
 
 /**
  * Provider 配置
@@ -72,7 +75,7 @@ export interface PricingConfigFile {
  * 加载 providers.yaml
  */
 export function loadProvidersConfig(): ProvidersConfigFile {
-  const configPath = join(resolvePyappHome(), 'providers.yaml');
+  const configPath = resolveProvidersConfigPath();
   if (!existsSync(configPath)) {
     return { providers: {} };
   }
@@ -83,7 +86,7 @@ export function loadProvidersConfig(): ProvidersConfigFile {
  * 加载 models.yaml
  */
 export function loadModelsConfig(): ModelsConfigFile {
-  const configPath = join(resolvePyappHome(), 'models.yaml');
+  const configPath = resolveModelsConfigPath();
   if (!existsSync(configPath)) {
     return { models: {} };
   }
@@ -94,7 +97,7 @@ export function loadModelsConfig(): ModelsConfigFile {
  * 加载 pricing.yaml
  */
 export function loadPricingConfig(): PricingConfigFile {
-  const configPath = join(resolvePyappHome(), 'pricing.yaml');
+  const configPath = resolvePricingConfigPath();
   if (!existsSync(configPath)) {
     return { pricing: {} };
   }

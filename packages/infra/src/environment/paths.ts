@@ -627,6 +627,13 @@ export function resolveAppLogPath(
   return join(resolveLogsDir(env), 'app.log');
 }
 
+/** 启动失败日志文件（app/data/logs/startup-error.log） */
+export function resolveStartupErrorLogPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveLogsDir(env), 'startup-error.log');
+}
+
 /** 会话制品目录（app/data/artifacts/） */
 export function resolveArtifactsDir(
   env: NodeJS.ProcessEnv = process.env
@@ -733,6 +740,41 @@ export function resolveUserSettingsPath(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   return join(resolvePyappHome(env), 'settings.json');
+}
+
+/** 用户 provider 配置（~/.pyapp/providers.yaml） */
+export function resolveProvidersConfigPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'providers.yaml');
+}
+
+/** 用户模型配置（~/.pyapp/models.yaml） */
+export function resolveModelsConfigPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'models.yaml');
+}
+
+/** 用户定价配置（~/.pyapp/pricing.yaml） */
+export function resolvePricingConfigPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'pricing.yaml');
+}
+
+/** 用户级 Agent 配置目录（~/.pyapp/agents/） */
+export function resolveUserAgentsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'agents');
+}
+
+/** 用户级 Profile 配置目录（~/.pyapp/profiles/） */
+export function resolveUserProfilesDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'profiles');
 }
 
 /**

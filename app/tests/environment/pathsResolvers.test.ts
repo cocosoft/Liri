@@ -29,11 +29,17 @@ import {
   resolvePluginDataDir,
   resolveExtensionFeedbackDir,
   resolveAppLogPath,
+  resolveStartupErrorLogPath,
   resolveGlobalMemoryDir,
   resolveFeatureFlagsPath,
   resolveDiagnosticsDir,
   resolveQuickNotesDir,
   resolveOutputNotebooksDir,
+  resolveProvidersConfigPath,
+  resolveModelsConfigPath,
+  resolvePricingConfigPath,
+  resolveUserAgentsDir,
+  resolveUserProfilesDir,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -213,6 +219,25 @@ describe('user path resolvers', () => {
     const result = resolveAppLogPath({ LIRI_DATA_DIR: '/data/path' });
     expect(result).toContain('logs');
     expect(result).toContain('app.log');
+  });
+
+  it('should resolve startup error log path', () => {
+    const result = resolveStartupErrorLogPath({ LIRI_DATA_DIR: '/data/path' });
+    expect(result).toContain('logs');
+    expect(result).toContain('startup-error.log');
+  });
+
+  it('should resolve provider/model/pricing config paths', () => {
+    const env = { LIRI_HOME: '/home/user/.pyapp' };
+    expect(resolveProvidersConfigPath(env)).toContain('providers.yaml');
+    expect(resolveModelsConfigPath(env)).toContain('models.yaml');
+    expect(resolvePricingConfigPath(env)).toContain('pricing.yaml');
+  });
+
+  it('should resolve user agents and profiles dirs', () => {
+    const env = { LIRI_HOME: '/home/user/.pyapp' };
+    expect(resolveUserAgentsDir(env)).toContain('agents');
+    expect(resolveUserProfilesDir(env)).toContain('profiles');
   });
 
   it('should resolve global memory dir', () => {

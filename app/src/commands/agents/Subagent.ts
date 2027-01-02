@@ -13,8 +13,8 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import {
-  resolvePyappHome,
   resolveProjectRoot,
+  resolveUserAgentsDir,
 } from '@openliri/infra/environment';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -173,7 +173,7 @@ function showHelp(): CommandResult {
  */
 function getAgentsDirs(): { source: AgentSource; dir: string }[] {
   return [
-    { source: 'userSettings', dir: join(resolvePyappHome(), 'agents') },
+    { source: 'userSettings', dir: resolveUserAgentsDir() },
     {
       source: 'projectSettings',
       dir: join(resolveProjectRoot(), '.pyapp', 'agents'),
@@ -410,7 +410,7 @@ async function createAgentFile(
 ): Promise<string> {
   // 分发前置「写路径不落安装目录」：新建 Agent 一律落用户级目录
   // （与 getAgentsDirs() 的 userSettings 来源一致；项目级 `.pyapp/agents` 仅只读兼容）
-  const agentsDir = join(resolvePyappHome(), 'agents');
+  const agentsDir = resolveUserAgentsDir();
 
   if (!existsSync(agentsDir)) {
     await mkdir(agentsDir, { recursive: true });

@@ -150,10 +150,10 @@ OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归
 |---|---|---|
 | PATH-0 目录/owner 表 | 出 StorageLayout 表：类别→resolver/scope/owner/retention/清理入口；盘点所有 `paths.ts` resolver 与直接 join 调用点 | 表覆盖所有目录；direct join 清单分类 |
 | PATH-1 typed resolver/API | 为目录类别提供 typed handle/唯一 accessor；统一 `resolveLogsDir`/`resolveSessionsDir`/`resolveOutputDir` 等边界与文档 | 业务模块可只依赖 typed API；类型/文档一致 |
-| PATH-2 迁移直接拼接 | 按 owner 迁移当前候选 175 文件/213 处（先 skills/MCP/prompt/entrypoints 等高命中）；保留合法测试/迁移白名单 | 业务代码 direct join 仅剩白名单；负向门禁 |
+| PATH-2 迁移直接拼接 | 按 owner 迁移当前候选 165 文件/188 处（先 skills/MCP/prompt/entrypoints 等高命中）；保留合法测试/迁移白名单 | 业务代码 direct join 仅剩白名单；负向门禁 |
 | PATH-3 legacy/env fallback 收口 | 与 #2943/CFG-3 协同：运行时删除 `PYAPP_PROJECT_DIR`、`SESSION_LEGACY_ROOTS` 等回退；迁移逻辑移独立模块（无兼容策略 §1.3） | 运行时无旧 env/目录 fallback；测试覆盖旧 env 不影响行为 |
 | PATH-4 清理/retention 接入 | 每个目录类别接入既有 Retention/清理 owner；校验孤儿/临时/备份策略；与 #2786/#2789/#2891 等不冲突 | 目录生命周期可审计；保留/清理测试通过 |
-| PATH-5 门禁 | 禁止业务代码直接数据根 join/硬编码 `.pyapp` 目录；`validatePathConsistency` 覆盖所有入口；负向自证（direct join 棘轮已落地：175 文件/213 处；硬编码目录/typed API 门禁待续） | 负向样例红；路径一致性测试通过 |
+| PATH-5 门禁 | 禁止业务代码直接数据根 join/硬编码 `.pyapp` 目录；`validatePathConsistency` 覆盖所有入口；负向自证（direct join 棘轮已落地：165 文件/188 处；硬编码目录/typed API 门禁待续） | 负向样例红；路径一致性测试通过 |
 
 ### 3.4 0.5.0 最小范围
 
@@ -176,6 +176,7 @@ PATH-0 表 + PATH-1 typed API 边界 + PATH-3 运行时旧 fallback 清理（与
 - **PATH-2 第十批（2027-01-02）**：`paths.ts` 新增 `resolveQuickNotesDir`/`resolveOutputNotebooksDir`（resolver 92→94）；notebook-store（4）、knowledge-handlers（1）、NoteCaptureHook（1）、NoteSearch（3）共 9 处迁移，4 文件 direct join 9→0；全仓 287→280 处（180→176 文件），paths.ts 67，候选 222→213（179→175 文件），PATH-5 基线同步下调为 175/213。验证：路径/笔记本/速记定向 62 文件 177 pass / 0 fail（1073 expect，其中 pathsResolvers 46 pass / 77 expect）；app/infra/hooks/tool-code tsc 0；app/infra/hooks/tool-code 定向 ESLint 0 errors；directJoinGate 2 pass（537 expect）。
 - **PATH-5 direct join 棘轮（2027-01-02）**：新增 `.trae/architecture/direct-join-baseline.json` 与 `app/tests/gates/directJoinGate.test.ts`，按文件冻结当前扫描口径下未迁移的 175 文件/213 处（paths.ts 排除；已随 agentMemory、coreApiAppDepsFacades、runtime/diagnostics 与 notebook/quick-notes 迁移下调）；新增文件/计数增加失败、下降允许、metadata 校验与正负合成自证；沿用 PATH-0 legacy 根/目录 resolver 名单，不覆盖规范目录内子路径。验证：门禁 2 pass / 0 fail（537 expect）、app tsc 0、定向 ESLint 0；硬编码 `.pyapp` 与 typed API 门禁仍待续。
 - **PATH-2 第十一批（2027-01-02）**：`StorageOptimizationService`（2）、`Export`（3）、`tenantPurge`（2）、`reporting`（2）、`ExitRecorder`（2）改用既有 `resolveDataSubDir`；`MemoryRetriever`（2）改用 `resolveUserSettingsPath()`/`resolveMemoryDir()`；`MemoryPromptBuilder`（2）改用 `resolveGlobalMemoryDir()`。7 文件 direct join 15→0；全仓 169 文件/265 处，候选 168 文件/198 处，PATH-5 基线同步下调为 168/198。验证：路径/direct-join 门禁与相关路径、内存、租户清理、退出记录、PDCA 报告回归 **83 pass / 0 fail（745 expect）**；`directJoinGate` 单跑 2 pass / 0 fail（516 expect）；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra` 通过；改动文件 ESLint 0 error。
+- **PATH-2 第十二批（2027-01-02）**：`paths.ts` 新增 6 个用户/日志 resolver（resolver 94→100）；`ConfigLoader`（3）、`ProfileManager`（3）、`mainLaunchFlow`（2）与 `Subagent` 用户 agents 目录（2）共迁移 10 处 direct join；4 文件合计 direct join 11→1（Subagent 3→1 保留项目 `.pyapp/agents` 只读兼容）；全仓 166 文件/261 处，候选 165 文件/188 处，PATH-5 基线同步下调为 165/188。验证：resolver/direct-join/ConfigLoader/Profile 回归 **64 pass / 0 fail（625 expect）**；`directJoinGate` 单跑 2 pass / 0 fail（507 expect）；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra`/`lint:consts` 通过；改动文件 ESLint 0 error。
 
 ---
 

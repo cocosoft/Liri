@@ -23,8 +23,8 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { load as yamlLoad } from 'js-yaml';
 import {
-  resolveProjectRoot,
-  resolvePyappHome,
+  resolveConfigDir,
+  resolveUserProfilesDir,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/kernel/loggerFacade';
 
@@ -71,17 +71,17 @@ export function getBuiltinProfilesDir(): string {
     'profiles'
   );
   if (existsSync(moduleRelative)) return moduleRelative;
-  return join(resolveProjectRoot(), 'app', 'config', 'layers', 'profiles');
+  return join(resolveConfigDir(), 'layers', 'profiles');
 }
 
 /** 项目 profile 目录 */
 export function getProjectProfilesDir(): string {
-  return join(resolvePyappHome(), 'profiles');
+  return resolveUserProfilesDir();
 }
 
 /** 用户 profile 目录 */
 export function getUserProfilesDir(): string {
-  return join(resolvePyappHome(), 'profiles');
+  return resolveUserProfilesDir();
 }
 
 /** 受控保护：禁止用户/项目覆盖的内置 Profile */

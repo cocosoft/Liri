@@ -20,9 +20,12 @@
 | `artifacts/eventloop-blocks/` | ArtifactRetention | 7 天 + 最多 30 份 | eventLoopBlockKeepDays / eventLoopBlockMaxCount |
 | `inbox` 终态行 | ArtifactRetention | 30 天（数据库行回收） | inboxKeepDays / purgeInboxRows |
 
-## 待续 / 缺口
+## 收口决策 / 边界（2027-01-02）
 
-- `semantic-index/`：由 knowledge 语义索引使用，存在手动清空/重建入口（semantic-index-handlers），未见自动时间保留策略，需补 owner/retention 决策。
-- `transcripts/`、`fts-index/`：旧链布局；`tenantPurge.ts` 注释显示随旧链清理，诊断报告当前为 0 文件，若再次出现需登记。
-- `projects/<id>/items.db` 等项目库：随项目删除，暂无时间 aging 策略，待 owner 复核。
-- data 根下其余目录（attachments、pairings、knowledge、workspace、temp 等）与 app.db 表级清单：ST-0/ST-1 后续补齐。ST-4 已核对闭环：`app.log.<时间戳>` 由 `ArtifactRetention` 按 14 天/100MB 总量预算清理且活跃 `app.log` 不删；`security-audit.log` 由 `SecurityAuditLogger` 10MB×10 轮转，默认参数引用 `LOG_RETENTION_POLICY`，均有测试覆盖；旧 FTS 分片实现 `FTSIndexStore`/`FTS5SearchEngine` 已不在当前树，会话搜索经 kernel hook，`skippedShards` 恒 0，无 shard 孤儿清理对象。
+- `semantic-index/`：owner=`knowledge`，属**可重建派生缓存**；保留手动清空/重建入口（`semantic-index-handlers`），不自动按时间删除（避免删掉活跃索引导致全量重建抖动）。体积由 `report:data-retention` 诊断读数监控，复审 2027-06-30；若后续需要自动配额，另行接入重建/降级流程。
+- `transcripts/`、`fts-index/`：旧链布局；随旧链清理，诊断报告当前为 0 文件，若再次出现需登记。
+- `projects/<id>/items.db` 等项目库：随项目删除（项目生命周期 owner），不做跨项目时间 aging。
+- ST-1 新增大表按时间 retention：`llm_call_records`（`LLMTracker.pruneBefore` / `pruneLLMCallRecordsBefore`）与 `skill_usage_records`（`SkillDB.pruneUsageBefore`）接入 `analyticsRetentionBootstrap` 的 30 天/6 小时调度；`query_logs` / `model_usage_logs` 原已接入；`task_audit_log` 明确保留审计。测试：`tests/monitoring/retentionPruneTables.test.ts`（2 pass）。
+- ST-2 备份：`BackupManager` 保留上限（maxBackups=7 / maxTotalBytes=1536MB）+ 恢复演练测试；ST-4 日志/FTS 闭环（`app.log.<时间戳>` 14 天/100MB、活跃 app.log 不删；`security-audit.log` 10MB×10 轮转并引用 `LOG_RETENTION_POLICY`；旧 FTS 分片实现已不在当前树）。
+- ST-6 安全约束：`ArtifactRetention` 只触碰白名单目录、按 mtime 判龄且保留最近 1 份、单点失败 warn 继续；回归 `tests/session/artifactRetention.test.ts` / `tests/infra/backupManagerRetention.test.ts` / `tests/infra/backupManagerRestore.test.ts` 共 **26 pass / 0 fail**（2027-01-02 复跑）。
+- data 根下其余目录（attachments、pairings、knowledge、workspace、temp 等）：归各自 owner 的管理/清理入口，当前由 `report:data-retention` 统一读数；后续新增目录须在 ST-0 清单登记。

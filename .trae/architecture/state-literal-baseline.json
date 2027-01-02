@@ -722,7 +722,6 @@
       "packages/agent/src/agent/orchestration/RemoteChannelAdapter.ts",
       "packages/agent/src/agent/remote/RemoteAgentExecutor.ts",
       "packages/agent/src/agent/remote/types.ts",
-      "packages/channels/src/channels/bridge/ChannelBridgeAdapter.ts",
       "packages/channels/src/channels/claude/ClaudeChannel.ts",
       "packages/channels/src/channels/claude/monitor.ts",
       "packages/channels/src/channels/dingtalk/monitor.ts",
@@ -865,7 +864,6 @@
       "client/src/utils/connectionBannerState.ts",
       "packages/agent/src/agent/remote/RemoteAgentExecutor.ts",
       "packages/agent/src/agent/remote/types.ts",
-      "packages/channels/src/channels/bridge/ChannelBridgeAdapter.ts",
       "packages/channels/src/channels/claude/monitor.ts",
       "packages/channels/src/channels/dingtalk/monitor.ts",
       "packages/channels/src/channels/discord/monitor.ts",
@@ -2343,7 +2341,6 @@
       "client/src/components/ChatArea/SessionOrganizationPanel.tsx",
       "client/src/components/views/ProjectsPage.tsx",
       "client/src/services/sessionService.ts",
-      "packages/channels/src/channels/bridge/ChannelBridgeAdapter.ts",
       "packages/channels/src/channels/dmPolicyFallback.ts",
       "packages/channels/src/channels/policy/DmPolicy.ts",
       "packages/channels/src/channels/routing/pendingQuestions.ts",
@@ -2369,7 +2366,6 @@
       "app/src/cli/maintenanceCommand.ts",
       "app/src/infrastructure/http/handlers/channelMobileHealthHandlers.ts",
       "packages/channels/src/channels/base/BaseChannelPlugin.ts",
-      "packages/channels/src/channels/bridge/ChannelBridgeAdapter.ts",
       "packages/channels/src/channels/dingtalk/DingTalkChannel.ts",
       "packages/channels/src/channels/discord/DiscordChannel.ts",
       "packages/channels/src/channels/dmPolicyFallback.ts",
@@ -3490,8 +3486,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2027-01-02 状态机 P2 批次2：目录新增 21 台（embeddingCircuit/llamaServer/settlementOutbox/workbenchExtension/persistentTaskQueue/ticketAssignment/ticketReport/devicePairing/wechatCli/governanceToolExecution/approvalWorkflow/execApproval/enterpriseSandbox/incident/knowledgeTaskQueue/officeEditSession/teammate/agentRun/agentRunPersisted/officeCliInstall/officeCliInstallDoc），按 Register-or-Fail 收编新词汇存量合法出现点",
-  "generatedAt": "2027-01-01T23:17:25.176Z",
+  "reason": "2027-01-02 state-machine closeout: drop ghost file from deleted ChannelBridgeAdapter",
+  "generatedAt": "2027-01-02T06:30:36.204Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

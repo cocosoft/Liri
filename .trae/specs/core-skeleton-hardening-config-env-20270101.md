@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→**0** 迁移完成（平台 env 36 单列，注册表 318 envVar，定义拆分 runtimeConfigDefinitions part1–part4）；CFG-4 已落 ownership 元数据 + 快照 hash/来源一致性测试，layers 边界/诊断接线待续；CFG-5 部分收口；后续计划见 followup）** —— 实施记录见 §7–§41；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→**0** 迁移完成（平台 env 36 单列，注册表 318 envVar，定义拆分 runtimeConfigDefinitions part1–part4）；CFG-4 已落 ownership 元数据（含 cli-diagnostic 角色）+ 快照 hash/来源测试 + ConfigLayersService 边界决策/守卫，YAML 直读门禁与诊断接线待续；CFG-5 部分收口；后续计划见 followup）** —— 实施记录见 §7–§42；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -504,3 +504,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 - **验证（实跑）**：`bun test tests/config` → 211 pass / 0 fail；app `tsc` 0；`lint:env-access` ✅；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:state-ratchet` 仅余外部 `startCronEngine.ts`。
 
 **尚未实施（如实）**：CFG-4 其余（ConfigLayersService 边界 / UnifiedConfigManager 决策、YAML 直读门禁、诊断面接入 ownership）；CFG-5 剩余；followup legacy cleanup 9 项。
+
+## 42. 实施记录（2027-01-02，Round 36 / CFG-4 · ConfigLayersService 边界决策 + 守卫）
+
+- **决策**：YAML layers（profile/bundle/home patch）冻结为 CLI `config dump/explain/reload` 的只读解析/诊断能力；不写回 ConfigManager / RuntimeConfigSnapshot，不是运行时配置源；运行时配置唯一源是 ConfigManager 的 sync sources + env + registry。
+- **登记更新**：`configOwnership.ts` 新增 `cli-diagnostic` 角色；`config-layers` 由 `config-source` 改为 `cli-diagnostic`，`configOwnership.test.ts` 同步。
+- **新增守卫** `app/tests/config/configLayersBoundary.test.ts`（4 例）：resolveLayersConfig 生产消费点仅 `app/src/cli/handlers/configHandler.ts`；resolveLayers 仅 UnifiedConfigManager + ConfigLayersService；ConfigManager 不依赖 layers；ConfigLayersService 不写 ConfigManager/快照。
+
+**验证（实跑）**：`bun test tests/config` → 215 pass / 0 fail；infra/app `tsc` 0；`lint:env-access` ✅；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-4 YAML/配置文件直读盘点与门禁、诊断面接入 ownership；CFG-5 剩余；followup legacy cleanup 9 项。

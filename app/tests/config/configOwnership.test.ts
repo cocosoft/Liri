@@ -47,6 +47,7 @@ describe('Config ownership 登记（CFG-4）', () => {
       expect(entry.description.trim().length).toBeGreaterThan(0);
       expect([
         'config-source',
+        'cli-diagnostic',
         'domain-local',
         'capability-snapshot',
       ]).toContain(entry.role);
@@ -67,6 +68,7 @@ describe('Config ownership 登记（CFG-4）', () => {
     );
     expect(getConfigFileOwner('workspace-config')?.role).toBe('domain-local');
     expect(getConfigFileOwner('global-config')?.role).toBe('config-source');
+    expect(getConfigFileOwner('config-layers')?.role).toBe('cli-diagnostic');
   });
 
   test('诊断可查询 runtime key 的 owner（已知 key / 未登记 key）', () => {

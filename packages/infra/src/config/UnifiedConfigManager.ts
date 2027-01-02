@@ -452,6 +452,9 @@ export class UnifiedConfigManager {
    * 配置层叠解析（步骤 4：ConfigLayers 挂 UnifiedConfigManager 之下，11.2 P1-3）。
    * 委托 ConfigLayersService 执行 11 层合并 + 归属校验（providerId/modelId 存在性）。
    * 动态导入避免 @openliri/infra/config → layers/ConfigLayersService 循环依赖。
+   *
+   * 边界（CFG-4）：仅 CLI 预览/诊断（`config dump/explain/reload`）；返回合并结果，不写回
+   * ConfigManager 源配置、不触碰 RuntimeConfigSnapshot。运行时配置唯一源仍是 ConfigManager。
    */
   async resolveLayersConfig(
     opts?: import('./layers/ConfigLayersService').ResolveLayersOptions

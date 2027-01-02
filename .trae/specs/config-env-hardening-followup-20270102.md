@@ -6,7 +6,7 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 35 后）
+## 0. 当前快照（2027-01-02，Round 36 后）
 
 | 项 | 值 |
 |---|---|
@@ -91,16 +91,16 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 ## 3. CFG-4 层/边界收口
 
 已完成（本轮）：
-- 新增 `packages/infra/src/config/configOwnership.ts`（`CONFIG_FILE_OWNERS` / `getConfigFileOwner` / `getConfigOwnershipSnapshot` / `getRuntimeConfigKeyOwner`），从 `@openliri/infra/config` 导出；每类配置文件登记 owner/location/role（config-source / domain-local / capability-snapshot）；诊断可查询 runtime key owner。
+- 新增 `packages/infra/src/config/configOwnership.ts`（`CONFIG_FILE_OWNERS` / `getConfigFileOwner` / `getConfigOwnershipSnapshot` / `getRuntimeConfigKeyOwner`），从 `@openliri/infra/config` 导出；每类配置文件登记 owner/location/role（config-source / cli-diagnostic / domain-local / capability-snapshot）；诊断可查询 runtime key owner。
 - `app/tests/config/configOwnership.test.ts`：元数据完整性、environmentProfile=capability-snapshot、workspace-config=domain-local、key owner 查询、**RuntimeConfigSnapshot 只能由 ConfigManager 写入**（单一来源源码守卫）。
 - `environmentProfile.ts` 头部明确“非配置快照（capability-snapshot）”；`LiriConfigManager` 现状确认不读 env/configManager（domain-local）。
 
 待续：
-1. `ConfigLayersService`（YAML profile/bundle/home patch）当前是 `UnifiedConfigManager.resolveLayersConfig` 的“合并解析器”，结果返回 CLI（`configHandler.ts` 调用），**尚未作为 ConfigManager 的输入层写回/统一**；需要定方案：合并源注入 ConfigManager，还是冻结为 CLI 诊断能力并明确边界。推荐：将 YAML layers 作为 ConfigManager 输入源之一（owner=infra/config-layers），避免两套运行时配置源。
-2. 决策 `UnifiedConfigManager` 与 `ConfigManager` 分工：若仅 `resolveLayersConfig` 一个方法仍被 CLI 消费，可考虑删除/降级为诊断入口，保留单一实现。
+1. ✅ 已决策（2027-01-02，Round 36）：`ConfigLayersService` 冻结为 **CLI `config dump/explain/reload` 只读解析/诊断能力**——只读出 ConfigManager 5 源并合并/校验，不写回 ConfigManager / RuntimeConfigSnapshot，不是运行时配置源；运行时配置唯一源 = ConfigManager（sync sources + env + registry）。YAML layers 变更需显式落到 ConfigManager 源文件才生效。`configOwnership` 中 `config-layers` 角色改为 `cli-diagnostic`。
+2. ✅ 已决策（2027-01-02，Round 36）：`UnifiedConfigManager.resolveLayersConfig` 保留为 CLI 只读入口（唯一消费方 `app/src/cli/handlers/configHandler.ts`），托管其余 ConfigLoader/HotReloader/VersionController 编排；新增 `app/tests/config/configLayersBoundary.test.ts` 守卫：调用方仅 CLI、ConfigManager 不依赖 layers、layers 服务不调用 ConfigManager 写 API/不写快照。
 3. 增加“业务模块不得绕过 accessor 直接读 YAML/配置文件”的门禁（可仿 `lint:env-access` 的扫描/棘轮思路；先盘点直接 `readFileSync` YAML 的调用面）。
 4. ✅ 已完成（2027-01-02，Round 35）：新增 `app/tests/config/runtimeConfigSnapshot.test.ts`（4 例），固定“同值同 hash、源变更 sourceFingerprint 变化、运行时值变 fingerprint 变化、revision 递增、ConfigManager.saveGlobalConfig/mutateConfigFile 写入后快照元信息同步更新”。
-5. 诊断面接入：把 `getConfigOwnershipSnapshot()` / `getRuntimeConfigKeyOwner()` 接到诊断/健康接口（当前仅导出 API）。
+5. 诊断面接入：把 `getConfigOwnershipSnapshot()` / `getRuntimeConfigKeyOwner()` 接到诊断/健康接口（当前仅导出 API）。注意 `app/src/runtime/diagnostics.ts` 诊断包声明“只收集 9 项，禁止扩展”，接入需另选诊断/健康接口并同步 api-spec/测试。
 
 ## 4. CFG-5 环境变量命名与文档
 

@@ -44,6 +44,11 @@ const logger = getLogger('config:layers:ConfigLayersService');
 /**
  * 配置层叠服务（步骤 4：挂在 UnifiedConfigManager 之下的统一入口，11.2 P1-3）。
  * 编排：选 Profile → 加载 Profile/Bundle → 取现有 5 源 → 11 层合并 → 归属校验。
+ *
+ * 边界（CFG-4 决策，2027-01-02）：本服务是 **CLI `config dump/explain/reload` 的只读层叠解析/
+ * 诊断能力**，只读取 ConfigManager 的现有 5 源，不写回 ConfigManager / RuntimeConfigSnapshot，
+ * 也不是运行时配置源；运行时配置由 ConfigManager 的 sync sources + env + runtimeConfigRegistry 提供。
+ * 需要 profile 生效的变更必须显式落到 ConfigManager 的源文件。
  */
 
 export interface ResolveLayersOptions {
@@ -172,6 +177,7 @@ async function buildReferenceCheckers(): Promise<{
 
 /**
  * 执行配置层叠完整管线（11 层 + 归属校验）。
+ * 只读：不修改 ConfigManager 的源配置 / 运行时快照（调用方限 CLI 预览与诊断）。
  */
 export async function resolveLayers(
   opts: ResolveLayersOptions = {}

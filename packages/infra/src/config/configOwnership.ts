@@ -6,7 +6,8 @@
  * - 诊断可查询 runtime key 的 owner（复用 `RUNTIME_CONFIG_DEFINITIONS`，不另立事实源）。
  *
  * 角色口径：
- * - `config-source`：进入统一配置契约（ConfigManager / ConfigLayersService 合并源）；
+ * - `config-source`：进入统一配置契约（ConfigManager 的 sync sources）；
+ * - `cli-diagnostic`：仅 CLI 配置预览/诊断解析的只读合并能力，不写回运行时配置源；
  * - `domain-local`：独立 domain API（如工作区 `.liri/`），不得读全局 env；
  * - `capability-snapshot`：能力/运行态快照，**不是配置**（不进入 ConfigManager /
  *   RuntimeConfigSnapshot / runtimeConfigRegistry）。
@@ -21,6 +22,7 @@ import {
 
 export type ConfigFileContractRole =
   | 'config-source'
+  | 'cli-diagnostic'
   | 'domain-local'
   | 'capability-snapshot';
 
@@ -89,9 +91,9 @@ export const CONFIG_FILE_OWNERS: readonly ConfigFileOwner[] = [
     owner: 'infra/config-layers',
     location:
       'app/config/layers/{profiles,bundles}/*.yaml、~/.pyapp/{profiles,bundles}/*.yaml、~/.pyapp/patches.yaml',
-    role: 'config-source',
+    role: 'cli-diagnostic',
     description:
-      'YAML profile/bundle/home patch 合并源（ConfigLayersService 编排；经 UnifiedConfigManager.resolveLayersConfig 返回）',
+      'YAML profile/bundle/home patch 只读合并源：仅由 ConfigLayersService 解析供 CLI config dump/explain 预览，不写回 ConfigManager / RuntimeConfigSnapshot（运行时配置唯一源仍是 ConfigManager）',
   },
   {
     kind: 'workspace-config',

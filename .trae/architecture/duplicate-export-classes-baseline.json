@@ -2,42 +2,57 @@
   "version": 1,
   "owner": "core-skeleton-governance",
   "reviewBy": "2027-06-30",
-  "reason": "2027-01-02 #2961 DC-3：冻结现有 5 组同包重复导出类；新增同包同名导出类必须登记才可通过；跨包同名暂按领域隔离处理，DC-0 分类待续",
+  "reason": "2027-01-02 #2961 DC-3：冻结现有 5 组同包重复导出类（逐条 owner/reason/reviewBy=2027-06-30）；新增同包同名导出类必须登记才可通过；跨包同名按领域隔离分类",
   "entries": [
     {
       "name": "KeybindingManager",
       "files": [
         "app/src/keybindings/keybindingManager.ts",
         "app/src/keybindings/keybindings.ts"
-      ]
+      ],
+      "owner": "app-keybindings",
+      "reason": "V1/V2 双实现均活跃（actions.ts 用 V1，index 导出 V1/V2 别名）；DC-1 评估合并或明确命名",
+      "reviewBy": "2027-06-30"
     },
     {
       "name": "ToolManager",
       "files": [
         "app/src/tools/ToolManager.ts",
         "app/src/tools/core/ToolManager.ts"
-      ]
+      ],
+      "owner": "app-tools",
+      "reason": "主管理器 + CC 兼容包装均活跃；DC-1 评估收敛",
+      "reviewBy": "2027-06-30"
     },
     {
       "name": "ErrorBoundary",
       "files": [
         "client/src/components/views/image/ErrorBoundary.tsx",
         "client/src/components/views/office/components/ErrorBoundary.tsx"
-      ]
+      ],
+      "owner": "client-ui",
+      "reason": "两个 UI 本地错误边界，按 UI 领域隔离保留；仅复核命名",
+      "reviewBy": "2027-06-30"
     },
     {
       "name": "PerformanceAnalyzer",
       "files": [
         "packages/infra/src/monitoring/performance/PerformanceAnalyzer.ts",
         "packages/infra/src/performance/PerformanceAnalyzer.ts"
-      ]
+      ],
+      "owner": "infra-performance",
+      "reason": "旧实现已标 @deprecated 但仍被 CLI/DataArchivalStrategy 引用；DC-1 迁移消费者后删除",
+      "reviewBy": "2027-06-30"
     },
     {
       "name": "CacheManager",
       "files": [
         "packages/infra/src/performance/CacheAndLazyLoading.ts",
         "packages/infra/src/utils/cache.ts"
-      ]
+      ],
+      "owner": "infra-performance",
+      "reason": "两套缓存实现；utils 被广泛引用，DC-1 评估合并/删除",
+      "reviewBy": "2027-06-30"
     }
   ]
 }

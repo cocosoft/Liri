@@ -64,15 +64,14 @@ function packageOf(rel: string): string {
 }
 
 /** 纯函数：给定文件内容，找出同一 package 内重复导出的 class（供负向自证） */
-function findSamePackageDuplicates(
-  entries: SourceEntry[]
-): DuplicateGroup[] {
+function findSamePackageDuplicates(entries: SourceEntry[]): DuplicateGroup[] {
   const byName = new Map<string, Map<string, string[]>>();
   for (const { file, text } of entries) {
     const stripped = text
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '');
-    const re = /^\s*export\s+(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/gm;
+    const re =
+      /^\s*export\s+(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/gm;
     let m: RegExpExecArray | null;
     while ((m = re.exec(stripped)) !== null) {
       const name = m[1];
@@ -93,15 +92,11 @@ function findSamePackageDuplicates(
     }
   }
   return groups.sort(
-    (a, b) =>
-      a.name.localeCompare(b.name) || a.package.localeCompare(b.package)
+    (a, b) => a.name.localeCompare(b.name) || a.package.localeCompare(b.package)
   );
 }
 
-function baselineKey(entry: {
-  name: string;
-  files: string[];
-}): string {
+function baselineKey(entry: { name: string; files: string[] }): string {
   return `${entry.name}\u0000${[...entry.files].sort().join('\u0000')}`;
 }
 
@@ -110,7 +105,13 @@ function loadEntries(): Array<{ name: string; files: string[] }> {
     version?: number;
     owner?: string;
     reviewBy?: string;
-    entries?: Array<{ name?: unknown; files?: unknown }>;
+    entries?: Array<{
+      name?: unknown;
+      files?: unknown;
+      owner?: unknown;
+      reason?: unknown;
+      reviewBy?: unknown;
+    }>;
   };
   expect(raw.version).toBe(1);
   expect(raw.owner?.trim().length ?? 0).toBeGreaterThan(0);
@@ -120,6 +121,18 @@ function loadEntries(): Array<{ name: string; files: string[] }> {
   return entries.map((e) => {
     expect(typeof e.name).toBe('string');
     expect(Array.isArray(e.files) && e.files.length === 2).toBe(true);
+    expect(
+      typeof e.owner === 'string' && e.owner.trim().length > 0,
+      `${String(e.name)} 缺少逐项 owner`
+    ).toBe(true);
+    expect(
+      typeof e.reason === 'string' && e.reason.trim().length > 0,
+      `${String(e.name)} 缺少逐项 reason`
+    ).toBe(true);
+    expect(
+      typeof e.reviewBy === 'string' ? e.reviewBy : '',
+      `${String(e.name)} 缺少逐项 reviewBy`
+    ).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     return {
       name: e.name as string,
       files: (e.files as string[]).sort(),

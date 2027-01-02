@@ -111,9 +111,9 @@ const STRUCTURED_RESULT_WRITER =
 const STRUCTURED_PUSH =
   /\.push\s*\(\s*\{[^}]*(?:\b(?:error|errors|severity)\b|\b(?:ok|success|valid)\s*:\s*false\b)[^}]*\}/;
 
-/** 失败集合写入（errors/failedIds/failures 等数组累积失败信息） */
+/** 失败集合写入（errors/failedIds/failures/issues/warnings 等数组累积失败信息） */
 const FAILURE_COLLECTION_PUSH =
-  /\b(?:errors|failures|failed[A-Za-z0-9_$]*)\.push\s*\(/;
+  /\b(?:errors|failures|failed[A-Za-z0-9_$]*|issues|warnings)\.push\s*\(/;
 
 /** 结构化 HTTP 错误响应（res.end(JSON.stringify({ success:false/error }))） */
 const STRUCTURED_RESPONSE =
@@ -445,6 +445,11 @@ function runSelfTest(): string[] {
     {
       name: 'structured-failure-collection-push',
       src: 'function f(){ const errors=[]; try { a(); } catch (e) { errors.push(String(e)); } return errors; }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-issue-collection-push',
+      src: 'function f(){ const issues=[]; try { a(); } catch (e) { issues.push(String(e)); } return { ok: issues.length === 0, issues }; }',
       expect: { catchTotal: 1, structured: 1 },
     },
     {

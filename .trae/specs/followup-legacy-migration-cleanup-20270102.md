@@ -37,7 +37,7 @@
 
 **结果（2027-01-02）**：删除 `GoalMetricsService._migrateSchema`；删除 `SqliteTaskStore.migrateSchema`（含 task_states/usage_records/kanban_cards 补列、migrateUsageOwnerKey/migrateKanbanColumn）与 `retireDeadWorkItemsTable`；将 `idx_usage_owner`、`idx_kanban_owner`/`idx_kanban_team`/`idx_kanban_deleted` 移入 `TASKS_SCHEMA`/`KANBAN_SCHEMA`；`workItemsTableRetirement.test.ts` 仅保留新库 schema 断言；新增 `taskSchemaIndexes.test.ts`；`goalMetricsService.test.ts` 注释同步。验证：goalMetrics/workItems/taskSchemaIndexes 5 pass；`tests/tasks` 1588 pass / 5 fail（cronExecutionModePersistence、pdcaStepVerdict、planDrivenStepDependency，均为既有/外部，且不导入 tasks/db）；app tsc 0；lint:env-access / arch（0 错 1 警告为外部 modelRoutingGuard.ts）/ doc-code 通过。提交：`refactor(tasks): remove legacy task DB migrations`。
 
-### 2. 清理 ChannelRegistry 旧 `owner_key` 列迁移
+### 2. ✅ 已完成（2027-01-02）：清理 ChannelRegistry 旧 `owner_key` 列迁移
 
 涉及文件：
 - `packages/channels/src/channels/registry/ChannelRegistry.ts`：`migrateOwnerKeyColumn`
@@ -50,6 +50,8 @@
 验收：
 - 频道配置读写、按 owner 隔离查询测试通过；
 - `tsc --noEmit -p app/tsconfig.json` 通过（如涉及包级类型检查一并执行）。
+
+**结果（2027-01-02）**：确认 `createTable` 的 `channel_configs` DDL 已含 `owner_key`；删除 `migrateOwnerKeyColumn()` 及 `initPersistence()` 调用；`handleError` 保留（其他路径仍用）。验证：`bun test tests/channels` → 831 pass / 0 fail；app / channels tsc 0。提交：`refactor(channels): remove legacy owner_key column migration`。
 
 ### 3. 评估并清理 CacheSystem 旧缓存格式迁移
 

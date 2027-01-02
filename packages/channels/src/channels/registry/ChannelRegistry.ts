@@ -280,8 +280,6 @@ export class ChannelRegistry extends EventEmitter {
     });
 
     await this.createTable();
-    // 多租户 P3：存量库补 owner_key 列（幂等；NULL ⇒ 本地/部署级配置）
-    await this.migrateOwnerKeyColumn();
     await this.loadSavedConfigs();
 
     // 迁移：归一化通道名称为小写（消除大小写不一致导致的重复行）
@@ -322,38 +320,6 @@ export class ChannelRegistry extends EventEmitter {
           updated_at INTEGER NOT NULL DEFAULT 0
         )`,
         (err: Error | null) => (err ? reject(err) : resolve())
-      );
-    });
-  }
-
-  /**
-   * 多租户 P3：为存量库补 `owner_key` 列（幂等）。
-   *
-   * 存量行的 `owner_key` 为 `NULL` ⇒ 视为本地/部署级配置（与改造前逐字一致）。
-   */
-  private migrateOwnerKeyColumn(): Promise<void> {
-    return new Promise((resolve) => {
-      this.db!.all(
-        'PRAGMA table_info(channel_configs)',
-        (err: Error | null, rows: Array<{ name: string }>) => {
-          if (err || !rows?.some((r) => r.name === 'owner_key')) {
-            // 列已存在（旧库升级后）或探测失败 ⇒ 尝试 ALTER；已存在时报错也无害
-            this.db!.run(
-              'ALTER TABLE channel_configs ADD COLUMN owner_key TEXT',
-              (alterErr: Error | null) => {
-                if (alterErr && !/duplicate column/i.test(alterErr.message)) {
-                  handleError(alterErr, {
-                    module: 'channels:registry',
-                    action: 'migrateOwnerKeyColumn',
-                  });
-                }
-                resolve();
-              }
-            );
-            return;
-          }
-          resolve();
-        }
       );
     });
   }

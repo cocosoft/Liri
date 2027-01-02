@@ -1,6 +1,6 @@
 # 双轨/遗留轨分类清单（DT-0 首轮，2027-01-02）
 
-- 状态：🚧 DT-0/DT-2/DT-3/DT-4 进行中（shadow 残留 0、legacy-other 残留本轮清零；剩余 normal-fallback 抽样待复核；DT-2 已删除无调用方旧通道桥接 `ChannelBridgeAdapter.ts`；DT-4 运行时 legacy 符号棘轮首项落地；DT-3 清理 7 个零引用旧 feature 别名；FF-2 第三批后核心 flags 142、deadFlags 40）
+- 状态：✅ DT-0 首轮完成（3846 行全部分类；shadow/legacy-other 残留 0；normal-fallback 抽样未见旧轨，非逐行审计）；🚧 DT-2/DT-3/DT-4 进行中（DT-2 已删除无调用方旧通道桥接 `ChannelBridgeAdapter.ts`；DT-4 运行时 legacy 符号棘轮首项落地；DT-3 清理 7 个零引用旧 feature 别名；FF-2 第三批后核心 flags 142、deadFlags 40）
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`.trae/specs/core-skeleton-hardening-remaining-20270101.md` §4（#2956）
 - 口径：生产 TS/TSX（`app/src`、`client/src`、`packages/*/src`），排除 `*.test.*`、`*.spec.*`、`__tests__`、`*.d.ts`；对 `legacy|canary|shadow|fallback|deprecated` 做大小写不敏感静态扫描，包含注释与字符串，因此含误报。
@@ -57,7 +57,7 @@
 | legacy-tool-execution-path（`executeLegacy`） | 2 | 1 | **DT-2 候选**；owner tools/execution，去掉旧执行路径 |
 | tool-loop-termination-naming（`shadowed_by_max_turns` 日志键） | 1 | 1 | loop 终止语义命名，非双轨；保留 |
 
-> 说明：分桶文件数可跨桶重复，故不能相加；行数分桶合计等于 3846。`legacy` 关键词原始命中 493 行（首轮 514，删除旧通道桥接后 -21；其中 28 行与其他主管关键词交叠，已计入更主管桶）；legacy 主桶 465 行已按运行语义全部拆分。`shadow` 残留为 0、`legacy-other-review` 本轮清零（67 行/40 文件已并入上方子类/既有桶）。剩余 `normal-fallback` 2028 行/465 文件尚未抽样确认；DT-0 最终验收仍差该抽样。
+> 说明：分桶文件数可跨桶重复，故不能相加；行数分桶合计等于 3846。`legacy` 关键词原始命中 493 行（首轮 514，删除旧通道桥接后 -21；其中 28 行与其他主管关键词交叠，已计入更主管桶）；legacy 主桶 465 行已按运行语义全部拆分。`shadow` 残留为 0、`legacy-other-review` 本轮清零（67 行/40 文件已并入上方子类/既有桶）。`normal-fallback` 2028 行/465 文件已完成抽样（见 §7），未发现隐藏旧轨；DT-0 首轮清单完成（非逐行审计）。
 
 ## 2. 关键项逐项分类
 
@@ -100,7 +100,7 @@
 1. **DT-2 优先**：真实运行时候选包括 `legacyMessageImporter`、`replyShadow` 迁移影子双写、`httpLegacy` 客户端 API、`voiceService` 旧端点、`OAuthStorage` 旧令牌路径、`MemoryFileEnvelope` 旧格式、`executeLegacy`、CLI 默认 legacy REPL、StatusFloatBar 旧 store 字段；新增 `DreamEngine.legacyRecord` 旧记录双写、`WorktreeEnvironment` 旧 last-run 路径回退、`ConfigManager` `.Liri` 迁移回退、`productIdentity.legacyProductEnvKey` 旧 env 回退、`agentMemory` 旧明文信封解码。先补调用链/行为测试，确认新路径可独立工作后删除旧分支与开关。`bridgeLegacyChannels`/legacy `ChannelBridgeAdapter.ts` 已删除（235 行、无调用方），其余候选项按调用链补测试后处理。
 2. **DT-3 容量/到期**：为 `LOOP_SHADOW`、`PROACTIVE_SHADOW`、`PERMISSION_SHADOW`、`BUILTIN_MODULE_SHADOW`、`ToolVersionManager` canary 登记 owner、复审到期与退出条件；只允许能力灰度，不允许长期新旧双实现。
 3. **DT-1/4**：后续将仍属迁移/诊断的模块移入明确命名空间，并建立“新增运行时 legacy fallback/shadow dual-write 必红”的门禁；诊断只读入口独立目录/命令。
-4. **剩余人工复核**：`shadow` 残留已清零、`legacy-other-review` 本轮清零（67 行/40 文件已归入主表）；剩余 DT-0 收尾仅需抽样 `normal-fallback` 2028 行/465 文件，确认是否夹带旧轨。
+4. **抽样复核**：`shadow` 残留 0、`legacy-other-review` 清零（67 行/40 文件归入主表）、`normal-fallback` 2028 行/465 文件抽样未发现隐藏旧轨（§7）；DT-0 首轮清单完成。后续清理由 DT-1/2/3/4/5 按 owner/退出条件推进。
 5. **已实施/未实施边界**：DT-0 仅负责分类；已完成 DT-2 删除无调用方 `ChannelBridgeAdapter.ts`、DT-4 首项运行时 legacy 门禁、DT-3/FF-2 旧别名与 5 个核心死 flag 清理（见 §2/§4/§5/§6）；其余 legacy 运行时项尚未删除，按 §2 的 owner/退出条件独立提交。
 
 ## 4. DT-4 门禁（首项，2027-01-02）
@@ -126,8 +126,15 @@
 - 基线刷新：核心 `flags` **147→142**，`deadFlags` **45→40**；`featureFlagContract`、`featureFlagsGate`、别名测试均通过。
 - 验证：featureFlagContract 16 pass（97 expect）、featureFlagsGate 6 pass、legacyFeatureAliases 1 pass；app/kernel tsc 0；`lint:feature-flags` 142/142、dead 40。
 
-## 7. 复核方法
+## 7. normal-fallback 抽样记录（2027-01-02）
+
+- 范围：生产 TS/TSX 中 `normal-fallback` 桶 2028 行/465 文件；分类优先级已保证含 `legacy`/`shadow`/`canary`/`deprecated` 的行归入其他桶。
+- 抽样方法：按命中数取 Top 30 文件、30 条代表性 fallback 行；另抽查 15 个非 AI 高命中文件上下文，并针对 `sessionService._isUsingFallback` 与 `MemorySearchService.transcript-fallback` 两个可能涉及数据的路径查看上下文。
+- 观察到的类型：模型/provider 路由 fallback、locale/i18n/诊断文案兜底、UI/文档格式与预览 fallback、DNS/沙箱/错误恢复、Tauri 不可用时内存会话降级、记忆搜索回退会话转录、压缩纯函数兜底。
+- 结论：抽样未发现未标记 legacy 的旧存储双读/双写或旧运行时回退；normal-fallback 作为合理容错分类保留。限制：抽样不是 2028 行的逐行人工证明，后续若发现异常入口需追加分类。
+
+## 8. 复核方法
 
 - 计数命令：生产 TS/TSX + `git grep -n -I -i -E 'legacy|canary|shadow|fallback|deprecated'`，排除测试/声明/`__tests__`。
 - 关键项用精确词边界 `git grep -l '\\b<Symbol>\\b'` 与文件头注释、调用点人工核对；分桶用规则 + 文件路径/模块消费者 + UI 类名/legacy 运行语义归一化，`shadow` 残留清零、`legacy` 主桶（删旧通道桥接后 465）拆分为格式/API/存储/CLI/工具别名等类别；剩余桶按 Top 文件排序逐批复核。
-- 本清单是静态快照，不表示运行时行为已改变；后续变更必须附测试与验证结果。DT-2 已删除的旧通道桥接以零基线锁定，DT-4 基线随清理下降后同步下调；DT-3 别名清理与 FF-2 第三批的 flags/deadFlags 变化见 §5/§6。
+- 本清单是静态快照，不表示运行时行为已改变；后续变更必须附测试与验证结果。DT-2 已删除的旧通道桥接以零基线锁定，DT-4 基线随清理下降后同步下调；DT-3 别名清理与 FF-2 第三批的 flags/deadFlags 变化见 §5/§6，normal-fallback 抽样见 §7。

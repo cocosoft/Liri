@@ -120,7 +120,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 
 ## 5. 后续计划：旧迁移清理（来源 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`）
 
-排查结论（2027-01-02，按当前代码）：**该计划 9 项尚未开始执行**（相关代码均仍在）：
+排查结论（2027-01-02，按当前代码）：该计划 9 项按顺序执行；**当前 1/9 完成**（#1 任务数据库旧列迁移已清理，详见原计划文件）：
 
 | # | 任务 | 现状证据 |
 |---|---|---|
@@ -133,6 +133,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 | 7 | 全量验收与 CI 门禁 | 未执行 |
 | 8 | 运行态验证 | 未执行 |
 | 9 | 收尾（clean tree / commit 记录 / issue 更新） | 未执行 |
+| 进展 | #1 任务数据库旧列迁移 | ✅ 2027-01-02 完成：删除 GoalMetricsService/SqliteTaskStore 旧库迁移方法与 work_items 回收；索引移入 schema；测试 5 pass / app tsc 0；提交见 `refactor(tasks): remove legacy task DB migrations` |
 
 执行要求沿用原计划：每项独立提交、path-limited；删除前 `git grep` 引用；保留当前能力迁移（`LlamaCppServerManager.migrateModels`、`notebook-store.migrateSnapshotKey`、`SessionFormatV2Migration`/`kernelFormatMigration*`）；每项后跑相关测试与 `tsc`；涉及后端运行时改动才做运行态验证（health / sessions 两个 GET）。
 

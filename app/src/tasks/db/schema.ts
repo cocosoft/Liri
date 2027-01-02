@@ -65,7 +65,7 @@ CREATE INDEX IF NOT EXISTS idx_task_flow_owner ON task_flow(owner_key);
 
 -- M14（2026-10-30，一致性核查）：原「Phase 2 工作项表 work_items」建表语句已删除 ——
 -- 该表全仓零读零写（真实工作项在 app.db 的 workitems 表，见 PdcaWorkItemBridge）。
--- 存量库里的空表由 SqliteTaskStore.retireDeadWorkItemsTable() 幂等下线（有数据则保留并告警）。
+-- 运行时不再创建或回收该历史表（无兼容策略；历史库如需处理请人工确认）。
 
 -- task_runs: 跟踪每个任务的执行历史记录
 CREATE TABLE IF NOT EXISTS task_runs (
@@ -99,8 +99,7 @@ CREATE TABLE IF NOT EXISTS usage_records (
 
 CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_records(session_id);
 CREATE INDEX IF NOT EXISTS idx_usage_date ON usage_records(date);
--- 注：owner_key 的索引在 SqliteTaskStore.migrateSchema() 里建（存量库要先 ALTER 补列，
--- 若写在这里，旧库会在 CREATE INDEX 时就因缺列而让整个 schema exec 失败）。
+CREATE INDEX IF NOT EXISTS idx_usage_owner ON usage_records(owner_key);
 
 -- goal_metrics: PDCA 循环关键指标（Loop Phase 6: 基准度量；S2 2026-08-13 行粒度扩展）
 -- 两类行类型（不互踩字段）：
@@ -223,4 +222,7 @@ CREATE TABLE IF NOT EXISTS kanban_cards (
 
 CREATE INDEX IF NOT EXISTS idx_kanban_column ON kanban_cards(column_id);
 CREATE INDEX IF NOT EXISTS idx_kanban_assignee ON kanban_cards(assignee);
+CREATE INDEX IF NOT EXISTS idx_kanban_owner ON kanban_cards(owner_key);
+CREATE INDEX IF NOT EXISTS idx_kanban_team ON kanban_cards(team_id);
+CREATE INDEX IF NOT EXISTS idx_kanban_deleted ON kanban_cards(deleted_at);
 `;

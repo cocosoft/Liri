@@ -17,7 +17,7 @@
 
 ## 后续任务清单
 
-### 1. 清理任务数据库旧列迁移
+### 1. ✅ 已完成（2027-01-02）：清理任务数据库旧列迁移
 
 涉及文件：
 - `app/src/tasks/db/GoalMetricsService.ts` 中的 `_migrateSchema`
@@ -34,6 +34,8 @@
 - `bun test` 覆盖 tasks/db 相关测试通过；
 - `tsc --noEmit -p app/tsconfig.json` 通过；
 - 新建数据库初始化、任务状态读写、goal metrics 写入行为不变。
+
+**结果（2027-01-02）**：删除 `GoalMetricsService._migrateSchema`；删除 `SqliteTaskStore.migrateSchema`（含 task_states/usage_records/kanban_cards 补列、migrateUsageOwnerKey/migrateKanbanColumn）与 `retireDeadWorkItemsTable`；将 `idx_usage_owner`、`idx_kanban_owner`/`idx_kanban_team`/`idx_kanban_deleted` 移入 `TASKS_SCHEMA`/`KANBAN_SCHEMA`；`workItemsTableRetirement.test.ts` 仅保留新库 schema 断言；新增 `taskSchemaIndexes.test.ts`；`goalMetricsService.test.ts` 注释同步。验证：goalMetrics/workItems/taskSchemaIndexes 5 pass；`tests/tasks` 1588 pass / 5 fail（cronExecutionModePersistence、pdcaStepVerdict、planDrivenStepDependency，均为既有/外部，且不导入 tasks/db）；app tsc 0；lint:env-access / arch（0 错 1 警告为外部 modelRoutingGuard.ts）/ doc-code 通过。提交：`refactor(tasks): remove legacy task DB migrations`。
 
 ### 2. 清理 ChannelRegistry 旧 `owner_key` 列迁移
 

@@ -8,8 +8,7 @@
  *   - goal_metrics 表：stage 粒度（每阶段一行，row_type='stage'，含 stage_id）
  *   - usage_records 表：message 粒度（会话 usage 行，avgTokenCostPerTask 数据源）
  *
- * 幂等迁移：PRAGMA table_info 检测缺失列 → ALTER TABLE ADD COLUMN
- * （对齐 InboxManager._migrateSchema 模式；存量库仅新增字段，不删结构）。
+ * 建表：TASKS_SCHEMA（CREATE TABLE IF NOT EXISTS）；不做旧库列迁移/旧表回收（无兼容策略）。
  */
 
 import { Database } from '@openliri/infra/external';
@@ -18,7 +17,6 @@ import { resolveDbPath } from '@openliri/infra/environment';
 // 多租户 P5：用量行带归属（删除租户时可按前缀清除）
 import { currentOwnerKey } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
 import { TASKS_SCHEMA, TABLE_NAMES } from './schema';
 
 const logger = getLogger('tasks:goalMetrics');
@@ -156,8 +154,6 @@ export class GoalMetricsService {
     });
     // 幂等建表（多语句需用 exec，与 SqliteTaskStore.createTables 一致）
     await exec(this.db, TASKS_SCHEMA);
-    // 存量库列迁移：仅新增缺失列
-    await this._migrateSchema();
   }
 
   /**
@@ -171,40 +167,6 @@ export class GoalMetricsService {
     if (this.db) {
       this.db.close();
       this.db = null;
-    }
-  }
-
-  /** 幂等列迁移：goal_metrics 补充 row_type / stage_id */
-  private async _migrateSchema(): Promise<void> {
-    const db = this.db;
-    if (!db) return;
-    const columns = await all<{ name: string }>(
-      db,
-      'PRAGMA table_info(goal_metrics)'
-    );
-    const existing = new Set(columns.map((c) => c.name));
-
-    const migrations: [string, string][] = [
-      [
-        'row_type',
-        "ALTER TABLE goal_metrics ADD COLUMN row_type TEXT NOT NULL DEFAULT 'goal'",
-      ],
-      ['stage_id', 'ALTER TABLE goal_metrics ADD COLUMN stage_id TEXT'],
-      ['max_turns', 'ALTER TABLE goal_metrics ADD COLUMN max_turns INTEGER'],
-    ];
-
-    for (const [col, sql] of migrations) {
-      if (existing.has(col)) continue;
-      try {
-        await run(db, sql);
-        logger.info('goal_metrics 列迁移完成', { column: col });
-      } catch (err) {
-        await handleError(err, {
-          module: 'tasks:goalMetrics',
-          action: 'migrateColumn',
-          context: { column: col },
-        });
-      }
     }
   }
 

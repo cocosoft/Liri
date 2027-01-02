@@ -16,7 +16,7 @@ import { GoalMetricsService } from '../../src/tasks/db/GoalMetricsService';
 const dbPath = join(tmpdir(), `goal-metrics-test-${Date.now()}.db`);
 const svc = new GoalMetricsService(dbPath);
 
-/** 建表 + 列迁移只做一次：`record*` 在 `init()` 之前是空操作（`this.db === null`） */
+/** 建表只做一次：`record*` 在 `init()` 之前是空操作（`this.db === null`） */
 beforeAll(async () => {
   await svc.init();
 });

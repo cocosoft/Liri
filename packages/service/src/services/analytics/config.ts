@@ -10,8 +10,8 @@ import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 export function isAnalyticsDisabled(): boolean {
   return (
     configManager.env('NODE_ENV') === 'test' ||
-    configManager.env('ANALYTICS_DISABLED') === 'true' ||
-    configManager.env('LIRI_TELEMETRY_DISABLED') === 'true'
+    getRuntimeConfig<string>('analytics.disabled') === 'true' ||
+    getRuntimeConfig<string>('telemetry.disabled') === 'true'
   );
 }
 

@@ -1,4 +1,4 @@
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { resolveBaseToolTurns } from './loopTurnLimits.js';
 import { ImageContextService } from './services/ImageContextService';
 import { buildChatManagerHelpers } from './manager/assembly';
@@ -292,7 +292,7 @@ export abstract class ChatManagerStateBase {
    * Tracker feature flags（默认 false，灰度控制）
    */
   protected readonly ENABLE_TELEMETRY =
-    configManager.env('ENABLE_AGENT_TELEMETRY') === 'true';
+    getRuntimeConfig<string>('telemetry.agentEnabled') === 'true';
 
   protected readonly ENABLE_ERROR_HANDLER =
     configManager.env('ENABLE_ERROR_HANDLER') === 'true';

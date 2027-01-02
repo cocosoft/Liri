@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→198 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key、云/认证凭据 18 key、PERMISSION_* 13 key、PDCA_* 16 key、SECURITY_* 16 key 已登记））；CFG-4/5 部分收口）** —— 实施记录见 §7–§30；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→163 迁移中（平台 env 36 个单列，Liri_*/凭据/PERMISSION_*/PDCA_*/SECURITY_*/遥测观测 35 key 等已登记注册表））；CFG-4/5 部分收口）** —— 实施记录见 §7–§31；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -393,3 +393,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/security tests/config` → 934 pass / 0 fail；app / infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **198** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 31. 实施记录（2027-01-02，Round 25 / CFG-1/6 第十一批 · 遥测/观测配置）
+
+- **CFG-1 注册表**：120 → **155** envVar：新增 35 个 string key（默认 `''`）：`otel.*` 11、`antOtel.*` 6、`datadog.*` 7、`telemetry.agentEnabled`、`telemetry.disabled`、`analytics.disabled`/`logPath`/`persistenceEnabled`/`sinkType`/`storageDir`、`aiTrace.dir`/`liveViewPort`/`mode`/`slowThreshold`。
+- **CFG-1/6 迁移（36 调用点 / 35 key / 8 文件）**：chatManagerStateBase、AnalyticsPersistenceService、DatadogMetricsClient、instrumentation、OTelLogger、trace-recording/index、analytics/config、analytics/sink → `getRuntimeConfig<string>(...)`。
+- **CFG-6 基线**：`configManager.env` 字面量 key **198 → 163**；直接读取 183/44 allowlist、基线 0/0；注册表 155 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/analytics tests/monitoring tests/trace tests/infra` → 452 pass / 0 fail；app / infra / service `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **163** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

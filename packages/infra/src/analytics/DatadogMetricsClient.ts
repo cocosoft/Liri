@@ -20,18 +20,18 @@ export function getDefaultDatadogConfig(): DatadogConfig {
   return {
     apiKey: getRuntimeConfig<string>('analytics.datadog.apiKey') || '',
     appKey: getRuntimeConfig<string>('analytics.datadog.appKey') || '',
-    site: configManager.env('DD_SITE') || 'datadoghq.com',
-    serviceName: configManager.env('DD_SERVICE') || 'Liri',
-    env: configManager.env('DD_ENV') || 'production',
-    version: configManager.env('DD_VERSION') || '1.0.0',
+    site: getRuntimeConfig<string>('datadog.site') || 'datadoghq.com',
+    serviceName: getRuntimeConfig<string>('datadog.service') || 'Liri',
+    env: getRuntimeConfig<string>('datadog.env') || 'production',
+    version: getRuntimeConfig<string>('datadog.version') || '1.0.0',
     enabled:
-      configManager.env('DD_ENABLED') === 'true' ||
+      getRuntimeConfig<string>('datadog.enabled') === 'true' ||
       !!getRuntimeConfig<string>('analytics.datadog.apiKey'),
     flushInterval: parseInt(
-      configManager.env('DD_FLUSH_INTERVAL') || '10000',
+      getRuntimeConfig<string>('datadog.flushInterval') || '10000',
       10
     ),
-    batchSize: parseInt(configManager.env('DD_BATCH_SIZE') || '100', 10),
+    batchSize: parseInt(getRuntimeConfig<string>('datadog.batchSize') || '100', 10),
   };
 }
 

@@ -50,7 +50,7 @@ import {
   ErrorCategory,
   ErrorSeverity,
 } from '@openliri/infra/error/types';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from './index';
 const logger = getLogger('monitoring:instrumentation');
@@ -89,38 +89,34 @@ export function bootstrapTelemetry() {
 
   if (getRuntimeConfig<string>('runtime.userType') === 'ant') {
     // Read from ANT_ prefixed variables that are defined at build time
-    const antMetricsExporter = configManager.env('ANT_OTEL_METRICS_EXPORTER');
+    const antMetricsExporter = getRuntimeConfig<string>('antOtel.metricsExporter');
     if (antMetricsExporter) {
       process.env.OTEL_METRICS_EXPORTER = antMetricsExporter;
     }
-    const antLogsExporter = configManager.env('ANT_OTEL_LOGS_EXPORTER');
+    const antLogsExporter = getRuntimeConfig<string>('antOtel.logsExporter');
     if (antLogsExporter) {
       process.env.OTEL_LOGS_EXPORTER = antLogsExporter;
     }
-    const antTracesExporter = configManager.env('ANT_OTEL_TRACES_EXPORTER');
+    const antTracesExporter = getRuntimeConfig<string>('antOtel.tracesExporter');
     if (antTracesExporter) {
       process.env.OTEL_TRACES_EXPORTER = antTracesExporter;
     }
-    const antOtlpProtocol = configManager.env(
-      'ANT_OTEL_EXPORTER_OTLP_PROTOCOL'
-    );
+    const antOtlpProtocol = getRuntimeConfig<string>('antOtel.exporterOtlpProtocol');
     if (antOtlpProtocol) {
       process.env.OTEL_EXPORTER_OTLP_PROTOCOL = antOtlpProtocol;
     }
-    const antOtlpEndpoint = configManager.env(
-      'ANT_OTEL_EXPORTER_OTLP_ENDPOINT'
-    );
+    const antOtlpEndpoint = getRuntimeConfig<string>('antOtel.exporterOtlpEndpoint');
     if (antOtlpEndpoint) {
       process.env.OTEL_EXPORTER_OTLP_ENDPOINT = antOtlpEndpoint;
     }
-    const antOtlpHeaders = configManager.env('ANT_OTEL_EXPORTER_OTLP_HEADERS');
+    const antOtlpHeaders = getRuntimeConfig<string>('antOtel.exporterOtlpHeaders');
     if (antOtlpHeaders) {
       process.env.OTEL_EXPORTER_OTLP_HEADERS = antOtlpHeaders;
     }
   }
 
   // Set default tempoality to 'delta' because it's the more sane default
-  if (!configManager.env('OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE')) {
+  if (!getRuntimeConfig<string>('otel.exporterOtlpMetricsTemporalityPreference')) {
     process.env.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE = 'delta';
   }
 }
@@ -137,10 +133,10 @@ export function parseExporterTypes(value: string | undefined): string[] {
 
 async function getOtlpReaders() {
   const exporterTypes = parseExporterTypes(
-    configManager.env('OTEL_METRICS_EXPORTER') ?? ''
+    getRuntimeConfig<string>('otel.metricsExporter') ?? ''
   );
   const exportInterval = parseInt(
-    configManager.env('OTEL_METRIC_EXPORT_INTERVAL') ||
+    getRuntimeConfig<string>('otel.metricExportInterval') ||
       DEFAULT_METRICS_EXPORT_INTERVAL_MS.toString(),
     10
   );
@@ -166,8 +162,8 @@ async function getOtlpReaders() {
       exporters.push(consoleExporter);
     } else if (exporterType === 'otlp') {
       const protocol =
-        configManager.env('OTEL_EXPORTER_OTLP_METRICS_PROTOCOL')?.trim() ||
-        configManager.env('OTEL_EXPORTER_OTLP_PROTOCOL')?.trim();
+        getRuntimeConfig<string>('otel.exporterOtlpMetricsProtocol')?.trim() ||
+        getRuntimeConfig<string>('otel.exporterOtlpProtocol')?.trim();
 
       const httpConfig = getOTLPExporterConfig();
 
@@ -222,8 +218,8 @@ async function getOtlpTraceExporters() {
       exporters.push(new ConsoleSpanExporter());
     } else if (exporterType === 'otlp') {
       const protocol =
-        configManager.env('OTEL_EXPORTER_OTLP_TRACES_PROTOCOL')?.trim() ||
-        configManager.env('OTEL_EXPORTER_OTLP_PROTOCOL')?.trim();
+        getRuntimeConfig<string>('otel.exporterOtlpTracesProtocol')?.trim() ||
+        getRuntimeConfig<string>('otel.exporterOtlpProtocol')?.trim();
 
       const httpConfig = getOTLPExporterConfig();
 
@@ -327,7 +323,7 @@ class FileSpanExporter implements SpanExporter {
 
 function parseOtelHeadersEnvVar(): Record<string, string> {
   const headers: Record<string, string> = {};
-  const envHeaders = configManager.env('OTEL_EXPORTER_OTLP_HEADERS');
+  const envHeaders = getRuntimeConfig<string>('otel.exporterOtlpHeaders');
   if (envHeaders) {
     for (const pair of envHeaders.split(',')) {
       const [key, ...valueParts] = pair.split('=');
@@ -359,7 +355,7 @@ function getOTLPExporterConfig() {
   }
 
   // Check if we should bypass proxy for OTEL endpoint
-  const otelEndpoint = configManager.env('OTEL_EXPORTER_OTLP_ENDPOINT');
+  const otelEndpoint = getRuntimeConfig<string>('otel.exporterOtlpEndpoint');
   if (!proxyUrl || (otelEndpoint && shouldBypassProxy(otelEndpoint))) {
     // No proxy configured or OTEL endpoint should bypass proxy
     const caCerts = getCACertificates();
@@ -502,7 +498,7 @@ export async function initializeTelemetry() {
     // 方案 B（2026-08-20）原仅对 `otlp` 解耦总门控，`console` 在开发环境会被**静默忽略**
     // ⇒ 此处按"任一显式配置"解耦（显式配置表达明确意图，如本地接 Jaeger / 临时打印 span）。
     const explicitTraceTypes = parseExporterTypes(
-      configManager.env('OTEL_TRACES_EXPORTER')
+      getRuntimeConfig<string>('otel.tracesExporter')
     );
     if (telemetryEnabled || explicitTraceTypes.length > 0) {
       const extraExporters = await getOtlpTraceExporters();
@@ -513,7 +509,7 @@ export async function initializeTelemetry() {
       (exporter) =>
         new BatchSpanProcessor(exporter, {
           scheduledDelayMillis: parseInt(
-            configManager.env('OTEL_TRACES_EXPORT_INTERVAL') ||
+            getRuntimeConfig<string>('otel.tracesExportInterval') ||
               DEFAULT_TRACES_EXPORT_INTERVAL_MS.toString()
           ),
         })

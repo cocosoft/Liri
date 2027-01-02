@@ -285,6 +285,7 @@ function parseStoredVector(value: unknown): number[] | null {
     }
     return parsed as number[];
   } catch {
+    // @ignore-catch — 损坏/非法向量 JSON 返回 null，由调用方跳过
     return null;
   }
 }
@@ -765,6 +766,7 @@ export class MemoryStoreImpl implements MemoryStore {
       try {
         await ready;
       } catch {
+        // @ignore-catch — 向量库打开失败已由打开路径处理，close 幂等忽略
         // 打开失败路径已自行关闭连接
       }
     }
@@ -1077,6 +1079,7 @@ export class MemoryStoreImpl implements MemoryStore {
         candidates.push(join(sessionsDir, dir, `${id}.md`));
       }
     } catch {
+      // @ignore-catch — sessions/ 目录不存在时仅查找 global/
       // sessions/ 不存在
     }
     for (const candidate of candidates) {
@@ -1084,6 +1087,7 @@ export class MemoryStoreImpl implements MemoryStore {
         await fs.access(candidate, constants.F_OK);
         paths.push(candidate);
       } catch {
+        // @ignore-catch — 候选记忆文件不存在则跳过
         // 不存在则跳过
       }
     }
@@ -1102,6 +1106,7 @@ export class MemoryStoreImpl implements MemoryStore {
         await fs.access(cached, constants.F_OK);
         return cached;
       } catch (err) {
+        // @ignore-catch — 缓存路径失效则删除缓存并重新查找
         this.filePathCache.delete(id);
       }
     }
@@ -1119,6 +1124,7 @@ export class MemoryStoreImpl implements MemoryStore {
           bestPath = candidate;
         }
       } catch {
+        // @ignore-catch — stat 失败跳过该副本，继续选择其他副本
         // stat 失败则跳过该副本
       }
     }
@@ -1197,6 +1203,7 @@ export class MemoryStoreImpl implements MemoryStore {
       const st = await fs.stat(filePath, { bigint: true });
       return `${st.mtimeNs}:${st.ctimeNs}:${st.size}`;
     } catch {
+      // @ignore-catch — 文件不存在/stat 失败返回 null，由调用方判定缓存失效
       return null;
     }
   }

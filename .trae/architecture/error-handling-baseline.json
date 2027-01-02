@@ -13,8 +13,8 @@
     "reported": 4752,
     "rethrow": 493,
     "structured": 431,
-    "ignoreCatch": 960,
-    "silent": 1654
+    "ignoreCatch": 967,
+    "silent": 1647
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -514,7 +514,7 @@
     "packages/infra/src/memory/services/TeamMemorySyncService.ts": 8,
     "packages/infra/src/memory/services/TeamMemorySyncStateStore.ts": 1,
     "packages/infra/src/memory/services/TeamSyncAuditReport.ts": 2,
-    "packages/infra/src/memory/stores/MemoryStore.ts": 9,
+    "packages/infra/src/memory/stores/MemoryStore.ts": 2,
     "packages/infra/src/memory/utils/MemoryRestore.ts": 1,
     "packages/infra/src/memory/utils/MemoryWriteLock.ts": 4,
     "packages/infra/src/monitoring/AlertRuleService.ts": 1,

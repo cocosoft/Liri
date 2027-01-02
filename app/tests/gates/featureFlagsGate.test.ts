@@ -32,7 +32,8 @@ afterAll(() => {
 function fixture(
   flagsBody: string,
   files: Record<string, string> = {},
-  baselineFlags: string[] = []
+  baselineFlags: string[] = [],
+  extraFlagsSource = ''
 ): string {
   const dir = mkdtempSync(join(tmpdir(), 'liri-lint-feature-flags-'));
   temps.push(dir);
@@ -47,7 +48,7 @@ function fixture(
   mkdirSync(dirname(flagsPath), { recursive: true });
   writeFileSync(
     flagsPath,
-    `export const FEATURE_FLAGS = {\n${flagsBody}\n} as const;\n`
+    `export const FEATURE_FLAGS = {\n${flagsBody}\n} as const;\n${extraFlagsSource}`
   );
   mkdirSync(join(dir, 'app', 'src'), { recursive: true });
   mkdirSync(join(dir, 'packages', 'kernel', 'src'), { recursive: true });
@@ -141,6 +142,21 @@ describe('lint:feature-flags (FF-3 #2957)', () => {
     const r = run(dir);
     expect(r.status).toBe(0);
     expect(r.out).toContain('无消费方存量 1');
+  });
+
+  it('动态工具映射：TOOL_FLAG_MAP 的目标视为有消费方 ⇒ exit 0', () => {
+    const dir = fixture(
+      '  TOOL_FLAG_TARGET: false,',
+      {
+        'app/src/use-tools.ts':
+          "import { getToolFlag } from '@openliri/kernel';\nexport const used = getToolFlag('ENABLE_TOOL');\n",
+      },
+      [],
+      "\nexport const TOOL_FLAG_MAP = {\n  ENABLE_TOOL: 'TOOL_FLAG_TARGET',\n};\n"
+    );
+    const r = run(dir);
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('新增合规 1');
   });
 
   it('--update 缺 --reason ⇒ exit 2', () => {

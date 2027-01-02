@@ -104,6 +104,17 @@ function collectConsumers(): Set<string> {
       }
     }
   }
+  // TOOL_FLAG_MAP 的目标由 ToolFeatureFlags 遍历 TOOL_FLAG_KEYS 后经 getToolFlag 动态消费；
+  // 定义文件整体被排除在文本扫描外，需单独把映射目标计入消费方（否则工具开关全部误报 dead）。
+  const flagsText = readFileSync(flagsFile, 'utf8');
+  const toolMap = /const TOOL_FLAG_MAP[\s\S]*?=\s*\{([\s\S]*?)\n\};/.exec(
+    flagsText
+  );
+  if (toolMap) {
+    for (const m of toolMap[1]!.matchAll(/:\s*'([A-Z][A-Z0-9_]+)'/g)) {
+      consumers.add(m[1]!);
+    }
+  }
   return consumers;
 }
 

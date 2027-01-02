@@ -58,9 +58,36 @@ const PATH_REF_NOTICE_ALLOWANCE = 200;
 /** 落盘目录名（resolveDataSubDir 挂 ~/.pyapp/data/ 下） */
 const TOOL_RESULTS_DIR = 'tool-results';
 
-/** 生成路径引用替换文本 */
-export function buildPathRefNotice(path: string): string {
-  return `\n\n[工具结果超出上下文预算，完整内容已保存到 ${path}；如需查看可用 file_read 工具读取该路径]`;
+export interface PathRefNoticeDetails {
+  fullChars: number;
+  previewChars: number;
+  /** 单条结果上限（工具声明或全局预算） */
+  limit: number;
+  reason: 'single_budget' | 'turn_budget';
+}
+
+/**
+ * 生成路径引用替换文本。
+ *
+ * 带详情时明确写出「已截断」、原文/预览字符数与触发预算，避免模型误以为输出完整；
+ * 不传详情时保持旧文案（兼容既有调用方）。
+ */
+export function buildPathRefNotice(
+  path: string,
+  details?: PathRefNoticeDetails
+): string {
+  if (!details) {
+    return `\n\n[工具结果超出上下文预算，完整内容已保存到 ${path}；如需查看可用 file_read 工具读取该路径]`;
+  }
+  const reasonLabel =
+    details.reason === 'single_budget'
+      ? `超过单条预算 ${details.limit} 字符`
+      : `单轮聚合超过预算 ${TURN_BUDGET_CHARS} 字符`;
+  return (
+    `\n\n[工具结果超出上下文预算，已截断：原文 ${details.fullChars} 字符，${reasonLabel}，` +
+    `当前仅保留 ${details.previewChars} 字符预览；完整内容已保存到 ${path}；` +
+    '如需查看可用 file_read 工具读取该路径]'
+  );
 }
 
 /**
@@ -207,13 +234,30 @@ export async function shrinkToolResultMessageForPersistence(
       if (payload.length <= previewLimit) return b;
       // 落盘幂等：路径由 toolCallId 决定，与上下文侧一致（重复写同内容）
       const path = await persistToolResult(toolCallId, payload);
+      const preview = buildSafePreview(payload, previewLimit);
+      const reason = overTurn ? 'turn_budget' : 'single_budget';
       changed = true;
       toolResultPath = path;
       toolResultFullChars = payload.length;
+      logger.warn('tool_result:persisted_truncated', {
+        toolCallId,
+        toolName: message.metadata?.toolName,
+        fullChars: payload.length,
+        limit: singleLimit,
+        previewChars: preview.length,
+        reason,
+        path,
+      });
       return {
         ...blk,
         value:
-          buildSafePreview(payload, previewLimit) + buildPathRefNotice(path),
+          preview +
+          buildPathRefNotice(path, {
+            fullChars: payload.length,
+            previewChars: preview.length,
+            limit: singleLimit,
+            reason,
+          }),
       };
     })
   );
@@ -363,7 +407,13 @@ export async function prepareToolResultsForContext(
     try {
       const path = await persistToolResult(toolCallId, item.content);
       const preview = buildSafePreview(item.content, previewLimit);
-      const notice = buildPathRefNotice(path);
+      const reason = item.len > item.limit ? 'single_budget' : 'turn_budget';
+      const notice = buildPathRefNotice(path, {
+        fullChars: item.len,
+        previewChars: preview.length,
+        limit: item.limit,
+        reason,
+      });
       remainingBudget = Math.max(
         0,
         remainingBudget - (preview.length + notice.length)
@@ -378,15 +428,19 @@ export async function prepareToolResultsForContext(
           ...(item.pr.result.metadata ?? {}),
           toolResultPath: path,
           toolResultFullChars: item.len,
+          toolResultTruncated: true,
+          toolResultTruncationReason: reason,
+          toolResultLimit: item.limit,
         },
       };
-      logger.info('tool_result:context_replaced', {
+      logger.warn('tool_result:context_replaced', {
         toolCallId,
         toolName: item.pr.normalizedToolCall.name,
         fullChars: item.len,
         limit: item.limit,
         previewChars: preview.length,
-        reason: item.len > item.limit ? 'single_budget' : 'turn_budget',
+        reason,
+        path,
       });
     } catch (e) {
       // 落盘失败不阻断工具轮（保留原结果，仅记录）——CS03 回退最小化：落盘是本机 IO，

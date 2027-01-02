@@ -31,6 +31,7 @@ import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolveAiAccess } from '@openliri/kernel/spi';
+import { resolveUsableAiTarget } from '@openliri/infra/utils/aiContract/providerFallback';
 import { resolveUserSkillsDir } from '@openliri/infra/environment';
 import {
   EVOLUTION_MIN_INTERVAL_MS,
@@ -426,11 +427,15 @@ async function generateWithModel(input: {
     getByModel(model: string): unknown;
     getDefaultProvider(): unknown;
   } | null;
-  const model = routerPort ? await routerPort.resolveAsync('quick') : null;
-  const provider =
-    model && registryPort
-      ? registryPort.getByModel(model)
-      : registryPort?.getDefaultProvider();
+  const target = await resolveUsableAiTarget({
+    router: routerPort,
+    registry: registryPort,
+    preferredTask: 'quick',
+    fallbackTask: 'default',
+    onWarn: (message, meta) => logger.warn(message, meta),
+  });
+  const model = target.model;
+  const provider = target.provider;
   if (!provider) {
     logger.warn('演化：无可用 AI Provider');
     return null;

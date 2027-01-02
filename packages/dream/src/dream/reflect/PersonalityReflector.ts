@@ -34,6 +34,7 @@ import {
 import { AtomicWriter } from '@modules/session';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
+import { resolveUsableAiTarget } from '@openliri/infra/utils/aiContract/providerFallback';
 import { resolveAiAccess } from '@openliri/kernel/spi';
 const logger = getLogger('dream:reflect:personality');
 
@@ -208,12 +209,17 @@ export class PersonalityReflector {
         getByModel(model: string): unknown;
         getDefaultProvider(): unknown;
       } | null;
-      // 与 MemoryDreamService 同口径：显式经模型路由取模型，避免默认 provider 的不可控默认模型
-      const model = router ? await router.resolveAsync('quick') : null;
-      const provider =
-        model && registry
-          ? registry.getByModel(model)
-          : registry?.getDefaultProvider();
+      // 与 MemoryDreamService 同口径：显式经模型路由取模型；首选 Provider 不可用时
+      // 统一回退默认路由（DB 唯一事实来源），不静默把模型名发给错误供应商。
+      const target = await resolveUsableAiTarget({
+        router,
+        registry,
+        preferredTask: 'quick',
+        fallbackTask: 'default',
+        onWarn: (message, meta) => logger.warn(message, meta),
+      });
+      const model = target.model;
+      const provider = target.provider;
       if (!provider) {
         logger.warn(
           '人格分析：无可用 AI Provider，本轮跳过（不更新 SOUL/USER）'

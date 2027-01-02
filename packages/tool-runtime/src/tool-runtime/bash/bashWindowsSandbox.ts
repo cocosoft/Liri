@@ -1134,6 +1134,14 @@ export interface WindowsWriteIsolationDeps extends WindowsBashGrantDeps {
   run?: (input: WinSandboxRunInput) => Promise<WinSandboxRunResult>;
   /** #2791：超大授权目标判定（默认有界扫描；测试可注入） */
   isOversizedGrantDir?: (dir: string) => Promise<boolean>;
+  /**
+   * 控制面目录（data/sessions/memory/permissions）的授权策略。
+   *
+   * - `'fail'`（默认）：预检命中即拒绝，保持既有调用方语义；
+   * - `'skip'`：不授予 Low 写权限，从可写清单剔除并告警，命令仍在 Low IL 下执行
+   *   （用于 bash 在 data/logs 等目录做只读探测：无写授权 ⇒ MIC 仍拒绝写入）。
+   */
+  controlPlaneGrantPolicy?: 'fail' | 'skip';
 }
 
 /**
@@ -1243,12 +1251,43 @@ export async function runWithWindowsWriteIsolation(
     };
   }
 
+  // #2975：控制面目录不进入授权清单（安全边界不变：宁可不授权，也不降其完整性标签）。
+  // 调用方选择 'skip' 时命令继续在 Low IL 沙箱内执行，只是对这些目录没有写权限。
+  let writableDirs = input.writableDirs;
+  if (deps.controlPlaneGrantPolicy === 'skip') {
+    const dataDir = deps.dataDir ?? resolveDataDir();
+    const kept: string[] = [];
+    const skippedControlPlane: Array<{
+      dir: string;
+      label: string;
+      root: string;
+    }> = [];
+    for (const dir of writableDirs) {
+      const controlPlane = matchControlPlaneTarget(dir, dataDir);
+      if (controlPlane) {
+        skippedControlPlane.push({
+          dir,
+          label: controlPlane.label,
+          root: controlPlane.path,
+        });
+        continue;
+      }
+      kept.push(dir);
+    }
+    if (skippedControlPlane.length > 0) {
+      logger.warn('bash: windows-grant-skip-control-plane', {
+        targets: skippedControlPlane,
+        policy: 'skip',
+      });
+    }
+    writableDirs = kept;
+  }
+
   // #2791：超大目录（如数十万文件的大仓库根）递归 icacls 会超时；不进入授权清单，
   // 仅保留命令推导的具体写目标 + 受管落点；未覆盖的写由 MIC 拒绝（fail-closed）。
-  const grantTargets = await filterOversizedWindowsGrantTargets(
-    input.writableDirs,
-    { isOversized: deps.isOversizedGrantDir }
-  );
+  const grantTargets = await filterOversizedWindowsGrantTargets(writableDirs, {
+    isOversized: deps.isOversizedGrantDir,
+  });
   if (grantTargets.skipped.length > 0) {
     logger.info('bash: windows-grant-skip-oversized-targets', {
       cwd: input.cwd,
@@ -1266,7 +1305,7 @@ export async function runWithWindowsWriteIsolation(
     );
     if (healed.length > 0) {
       await session.release();
-      session = await beginWindowsBashGrants(input.writableDirs, deps);
+      session = await beginWindowsBashGrants(writableDirs, deps);
     }
   }
   if (!session.ok) {

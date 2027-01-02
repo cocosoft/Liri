@@ -86,6 +86,39 @@ describe('子代理 model 覆盖 provider 路由（issue #1000）', () => {
     });
   }
 
+  function installRuntimeWithUnavailableOverride(
+    routeProvider: AIProvider
+  ): void {
+    registerAiRuntimePort({
+      ...originalRuntime,
+      resolveModelRoute: async () => 'route-model',
+      providerRegistry: {
+        get: () => routeProvider,
+        getByModel: (model: string) =>
+          model === 'route-model' ? routeProvider : undefined,
+        getDefaultProvider: () => routeProvider,
+        resolveModelToProviderId: (model: string) =>
+          model === 'unavailable-model' ? 'openai' : undefined,
+        getModelProviderLabel: () => 'OpenAI',
+      },
+    });
+  }
+
+  function installRuntimeWithoutOverrideMapping(
+    routeProvider: AIProvider
+  ): void {
+    registerAiRuntimePort({
+      ...originalRuntime,
+      resolveModelRoute: async () => 'route-model',
+      providerRegistry: {
+        get: () => routeProvider,
+        getByModel: (model: string) =>
+          model === 'route-model' ? routeProvider : undefined,
+        getDefaultProvider: () => routeProvider,
+      },
+    });
+  }
+
   test('直调路径按覆盖模型命中 providerB', async () => {
     const calls: string[] = [];
     const providerA = makeProvider('provider-a', calls);
@@ -121,5 +154,67 @@ describe('子代理 model 覆盖 provider 路由（issue #1000）', () => {
     });
     expect(result.completed).toBe(true);
     expect(calls).toEqual(['provider-b']);
+  });
+
+  test('直调路径：覆盖模型有映射但供应商不可用 ⇒ 可读失败，不回退路由 Provider', async () => {
+    const calls: string[] = [];
+    const providerA = makeProvider('provider-a', calls);
+    installRuntimeWithUnavailableOverride(providerA);
+    process.env['DISABLE_FORK_SUBAGENT'] = 'true';
+
+    const tool = new AgentTool();
+    const result = await tool.execute({
+      description: '简单任务',
+      prompt: '做个简单事',
+      model: 'unavailable-model',
+    });
+
+    expect(result.status).toBe(ToolExecutionStatus.FAILURE);
+    expect(String(result.error)).toContain('OpenAI');
+    expect(String(result.error)).toContain('unavailable-model');
+    expect(calls).toEqual([]);
+  });
+
+  test('引擎路径：覆盖模型有映射但供应商不可用 ⇒ 可读失败，不回退路由 Provider', async () => {
+    const calls: string[] = [];
+    const providerA = makeProvider('provider-a', calls);
+    installRuntimeWithUnavailableOverride(providerA);
+
+    const engine = new SubAgentEngine();
+    const result = await engine.execute({
+      agentId: 'unavailable-override-agent',
+      systemPrompt: 'P',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools: [],
+      toolInstances: new Map(),
+      maxTurns: 1,
+      model: 'unavailable-model',
+    });
+
+    expect(result.completed).toBe(false);
+    expect(String(result.error)).toContain('OpenAI');
+    expect(calls).toEqual([]);
+  });
+
+  test('引擎路径：覆盖模型无归属映射 ⇒ 可读失败，不把未知模型发给路由 Provider', async () => {
+    const calls: string[] = [];
+    const providerA = makeProvider('provider-a', calls);
+    installRuntimeWithoutOverrideMapping(providerA);
+
+    const engine = new SubAgentEngine();
+    const result = await engine.execute({
+      agentId: 'unmapped-override-agent',
+      systemPrompt: 'P',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools: [],
+      toolInstances: new Map(),
+      maxTurns: 1,
+      model: 'native-only-model',
+    });
+
+    expect(result.completed).toBe(false);
+    expect(String(result.error)).toContain('native-only-model');
+    expect(String(result.error)).toContain('归属映射');
+    expect(calls).toEqual([]);
   });
 });

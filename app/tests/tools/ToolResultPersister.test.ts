@@ -2,9 +2,10 @@
 // Copyright (c) 2026 190615273@qq.com
 
 // ToolResultPersister — 工具结果二级防御（上下文侧 spill + 持久化侧同口径改写）测试
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { describe, it, expect, beforeAll, afterAll, spyOn } from 'bun:test';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   prepareToolResultsForContext,
   shrinkToolResultMessageForPersistence,
@@ -55,7 +56,16 @@ describe('prepareToolResultsForContext — 工具结果二级防御', () => {
   it('单条超限：落盘 + 上下文替换为 preview + 路径引用', async () => {
     const big = 'x'.repeat(SINGLE_RESULT_LIMIT_CHARS + 1000);
     const items = [makeResult('c-big', big)];
-    await prepareToolResultsForContext(items);
+    const warnSpy = spyOn(getLogger('tools:toolResultPersister'), 'warn');
+    let warned = false;
+    try {
+      await prepareToolResultsForContext(items);
+      warned = warnSpy.mock.calls.some(
+        (call) => call[0] === 'tool_result:context_replaced'
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
 
     const replaced = items[0]!.result.result as string;
     // preview 长度 + 路径引用通知，远小于原文
@@ -63,8 +73,16 @@ describe('prepareToolResultsForContext — 工具结果二级防御', () => {
     expect(replaced.length).toBeGreaterThan(PREVIEW_CHARS);
     expect(replaced).toContain('完整内容已保存到');
     expect(replaced).toContain('file_read');
+    expect(replaced).toContain('已截断');
+    expect(replaced).toContain(`原文 ${big.length} 字符`);
+    expect(replaced).toContain('超过单条预算');
     expect(items[0]!.result.metadata?.toolResultPath).toContain('tool-results');
     expect(items[0]!.result.metadata?.toolResultFullChars).toBe(big.length);
+    expect(items[0]!.result.metadata?.toolResultTruncated).toBe(true);
+    expect(items[0]!.result.metadata?.toolResultTruncationReason).toBe(
+      'single_budget'
+    );
+    expect(warned).toBe(true);
   });
 
   it('单轮聚合超限：spill 未持久化结果（各条均低于单条预算）', async () => {

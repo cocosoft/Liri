@@ -16,6 +16,7 @@ import { handleError } from '@openliri/infra/error';
 import { resolveAiAccess } from '@openliri/kernel/spi';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
+import { resolveUsableAiTarget } from '../../utils/aiContract/providerFallback';
 import { enterPhase, exitPhase } from '@openliri/infra/common';
 import { join } from 'path';
 import { readdirSync, readFileSync, existsSync, statSync } from 'fs';
@@ -498,13 +499,15 @@ export async function runMemoryDream(
       getByModel(model: string): unknown;
       getDefaultProvider(): unknown;
     } | null;
-    const refineModel = routerPort
-      ? await routerPort.resolveAsync('quick')
-      : null;
-    const provider =
-      refineModel && registryPort
-        ? registryPort.getByModel(refineModel)
-        : registryPort?.getDefaultProvider();
+    const target = await resolveUsableAiTarget({
+      router: routerPort,
+      registry: registryPort,
+      preferredTask: 'quick',
+      fallbackTask: 'default',
+      onWarn: (message, meta) => logger.warn(message, meta),
+    });
+    const refineModel = target.model;
+    const provider = target.provider;
     if (!provider) {
       logger.warn('MemoryDream: 无可用 AI Provider');
       return {

@@ -6,6 +6,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { resolveUsableAiTarget } from '@openliri/infra/utils/aiContract/providerFallback';
 import { handleError } from '@openliri/infra/error';
 import { buildCronDeliveryMessage } from './cronDeliveryMessage';
 import {
@@ -201,16 +202,21 @@ export async function startCronEngine(): Promise<StartCronEngineResult> {
     const { ensureGlobalCronSchedulerStarted } =
       await import('@openliri/tasks/cron/GlobalCronScheduler');
     const { createCronExecutor } = await import('./CronExecutor');
-    const { modelRouter } = await import('@modules/ai');
-    const { resolveModelRoute, RouteKey } = await import('@modules/ai');
-    const { providerRegistry } = await import('@modules/ai');
+    const { modelRouter, providerRegistry, RouteKey } =
+      await import('@modules/ai');
 
-    const cronModel =
-      (await resolveModelRoute(RouteKey.SCHEDULED)) ||
-      modelRouter.getCurrentModel();
-    let provider = cronModel
-      ? providerRegistry.getByModel(cronModel)
-      : undefined;
+    const target = await resolveUsableAiTarget({
+      router: modelRouter,
+      registry: providerRegistry,
+      preferredTask: RouteKey.SCHEDULED,
+      fallbackTask: 'default',
+      // 默认 Provider 没有可用路由模型时不在 Cron 纯模型路径冒险换模型；
+      // 交给下面的环境变量 Provider 兜底（保持既有失败语义）。
+      allowProviderWithoutModel: false,
+      onWarn: (message, meta) => logger.warn(message, meta),
+    });
+    let provider = target.provider ?? undefined;
+    const cronModel = target.model ?? undefined;
     if (!provider) {
       const { detectUnifiedProviders } =
         await import('../../ai/providers/detectUnifiedProviders.js');
@@ -242,7 +248,10 @@ export async function startCronEngine(): Promise<StartCronEngineResult> {
       return { realExecutor: false };
     }
 
-    const realExecutor = createCronExecutor(provider);
+    const realExecutor = createCronExecutor(
+      provider,
+      cronModel ? { model: cronModel } : undefined
+    );
 
     // 初始化投递队列和路由器（AI 定时任务 → 渠道主动推送）
     const { resolveDbPath } = await import('@openliri/infra/environment');

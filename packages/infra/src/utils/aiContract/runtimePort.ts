@@ -42,6 +42,10 @@ export interface AiProviderRegistryLike {
   getByModel(model: string): AIProvider | undefined;
   getDefaultProvider(): AIProvider;
   getProviderTypeById?(id: string): string | undefined;
+  /** 模型归属的供应商类型（用于「有映射但供应商不可用」的 fail-fast 判据） */
+  resolveModelToProviderId?(model: string): string | undefined;
+  /** 模型归属供应商的显示名（仅用于可读报错） */
+  getModelProviderLabel?(model: string): string | undefined;
 }
 
 export interface AiRuntimePort {

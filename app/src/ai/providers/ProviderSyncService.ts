@@ -38,6 +38,7 @@ import {
   CRED_STORED_MARKER,
 } from '../credentials/CredentialStore';
 import { getLogger } from '@openliri/infra/monitoring';
+import { PROVIDER_SYNC_MISSING_CREDENTIAL_WARN_INTERVAL_MS } from '@openliri/infra/constants';
 import {
   AppError,
   ErrorCategory,
@@ -46,6 +47,9 @@ import {
 } from '@openliri/infra/error';
 
 const logger = getLogger('ai:provider-sync');
+
+/** 同一供应商的“凭据缺失”告警去重窗口（启动期多处并发同步不刷屏） */
+const missingCredentialLoggedAt = new Map<string, number>();
 
 /**
  * 「占位符但凭据缺失」判据：DB 里存的是 `__stored__`（说明**曾经**把真实密钥放进凭据文件），
@@ -152,10 +156,18 @@ function syncOneProvider(record: ProviderRecord): {
   } catch (err) {
     // 凭据缺失属**配置问题**、不是同步故障：warn 级如实记录并跳过该供应商。
     // 调用侧（`aiService`）另有兜底（`findMissingCredentialProvider`）把可读错误抛给用户。
-    logger.warning(
-      '供应商凭据缺失，已跳过注册（请到 模型管理 → 供应商 重新填写 API Key）',
-      { provider: record.name, providerId: record.id, error: String(err) }
-    );
+    const now = Date.now();
+    const lastLoggedAt = missingCredentialLoggedAt.get(record.id) ?? 0;
+    if (
+      now - lastLoggedAt >=
+      PROVIDER_SYNC_MISSING_CREDENTIAL_WARN_INTERVAL_MS
+    ) {
+      missingCredentialLoggedAt.set(record.id, now);
+      logger.warning(
+        '供应商凭据缺失，已跳过注册（请到 模型管理 → 供应商 重新填写 API Key）',
+        { provider: record.name, providerId: record.id, error: String(err) }
+      );
+    }
     // 若此前已同步过该 Provider，旧实例（含旧密钥）必须移出 Registry，
     // 否则凭据失效后请求仍可能命中缓存旧实例直到进程重启。
     providerRegistry.unregister(registryId);
@@ -226,6 +238,7 @@ function syncOneProvider(record: ProviderRecord): {
   providerRegistry.setProviderTypeAlias(record.providerType, registryId);
 
   syncedProviderFingerprints.set(record.id, fingerprint);
+  missingCredentialLoggedAt.delete(record.id);
   logger.debug(`DB供应商已同步: ${record.name} (${registryId})`);
   return { ok: true, changed: true };
 }

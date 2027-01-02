@@ -246,6 +246,20 @@ export function intersectToolAllowlists(
   return a.filter((name) => bSet.has(name.toLowerCase()));
 }
 
+/**
+ * 路由预设最终使用的模型任务类型。
+ *
+ * 显式 `modelOverride.routeKey` 的语义就是「覆盖派生任务类型」⇒ 必须优先于
+ * `modelTaskType` / 模式档位（例如 verification：派生 taskType=agent，但显式要求 chat）。
+ * 缺省时才回落到调用方提供的派生类型。
+ */
+export function resolvePresetModelTaskType(
+  preset: RouteTaskPreset | undefined,
+  fallback: PresetModelTaskType
+): PresetModelTaskType {
+  return preset?.modelOverride?.routeKey ?? fallback;
+}
+
 const SUBAGENT_TYPE_TO_CATEGORY: Readonly<Record<string, RouteTaskCategory>> = {
   // #2409：使用已定义的 explore/plan 专用预设
   explore: 'explore',

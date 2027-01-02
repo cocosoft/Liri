@@ -192,10 +192,10 @@ export class PowerShellSecurityAnalyzer {
       {
         name: 'wmi_manipulation',
         pattern:
-          /(?:get-wmiobject|set-wmiinstance|invoke-wmimethod|get-ciminstance|set-ciminstance|invoke-cimmethod)\s+/i,
+          /(?:set-wmiinstance|invoke-wmimethod|remove-wmiobject|set-ciminstance|invoke-cimmethod|new-ciminstance|remove-ciminstance)\s+/i,
         riskLevel: 'high',
         behavior: 'deny',
-        message: '禁止 WMI/CIM 操作，可修改系统配置',
+        message: '禁止 WMI/CIM 写操作或方法调用，可修改系统配置',
       },
       {
         name: 'add_type',

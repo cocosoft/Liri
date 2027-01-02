@@ -147,9 +147,12 @@ import {
   completeSecuritySystem,
   stripSensitiveEnv,
   sanitizeCallerEnv,
-  // 2026-11-26（用户裁定）：「非只读命令强制沙箱」的判据 —— 与审批/只读族同一事实源
-  isReadOnlyBashCommand,
 } from '@openliri/infra/security';
+// #2975：只读 shell + 可证明只读的 PowerShell 包裹共用执行门控判据
+import {
+  isBashExecutionReadOnly,
+  isReadOnlyPowerShellWrapperForBash,
+} from './bashReadOnly';
 import { feature } from '@openliri/kernel';
 // 2026-11-26（用户裁定「沙箱内执行 ⇒ 免审批」）：写隔离是否**真的**生效（与执行门控同源）
 import { isShellWriteIsolationEffective } from '@openliri/sandbox';
@@ -393,7 +396,7 @@ export class BashTool extends BaseTool {
       typeof input['command'] === 'string' ? input['command'] : '';
     if (command.trim().length === 0) return false;
     // 只读命令：本来就不进写隔离 ⇒ 没有"未隔离执行会改盘"的风险
-    if (isReadOnlyBashCommand(command)) return true;
+    if (isBashExecutionReadOnly(command)) return true;
     return this.executionSandboxCoversAsk(
       command,
       dangerProbeCommand ?? command
@@ -409,7 +412,7 @@ export class BashTool extends BaseTool {
     dangerProbeCommand: string
   ): boolean {
     return (
-      !isReadOnlyBashCommand(command) &&
+      !isBashExecutionReadOnly(command) &&
       isShellWriteIsolationEffective() &&
       // S8-c-2（2026-11-28，§7.4）：未登记基命令不得被"写隔离"默认收编
       isBaseCommandRegistered(command) &&
@@ -650,11 +653,11 @@ export class BashTool extends BaseTool {
       );
 
       // 2026-11-26（用户裁定「沙箱内执行 ⇒ 免审批」）：本次命令**会不会真的进写隔离**。
-      // - 判据与执行门控同源：非只读（`isReadOnlyBashCommand`）+ 平台写隔离能力就绪；
+      // - 判据与执行门控同源：非只读（`isBashExecutionReadOnly`）+ 平台写隔离能力就绪；
       // - 「写隔离也挡不住」的那一类（删除/提权/系统配置…）**仍要人工确认**，见
       //   `requiresApprovalDespiteSandbox`（危险命令减去内联代码形态）；
       // - 只把「ask 级」卡片降级为放行；`deny` / 硬拦截层照旧全跑（见下方 `skipAsk`）。
-      const sandboxRequired = !isReadOnlyBashCommand(std.effectiveCommand);
+      const sandboxRequired = !isBashExecutionReadOnly(std.effectiveCommand);
       // S6：执行期只认"非只读 + 写隔离覆盖"（`command` 是危险命令探测串）
       const sandboxCoversAsk = this.executionSandboxCoversAsk(
         std.effectiveCommand,
@@ -1892,7 +1895,10 @@ export class BashTool extends BaseTool {
    */
   override isReadOnly(input?: Record<string, unknown>): boolean {
     const command = input?.command as string;
-    return this.securityAnalyzer.isReadOnlyCommand(command);
+    return (
+      this.securityAnalyzer.isReadOnlyCommand(command) ||
+      isReadOnlyPowerShellWrapperForBash(command)
+    );
   }
 
   /**

@@ -10,6 +10,7 @@ import {
   filterToolSchemasByRoutePreset,
   resolveRouteTaskPreset,
   resolveRouteTaskPresetForSubagentType,
+  resolvePresetModelTaskType,
   classifyTaskCategoryFromText,
 } from '../../../shared/utils/routeTaskPreset';
 import { resolveRouteDecision } from '../../src/chat/manager/routing';
@@ -23,6 +24,16 @@ import {
 } from '../../../shared/utils/orchestrationModeMatrix';
 
 describe('#1619 任务类别 → 专用预设（含工具面/模型覆盖/提示词）', () => {
+  it('显式 routeKey 覆盖派生任务类型（verification → chat）', () => {
+    expect(
+      resolvePresetModelTaskType(ROUTE_TASK_PRESETS.verification, 'agent')
+    ).toBe('chat');
+    expect(resolvePresetModelTaskType(ROUTE_TASK_PRESETS.coding, 'chat')).toBe(
+      'coding'
+    );
+    expect(resolvePresetModelTaskType(undefined, 'agent')).toBe('agent');
+  });
+
   it('所有类别预设均带说明/提示词片段/角色，且至少一个带工具面收窄与模型覆盖', () => {
     for (const category of ROUTE_TASK_CATEGORIES) {
       const preset = resolveRouteTaskPreset(category);

@@ -58,6 +58,10 @@ export class ToolResultPostProcess {
   private static readonly FILE_WRITE_LOOP_THRESHOLD = 3;
   /** P3-6：内容骨架长度（取内容前 N 字符比较，覆盖 HTML/文档模板开头一致性） */
   private static readonly FILE_CONTENT_HEAD_LENGTH = 200;
+  /** 内容行集合相似度阈值（避免仅因脚本 import 头部相同而误判跨文件重复产出） */
+  private static readonly FILE_CONTENT_SIMILARITY_THRESHOLD = 0.5;
+  /** 行集合采样上限（防超长内容占用过多内存） */
+  private static readonly FILE_LOOP_MAX_CONTENT_CHARS = 256 * 1024;
   /** BUG-05（2026-09-16）：重读收敛阈值——同一资源（文件/搜索 pattern）被非连续重读数次即注入强制收尾 steering */
   private static readonly READ_REEXPLORE_STEER_THRESHOLD = 5;
 
@@ -65,8 +69,11 @@ export class ToolResultPostProcess {
    * P3-6（2026-09-02）：文件产出循环检测（根治"换文件名反复写相似文件"死循环）。
    * 记录会话内已写入文件（path + 内容骨架），配合 FILE_WRITE_LOOP_THRESHOLD 判定。
    */
-  private readonly writtenFiles: Array<{ path: string; contentHead: string }> =
-    [];
+  private readonly writtenFiles: Array<{
+    path: string;
+    contentHead: string;
+    lineSet: Set<string>;
+  }> = [];
   /** 文件产出循环已注入 steering（每会话仅 1 次，避免反复打扰） */
   private fileWriteLoopPrompted = false;
   /** #2911：单轮多文件改动 warden 状态（按 toolTurnCount 分轮，跨轮自动复位） */
@@ -432,11 +439,22 @@ export class ToolResultPostProcess {
       0,
       ToolResultPostProcess.FILE_CONTENT_HEAD_LENGTH
     );
+    const sampled =
+      content.length > ToolResultPostProcess.FILE_LOOP_MAX_CONTENT_CHARS
+        ? content.slice(0, ToolResultPostProcess.FILE_LOOP_MAX_CONTENT_CHARS)
+        : content;
+    const lineSet = new Set(
+      sampled
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+    );
     const existing = this.writtenFiles.find((w) => w.path === fp);
     if (existing) {
       existing.contentHead = contentHead;
+      existing.lineSet = lineSet;
     } else {
-      this.writtenFiles.push({ path: fp, contentHead });
+      this.writtenFiles.push({ path: fp, contentHead, lineSet });
     }
     if (
       this.fileWriteLoopPrompted ||
@@ -445,12 +463,33 @@ export class ToolResultPostProcess {
     ) {
       return;
     }
-    const sameHeadCount = this.writtenFiles.filter(
+    const sameHeadFiles = this.writtenFiles.filter(
       (w) => w.contentHead === contentHead
-    ).length;
-    if (sameHeadCount < ToolResultPostProcess.FILE_WRITE_LOOP_THRESHOLD) return;
+    );
+    if (
+      sameHeadFiles.length < ToolResultPostProcess.FILE_WRITE_LOOP_THRESHOLD
+    ) {
+      return;
+    }
+    const similarFiles = sameHeadFiles.filter((w) => {
+      if (w.path === fp) return true;
+      if (w.lineSet.size === 0 || lineSet.size === 0) return false;
+      let intersection = 0;
+      for (const line of w.lineSet) {
+        if (lineSet.has(line)) intersection += 1;
+      }
+      const union = w.lineSet.size + lineSet.size - intersection;
+      return (
+        union > 0 &&
+        intersection / union >=
+          ToolResultPostProcess.FILE_CONTENT_SIMILARITY_THRESHOLD
+      );
+    });
+    if (similarFiles.length < ToolResultPostProcess.FILE_WRITE_LOOP_THRESHOLD) {
+      return;
+    }
     this.fileWriteLoopPrompted = true;
-    const paths = this.writtenFiles.map((w) => w.path).join('、');
+    const paths = similarFiles.map((w) => w.path).join('、');
     this.deps.pushSteering(
       `你已成功写入 ${this.writtenFiles.length} 个文件（${paths}），其中多个文件内容结构相同。` +
         '如果任务已产出所需文件，请立即停止生成新文件，直接用文字向用户交付最终总结' +
@@ -459,7 +498,8 @@ export class ToolResultPostProcess {
     logger.warn('reactToolLoop:file_write_loop_detected', {
       sessionId: this.deps.getCtx().session.id,
       writtenFiles: this.writtenFiles.length,
-      sameHeadCount,
+      sameHeadCount: sameHeadFiles.length,
+      similarContentCount: similarFiles.length,
       paths,
       toolTurn: this.deps.getLoopState().toolTurnCount,
     });

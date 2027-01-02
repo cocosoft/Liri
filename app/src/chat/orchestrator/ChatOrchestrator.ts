@@ -114,6 +114,7 @@ import {
   resolveStreamHeartbeatMs,
   type LivenessSnapshot,
 } from '@modules/chat/services/TurnLivenessWatchdog';
+import { isUserVisibleStreamActivity } from './streamActivityVisibility';
 import type {
   Message,
   SendMessageOptions,
@@ -255,8 +256,11 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
     );
     // #1619：普通轮消费统一路由决策派生专用预设（提示词片段 + 工具面收窄 + 模型档位）
     const { resolveRouteDecision } = await import('../manager/routing');
-    const { filterToolSchemasByRoutePreset, resolveRouteTaskPreset } =
-      await import('@shared/utils/routeTaskPreset');
+    const {
+      filterToolSchemasByRoutePreset,
+      resolvePresetModelTaskType,
+      resolveRouteTaskPreset,
+    } = await import('@shared/utils/routeTaskPreset');
     const { recordRouteDecision } =
       await import('@openliri/infra/utils/contracts/routeDecisionRecorder');
     const routeDecision = resolveRouteDecision(ctx.content);
@@ -326,11 +330,21 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
       const { resolveModelRoute, RouteKey } =
         await import('../../ai/router/resolveModelRoute');
       // #1619：预设模型覆盖优先（否则沿用 chatMode 档位）
-      const presetRouteKey = routePreset.modelOverride?.routeKey;
-      const route =
-        presetRouteKey === 'coding' || chatModePolicy.routeKey === 'coding'
-          ? RouteKey.CODING
+      // #2975：显式预设 routeKey 优先；缺省才回落到模式档位 / 派生任务类型。
+      const fallbackTaskType =
+        chatModePolicy.routeKey === 'coding'
+          ? 'coding'
           : routeDecision.modelTaskType === 'agent'
+            ? 'agent'
+            : 'chat';
+      const effectiveTaskType = resolvePresetModelTaskType(
+        routePreset,
+        fallbackTaskType
+      );
+      const route =
+        effectiveTaskType === 'coding'
+          ? RouteKey.CODING
+          : effectiveTaskType === 'agent'
             ? RouteKey.AGENT
             : RouteKey.CHAT;
       const routedModel =
@@ -775,8 +789,13 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
      * 这里先从 `options.sessionId` 播种，首包到达后再以 chunk 携带值为准校准。
      */
     let sessionId: string | undefined = options?.sessionId;
-    /** 最近一次真实 chunk 产出时刻（供心跳文案计算"已 N 秒无新输出"） */
-    let lastActivityAt = Date.now();
+    /**
+     * P1（#2975）：最近一次**用户可见**活动时刻。
+     *
+     * 工具轮的 `execution_phase`（浮动进度栏）与瞬态状态块不算对话输出，不能复位
+     * 可见心跳计时；否则长工具轮中"已 N 秒无新输出"的提示永远不会发出。
+     */
+    let lastVisibleActivityAt = Date.now();
     // 视窗开始就有 sessionId ⇒ 看门狗立即生效（首包挂起同样受安全网约束）
     if (sessionId) watchdog.start(sessionId);
     // turn 收尾保底（2026-09-25，P3-3「看门狗孤儿条目」修复）：
@@ -812,7 +831,7 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
           }
           if (sessionId !== undefined) {
             const silentSeconds = Math.round(
-              (Date.now() - lastActivityAt) / 1000
+              (Date.now() - lastVisibleActivityAt) / 1000
             );
             // 首包前用"等待模型响应"，首包后用"仍在运行"（便于用户区分慢与挂）
             yield {
@@ -822,6 +841,7 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
                 : `⏳ 仍在等待模型响应…（已 ${silentSeconds} 秒）`,
               sessionId,
             } as ChatStreamChunk;
+            lastVisibleActivityAt = Date.now();
           }
         }
 
@@ -838,8 +858,26 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
           watchdog.start(sessionId);
           started = true;
         }
+        // P1（#2975）：内层持续产出 execution_phase（每 5s）时，race 永远等不到心跳超时；
+        // 在真实 chunk 到达后补一次"距上次可见输出"判定，让长工具轮也能每 45s 给用户反馈。
+        const chunkVisible = isUserVisibleStreamActivity(next.value);
+        if (
+          sessionId !== undefined &&
+          !chunkVisible &&
+          Date.now() - lastVisibleActivityAt >= heartbeatMs
+        ) {
+          const silentSeconds = Math.round(
+            (Date.now() - lastVisibleActivityAt) / 1000
+          );
+          yield {
+            type: 'status',
+            content: `⏳ 仍在运行…（已 ${silentSeconds} 秒无新输出）`,
+            sessionId,
+          } as ChatStreamChunk;
+          lastVisibleActivityAt = Date.now();
+        }
+        if (chunkVisible) lastVisibleActivityAt = Date.now();
         watchdog.touch();
-        lastActivityAt = Date.now();
         yield next.value;
         pending = gen.next();
       }

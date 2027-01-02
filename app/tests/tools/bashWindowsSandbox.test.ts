@@ -1787,6 +1787,33 @@ describe.skipIf(!win)('§10 execBashCommand：Windows 写隔离接线', () => {
     expect(readGrantJournal(ctx.journal)).toEqual([]);
   });
 
+  it('#2975：cwd 在 data/logs 且命令为 node -e 时跳过控制面授权但仍进 Low IL 沙箱', async () => {
+    const dataDir = 'C:\\Users\\u\\.pyapp\\data';
+    const logsDir = `${dataDir}\\logs`;
+    const ctx = baseDeps({ winDataDir: dataDir });
+    const out = await execBashCommand({
+      command: 'node -e "console.log(1)"',
+      cwd: logsDir,
+      env: {},
+      timeoutMs: 1000,
+      maxBufferChars: 1024,
+      sandboxRequired: true,
+      deps: ctx.deps,
+    });
+
+    expect(out).toEqual({ stdout: 'sandboxed-out', stderr: '' });
+    expect(ctx.plainCalls).toEqual([]);
+    expect(ctx.winCalls).toHaveLength(1);
+    expect(ctx.winCalls[0].cwd).toBe(logsDir);
+    // 控制面目录绝不被打 Low 写标签，其它工作区授权照常并恢复。
+    expect(
+      ctx.icacls.calls.some(
+        (args) => args[0] === logsDir && args[1] === '/setintegritylevel'
+      )
+    ).toBe(false);
+    expect(ctx.icacls.levels.get(logsDir)).toBeUndefined();
+  });
+
   it('helper 不可用 + failClosed=true ⇒ 拒绝（可归因 init），不跑 plain', async () => {
     const ctx = baseDeps({
       config: cfg({ bashEnabled: true, failClosed: true }),
@@ -2078,6 +2105,90 @@ describe.skipIf(!win)('§10 execBashCommand：Windows 写隔离接线', () => {
     expect(ctx.plainCalls).toEqual([]);
     // 标签仍必须恢复
     expect(ctx.icacls.levels.get('C:\\work\\ws')).toBe('Medium');
+  });
+});
+
+describe('#2975 控制面目录不授予 Low 写权限（skip 策略）', () => {
+  const TEST_DATA_DIR = 'C:\\Users\\u\\.pyapp\\data';
+  const LOGS_DIR = `${TEST_DATA_DIR}\\logs`;
+  const WORKSPACE = 'C:\\work\\ws';
+  const detection = { available: true } as never;
+
+  it('skip 策略剔除 data/logs 的写授权，命令仍在同一 Low IL 沙箱内运行', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    let ranInput: WinSandboxRunInput | undefined;
+    const outcome = await runWithWindowsWriteIsolation(
+      {
+        program: 'node.exe',
+        args: ['-e', 'console.log(1)'],
+        writableDirs: [WORKSPACE, LOGS_DIR],
+        cwd: LOGS_DIR,
+        env: {},
+        timeoutMs: 10_000,
+        maxBufferChars: 10_000,
+      },
+      {
+        runIcacls: icacls.run,
+        journalPath: journal,
+        pathExists: () => true,
+        resolveUserSid,
+        dataDir: TEST_DATA_DIR,
+        controlPlaneGrantPolicy: 'skip',
+        detect: () => detection,
+        run: async (input) => {
+          ranInput = input;
+          return {
+            stdout: 'ok',
+            stderr: '',
+            exitCode: 0,
+            timedOut: false,
+            helperFailed: false,
+          };
+        },
+      }
+    );
+
+    expect(outcome.kind).toBe('ran');
+    expect(ranInput?.cwd).toBe(LOGS_DIR);
+    expect(
+      icacls.calls.some(
+        (args) => args[0] === LOGS_DIR && args[1] === '/setintegritylevel'
+      )
+    ).toBe(false);
+    expect(icacls.levels.get(LOGS_DIR)).toBeUndefined();
+    expect(icacls.levels.get(WORKSPACE)).toBe('Medium');
+  });
+
+  it('默认策略（fail）保持原语义：命中控制面目录即拒绝', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    const outcome = await runWithWindowsWriteIsolation(
+      {
+        program: 'node.exe',
+        args: ['-e', 'console.log(1)'],
+        writableDirs: [LOGS_DIR],
+        cwd: LOGS_DIR,
+        env: {},
+        timeoutMs: 10_000,
+        maxBufferChars: 10_000,
+      },
+      {
+        runIcacls: icacls.run,
+        journalPath: journal,
+        pathExists: () => true,
+        resolveUserSid,
+        dataDir: TEST_DATA_DIR,
+        detect: () => detection,
+      }
+    );
+
+    expect(outcome.kind).toBe('integrity-blocked');
+    expect(
+      icacls.calls.some(
+        (args) => args[0] === LOGS_DIR && args[1] === '/setintegritylevel'
+      )
+    ).toBe(false);
   });
 });
 

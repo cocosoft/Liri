@@ -23,8 +23,15 @@ export async function createAiOpsPort(): Promise<AiOpsPort> {
   return {
     // ⚠️ 必须是**真对象**（原调用点将其原样透传给知识库编译端口）⇒ 不包装成替身
     getAiServiceHandle: async () => (await aiModule()).aiService,
-    getDefaultAiModel: async () =>
-      (await aiModule()).aiService.getDefaultModel(),
+    getDefaultAiModel: async () => {
+      // 知识库编译走 DB 任务路由（knowledge_compile），不再读 aiService 的旧内存默认值
+      //（该值从未从 DB/配置回填，恒为空 ⇒ 调度器误判“未配置默认模型”）。
+      const { modelRouter } = await aiModule();
+      const knowledgeModel =
+        await modelRouter.resolveAsync('knowledge_compile');
+      if (knowledgeModel) return knowledgeModel;
+      return (await modelRouter.resolveAsync('default')) || '';
+    },
     initGlobalEmbedding: async () => {
       await (await aiModule()).globalEmbeddingManager.initialize();
     },

@@ -88,6 +88,7 @@ import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { recordRouteDecision } from '@openliri/infra/utils/contracts/routeDecisionRecorder';
 import {
   intersectToolAllowlists,
+  resolvePresetModelTaskType,
   resolveRouteTaskPresetForSubagentType,
 } from '@shared/utils/routeTaskPreset';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
@@ -103,6 +104,7 @@ import { subAgentTokenListeners } from '@modules/tokenBudget';
 import { getToolRegistry } from '@openliri/tool/ToolRegistry';
 // B1（2026-10-05 文件规模债拆分）：工具池/授权/定义 + 进度发射簇（C3+C4）外迁
 import { AgentToolPool } from './agentToolPool';
+import { selectAgentModelProvider } from './agentModelSelection';
 // B3（2026-10-05 文件规模债拆分）：队友注册/注销/隔离/fork 簇（C8）外迁
 import { AgentTeammateIsolation } from './agentTeammateIsolation';
 // B2（2026-10-05 文件规模债拆分）：台账/结算/血缘簇（C7）外迁
@@ -1419,17 +1421,23 @@ export class AgentTool implements Tool {
     const agentModel = await getAiRuntimePort().resolveModelRoute(
       RouteKey.AGENT
     );
-    // issue #1000：显式 model 覆盖优先按覆盖模型解析 provider；无映射（原生模型名）
-    // 再回退 route 默认模型，避免跨供应商模型被发给错误供应商。
+    // issue #1000 / #2975：统一守卫「有归属映射但供应商不可用」的覆盖模型；
+    // 不允许换用默认 Provider 后继续发送原模型名（跨供应商模型错配）。
     const providerRegistry = getAiRuntimePort().providerRegistry;
-    // issue #2202：空/空白 model 覆盖视为未指定，回退 route 默认模型
-    const modelOverride =
-      typeof input.model === 'string' ? input.model.trim() : '';
-    const llmClient =
-      (modelOverride
-        ? providerRegistry.getByModel(modelOverride)
-        : undefined) ??
-      (agentModel ? providerRegistry.getByModel(agentModel) : undefined);
+    const selection = selectAgentModelProvider({
+      registry: providerRegistry,
+      modelOverride: input.model,
+      routeModel: agentModel,
+    });
+    if (selection.failure) {
+      throw new AppError(
+        selection.failure.message,
+        ErrorCategory.CONFIGURATION,
+        ErrorSeverity.MEDIUM,
+        selection.failure.code
+      );
+    }
+    const llmClient = selection.provider;
     if (!llmClient) {
       throw new AppError(
         `AgentTool: 任务分工中"Agent"模型未配置或对应供应商未注册。请在「模型管理→任务分工」中配置。`,
@@ -1471,10 +1479,11 @@ export class AgentTool implements Tool {
       );
     }
     let response: Awaited<ReturnType<typeof llmClient.chat>>;
+    const turnModel = selection.model;
     try {
       const startTime = Date.now();
       response = await llmClient.chat(messages, {
-        model: modelOverride || agentModel || undefined,
+        model: turnModel,
         signal: abortRegistration.signal,
       });
       // issue #2574：provider 忽略 signal 晚到响应时仍以取消为准，不得误报成功
@@ -1488,8 +1497,7 @@ export class AgentTool implements Tool {
       }
       const latencyMs = Date.now() - startTime;
 
-      // 债四「换算接线」（2026-10-13）：与 `trackUsage` **同一模型表达式**（数出同源）
-      const turnModel = modelOverride || agentModel;
+      // 债四「换算接线」（2026-10-13）：与请求实际模型同源
       const aiPort = getAiRuntimePort();
       aiPort.trackUsage(response as unknown as Record<string, unknown>, {
         model: turnModel,
@@ -1762,10 +1770,16 @@ export class AgentTool implements Tool {
           agentInput.model = overrideModel;
         } else if (routePreset.modelOverride?.routeKey) {
           try {
+            // #2975：显式 routeKey 覆盖派生任务类型（verification: taskType=agent,
+            // modelOverride.routeKey=chat ⇒ 必须走 CHAT）。
+            const taskType = resolvePresetModelTaskType(
+              routePreset,
+              routePreset.modelTaskType
+            );
             const routeKey =
-              routePreset.modelOverride.routeKey === 'coding'
+              taskType === 'coding'
                 ? RouteKey.CODING
-                : routePreset.modelTaskType === 'agent'
+                : taskType === 'agent'
                   ? RouteKey.AGENT
                   : RouteKey.CHAT;
             const resolved = await getAiRuntimePort().resolveModelRoute(

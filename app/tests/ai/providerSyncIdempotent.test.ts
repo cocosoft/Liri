@@ -128,4 +128,33 @@ describe('syncDBProvidersToRegistry 幂等（避免轮询刷屏/重复替换）'
       providerRegistry.unregister(`db:${id}`);
     }
   });
+
+  it('凭据缺失在去重窗口内重复同步只告警一次', async () => {
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const id = `test-provider-missing-dedupe-${suffix}`;
+    const record = {
+      id,
+      name: `TestMissingDedupe-${suffix}`,
+      providerType: 'openai',
+      baseUrl: 'http://127.0.0.1:1',
+      apiKey: CRED_STORED_MARKER,
+      isActive: true,
+    } as unknown as ProviderRecord;
+
+    const pm = getProviderManager();
+    const initSpy = spyOn(pm, 'initialize').mockResolvedValue(undefined);
+    const listSpy = spyOn(pm, 'listProviders').mockResolvedValue([record]);
+    const syncLogger = getLogger('ai:provider-sync');
+    const warnSpy = spyOn(syncLogger, 'warning').mockImplementation(() => {});
+    try {
+      expect(await syncDBProvidersToRegistry()).toBe(0);
+      expect(await syncDBProvidersToRegistry()).toBe(0);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+      listSpy.mockRestore();
+      initSpy.mockRestore();
+      providerRegistry.unregister(`db:${id}`);
+    }
+  });
 });

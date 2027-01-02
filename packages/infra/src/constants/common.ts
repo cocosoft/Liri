@@ -200,6 +200,11 @@ export const SESSION_USAGE_PERSIST_DEBOUNCE_MS = 2000;
 export const PROACTIVE_TASK_RESULT_COOLDOWN_MS = MS_PER_MINUTE;
 /** @kind A */
 export const PROACTIVE_RISK_ALERT_COOLDOWN_MS = 5 * MS_PER_MINUTE;
+/**
+ * 供应商同步：凭据缺失告警的去重窗口（启动期多处并发同步不刷屏）。
+ * @kind A
+ */
+export const PROVIDER_SYNC_MISSING_CREDENTIAL_WARN_INTERVAL_MS = MS_PER_MINUTE;
 /** 提醒默认无冷却（0 毫秒；避免 `_MS` 后缀被单位量级规则误判） @kind A */
 export const PROACTIVE_REMINDER_NO_COOLDOWN = 0;
 /** @kind A */

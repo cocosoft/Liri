@@ -33,6 +33,7 @@ import type { AIProvider } from '@openliri/infra/utils/aiContract';
 import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { selectAgentModelProvider } from './agentModelSelection';
 // G-2/E（2026-10-11）：子代理用量计入每日预算（`recordDailyBudgetFromUsage` 是非 chat 管线的唯一计账助手）
 // P0-2（批次2）：逐轮日预算闸门复用同一个预算单例（与 chat / TAOR 同源）
 import {
@@ -839,14 +840,22 @@ export class SubAgentEngine {
     const agentModel = await getAiRuntimePort().resolveModelRoute(
       RouteKey.AGENT
     );
-    // issue #1000：显式 model 覆盖优先按覆盖模型解析 provider；无映射（原生模型名）
-    // 再回退 route 默认模型，避免跨供应商模型被发给错误供应商。
+    // issue #1000 / #2975：与 AgentTool 直调路径共用同一 Provider 选择守卫。
     const providerRegistry = getAiRuntimePort().providerRegistry;
-    const llmClient =
-      (modelOverride
-        ? providerRegistry.getByModel(modelOverride)
-        : undefined) ??
-      (agentModel ? providerRegistry.getByModel(agentModel) : undefined);
+    const selection = selectAgentModelProvider({
+      registry: providerRegistry,
+      modelOverride,
+      routeModel: agentModel,
+    });
+    if (selection.failure) {
+      throw new AppError(
+        selection.failure.message,
+        ErrorCategory.CONFIGURATION,
+        ErrorSeverity.MEDIUM,
+        selection.failure.code
+      );
+    }
+    const llmClient = selection.provider;
     if (!llmClient) {
       throw new AppError(
         `SubAgentEngine: 子代理模型未解析到可用供应商（route=agent → 模型 "${modelOverride ?? agentModel ?? '(空)'}"）。` +
@@ -958,11 +967,28 @@ export class SubAgentEngine {
       }
     }
     if (!tool) {
+      // #2976：错误里带上当前子代理可用工具（wire 名），让模型下一轮能自纠，
+      // 也把“工具被角色定义裁剪”与“注册表缺失”两种情况从现象上区分开。
+      const available = [
+        ...new Set(
+          Array.from(toolInstances.values()).map((candidate) =>
+            toWireToolName(candidate.name)
+          )
+        ),
+      ].sort();
+      const availableHint =
+        available.length > 0
+          ? ` Available tools: ${available.slice(0, 30).join(', ')}${
+              available.length > 30 ? ', …' : ''
+            }`
+          : ' No tools are available to this subagent.';
       return {
         ok: false,
         content: JSON.stringify({
           success: false,
-          error: `Tool '${toolCall.name}' not found`,
+          error:
+            `Tool '${toolCall.name}' not found for this subagent.` +
+            availableHint,
         }),
         failureKind: 'not_found',
       };
@@ -1032,6 +1058,8 @@ export class SubAgentEngine {
           (controller) =>
             tool.execute(parsedArgs, {
               ...resolvedContext,
+              // #2976：内层工具必须看到自己的调用 ID，而不是继承父级 agent 调用的 toolUseId
+              toolUseId: toolCall.id,
               abortController: controller,
             }),
           {

@@ -425,3 +425,28 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
     provider.stop();
   });
 });
+
+describe('EdgeTTSProvider · 握手失败冷却', () => {
+  it('握手 403 后冷却窗口内后续调用快速失败，不重复建立连接', async () => {
+    const connectSpy = spyOn(edgeTransport, 'wsConnect').mockRejectedValue(
+      new Error('WebSocket 握手失败: 服务器返回 403')
+    );
+    restoreSpy = () => connectSpy.mockRestore();
+    const provider = new EdgeTTSProvider();
+
+    const first = await provider.speak({
+      text: 'first',
+      voice: 'zh-CN-XiaoxiaoNeural',
+    });
+    const second = await provider.speak({
+      text: 'second',
+      voice: 'zh-CN-XiaoxiaoNeural',
+    });
+
+    expect(first.success).toBe(false);
+    expect(second.success).toBe(false);
+    expect(second.error).toContain('暂不可用');
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+    provider.stop();
+  });
+});

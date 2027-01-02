@@ -12,3 +12,4 @@ export * from './routes';
 export * from './provider';
 export * from './runtimePort';
 export * from './modelCatalog';
+export * from './providerFallback';

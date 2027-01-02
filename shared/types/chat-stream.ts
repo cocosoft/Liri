@@ -38,13 +38,16 @@ export interface QuestionData {
   questionType?: 'choice' | 'open' | 'confirm';
 }
 
+/** 流式终止块类型常量（单一事实源，供后端可见活动判定引用） */
+export const STREAM_CHUNK_DONE = 'done' as const;
+
 export interface ChatStreamChunk {
   type:
     | 'text'
     | 'thinking'
     | 'tool_call'
     | 'status'
-    | 'done'
+    | typeof STREAM_CHUNK_DONE
     | 'error'
     | 'question'
     | 'todo'

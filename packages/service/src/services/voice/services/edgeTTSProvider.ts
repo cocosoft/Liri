@@ -40,6 +40,9 @@ const CHROMIUM_FULL_VERSION = '143.0.3650.75';
 const CHROMIUM_MAJOR_VERSION = '143';
 const SEC_MS_GEC_VERSION = `1-${CHROMIUM_FULL_VERSION}`;
 
+/** 握手失败后的供应商冷却窗口（避免 403/不可达时每个分片都重试并刷 error 日志） */
+const EDGE_HANDSHAKE_FAILURE_COOLDOWN_MS = 60_000;
+
 /** 支持的语音列表 */
 const EDGE_VOICES: TTSVoice[] = [
   {
@@ -399,6 +402,12 @@ export class EdgeTTSProvider implements TTSProvider {
   /** 历史响应延迟记录（最后 100 次），用于自适应超时 */
   private responseLatencies: number[] = [];
   private readonly MAX_LATENCIES = 100;
+  /** 握手失败冷却截止时间；窗口内直接失败、不再建立 WebSocket */
+  private handshakeFailureUntil = 0;
+  /** 最近一次握手失败原因（用于失败回执） */
+  private handshakeFailureReason = '';
+  /** 同一窗口内失败日志只上报一次（首个分片留证据，其余分片静默失败） */
+  private lastFailureLogAt = 0;
 
   /**
    * 空闲连接池（3.8/P1-3 连接复用）
@@ -511,6 +520,12 @@ export class EdgeTTSProvider implements TTSProvider {
     if (options.signal?.aborted) {
       return { success: false, error: 'Edge TTS 合成已取消' };
     }
+    if (Date.now() < this.handshakeFailureUntil) {
+      return {
+        success: false,
+        error: `Edge TTS 暂不可用（${this.handshakeFailureReason}），稍后重试`,
+      };
+    }
 
     const otel = getOTelTracing();
     return otel.wrap(
@@ -550,10 +565,17 @@ export class EdgeTTSProvider implements TTSProvider {
         } catch (error) {
           const errorMsg =
             error instanceof Error ? error.message : String(error);
-          void handleError(error, {
-            module: 'services:voice:edgeTTS',
-            action: 'speak',
-          });
+          const now = Date.now();
+          if (
+            now - this.lastFailureLogAt >=
+            EDGE_HANDSHAKE_FAILURE_COOLDOWN_MS
+          ) {
+            this.lastFailureLogAt = now;
+            void handleError(error, {
+              module: 'services:voice:edgeTTS',
+              action: 'speak',
+            });
+          }
           return {
             success: false,
             error: `Edge TTS 合成失败: ${errorMsg}`,
@@ -581,6 +603,12 @@ export class EdgeTTSProvider implements TTSProvider {
     }
     if (options.signal?.aborted) {
       return { success: false, error: 'Edge TTS 合成已取消' };
+    }
+    if (Date.now() < this.handshakeFailureUntil) {
+      return {
+        success: false,
+        error: `Edge TTS 暂不可用（${this.handshakeFailureReason}），稍后重试`,
+      };
     }
 
     try {
@@ -613,11 +641,15 @@ export class EdgeTTSProvider implements TTSProvider {
       };
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
-      void handleError(error, {
-        module: 'services:voice:edgeTTS',
-        action: 'save',
-        context: { filename: options.filename },
-      });
+      const now = Date.now();
+      if (now - this.lastFailureLogAt >= EDGE_HANDSHAKE_FAILURE_COOLDOWN_MS) {
+        this.lastFailureLogAt = now;
+        void handleError(error, {
+          module: 'services:voice:edgeTTS',
+          action: 'save',
+          context: { filename: options.filename },
+        });
+      }
       return {
         success: false,
         error: `Edge TTS 保存失败: ${errorMsg}`,
@@ -859,10 +891,16 @@ export class EdgeTTSProvider implements TTSProvider {
           })
           .catch((error) => {
             clearTimeout(timeout);
-            void handleError(error, {
-              module: 'services:voice:edgeTTS',
-              action: 'synthesize:wsHandshake',
-            });
+            const aborted =
+              error instanceof Error &&
+              (error.name === 'AbortError' ||
+                /abort|cancel/i.test(error.message));
+            if (!aborted) {
+              this.handshakeFailureUntil =
+                Date.now() + EDGE_HANDSHAKE_FAILURE_COOLDOWN_MS;
+              this.handshakeFailureReason =
+                error instanceof Error ? error.message : String(error);
+            }
             reject(error);
           });
       }

@@ -134,7 +134,8 @@ export class DomainSnapshotOps {
             }),
           {
             intervalMs: schedulerConfig.intervalMs,
-            runOnStart: schedulerConfig.runOnStart,
+            // 用户配置与“AI 默认模型可用”同时满足才首启编译；opts.runOnStart 由模型解析结果决定
+            runOnStart: schedulerConfig.runOnStart && opts.runOnStart,
           }
         );
         scheduler.start();

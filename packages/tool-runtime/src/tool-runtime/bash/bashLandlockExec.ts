@@ -1206,6 +1206,8 @@ export interface BashExecDeps {
   winPathExists?: (path: string) => boolean;
   /** 2026-11-07：当前用户 SID（默认 `whoami /user`；测试注入以免真起进程） */
   winResolveUserSid?: UserSidResolver;
+  /** 2027-01-02：控制面数据目录（默认 `resolveDataDir()`；测试注入） */
+  winDataDir?: string;
 }
 
 export interface BashExecInput {
@@ -1765,6 +1767,10 @@ export async function execBashCommand(
         ...(deps.winResolveUserSid
           ? { resolveUserSid: deps.winResolveUserSid }
           : {}),
+        ...(deps.winDataDir ? { dataDir: deps.winDataDir } : {}),
+        // #2975：data 等控制面目录不授予 Low 写权限（剔除），命令仍在 Low IL 下执行；
+        // 既避免只读扫描被 grant 阶段整条拒绝，也确保对这些目录的写入仍由 MIC 拒绝。
+        controlPlaneGrantPolicy: 'skip',
       }
     );
 

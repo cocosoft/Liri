@@ -10,11 +10,11 @@
   ],
   "totals": {
     "catchTotal": 8288,
-    "reported": 4836,
+    "reported": 4841,
     "rethrow": 486,
     "structured": 587,
     "ignoreCatch": 1137,
-    "silent": 1242
+    "silent": 1237
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -461,7 +461,6 @@
     "packages/infra/src/monitoring/logs/tail/LogTail.ts": 1,
     "packages/infra/src/monitoring/memoryAttribution.ts": 4,
     "packages/infra/src/monitoring/metrics/SystemMetricsCollector.ts": 2,
-    "packages/infra/src/monitoring/MonitoringService.ts": 5,
     "packages/infra/src/monitoring/orchestrationEventLog.ts": 1,
     "packages/infra/src/monitoring/otel/OTelLoggerAdapter.ts": 1,
     "packages/infra/src/monitoring/otel/TraceBridge.ts": 2,

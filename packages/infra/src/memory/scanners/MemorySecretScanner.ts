@@ -279,6 +279,7 @@ export function scanForSecrets(content: string): SecretMatch[] {
         foundRules.add(rule.id);
       }
     } catch (err) {
+      // @ignore-catch — 单条检测规则正则编译失败时跳过，继续其余规则
       // 忽略正则错误
     }
   }
@@ -314,6 +315,7 @@ export function sanitizeSecrets(
         );
       });
     } catch (err) {
+      // @ignore-catch — 单条脱敏规则正则编译失败时跳过，继续其余规则
       // 忽略正则错误
     }
   }
@@ -453,6 +455,7 @@ export class MemorySecretScanner {
           foundRules.add(rule.id);
         }
       } catch (err) {
+        // @ignore-catch — 单条自定义检测规则正则编译失败时跳过
         // 忽略
       }
     }
@@ -481,6 +484,7 @@ export class MemorySecretScanner {
           );
         });
       } catch (err) {
+        // @ignore-catch — 单条自定义脱敏规则正则编译失败时跳过
         // 忽略
       }
     }

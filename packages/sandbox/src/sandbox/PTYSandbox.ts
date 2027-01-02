@@ -11,6 +11,7 @@ import type {
 import { getLogger } from '@openliri/infra/monitoring';
 import { spawn, type ChildProcess } from 'child_process';
 import { appendWithinLimit, resolveOutputLimit } from './SandboxPolicy';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('sandbox:pTYSandbox');
 
@@ -52,7 +53,7 @@ export class PTYSandbox {
 
       const child = spawn(shell, shellArgs, {
         cwd: options.cwd || this.config.cwd,
-        env: { ...process.env, ...this.config.env, ...options.env },
+        env: { ...readUtilEnvSnapshot(), ...this.config.env, ...options.env },
         stdio: ['pipe', 'pipe', 'pipe'],
         shell: false,
       });

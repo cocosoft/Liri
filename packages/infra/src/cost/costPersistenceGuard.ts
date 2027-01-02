@@ -17,9 +17,10 @@
  * 直接 `new CostRecordRepository(':memory:')` 的单测不受影响。
  */
 import { getUserDataDirOverride } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export function shouldSkipCostEventPersistence(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   dataDirOverride: string | null = getUserDataDirOverride()
 ): boolean {
   if (env.NODE_ENV !== 'test') return false;

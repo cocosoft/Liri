@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（79 处 / 79 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§18；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（41 处 / 41 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§19；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -266,3 +266,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；定向测试 78 pass / 9 文件（domainToolServer / sourceTask / toolHookCwd / discoverySidecarSupervisor / dsh-compat providerEnv / bridgeSession / runtimeInspector / runtimeProvisioner / runtimeSupervisor）；app `tsc` 0；hooks / dsh-compat / evals / channels `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：CFG-2 存量 **79 处 / 79 文件**；`configManager.env` 335 个字面量 key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 19. 实施记录（2027-01-02，Round 13 / CFG-2 第十二批 · packages 整份 env 透传/默认注入收尾）
+
+- **CFG-2 迁移（38 处 / 38 文件，bare `process.env` → `readUtilEnvSnapshot()`）**：
+  - infra 10（DreamAgentExecutor、costPersistenceGuard、loopProbeCore、officeKitAdapter、toolResultImages、SystemMonitor、demandAutoAllowQuota、buildIdentity、pathShield、parentLiveness）；knowledge 1（rawQuota）；mcp 1（EnhancedMCPConfigManager）；plugins 2（PythonPluginInstaller、pluginCapabilityGrantsStore）；sandbox 4（PTYSandbox、landlock config、landlock helperPaths、win helperPaths）；service 6（NotificationPersistence、notificationPersistenceGuard、localSTTProvider、senseVoiceSTTProvider、sttBootstrap、ttsPrivacy）；skills 1（SkillUsageTracker）；subagent 1（ProcessSubAgent）；tool-agent 1（AgentRunStore）；tool-browser 1（PlaywrightDriver）；tool-code 5（WindowsSandboxRunner、bunRuntime、pythonRuntime、LSPServer、REPLToolImpl）；tool-runtime 4（BashTool、windowsShellSandbox、ToolSidecarSupervisor、lspConnection）；workspaces 1（WorktreeEnvironment）。
+- **CFG-6 基线下降**：**79/79 → 41/41**（总扫描 218/81；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；定向测试 209 pass / 22 文件；app `tsc` 0；infra / sandbox / service / subagent / tool-agent / tool-browser / tool-code / tool-runtime / workspaces `tsc` 0（knowledge / mcp / plugins / skills 独立 `tsc` 受既有 infra `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量 **41 处 / 41 文件**（literal 单点、app ink、kernel、写回/删除点）；`configManager.env` 335 个字面量 key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

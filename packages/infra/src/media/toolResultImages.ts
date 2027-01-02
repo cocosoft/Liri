@@ -47,6 +47,7 @@ import { getLogger } from '../monitoring';
 import { MAX_TOOL_RESULT_IMAGE_BYTES } from '../constants/mediaLimits';
 import { randomIdSuffix } from '../utils/common';
 import type { ToolResultImage } from '../utils/toolContract/ToolResult';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('media:toolResultImages');
 
@@ -80,7 +81,7 @@ function pathKey(path: string): string {
 
 /** 工具结果图片持久化根（位于 `MEDIA_IMAGES_ROOT` 之下） */
 export function resolveToolResultImagesRoot(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string {
   return join(resolveMediaDir(env), 'images', TOOL_RESULT_IMAGES_DIR);
 }

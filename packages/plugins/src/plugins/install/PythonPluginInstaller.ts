@@ -15,6 +15,7 @@ import { isAbsolute, join, relative, resolve } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { PythonPluginConfig } from '../types/PythonPluginConfig';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('plugins:install:pythonPluginInstaller');
 
@@ -307,6 +308,6 @@ export function resolvePythonPluginConfig(
     injectOptional: Array.isArray(base.injectOptional)
       ? (base.injectOptional as string[])
       : undefined,
-    env: process.env,
+    env: readUtilEnvSnapshot(),
   };
 }

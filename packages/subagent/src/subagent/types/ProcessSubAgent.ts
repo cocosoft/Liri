@@ -15,6 +15,7 @@ import { join } from 'path';
 import { resolveProjectRoot } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('subagent:process');
 
@@ -82,7 +83,7 @@ export class ProcessSubAgent implements SubAgent {
       // 调用方未显式给 cwd 时回落到 L1 项目根（与会话工作区分离时须由调用方显式传）。
       const cwd = this.config.cwd || resolveProjectRoot();
       const env = {
-        ...process.env,
+        ...readUtilEnvSnapshot(),
         SUBAGENT_ID: this.id,
         SUBAGENT_NAME: this.name,
         ...this.config.env,

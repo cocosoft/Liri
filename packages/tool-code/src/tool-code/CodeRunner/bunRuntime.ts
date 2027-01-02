@@ -14,6 +14,7 @@
 import { existsSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import type { CodeRunResult } from './types';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export type BunRuntimeSource = 'override' | 'bundled' | 'current';
 
@@ -57,7 +58,7 @@ export function resolveBunRuntime(
   options: ResolveBunRuntimeOptions = {}
 ): BunRuntimeResolution {
   const platform = options.platform ?? process.platform;
-  const env = options.env ?? process.env;
+  const env = options.env ?? readUtilEnvSnapshot();
   const execPath = options.execPath ?? process.execPath;
   const isFile = options.isFile ?? defaultIsFile;
   const pathImpl = platform === 'win32' ? path.win32 : path.posix;

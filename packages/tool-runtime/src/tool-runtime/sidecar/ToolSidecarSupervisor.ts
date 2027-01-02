@@ -67,6 +67,7 @@ import {
   scriptLabel,
   type SidecarRegistryPort,
 } from './sidecarRegistry';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('tools:sidecar:supervisor');
 
@@ -177,7 +178,7 @@ export class ToolSidecarSupervisor {
     const child = spawnFn(runtime, [script], {
       stdio: ['pipe', 'pipe', 'pipe'],
       // 注入父 PID：侧车据此自清（主进程被硬杀时不至于变成孤儿占端口）
-      env: { ...process.env, ...parentPidEnv() },
+      env: { ...readUtilEnvSnapshot(), ...parentPidEnv() },
     });
     this.child = child;
 

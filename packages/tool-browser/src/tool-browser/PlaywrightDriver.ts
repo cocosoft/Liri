@@ -34,6 +34,7 @@ import { loadExternal } from '@openliri/infra/utils/externalDeps';
 import { checkSsrf, describeSsrfBlock } from '@openliri/infra/security/ssrf';
 // 回环主机名的**唯一事实源**（`lint:consts` 的同值 host 棘轮只减不增）
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('tools:playwrightDriver');
 
@@ -348,7 +349,7 @@ export async function assertUrlAllowedDeep(
 export function resolveBrowserDriverConfig(
   overrides: Partial<BrowserDriverConfig> = {}
 ): BrowserDriverConfig {
-  const env = process.env;
+  const env = readUtilEnvSnapshot();
   const domains = (env.BROWSER_ALLOWED_DOMAINS ?? '')
     .split(',')
     .map((d) => d.trim())

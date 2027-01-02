@@ -56,6 +56,7 @@
  * 现与 bash 共用 `runWithWindowsWriteIsolation`（`tools/PowerShellTool/powershellWindowsSandbox.ts`）。
  */
 import { configManager } from '@openliri/infra/config';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export interface LandlockConfig {
   enabled: boolean;
@@ -158,7 +159,7 @@ export const ENV_EVAL_BASH_LANDLOCK = 'LIRI_EVAL_BASH_LANDLOCK';
 
 /** 评测期是否**请求**强制 bash 走 Landlock（纯 env 读取，零 IO / 零副作用，可单测） */
 export function isEvalBashLandlockForced(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): boolean {
   return env[ENV_EVAL_BASH_LANDLOCK] === '1';
 }

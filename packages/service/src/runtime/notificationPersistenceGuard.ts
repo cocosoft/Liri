@@ -19,9 +19,10 @@
  * ⚠️ 只跳过**落库**：调用方拿到的仍是形状完整的对象（不抛错、不改调用约定）。
  */
 import { getUserDataDirOverride } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export function shouldSkipNotificationPersistence(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   dataDirOverride: string | null = getUserDataDirOverride(),
   hasExplicitDbPath = false
 ): boolean {

@@ -23,6 +23,7 @@
 import { configManager } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import { productEnvKey } from '@openliri/kernel';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('permission:demandAutoAllowQuota');
 
@@ -70,7 +71,7 @@ export function resolveDemandAutoAllowMax(raw: unknown): number {
  * 环境变量优先是为了运维/CI 能不改配置文件就收紧；两者都缺省 ⇒ 不限。
  */
 export function readDemandAutoAllowMax(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): number {
   const fromEnv = env[ENV_DEMAND_AUTO_ALLOW_MAX];
   if (typeof fromEnv === 'string' && fromEnv.trim() !== '') {

@@ -1,3 +1,4 @@
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 
@@ -17,7 +18,7 @@
 export type ProbeMode = 'off' | 'p1';
 
 export function resolveProbeMode(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = readUtilEnvSnapshot()
 ): ProbeMode {
   const raw = (env['LOOP_PROBE'] ?? '').trim().toLowerCase();
   return raw === 'off' ? 'off' : 'p1'; // 缺省 p1（D-P6 ①：该问题已持续 11 天、用户可见）

@@ -36,6 +36,7 @@ import {
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 
 import type { AgentRunAttribution } from './runAttribution';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /** 异步执行（阻塞源收敛 2026-10-04，台账 V-2） */
 const execFileAsync = promisify(execFile);
@@ -194,7 +195,7 @@ export async function readProcessStartTime(
       {
         encoding: 'utf8',
         timeout: 10_000,
-        env: { ...process.env, LC_ALL: 'C' },
+        env: { ...readUtilEnvSnapshot(), LC_ALL: 'C' },
       }
     );
     const out = String(stdout).trim();

@@ -26,6 +26,7 @@ import {
 } from './types';
 // S5（2026-11-28）：用户显式添加 / 市场安装 MCP server ⇒ 登记其启动指纹
 import { approveMcpServerLaunch } from './serverLaunchGate';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /**
  * 增强的MCP配置管理
@@ -149,7 +150,7 @@ export class EnhancedMCPConfigManager {
     const environmentConfig: Record<string, ScopedMcpServerConfig> = {};
 
     // 从环境变量加载配置
-    for (const [key, value] of Object.entries(process.env)) {
+    for (const [key, value] of Object.entries(readUtilEnvSnapshot())) {
       if (key.startsWith('MCP_SERVER_')) {
         const serverName = key.substring('MCP_SERVER_'.length).toLowerCase();
         try {

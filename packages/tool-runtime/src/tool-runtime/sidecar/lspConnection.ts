@@ -33,6 +33,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { getLogger } from '@openliri/infra/monitoring';
 import { killProcessTree } from '@openliri/infra/utils/killProcessTree';
 import { parentPidEnv } from '@openliri/infra/utils/parentLiveness';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('tools:sidecar:lspConnection');
 
@@ -166,7 +167,7 @@ export class LspSidecarConnection implements LspConnectionPort {
     const child = spawnFn(this.opts.serverPath, this.opts.serverArgs ?? [], {
       cwd: this.opts.cwd || process.cwd(),
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...parentPidEnv() },
+      env: { ...readUtilEnvSnapshot(), ...parentPidEnv() },
     });
     this.child = child;
     this.started = true;

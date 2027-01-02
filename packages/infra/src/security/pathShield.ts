@@ -1,3 +1,4 @@
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -204,7 +205,7 @@ let cachedPlan:
   | undefined;
 
 export function loadShieldPlan(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   repoRoot: string | undefined = env.LIRI_PROJECT_DIR
 ): ShieldPlan {
   const raw = env[ENV_SHIELDED_PATHS];

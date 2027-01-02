@@ -10,6 +10,7 @@ import { logForDebugging } from '@openliri/infra/utils/debug';
 import { errorMessage } from '@openliri/infra/error';
 
 import { getLogger } from '..';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('monitoring:integration:SystemMonitor');
 
 /**
@@ -186,7 +187,7 @@ export class SystemMonitor {
       versions: process.versions as Record<string, string>,
       arch: process.arch,
       platform: process.platform,
-      env: process.env as Record<string, string | undefined>,
+      env: readUtilEnvSnapshot() as Record<string, string | undefined>,
       uptime: process.uptime(),
       memoryUsage: process.memoryUsage(),
       cpuUsage: process.cpuUsage(),

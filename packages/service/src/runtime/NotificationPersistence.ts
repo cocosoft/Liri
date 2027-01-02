@@ -15,6 +15,7 @@ import { randomUUID } from 'crypto';
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 // 2026-11-06：测试环境未隔离数据目录 ⇒ 不落真实库（单测曾写脏生产通知中心 441 条）
 import { shouldSkipNotificationPersistence } from './notificationPersistenceGuard.js';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('runtime:notification');
 
@@ -279,7 +280,7 @@ export class NotificationPersistence {
     const now = Math.floor(Date.now() / 1000);
     if (
       shouldSkipNotificationPersistence(
-        process.env,
+        readUtilEnvSnapshot(),
         getUserDataDirOverride(),
         this.explicitDbPath
       )

@@ -196,7 +196,7 @@
 **执行内容**：
 - **删类**：`TaskOrchestratorTools.ts` 内 `ViewTasksTool`/`AbortTaskTool`/`ViewPlanTool` 三类的 `export class` 块（就地留沿革注释）；`src/tools/SessionsHistoryTool/` 整目录（2 文件）。
 - **删引用**：[`ToolFactory.ts`](../../app/src/tools/ToolFactory.ts) 5 处（import 3 名 + `SessionsHistoryTool` import；3 个 `create*Tool()` 方法 + JSDoc；`getAllBaseTools()` 内 3 行 push；`sessions_history` 注册块）。
-- **清单清理（本轮）**：[`tasks/dream/DreamPhases.ts`](../../app/src/tasks/dream/DreamPhases.ts)（3 名）、[`promptSuggestion/types.ts`](../../app/src/promptSuggestion/types.ts)（`view_tasks`）、[`tools/orchestration/types.ts`](../../packages/tool/src/tool/orchestration/types.ts)（`view_tasks`）、[`agent/tool-policy/index.ts`](../../packages/agent/src/agent/tool-policy/index.ts)（2 处 `sessions_history`）、[`sandbox/SandboxPolicy.ts`](../../packages/sandbox/src/sandbox/SandboxPolicy.ts)（`sessions_history`）。
+- **清单清理（本轮）**：[`tasks/dream/DreamPhases.ts`](../../app/src/tasks/dream/DreamPhases.ts)（3 名）、[`promptSuggestion/types.ts`](../../app/src/promptSuggestion/types.ts)（`view_tasks`）、[`tools/orchestration/types.ts`](../../packages/tool/src/tool/orchestration/types.ts)（`view_tasks`）、`agent/tool-policy/index.ts`（已删除；2 处 `sessions_history`）、[`sandbox/SandboxPolicy.ts`](../../packages/sandbox/src/sandbox/SandboxPolicy.ts)（`sessions_history`）。
 - **门禁白名单删空**：[`toolNameLists.test.ts`](../../app/tests/tools/toolNameLists.test.ts) 的 `PENDING_REGISTRATION` **整机制移除**（不再接受任何"清单含未注册名"的例外）。
 - **沿革注释订正（我改动的直接产物）**：[`session/SessionGateway.ts`](../../packages/service/src/session/SessionGateway.ts) 的"可达路径"示例原举 `SessionsTool` 与 `SessionsHistoryTool` 各自 `initialize()` —— 后者已删 ⇒ 改为**多个 `SessionsTool` 实例**（去重机制本身仍需要，理由不变）。
 - **登记**：台账 **D-34**。

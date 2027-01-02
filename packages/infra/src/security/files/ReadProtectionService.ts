@@ -6,7 +6,7 @@ import path from 'path';
 import os from 'os';
 import {
   canonicalizeWorkspacePath,
-  resolveProjectRoot,
+  resolveProjectFilePath,
 } from '@openliri/infra/environment';
 
 /**
@@ -40,11 +40,11 @@ export const SENSITIVE_CONFIG_FILES: string[] = (() => {
     path.join(home, '.netrc'),
     path.join(home, '.npmrc'),
     path.join(home, '.docker', 'config.json'),
-    path.join(resolveProjectRoot(), '.env'),
-    path.join(resolveProjectRoot(), '.env.local'),
-    path.join(resolveProjectRoot(), '.env.production'),
-    path.join(resolveProjectRoot(), 'credentials.json'),
-    path.join(resolveProjectRoot(), 'service-account.json'),
+    resolveProjectFilePath('.env'),
+    resolveProjectFilePath('.env.local'),
+    resolveProjectFilePath('.env.production'),
+    resolveProjectFilePath('credentials.json'),
+    resolveProjectFilePath('service-account.json'),
   ];
 })();
 

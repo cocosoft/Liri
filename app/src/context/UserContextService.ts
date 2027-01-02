@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import { resolveProjectFilePath } from '@openliri/infra/environment';
 
 const logger = getLogger('context:userContextService');
 
@@ -93,9 +93,9 @@ export class UserContextService {
    */
   async findUserContextFile(): Promise<string | null> {
     const possibleFiles = [
-      path.join(resolveProjectRoot(), 'Liri.md'),
-      path.join(resolveProjectRoot(), 'CLAUDE.md'),
-      path.join(resolveProjectRoot(), '.claude.md'),
+      resolveProjectFilePath('Liri.md'),
+      resolveProjectFilePath('CLAUDE.md'),
+      resolveProjectFilePath('.claude.md'),
     ];
 
     for (const file of possibleFiles) {

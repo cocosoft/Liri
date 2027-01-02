@@ -393,6 +393,22 @@ export function resolveProjectSettingsPath(
   return join(resolveProjectRoot(env), 'app', 'settings.json');
 }
 
+/**
+ * 项目根下的固定文件路径（如 package.json / tsconfig.json / .env / Liri.md）。
+ * 统一经项目根 resolver 解析并拒绝越界路径。
+ */
+export function resolveProjectFilePath(
+  relativePath: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const root = resolveProjectRoot(env);
+  const candidate = join(root, relativePath);
+  if (!isPathWithin(root, candidate)) {
+    throw new Error(`Project file path escapes project root: ${relativePath}`);
+  }
+  return candidate;
+}
+
 // ─── 工作区级路径（用户**项目内**，随项目走） ────
 
 /**

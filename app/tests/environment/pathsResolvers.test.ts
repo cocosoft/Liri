@@ -7,6 +7,7 @@ import {
   getUserDataDirOverride,
   resolvePyappHome,
   resolveProjectRoot,
+  resolveProjectFilePath,
   resolveDataDir,
   resolveDocsDir,
   resolveConfigDir,
@@ -101,6 +102,20 @@ describe('resolveProjectRoot', () => {
     const result = resolveProjectRoot({});
     expect(result).toBeTruthy();
     expect(typeof result).toBe('string');
+  });
+});
+
+describe('resolveProjectFilePath', () => {
+  const env = { LIRI_PROJECT_DIR: '/test/project' };
+
+  it('should resolve fixed files under the project root', () => {
+    const result = resolveProjectFilePath('package.json', env);
+    expect(result).toContain('project');
+    expect(result).toContain('package.json');
+  });
+
+  it('should reject paths escaping the project root', () => {
+    expect(() => resolveProjectFilePath('../escape', env)).toThrow();
   });
 });
 

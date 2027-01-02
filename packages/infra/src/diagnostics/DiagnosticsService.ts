@@ -9,7 +9,11 @@ import { existsSync, statSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { homedir, hostname } from 'os';
 import { randomUUID } from 'crypto';
-import { resolveDbPath, resolveProjectRoot } from '@openliri/infra/environment';
+import {
+  resolveDbPath,
+  resolveProjectFilePath,
+  resolveProjectRoot,
+} from '@openliri/infra/environment';
 import {
   OPENAI_API_BASE_URL,
   ANTHROPIC_API_BASE_URL,
@@ -244,7 +248,7 @@ class DiagnosticsService {
         });
       }
 
-      const localNodeModules = join(resolveProjectRoot(), 'node_modules');
+      const localNodeModules = resolveProjectFilePath('node_modules');
       if (existsSync(localNodeModules)) {
         instances.push({
           type: 'local',
@@ -379,7 +383,7 @@ class DiagnosticsService {
    */
   async checkDependencies() {
     try {
-      const packageJsonPath = join(resolveProjectRoot(), 'package.json');
+      const packageJsonPath = resolveProjectFilePath('package.json');
 
       if (!existsSync(packageJsonPath)) {
         this.addResult({
@@ -596,13 +600,13 @@ class DiagnosticsService {
     const configFiles = [
       {
         name: 'package.json',
-        path: join(resolveProjectRoot(), 'package.json'),
+        path: resolveProjectFilePath('package.json'),
       },
       {
         name: 'tsconfig.json',
-        path: join(resolveProjectRoot(), 'tsconfig.json'),
+        path: resolveProjectFilePath('tsconfig.json'),
       },
-      { name: '.env', path: join(resolveProjectRoot(), '.env') },
+      { name: '.env', path: resolveProjectFilePath('.env') },
     ];
 
     for (const config of configFiles) {

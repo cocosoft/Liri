@@ -100,6 +100,9 @@ const STRUCTURED_RETURN =
 /** 失败变量赋值（在 catch 中记录错误，随后作为结果字段返回） */
 const STRUCTURED_ERROR_ASSIGN = /\berror\s*=(?!\s*(?:null|undefined)\b)/;
 
+/** CLI 文本结果（return { type:'text', value: ... }） */
+const STRUCTURED_CLI_RESULT_RETURN = /\breturn\s*\{[^}]*\bvalue\s*:/;
+
 /** 结构化结果写入（如 catch 将失败转成 { name, level, message } 诊断对象） */
 const STRUCTURED_RESULT_WRITER =
   /\b(?:addResult|recordResult|addDiagnostic|pushResult)\s*\(\s*\{[^}]*\b(?:message|name|level|status)\b/;
@@ -226,6 +229,7 @@ function classify(
     return 'rethrow';
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_ERROR_ASSIGN.test(statements)) return 'structured';
+  if (STRUCTURED_CLI_RESULT_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
   if (STRUCTURED_PUSH.test(statements)) return 'structured';
   if (FAILURE_COLLECTION_PUSH.test(statements)) return 'structured';
@@ -432,6 +436,11 @@ function runSelfTest(): string[] {
       name: 'silent-error-reset',
       src: 'let error; function f(){ try { a(); } catch (e) { error = null; } }',
       expect: { catchTotal: 1, silent: 1 },
+    },
+    {
+      name: 'structured-cli-error-text',
+      src: 'function f(){ try { a(); } catch (e) { return { type: "text", value: `Error: ${e}` }; } }',
+      expect: { catchTotal: 1, structured: 1 },
     },
     {
       name: 'silent-result-without-structured-object',

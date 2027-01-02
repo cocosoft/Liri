@@ -210,6 +210,7 @@ export class AuditEngine {
               }
             }
           } catch (err) {
+            // @ignore-catch — 单个文件读取失败时跳过该文件
             // 文件读取失败
           }
         }
@@ -258,10 +259,12 @@ export class AuditEngine {
             });
           }
         } catch (err) {
+          // @ignore-catch — Dockerfile 读取失败时跳过
           // 读取失败
         }
       }
     } catch (err) {
+      // @ignore-catch — 审计遍历失败时返回已收集结果
       // 审计失败
     }
 
@@ -290,6 +293,7 @@ export class AuditEngine {
         }
       }
     } catch (err) {
+      // @ignore-catch — 目录读取失败时跳过
       // readdir 失败
     }
     return results;
@@ -301,6 +305,7 @@ function existsSync(p: string): boolean {
     const { existsSync: fsExists } = require('fs');
     return fsExists(p);
   } catch (err) {
+    // @ignore-catch — 存在性检测失败时按文件不存在处理
     return false;
   }
 }

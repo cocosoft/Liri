@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1158,
-    "silent": 1217
+    "ignoreCatch": 1163,
+    "silent": 1212
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -482,7 +482,6 @@
     "packages/infra/src/runtimeHost/IdleScaleMonitor.ts": 2,
     "packages/infra/src/runtimeHost/instanceLock.ts": 1,
     "packages/infra/src/runtimeHost/RuntimeHealthProbe.ts": 1,
-    "packages/infra/src/security/audit/AuditEngine.ts": 5,
     "packages/infra/src/security/audit/AuditFilesystem.ts": 3,
     "packages/infra/src/security/audit/AuditModelHygiene.ts": 3,
     "packages/infra/src/security/audit/AuditPlugins.ts": 2,

@@ -7,7 +7,7 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeRawDir } from '@openliri/infra/environment';
 // C1（2026-09-30 D-125，`R00-003` P6/G4）：知识运维改经 core SPI 端口（infra → core 合法）
 import { resolveKnowledge } from '@openliri/kernel/spi';
 
@@ -57,7 +57,7 @@ export async function runKnowledgeMaintenance(): Promise<KnowledgeMaintenanceRes
     const { join } = await import('path');
     const { readdir } = await import('fs/promises');
 
-    const rawDir = join(resolvePyappHome(), 'knowledge', 'raw');
+    const rawDir = resolveKnowledgeRawDir();
 
     if (!existsSync(rawDir)) {
       result.durationMs = Date.now() - startTime;

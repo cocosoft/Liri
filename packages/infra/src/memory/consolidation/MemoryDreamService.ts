@@ -14,7 +14,7 @@ import { handleError } from '@openliri/infra/error';
 // D-146（2026-10-01）：modelRouter / providerRegistry / ToolAwareClient 改经 core SPI
 // （`infra -> app` 倒挂收口）
 import { resolveAiAccess } from '@openliri/kernel/spi';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeDir, resolvePyappHome } from '@openliri/infra/environment';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { resolveUsableAiTarget } from '../../utils/aiContract/providerFallback';
 import { enterPhase, exitPhase } from '@openliri/infra/common';
@@ -364,7 +364,7 @@ export async function syncKnowledgeFiles(
   options: KnowledgeSyncOptions = {}
 ): Promise<number> {
   const knowledgeDir =
-    options.knowledgeDir ?? join(resolvePyappHome(), 'knowledge');
+    options.knowledgeDir ?? resolveKnowledgeDir();
   if (!existsSync(knowledgeDir)) return 0;
 
   const lastSyncFilePath = getLastSyncFilePath(options.lastSyncFilePath);

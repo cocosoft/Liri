@@ -28,7 +28,7 @@
 import { stat, readFile, mkdir } from 'fs/promises';
 import { join, relative } from 'path';
 import { createHash } from 'crypto';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeDir, resolvePyappHome } from '@openliri/infra/environment';
 import { AtomicWriter } from '@modules/session';
 import type { KnowledgeDelta } from '../types.js';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -58,7 +58,7 @@ export class KnowledgeScanner {
 
   constructor(options?: { knowledgeRoot?: string; deltaDir?: string }) {
     this.knowledgeRoot =
-      options?.knowledgeRoot ?? join(resolvePyappHome(), 'knowledge');
+      options?.knowledgeRoot ?? resolveKnowledgeDir();
     this.deltaDir =
       options?.deltaDir ??
       join(resolvePyappHome(), 'data', 'dream', 'knowledge_delta');

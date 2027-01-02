@@ -17,7 +17,7 @@ import { getAutoDreamConfig, isAutoDreamEnabled } from './AutoDreamConfig';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import {
   resolveKnowledgeDir,
-  resolvePyappHome,
+  resolveKnowledgeRawDir,
 } from '@openliri/infra/environment';
 // C1（2026-09-30 D-125，`R00-003` P6/G4）：知识编译改经 core SPI 端口（infra → core 合法）
 import { resolveKnowledge } from '@openliri/kernel/spi';
@@ -568,7 +568,7 @@ export async function runKnowledgeRain(): Promise<void> {
   const { join } = await import('path');
   const { existsSync } = await import('fs');
 
-  const rawDir = join(resolvePyappHome(), 'knowledge', 'raw');
+  const rawDir = resolveKnowledgeRawDir();
 
   if (!existsSync(rawDir)) return;
 

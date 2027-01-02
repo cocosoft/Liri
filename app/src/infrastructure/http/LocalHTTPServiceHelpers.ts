@@ -130,9 +130,9 @@ export function isWebSocketUpgradeAuthorized(
 export async function seedKnowledgeBaseIfEmpty(): Promise<void> {
   const fs = await import('fs/promises');
   const path = await import('path');
-  const { resolvePyappHome } = await import('@openliri/infra/environment');
+  const { resolveKnowledgeDir } = await import('@openliri/infra/environment');
 
-  const userKnowledgeDir = path.join(resolvePyappHome(), 'knowledge');
+  const userKnowledgeDir = resolveKnowledgeDir();
 
   // 若用户目录已存在 .md 文件，说明已初始化，跳过
   try {

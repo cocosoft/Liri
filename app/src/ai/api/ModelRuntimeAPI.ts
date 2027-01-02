@@ -248,7 +248,7 @@ export async function handleSystemSkillFileContent(
 
     const { readFile } = await import('fs/promises');
     const { existsSync } = await import('fs');
-    const { resolveProjectRoot, resolvePyappHome } =
+    const { resolveProjectRoot, resolveUserSkillsDir } =
       await import('@openliri/infra/environment');
     const pathMod = await import('path');
 
@@ -261,7 +261,7 @@ export async function handleSystemSkillFileContent(
         'skills',
         decodeURIComponent(skillId)
       ),
-      pathMod.join(resolvePyappHome(), 'skills', decodeURIComponent(skillId)),
+      pathMod.join(resolveUserSkillsDir(), decodeURIComponent(skillId)),
     ];
 
     let skillDir = '';

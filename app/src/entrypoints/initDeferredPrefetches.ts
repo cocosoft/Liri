@@ -4,7 +4,7 @@
 // @ts-ignore
 import * as gracefulShutdownModule from '@openliri/infra/utils/gracefulShutdown';
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeDir } from '@openliri/infra/environment';
 import { globalEventBus } from '@openliri/kernel';
 
 const { registerShutdownHandler } = gracefulShutdownModule as unknown as {
@@ -587,7 +587,7 @@ export async function runDeferredPrefetches(
           const { existsSync } = await import('fs');
           const { join } = await import('path');
 
-          const userKnowledgeDir = join(resolvePyappHome(), 'knowledge');
+          const userKnowledgeDir = resolveKnowledgeDir();
           if (!existsSync(userKnowledgeDir)) {
             await mkdir(userKnowledgeDir, { recursive: true });
             logger.info('用户知识库目录已创建', { path: userKnowledgeDir });

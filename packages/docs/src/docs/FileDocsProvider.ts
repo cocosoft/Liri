@@ -5,7 +5,7 @@
 
 import { readFile, readdir, stat } from 'fs/promises';
 import { join, relative, basename, dirname } from 'path';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeDir } from '@openliri/infra/environment';
 // 2026-12-01（packages 独立化 P2）：frontmatter 纯函数已下沉 `shared/utils/frontmatter.ts`。
 import { parseTags } from '@shared/utils/frontmatter';
 
@@ -490,5 +490,5 @@ export const fileDocsProvider = new FileDocsProvider(
 );
 
 export const knowledgeDocsProvider = new FileDocsProvider(
-  join(resolvePyappHome(), 'knowledge')
+  resolveKnowledgeDir()
 );

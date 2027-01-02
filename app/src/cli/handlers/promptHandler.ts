@@ -18,7 +18,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveUserPromptsDir } from '@openliri/infra/environment';
 import { DEFAULT_LOCALE } from '@openliri/infra/constants';
 import {
   clearPromptCache,
@@ -119,7 +119,7 @@ export class PromptHandler {
     }
 
     const targetDir =
-      opts.to ?? join(resolvePyappHome(), 'prompts', opts.locale);
+      opts.to ?? join(resolveUserPromptsDir(), opts.locale);
     const resourceRoot = getPromptResourceRoot();
     let written = 0;
     let skipped = 0;
@@ -265,7 +265,7 @@ export class PromptHandler {
   /** 删除用户级覆盖（危险操作，必须 --confirm） */
   private async handleReset(args: string[]): Promise<void> {
     const opts = parseArgs(args);
-    const dir = join(resolvePyappHome(), 'prompts', opts.locale);
+    const dir = join(resolveUserPromptsDir(), opts.locale);
 
     if (!opts.confirm) {
       console.log(chalk.yellow('⚠'), `将删除 ${dir}（用户级覆盖）`);

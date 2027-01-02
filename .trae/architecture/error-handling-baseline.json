@@ -11,10 +11,10 @@
   "totals": {
     "catchTotal": 8288,
     "reported": 4766,
-    "rethrow": 490,
+    "rethrow": 495,
     "structured": 481,
     "ignoreCatch": 1062,
-    "silent": 1489
+    "silent": 1484
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -472,7 +472,7 @@
     "packages/infra/src/environment/directoryStats.ts": 2,
     "packages/infra/src/environment/paths.ts": 1,
     "packages/infra/src/environment/pendingCleanup.ts": 4,
-    "packages/infra/src/external/sqlite3.ts": 7,
+    "packages/infra/src/external/sqlite3.ts": 2,
     "packages/infra/src/media/image/ImageAsset.ts": 1,
     "packages/infra/src/media/image/ImageFormatDetector.ts": 1,
     "packages/infra/src/media/pdf/PdfPageExtractor.ts": 1,

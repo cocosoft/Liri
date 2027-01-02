@@ -15,7 +15,7 @@
  *     `sendError`、`reportError`、`safeLog`、`logError`、`logger.*`、`console.*`、
  *     以及**本地包装函数**（函数体内调用了前三者，如 `rbac.ts` 的 `failure()`）、
  *     前端 `set({ error })` / `setError` / toast；
- *  2. `rethrow`    —— `throw` / `reject`（把错误交还调用方）；
+ *  2. `rethrow`    —— `throw` / `reject` / Node 风格 `callback(err)`（把错误交还调用方）；
  *  3. `structured` —— `return { ... error / success:false / ok:false }`（结构化传播，不是吞掉）；
  *  4. `ignore`     —— `@ignore-catch` 标注（规范允许的显式忽略）；
  *  5. `silent`     —— 以上皆非 ⇒ **违规**（既不处理、也不传播、也不标注）。
@@ -104,6 +104,10 @@ const STRUCTURED_RESULT_WRITER =
 /** 结构化结果数组写入（如 catch 将失败项 push 到 results） */
 const STRUCTURED_PUSH =
   /\.push\s*\(\s*\{[^}]*(?:\b(?:error|errors|severity)\b|\b(?:ok|success|valid)\s*:\s*false\b)[^}]*\}/;
+
+/** Node 风格回调错误传递（callback(err)/cb(error)/done(e)） */
+const CALLBACK_ERROR_ENTRY =
+  /\b(?:callback|cb|done)\s*(?:\?\.\s*)?\(\s*(?:err|error|e)\b(?!\s*\.)/;
 
 interface FileReading {
   catchTotal: number;
@@ -204,7 +208,11 @@ function classify(
   if (UNIFIED_ENTRY.test(statements)) return 'reported';
   if (LOG_ENTRY.test(statements) || CLIENT_STATE.test(statements))
     return 'reported';
-  if (/\b(throw|reject)\b/.test(statements)) return 'rethrow';
+  if (
+    /\b(throw|reject)\b/.test(statements) ||
+    CALLBACK_ERROR_ENTRY.test(statements)
+  )
+    return 'rethrow';
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
   if (STRUCTURED_PUSH.test(statements)) return 'structured';
@@ -335,6 +343,16 @@ function runSelfTest(): string[] {
       name: 'rethrow',
       src: 'function f(){ try { a(); } catch (e) { throw e; } }',
       expect: { catchTotal: 1, rethrow: 1 },
+    },
+    {
+      name: 'rethrow-node-callback',
+      src: 'function f(callback){ try { a(); } catch (e) { callback?.(e); } }',
+      expect: { catchTotal: 1, rethrow: 1 },
+    },
+    {
+      name: 'silent-callback-null-first-arg',
+      src: 'function f(callback){ try { a(); } catch (e) { callback?.(null, []); } }',
+      expect: { catchTotal: 1, silent: 1 },
     },
     {
       name: 'structured',

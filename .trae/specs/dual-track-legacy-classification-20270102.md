@@ -1,6 +1,6 @@
 # 双轨/遗留轨分类清单（DT-0 首轮，2027-01-02）
 
-- 状态：🚧 DT-0/DT-2/DT-3/DT-4 进行中（shadow 残留 0；legacy 已按格式/API/存储/CLI/工具别名拆分，legacy-other 67/40 与 normal-fallback 抽样待复核；DT-2 已删除无调用方旧通道桥接 `ChannelBridgeAdapter.ts`；DT-4 运行时 legacy 符号棘轮首项落地；DT-3 清理 7 个零引用旧 feature 别名）
+- 状态：🚧 DT-0/DT-2/DT-3/DT-4 进行中（shadow 残留 0；legacy 已按格式/API/存储/CLI/工具别名拆分，legacy-other 67/40 与 normal-fallback 抽样待复核；DT-2 已删除无调用方旧通道桥接 `ChannelBridgeAdapter.ts`；DT-4 运行时 legacy 符号棘轮首项落地；DT-3 清理 7 个零引用旧 feature 别名；FF-2 第三批后核心 flags 142、deadFlags 40）
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`.trae/specs/core-skeleton-hardening-remaining-20270101.md` §4（#2956）
 - 口径：生产 TS/TSX（`app/src`、`client/src`、`packages/*/src`），排除 `*.test.*`、`*.spec.*`、`__tests__`、`*.d.ts`；对 `legacy|canary|shadow|fallback|deprecated` 做大小写不敏感静态扫描，包含注释与字符串，因此含误报。
@@ -97,10 +97,18 @@
 - `packages/infra/src/featureflags/index.ts` 的 `LEGACY_FLAG_MAP` 从 14 项减为 7 项：移除零生产引用别名 `COORDINATOR_MODE`、`VOICE_MODE`、`COMMAND_PIPELINE`、`PRO_VIDEO_GENERATION`、`PRO_OFFICE_SUITE`、`PRO_PDCA_FULL`、`PRO_SECURITY_SUITE`；保留仍有消费者的 `KAIROS`、`PROACTIVE`、`TEAMMEM`、`BRIDGE_MODE`、`DAEMON`、`MCP_OAUTH`、`PRO_SWARM`。
 - `packages/infra/src/featureflags/types.ts` 的 `FeatureName` 同步移除 3 个过期基础别名（`COORDINATOR_MODE`/`VOICE_MODE`/`COMMAND_PIPELINE`）；`getFeatureList()` 无生产调用方，测试覆盖保留 7 项清单。
 - 影响：核心 `FEATURE_FLAGS` 仍为 **147**；`deadFlags` 快照 **38→45**，因为上述 7 个核心 flag 不再通过旧 shim 字符串被误计为消费者。它们保留在基线中，交 FF-2/DT-3 逐项评估（含 `PRO_SECURITY_SUITE` 为核心安全开关契约引用，不能按字符串误删）。
+- 后续 FF-2 第三批（§6）继续删除其中 5 个零消费核心 flag，当前核心 `FEATURE_FLAGS` 为 **142**、`deadFlags` 为 **40**。
 - 验证：`app/tests/config/legacyFeatureAliases.test.ts` 1 pass / 0 fail；`featureFlagContract.test.ts` 16 pass（97 expect）；`featureFlagsGate.test.ts` 6 pass；app/infra tsc 0；`lint:feature-flags` 147/147、dead 45；`lint:infra`、`lint:arch` 通过。
 
-## 6. 复核方法
+## 6. FF-2 第三批核心死 flag 清理（2027-01-02）
+
+- `packages/kernel/src/core/featureFlags.ts` 删除 5 个零消费核心 flag：`VOICE_MODE`、`COMMAND_PIPELINE`、`PRO_VIDEO_GENERATION`、`PRO_OFFICE_SUITE`、`PRO_PDCA_FULL`；同步删除 `ENABLE_VOICE: 'VOICE_MODE'` 旧别名映射。
+- 保留 2 个边界项，避免误删：`COORDINATOR_MODE` 仍被 `app/scripts/variant-matrix.ts` 与 `app/docs/安装部署/变体能力矩阵.md` 引用；`PRO_SECURITY_SUITE` 仍被安全开关契约（`SAFETY_SWITCHES`/`project_rules.md`）引用。
+- 基线刷新：核心 `flags` **147→142**，`deadFlags` **45→40**；`featureFlagContract`、`featureFlagsGate`、别名测试均通过。
+- 验证：featureFlagContract 16 pass（97 expect）、featureFlagsGate 6 pass、legacyFeatureAliases 1 pass；app/kernel tsc 0；`lint:feature-flags` 142/142、dead 40。
+
+## 7. 复核方法
 
 - 计数命令：生产 TS/TSX + `git grep -n -I -i -E 'legacy|canary|shadow|fallback|deprecated'`，排除测试/声明/`__tests__`。
 - 关键项用精确词边界 `git grep -l '\\b<Symbol>\\b'` 与文件头注释、调用点人工核对；分桶用规则 + 文件路径/模块消费者 + UI 类名/legacy 运行语义归一化，`shadow` 残留清零、`legacy` 主桶（删旧通道桥接后 465）拆分为格式/API/存储/CLI/工具别名等类别；剩余桶按 Top 文件排序逐批复核。
-- 本清单是静态快照，不表示运行时行为已改变；后续变更必须附测试与验证结果。DT-2 已删除的旧通道桥接以零基线锁定，DT-4 基线随清理下降后同步下调；DT-3 别名清理不改变核心 `FEATURE_FLAGS`，deadFlags 变化见 §5。
+- 本清单是静态快照，不表示运行时行为已改变；后续变更必须附测试与验证结果。DT-2 已删除的旧通道桥接以零基线锁定，DT-4 基线随清理下降后同步下调；DT-3 别名清理与 FF-2 第三批的 flags/deadFlags 变化见 §5/§6。

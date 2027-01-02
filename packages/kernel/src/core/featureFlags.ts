@@ -142,8 +142,6 @@ export const FEATURE_FLAGS = {
   BRIDGE_MODE: false,
   /** 守护进程模式 */
   DAEMON: false,
-  /** 语音模式 */
-  VOICE_MODE: false,
   /** 后台常驻模式 */
   KAIROS: false,
   /** KAIROS GitHub Webhooks */
@@ -186,8 +184,6 @@ export const FEATURE_FLAGS = {
    * `.trae/specs/default-off-switches-review-gates.md` §2 #23。
    */
   EXECUTABLE_SKILLS: false,
-  /** 命令管道 */
-  COMMAND_PIPELINE: false,
   /** MCP 系统 */
   MCP_SYSTEM: true,
   /** 模板系统 */
@@ -710,12 +706,6 @@ export const FEATURE_FLAGS = {
   // ───── 版本分层（Pro 版能力，默认关闭）─────
   // 占位默认 false；可用 FEATURE_PRO_* 环境变量开启。
   // license 体系恢复后，默认值由 tier 决定（见版本划分方案）。
-  /** Pro：视频生成 */
-  PRO_VIDEO_GENERATION: false,
-  /** Pro：办公套件（文档/邮件/日历） */
-  PRO_OFFICE_SUITE: false,
-  /** Pro：PDCA 完整流程 */
-  PRO_PDCA_FULL: false,
   /** Pro：安全五件套（信任工作区/自定义规则/智能路由） */
   PRO_SECURITY_SUITE: false,
   /** Pro：Swarm 编排 */
@@ -1006,7 +996,6 @@ const TOOL_FLAG_MAP: Record<string, FeatureFlag> = {
   ENABLE_MONITOR: 'MONITOR_TOOL',
   ENABLE_BROWSER: 'BROWSER',
   ENABLE_WORKTREE: 'WORKTREE',
-  ENABLE_VOICE: 'VOICE_MODE',
   ENABLE_CODE_ANALYSIS: 'CODE_ANALYSIS',
   ENABLE_REMOTE_TRIGGER: 'REMOTE_TRIGGER',
   ENABLE_SEND_USER_FILE: 'SEND_USER_FILE',

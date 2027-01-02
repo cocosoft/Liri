@@ -12,7 +12,7 @@
  *
  * **出口判据（互斥，按优先级）**：
  *  1. `reported`   —— 统一入口 / 日志 / 前端错误态：`handleError`、`handleClientError`、
- *     `sendError`、`reportError`、`safeLog`、`logError`、`logger.*`、`console.*`、
+ *     `sendError`、`sendApiError`、`reportError`、`safeLog`、`logError`、`logger.*`、`console.*`、
  *     以及**本地包装函数**（函数体内调用了前三者，如 `rbac.ts` 的 `failure()`）、
  *     前端 `set({ error })` / `setError` / toast；
  *  2. `rethrow`    —— `throw` / `reject` / Node 风格 `callback(err)`（把错误交还调用方）；
@@ -83,7 +83,7 @@ const SKIP_FILE = /\.(d|test|spec)\.tsx?$/;
 
 /** 统一入口（直接调用即视为已上报） */
 const UNIFIED_ENTRY =
-  /\b(handleError|handleClientError|sendError|reportError|safeLog|logError)\s*\(/;
+  /\b(handleError|handleClientError|sendError|sendApiError|reportError|safeLog|logError)\s*\(/;
 
 /** 日志出口 */
 const LOG_ENTRY =
@@ -104,6 +104,10 @@ const STRUCTURED_RESULT_WRITER =
 /** 结构化结果数组写入（如 catch 将失败项 push 到 results） */
 const STRUCTURED_PUSH =
   /\.push\s*\(\s*\{[^}]*(?:\b(?:error|errors|severity)\b|\b(?:ok|success|valid)\s*:\s*false\b)[^}]*\}/;
+
+/** 结构化 HTTP 错误响应（res.end(JSON.stringify({ success:false/error }))） */
+const STRUCTURED_RESPONSE =
+  /\bJSON\.stringify\s*\(\s*\{[^}]*\b(?:success\s*:\s*false|ok\s*:\s*false|valid\s*:\s*false|error\s*:)\b/;
 
 /** Node 风格回调错误传递（callback(err)/cb(error)/done(e)） */
 const CALLBACK_ERROR_ENTRY =
@@ -216,6 +220,7 @@ function classify(
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
   if (STRUCTURED_PUSH.test(statements)) return 'structured';
+  if (STRUCTURED_RESPONSE.test(statements)) return 'structured';
   for (const name of wrappers) {
     if (new RegExp(`\\b${name}\\s*\\(`).test(statements)) return 'reported';
   }
@@ -320,6 +325,11 @@ function runSelfTest(): string[] {
       expect: { catchTotal: 1, reported: 1 },
     },
     {
+      name: 'reported-sendApiError',
+      src: 'function f(res){ try { a(); } catch (e) { sendApiError(res, { status: 500 }); } }',
+      expect: { catchTotal: 1, reported: 1 },
+    },
+    {
       name: 'reported-logger',
       src: 'function f(){ try { a(); } catch (e) { logger.warn(e); } }',
       expect: { catchTotal: 1, reported: 1 },
@@ -372,6 +382,11 @@ function runSelfTest(): string[] {
     {
       name: 'structured-valid-false-return',
       src: 'function f(){ try { a(); } catch (e) { return { valid: false, errors: [String(e)] }; } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-http-error-response',
+      src: 'function f(res){ try { a(); } catch (e) { res.end(JSON.stringify({ success: false, error: String(e) })); } }',
       expect: { catchTotal: 1, structured: 1 },
     },
     {

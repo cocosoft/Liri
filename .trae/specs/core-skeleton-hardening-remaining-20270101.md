@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：📐 待评审实施（本轮只写文档，不改代码）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write）；PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -58,6 +58,12 @@
 ### 1.4 0.5.0 最小范围
 
 先做 LOG-0 盘点 + LOG-1/2 统一 sink/审计 adapter 边界 + LOG-5 禁止新增直接写；全量迁移审计/外部日志可分批，但不得新增未登记 sink。
+
+### 1.5 实施进展（2027-01-02）
+
+- **LOG-0 首轮盘点**：生产源码（app/src + client/src + packages/*/src，排除测试/__tests__/.d.ts）中 `appendFileSync(` / `createWriteStream(` 调用分布在 **24 个文件**：14 个 `log-audit-sink`（待统一 Logger/LogManager/AuditSink：LlamaServerLogs、ChannelLogManager、evals sandbox、BackgroundTaskEvent、FileExporter、instrumentation、SlowOperationDetector、SecurityAuditLogger、OfficeAuditLogger×2、SessionRunner、workflowTemplateAudit、SkillAuditService、ink reconciler）与 10 个 `data-write`（编排历史、任务输出、学习候选、归档 gzip、runtime-health 快照、trace JSONL、项目历史、文件提取、会话 JSONL 持久化、会话日志压缩临时流）。清单与分类见 `.trae/architecture/direct-file-write-sinks-baseline.json`（含 owner/reviewBy/reason/category）。
+- **LOG-5 门禁**：新增 `app/tests/gates/directFileWriteSinks.test.ts`：新增直接写入文件未登记即失败；`appendFileSync`/`createWriteStream` 调用被检测，注释/import 不误报（合成负向自证）；基线元数据校验。验证：测试 2 pass / 0 fail（102 expect）；app tsc 0。
+- **范围说明**：`console.` 仍分布在 114 个生产文件，未在本轮纳入门禁；LOG-1/2 统一 sink/审计 adapter、LOG-3 直接写入迁移、LOG-4 轮转/保留/查询收口仍待推进。
 
 ---
 
@@ -126,6 +132,8 @@ OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归
 ### 3.4 0.5.0 最小范围
 
 PATH-0 表 + PATH-1 typed API 边界 + PATH-3 运行时旧 fallback 清理（与 #2943 合并执行）+ PATH-5 门禁；全量直接 join 迁移分批（按 owner）。
+
+- PATH-3 只读复核（2027-01-02）：全仓已无 `SESSION_LEGACY_ROOTS` / `LEGACY_ROOTS`；`PYAPP_PROJECT_DIR` 仅剩门禁/测试夹具与 `paths.ts` 历史注释，运行时读取已由 CFG-3 清理；未发现仍需删除的旧路径运行时 fallback。
 
 ---
 

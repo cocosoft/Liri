@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "2027-01-02 LOG-0/LOG-5 首批：冻结 24 个生产源码直接 appendFileSync/createWriteStream 文件；新文件必须登记并分类；log-audit-sink 待统一 Logger/LogManager，data-write 为数据持久化豁免",
+  "entries": [
+    {
+      "file": "app/src/ai/local/llama/LlamaServerLogs.ts",
+      "category": "log-audit-sink",
+      "owner": "ai/local/llama",
+      "reason": "llama-server 外部进程诊断日志"
+    },
+    {
+      "file": "app/src/infrastructure/http/handlers/OrchestrationHistoryAdapter.ts",
+      "category": "data-write",
+      "owner": "infrastructure/http",
+      "reason": "编排历史 JSONL 持久化"
+    },
+    {
+      "file": "app/src/ink/ink/reconciler.ts",
+      "category": "log-audit-sink",
+      "owner": "ink",
+      "reason": "Reconciler 提交性能诊断日志（仅诊断环境）"
+    },
+    {
+      "file": "app/src/tasks/LocalBashTask.ts",
+      "category": "data-write",
+      "owner": "tasks",
+      "reason": "本地 bash 任务输出流"
+    },
+    {
+      "file": "app/src/tasks/evolution/learningCandidates.ts",
+      "category": "data-write",
+      "owner": "tasks/evolution",
+      "reason": "学习候选 JSONL 持久化"
+    },
+    {
+      "file": "packages/channels/src/channels/log/ChannelLogManager.ts",
+      "category": "log-audit-sink",
+      "owner": "channels",
+      "reason": "通道消息日志落盘（待统一 sink）"
+    },
+    {
+      "file": "packages/evals/src/evals/sandbox.ts",
+      "category": "log-audit-sink",
+      "owner": "evals",
+      "reason": "评估沙箱日志流"
+    },
+    {
+      "file": "packages/infra/src/monitoring/BackgroundTaskEvent.ts",
+      "category": "log-audit-sink",
+      "owner": "infra/monitoring",
+      "reason": "后台任务事件日志（待统一 sink）"
+    },
+    {
+      "file": "packages/infra/src/monitoring/archival/DataArchivalStrategy.ts",
+      "category": "data-write",
+      "owner": "infra/monitoring/archival",
+      "reason": "归档 gzip 输出流"
+    },
+    {
+      "file": "packages/infra/src/monitoring/exporters/FileExporter.ts",
+      "category": "log-audit-sink",
+      "owner": "infra/monitoring/exporters",
+      "reason": "监控文件导出器（待统一 sink）"
+    },
+    {
+      "file": "packages/infra/src/monitoring/instrumentation.ts",
+      "category": "log-audit-sink",
+      "owner": "infra/monitoring",
+      "reason": "监控日志落盘（待统一 sink）"
+    },
+    {
+      "file": "packages/infra/src/performance/SlowOperationDetector.ts",
+      "category": "log-audit-sink",
+      "owner": "infra/performance",
+      "reason": "慢操作诊断日志（待统一 sink）"
+    },
+    {
+      "file": "packages/infra/src/runtimeHost/RuntimeHealthProbe.ts",
+      "category": "data-write",
+      "owner": "infra/runtimeHost",
+      "reason": "runtime-health.json 健康快照"
+    },
+    {
+      "file": "packages/infra/src/security/SecurityAuditLogger.ts",
+      "category": "log-audit-sink",
+      "owner": "infra/security",
+      "reason": "安全审计日志（待接入 AuditSink）"
+    },
+    {
+      "file": "packages/infra/src/trace-recording/engine/TraceWriter.ts",
+      "category": "data-write",
+      "owner": "infra/trace-recording",
+      "reason": "trace JSONL 写入"
+    },
+    {
+      "file": "packages/office-doc/src/office-doc/audit/OfficeAuditLogger.ts",
+      "category": "log-audit-sink",
+      "owner": "office-doc",
+      "reason": "Office 审计日志（与 office 包重复实现）"
+    },
+    {
+      "file": "packages/office/src/office/doc/audit/OfficeAuditLogger.ts",
+      "category": "log-audit-sink",
+      "owner": "office",
+      "reason": "Office 审计日志（与 office-doc 包重复实现）"
+    },
+    {
+      "file": "packages/project/src/project/ProjectHistoryStore.ts",
+      "category": "data-write",
+      "owner": "project",
+      "reason": "项目历史 JSONL 持久化"
+    },
+    {
+      "file": "packages/service/src/bridge/SessionRunner.ts",
+      "category": "log-audit-sink",
+      "owner": "service/bridge",
+      "reason": "会话调试日志流"
+    },
+    {
+      "file": "packages/service/src/runtime/api/workflowTemplateAudit.ts",
+      "category": "log-audit-sink",
+      "owner": "service/runtime",
+      "reason": "工作流模板审计 JSONL"
+    },
+    {
+      "file": "packages/service/src/services/file/FileExtractTool.ts",
+      "category": "data-write",
+      "owner": "service/file",
+      "reason": "文件提取输出流"
+    },
+    {
+      "file": "packages/service/src/session/kernel/JsonlSessionPersistence.ts",
+      "category": "data-write",
+      "owner": "service/session/kernel",
+      "reason": "会话 JSONL 持久化"
+    },
+    {
+      "file": "packages/service/src/session/kernel/SessionLogCompression.ts",
+      "category": "data-write",
+      "owner": "service/session/kernel",
+      "reason": "会话日志压缩临时流"
+    },
+    {
+      "file": "packages/skills/src/skills/loaders/adapter/SkillAuditService.ts",
+      "category": "log-audit-sink",
+      "owner": "skills",
+      "reason": "技能审计日志（待统一 sink）"
+    }
+  ]
+}

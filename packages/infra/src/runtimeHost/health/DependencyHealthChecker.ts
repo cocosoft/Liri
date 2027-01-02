@@ -19,6 +19,7 @@ import type { HealthStatus } from '@openliri/kernel';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 
 import { getLogger } from '@openliri/kernel/loggerFacade';
+import { readUtilEnv } from '../../utils/envAccess';
 const logger = getLogger('core:health:DependencyHealthChecker');
 export type { HealthStatus };
 
@@ -229,10 +230,11 @@ export class DependencyHealthChecker {
   ): Promise<DependencyHealthResult[]> {
     const results: DependencyHealthResult[] = [];
 
-    if (process.env['REDIS_HOST']) {
+    const redisHost = readUtilEnv('REDIS_HOST');
+    if (redisHost) {
       const redisResult = await this.checkRedis(
-        process.env['REDIS_HOST'],
-        parseInt(process.env['REDIS_PORT'] || '6379', 10)
+        redisHost,
+        parseInt(readUtilEnv('REDIS_PORT') || '6379', 10)
       );
       results.push(redisResult);
     }

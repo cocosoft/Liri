@@ -71,7 +71,8 @@ function getDefaultCaCertPaths(): string[] {
   switch (process.platform) {
     case 'win32':
       // Git for Windows 自带的 CA 包
-      const programFiles = process.env['ProgramFiles'] || 'C:\\Program Files';
+      const programFiles =
+        readUtilEnv('ProgramFiles') || 'C:\\Program Files';
       paths.push(path.join(programFiles, 'Git', 'mingw64', 'ssl', 'cert.pem'));
       paths.push(
         path.join(
@@ -90,7 +91,7 @@ function getDefaultCaCertPaths(): string[] {
       );
       // 32 位系统 / 非默认安装目录
       const programFilesX86 =
-        process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+        readUtilEnv('ProgramFiles(x86)') || 'C:\\Program Files (x86)';
       paths.push(
         path.join(programFilesX86, 'Git', 'mingw64', 'ssl', 'cert.pem')
       );
@@ -107,9 +108,10 @@ function getDefaultCaCertPaths(): string[] {
       // Chocolatey / standalone curl
       paths.push('C:\\curl\\ca-bundle.crt');
       // 用户安装的证书包
-      if (process.env['USERPROFILE']) {
+      const userProfile = readUtilEnv('USERPROFILE');
+      if (userProfile) {
         paths.push(
-          path.join(process.env['USERPROFILE'], '.certs', 'ca-bundle.crt')
+          path.join(userProfile, '.certs', 'ca-bundle.crt')
         );
       }
       break;

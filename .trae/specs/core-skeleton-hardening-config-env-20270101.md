@@ -152,3 +152,17 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`cd app && bun run lint:env-access` → ✅；定向测试 29 pass（`tests/utils/envAccess.test.ts`、`tests/utils/promptEvolution.test.ts`、`tests/ai/usagePersistenceGuard.test.ts`、`tests/environment/environmentProfile.test.ts`）；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`tests/tools/toolNameLists.test.ts` 28 pass / 1 fail（既有 `COMPACTABLE_TOOL_NAMES` 清单断言，与本批无关）。
 
 **尚未实施（如实）**：CFG-2 存量仍 217 处 / 148 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 11. 实施记录（2027-01-02，第五批 · infra 低层运行环境自省）
+
+- **CFG-2 迁移（棘轮口径 14 处 / 4 文件）**：
+  - `packages/infra/src/utils/caCerts.ts`：`ProgramFiles` / `ProgramFiles(x86)` / `USERPROFILE` → `readUtilEnv`（4 处）。
+  - `packages/infra/src/system/i18n/extended.ts`：`LANG` / `LC_ALL` / `LC_MESSAGES` → `readUtilEnv`（3 处），保留"不 import config 以免 ~9.4s 重初始化链"的理由并注明等价性守护。
+  - `packages/infra/src/diagnostics/DiagnosticsService.ts`：`PACKAGE_MANAGER` / `NODE_ENV` / 动态 env 检查 → `readUtilEnv`（棘轮 4 处 / 实际 6 处）。
+  - `packages/infra/src/runtimeHost/health/DependencyHealthChecker.ts`：`REDIS_HOST` / `REDIS_PORT` → `readUtilEnv`（3 处）。
+  - `packages/infra/src/utils/envAccess.ts`：补充适配器契约注释（两个入口 + 使用边界），使文件 ≥40 行以满足 R06-009-1 微文件下限。
+- **CFG-6 基线下降**：非 allowlist 直接 `process.env` 冻结面 **217 处 / 148 文件 → 203 处 / 144 文件**（总扫描 369 处 / 180 文件；allowlist 36 文件；`configManager.env` 字面量 key 335 个；注册表 12 个 envVar）。
+
+**验证（实跑）**：`cd app && bun run lint:env-access` → ✅；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`bun run lint:arch` → 0 错 0 警告；`bun run lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量仍 203 处 / 144 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。

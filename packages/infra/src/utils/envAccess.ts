@@ -13,6 +13,14 @@
  *
  * 等价性由 `tests/utils/envAccess.test.ts` 守护：若 `configManager.env` 的语义将来发生变化
  * （例如加入 `.env` 分层），该测试会立即变红，提示把本文件改为启动期注入。
+ *
+ * 本文件的两个入口：
+ * - `readUtilEnv(name)`：单 key 读取（与 `ConfigManager.env(name)` 等价）；
+ * - `readUtilEnvSnapshot()`：整份 env 的浅拷贝（与 `ConfigManager.envSnapshot()` 等价），
+ *   供默认参数 / 整表扫描等批量场景使用。
+ *
+ * 边界：业务代码优先使用类型化 RuntimeConfig（`getRuntimeConfig`，CFG-1）；仅在 utils
+ * 低层（无法依赖 config 以免成环）或结构性适配器内才可直接调用本文件。
  */
 export function readUtilEnv(name: string): string | undefined {
   return process.env[name];

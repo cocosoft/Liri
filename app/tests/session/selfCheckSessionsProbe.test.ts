@@ -43,12 +43,19 @@ describe('#Phase D 结构化 sessions/pressure 探针', () => {
         sessionsLite: [{ id: 's1', hasUnread: true }],
         now: '2027-01-01T10:00:00Z',
       });
-      const reported = await import('@modules/session/kernel/SessionSelfCheckHarness');
+      const reported =
+        await import('@modules/session/kernel/SessionSelfCheckHarness');
       const result2 = await runRuntimeHealthSelfCheck({
         healthFilePath: healthPath,
         repoCommit: 'abc123',
         sessionsLite: [{ id: 's1', hasUnread: true }],
-        healthReport: { status: 'ok', components: { a: true }, memory: {}, sessionKernel: {}, eventLog: {} },
+        healthReport: {
+          status: 'ok',
+          components: { a: true },
+          memory: {},
+          sessionKernel: {},
+          eventLog: {},
+        },
         now: '2027-01-01T10:00:00Z',
       });
       void reported;

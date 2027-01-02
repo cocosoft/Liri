@@ -24,9 +24,7 @@ export function isSessionListNotModified(
   etag: string
 ): boolean {
   if (!ifNoneMatch) return false;
-  const raw = Array.isArray(ifNoneMatch)
-    ? ifNoneMatch.join(',')
-    : ifNoneMatch;
+  const raw = Array.isArray(ifNoneMatch) ? ifNoneMatch.join(',') : ifNoneMatch;
   const stripWeak = (v: string) => v.trim().replace(/^W\//, '');
   const target = stripWeak(etag);
   return raw.split(',').some((candidate) => {

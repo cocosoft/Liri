@@ -64,9 +64,8 @@ beforeEach(() => {
   addImpl = async () => {};
 });
 
-const { handleAddSessionMessage } = await import(
-  '../../src/infrastructure/http/handlers/sessionMutationHandlers'
-);
+const { handleAddSessionMessage } =
+  await import('../../src/infrastructure/http/handlers/sessionMutationHandlers');
 
 function makeRes(): {
   res: http.ServerResponse;

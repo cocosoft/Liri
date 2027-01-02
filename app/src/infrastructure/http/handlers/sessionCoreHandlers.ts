@@ -35,7 +35,6 @@ import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import { LOCAL_REQUEST_BASE_URL, LOCAL_SERVICE_HOST } from '@openliri/kernel';
 import { isSafePathSegment } from '@openliri/infra/environment';
 
-
 /**
  * 阶段一（2026-09-04）：项目会话判定收敛 helper。
  * 事实面收敛到 `metadata.projectId`；moduleType==='project' 或 legacy `workspaceId`
@@ -408,12 +407,7 @@ export async function handleListSessions(
         'X-Session-Revision': etag,
         'Cache-Control': 'private, no-cache',
       };
-      if (
-        isSessionListNotModified(
-          req.headers['if-none-match'],
-          etag
-        )
-      ) {
+      if (isSessionListNotModified(req.headers['if-none-match'], etag)) {
         res.writeHead(304, headers);
         res.end();
         return;

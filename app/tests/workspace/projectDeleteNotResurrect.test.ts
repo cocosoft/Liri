@@ -60,5 +60,4 @@ describe('ProjectStore.delete — 删除后列表不复活', () => {
     expect(store.list().map((p) => p.id)).not.toContain(project.id);
     expect(store.get(project.id)).toBeNull();
   });
-
 });

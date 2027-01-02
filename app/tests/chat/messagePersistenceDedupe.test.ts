@@ -229,5 +229,3 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
     expect((result!.data as { toolName?: string }).toolName).toBe('glob');
   });
 });
-
-

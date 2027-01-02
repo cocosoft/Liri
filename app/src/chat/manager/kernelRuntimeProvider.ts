@@ -307,8 +307,6 @@ export class KernelRuntimeProvider {
     return append;
   }
 
-
-
   getKernelStreamRead(): KernelSessionReadHook | null {
     if (!this.getKernelStreamAppend()) return null;
     return this.cachedRead;
@@ -664,8 +662,6 @@ export class KernelRuntimeProvider {
     );
     return result;
   }
-
-
 
   async getKernelSessionList(): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
@@ -1027,7 +1023,3 @@ export function createGatewayKernelRead(
     getSessionStats: (sessionId) => provider.getKernelSessionStats(sessionId),
   };
 }
-
-
-
-

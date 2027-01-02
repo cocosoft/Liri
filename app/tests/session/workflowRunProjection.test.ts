@@ -285,5 +285,3 @@ describe('workflowRun 落盘投影（MessageToEventMigrator）', () => {
     expect(data.steps.every((s) => s.status === 'completed')).toBe(true);
   });
 });
-
-

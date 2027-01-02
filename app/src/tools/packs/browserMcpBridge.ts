@@ -68,7 +68,10 @@ export function wrapBrowserToolWithMcpFallback(builtinTool: Tool): Tool {
   const resolveMcpTool = async (): Promise<Tool | null> => {
     if (!mcpPromise) mcpPromise = tryLoadBrowserMcpTools();
     const result = await mcpPromise;
-    return result?.tools.find((tool) => tool.name === TOOL_NAME_CONSTANTS.browser) ?? null;
+    return (
+      result?.tools.find((tool) => tool.name === TOOL_NAME_CONSTANTS.browser) ??
+      null
+    );
   };
   return new Proxy(builtinTool, {
     get(target, prop, receiver) {
@@ -96,7 +99,11 @@ export function wrapBrowserVisionToolWithMcpFallback(builtinTool: Tool): Tool {
   const resolveMcpTool = async (): Promise<Tool | null> => {
     if (!mcpPromise) mcpPromise = tryLoadBrowserMcpTools();
     const result = await mcpPromise;
-    return result?.tools.find((tool) => tool.name === TOOL_NAME_CONSTANTS.browser_vision) ?? null;
+    return (
+      result?.tools.find(
+        (tool) => tool.name === TOOL_NAME_CONSTANTS.browser_vision
+      ) ?? null
+    );
   };
   return new Proxy(builtinTool, {
     get(target, prop, receiver) {

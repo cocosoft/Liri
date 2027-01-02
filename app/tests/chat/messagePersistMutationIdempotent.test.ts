@@ -72,5 +72,3 @@ describe('SESS-15：载荷改写后仍保持落盘幂等', () => {
     expect(sent).toHaveLength(1);
   });
 });
-
-

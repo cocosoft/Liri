@@ -23,7 +23,7 @@ afterEach(() => {
 async function seed(root: string) {
   const kernelRoot = join(root, 'kernel');
   const port = new JsonlSessionPersistence(kernelRoot);
-    return { kernelRoot, port };
+  return { kernelRoot, port };
 }
 
 async function appendSession(
@@ -98,5 +98,3 @@ describe('KernelSessionRuntime 缓存字节预算', () => {
     await runtime.close();
   });
 });
-
-

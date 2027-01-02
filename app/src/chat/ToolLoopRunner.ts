@@ -333,4 +333,3 @@ export interface ToolLoopInput {
   /** P2（08-09）：初始工具调用已执行完毕，首次迭代应跳过工具执行直接调 LLM */
   needsInitialLlmCall?: boolean;
 }
-

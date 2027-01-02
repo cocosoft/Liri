@@ -89,14 +89,10 @@ export async function withToolTimeout(
     parseInt(configManager.env('TOOL_EXEC_TIMEOUT_MS') || '', 10) || 0;
   // #2935：agent 工具使用独立超时预算（默认 600s，与 SubAgentEngine 对齐），
   // 不受 shell/code_run 的 300s 策略上限截断；其余工具仍受宿主硬上限约束。
-  const timeoutCap = isAgentTool
-    ? ABSOLUTE_SHELL_TIMEOUT_CAP_MS
-    : policyCap;
+  const timeoutCap = isAgentTool ? ABSOLUTE_SHELL_TIMEOUT_CAP_MS : policyCap;
   const effectiveTimeout = Math.min(
     timeoutMs ??
-      (isAgentTool
-        ? resolveAgentToolTimeoutMs()
-        : envTimeout || policyCap),
+      (isAgentTool ? resolveAgentToolTimeoutMs() : envTimeout || policyCap),
     timeoutCap
   );
   const otel = getOTelTracing();

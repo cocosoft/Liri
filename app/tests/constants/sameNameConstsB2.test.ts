@@ -2139,4 +2139,3 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     expect(fileSvc).toContain('MAX_ENTRYPOINT_LINES,');
   });
 });
-

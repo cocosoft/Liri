@@ -36,8 +36,7 @@ function makeSubject(
   sessionMetadata?: Record<string, unknown>
 ): SessionMessagesRead {
   setSessionGatewayKernelReadProvider(() => ({
-    readSessionEvents: async (sessionId) =>
-      sessionId === SID ? events : null,
+    readSessionEvents: async (sessionId) => (sessionId === SID ? events : null),
   }));
   const eventLog = {
     exists: () => true,
@@ -141,4 +140,3 @@ describe('SessionMessagesRead 历史等待审批占位清理', () => {
     }
   });
 });
-

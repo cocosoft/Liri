@@ -78,5 +78,4 @@ describe('Task 18 长日志读路径', () => {
     expect(session?.seqContiguous).toBe(true);
     expect(session?.messageCountFromSnapshot).toBe(true);
   });
-
 });

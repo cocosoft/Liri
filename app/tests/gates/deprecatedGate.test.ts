@@ -11,12 +11,7 @@
  *   ⑦ 存量基线内旧标记（无元数据）不误报 ⇒ exit 0。
  */
 import { describe, it, expect, afterAll } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -89,7 +84,10 @@ describe('lint:deprecated (CD08/CD09)', () => {
     temps.push(dir);
     mkdirSync(join(dir, 'app', 'src'), { recursive: true });
     mkdirSync(join(dir, 'packages', 'infra', 'src'), { recursive: true });
-    writeFileSync(join(dir, 'packages', 'infra', 'src', 'index.ts'), 'export {};\n');
+    writeFileSync(
+      join(dir, 'packages', 'infra', 'src', 'index.ts'),
+      'export {};\n'
+    );
     const r = run(dir);
     expect(r.status).toBe(1);
     expect(r.out).toContain('基线不存在');
@@ -97,7 +95,8 @@ describe('lint:deprecated (CD08/CD09)', () => {
 
   it('负向对照：新 @deprecated 缺元数据 ⇒ exit 1 并点名', () => {
     const dir = fixture({
-      'app/src/new.ts': 'export function old() {}\n/** @deprecated use newFn */\nexport function oldFn() {}\n',
+      'app/src/new.ts':
+        'export function old() {}\n/** @deprecated use newFn */\nexport function oldFn() {}\n',
     });
     const r = run(dir);
     expect(r.status).toBe(1);

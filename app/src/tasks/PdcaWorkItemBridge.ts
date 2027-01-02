@@ -52,9 +52,7 @@ export {
   PDCA_AWAITING_APPROVAL_PHASES,
   PDCA_CHECKPOINT_RETENTION_DAYS,
 } from './pdcaBridgeSupport';
-export type {
-  PdcaCheckpointPruneResult,
-} from './pdcaBridgeSupport';
+export type { PdcaCheckpointPruneResult } from './pdcaBridgeSupport';
 
 /**
  * PDCA 检查点 / WorkItem 的 SQLite 存储（惰性单例，照 `CheckpointDatabase` 范式）。
@@ -708,4 +706,3 @@ export async function syncPdcaWorkItemStatus(
   // 更新检查点中的阶段信息
   await writePdcaCheckpoint(taskId, { ...ck, lastPdcaPhase: pdcaPhase });
 }
-

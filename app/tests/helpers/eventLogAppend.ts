@@ -8,4 +8,3 @@ export function appendEventCheckedFor(log: TestEventLog) {
     return { ok: r.ok, reason: r.reason, tailSeq: r.tailSeq };
   };
 }
-

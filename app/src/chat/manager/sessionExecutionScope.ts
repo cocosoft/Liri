@@ -230,4 +230,3 @@ export function __resetSessionExecutionScopeForTests(): void {
   nextEpochSeed = 0;
   staleExecutionCommits = 0;
 }
-

@@ -52,7 +52,6 @@ const internals = (cm: ChatManagerImpl): ChatManagerInternals =>
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-
 describe('ChatManager 待对账队列消费（TB-10 回归）', () => {
   const originalDelay = ChatManagerImpl.reconcileDrainDelayMs;
 

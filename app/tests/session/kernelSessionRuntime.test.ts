@@ -7,9 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { SESSION_FACT_SOURCE } from '@modules/session/kernel/SessionFactSource';
-import {
-  KernelSessionRuntime,
-} from '@modules/session/kernel/KernelSessionRuntime';
+import { KernelSessionRuntime } from '@modules/session/kernel/KernelSessionRuntime';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -69,7 +67,6 @@ describe('新内核会话运行时门面（P2/P3）', () => {
   test('策略允许且影子通过 ⇒ append/搜索/检查点/关闭链路', async () => {
     const root = newRoot();
     const { port, runtime } = await setup(root);
-    
 
     const before = await runtime.project('s1');
     expect(before.summary.title).toBeUndefined();
@@ -107,12 +104,10 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await external.close();
   });
 
-
-
   test('默认启用不变量校验：重复 turn/start 被拒且不落盘', async () => {
     const root = newRoot();
     const { runtime } = await setup(root);
-        const first = await runtime.append(
+    const first = await runtime.append(
       's-new',
       {
         type: 'turn/start',
@@ -143,7 +138,7 @@ describe('新内核会话运行时门面（P2/P3）', () => {
   test('readMessages 派生消息；delete 释放句柄、清缓存并删除内核数据', async () => {
     const root = newRoot();
     const { port, runtime } = await setup(root);
-        await runtime.append(
+    await runtime.append(
       's1',
       {
         type: 'assistant/text',
@@ -200,7 +195,3 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await runtime.close();
   });
 });
-
-
-
-

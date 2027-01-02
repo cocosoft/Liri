@@ -124,4 +124,3 @@ describe('P2-7: rebuildDerivedState（派生状态重建入口）', () => {
     expect(stats.scopes).toBe(1);
   });
 });
-

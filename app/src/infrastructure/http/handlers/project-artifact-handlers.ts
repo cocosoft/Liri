@@ -124,7 +124,6 @@ function getProjectsDir(): string {
   return join(resolveDataDir(), 'projects');
 }
 
-
 /**
  * F-19（2026-10-28）：读端点必须先确认项目存在。
  *

@@ -62,8 +62,7 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
     }),
     getProjectItemStore: async () => itemStore,
   }),
-  getProjectOpsPort: async () => ({
-    }),
+  getProjectOpsPort: async () => ({}),
 } as never);
 
 const {

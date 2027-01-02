@@ -44,7 +44,7 @@ describe('Task 21 会话事件广播', () => {
       schemaVersion: 1,
     });
     await writer.close();
-        const runtime = new KernelSessionRuntime({
+    const runtime = new KernelSessionRuntime({
       port,
     });
     const result = await runtime.recover('s-recover-broadcast', { now: 5 });
@@ -58,4 +58,3 @@ describe('Task 21 会话事件广播', () => {
     await runtime.close();
   });
 });
-

@@ -156,5 +156,3 @@ describe('SessionRouter 接线（U7/§21.6）', () => {
     expect(router.resolve(k1)?.userId).toBe('alice');
   });
 });
-
-

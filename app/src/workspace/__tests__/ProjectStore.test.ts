@@ -97,7 +97,6 @@ describe('ProjectStore project-context.md（P2-3）', () => {
     expect(after).toContain('**名称**: 新名');
     expect(after).toContain(`**文件夹**: ${sandboxPath}`);
   });
-
 });
 
 /**

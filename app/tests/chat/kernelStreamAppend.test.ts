@@ -53,7 +53,7 @@ function ev(
 async function setup() {
   const root = newRoot();
   const port = new JsonlSessionPersistence(join(root, 'kernel'));
-    const runtime = new KernelSessionRuntime({
+  const runtime = new KernelSessionRuntime({
     port,
   });
   return { root, port, runtime };
@@ -101,7 +101,6 @@ describe('旧执行链写入新内核适配（P2/P3）', () => {
     await expect(runtime.readAllEvents('s-explicit')).rejects.toThrow();
     await runtime.close();
   });
-
 
   test('关键事件写入后执行 flush 持久化屏障，普通事件不强制 flush', async () => {
     const { runtime } = await setup();
@@ -162,9 +161,4 @@ describe('旧执行链写入新内核适配（P2/P3）', () => {
       await runtime.close();
     }
   });
-
 });
-
-
-
-

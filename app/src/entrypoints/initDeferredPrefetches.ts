@@ -343,7 +343,6 @@ export async function runDeferredPrefetches(
               6 * 60 * 60 * 1000
             ).unref()
           );
-
         } catch (error) {
           logger.warning('记忆查询提供者注册失败', { error });
         }
@@ -580,7 +579,6 @@ export async function runDeferredPrefetches(
             await mkdir(userKnowledgeDir, { recursive: true });
             logger.info('用户知识库目录已创建', { path: userKnowledgeDir });
           }
-
         } catch (error) {
           logger.warning('用户知识库目录初始化失败', { error });
         }
@@ -698,5 +696,3 @@ export async function runDeferredPrefetches(
     logger.warning('延迟预加载失败', { error });
   }
 }
-
-

@@ -151,6 +151,3 @@ export async function sweepStaleTemporarySessions(
 
   return stats;
 }
-
-
-

@@ -86,7 +86,6 @@ describe('P0-1：审批合并计数（dedupCount）', () => {
     expect(await manager.bumpApprovalHit(item.id)).toBe(2);
     expect(await manager.bumpApprovalHit(item.id)).toBe(3);
   });
-
 });
 
 describe('P0-1：findPendingApprovalId 命中即计数', () => {

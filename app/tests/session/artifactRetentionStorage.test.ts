@@ -84,7 +84,8 @@ describe('ArtifactRetention：制品保留', () => {
       checkpoints: join(root, 'checkpoints'),
       snapshots: join(root, 'snapshots'),
       otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),      toolResults: join(root, 'tool-results'),
+      logs: join(root, 'logs'),
+      toolResults: join(root, 'tool-results'),
       runLogs: join(root, 'run-logs'),
       eventLoopBlocks: join(root, 'eventloop-blocks'),
       plans: plansDir,
@@ -94,7 +95,8 @@ describe('ArtifactRetention：制品保留', () => {
       dirsBundle.checkpoints,
       dirsBundle.snapshots,
       dirsBundle.otelTraces,
-      dirsBundle.logs,      dirsBundle.toolResults,
+      dirsBundle.logs,
+      dirsBundle.toolResults,
       dirsBundle.runLogs,
       dirsBundle.eventLoopBlocks,
     ]) {
@@ -153,7 +155,8 @@ describe('ArtifactRetention：制品保留', () => {
       checkpoints: join(root, 'checkpoints'),
       snapshots: join(root, 'snapshots'),
       otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),      toolResults: join(root, 'tool-results'),
+      logs: join(root, 'logs'),
+      toolResults: join(root, 'tool-results'),
       runLogs: join(root, 'run-logs'),
       eventLoopBlocks: join(root, 'eventloop-blocks'),
       backups: backupsDir,
@@ -163,7 +166,8 @@ describe('ArtifactRetention：制品保留', () => {
       dirsBundle.checkpoints,
       dirsBundle.snapshots,
       dirsBundle.otelTraces,
-      dirsBundle.logs,      dirsBundle.toolResults,
+      dirsBundle.logs,
+      dirsBundle.toolResults,
       dirsBundle.runLogs,
       dirsBundle.eventLoopBlocks,
     ]) {
@@ -208,7 +212,8 @@ describe('ArtifactRetention：制品保留', () => {
       checkpoints: join(root, 'checkpoints'),
       snapshots: join(root, 'snapshots'),
       otelTraces: join(root, 'otel-traces'),
-      logs: join(root, 'logs'),      toolResults: join(root, 'tool-results'),
+      logs: join(root, 'logs'),
+      toolResults: join(root, 'tool-results'),
       runLogs: join(root, 'run-logs'),
       eventLoopBlocks: join(root, 'eventloop-blocks'),
     };
@@ -216,7 +221,8 @@ describe('ArtifactRetention：制品保留', () => {
       dirsBundle.checkpoints,
       dirsBundle.snapshots,
       dirsBundle.otelTraces,
-      dirsBundle.logs,      dirsBundle.toolResults,
+      dirsBundle.logs,
+      dirsBundle.toolResults,
       dirsBundle.runLogs,
       dirsBundle.eventLoopBlocks,
     ]) {
@@ -232,6 +238,4 @@ describe('ArtifactRetention：制品保留', () => {
     expect(existsSync(midFile)).toBe(false);
     expect(existsSync(newFile)).toBe(true);
   });
-
 });
-

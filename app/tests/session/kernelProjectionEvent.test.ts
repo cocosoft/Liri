@@ -87,7 +87,7 @@ describe('内核消息投影事件化（W4）', () => {
     const hash = 'hash-test';
     const kernelRoot = join(dataDir, 'session-kernel');
     mkdirSync(dataDir, { recursive: true });
-        const port = new JsonlSessionPersistence(kernelRoot);
+    const port = new JsonlSessionPersistence(kernelRoot);
     const writer = await port.openForWrite('s-proj');
     await writer.append({
       type: 'turn/start',
@@ -198,8 +198,3 @@ describe('内核消息投影事件化（W4）', () => {
     ]);
   });
 });
-
-
-
-
-

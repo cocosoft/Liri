@@ -67,7 +67,9 @@ describe('Phase P1 自然 fuzzer verifier 台账', () => {
       });
 
       const timestampOnly = JSON.parse(JSON.stringify(base)) as typeof base;
-      for (const ev of timestampOnly as unknown as Array<Record<string, unknown>>) {
+      for (const ev of timestampOnly as unknown as Array<
+        Record<string, unknown>
+      >) {
         ev.time = Number(ev.time) + 777;
       }
       const same = diffCanonicalSessionDigests(
@@ -139,7 +141,7 @@ describe('Phase P1 自然 fuzzer verifier 台账', () => {
         seed,
         caseName: 'fork-legal',
         ok: forkOk,
-        detail: seeded.ok ? `copied=${seeded.copied}` : seeded.error ?? '',
+        detail: seeded.ok ? `copied=${seeded.copied}` : (seeded.error ?? ''),
       });
       if (seeded.ok) {
         await port.delete(childId);

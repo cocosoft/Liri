@@ -72,5 +72,3 @@ describe('KernelSessionRuntime.readAllEvents 内存缓存', () => {
     expect(openCalls).toBe(2);
   });
 });
-
-

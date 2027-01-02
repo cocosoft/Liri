@@ -124,7 +124,11 @@ import { MCPResourceTool, McpAuthTool } from '@openliri/tool-mcp';
 // ── 门控 / 守卫 / KAIROS 委托 ──
 import { isToolEnabled } from '../utils/ToolFeatureFlags';
 // ── P1（2026-10-30）：同资源族合并工具（skill / vfs / worktree / sleep / cron / task_list 均已下沉对应 tool-* 包） ──
-import { createSkillFamilyTool, RecallMemoryTool, DistillReproTool } from '@openliri/tool-agent';
+import {
+  createSkillFamilyTool,
+  RecallMemoryTool,
+  DistillReproTool,
+} from '@openliri/tool-agent';
 import {
   createVfsFamilyTool,
   createWorktreeFamilyTool,

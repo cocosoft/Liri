@@ -89,7 +89,4 @@ describe('A1 临时对话隐身（SessionGateway）', () => {
     const restored = await gateway.getSession(temp.id);
     expect(restored?.metadata?.temporary).toBe(true);
   });
-
 });
-
-

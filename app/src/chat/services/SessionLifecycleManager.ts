@@ -795,4 +795,3 @@ export class SessionLifecycleManager {
     return (session.metadata as { owner?: SessionOwner } | undefined)?.owner;
   }
 }
-

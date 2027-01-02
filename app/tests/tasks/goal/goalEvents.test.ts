@@ -450,4 +450,3 @@ describe('不伪造：未装配追加器 / 追加器异常时的行为', () => {
     expect(text.length).toBeGreaterThan(0);
   });
 });
-

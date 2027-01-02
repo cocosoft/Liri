@@ -99,7 +99,7 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
    * 实现 `ChatOrchestratorHost` 接口，供 `streamMessageFlow` 在每个 chunk yield 前调用。
    * - 失败不阻断流式（CS03）
    * - `session-dir-missing` 视为主动放弃，不告警
-     */
+   */
   async appendStreamEvent(
     sessionId: string,
     event: LiriEvent,
@@ -137,7 +137,10 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
       if (kernelResult.ok) {
         this._kernelStreamSessionCache.set(sessionId, true);
       }
-      if (!kernelResult.ok && kernelResult.reason !== 'STALE_EXECUTION_COMMIT') {
+      if (
+        !kernelResult.ok &&
+        kernelResult.reason !== 'STALE_EXECUTION_COMMIT'
+      ) {
         logger.warn('chat:manager 新内核流式事件追加失败', {
           sessionId,
           type: event.type,
@@ -147,7 +150,11 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
       return kernelResult;
     }
     // v0.5.0：内核写入是唯一事实源，不再回退旧事件日志追加路径。
-    return { ok: false, reason: 'KERNEL_STREAM_APPEND_UNAVAILABLE', tailSeq: 0 };
+    return {
+      ok: false,
+      reason: 'KERNEL_STREAM_APPEND_UNAVAILABLE',
+      tailSeq: 0,
+    };
   }
 
   /** 统一受校验的事件追加入口（供消息持久化等直接写者复用同一护栏） */
@@ -225,6 +232,3 @@ export class ChatEventLogStore extends EventLogReadStoreBase {
    * 截断点对齐用户轮次边界；nextFromSeq 支持续页。仅限当前会话（跨会话拒绝）。
    */
 }
-
-
-

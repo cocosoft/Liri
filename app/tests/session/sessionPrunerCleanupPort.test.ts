@@ -73,4 +73,3 @@ describe('定时修剪项目台账清理端口（Issue #1759）', () => {
     expect(result.deletedIds).toEqual(['s-old']);
   });
 });
-

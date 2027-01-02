@@ -77,9 +77,11 @@ export class ProjectStore {
   private storeDir: string;
 
   /** #2832：按文件 mtime+size 缓存已解析项目，列表热读不再逐个 readFileSync/JSON.parse */
-  private fileCache = new CacheService<
-    { mtimeMs: number; size: number; project: Project }
-  >({
+  private fileCache = new CacheService<{
+    mtimeMs: number;
+    size: number;
+    project: Project;
+  }>({
     enableAutoCleanup: false,
     defaultTTL: 24 * 60 * 60 * 1000,
   });
@@ -1055,5 +1057,3 @@ export function createProjectStore(
   }
   return new ProjectStore(liriDir, workItemStore);
 }
-
-

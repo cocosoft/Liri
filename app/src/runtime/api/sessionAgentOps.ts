@@ -1332,7 +1332,8 @@ export class SessionAgentOps {
       const gateway = this.deps.getChatManager().getSessionGateway();
       if (
         gateway &&
-        'listLiteSessionsPage' in (gateway as unknown as Record<string, unknown>)
+        'listLiteSessionsPage' in
+          (gateway as unknown as Record<string, unknown>)
       ) {
         return (
           gateway as unknown as {
@@ -1700,4 +1701,3 @@ export class SessionAgentOps {
     return this.deps.getFileTypeDetector().detect(filePath, size);
   }
 }
-

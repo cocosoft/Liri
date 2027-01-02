@@ -40,10 +40,12 @@ describe('Phase P1 误报治理回归 fixture', () => {
     }
     const d1 = deriveSessionSurface(base).messages;
     const d2 = deriveSessionSurface(same as typeof base).messages;
-    expect(diffCanonicalSessionDigests(
-      digestFromMessages(d1 as never),
-      digestFromMessages(d2 as never)
-    ).equal).toBe(true);
+    expect(
+      diffCanonicalSessionDigests(
+        digestFromMessages(d1 as never),
+        digestFromMessages(d2 as never)
+      ).equal
+    ).toBe(true);
   });
 
   test('正文变化产生分歧；overlay 删除/编辑作为展示层变化可重放', () => {
@@ -52,7 +54,8 @@ describe('Phase P1 误报治理回归 fixture', () => {
       turns: 2,
       includeCompaction: false,
     });
-    const baseMessages = deriveSessionSurface(events).messages as unknown as Array<{
+    const baseMessages = deriveSessionSurface(events)
+      .messages as unknown as Array<{
       role?: unknown;
       content?: unknown;
       id: string;
@@ -73,9 +76,7 @@ describe('Phase P1 误报治理回归 fixture', () => {
     expect(diff.firstDivergence?.kind).toBe('content-mismatch');
 
     // overlay 展示投影同输入可重复得到同 digest（不是事实源分叉）
-    const target = baseMessages.find(
-      (m) => typeof m.lastEventSeq === 'number'
-    );
+    const target = baseMessages.find((m) => typeof m.lastEventSeq === 'number');
     const seq = target?.lastEventSeq ?? 1;
     const overlay = {
       deletedMessageRanges: [{ startSeq: seq, endSeq: seq }],
@@ -92,10 +93,12 @@ describe('Phase P1 误报治理回归 fixture', () => {
       baseForOverlay,
       overlay
     ) as unknown as Array<{ role?: unknown; [key: string]: unknown }>;
-    expect(diffCanonicalSessionDigests(
-      digestFromMessages(hiddenA),
-      digestFromMessages(hiddenB)
-    ).equal).toBe(true);
+    expect(
+      diffCanonicalSessionDigests(
+        digestFromMessages(hiddenA),
+        digestFromMessages(hiddenB)
+      ).equal
+    ).toBe(true);
     expect(hiddenA.length).toBeLessThan(baseMessages.length);
   });
 });

@@ -3,8 +3,19 @@ import { queryLiteSessions } from '@modules/session';
 
 const rows = [
   { id: 'a', moduleType: 'chat', updatedAt: '2027-01-01T03:00:00Z' },
-  { id: 'b', moduleType: 'project', projectId: 'proj_1_aa', updatedAt: '2027-01-01T04:00:00Z', section: 'pinned' },
-  { id: 'c', workspaceId: 'proj_2_bb', updatedAt: '2027-01-01T05:00:00Z', archivedAt: '2027-01-01T06:00:00Z' },
+  {
+    id: 'b',
+    moduleType: 'project',
+    projectId: 'proj_1_aa',
+    updatedAt: '2027-01-01T04:00:00Z',
+    section: 'pinned',
+  },
+  {
+    id: 'c',
+    workspaceId: 'proj_2_bb',
+    updatedAt: '2027-01-01T05:00:00Z',
+    archivedAt: '2027-01-01T06:00:00Z',
+  },
   { id: 'd', updatedAt: '2027-01-01T02:00:00Z', section: 'other' },
 ];
 
@@ -18,9 +29,18 @@ describe('Phase P2 lite 会话页查询（作用域/归档/分区/分页下推�
   });
 
   test('作用域/归档/分区过滤在查询层收口', () => {
-    expect(queryLiteSessions(rows, { moduleType: 'project' }).items.map((i) => i.id)).toEqual(['b']);
-    expect(queryLiteSessions(rows, { projectId: 'proj_2_bb', includeArchived: true }).items.map((i) => i.id)).toEqual(['c']);
-    expect(queryLiteSessions(rows, { section: 'pinned' }).items.map((i) => i.id)).toEqual(['b']);
+    expect(
+      queryLiteSessions(rows, { moduleType: 'project' }).items.map((i) => i.id)
+    ).toEqual(['b']);
+    expect(
+      queryLiteSessions(rows, {
+        projectId: 'proj_2_bb',
+        includeArchived: true,
+      }).items.map((i) => i.id)
+    ).toEqual(['c']);
+    expect(
+      queryLiteSessions(rows, { section: 'pinned' }).items.map((i) => i.id)
+    ).toEqual(['b']);
     expect(queryLiteSessions(rows, { includeArchived: false }).total).toBe(3);
   });
 

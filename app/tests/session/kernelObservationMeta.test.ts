@@ -28,7 +28,7 @@ afterEach(() => {
 async function seed(root: string) {
   const kernelRoot = join(root, 'kernel');
   const port = new JsonlSessionPersistence(kernelRoot);
-    const runtime = new KernelSessionRuntime({
+  const runtime = new KernelSessionRuntime({
     port,
     projectionSnapshotRoot: kernelRoot,
   });
@@ -106,7 +106,7 @@ describe('KernelSessionRuntime.observeMeta 轻量元数据', () => {
     const root = newRoot();
     const kernelRoot = join(root, 'kernel');
     const port = new JsonlSessionPersistence(kernelRoot);
-        const withSnapshot = new KernelSessionRuntime({
+    const withSnapshot = new KernelSessionRuntime({
       port,
       projectionSnapshotRoot: kernelRoot,
     });
@@ -144,5 +144,3 @@ describe('KernelSessionRuntime.observeMeta 轻量元数据', () => {
     await withSnapshot.close();
   });
 });
-
-

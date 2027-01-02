@@ -63,8 +63,7 @@ function makeDeps(options: {
   events: CapturedEvent[];
   persisted?: { count: number };
 }): AgentPreReasoningDeps {
-  const { sessionId, sessionMessages, loopMessages, events } =
-    options;
+  const { sessionId, sessionMessages, loopMessages, events } = options;
   const session = {
     id: sessionId,
     messages: sessionMessages,

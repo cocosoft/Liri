@@ -24,7 +24,12 @@ export class TestEventLog {
     sessionsRoot?: string
   ) {
     const root = sessionsRoot ?? join(resolveDataDir(), 'sessions');
-    this.filePath = path.join(root, this.worktreeHash, sessionId, 'events.jsonl');
+    this.filePath = path.join(
+      root,
+      this.worktreeHash,
+      sessionId,
+      'events.jsonl'
+    );
   }
 
   getFilePath(): string {
@@ -57,7 +62,8 @@ export class TestEventLog {
 
   async read(query: ReadQuery = {}): Promise<LiriEvent[]> {
     const events = this.load().filter((event) => {
-      if (query.fromSeq !== undefined && event.seq < query.fromSeq) return false;
+      if (query.fromSeq !== undefined && event.seq < query.fromSeq)
+        return false;
       if (query.toSeq !== undefined && event.seq > query.toSeq) return false;
       if (query.types && !query.types.includes(event.type)) return false;
       return true;
@@ -90,9 +96,18 @@ export class TestEventLog {
       seq = tail + 1;
       correctedSeq = seq;
     }
-    const next = { ...event, seq, sessionId: event.sessionId ?? this.sessionId };
+    const next = {
+      ...event,
+      seq,
+      sessionId: event.sessionId ?? this.sessionId,
+    };
     fs.appendFileSync(this.filePath, `${JSON.stringify(next)}\n`, 'utf-8');
-    return { ok: true, seq, tailSeq: seq, ...(correctedSeq ? { correctedSeq } : {}) };
+    return {
+      ok: true,
+      seq,
+      tailSeq: seq,
+      ...(correctedSeq ? { correctedSeq } : {}),
+    };
   }
 
   async appendBatch(events: readonly LiriEvent[]): Promise<{
@@ -113,4 +128,3 @@ export class TestEventLog {
   async flush(): Promise<void> {}
   async close(): Promise<void> {}
 }
-

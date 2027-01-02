@@ -75,7 +75,12 @@ export async function handleClientMemoryReport(
       totalBytes: sessionStoreBytes + messageStoreBytes,
     };
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, totalBytes: latestClientMemorySample.totalBytes }));
+    res.end(
+      JSON.stringify({
+        ok: true,
+        totalBytes: latestClientMemorySample.totalBytes,
+      })
+    );
   } catch (err) {
     await handleError(err, {
       module: 'http:error-report',

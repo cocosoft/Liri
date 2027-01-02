@@ -60,42 +60,47 @@ function makeHarness(options: {
   const resumeRuns: string[] = [];
   const wired = options.wired !== false;
 
-  const rollback = new ChatRollback({
-    // 关键：空表 ⇒ 走"无进程内等待者"分支
-    getPendingInteractions: () => new Map<string, PendingInteractionEntry>(),
-    getMessageService: () =>
-      ({
-        createUserMessage: (
-          content: string,
-          opts?: { metadata?: Record<string, unknown> }
-        ) => ({ id: 'm-answer', role: 'user', content, ...opts }),
-      }) as unknown as MessageService,
-    addAndPersistMessage: async (_sid, message) => {
-      persistedMeta.push(
-        ((message as { metadata?: Record<string, unknown> }).metadata ??
-          {}) as Record<string, unknown>
-      );
+  const rollback = new ChatRollback(
+    {
+      // 关键：空表 ⇒ 走"无进程内等待者"分支
+      getPendingInteractions: () => new Map<string, PendingInteractionEntry>(),
+      getMessageService: () =>
+        ({
+          createUserMessage: (
+            content: string,
+            opts?: { metadata?: Record<string, unknown> }
+          ) => ({ id: 'm-answer', role: 'user', content, ...opts }),
+        }) as unknown as MessageService,
+      addAndPersistMessage: async (_sid, message) => {
+        persistedMeta.push(
+          ((message as { metadata?: Record<string, unknown> }).metadata ??
+            {}) as Record<string, unknown>
+        );
+      },
+      getRollbackIntegrations: () => new Map(),
+      getPermissionManager: () => null,
+      getSessionGateway: () =>
+        ({
+          getSession: async () => ({ id: SID }),
+        }) as unknown as SessionGateway,
+      ...(wired
+        ? {
+            isSessionExecuting: () => options.executing === true,
+            resumeStreamForAnswer: (sessionId: string) => {
+              resumeRuns.push(sessionId);
+              return (
+                options.drain?.(sessionId) ??
+                (async function* () {
+                  yield 'chunk-1';
+                  yield 'chunk-2';
+                })()
+              );
+            },
+          }
+        : {}),
     },
-    getRollbackIntegrations: () => new Map(),
-    getPermissionManager: () => null,
-    getSessionGateway: () =>
-      ({ getSession: async () => ({ id: SID }) }) as unknown as SessionGateway,
-    ...(wired
-      ? {
-          isSessionExecuting: () => options.executing === true,
-          resumeStreamForAnswer: (sessionId: string) => {
-            resumeRuns.push(sessionId);
-            return (
-              options.drain?.(sessionId) ??
-              (async function* () {
-                yield 'chunk-1';
-                yield 'chunk-2';
-              })()
-            );
-          },
-        }
-      : {}),
-  }, async () => options.events ?? []);
+    async () => options.events ?? []
+  );
 
   return { rollback, persistedMeta, resumeRuns };
 }
@@ -202,4 +207,3 @@ describe('ChatRollback.resolveInteraction — L4 答复触发续跑', () => {
     expect(getQuestionAnswerResumeRegistry().size()).toBe(0);
   });
 });
-

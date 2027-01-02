@@ -169,5 +169,3 @@ describe('SessionGateway.pruneNow 租户分区与活跃保护（Issue #2864）',
     expect(await gateway.getSession(localIdle)).not.toBeNull();
   });
 });
-
-

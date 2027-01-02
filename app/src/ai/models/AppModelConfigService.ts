@@ -515,4 +515,3 @@ export class AppModelConfigService {
 }
 
 export const appModelConfigService = AppModelConfigService.getInstance();
-

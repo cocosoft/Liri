@@ -669,4 +669,3 @@ export class ChatBootstrap {
     }
   }
 }
-

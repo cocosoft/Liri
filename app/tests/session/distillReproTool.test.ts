@@ -54,7 +54,9 @@ describe('#2907 distill_repro 最小复现生成', () => {
       toolName: 'file_read',
     });
     expect(result.fixture?.dependencyHashes[0]?.path).toBe(dep);
-    expect(result.fixture?.dependencyHashes[0]?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.fixture?.dependencyHashes[0]?.sha256).toMatch(
+      /^[a-f0-9]{64}$/
+    );
     expect(JSON.stringify(result.fixture)).not.toContain('sk-secret123456');
     expect(result.assertScript).toContain('REPRODUCED');
     expect(result.assertScript).toContain('hash mismatch');

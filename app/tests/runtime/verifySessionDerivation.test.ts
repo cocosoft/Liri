@@ -117,4 +117,3 @@ describe('SessionMessagesRead.verifySessionDerivation（P1-15）', () => {
     expect(r.diff).toBeDefined();
   });
 });
-

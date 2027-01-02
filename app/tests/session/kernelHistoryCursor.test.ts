@@ -29,8 +29,7 @@ afterEach(() => setSessionGatewayKernelReadProvider(null));
 
 function makeSubject(events: LiriEvent[] = EVENTS): SessionMessagesRead {
   setSessionGatewayKernelReadProvider(() => ({
-    readSessionEvents: async (sessionId) =>
-      sessionId === SID ? events : null,
+    readSessionEvents: async (sessionId) => (sessionId === SID ? events : null),
   }));
   const eventLog = {
     exists: () => true,
@@ -100,4 +99,3 @@ describe('历史消息稳定分页 cursor（T7）', () => {
     ).rejects.toThrow(/invalid_cursor/);
   });
 });
-

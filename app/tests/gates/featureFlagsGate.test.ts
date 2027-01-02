@@ -10,12 +10,7 @@
  *   ⑥ --update 缺 --reason ⇒ exit 2。
  */
 import { describe, it, expect, afterAll } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -41,7 +36,14 @@ function fixture(
 ): string {
   const dir = mkdtempSync(join(tmpdir(), 'liri-lint-feature-flags-'));
   temps.push(dir);
-  const flagsPath = join(dir, 'packages', 'kernel', 'src', 'core', 'featureFlags.ts');
+  const flagsPath = join(
+    dir,
+    'packages',
+    'kernel',
+    'src',
+    'core',
+    'featureFlags.ts'
+  );
   mkdirSync(dirname(flagsPath), { recursive: true });
   writeFileSync(
     flagsPath,
@@ -49,7 +51,10 @@ function fixture(
   );
   mkdirSync(join(dir, 'app', 'src'), { recursive: true });
   mkdirSync(join(dir, 'packages', 'kernel', 'src'), { recursive: true });
-  writeFileSync(join(dir, 'packages', 'kernel', 'src', 'index.ts'), 'export {};\n');
+  writeFileSync(
+    join(dir, 'packages', 'kernel', 'src', 'index.ts'),
+    'export {};\n'
+  );
   for (const [relPath, content] of Object.entries(files)) {
     const target = join(dir, ...relPath.split('/'));
     mkdirSync(dirname(target), { recursive: true });
@@ -121,7 +126,9 @@ describe('lint:feature-flags (FF-3 #2957)', () => {
   it('合法形态：新增有消费方 flag ⇒ exit 0', () => {
     const dir = fixture(
       '  NEW_USED_FLAG: false,',
-      { 'app/src/use.ts': "export const enabled = feature('NEW_USED_FLAG');\n" },
+      {
+        'app/src/use.ts': "export const enabled = feature('NEW_USED_FLAG');\n",
+      },
       []
     );
     const r = run(dir);

@@ -1,6 +1,6 @@
 # 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag，`FEATURE_FLAGS` 178→150、基线 181→150、无消费方 deadFlags 70→41；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0；EH-2 下调 error-handling 基线 silent 1701→1677、门禁通过；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
+- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag，`FEATURE_FLAGS` 178→150、基线 181→150、无消费方 deadFlags 70→41；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1677、门禁通过；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
 - 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
 - 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
 
@@ -56,6 +56,7 @@
 - 证据：`.skip(` 29 行/10 文件（含登记样例）；`.skipIf(` 38 行/17 文件；无条件 skip 例 `app/tests/query/CompactionIntegration.test.ts` 7 个 `test.skip`、`app/tests/performance/benchmark.test.ts` `describe.skip('OAuth 认证')`；`skipRegistry` 有 S1/S2/S3 门禁但允许长期登记。
 - 任务：TS-0 逐项确认失效原因（缺依赖/平台/历史性能/未实现）；TS-1 修复并恢复执行，或替换为明确条件 skip/删除测试；TS-2 `skipRegistry` 增加 owner/到期/原因；TS-3 门禁禁止无 owner/无到期无条件 skip；TS-4 验收：无条件 skip 清单闭环，门禁通过且存量下降。
 - 实施进展（2027-01-02）：`skipRegistry` 失败根因是 `app/tests/session/deleteSessionTrashRetry.test.ts` 已随旧存储清理提交 `3cab39b9fc` 删除，但登记表仍保留该条目；移除过期条目后门禁 11 pass / 0 fail（高风险 3 项元数据齐全且均非阻断，其余 26 条为 env/platform 条件 skip）。全仓无条件 `it/describe/test.skip(` 位点为 0。待续：为剩余条件 skip 条目补 owner/到期元数据并扩展 TS-3 门禁。
+- 实施进展（2027-01-02，TS-2/TS-3）：为全部 29 条条件 skip 登记补充 `owner`（责任模块）与 `reviewBy`（复审到期日 `2027-06-30`）；`SkipEntry` 增加 `reviewBy`，门禁新增 `metadataViolations` 校验（owner 必填、reviewBy 必填且为合法 ISO 日期）与负向自证。验证：`bun test tests/gates/skipRegistry.test.ts` → **13 pass / 0 fail**（75 expect）；app tsc 0。到期强制复核（`reviewBy` 过期阻断）仍待后续接入。
 
 ---
 

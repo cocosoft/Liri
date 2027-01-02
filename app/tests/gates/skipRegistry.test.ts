@@ -103,6 +103,17 @@ interface SkipEntry {
   reopenWhen?: string;
   /** 责任人 / 责任角色 */
   owner?: string;
+  /** 复审到期日（ISO YYYY-MM-DD；到期需复核/续期） */
+  reviewBy?: string;
+}
+
+/** 复审到期日格式（YYYY-MM-DD） */
+const REVIEW_BY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidReviewBy(value: string): boolean {
+  if (!REVIEW_BY_RE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 /**
@@ -119,6 +130,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
     reason: '需真实 MCP server（环境开关 `MCP_E2E=1`）',
     module: 'mcp',
     severity: 'env',
+    owner: 'mcp 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/evals/pathShieldSandboxE2E.test.ts',
@@ -132,6 +145,7 @@ const SKIP_REGISTRY: SkipEntry[] = [
       '同一覆盖由**离线**负向用例承担（`sandbox/negativeEnforcement` 已在 CI 强制跑，见 P1-6）；本组是真实 daemon 的**加强**验证，缺跑不改变安全姿态',
     reopenWhen: 'CI 具备真实 daemon 环境时；或出现防泄题真实事故时',
     owner: 'evals / sandbox 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/evals/pathShieldSandboxE2E.test.ts',
@@ -145,6 +159,7 @@ const SKIP_REGISTRY: SkipEntry[] = [
       '对照组（防"恒拒假绿"）随主组同环境开关；主组不跑时对照组亦无意义',
     reopenWhen: '同主组（具备真实 daemon 环境时）',
     owner: 'evals / sandbox 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/evals/benchmarkAdapters.test.ts',
@@ -153,6 +168,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'Terminal-Bench 容器化需要**本机 Docker daemon + 本地已存在测试镜像**（不自动 pull）；缺一即跳过，非能力缺口',
     module: 'evals',
     severity: 'env',
+    owner: 'evals 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/evals/benchmarkAdapters.test.ts',
@@ -161,6 +178,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       '同上：镜像缺失的 fail-closed 用例也需要真实 docker（无 docker 时该分支不可达）',
     module: 'evals',
     severity: 'env',
+    owner: 'evals 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/evals/benchmarkAdapters.test.ts',
@@ -169,6 +188,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'SWE-bench 任务镜像内执行验收命令需要**本机 Docker daemon + 本地已存在测试镜像**；缺一即跳过',
     module: 'evals',
     severity: 'env',
+    owner: 'evals 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/sandbox/negativeEnforcement.test.ts',
@@ -184,6 +205,7 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'CI `sandbox-negative` job（ubuntu-latest）**强制**运行该组（P1-6，`SANDBOX_NEGATIVE_REQUIRE=1` ⇒ 环境不满足即失败）；本机跳过不改变 CI 覆盖',
     reopenWhen: '跨平台强隔离后端落地后重新评估（见 P2-4 安全边界）',
     owner: 'sandbox 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/vfs/symlinkEscape.test.ts',
@@ -191,6 +213,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
     reason: '平台 symlink 能力不足（收集期探测后条件 skip）',
     module: 'vfs',
     severity: 'platform',
+    owner: 'vfs 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/tools/bashSemanticSuccess.test.ts',
@@ -199,6 +223,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       '真实执行面只跑 cmd.exe 形态命令（dir/findstr），非 Windows 无该语义',
     module: 'tools',
     severity: 'platform',
+    owner: 'tools 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/runtime/coreapi-tool-call-chunks.test.ts',
@@ -207,6 +233,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       '工具结果里的文件路径提取只认 Windows 绝对路径（生产实现如此）⇒ 「真实文件 + 产出 diff」只能在 Windows 复现；跨平台的路径提取与缓存清理断言常态执行',
     module: 'runtime',
     severity: 'platform',
+    owner: 'runtime 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/runtime/coreapi-tool-call-chunks.test.ts',
@@ -215,6 +243,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       '同一文件多次编辑的净 diff 断言同样依赖 Windows 绝对路径的旧内容缓存提取（生产实现如此）；Windows CI 常态执行',
     module: 'runtime',
     severity: 'platform',
+    owner: 'runtime 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/sandbox/winSandbox.test.ts',
@@ -223,6 +253,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'Windows 兜底沙箱「helper 起不来 ⇒ helperFailed」只在 Windows 可达（`skipIf` 条件跳过；windows-latest CI 常态执行）',
     module: 'sandbox',
     severity: 'platform',
+    owner: 'sandbox 模块',
+    reviewBy: '2027-06-30',
   },
   // 2026-11-27（SG-1）：REPL 集成新增第 6 处条件 skip（沙箱双向断言同样依赖本地 python）
   // 2026-12-04（跨平台 CI）：条件从「仅 python 可用」扩为「python + 平台写隔离可用」
@@ -233,6 +265,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
     reason: `REPL 集成（第 ${i + 1} 处）—— 需本地 python 且平台写隔离可用`,
     module: 'tools',
     severity: 'env' as SkipSeverity,
+    owner: 'tools 模块',
+    reviewBy: '2027-06-30',
   })),
   {
     file: 'app/tests/tools/replSessionLifecycle.test.ts',
@@ -241,6 +275,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'REPL 真实 spawn 需平台写隔离；无 helper 的环境（如 ubuntu runner）按 fail-closed 拒绝启动',
     module: 'tools',
     severity: 'env',
+    owner: 'tools 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/tools/replAdapterCwd.test.ts',
@@ -249,6 +285,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'REPL 适配器 cwd 验证需本地 python 且平台写隔离可用（能力缺失时条件跳过）',
     module: 'tools',
     severity: 'env',
+    owner: 'tools 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/tools/bashApprovalPreview.test.ts',
@@ -257,6 +295,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'Windows 批处理/PowerShell 语法在 POSIX 上语义不同（先命中路径安全门），仅 Windows 可断言',
     module: 'tools',
     severity: 'platform',
+    owner: 'tools 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/tools/bashApprovalPreview.test.ts',
@@ -265,6 +305,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       '壳包裹 PowerShell 属 Windows 形态，POSIX 上命令语义不同，仅 Windows 可断言',
     module: 'tools',
     severity: 'platform',
+    owner: 'tools 模块',
+    reviewBy: '2027-06-30',
   },
   {
     file: 'app/tests/tools/bashApprovalPreview.test.ts',
@@ -273,6 +315,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'icacls 完整性标签提示为 Windows 专用语法，POSIX 无对应语义，仅 Windows 可断言',
     module: 'tools',
     severity: 'platform',
+    owner: 'tools 模块',
+    reviewBy: '2027-06-30',
   },
   // 2026-12-08（三平台 CI 红灯）：Windows 完整性标签 / 写隔离只在 Windows 有语义 ——
   // 条件跳过；windows-latest 的 CI Test job 常态执行同一组用例，覆盖不因 POSIX 跳过而缺失。
@@ -282,6 +326,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
     reason: `Windows 完整性标签（icacls Low IL）与写隔离接线（第 ${i + 1} 组）`,
     module: 'tools:bash',
     severity: 'platform' as SkipSeverity,
+    owner: 'tools:bash 模块',
+    reviewBy: '2027-06-30',
   })),
   {
     file: 'app/tests/security/compoundReadOnly.test.ts',
@@ -290,6 +336,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
       'Windows 路径语义（盘符 + 反斜杠外壳）在 POSIX 上不同，仅 Windows 可断言',
     module: 'tools:bash',
     severity: 'platform',
+    owner: 'tools:bash 模块',
+    reviewBy: '2027-06-30',
   },
   // 2026-11-27（C-2 收尾）：typescript 语言已移除（ts-node REPL 需 TTY，见 SG-7 ④）⇒ 该文件仅余 6 处 python 位点
 
@@ -306,6 +354,8 @@ const SKIP_REGISTRY: SkipEntry[] = [
     reason: 'playwright-core 未安装时无法断言 app 锚点解析（安装后常态执行）',
     module: 'infra:utils:externalDeps',
     severity: 'env',
+    owner: 'infra:utils:externalDeps 模块',
+    reviewBy: '2027-06-30',
   },
 ];
 
@@ -364,6 +414,7 @@ function compareSites(
   drifted: string[];
   securityViolations: string[];
   riskViolations: string[];
+  metadataViolations: string[];
 } {
   const byFile = new Map<string, Site[]>();
   for (const s of sites) {
@@ -447,7 +498,28 @@ function compareSites(
     }
   }
 
-  return { unregistered, drifted, securityViolations, riskViolations };
+  const metadataViolations: string[] = [];
+  for (const e of registry) {
+    const where = `${e.file}（${e.severity}）`;
+    if (!e.owner?.trim()) {
+      metadataViolations.push(`${where}: 缺 owner（责任人/责任角色）`);
+    }
+    if (!e.reviewBy?.trim()) {
+      metadataViolations.push(`${where}: 缺 reviewBy（复审到期日）`);
+    } else if (!isValidReviewBy(e.reviewBy)) {
+      metadataViolations.push(
+        `${where}: reviewBy 非法（须 YYYY-MM-DD）：${e.reviewBy}`
+      );
+    }
+  }
+
+  return {
+    unregistered,
+    drifted,
+    securityViolations,
+    riskViolations,
+    metadataViolations,
+  };
 }
 
 describe('R8-S0 门禁自证：合成违规样例必须被判失败（防比较逻辑空转）', () => {
@@ -512,6 +584,40 @@ describe('R8-S1 登记制：每处 skip 必须登记（文件内站点数 = 登�
     const { unregistered, drifted } = compareSites(SITES, SKIP_REGISTRY);
     expect(unregistered).toEqual([]);
     expect(drifted).toEqual([]);
+  });
+});
+
+describe('R8-S1 元数据：每条 skip 登记必须有 owner 与合法 reviewBy（TS-2/TS-3）', () => {
+  it('真实登记表：每条都有 owner 与合法 reviewBy', () => {
+    const { metadataViolations } = compareSites(SITES, SKIP_REGISTRY);
+    expect(metadataViolations).toEqual([]);
+  });
+
+  it('门禁自证：缺 owner/reviewBy 或日期非法 ⇒ 报错', () => {
+    const missing = compareSites([], [
+      {
+        file: 'app/tests/x.test.ts',
+        match: '',
+        reason: 'r',
+        module: 'm',
+        severity: 'env',
+      },
+    ]).metadataViolations;
+    expect(missing.some((s) => s.includes('缺 owner'))).toBe(true);
+    expect(missing.some((s) => s.includes('缺 reviewBy'))).toBe(true);
+
+    const bad = compareSites([], [
+      {
+        file: 'app/tests/x.test.ts',
+        match: '',
+        reason: 'r',
+        module: 'm',
+        severity: 'env',
+        owner: 'o',
+        reviewBy: '2027-13-99',
+      },
+    ]).metadataViolations;
+    expect(bad.some((s) => s.includes('reviewBy 非法'))).toBe(true);
   });
 });
 

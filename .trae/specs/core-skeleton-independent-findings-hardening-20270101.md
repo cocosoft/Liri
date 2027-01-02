@@ -1,6 +1,6 @@
 # 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag，`FEATURE_FLAGS` 178→150、基线 181→150、无消费方 deadFlags 70→41；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
+- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag，`FEATURE_FLAGS` 178→150、基线 181→150、无消费方 deadFlags 70→41；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0；EH-2 下调 error-handling 基线 silent 1701→1677、门禁通过；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
 - 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
 - 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
 
@@ -71,6 +71,7 @@
 
 - 证据：`.trae/architecture/error-handling-baseline.json` 941 文件；`catchTotal=8859`、`silent=1830`、`reported=5089`、`rethrow=519`、`structured=465`、`ignoreCatch=956`；Top silent 含 `DiagnosticService`、`initDeferredPrefetches`、`SettingsPage`、`MemoryStore`、`SnapshotStorage`、`LinuxAdapter`、`EmailReader` 等。
 - 任务：EH-0 按 owner/模块分类 silent catch（应传播/统一 handleError/需 `@ignore-catch` 理由/删除代码）；EH-1 关键路径接入统一 Logger/错误指标（与 #2944/#2945）；EH-2 基线只减不增、设 owner/到期；EH-3 门禁禁止新增 silent catch，例外/`@ignore-catch` 必须带理由；EH-4 验收：silent 文件/数量下降，关键路径可归因，基线有 owner/到期。
+- 实施进展（2027-01-02）：`lint:error-handling:check` 通过；当前 silent catch 合计 **1677**（低于基线 1701）⇒ 按门禁提示执行 `lint:error-handling:baseline` 下调基线至 1677（files 879，catchTotal 8290 / reported 4752 / rethrow 493 / structured 431 / ignoreCatch 937），锁定存量下降 24；`check` 现为 current=baseline 且 exit 0。现存门禁已覆盖“新增 silent catch 必红”；待续：EH-0/EH-1 的 owner/模块分类与关键路径接入 Logger/指标，EH-2 基线 owner/到期字段，EH-3 例外理由校验扩展。
 
 ---
 

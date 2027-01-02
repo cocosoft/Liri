@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  resolveDataDir,
+  resolveDataSubDir,
   resolveProjectRoot,
 } from '@openliri/infra/environment';
 import { getConfigHomeDir } from '@openliri/infra/utils/envUtils';
@@ -113,7 +113,7 @@ function getLocalAgentMemoryDir(dirName: string): string {
       ) + path.sep
     );
   }
-  return path.join(resolveDataDir(), 'agent-memory-local', dirName) + path.sep;
+  return path.join(resolveDataSubDir('agent-memory-local'), dirName) + path.sep;
 }
 
 /**
@@ -126,7 +126,7 @@ export function getAgentMemoryDir(
   const dirName = sanitizeAgentTypeForPath(agentType);
   switch (scope) {
     case 'project':
-      return path.join(resolveDataDir(), 'agent-memory', dirName) + path.sep;
+      return path.join(resolveDataSubDir('agent-memory'), dirName) + path.sep;
     case 'local':
       return getLocalAgentMemoryDir(dirName);
     case 'user':
@@ -149,11 +149,7 @@ export function isAgentMemoryPath(absolutePath: string): boolean {
   }
 
   // 项目范围：基于当前工作目录
-  if (
-    normalizedPath.startsWith(
-      path.join(resolveDataDir(), 'agent-memory') + path.sep
-    )
-  ) {
+  if (normalizedPath.startsWith(resolveDataSubDir('agent-memory') + path.sep)) {
     return true;
   }
 
@@ -170,7 +166,7 @@ export function isAgentMemoryPath(absolutePath: string): boolean {
     }
   } else if (
     normalizedPath.startsWith(
-      path.join(resolveDataDir(), 'agent-memory-local') + path.sep
+      resolveDataSubDir('agent-memory-local') + path.sep
     )
   ) {
     return true;

@@ -13,8 +13,8 @@
     "reported": 4842,
     "rethrow": 486,
     "structured": 608,
-    "ignoreCatch": 1233,
-    "silent": 1121
+    "ignoreCatch": 1237,
+    "silent": 1117
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -343,7 +343,6 @@
     "packages/channels/src/channels/bridge/inboxChannelReply.ts": 1,
     "packages/channels/src/channels/DeliveryRouter.ts": 1,
     "packages/channels/src/channels/dingtalk/DingTalkChannel.ts": 1,
-    "packages/channels/src/channels/discord/DiscordChannel.ts": 4,
     "packages/channels/src/channels/discord/streaming-message.ts": 2,
     "packages/channels/src/channels/feishu/FeishuChannel.ts": 2,
     "packages/channels/src/channels/feishu/streaming-card.ts": 2,

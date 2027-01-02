@@ -331,6 +331,7 @@ class DiscordChannelPlugin extends BaseChannelPlugin {
       });
       return { healthy: resp.ok, latencyMs: Date.now() - start };
     } catch {
+      // @ignore-catch — 健康检查请求失败时返回不健康状态
       return { healthy: false, latencyMs: Date.now() - start };
     }
   }
@@ -851,6 +852,7 @@ class DiscordChannelPlugin extends BaseChannelPlugin {
         metadata: { icon: g['icon'] as string | undefined },
       }));
     } catch {
+      // @ignore-catch — 拉取服务器列表失败时返回空数组
       return [];
     }
   }
@@ -877,6 +879,7 @@ class DiscordChannelPlugin extends BaseChannelPlugin {
         metadata: { type: ch['type'] as number },
       }));
     } catch {
+      // @ignore-catch — 拉取频道列表失败时返回空数组
       return [];
     }
   }
@@ -902,6 +905,7 @@ class DiscordChannelPlugin extends BaseChannelPlugin {
           'Unknown',
       };
     } catch {
+      // @ignore-catch — 解析用户信息失败时返回 null
       return null;
     }
   }

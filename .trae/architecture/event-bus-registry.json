@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "2027-01-02 #2967 事件总线/桥接边界审计：登记全部运行时事件总线符号（class/singleton/factory/wrapper/bridge）及 owner/职责/清理方式；新增未登记事件总线符号门禁阻断",
+  "symbols": [
+    {
+      "name": "EventBusImpl",
+      "file": "packages/kernel/src/core/events/EventBus.ts",
+      "kind": "class",
+      "owner": "kernel",
+      "role": "统一事件总线实现（全仓唯一通用 EventBus）",
+      "scope": "process | per-instance",
+      "lifecycle": "createEventBus() 或 globalEventBus 单例；订阅者自行 unsubscribe",
+      "cleanup": "globalEventBus.reset()/dispose 清理监听器；不可跨进程持久化",
+      "allowMultiple": true
+    },
+    {
+      "name": "globalEventBus",
+      "file": "packages/kernel/src/core/events/EventBus.ts",
+      "kind": "singleton",
+      "owner": "kernel",
+      "role": "全局系统事件总线单例（跨领域广播入口）",
+      "scope": "process",
+      "lifecycle": "模块加载时创建",
+      "cleanup": "测试 reset/进程退出；无磁盘状态",
+      "allowMultiple": false
+    },
+    {
+      "name": "createEventBus",
+      "file": "packages/kernel/src/core/events/EventBus.ts",
+      "kind": "factory",
+      "owner": "kernel",
+      "role": "局部/测试总线工厂（返回 EventBusImpl）",
+      "scope": "per-call",
+      "lifecycle": "调用方持有；随实例/测试销毁",
+      "cleanup": "调用方释放引用并清理监听器",
+      "allowMultiple": true
+    },
+    {
+      "name": "TypedEventBus",
+      "file": "packages/kernel/src/core/events/EventBus.ts",
+      "kind": "class",
+      "owner": "kernel",
+      "role": "类型安全事件总线（新代码优先；泛型事件映射）",
+      "scope": "per-instance",
+      "lifecycle": "调用方构造",
+      "cleanup": "调用方释放并清理监听器",
+      "allowMultiple": true
+    },
+    {
+      "name": "UiEventBus",
+      "file": "packages/kernel/src/core/events/UiEventBus.ts",
+      "kind": "wrapper",
+      "owner": "kernel",
+      "role": "UI 事件帮助类：封装 globalEventBus（命名事件），不是独立事件源",
+      "scope": "process（委托 globalEventBus）",
+      "lifecycle": "随 globalEventBus 生命周期",
+      "cleanup": "委托 globalEventBus 的订阅清理",
+      "allowMultiple": false
+    },
+    {
+      "name": "uiEventBus",
+      "file": "packages/kernel/src/core/events/UiEventBus.ts",
+      "kind": "singleton",
+      "owner": "kernel",
+      "role": "UiEventBus 单例（委托 globalEventBus）",
+      "scope": "process",
+      "lifecycle": "模块加载时创建",
+      "cleanup": "无独立状态可清理",
+      "allowMultiple": false
+    },
+    {
+      "name": "InternalEventBus",
+      "file": "packages/agent/src/agent/events/index.ts",
+      "kind": "wrapper",
+      "owner": "agent",
+      "role": "旧 Agent 内部事件总线兼容包装（已 @deprecated，操作委托 globalEventBus）",
+      "scope": "per-agent | process（委托 globalEventBus）",
+      "lifecycle": "兼容期由 agent.ts 构造参数持有",
+      "cleanup": "委托 globalEventBus；待旧调用方迁移后删除",
+      "allowMultiple": true
+    },
+    {
+      "name": "SessionLifecycleEventBus",
+      "file": "packages/service/src/session/lifecycle/SessionLifecycleEventBus.ts",
+      "kind": "class",
+      "owner": "service/session",
+      "role": "会话生命周期领域总线（继承 EventBusImpl；session event 生命周期通知）",
+      "scope": "process（getGlobalEventBus 单例）",
+      "lifecycle": "getGlobalEventBus() 懒创建",
+      "cleanup": "resetGlobalEventBus()（测试/重启）清理监听器与历史",
+      "allowMultiple": true
+    },
+    {
+      "name": "getGlobalEventBus",
+      "file": "packages/service/src/session/lifecycle/SessionLifecycleEventBus.ts",
+      "kind": "factory",
+      "owner": "service/session",
+      "role": "会话生命周期总线全局实例 accessor",
+      "scope": "process",
+      "lifecycle": "首次调用懒创建",
+      "cleanup": "resetGlobalEventBus()",
+      "allowMultiple": false
+    },
+    {
+      "name": "resetGlobalEventBus",
+      "file": "packages/service/src/session/lifecycle/SessionLifecycleEventBus.ts",
+      "kind": "helper",
+      "owner": "service/session",
+      "role": "会话生命周期总线重置（测试隔离）",
+      "scope": "process",
+      "lifecycle": "测试/注入调用",
+      "cleanup": "清空 globalEventBus 实例",
+      "allowMultiple": false
+    },
+    {
+      "name": "VoiceEventBus",
+      "file": "packages/service/src/voice/VoiceEventBus.ts",
+      "kind": "class",
+      "owner": "service/voice",
+      "role": "语音会话领域总线（client/server/error 通道 + 会话状态镜像）",
+      "scope": "per-session（VoiceSession 持有）",
+      "lifecycle": "VoiceSession 构造时创建",
+      "cleanup": "VoiceSession 销毁释放；状态机旁路保留在领域层",
+      "allowMultiple": true
+    },
+    {
+      "name": "channelEventBus",
+      "file": "packages/channels/src/channels/events/ChannelEventBus.ts",
+      "kind": "singleton",
+      "owner": "channels",
+      "role": "通道领域事件总线（代理懒加载 EventBusImpl；高频通道事件不污染全局）",
+      "scope": "process",
+      "lifecycle": "首次访问懒创建",
+      "cleanup": "领域内订阅 unsubscribe；跨域事件经 setupEventBridges 清理",
+      "allowMultiple": false
+    },
+    {
+      "name": "getCalendarEventBus",
+      "file": "packages/infra/src/utils/calendarEventBus.ts",
+      "kind": "singleton",
+      "owner": "infra/calendar",
+      "role": "日历/定时任务领域总线（infra 单例；office/office-calendar 通过兼容出口引用）",
+      "scope": "process",
+      "lifecycle": "首次调用懒创建",
+      "cleanup": "订阅者 unsubscribe；无磁盘状态",
+      "allowMultiple": false
+    },
+    {
+      "name": "setupEventBridges",
+      "file": "packages/channels/src/channels/events/setupEventBridges.ts",
+      "kind": "bridge",
+      "owner": "channels",
+      "role": "通道→全局系统总线的选择性桥接（严重错误/配额告警/路由错误/消息入站）",
+      "scope": "process（初始化一次）",
+      "lifecycle": "启动时调用一次（bridgesInitialized 幂等）",
+      "cleanup": "bridgeCleanups 中保存 unsubscribe（reverse/cleanup 释放）",
+      "allowMultiple": false,
+      "from": "channelEventBus",
+      "to": "globalEventBus"
+    },
+    {
+      "name": "initEventBusOTelBridge",
+      "file": "packages/kernel/src/core/events/EventBusOTelBridge.ts",
+      "kind": "bridge",
+      "owner": "kernel/observability",
+      "role": "全局事件→OTel Span 只读遥测桥接（不改变业务广播语义）",
+      "scope": "process（初始化一次）",
+      "lifecycle": "启动时由 AppCoreOTelHelper 调用",
+      "cleanup": "只读观察，不新增可写事实源；随进程退出",
+      "allowMultiple": false,
+      "from": "globalEventBus",
+      "to": "OTel spans"
+    },
+    {
+      "name": "destroyEventBridges",
+      "file": "packages/channels/src/channels/events/setupEventBridges.ts",
+      "kind": "helper",
+      "owner": "channels",
+      "role": "释放 setupEventBridges 建立的订阅并重置桥接状态（测试/热重载）",
+      "scope": "process",
+      "lifecycle": "销毁或测试清理时调用",
+      "cleanup": "依次执行 bridgeCleanups 并清空，bridgesInitialized 复位",
+      "allowMultiple": false
+    }
+  ]
+}

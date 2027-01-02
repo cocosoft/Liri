@@ -360,7 +360,7 @@ export function registerStandardHandlers(): void {
           logger.debug('[Phase 3] ConfigManager 就绪');
         }
       } catch {
-        // config 可能尚未完全就绪，跳过
+        // @ignore-catch — config 模块/管理器尚未就绪时跳过探测
       }
 
       logger.info('[Phase 3] 核心基础设施确认完成');
@@ -418,7 +418,7 @@ export function registerStandardHandlers(): void {
           await import('@openliri/infra/config');
         injectTrustedWorkspaceFromEnv(configManager);
       } catch {
-        // 非致命：env 读取失败时静默跳过
+        // @ignore-catch — 注入环境变量信任工作区失败时跳过（非致命）
       }
 
       // T1.25: 加载模型配置
@@ -643,7 +643,7 @@ export function registerStandardHandlers(): void {
                   (channelsConfig.qq?.enabled ?? false) ||
                   (channelsConfig.discord?.enabled ?? false);
               } catch {
-                // 忽略
+                // @ignore-catch — 旧 CLI Gateway 通道开关同步失败时忽略
               }
             } else {
               try {
@@ -653,7 +653,7 @@ export function registerStandardHandlers(): void {
                 gatewayConfig.enabled = false;
                 gatewayConfig.websocket.enabled = false;
               } catch {
-                // 忽略
+                // @ignore-catch — 关闭旧 CLI Gateway 配置失败时忽略
               }
             }
 
@@ -723,14 +723,14 @@ export function registerStandardHandlers(): void {
           });
         }
       } catch {
-        // profiler 可能未启用，跳过
+        // @ignore-catch — 启动性能 profiler 不可用或未启用时跳过
       }
 
       try {
         const { profileReport } = await import('@openliri/infra/performance');
         profileReport();
       } catch {
-        // profiler 可能未启用，跳过
+        // @ignore-catch — 性能报告模块不可用或未启用时跳过
       }
 
       logger.info('[Phase 8] 启动管道完成');

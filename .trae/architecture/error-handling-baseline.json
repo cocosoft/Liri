@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 495,
     "structured": 481,
-    "ignoreCatch": 1078,
-    "silent": 1468
+    "ignoreCatch": 1084,
+    "silent": 1462
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -73,7 +73,6 @@
     "app/src/ai/utils/LLMOutputValidator.ts": 1,
     "app/src/appState/AppStateStore.ts": 1,
     "app/src/bootstrap/modelRuntimeSteps.ts": 1,
-    "app/src/bootstrap/pipeline/BootPipelineIntegrator.ts": 6,
     "app/src/bootstrap/shutdownHooks.ts": 1,
     "app/src/chat/agentIncompleteTurn.ts": 1,
     "app/src/chat/launchers/PdcaLauncher.ts": 1,

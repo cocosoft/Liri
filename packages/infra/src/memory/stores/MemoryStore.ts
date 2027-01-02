@@ -1018,8 +1018,6 @@ export class MemoryStoreImpl implements MemoryStore {
     // 任务 4：按 session 分目录，创建 global/ 和 sessions/ 子目录
     ensureDir(join(this.memoryDir, 'global'));
     ensureDir(join(this.memoryDir, 'sessions'));
-    // 迁移旧扁平文件（仅首次执行）
-    await this.migrateFlatFiles();
   }
 
   /**
@@ -1126,41 +1124,6 @@ export class MemoryStoreImpl implements MemoryStore {
     }
     this.filePathCache.set(id, bestPath);
     return bestPath;
-  }
-
-  /**
-   * 迁移旧扁平文件到 global/ 目录（任务 4：向后兼容）
-   * 检测 memoryDir 根目录下的 .md 文件，移动到 global/ 子目录
-   * 仅执行一次（迁移完成后根目录不再有 .md 文件）
-   */
-  private async migrateFlatFiles(): Promise<void> {
-    const globalDir = join(this.memoryDir, 'global');
-    ensureDir(globalDir);
-
-    try {
-      const files = await fs.readdir(this.memoryDir);
-      const mdFiles = files.filter(
-        (f) => f.endsWith('.md') && f !== 'MEMORY.md'
-      );
-
-      if (mdFiles.length === 0) return;
-
-      storeLogger.info(
-        `迁移 ${mdFiles.length} 个旧扁平记忆文件到 global/ 目录`
-      );
-
-      for (const file of mdFiles) {
-        const oldPath = join(this.memoryDir, file);
-        const newPath = join(globalDir, file);
-        try {
-          await fs.rename(oldPath, newPath);
-        } catch (error) {
-          storeLogger.error('迁移记忆文件失败', { file, error });
-        }
-      }
-    } catch (err) {
-      // 目录为空或不存在，无需迁移
-    }
   }
 
   /**

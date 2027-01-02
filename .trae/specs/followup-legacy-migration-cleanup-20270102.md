@@ -70,7 +70,7 @@
 
 **结果（2027-01-02）**：确认 `CACHE_VERSION = MIN_MIGRATABLE_VERSION = 1` ⇒ `migrateCache` 仅接受与当前版本相同的缓存（分支不可达）；删除 `migrateCache`、`MIN_MIGRATABLE_VERSION` 与空实现 `migrateVersion`；`loadCacheFromDisk` 版本不匹配直接返回空缓存（不写盘迁移）。删除 `InternalState.migrationVersion` 字段及测试 JSON 中的 4 处旧标记（生产/测试引用清零），同步注释。验证：`tests/config` + 15 个 cache 测试文件 270 pass / 0 fail；`ConfigMigrationV3.test.ts` 4 pass；app / infra tsc 0；lint:env-access / arch（0 错 1 警告为外部 modelRoutingGuard.ts）通过。提交：`refactor(cache): remove legacy cache and config version migrations`。
 
-### 4. 清理 MemoryStore 旧扁平文件迁移
+### 4. ✅ 已完成（2027-01-02）：清理 MemoryStore 旧扁平文件迁移
 
 涉及文件：
 - `packages/infra/src/memory/stores/MemoryStore.ts`：`migrateFlatFiles` 及其在 `ensureMemoryDirExists` 中的调用
@@ -83,6 +83,8 @@
 验收：
 - memory 相关测试通过；
 - `tsc --noEmit -p app/tsconfig.json` 通过。
+
+**结果（2027-01-02）**：确认 `migrateFlatFiles` 无源码/测试引用；删除该私有方法及 `ensureMemoryDirExists` 中的调用，保留 `global/`、`sessions/` 目录创建与 `fs` 导入（其他方法仍使用）。未发现需退休的旧扁平文件兼容测试。验证：`bun test tests/memory` → 630 pass / 1 fail（既有/外部 `memoryDreamKnowledgeSync` 旧水位，与本项无关）；app / infra tsc 0。提交：`refactor(memory): remove legacy flat-file migration`。
 
 ### 5. 删除仓库一次性证据迁移脚本
 

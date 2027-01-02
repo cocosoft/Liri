@@ -287,6 +287,7 @@ export function emitToolCallStart(
           }
         }
       } catch {
+        // @ignore-catch — 旧内容读取失败时跳过 diff 基线
         // 旧内容读取失败则不计算 diff（不影响工具执行）
       }
     }
@@ -385,6 +386,7 @@ export function emitToolCallEnd(
       try {
         resultText = JSON.stringify(detail.result) ?? '';
       } catch {
+        // @ignore-catch — 不可序列化结果跳过路径提取
         // 循环引用等不可序列化结果，跳过路径提取
       }
     }
@@ -459,6 +461,7 @@ export function emitToolCallEnd(
           ctx.pendingFileDiffs.splice(existingIndex, 1);
         }
       } catch {
+        // @ignore-catch — diff 计算失败不影响工具执行
         // diff 计算失败不影响工具执行
       } finally {
         ctx.fileOldContentCache.delete(winPathMatch[1]);
@@ -573,6 +576,7 @@ export function emitToolCallEnd(
         }
       }
     } catch {
+      // @ignore-catch — 项目关联持久化失败不影响主流程
       /* 关联失败不影响主流程 */
     }
   }

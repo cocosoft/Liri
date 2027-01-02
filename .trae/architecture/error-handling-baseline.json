@@ -13,8 +13,8 @@
     "reported": 4842,
     "rethrow": 486,
     "structured": 608,
-    "ignoreCatch": 1217,
-    "silent": 1137
+    "ignoreCatch": 1221,
+    "silent": 1133
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -194,7 +194,6 @@
     "app/src/modules/ModuleRegistry.ts": 1,
     "app/src/runtime/api/CoreAPIImpl.ts": 1,
     "app/src/runtime/api/llmChatOps.ts": 1,
-    "app/src/runtime/api/toolCallStreamChunks.ts": 4,
     "app/src/runtime/dshCompatRuntime.ts": 1,
     "app/src/tasks/alwayson/AlwaysOnBridge.ts": 1,
     "app/src/tasks/alwayson/planParser.ts": 1,

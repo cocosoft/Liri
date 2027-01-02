@@ -95,11 +95,15 @@ const CLIENT_STATE =
 
 /** 结构化失败返回（错误被交给调用方，不算静默吞掉） */
 const STRUCTURED_RETURN =
-  /\breturn\s*\{[^}]*\b(error|success\s*:\s*false|ok\s*:\s*false)\b/;
+  /\breturn\s*\{[^}]*\b(error|errors|success\s*:\s*false|ok\s*:\s*false|valid\s*:\s*false)\b/;
 
 /** 结构化结果写入（如 catch 将失败转成 { name, level, message } 诊断对象） */
 const STRUCTURED_RESULT_WRITER =
   /\b(?:addResult|recordResult|addDiagnostic|pushResult)\s*\(\s*\{[^}]*\b(?:message|name|level|status)\b/;
+
+/** 结构化结果数组写入（如 catch 将失败项 push 到 results） */
+const STRUCTURED_PUSH =
+  /\.push\s*\(\s*\{[^}]*(?:\b(?:error|errors|severity)\b|\b(?:ok|success|valid)\s*:\s*false\b)[^}]*\}/;
 
 interface FileReading {
   catchTotal: number;
@@ -203,6 +207,7 @@ function classify(
   if (/\b(throw|reject)\b/.test(statements)) return 'rethrow';
   if (STRUCTURED_RETURN.test(statements)) return 'structured';
   if (STRUCTURED_RESULT_WRITER.test(statements)) return 'structured';
+  if (STRUCTURED_PUSH.test(statements)) return 'structured';
   for (const name of wrappers) {
     if (new RegExp(`\\b${name}\\s*\\(`).test(statements)) return 'reported';
   }
@@ -342,8 +347,23 @@ function runSelfTest(): string[] {
       expect: { catchTotal: 1, structured: 1 },
     },
     {
+      name: 'structured-push-failure',
+      src: 'function f(){ try { a(); } catch (e) { results.push({ id: "x", ok: false, error: String(e) }); } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
+      name: 'structured-valid-false-return',
+      src: 'function f(){ try { a(); } catch (e) { return { valid: false, errors: [String(e)] }; } }',
+      expect: { catchTotal: 1, structured: 1 },
+    },
+    {
       name: 'silent-result-without-structured-object',
       src: 'function f(){ try { a(); } catch (e) { this.addResult(e); } }',
+      expect: { catchTotal: 1, silent: 1 },
+    },
+    {
+      name: 'silent-push-without-structured-object',
+      src: 'function f(){ try { a(); } catch (e) { results.push(e); } }',
       expect: { catchTotal: 1, silent: 1 },
     },
     {

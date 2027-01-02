@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG-1/6 第二批：平台/终端环境事实 key（NODE_ENV/PATH/PATHEXT/ComSpec/SHELL/HOME/USERPROFILE/APPDATA/LOCALAPPDATA/ProgramFiles*/ProgramData/SystemRoot/TERM*/TMUX/WT_SESSION/ConEmu*/SSH_CONNECTION/VISUAL/EDITOR/LANG 等）单列 PLATFORM_ENV_KEYS，从 configManager.env 字面量 key 基线移出；应用配置 key 仍需注册表",
-  "generatedAt": "2027-01-02T01:51:55.087Z",
+  "reason": "CFG-1/6 第三批：DEBUG_PROMPT_SUGGESTION(8)/DEBUG_SPECULATION(7)/DISABLE_THINKING(4) 共 19 处 -> getRuntimeConfig；新增 promptSuggestion.debug(boolean)、promptSuggestion.debugSpeculation(enum enabled/disabled/unset)、ai.disableThinking(boolean)；注册表 22 -> 25 envVar",
+  "generatedAt": "2027-01-02T01:53:46.436Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -177,8 +177,6 @@
     "DD_SITE": 1,
     "DD_VERSION": 1,
     "DEBUG_GROWTHBOOK": 1,
-    "DEBUG_PROMPT_SUGGESTION": 8,
-    "DEBUG_SPECULATION": 7,
     "DEBUG_TOOL_SCRUBBER": 1,
     "DEEPSEEK_MODEL": 1,
     "DEFAULT_MODEL": 2,
@@ -188,7 +186,6 @@
     "DISABLE_FORK_SUBAGENT": 1,
     "DISABLE_LOGIN_COMMAND": 1,
     "DISABLE_LOGOUT_COMMAND": 1,
-    "DISABLE_THINKING": 4,
     "ENABLE_AGENT_TELEMETRY": 1,
     "ENABLE_CONTENT_REPLACEMENT": 1,
     "ENABLE_DURABLE_RESUME": 1,

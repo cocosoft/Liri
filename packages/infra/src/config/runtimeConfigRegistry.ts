@@ -331,6 +331,46 @@ export const RUNTIME_CONFIG_DEFINITIONS: readonly RuntimeConfigKeyDefinition[] =
       precedence: DEFAULT_PRECEDENCE,
       description: 'DeepSeek API Key（凭据，禁止写入普通配置快照/日志）',
     },
+    {
+      key: 'promptSuggestion.debug',
+      owner: 'promptSuggestion',
+      type: 'boolean',
+      defaultValue: false,
+      envVar: 'DEBUG_PROMPT_SUGGESTION',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'Prompt Suggestion 调试日志开关（默认关闭）',
+    },
+    {
+      key: 'promptSuggestion.debugSpeculation',
+      owner: 'promptSuggestion',
+      type: 'enum',
+      defaultValue: 'unset',
+      envVar: 'DEBUG_SPECULATION',
+      enumValues: ['enabled', 'disabled', 'unset'],
+      envValueMap: {
+        '': 'unset',
+        true: 'enabled',
+        false: 'disabled',
+      },
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description:
+        'Speculation 调试开关：enabled（调试日志）/ disabled（禁用 speculation）/ unset（默认）',
+    },
+    {
+      key: 'ai.disableThinking',
+      owner: 'ai',
+      type: 'boolean',
+      defaultValue: false,
+      envVar: 'DISABLE_THINKING',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: '禁用默认 thinking 预算（默认 false 表示启用）',
+    },
   ];
 
 const DEFINITIONS_BY_KEY = new Map<string, RuntimeConfigKeyDefinition>(

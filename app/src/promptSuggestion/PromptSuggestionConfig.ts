@@ -45,7 +45,7 @@ function getAnalytics(): Analytics {
   if (!analytics) {
     analytics = {
       logEvent: (eventName: string, metadata: AnalyticsEvent) => {
-        if (configManager.env('DEBUG_PROMPT_SUGGESTION') === 'true') {
+        if (getRuntimeConfig<boolean>('promptSuggestion.debug')) {
           logger.debug('分析事件', {
             eventName,
             metadata: JSON.stringify(metadata),

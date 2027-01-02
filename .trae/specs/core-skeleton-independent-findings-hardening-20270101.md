@@ -1,6 +1,6 @@
 # 核心骨架独立发现硬化方案（第二轮主动审计，2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag、第二批再删 3 个仅文档引用死 flag，`FEATURE_FLAGS` 178→147、基线 181→147、无消费方 deadFlags 70→38；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1654（含 mainRuntimeGuard 8 处 + initDeferredPrefetches 15 处 catch 显式归类）、门禁通过；DC-3 同包重复导出类棘轮门禁落地（5 组基线，跨包 43 组暂按领域隔离）；ST-0/ST-1 首版清单落地（top 12 表 retention 状态/缺口）；ST-5 analytics 保留清理 start/skip/fail/complete 事件落地；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
+- 状态：🚧 进行中（2027-01-02：FF-3 消费方门禁/基线已存在；FF-2 首批删除 28 个零外部引用死 flag、第二批再删 3 个仅文档引用死 flag，`FEATURE_FLAGS` 178→147、基线 181→147、无消费方 deadFlags 70→38；TS-0/TS-1 清理已删除测试的过期 skip 登记，`skipRegistry` 门禁恢复通过、无条件 skip 位点为 0，TS-2/TS-3 为 29 条条件 skip 登记补 owner/reviewBy 并门禁必填；EH-2 下调 error-handling 基线 silent 1701→1654（含 mainRuntimeGuard 8 处 + initDeferredPrefetches 15 处 catch 显式归类）、门禁通过；DC-0 48 组同名导出类初部分类落地（5 同包 + 28 office 同源候选 + 15 跨领域），DC-3 同包重复导出类棘轮门禁落地（5 组基线）；ST-0/ST-1 首版清单落地（top 12 表 retention 状态/缺口）；ST-5 analytics 保留清理 start/skip/fail/complete 事件落地；其余 ST/DC/TS/EH 与日志/可观测/路径/双轨仍待推进）
 - 来源：`core-skeleton-audit-supplement-2-20270101.md`、用户要求主动发现并统一治理
 - 关联 Issue：数据/保留 #2960、重复类 #2961、skip #2962、feature flag #2957、错误处理 #2958；规则/文档 #2964/#2965；dev_docs #2959；废弃 #2963
 
@@ -56,6 +56,8 @@
 | DC-4 验收 | 重复类清单数量下降；行为/测试/typecheck 不回归；与 #2955 基线治理联动 | 清点下降；门禁通过 |
 
 - 实施进展（2027-01-02）：生产源码口径扫描 `app/src` + `client/src` + `packages/*/src`（排除 tests/specs、`__tests__`、`.d.ts`、注释）共 6092 文件，检出 **48 组同名导出类**；其中 **5 组同包重复**（`KeybindingManager`、`ToolManager`、`ErrorBoundary`、`PerformanceAnalyzer`、`CacheManager`）冻结到 `.trae/architecture/duplicate-export-classes-baseline.json`（含 owner/reviewBy/reason），其余 43 组为跨包同名、暂按领域隔离。新增 `app/tests/gates/duplicateExportClasses.test.ts`：同包新增同名导出类必红（含合成负向自证与基线元数据校验）；`bun test tests/gates/duplicateExportClasses.test.ts` → 2 pass / 0 fail、app tsc 0。待续：DC-0 全量 48 组分类、DC-1 清理 5 组同包重复、DC-4 基线逐项下降。
+
+- 实施进展（2027-01-02，DC-0 初部分类）：新增 `duplicate-export-classification-20270102.md`，覆盖全部 48 组：同包 5 组逐组处置（PerformanceAnalyzer 旧实现待迁移、CacheManager 待合并、KeybindingManager V1/V2、ToolManager 兼容包装、ErrorBoundary UI 域隔离）；office 系列 28 组跨包同源候选（calendar 6 / doc 16 / mail 6，DC-1 逐组比对）；跨领域 15 组待 DC-2 复核。未改代码；DC-1/DC-4 仍待执行。
 
 ---
 

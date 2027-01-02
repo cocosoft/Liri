@@ -179,7 +179,7 @@ function STTTestPage() {
           try {
             void activeCtx.close().catch(() => {});
           } catch {
-            // 停止清理阶段忽略 close 异常
+            // @ignore-catch — 停止清理阶段忽略 AudioContext.close 异常
           }
         }
         setLevel(0);
@@ -269,7 +269,7 @@ function STTTestPage() {
       try {
         void activeCtx.close().catch(() => {});
       } catch {
-        // 停止清理阶段忽略 close 异常
+        // @ignore-catch — 停止清理阶段忽略 AudioContext.close 异常
       }
     }
     setLevel(0);
@@ -630,7 +630,7 @@ function STTTestPage() {
         try {
           void audioContextRef.current.close().catch(() => {});
         } catch {
-          // 卸载清理阶段忽略 close 异常
+          // @ignore-catch — 卸载清理阶段忽略 AudioContext.close 异常
         }
         audioContextRef.current = null;
       }
@@ -642,14 +642,14 @@ function STTTestPage() {
         try {
           recorder.stop();
         } catch {
-          // 卸载清理阶段忽略 stop 异常
+          // @ignore-catch — 卸载清理阶段忽略 MediaRecorder.stop 异常
         }
       }
       if (streamRef.current) {
         try {
           streamRef.current.getTracks().forEach((track) => track.stop());
         } catch {
-          // 卸载清理阶段忽略轨道停止异常
+          // @ignore-catch — 卸载清理阶段忽略音轨停止异常
         }
         streamRef.current = null;
       }
@@ -676,7 +676,7 @@ function STTTestPage() {
         setHistory(parsed.slice(0, STT_TEST_MAX_HISTORY));
       }
     } catch {
-      // sessionStorage 数据损坏，静默忽略
+      // @ignore-catch — sessionStorage 历史数据损坏时忽略并按空历史处理
     }
   }, []);
 

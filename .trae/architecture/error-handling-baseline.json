@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 495,
     "structured": 481,
-    "ignoreCatch": 1084,
-    "silent": 1462
+    "ignoreCatch": 1090,
+    "silent": 1456
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -326,7 +326,6 @@
     "client/src/components/views/office/OfficeChatPanel.tsx": 2,
     "client/src/components/views/SemanticIndexPage.tsx": 1,
     "client/src/components/views/SkillPage.tsx": 1,
-    "client/src/components/views/STTTestPage.tsx": 6,
     "client/src/components/views/TerminalPage.tsx": 1,
     "client/src/components/views/TTSPage.tsx": 1,
     "client/src/components/views/TTSPersonaEditor.tsx": 2,

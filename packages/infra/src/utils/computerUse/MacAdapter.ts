@@ -254,7 +254,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
         height: result.height,
       };
     } catch {
-      // 解析失败，回退到 screencapture
+      // @ignore-catch — AppleScript 截图解析失败时回退 screencapture
       return this.takeScreenshotFallback(options);
     }
   }
@@ -344,7 +344,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
         if (wMatch) width = parseInt(wMatch[1], 10);
         if (hMatch) height = parseInt(hMatch[1], 10);
       } catch {
-        // 尺寸获取失败时使用默认值
+        // @ignore-catch — sips 尺寸探测失败时宽高按 0 占位
         width = 0;
         height = 0;
       }
@@ -383,6 +383,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
     try {
       return JSON.parse(stdout.trim());
     } catch {
+      // @ignore-catch — 主显示器 JSON 解析失败时返回不可用占位
       return { width: 0, height: 0, scaleFactor: 1 };
     }
   }
@@ -423,6 +424,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
       const displays: DisplayGeometry[] = JSON.parse(stdout.trim());
       return Array.isArray(displays) ? displays : [];
     } catch {
+      // @ignore-catch — 显示器列表 JSON 解析失败时按无显示器返回
       return [];
     }
   }
@@ -771,6 +773,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
       const stdout = await this.execShell('pbpaste', []);
       return stdout;
     } catch {
+      // @ignore-catch — pbpaste 读取失败时剪贴板按空返回
       return '';
     }
   }
@@ -850,6 +853,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
         isFrontmost: true,
       };
     } catch {
+      // @ignore-catch — 前台应用探测失败时按无前台应用返回
       return null;
     }
   }
@@ -865,6 +869,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
       }
       return true;
     } catch {
+      // @ignore-catch — open 启动应用失败时返回 false
       return false;
     }
   }
@@ -881,7 +886,7 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
       await this.runOsascript(script);
       return true;
     } catch {
-      // 尝试通过 bundle identifier 激活
+      // @ignore-catch — 按应用名激活失败时回退 bundle identifier
       try {
         const scriptById = `
           tell application id "${safeId}"

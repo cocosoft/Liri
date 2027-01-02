@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-1 内存告警首档与事件循环滞后阈值收敛到单一源；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档与事件循环滞后阈值收敛到单一源；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -107,6 +107,9 @@ OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归
 
 - **OBS-1 第二批**：`packages/infra/src/diagnostics/infrastructure-diagnostics.ts` 的 `classifyEventLoopLag` 将硬编码 `2000` 改为引用 `runtimeHost/defaults.ts` 的 `RUNTIME_HEALTH_LAG_WARN_MS`（保留 `>` 边界，行为不变），与 RuntimeHealthProbe 同源。
 - 验证：`tests/core/runtimeHost/runtimeHealthProbe.test.ts` 8 pass / 0 fail；app / infra tsc 0；arch(0 error)/infra/consts 通过。
+
+- **OBS-0 首轮清单**：新增 `observability-inventory-20270102.md`。静态扫描发现 `getMetrics(` 37 行 / 19 文件、`getMetricsService` 16 文件、2 个文件型指标源（DreamMetrics `data/dream/metrics.json`、KnowledgeMonitor `data/knowledge/metrics.jsonl`）；`/v1/health/report` 聚合 MonitoringService、kernelMetrics、event-log 超长行统计、clientMemory，组件健康视图（channels/a2a/projects/files/permissions）单列，避免成为第二套系统健康源。按「统一 registry / 领域内部导出 / 文件型 / 本地计数 / 重复待合并」分类，逐项标注 owner 与 OBS-1/2/3/4/5 待续项。
+- 验证：自动扫描计数与文件清单核对；本轮无运行时变更、无指标删除或迁移。
 
 ---
 

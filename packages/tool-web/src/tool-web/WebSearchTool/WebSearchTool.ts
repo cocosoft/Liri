@@ -301,6 +301,7 @@ export function parseCoreResults(
     }
     return results.length > 0 ? results : null;
   } catch {
+    // @ignore-catch — CORE 响应解析失败时该通道按无结果返回
     return null;
   }
 }
@@ -345,6 +346,7 @@ export function parseBaseResults(
     }
     return results.length > 0 ? results : null;
   } catch {
+    // @ignore-catch — BASE 响应解析失败时该通道按无结果返回
     return null;
   }
 }
@@ -386,6 +388,7 @@ function normalizeResultUrl(url: string): string {
     parsed.hostname = parsed.hostname.replace(/^www\./i, '');
     return parsed.toString().replace(/\/$/, '');
   } catch {
+    // @ignore-catch — URL 解析失败时按原始字符串去 hash/尾斜杠降级
     return url.replace(/#.*$/, '').replace(/\/$/, '');
   }
 }
@@ -634,6 +637,7 @@ function resolveDuckDuckGoHref(href: string): string {
     const direct = url.searchParams.get('uddg');
     return direct ? decodeURIComponent(direct) : href;
   } catch {
+    // @ignore-catch — DuckDuckGo 链接解析/解码失败时保留原始 href
     return href;
   }
 }
@@ -1408,6 +1412,7 @@ export class WebSearchTool extends BaseTool {
       }
       return results.length > 0 ? results : null;
     } catch {
+      // @ignore-catch — Crossref 响应解析失败时该通道按无结果返回
       return null;
     }
   }
@@ -1442,6 +1447,7 @@ export class WebSearchTool extends BaseTool {
       }
       return results.length > 0 ? results : null;
     } catch {
+      // @ignore-catch — Semantic Scholar 响应解析失败时该通道按无结果返回
       return null;
     }
   }
@@ -1488,6 +1494,7 @@ export class WebSearchTool extends BaseTool {
       }
       return results.length > 0 ? results : null;
     } catch {
+      // @ignore-catch — OpenAlex 响应解析失败时该通道按无结果返回
       return null;
     }
   }

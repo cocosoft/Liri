@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 490,
     "structured": 481,
-    "ignoreCatch": 1003,
-    "silent": 1548
+    "ignoreCatch": 1012,
+    "silent": 1539
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -560,7 +560,6 @@
     "packages/infra/src/security/redact/RuntimeRedactEngine.ts": 1,
     "packages/infra/src/security/rollback/CleanupManager.ts": 2,
     "packages/infra/src/security/rollback/FileOperationTracker.ts": 6,
-    "packages/infra/src/security/rollback/SnapshotStorage.ts": 9,
     "packages/infra/src/security/rollback/UndoManager.ts": 5,
     "packages/infra/src/security/SecurityAudit.ts": 1,
     "packages/infra/src/security/SecurityAuditLogger.ts": 5,

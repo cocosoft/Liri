@@ -63,6 +63,7 @@ function getSnapshotsRoot(): string {
     const { resolveSnapshotsDir } = require('@openliri/infra/environment');
     return resolveSnapshotsDir();
   } catch {
+    // @ignore-catch — 动态加载路径 resolver 失败时回退默认快照目录
     return join(homedir(), '.pyapp', 'data', 'snapshots');
   }
 }
@@ -257,6 +258,7 @@ async function loadFileBackup(backupPath: string): Promise<Buffer | null> {
   try {
     return await readFile(backupPath);
   } catch (err) {
+    // @ignore-catch — 文件备份不存在或读取失败按缺失处理
     return null;
   }
 }
@@ -296,7 +298,7 @@ export async function createRoundSnapshot(
         const fileStat = await stat(change.backupPath);
         totalSize += fileStat.size;
       } catch (err) {
-        // 备份文件可能不存在
+        // @ignore-catch — 备份文件缺失或 stat 失败时不计入总大小
       }
     }
     if (change.afterBackupPath) {
@@ -304,7 +306,7 @@ export async function createRoundSnapshot(
         const fileStat = await stat(change.afterBackupPath);
         totalSize += fileStat.size;
       } catch (err) {
-        // 后备份文件可能不存在
+        // @ignore-catch — 后备份文件缺失或 stat 失败时不计入总大小
       }
     }
   }
@@ -357,7 +359,7 @@ export async function deleteRoundSnapshot(
           await unlink(dirname(roundDir));
         }
       } catch (err) {
-        // 目录非空或不存在，忽略
+        // @ignore-catch — 清理空目录失败（非空/不存在）忽略，快照数据已删除
       }
     }
     logger.info('快照已删除', { sessionId, roundId });
@@ -392,6 +394,7 @@ export async function listSessionSnapshots(
     snapshots.sort((a, b) => b.roundId - a.roundId);
     return snapshots;
   } catch (err) {
+    // @ignore-catch — 会话快照目录不可读时按无快照返回
     return [];
   }
 }
@@ -413,7 +416,7 @@ export async function updateSessionIndex(
     const content = await readFile(indexPath, 'utf-8');
     index = JSON.parse(content);
   } catch (err) {
-    // 索引文件还不存在
+    // @ignore-catch — 索引文件不存在或无法解析时以空索引重建
   }
 
   index[sessionId] = entry;
@@ -441,12 +444,13 @@ export async function getTotalSnapshotSize(): Promise<number> {
           }
         }
       } catch (err) {
-        // 跳过无法读取的会话目录
+        // @ignore-catch — 跳过无法读取的会话目录
       }
     }
 
     return totalSize;
   } catch (err) {
+    // @ignore-catch — 快照根目录不可读时总量按 0 返回
     return 0;
   }
 }

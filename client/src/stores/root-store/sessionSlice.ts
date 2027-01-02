@@ -157,6 +157,7 @@ async function restoreMessagesToCurrentSession(
       useChatStore.getState().setHistoryPaging(null, null);
     }
   } catch {
+    // @ignore-catch — 加载会话失败时回退清空内容，避免展示旧数据
     // P1-17：加载失败也只清理"仍未切换"的当前会话；期间已切走则不得清空新会话
     if (!stillCurrent()) return;
     await chatCoordinator.clearMessages().catch(() => {});
@@ -1800,7 +1801,7 @@ export const createSessionSlice: StateCreator<
       try {
         await chatCoordinator.stopMessage();
       } catch {
-        /* ignore */
+        // @ignore-catch — 删除会话时停止当前流失败忽略，继续删除
       }
     }
     // 阶段2：删除会话时放弃其挂起流（中止控制器 + 解除挂起等待 + 清理暂停状态，
@@ -1935,6 +1936,7 @@ export const createSessionSlice: StateCreator<
               await applyLoadedConversation(activeId, loaded);
               if (bailIfStale()) return;
             } catch {
+              // @ignore-catch — 切换后加载会话失败时清理内容状态
               await clearConversationState();
             }
           } else if (!activeId) {
@@ -2010,7 +2012,7 @@ export const createSessionSlice: StateCreator<
     try {
       await chatCoordinator.stopMessage();
     } catch {
-      /* ignore */
+      // @ignore-catch — 全部清空时停止当前流失败忽略
     }
 
     // 方案 1（渐进 UI，2026-09-23）：后端批删内部仍是**逐条删除**（实测 ≈0.52s/条，
@@ -2085,7 +2087,7 @@ export const createSessionSlice: StateCreator<
     try {
       await chatCoordinator.clearMessages();
     } catch {
-      /* ignore */
+      // @ignore-catch — 批量清空时清理消息失败忽略
     }
     // #2847/#2848：批量清空时回收被删会话运行时桶与控制态条目
     void import("@/stores/chat/sessionRuntimeStore").then(

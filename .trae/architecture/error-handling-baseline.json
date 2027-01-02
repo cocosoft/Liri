@@ -13,8 +13,8 @@
     "reported": 4836,
     "rethrow": 486,
     "structured": 568,
-    "ignoreCatch": 1125,
-    "silent": 1273
+    "ignoreCatch": 1130,
+    "silent": 1268
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -336,7 +336,6 @@
     "client/src/stores/estopStore.ts": 1,
     "client/src/stores/officeStore.ts": 1,
     "client/src/stores/root-store/featureSlice.ts": 1,
-    "client/src/stores/root-store/sessionSlice.ts": 5,
     "client/src/stores/root-store/workspaceSlice.ts": 1,
     "client/src/stores/sessionStore.ts": 1,
     "client/src/stores/voiceStore.ts": 1,

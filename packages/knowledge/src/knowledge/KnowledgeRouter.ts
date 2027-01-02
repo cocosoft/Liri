@@ -1012,7 +1012,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
               }
             }
           } catch {
-            // 单个查询失败不影响整体
+            // @ignore-catch — 单个图查询失败时继续其余查询
           }
         }
       }
@@ -1111,6 +1111,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
                     (route.startLine as number) <= c.endLine
                 ) ?? null;
             } catch {
+              // @ignore-catch — 分块查询失败时按未找到处理
               chunk = null;
             }
           }
@@ -1133,7 +1134,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
                 );
               }
             } catch {
-              /* 父块不可用则跳过 */
+              // @ignore-catch — 父块不可用则跳过
             }
           }
 
@@ -1144,7 +1145,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
                 contextParts.push(`[上文] ${pre.text.slice(-500)}`);
               }
             } catch {
-              /* 前块不可用则跳过 */
+              // @ignore-catch — 前块不可用则跳过
             }
           }
 
@@ -1155,7 +1156,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
                 contextParts.push(`[下文] ${next.text.slice(0, 500)}`);
               }
             } catch {
-              /* 后块不可用则跳过 */
+              // @ignore-catch — 后块不可用则跳过
             }
           }
 
@@ -1168,6 +1169,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
 
           return route;
         } catch {
+          // @ignore-catch — 路由上下文富化失败时返回原始路由
           return route;
         }
       })

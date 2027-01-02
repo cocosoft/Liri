@@ -13,8 +13,8 @@
     "reported": 4836,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1131,
-    "silent": 1248
+    "ignoreCatch": 1137,
+    "silent": 1242
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -552,7 +552,6 @@
     "packages/knowledge/src/knowledge/KnowledgeBaseRegistry.ts": 2,
     "packages/knowledge/src/knowledge/KnowledgeDedupStrategy.ts": 1,
     "packages/knowledge/src/knowledge/KnowledgeDigestService.ts": 1,
-    "packages/knowledge/src/knowledge/KnowledgeRouter.ts": 6,
     "packages/knowledge/src/knowledge/lint/WikiLinter.ts": 1,
     "packages/knowledge/src/knowledge/lint/wikiSchemaRule.ts": 1,
     "packages/knowledge/src/knowledge/record/RecordStore.ts": 1,

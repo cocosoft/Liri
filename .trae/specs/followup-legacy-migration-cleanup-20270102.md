@@ -122,7 +122,7 @@
 - 验证：定向 9 个测试文件 47 pass / 0 fail（channels 死信门禁、settlement outbox 4 文件、eventLogStoreKernelIntegration、bootstrapYieldRecovery、kernelFork）；app / channels / service tsc 0；lint:env-access ✅；lint:arch 0 错 1 警告（外部）；lint:doc-code ✅。
 - 说明：生产代码中仍存在多处面向旧库的运行时 `ALTER TABLE` 补列（AI 模型/供应商、workspace、knowledge、query、execution 等），不在本 9 项计划既定范围内，列为后续候选（逐存储评估、单独提交），本项未扩大改动面。
 
-### 7. 全量验收与 CI 门禁
+### 7. ✅ 已完成（2027-01-02）：全量验收与 CI 门禁
 
 执行命令（按仓库当前脚本执行）：
 - `node app/node_modules/typescript/bin/tsc --noEmit -p app/tsconfig.json`
@@ -134,6 +134,14 @@
 - 类型检查无错误；
 - 无本次改动引入的测试失败；
 - 如存在并行任务导致的既有失败，记录为独立阻塞项，不混入本次提交。
+
+**结果（2027-01-02）**：
+- 类型检查：`node app/node_modules/typescript/bin/tsc --noEmit -p app/tsconfig.json` exit 0；`-p client/tsconfig.json` exit 0；根 `bun run typecheck`（check-typecheck-coverage + app + 全包逐包）exit 0；`typecheck:scripts` / `typecheck:root-scripts` exit 0。
+- 门禁：`lint:env-access` ✅；`lint:arch` 0 错 1 警告（外部 `modelRoutingGuard.ts`，exit 0）；`lint:infra` exit 0；`lint:doc-code`（53 断言）✅；`docs:check` ✅；`doc-drift config` / `env-registry` ✅；`lint:fix-evidence` exit 0。`lint:evidence-linewidth` 在本轮将 CFG-5 生成物 `env-naming-registry.md` 加入既有 `GENERATED_EXEMPT` 后 exit 0（`604ec6fb74`）；`lint:scripts` 在修复 CFG-5 生成器 3 处格式后 exit 0（`52c9c9c3fb`）——两项均为单独提交，不混入清理项。
+- pre-commit 快速棘轮组 17 项：15 项 exit 0；`lint:consts` 失败（外部并发 `ProviderSyncService.ts` 裸字面量 1）；`lint:error-handling:check` 失败（外部并发 `packages/infra/src/utils/aiContract/providerFallback.ts` 2 处静默 catch）。生成物组：`lint:startup-graph` / `lint:kernel` / `lint:architecture-boundaries` / `lint:skills-parity` exit 0；`params:check` 与 `lint:tool-governance` 因外部并发 `packages/tool-runtime/.../bash/powerShellWrapper.ts` / `bashReadOnly.ts` / `BashTool.ts` 抛 `command.trim` TypeError（undefined）失败；`lint:doc-drift` 因外部 `.trae/specs` 断链 1 条失败（`links`）。
+- `lint:evidence-views-drift` 仍失败：提交的 `fix-evidence-registry.json` 与生成源（`fix-evidence-log.jsonl` + `archive/evidence-detail.jsonl`）不一致，首个差异为 `SecurityIntegration.ts` vs 生成 `SecurityPermissionView.ts`。归因：此前 CFG 提交 `bfa050f4ad` 手工同步了生成的 registry（旧路径文件已删除），但未同步证据写入点；按“不改历史/证据类文件”约束本轮未改 `.trae/architecture/fix-evidence-registry.json`、log/archive/CHANGELOG，留待证据 owner 更新写入点后重新生成。
+- 测试：全量 `bun test`（app，工作树含外部并发暂存 43 项）：**21888 pass / 30 skip / 206 fail / 7 errors**，3787 文件，591.53s。失败分布 99 个文件（205 去重 `(file,test)` 对 + unnamed hook），集中在既有/外部范围（tools/AgentTool swarm、chat 编排循环、http/cost、auth/register、tool schema、MCP 子进程追踪、knowledge FAQ/SourceChunk 源码门禁、memoryDreamKnowledgeSync 等）；**本次清理直接覆盖的 tasks/db（goalMetrics/workItems/taskSchemaIndexes）、tests/channels、cache/config、settlement/eventLogStore/eventLogReadStore、memory 扁平文件、kernelFork 均无失败**。`tests/tasks/cron/CronParser` 全量中 2 例失败但孤立运行 14 pass / 0 fail（环境/外部噪声）。7 errors 为 waitFor 超时、Windows EBUSY 清理、CLI 缺参、evals 源资格线等，与清理无关。
+- 结论：#7 完成。除上述已记录的外部并发/既有失配外，类型检查与本次清理相关测试均通过；失败日志见 `.superpowers/sdd/config-env-hardening-20270102/full-test-cleanup7.log`、去重清单 `full-test-failures.txt`、根 typecheck 日志 `root-typecheck-cleanup7.log`（均 gitignored 台账目录）。
 
 ### 8. 运行态验证（涉及后端运行时改动时）
 

@@ -120,7 +120,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 
 ## 5. 后续计划：旧迁移清理（来源 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`）
 
-排查结论（2027-01-02，按当前代码）：该计划 9 项按顺序执行；**当前 6/9 完成**（#1–#5 已清理；#6 旧兼容分支与失实注释已清理，详见原计划文件）：
+排查结论（2027-01-02，按当前代码）：该计划 9 项按顺序执行；**当前 7/9 完成**（#1–#6 已清理；#7 全量验收与 CI 门禁已执行，详见原计划文件）：
 
 | # | 任务 | 现状证据 |
 |---|---|---|
@@ -130,7 +130,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 | 4 | MemoryStore 旧扁平文件迁移 | ✅ 已删除 `migrateFlatFiles` 及调用（`MemoryStore.ts`）；保留 `global/`、`sessions/` 目录创建 |
 | 5 | 删除一次性证据迁移脚本 | ✅ 已删除 `scripts/migrate-evidence-to-jsonl.ts`；更新 `gen-evidence-views.ts` 报错文案与 `evidenceStore.ts` 使用者注释；scripts 类型检查通过 |
 | 6 | 旧兼容注释与残留引用 | ✅ 删除 inbox_reply_deadletter 与 SettlementOutbox 的 owner_key ALTER 旧库补列；清理 kernel-only 后失实的迁移/回退注释；9 个测试文件 47 pass；app/channels/service tsc 0 |
-| 7 | 全量验收与 CI 门禁 | 未执行 |
+| 7 | 全量验收与 CI 门禁 | ✅ 2027-01-02 完成：app/client/根级 typecheck 0；env-access/arch/infra/doc-code/fix-evidence 通过；全量测试 21888 pass / 206 fail（既有+外部 WIP，清理范围无失败）；遗留外部门禁与 evidence 写入点失配已记录 |
 | 8 | 运行态验证 | 未执行 |
 | 9 | 收尾（clean tree / commit 记录 / issue 更新） | 未执行 |
 | 进展 | #1 任务数据库旧列迁移 | ✅ 2027-01-02 完成：删除 GoalMetricsService/SqliteTaskStore 旧库迁移方法与 work_items 回收；索引移入 schema；测试 5 pass / app tsc 0；提交见 `refactor(tasks): remove legacy task DB migrations` |
@@ -139,6 +139,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 | 进展 | #4 MemoryStore 旧扁平文件迁移 | ✅ 2027-01-02 完成：删除私有方法 migrateFlatFiles 与 ensureMemoryDirExists 调用；memory 测试 630 pass / 1 fail（既有 memoryDreamKnowledgeSync 旧水位）/ app+infra tsc 0；提交见 `refactor(memory): remove legacy flat-file migration` |
 | 进展 | #5 一次性证据迁移脚本 | ✅ 2027-01-02 完成：删除 migrate-evidence-to-jsonl.ts；更新 gen-evidence-views 报错与 evidenceStore 注释；typecheck:scripts / root-scripts exit 0；evidence 漂移与行宽门禁失败为既有/CFG-5 超宽登记表（留 #7） |
 | 进展 | #6 旧兼容注释与残留引用 | ✅ 2027-01-02 完成：删除 inbox_reply_deadletter、SettlementOutbox 的旧库 owner_key 补列并更新测试；清理 ChatManager/messagePersistence/eventLogStore/eventLogReadStore/kernelRead/kernelFork/InboxManager 失实注释；47 pass / tsc 0 |
+| 进展 | #7 全量验收与 CI 门禁 | ✅ 2027-01-02 完成：app/client tsc 0、根 typecheck 0；lint:scripts 修复后 0、evidence-linewidth 豁免生成物后 0；全量测试 21888 pass / 206 fail（3787 文件，既有+外部 WIP，清理范围无失败）；consts/error-handling/params/tool-governance/doc-drift 为外部 WIP，evidence-views-drift 为此前 CFG 手工改 registry 未改写入点 |
 
 执行要求沿用原计划：每项独立提交、path-limited；删除前 `git grep` 引用；保留当前能力迁移（`LlamaCppServerManager.migrateModels`、`notebook-store.migrateSnapshotKey`、`SessionFormatV2Migration`/`kernelFormatMigration*`）；每项后跑相关测试与 `tsc`；涉及后端运行时改动才做运行态验证（health / sessions 两个 GET）。
 
@@ -148,7 +149,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 2. ✅ **CFG-1/6 335 key**：完成（字面量 key 335→0；注册表 321 envVar；平台 env 36 单列）。
 3. ✅ **CFG-4**：完成（决策：YAML layers 冻结为 CLI 只读诊断能力、不写回 ConfigManager；YAML 解析面登记守卫；诊断端点 `/v1/diagnostics/config-ownership`；快照测试）。
 4. ✅ **CFG-5**：完成（命名登记表 + legacy 清零 + 部署/路径文档 + doc-code/doc-drift 断言扩展）。
-5. ⏳ **旧迁移清理 1→5、6、7→9**（独立计划 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`，进行中：6/9 完成，逐项提交）。
+5. ⏳ **旧迁移清理 1→5、6、7→9**（独立计划 `.trae/specs/followup-legacy-migration-cleanup-20270102.md`，进行中：7/9 完成，逐项提交）。
 
 ## 7. 验收命令（每批必跑）
 

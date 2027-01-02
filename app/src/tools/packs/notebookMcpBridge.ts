@@ -6,6 +6,7 @@
 
 import type { SerializedTool } from '@openliri/mcp/types';
 import type { Tool } from '@openliri/infra/utils/toolContract';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import {
   buildStdioMcpConfig,
   connectConfiguredMcpServer,
@@ -143,8 +144,8 @@ const NOTEBOOK_MCP_TOOL_SPECS: ReadonlyArray<{
 
 export function isNotebookMcpConfigured(): boolean {
   return Boolean(
-    process.env['LIRI_NOTEBOOK_MCP_COMMAND']?.trim() ||
-    process.env['LIRI_NOTEBOOK_MCP_AUTOSTART'] === 'true'
+    readUtilEnv('LIRI_NOTEBOOK_MCP_COMMAND')?.trim() ||
+    readUtilEnv('LIRI_NOTEBOOK_MCP_AUTOSTART') === 'true'
   );
 }
 

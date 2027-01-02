@@ -7,6 +7,7 @@
  */
 
 import type { Tool } from '@openliri/infra/utils/toolContract';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import {
   buildStdioMcpConfig,
   connectConfiguredMcpServer,
@@ -161,7 +162,7 @@ async function tryLoadInProcessMailCalendarMcpTools(): Promise<MailCalendarMcpBr
   const server = createMailCalendarMcpServer({
     adapter,
     workspaceRoot:
-      process.env['MAIL_CALENDAR_MCP_WORKSPACE_ROOT'] ?? process.cwd(),
+      readUtilEnv('MAIL_CALENDAR_MCP_WORKSPACE_ROOT') ?? process.cwd(),
   });
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
@@ -215,7 +216,7 @@ export async function tryLoadMailCalendarMcpTools(): Promise<MailCalendarMcpBrid
       defaultMailCalendarMcpConfig
     );
     if (!config) {
-      if (process.env['LIRI_MAIL_CALENDAR_MCP_INPROCESS'] === 'true') {
+      if (readUtilEnv('LIRI_MAIL_CALENDAR_MCP_INPROCESS') === 'true') {
         return await tryLoadInProcessMailCalendarMcpTools();
       }
       return null;

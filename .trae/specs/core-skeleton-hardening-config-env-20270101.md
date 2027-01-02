@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（143 处 / 121 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§15；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（125 处 / 112 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§16；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -229,3 +229,17 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate → 24 pass；受影响域测试：9 文件 46 pass（acp / multiFilePatchWarden / loginOAuth / onboardWizard / discoverySidecar / chatStreamExecution / loginAsyncVerify / externalExecutables）；另一组 10 文件 55 pass / 3 fail（`publicRegistrationGate`×2、`registerAsyncAddUser`×1，均因测试口令 `pw` 低于最小长度 8 触发 400，属 #2440 既有基线漂移、与本批无关）；app `tsc` 0；`packages/infra` `tsc` 0；`lint:arch` 0 错 0 警告。
 
 **尚未实施（如实）**：CFG-2 存量仍 **143 处 / 121 文件**；`configManager.env` 335 个字面量 key 未迁移；CFG-4 层收口与 CFG-5 文档全量同步待续（见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)）。
+
+## 16. 实施记录（2027-01-02，Round 10 / CFG-2 第九批 · MCP 桥/启动/子进程默认 env）
+
+- **CFG-2 迁移（18 处 / 9 文件）**：
+  - `app/src/tools/packs/evalsMcpBridge.ts`（2）、`notebookMcpBridge.ts`（2）、`mailCalendarMcpBridge.ts`（2）、`mcpServerPath.ts`（2）→ `readUtilEnv(...)`。
+  - `app/src/modules/startupSurfaceProbe.ts`（2）→ 默认参数 `readUtilEnvSnapshot()` + `LIRI_HTTP_STARTED` 用 `readUtilEnv`。
+  - `app/src/mainLaunchModes.ts`（棘轮口径 2 处；模板内 2 处一并处理）与 `app/src/mainRepl.ts`（2）→ `readUtilEnv('LIRI_HTTP_HOST'/'LIRI_PROJECT_DIR'/'LIRI_HOME')` + `configManager.setEnv('LIRI_HTTP_STARTED','1')`。
+  - `packages/agent/src/agent/cli-runner/index.ts`（2）→ `configManager.envSnapshot()`。
+  - `packages/dsh-compat/src/dsh-compat/dshCli.ts`（2）→ `readUtilEnvSnapshot()`。
+- **CFG-6 基线下降**：**143/121 → 125/112**（总扫描 302/152；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；定向测试 30 pass / 7 文件（mcp 各桥、mcpServerPath、mailCalendarMcpPack、startupSurfaceProbe、launchModes、mcpBridgeCommon）+ `tests/tools/spawnCwdGuard.test.ts` 6 pass；app `tsc` 0；agent `tsc` 0；dsh-compat `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：CFG-2 存量 **125 处 / 112 文件**；`configManager.env` 335 个字面量 key；CFG-4 剩余（ConfigLayersService→ConfigManager 输入层、UnifiedConfigManager 去留、YAML 直读门禁、诊断接线）；CFG-5 剩余；followup legacy cleanup 9 项未开始。

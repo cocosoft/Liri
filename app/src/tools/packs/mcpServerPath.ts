@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const require = createRequire(import.meta.url);
 const logger = getLogger('tools:mcpBridge');
@@ -29,7 +30,7 @@ export function describeMcpServerResolution(
   packageSpecifier: string,
   devRepo?: McpDevRepo
 ): McpServerResolution {
-  const devRoot = process.env['LIRI_MCP_DEV_ROOT']?.trim();
+  const devRoot = readUtilEnv('LIRI_MCP_DEV_ROOT')?.trim();
   const devRootConfigured = Boolean(devRoot);
   try {
     const resolved = require.resolve(packageSpecifier);
@@ -65,7 +66,7 @@ export function warnMcpAutoStartUnresolved(params: {
   envName: string;
   devRepo?: McpDevRepo;
 }): void {
-  const devRoot = process.env['LIRI_MCP_DEV_ROOT']?.trim();
+  const devRoot = readUtilEnv('LIRI_MCP_DEV_ROOT')?.trim();
   const resolution = describeMcpServerResolution(
     params.packageSpecifier,
     params.devRepo

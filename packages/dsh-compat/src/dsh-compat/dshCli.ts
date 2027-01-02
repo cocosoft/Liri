@@ -1,6 +1,7 @@
 /** DSH CLI 调用封装：统一 DSH_HOME/PATH 环境与 Node 可执行入口。 */
 
 import { delimiter, dirname } from 'node:path';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 import {
   defaultProcessRunner,
@@ -21,7 +22,7 @@ export interface DshCliOptions {
 /** 构造隔离运行环境：DSH_HOME 指向 Liri 托管目录，PATH 前置托管 Node 目录。 */
 export function createDshEnv(
   paths: DshRuntimePaths,
-  baseEnv: Record<string, string | undefined> = process.env
+  baseEnv: Record<string, string | undefined> = readUtilEnvSnapshot()
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...baseEnv };
   const basePath = baseEnv.PATH ?? baseEnv.Path ?? '';
@@ -41,7 +42,7 @@ export async function runDshCli(
   return runner({
     command: paths.nodeBin,
     args: [paths.dshBin, ...args],
-    env: createDshEnv(paths, options.env ?? process.env),
+    env: createDshEnv(paths, options.env ?? readUtilEnvSnapshot()),
     cwd: options.cwd,
     timeoutMs: options.timeoutMs ?? 120000,
   });

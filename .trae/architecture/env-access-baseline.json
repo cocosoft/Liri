@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第八批（修正）：app/src/acp/client.ts 为 core 层 spawn env 透传边界，登记结构性 allowlist（不引入 infra config 依赖）；其余同批迁移保持",
-  "generatedAt": "2027-01-02T01:05:49.889Z",
+  "reason": "CFG 第九批：tools/packs 4 文件(8处) MCP 配置读取 -> readUtilEnv；startupSurfaceProbe(2) -> readUtilEnvSnapshot/readUtilEnv；mainLaunchModes(2)/mainRepl(2) HTTP host/started -> readUtilEnv/configManager.setEnv；agent cli-runner(2) spawn env -> configManager.envSnapshot()；dsh-compat dshCli(2) 默认 env -> readUtilEnvSnapshot()",
+  "generatedAt": "2027-01-02T01:13:04.590Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -99,26 +99,17 @@
     "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": 1,
     "app/src/ink/ink/components/Link.tsx": 1,
     "app/src/ink/utils/env.ts": 1,
-    "app/src/mainLaunchModes.ts": 2,
-    "app/src/mainRepl.ts": 2,
     "app/src/mainRuntimeGuard.ts": 1,
-    "app/src/modules/startupSurfaceProbe.ts": 2,
     "app/src/tasks/LocalBashTask.ts": 1,
     "app/src/tasks/dream/ForkedDreamExecutor.ts": 1,
     "app/src/tasks/planDrivenLoopSupport.ts": 1,
-    "app/src/tools/packs/evalsMcpBridge.ts": 2,
-    "app/src/tools/packs/mailCalendarMcpBridge.ts": 2,
-    "app/src/tools/packs/mcpServerPath.ts": 2,
-    "app/src/tools/packs/notebookMcpBridge.ts": 2,
     "app/src/workspace/projectWorkspaceRoot.ts": 1,
-    "packages/agent/src/agent/cli-runner/index.ts": 2,
     "packages/channels/src/channels/RuntimeFooterFactory.ts": 1,
     "packages/channels/src/channels/secrets/SecretContract.ts": 2,
     "packages/channels/src/channels/wechat/WechatChannel.ts": 1,
     "packages/channels/src/channels/wechat/cli-manager.ts": 1,
     "packages/dream/src/dream/UnifiedDreamCycle.ts": 1,
     "packages/dsh-compat/src/dsh-compat/bridgeSession.ts": 1,
-    "packages/dsh-compat/src/dsh-compat/dshCli.ts": 2,
     "packages/dsh-compat/src/dsh-compat/processRunner.ts": 1,
     "packages/dsh-compat/src/dsh-compat/providerEnv.ts": 1,
     "packages/dsh-compat/src/dsh-compat/runtimeInspector.ts": 1,
@@ -261,21 +252,9 @@
       "category": "business",
       "owner": "ink"
     },
-    "app/src/mainLaunchModes.ts": {
-      "category": "business",
-      "owner": "app"
-    },
-    "app/src/mainRepl.ts": {
-      "category": "business",
-      "owner": "app"
-    },
     "app/src/mainRuntimeGuard.ts": {
       "category": "business",
       "owner": "app"
-    },
-    "app/src/modules/startupSurfaceProbe.ts": {
-      "category": "business",
-      "owner": "modules"
     },
     "app/src/tasks/LocalBashTask.ts": {
       "category": "business",
@@ -289,29 +268,9 @@
       "category": "business",
       "owner": "tasks"
     },
-    "app/src/tools/packs/evalsMcpBridge.ts": {
-      "category": "business",
-      "owner": "tools"
-    },
-    "app/src/tools/packs/mailCalendarMcpBridge.ts": {
-      "category": "business",
-      "owner": "tools"
-    },
-    "app/src/tools/packs/mcpServerPath.ts": {
-      "category": "business",
-      "owner": "tools"
-    },
-    "app/src/tools/packs/notebookMcpBridge.ts": {
-      "category": "business",
-      "owner": "tools"
-    },
     "app/src/workspace/projectWorkspaceRoot.ts": {
       "category": "business",
       "owner": "workspace"
-    },
-    "packages/agent/src/agent/cli-runner/index.ts": {
-      "category": "business",
-      "owner": "agent"
     },
     "packages/channels/src/channels/RuntimeFooterFactory.ts": {
       "category": "business",
@@ -334,10 +293,6 @@
       "owner": "dream"
     },
     "packages/dsh-compat/src/dsh-compat/bridgeSession.ts": {
-      "category": "business",
-      "owner": "dsh-compat"
-    },
-    "packages/dsh-compat/src/dsh-compat/dshCli.ts": {
       "category": "business",
       "owner": "dsh-compat"
     },

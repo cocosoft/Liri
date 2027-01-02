@@ -12,6 +12,8 @@ import {
   getPhaseSummary,
 } from '@openliri/infra/performance/StartupProfiler';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
+import { configManager } from '@openliri/infra/config';
+import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 import { parseTrustLevelFromArgs } from './cli/trustLevelArgs';
 import { feature as buildFeature } from 'bun:bundle';
 import {
@@ -120,7 +122,7 @@ export async function launchREPL(options: LaunchOptions): Promise<void> {
   // 允许被占用则顺延（显式指定如 Tauri 桌面壳则不得漂移）。解析与顺延统一在
   // `startLaunchHTTPServer` 里做（2026-10-20 分发前置）。
   // 监听地址：默认 127.0.0.1（本地/桌面场景），Docker 部署设置 LIRI_HTTP_HOST=0.0.0.0
-  const httpHost = process.env.LIRI_HTTP_HOST?.trim() || LOCAL_HTTP_HOST;
+  const httpHost = readUtilEnv('LIRI_HTTP_HOST')?.trim() || LOCAL_HTTP_HOST;
   // ⚠️ 这里**不得**预写 `LIRI_HTTP_PORT`：端口意图（能否顺延）要在
   // `startLaunchHTTPServer` 里按"用户是否显式指定"判定，预写会把默认值伪装成
   // 显式指定、导致端口被占时拒绝顺延（2026-10-20 实测踩中）。实际端口由该函数回写。
@@ -155,7 +157,7 @@ export async function launchREPL(options: LaunchOptions): Promise<void> {
     }
     // AC-7：暴露给信号处理（同步强关端口，见 forceCloseSync 注释）
     setActiveHttpService(httpService);
-    process.env.LIRI_HTTP_STARTED = '1';
+    configManager.setEnv('LIRI_HTTP_STARTED', '1');
     logger.info(`HTTP 服务已启动: http://${httpHost}:${httpPort}`);
   } catch (e: unknown) {
     const errMsg = e instanceof Error ? e.message : String(e);

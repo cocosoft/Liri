@@ -1,0 +1,936 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "2027-01-02 #2968 前端 storage 访问点清单（38 个生产文件）：逐文件 owner/category/sensitivity/TTL/cleanup 与 key 表达式清单；新增未登记访问点/key 门禁阻断",
+  "policy": {
+    "credential": "凭据（auth token / auth user）写入与清除仅允许 authService；已登记的 API 客户端（httpUtils/chatService/sttStream/voiceStore/useMediaPreviewSrc）仅可读取；禁止日志/同步/导出，禁止新增凭据写入方或凭据类 key。",
+    "userContent": "用户内容（草稿/消息/笔记/分析结果/历史）不得跨设备同步；持久化必须有 TTL 或数量上限，并提供显式清理入口。",
+    "preference": "UI 偏好/界面状态仅作本机记忆，损坏或缺失回退默认；清空站点数据/显式重置可清理。",
+    "diagnostics": "前端诊断缓冲只供本地展示，不是服务端审计事实源；须有界并在重置时清理。"
+  },
+  "sensitiveFiles": [
+    "client/src/components/ChatArea/useMediaPreviewSrc.ts",
+    "client/src/services/authService.ts",
+    "client/src/services/chatService.ts",
+    "client/src/services/httpUtils.ts",
+    "client/src/services/sttStream.ts",
+    "client/src/stores/voiceStore.ts"
+  ],
+  "entries": {
+    "client/src/components/ChatArea/GlobalTrustNoticeBar.tsx": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "DISMISSED_LEVEL_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/ChatArea/QuestionBlock.tsx": {
+      "owner": "client/chat-outbox",
+      "category": "chat-outbox",
+      "sensitivity": "user-content",
+      "ttl": "until answer submitted / consumed",
+      "cleanup": "removeItem after submit or successful retry",
+      "keys": [
+        {
+          "expr": "OUTBOX_PREFIX + questionId",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/ChatArea/useChatDraft.ts": {
+      "owner": "client/chat-draft",
+      "category": "chat-draft",
+      "sensitivity": "user-content",
+      "ttl": "per-session draft; cleared on send/reset",
+      "cleanup": "removeItem after send or explicit discard (key scoped by sessionId)",
+      "keys": [
+        {
+          "expr": "key",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/ChatArea/useMediaPreviewSrc.ts": {
+      "owner": "client/auth",
+      "category": "auth-token",
+      "sensitivity": "credential",
+      "ttl": "persistent until logout (no automatic expiry)",
+      "cleanup": "authService.clearAuthToken() on logout; never log/sync; no new credential keys allowed",
+      "keys": [
+        {
+          "expr": "STORAGE_KEYS.authToken",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/ChatArea/useSidebarCollapse.ts": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "'liri-sidebar-expanded'",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/HelpPage.tsx": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "HELP_PAGE_ACTIVE_NAV_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/NotesPage.tsx": {
+      "owner": "client/notes",
+      "category": "notes",
+      "sensitivity": "user-content",
+      "ttl": "recent-path list bounded; draft until saved/reset",
+      "cleanup": "trim list on write; remove draft on save/close",
+      "keys": [
+        {
+          "expr": "MD_RECENT_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/ProjectsPage.tsx": {
+      "owner": "client/projects",
+      "category": "project-ui",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference / recent list",
+      "cleanup": "bounded recent list; clear on workspace reset",
+      "keys": [
+        {
+          "expr": "\"liri.projects.healthDismissed\"",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        },
+        {
+          "expr": "RIGHT_PANEL_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/STTTestPage.tsx": {
+      "owner": "client/media",
+      "category": "voice-debug-history",
+      "sensitivity": "user-content",
+      "ttl": "bounded recent history / session-scoped",
+      "cleanup": "trim history on write; clear on reset",
+      "keys": [
+        {
+          "expr": "\"stt_history\"",
+          "methods": [
+            {
+              "storage": "sessionStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "sessionStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/SettingsPage.tsx": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "SETTINGS_PAGE_ACTIVE_NAV_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        },
+        {
+          "expr": "\"liri-settings-view-mode\"",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/TTSPlayground.tsx": {
+      "owner": "client/media",
+      "category": "voice-debug-history",
+      "sensitivity": "user-content",
+      "ttl": "bounded recent history / session-scoped",
+      "cleanup": "trim history on write; clear on reset",
+      "keys": [
+        {
+          "expr": "HISTORY_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/UserPage.tsx": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "USER_PAGE_ACTIVE_NAV_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/image/taskHistoryStore.ts": {
+      "owner": "client/media-history",
+      "category": "task-history",
+      "sensitivity": "user-content",
+      "ttl": "bounded recent task list (max 10 on quota retry)",
+      "cleanup": "trim on write; clearHome() removes key",
+      "keys": [
+        {
+          "expr": "IMAGE_TASK_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/media/mediaOptionStorage.ts": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "key",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/media/thumbCache.ts": {
+      "owner": "client/media-cache",
+      "category": "media-cache",
+      "sensitivity": "user-content",
+      "ttl": "30 minutes / bounded entry count",
+      "cleanup": "evict expired or excess entries on read/write; manual clear on logout/reset",
+      "keys": [
+        {
+          "expr": "STORAGE_PREFIX + url",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        },
+        {
+          "expr": "k",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        },
+        {
+          "expr": "item.key",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        },
+        {
+          "expr": "key",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/media/useBatchAnalysis.ts": {
+      "owner": "client/media-cache",
+      "category": "media-cache",
+      "sensitivity": "user-content",
+      "ttl": "30 minutes / bounded entry count",
+      "cleanup": "evict expired or excess entries on read/write; manual clear on logout/reset",
+      "keys": [
+        {
+          "expr": "STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/office/OfficeChatPanel.tsx": {
+      "owner": "client/office-chat",
+      "category": "office-chat",
+      "sensitivity": "user-content",
+      "ttl": "persistent office chat session/messages (bounded)",
+      "cleanup": "clear chat key on session reset; quota errors degrade safely",
+      "keys": [
+        {
+          "expr": "CHAT_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/views/office/officeChatSession.ts": {
+      "owner": "client/office-chat",
+      "category": "office-chat",
+      "sensitivity": "user-content",
+      "ttl": "persistent office chat session/messages (bounded)",
+      "cleanup": "clear chat key on session reset; quota errors degrade safely",
+      "keys": [
+        {
+          "expr": "OFFICE_CHAT_SESSION_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/components/workbench/WorkbenchDirectoryPage.tsx": {
+      "owner": "client/projects",
+      "category": "project-ui",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference / recent list",
+      "cleanup": "bounded recent list; clear on workspace reset",
+      "keys": [
+        {
+          "expr": "RECENT_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/i18n/index.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "\"liri-config\"",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/lib/floatingContext.ts": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "STORAGE_KEYS.rootStore",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/lib/floatingGeometry.ts": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "FLOATING_GEOMETRY_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/services/authService.ts": {
+      "owner": "client/auth",
+      "category": "auth-token",
+      "sensitivity": "credential",
+      "ttl": "persistent until logout (no automatic expiry)",
+      "cleanup": "authService.clearAuthToken() on logout; never log/sync; no new credential keys allowed",
+      "keys": [
+        {
+          "expr": "STORAGE_KEYS.authToken",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        },
+        {
+          "expr": "AUTH_USER_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/services/chatService.ts": {
+      "owner": "client/auth",
+      "category": "auth-token",
+      "sensitivity": "credential",
+      "ttl": "persistent until logout (no automatic expiry)",
+      "cleanup": "authService.clearAuthToken() on logout; never log/sync; no new credential keys allowed",
+      "keys": [
+        {
+          "expr": "STORAGE_KEYS.authToken",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/services/chatServiceOutbox.ts": {
+      "owner": "client/ui",
+      "category": "ui-preference",
+      "sensitivity": "preference",
+      "ttl": "persistent UI preference",
+      "cleanup": "explicit reset / site-data clear; no cross-device sync",
+      "keys": [
+        {
+          "expr": "CHAT_OUTBOX_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/services/httpUtils.ts": {
+      "owner": "client/auth",
+      "category": "auth-token",
+      "sensitivity": "credential",
+      "ttl": "persistent until logout (no automatic expiry)",
+      "cleanup": "authService.clearAuthToken() on logout; never log/sync; no new credential keys allowed",
+      "keys": [
+        {
+          "expr": "STORAGE_KEYS.authToken",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/services/sttStream.ts": {
+      "owner": "client/auth",
+      "category": "auth-token",
+      "sensitivity": "credential",
+      "ttl": "persistent until logout (no automatic expiry)",
+      "cleanup": "authService.clearAuthToken() on logout; never log/sync; no new credential keys allowed",
+      "keys": [
+        {
+          "expr": "STORAGE_KEYS.authToken",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/avatarPreferencesStore.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "AVATAR_PREFERENCE_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/chatInspectorStore.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "storageKey(key)",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/highFrequencyNavStore.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/mediaStore.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "FAVORITES_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/root-store/featureSlice.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "\"liri-tier\"",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/sessionStore.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "\"liri-sessions\"",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/sessionTabsStore.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "SESSION_TABS_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/skillStore.ts": {
+      "owner": "client/state",
+      "category": "ui-state",
+      "sensitivity": "preference",
+      "ttl": "persistent client preference/state",
+      "cleanup": "explicit reset/logout or site-data clear; bounded where implemented",
+      "keys": [
+        {
+          "expr": "VERSION_CHECK_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/stores/voiceStore.ts": {
+      "owner": "client/auth",
+      "category": "auth-token",
+      "sensitivity": "credential",
+      "ttl": "persistent until logout (no automatic expiry)",
+      "cleanup": "authService.clearAuthToken() on logout; never log/sync; no new credential keys allowed",
+      "keys": [
+        {
+          "expr": "STORAGE_KEYS.authToken",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/utils/logStore.ts": {
+      "owner": "client/diagnostics",
+      "category": "client-log-buffer",
+      "sensitivity": "diagnostics",
+      "ttl": "bounded in-browser log buffer",
+      "cleanup": "trim/clear via log store; not a server audit source",
+      "keys": [
+        {
+          "expr": "FRONTEND_LOG_STORAGE_KEY",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            }
+          ]
+        }
+      ]
+    },
+    "client/src/utils/notesDraft.ts": {
+      "owner": "client/notes",
+      "category": "notes",
+      "sensitivity": "user-content",
+      "ttl": "recent-path list bounded; draft until saved/reset",
+      "cleanup": "trim list on write; remove draft on save/close",
+      "keys": [
+        {
+          "expr": "noteDraftKey(noteId)",
+          "methods": [
+            {
+              "storage": "localStorage",
+              "method": "getItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "setItem"
+            },
+            {
+              "storage": "localStorage",
+              "method": "removeItem"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

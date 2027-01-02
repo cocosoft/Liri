@@ -6,12 +6,7 @@
  *   bun run scripts/gen-env-naming-registry.ts           # 生成 .trae/architecture/env-naming-registry.md
  *   bun run scripts/gen-env-naming-registry.ts --check   # 校验文档与注册表一致（不一致 exit 1）
  */
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { RUNTIME_CONFIG_DEFINITIONS } from '../packages/infra/src/config/runtimeConfigRegistry';
 
@@ -92,7 +87,9 @@ function main(): number {
   const expected = buildEnvNamingRegistryMarkdown();
   if (check) {
     if (!existsSync(abs)) {
-      console.error(`❌ 缺少 ${DOC_REL}（运行 bun run scripts/gen-env-naming-registry.ts）`);
+      console.error(
+        `❌ 缺少 ${DOC_REL}（运行 bun run scripts/gen-env-naming-registry.ts）`
+      );
       return 1;
     }
     if (readFileSync(abs, 'utf-8') !== expected) {
@@ -101,7 +98,9 @@ function main(): number {
       );
       return 1;
     }
-    console.log('✅ env naming registry doc matches RUNTIME_CONFIG_DEFINITIONS');
+    console.log(
+      '✅ env naming registry doc matches RUNTIME_CONFIG_DEFINITIONS'
+    );
     return 0;
   }
   mkdirSync(dirname(abs), { recursive: true });

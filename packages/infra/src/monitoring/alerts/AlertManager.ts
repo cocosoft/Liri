@@ -6,6 +6,12 @@
 import { EventEmitter } from 'events';
 import { logForDebugging } from '@openliri/infra/utils/debug';
 import { errorMessage } from '@openliri/infra/error';
+import {
+  RUNTIME_CPU_WARN_PERCENT,
+  RUNTIME_ERROR_RATE_WARN_PERCENT,
+  RUNTIME_HEAP_USED_WARN_BYTES,
+  RUNTIME_RESPONSE_TIME_WARN_MS,
+} from '@openliri/infra/runtimeHost/defaults';
 // C1（2026-10-09）：silence id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 
@@ -130,9 +136,9 @@ export class AlertManager extends EventEmitter {
         const memoryValues = metrics['memory.heapUsed'];
         if (!memoryValues || memoryValues.length === 0) return false;
         const latest = memoryValues[memoryValues.length - 1];
-        return latest > 1024 * 1024 * 1024; // 1GB
+        return latest > RUNTIME_HEAP_USED_WARN_BYTES;
       },
-      message: '内存使用超过1GB',
+      message: `内存使用超过${RUNTIME_HEAP_USED_WARN_BYTES / (1024 * 1024 * 1024)}GB`,
       enabled: true,
       cooldown: 300000,
     });
@@ -147,9 +153,9 @@ export class AlertManager extends EventEmitter {
         const cpuValues = metrics['cpu.user'];
         if (!cpuValues || cpuValues.length === 0) return false;
         const latest = cpuValues[cpuValues.length - 1];
-        return latest > 80;
+        return latest > RUNTIME_CPU_WARN_PERCENT;
       },
-      message: 'CPU使用超过80%',
+      message: `CPU使用超过${RUNTIME_CPU_WARN_PERCENT}%`,
       enabled: true,
       cooldown: 300000,
     });
@@ -164,9 +170,9 @@ export class AlertManager extends EventEmitter {
         const responseValues = metrics['response.time'];
         if (!responseValues || responseValues.length === 0) return false;
         const latest = responseValues[responseValues.length - 1];
-        return latest > 1000; // 1秒
+        return latest > RUNTIME_RESPONSE_TIME_WARN_MS;
       },
-      message: '响应时间超过1秒',
+      message: `响应时间超过${RUNTIME_RESPONSE_TIME_WARN_MS / 1000}秒`,
       enabled: true,
       cooldown: 300000,
     });
@@ -181,9 +187,9 @@ export class AlertManager extends EventEmitter {
         const errorValues = metrics['error.rate'];
         if (!errorValues || errorValues.length === 0) return false;
         const latest = errorValues[errorValues.length - 1];
-        return latest > 5; // 5%
+        return latest > RUNTIME_ERROR_RATE_WARN_PERCENT;
       },
-      message: '错误率超过5%',
+      message: `错误率超过${RUNTIME_ERROR_RATE_WARN_PERCENT}%`,
       enabled: true,
       cooldown: 300000,
     });

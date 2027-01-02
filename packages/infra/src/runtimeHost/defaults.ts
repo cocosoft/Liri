@@ -51,6 +51,27 @@ export const DEFAULT_TEMP_MAX_AGE_MS = 24 * 3600_000;
  */
 export const RUNTIME_HEALTH_PROBE_INTERVAL_MS = 15_000;
 
+/** MonitoringService 指标采样间隔：5 秒 */
+export const RUNTIME_METRICS_INTERVAL_MS = 5_000;
+
+/** MonitoringService 健康检查间隔：30 秒 */
+export const RUNTIME_HEALTH_CHECK_INTERVAL_MS = 30_000;
+
+/** CPU 采样启动宽限期：60 秒（冷启动峰值不作为过载告警） */
+export const RUNTIME_CPU_STARTUP_GRACE_MS = 60_000;
+
+/** 运行时 CPU 使用率告警阈值（百分比） */
+export const RUNTIME_CPU_WARN_PERCENT = 80;
+
+/** 运行时响应时间告警阈值（毫秒） */
+export const RUNTIME_RESPONSE_TIME_WARN_MS = 1_000;
+
+/** 运行时错误率告警阈值（百分比） */
+export const RUNTIME_ERROR_RATE_WARN_PERCENT = 5;
+
+/** 运行时堆内存使用告警阈值（字节，1GB） */
+export const RUNTIME_HEAP_USED_WARN_BYTES = 1024 * 1024 * 1024;
+
 /**
  * 运行时内存告警阈值档位（MB）：首档与 common/memoryPressure 的
  * MEMORY_RSS_WARNING_MB 同源，避免 1500 在两处各自维护。

@@ -1,6 +1,6 @@
 # Observability Inventory（OBS-0 首轮，2027-01-02）
 
-- 状态：OBS-0 首轮清单（静态扫描；OBS-1 阈值/健康同源、OBS-2 registry 接入、OBS-3 文件型/本地计数收口仍待续）
+- 状态：OBS-0 清单 + OBS-1 部分阈值同源 + OBS-2/5 文件级登记与门禁（OBS-1 剩余资源阈值、OBS-2 运行时逐指标校验、OBS-3 文件型/本地计数收口仍待续）
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`.trae/specs/core-skeleton-hardening-remaining-20270101.md` §2（可观测性）
 - 口径：生产源码 `app/src`、`client/src`、`packages/*/src`；只读静态扫描，不测量运行态数值。首轮以 `getMetrics(`、`getMetricsService`、指标/监控类、`metrics.json`/`metrics.jsonl`、健康路由与阈值常量为入口。
@@ -90,3 +90,11 @@
 - 首轮为静态文本扫描，可能遗漏经动态字符串、依赖注入或跨包 re-export 间接使用的指标；未读取运行态 `/v1/health/report` 实际数值。
 - `getMetrics(` 37 行中包含接口声明、facade 与本地函数，不等于 37 个独立对外指标。
 - 本轮只记录清单与缺口，未修改运行时行为，未删除或迁移任何指标源。
+
+## 8. OBS-1/2/5 本轮进展（2027-01-02）
+
+- `packages/infra/src/runtimeHost/defaults.ts`：新增监控采样/健康检查间隔、CPU 启动宽限期、CPU/响应时间/错误率/堆内存告警阈值常量；`MonitoringService` 与 `AlertManager` 默认值改为同源引用，行为值不变。
+- `.trae/architecture/observability-sources-registry.json`：16 个指标创建文件、11 个健康端点、12 个阈值常量已登记 owner/用途/暴露面/使用方。
+- `app/tests/gates/observabilitySourcesRegistry.test.ts`：指标生产者、健康路由新增未登记必报；阈值常量必须导出且被使用方引用。
+- `app/tests/monitoring/observabilityThresholdSingleSource.test.ts`：MonitoringService 默认值与 AlertManager 规则边界同源。
+- 仍待：OBS-1 其余资源阈值、OBS-2 运行时逐指标注册校验与对外快照统一、OBS-3 文件型/本地计数、OBS-4 归因覆盖。

@@ -1,0 +1,293 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "2027-01-02 #2945 OBS-1/OBS-2/OBS-5：登记生产指标创建文件、对外健康端点与运行时健康阈值常量；新增未登记指标生产者/健康端点作为负向门禁。业务健康视图与统一 snapshot 的进一步迁移仍按 OBS-2/OBS-3 推进。",
+  "metricProducers": {
+    "app/src/tools/monitoring/ToolMetrics.ts": {
+      "owner": "tools/monitoring",
+      "purpose": "工具调用次数/耗时/入参/Schema 等指标",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "ToolMetrics snapshot / /v1/monitor/tool-metrics",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/channels/src/channels/monitoring/ChannelMetrics.ts": {
+      "owner": "channels/monitoring",
+      "purpose": "渠道广播、入站、拒绝、发送与处理耗时指标",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / /v1/channels/metrics",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/docs/src/docs/ApiDocs.ts": {
+      "owner": "docs",
+      "purpose": "MetricsService 使用示例（代码字符串，不是运行时指标生产者）",
+      "category": "docs-example",
+      "runtime": false,
+      "exposure": "none (documentation sample)",
+      "unifiedRegistry": "none (sample only)"
+    },
+    "packages/infra/src/monitoring/metrics/MetricsService.ts": {
+      "owner": "infra/monitoring/metrics",
+      "purpose": "中心 MetricsService 的 createCounter/Gauge/Histogram/Summary 定义",
+      "category": "metric-registry-definition",
+      "runtime": true,
+      "exposure": "class API; runtime metrics are created through this service",
+      "unifiedRegistry": "source-of-truth"
+    },
+    "packages/infra/src/monitoring/metrics/SessionStabilityMetrics.ts": {
+      "owner": "infra/monitoring/metrics",
+      "purpose": "会话中止、互斥锁、收尾、attach、工具失败、沙箱拒绝、熔断等稳定性指标",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / /v1/monitor/metrics sessionStability",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/infra/src/monitoring/otel/MetricsBridge.ts": {
+      "owner": "infra/monitoring/otel",
+      "purpose": "把 MetricsService 名称桥接到 OpenTelemetry counter/histogram",
+      "category": "telemetry-bridge",
+      "runtime": true,
+      "exposure": "OpenTelemetry bridge",
+      "unifiedRegistry": "MetricsService -> OTel adapter"
+    },
+    "packages/infra/src/monitoring/otel/OTelMetrics.ts": {
+      "owner": "infra/monitoring/otel",
+      "purpose": "OpenTelemetry Meter 的 counter/histogram 适配器",
+      "category": "otel-adapter",
+      "runtime": true,
+      "exposure": "OpenTelemetry Meter",
+      "unifiedRegistry": "OTel adapter (registered observability source)"
+    },
+    "packages/infra/src/monitoring/performance/PerformanceAnalyzer.ts": {
+      "owner": "infra/monitoring/performance",
+      "purpose": "性能操作计数、耗时与进程/堆内存指标",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "/v1/monitor/metrics performance data",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/infra/src/permission/PermissionHookService.ts": {
+      "owner": "infra/permission",
+      "purpose": "权限 hook 决策计数（allow/deny/ask/passthrough）",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / permission diagnostics",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/infra/src/permission/classifiers/auto-mode-classifier-manager.ts": {
+      "owner": "infra/permission",
+      "purpose": "自动模式分类器预测结果计数（block/pass）",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / permission diagnostics",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/infra/src/permission/manager/decisionTelemetry.ts": {
+      "owner": "infra/permission",
+      "purpose": "权限决策与细粒度 RBAC 拒绝计数",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / permission diagnostics",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/infra/src/permission/trackers/DenialTracker.ts": {
+      "owner": "infra/permission",
+      "purpose": "按工具维度记录权限拒绝次数",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / permission diagnostics",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/service/src/services/voice/services/sttRegistry.ts": {
+      "owner": "service/voice/stt",
+      "purpose": "STT 转录耗时与结果计数",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / voice telemetry",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/service/src/voice/VoiceServiceBridge.ts": {
+      "owner": "service/voice",
+      "purpose": "语音会话数、累计会话、音频字节、工具调用与错误计数",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / voice telemetry",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/service/src/voice/VoiceSession.ts": {
+      "owner": "service/voice",
+      "purpose": "实时语音会话轮次与端到端延迟直方图",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / voice telemetry",
+      "unifiedRegistry": "MetricsService"
+    },
+    "packages/workflow/src/workflow/WorkflowTelemetry.ts": {
+      "owner": "workflow",
+      "purpose": "工作流运行/步骤次数与耗时指标",
+      "category": "domain-metric-producer",
+      "runtime": true,
+      "exposure": "MetricsService snapshot / workflow telemetry",
+      "unifiedRegistry": "MetricsService"
+    }
+  },
+  "healthSources": {
+    "/health": {
+      "owner": "auth/access",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/auth-access-routes.ts",
+      "category": "liveness",
+      "factSource": "LocalHTTPService status + DreamMetrics metrics.json (read-only)"
+    },
+    "/v1/health/report": {
+      "owner": "infra/http-handlers",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts",
+      "category": "system-health-aggregate",
+      "factSource": "MonitoringService.getSystemStatus/getAlertThresholds + kernelMetrics + eventLog + clientMemory"
+    },
+    "/v1/channels/health": {
+      "owner": "channels",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts",
+      "category": "component-view",
+      "factSource": "channels health monitor"
+    },
+    "/v1/a2a/health": {
+      "owner": "a2a",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/a2a-routes.ts",
+      "category": "component-view",
+      "factSource": "a2a discovery/health surface"
+    },
+    "/v1/permissions/rules/health": {
+      "owner": "permissions",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/config-skills-routes.ts",
+      "category": "component-view",
+      "factSource": "permission rules health view"
+    },
+    "/v1/knowledge/health": {
+      "owner": "knowledge",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/knowledge-routes.ts",
+      "category": "component-view",
+      "factSource": "knowledge compile/runtime health view"
+    },
+    "/v1/files/health": {
+      "owner": "files",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/memory-files-routes.ts",
+      "category": "component-view",
+      "factSource": "file subsystem health view"
+    },
+    "/v1/projects/health": {
+      "owner": "projects",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/project-routes.ts",
+      "category": "component-view",
+      "factSource": "project subsystem health view"
+    },
+    "/v1/projects/health/cleanup": {
+      "owner": "projects",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/project-routes.ts",
+      "category": "component-maintenance",
+      "factSource": "project health cleanup action"
+    },
+    "/v1/voice/health": {
+      "owner": "voice",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/voice-routes.ts",
+      "category": "component-view",
+      "factSource": "voice subsystem health view"
+    },
+    "/v1/tts/health": {
+      "owner": "voice/tts",
+      "routeFile": "app/src/infrastructure/http/handlers/routes/voice-routes.ts",
+      "category": "component-view",
+      "factSource": "TTS subsystem health view"
+    }
+  },
+  "thresholds": {
+    "RUNTIME_HEALTH_PROBE_INTERVAL_MS": {
+      "owner": "infra/runtimeHost",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": ["packages/infra/src/runtimeHost/RuntimeHealthProbe.ts"],
+      "description": "运行时健康探针采样间隔"
+    },
+    "RUNTIME_METRICS_INTERVAL_MS": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": ["packages/infra/src/monitoring/MonitoringService.ts"],
+      "description": "MonitoringService 指标采样间隔"
+    },
+    "RUNTIME_HEALTH_CHECK_INTERVAL_MS": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": ["packages/infra/src/monitoring/MonitoringService.ts"],
+      "description": "MonitoringService 健康检查间隔"
+    },
+    "RUNTIME_CPU_STARTUP_GRACE_MS": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": ["packages/infra/src/monitoring/MonitoringService.ts"],
+      "description": "CPU 采样启动宽限期"
+    },
+    "RUNTIME_CPU_WARN_PERCENT": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": [
+        "packages/infra/src/monitoring/MonitoringService.ts",
+        "packages/infra/src/monitoring/alerts/AlertManager.ts"
+      ],
+      "description": "CPU 使用率告警阈值（百分比）"
+    },
+    "RUNTIME_RESPONSE_TIME_WARN_MS": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": [
+        "packages/infra/src/monitoring/MonitoringService.ts",
+        "packages/infra/src/monitoring/alerts/AlertManager.ts"
+      ],
+      "description": "响应时间告警阈值（毫秒）"
+    },
+    "RUNTIME_ERROR_RATE_WARN_PERCENT": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": [
+        "packages/infra/src/monitoring/MonitoringService.ts",
+        "packages/infra/src/monitoring/alerts/AlertManager.ts"
+      ],
+      "description": "错误率告警阈值（百分比）"
+    },
+    "RUNTIME_HEAP_USED_WARN_BYTES": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": ["packages/infra/src/monitoring/alerts/AlertManager.ts"],
+      "description": "堆内存使用告警阈值（字节）"
+    },
+    "RUNTIME_MEMORY_WARN_THRESHOLDS_MB": {
+      "owner": "infra/runtimeHost",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": [
+        "packages/infra/src/monitoring/MonitoringService.ts",
+        "packages/infra/src/runtimeHost/RuntimeHealthProbe.ts"
+      ],
+      "description": "RSS 内存告警档位（MB）"
+    },
+    "RUNTIME_HEALTH_LAG_WARN_MS": {
+      "owner": "infra/runtimeHost",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": [
+        "packages/infra/src/runtimeHost/RuntimeHealthProbe.ts",
+        "packages/infra/src/diagnostics/infrastructure-diagnostics.ts"
+      ],
+      "description": "事件循环延迟告警阈值（毫秒）"
+    },
+    "RUNTIME_ALERT_COOLDOWN_MS": {
+      "owner": "infra/monitoring",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": ["packages/infra/src/monitoring/MonitoringService.ts"],
+      "description": "告警去重冷却窗口（毫秒）"
+    },
+    "RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS": {
+      "owner": "infra/runtimeHost",
+      "file": "packages/infra/src/runtimeHost/defaults.ts",
+      "usedBy": ["packages/infra/src/runtimeHost/RuntimeHealthProbe.ts"],
+      "description": "事件循环延迟告警最小间隔（毫秒）"
+    }
+  }
+}

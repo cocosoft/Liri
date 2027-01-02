@@ -18,7 +18,13 @@ import { LOG_RETENTION_POLICY } from './logs/config/LogRetentionPolicy.js';
 import { handleError } from '@openliri/infra/error';
 import {
   RUNTIME_ALERT_COOLDOWN_MS,
+  RUNTIME_CPU_STARTUP_GRACE_MS,
+  RUNTIME_CPU_WARN_PERCENT,
+  RUNTIME_ERROR_RATE_WARN_PERCENT,
+  RUNTIME_HEALTH_CHECK_INTERVAL_MS,
   RUNTIME_MEMORY_WARN_THRESHOLDS_MB,
+  RUNTIME_METRICS_INTERVAL_MS,
+  RUNTIME_RESPONSE_TIME_WARN_MS,
 } from '@openliri/infra/runtimeHost/defaults';
 import {
   AlertPresetLoader,
@@ -165,23 +171,20 @@ export class MonitoringService {
   private lastMemoryAlertAt = 0;
   /** 2026-12-26（Phase 35）：CPU 告警 60s 冷却（与内存告警同口径，避免启动尖峰连续刷屏） */
   private lastCpuAlertAt = 0;
-  /** #1848：启动后 CPU 采样宽限期（冷启动装载/索引初始化峰值不是真实过载） */
-  private readonly CPU_STARTUP_GRACE_MS = 60_000;
-
   constructor(config: Partial<MonitoringConfig> = {}) {
     this.config = {
       enabled: true,
       logLevel: 'info',
-      metricsInterval: 5000,
+      metricsInterval: RUNTIME_METRICS_INTERVAL_MS,
       logRotationInterval: LOG_RETENTION_POLICY.rotationIntervalMs, // 1小时
       maxLogSize: LOG_RETENTION_POLICY.maxFileSizeBytes, // 10MB
       maxRotatedLogs: LOG_RETENTION_POLICY.maxRotatedFiles, // 保留最近 10 个轮转文件（LRO-14）
-      healthCheckInterval: 30000, // 30秒
+      healthCheckInterval: RUNTIME_HEALTH_CHECK_INTERVAL_MS,
       alertThresholds: {
         memoryUsage: RUNTIME_MEMORY_WARN_THRESHOLDS_MB[0] * 1024 * 1024,
-        cpuUsage: 80, // 80%
-        responseTime: 1000, // 1秒
-        errorRate: 5, // 5%
+        cpuUsage: RUNTIME_CPU_WARN_PERCENT,
+        responseTime: RUNTIME_RESPONSE_TIME_WARN_MS,
+        errorRate: RUNTIME_ERROR_RATE_WARN_PERCENT,
       },
       ...config,
     };
@@ -581,7 +584,7 @@ export class MonitoringService {
       const now = Date.now();
       const elapsedMs = now - this.startTime;
       // #1848：启动宽限期内（冷启动装载/索引初始化）不按累计 CPU/极小 elapsed 误报
-      if (elapsedMs < this.CPU_STARTUP_GRACE_MS) return;
+      if (elapsedMs < RUNTIME_CPU_STARTUP_GRACE_MS) return;
       const cpuPercent = (cpuUsage.user + cpuUsage.system) / elapsedMs / 10;
       if (cpuPercent > this.config.alertThresholds.cpuUsage) {
         if (now - this.lastCpuAlertAt >= RUNTIME_ALERT_COOLDOWN_MS) {

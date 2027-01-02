@@ -115,6 +115,15 @@ OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归
 - **OBS-1 第三批（冷却窗口）**：`packages/infra/src/runtimeHost/defaults.ts` 新增 `RUNTIME_ALERT_COOLDOWN_MS = 60_000`，`RUNTIME_HEALTH_LAG_WARN_COOLDOWN_MS` 保留为同源别名；`MonitoringService` 删除内存/CPU 各一份 `60_000` 私有字段，改读共享常量（行为保持 60s 去重）。
 - 验证：新增 `tests/runtime/observabilityThresholds.test.ts` 3 pass / 0 fail（8 expect，覆盖内存首档与字节换算、冷却同源、事件循环阈值/睡眠唤醒边界）；既有 `memoryAlertThreshold` 1 pass、`runtimeHealthProbe` 8 pass；app/infra tsc 0；consts/env-access/arch/infra 门禁通过。
 
+- **OBS-1 第四批 + OBS-2/5 首轮门禁**：
+  - `packages/infra/src/runtimeHost/defaults.ts` 新增 `RUNTIME_METRICS_INTERVAL_MS`（5s）、`RUNTIME_HEALTH_CHECK_INTERVAL_MS`（30s）、`RUNTIME_CPU_STARTUP_GRACE_MS`（60s）、`RUNTIME_CPU_WARN_PERCENT`（80）、`RUNTIME_RESPONSE_TIME_WARN_MS`（1000ms）、`RUNTIME_ERROR_RATE_WARN_PERCENT`（5）、`RUNTIME_HEAP_USED_WARN_BYTES`（1GB）。
+  - `MonitoringService` 默认采样/健康检查间隔、CPU 启动宽限期与 `alertThresholds` 全部改读上述常量；`AlertManager` 默认 4 条规则的判定边界与消息模板同源，行为值保持不变。
+  - 新增 `.trae/architecture/observability-sources-registry.json`：登记 16 个指标创建文件（含 MetricsService 定义、OTel 适配器与 ApiDocs 示例分类）、11 个对外健康端点（含 `/health`、`/v1/health/report` 与组件视图）及 12 个运行时健康/监控阈值常量的 owner/使用方。
+  - 新增 `tests/gates/observabilitySourcesRegistry.test.ts`：扫描生产源码 `create(Counter|Gauge|Histogram|Summary)(` 与 routes/a2a 健康路由字面量，新增未登记生产者/端点/阈值必报，并校验阈值常量导出与使用方引用一致。
+  - 新增 `tests/monitoring/observabilityThresholdSingleSource.test.ts`：验证 MonitoringService 默认值与 AlertManager 阈值边界同源；新增测试合计 **4 pass / 0 fail（227 expects）**。
+  - 回归：`alert.test.ts` / `memoryAlertThreshold.test.ts` / `monitoringCpuStartupGrace.test.ts` 等合计 **27 pass / 0 fail（269 expects）**；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra` 与 `lint:consts` 通过；`gateParity` / `gateSelfProof` 19 pass。
+  - 边界（本 issue 保持开启）：OBS-2 当前是文件级/端点级登记与静态门禁，尚未为每个指标名建立运行时注册校验；OBS-3 的 DreamMetrics/KnowledgeMonitor 文件型与 PathGuardService/ChatEcosystem 本地计数收口、OBS-4 归因覆盖仍待推进。
+
 ---
 
 ## 3. 路径/目录统一方案（order-6，关联 #2946/#2943）

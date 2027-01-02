@@ -18,7 +18,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 // 13-P0-2（2026-10-05）：验收标准结构化（注入验证器骨架）
 import { parseSuccessCriteria } from '@shared/utils/successCriteria';
 import { parseReviewFromText } from '../PlanReview.js';
@@ -122,13 +122,13 @@ export function applyModePresets(cfg: ReviewGateConfig): ReviewGateConfig {
 
 /** 从环境变量加载配置（运行时切换模式） */
 export function loadReviewGateConfigFromEnv(): ReviewGateConfig {
-  const rawMode = configManager.env('PDCA_REVIEW_GATE') || 'default';
+  const rawMode = getRuntimeConfig<string>('pdca.reviewGate') || 'default';
   const mode =
     rawMode === 'disabled' || rawMode === 'lenient' || rawMode === 'strict'
       ? rawMode
       : 'default';
 
-  const rawThreshold = configManager.env('PDCA_REVIEW_PASS_THRESHOLD');
+  const rawThreshold = getRuntimeConfig<string>('pdca.reviewPassThreshold');
   const passThreshold =
     rawThreshold && !isNaN(Number(rawThreshold))
       ? Math.max(0, Math.min(100, Number(rawThreshold)))
@@ -139,8 +139,8 @@ export function loadReviewGateConfigFromEnv(): ReviewGateConfig {
     mode,
     passThreshold,
     enableMechanicalVerify:
-      configManager.env('PDCA_REVIEW_MECHANICAL') !== 'false',
-    enableVerifier: configManager.env('PDCA_REVIEW_VERIFIER') !== 'false',
+      getRuntimeConfig<string>('pdca.reviewMechanical') !== 'false',
+    enableVerifier: getRuntimeConfig<string>('pdca.reviewVerifier') !== 'false',
   };
 
   return applyModePresets(cfg);

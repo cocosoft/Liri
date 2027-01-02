@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→230 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key 已迁注册表、云/认证凭据 18 key + PERMISSION_* 13 key 已登记））；CFG-4/5 部分收口）** —— 实施记录见 §7–§28；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→214 迁移中（平台 env 36 个单列、Liri_* 旧前缀 21 key、云/认证凭据 18 key、PERMISSION_* 13 key、PDCA_* 16 key 已登记））；CFG-4/5 部分收口）** —— 实施记录见 §7–§29；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -373,3 +373,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；`bun test tests/permission tests/sandbox` → 1339 pass / 6 skip（Landlock 仅 Linux）/ 0 fail；app / infra / sandbox `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：`configManager.env` 存量 **230** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。
+
+## 29. 实施记录（2027-01-02，Round 23 / CFG-1/6 第九批 · PDCA_* 调度配置）
+
+- **CFG-1 注册表**：88 → **104** envVar：新增 16 个 string key（默认 `''`）：`pdca.autoReplan`、`pdca.autoResume`、`pdca.autoResumeLimit`、`pdca.budgetLimitTokens`、`pdca.budgetPolicy`、`pdca.defectRepeatLimit`、`pdca.goalBlindReview`、`pdca.goalEvaluate`、`pdca.goalEvaluateTimeoutMs`、`pdca.maxTurnsExtensionLimit`、`pdca.pendingAcceptance`、`pdca.replanMaxRetries`、`pdca.reviewGate`、`pdca.reviewMechanical`、`pdca.reviewPassThreshold`、`pdca.reviewVerifier`。
+- **CFG-1/6 迁移（16 调用点 / 16 key / 7 文件）**：pdcaPreheatStep 2、pdcaLauncherLaunchBase 2、escalationFinalize 1、portResolvers 3、resumeFromCheckpoint 1、GoalEvaluateGate 3、ReviewGate 4 → `getRuntimeConfig<string>(...)`；保留 `Number/parseInt/!== 'false'/=== 'true'/|| 'default'` 原语义。
+- **CFG-6 基线**：`configManager.env` 字面量 key **230 → 214**；直接读取 183/44 allowlist、基线 0/0；注册表 104 envVar。
+
+**验证（实跑）**：`lint:env-access` ✅；gate + registry + configOwnership 25 pass；PDCA 相关 10 文件 59 pass / 0 fail；app / infra `tsc` 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
+
+**尚未实施（如实）**：`configManager.env` 存量 **214** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

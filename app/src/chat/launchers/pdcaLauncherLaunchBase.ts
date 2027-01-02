@@ -9,7 +9,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel';
 import { resolveDataDir } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { PlanDrivenLoop } from '@modules/tasks';
 import { persistDemandDeliveryText } from '@modules/tasks';
 import type {
@@ -565,12 +565,12 @@ export abstract class PdcaLauncherLaunchBase extends PdcaLauncherHelpersBase {
           {
             // D4（M4）：全局成本护栏配置（PDCA_BUDGET_LIMIT_TOKENS / PDCA_BUDGET_POLICY）
             budgetLimitTokens: (() => {
-              const raw = configManager.env('PDCA_BUDGET_LIMIT_TOKENS');
+              const raw = getRuntimeConfig<string>('pdca.budgetLimitTokens');
               const val = raw && !isNaN(Number(raw)) ? Number(raw) : 0;
               return Math.max(0, val);
             })(),
             budgetPolicy:
-              configManager.env('PDCA_BUDGET_POLICY') === 'warn'
+              getRuntimeConfig<string>('pdca.budgetPolicy') === 'warn'
                 ? 'warn'
                 : 'terminate',
           },

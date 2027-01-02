@@ -149,7 +149,7 @@ export class IndexManager {
         if (fm.id) id = fm.id;
         if (fm.summary) summary = fm.summary;
       } catch (_err) {
-        // 无法读取时使用默认值
+        // @ignore-catch — 文档无法读取时使用默认索引字段
       }
 
       const list = byKind.get(kind) || [];
@@ -225,7 +225,7 @@ export class IndexManager {
         if (fm.summary) summary = fm.summary;
         if (fm.kind) kind = fm.kind;
       } catch (_err) {
-        /* 忽略 */
+        // @ignore-catch — 文档无法读取时跳过 frontmatter 补充
       }
 
       const kindTag = kind ? `[${kind}] ` : '';
@@ -292,6 +292,7 @@ export class IndexManager {
       try {
         existingLog = await readFile(logFile, 'utf-8');
       } catch (_err) {
+        // @ignore-catch — 旧日志读取失败时按空日志继续
         existingLog = '';
       }
     }
@@ -355,6 +356,7 @@ export class IndexManager {
 
       return lines.slice(-safeCountValue);
     } catch (_err) {
+      // @ignore-catch — 日志读取失败时按无日志返回 []
       return [];
     }
   }
@@ -392,6 +394,7 @@ export class IndexManager {
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch (_err) {
+      // @ignore-catch — 目录不可读时跳过遍历
       return;
     }
     for (const entry of entries) {

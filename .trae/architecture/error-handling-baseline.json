@@ -13,8 +13,8 @@
     "reported": 4841,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1142,
-    "silent": 1232
+    "ignoreCatch": 1147,
+    "silent": 1227
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -545,7 +545,6 @@
     "packages/knowledge/src/knowledge/CompileProgressTracker.ts": 4,
     "packages/knowledge/src/knowledge/evidence/EvidenceLocator.ts": 1,
     "packages/knowledge/src/knowledge/faq/faqRows.ts": 1,
-    "packages/knowledge/src/knowledge/IndexManager.ts": 5,
     "packages/knowledge/src/knowledge/ingestion/extractors/PdfOcrExtractor.ts": 1,
     "packages/knowledge/src/knowledge/ingestion/FileIngestionService.ts": 5,
     "packages/knowledge/src/knowledge/KnowledgeBaseRegistry.ts": 2,

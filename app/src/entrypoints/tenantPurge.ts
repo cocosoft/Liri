@@ -24,7 +24,7 @@ import { join } from 'node:path';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { resolveDataDir, resolveDbPath } from '@openliri/infra/environment';
+import { resolveDataSubDir, resolveDbPath } from '@openliri/infra/environment';
 import { safePathSegment } from '@openliri/infra/security/identity';
 import {
   validatePurgeableTenantId,
@@ -247,7 +247,7 @@ export async function purgeTenant(
 
   // ── 5. 最后删分区目录（会话 / 事件 / 租户库 / 预算状态 / 审计 / 凭据 / 工作区）──
   const tenantRoot = join(
-    resolveDataDir(),
+    resolveDataSubDir(''),
     'tenants',
     safePathSegment(normalized)
   );
@@ -304,7 +304,7 @@ function purgeOwnedProjects(
   ownerPrefix: string,
   blocked: Array<{ path: string; error: string }>
 ): number {
-  const projectsRoot = join(resolveDataDir(), 'projects');
+  const projectsRoot = resolveDataSubDir('projects');
   if (!existsSync(projectsRoot)) return 0;
 
   let removed = 0;

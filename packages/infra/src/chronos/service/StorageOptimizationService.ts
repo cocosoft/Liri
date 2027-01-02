@@ -15,7 +15,7 @@ import {
 } from 'fs/promises';
 import { join, dirname } from 'path';
 import { existsSync } from 'fs';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { resolveDataSubDir } from '@openliri/infra/environment';
 
 const logger = getLogger('chronos:storage');
 
@@ -59,13 +59,13 @@ export interface StorageStats {
 export class StorageOptimizationService {
   private static instance: StorageOptimizationService;
   private config: StorageConfig = {
-    fileStoragePath: join(resolveDataDir(), 'chronos_tasks.json'),
+    fileStoragePath: join(resolveDataSubDir(''), 'chronos_tasks.json'),
     enableFileStorage: true,
     enableCache: true,
     cacheTTLMs: 60000,
     maxCacheSize: 1000,
     persistCache: false,
-    cacheFilePath: join(resolveDataDir(), 'chronos_cache.json'),
+    cacheFilePath: join(resolveDataSubDir(''), 'chronos_cache.json'),
   };
 
   private memoryCache: Map<string, CacheItem<unknown>> = new Map();

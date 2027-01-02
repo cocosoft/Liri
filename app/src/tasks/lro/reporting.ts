@@ -12,7 +12,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { resolveDataSubDir } from '@openliri/infra/environment';
 import { taskOrchestrator } from '../TaskOrchestrator';
 import type { PlanProgress, PlanStep } from '../TaskOrchestrator';
 import { generateAuditReport } from '../AuditReport';
@@ -81,7 +81,7 @@ export function renderAuditReport(view: PdcaReportView): AuditReport {
  */
 export function persistAuditReportFile(report: AuditReport): void {
   try {
-    const dir = join(resolveDataDir(), 'task-audits');
+    const dir = resolveDataSubDir('task-audits');
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(dir, `${report.taskId}.json`),
@@ -106,7 +106,7 @@ export function persistAuditReportFile(report: AuditReport): void {
  */
 export function readAuditReportFile(taskId: string): AuditReport | null {
   try {
-    const p = join(resolveDataDir(), 'task-audits', `${taskId}.json`);
+    const p = join(resolveDataSubDir('task-audits'), `${taskId}.json`);
     if (!existsSync(p)) return null;
     return JSON.parse(readFileSync(p, 'utf-8')) as AuditReport;
   } catch (err) {

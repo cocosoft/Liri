@@ -5,7 +5,10 @@
  */
 
 import { join } from 'path';
-import { resolveMemoryDir } from '@openliri/infra/environment';
+import {
+  resolveGlobalMemoryDir,
+  resolveMemoryDir,
+} from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
 import { readFileSync, existsSync, mkdirSync } from 'fs';
 import {
@@ -408,7 +411,7 @@ export function buildMemoryPrompt(params: {
 export function buildAutoMemoryPrompt(): string {
   // P0-1（2026-11-25）：真实条目目录是 `<data>/memory/global`（MemoryStoreImpl），
   // 原实现指向 `<项目根>/memory` ⇒ 永远读不到索引（空提示）。
-  const memoryDir = join(resolveMemoryDir(), GLOBAL_MEMORY_SUBDIR);
+  const memoryDir = resolveGlobalMemoryDir();
   return buildMemoryPrompt({ displayName: '自动记忆', memoryDir });
 }
 
@@ -422,7 +425,7 @@ export class MemoryPromptBuilder {
    * @returns 系统提示文本
    */
   buildSystemPrompt(memoryDir?: string): string {
-    const dir = memoryDir || join(resolveMemoryDir(), GLOBAL_MEMORY_SUBDIR);
+    const dir = memoryDir || resolveGlobalMemoryDir();
     return buildMemoryPrompt({
       displayName: '持久记忆',
       memoryDir: dir,

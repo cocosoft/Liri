@@ -8,7 +8,10 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { resolveAiAccess } from '@openliri/kernel/spi';
 import { existsSync, readFileSync } from 'fs';
 import { MemoryPrefetchQueue } from '../services/MemoryPrefetchQueue';
-import { resolveDataDir, resolvePyappHome } from '@openliri/infra/environment';
+import {
+  resolveMemoryDir,
+  resolveUserSettingsPath,
+} from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error/handleError';
 import {
   encodePayload,
@@ -144,7 +147,7 @@ export const MEMORY_SEARCH_DEFAULTS: MemorySearchConfig = {
  * 优先级：settings.json.memory.search > MEMORY_SEARCH_DEFAULTS
  */
 export function loadMemorySearchConfig(): MemorySearchConfig {
-  const settingsPath = path.join(resolvePyappHome(), 'settings.json');
+  const settingsPath = resolveUserSettingsPath();
 
   try {
     if (!existsSync(settingsPath)) {
@@ -406,7 +409,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    * @param vectorPersistence 可选的向量持久化端口（缺省 ⇒ 不落库，零行为变更）
    */
   constructor(
-    memoryDir: string = path.join(resolveDataDir(), 'memory'),
+    memoryDir: string = resolveMemoryDir(),
     searchConfig?: MemorySearchConfig,
     vectorPersistence?: MemoryVectorPersistencePort
   ) {

@@ -30,7 +30,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { resolveDataSubDir } from '@openliri/infra/environment';
 import { readUtilEnv } from '../utils/envAccess';
 import { getLogger } from '@openliri/kernel/loggerFacade';
 // 2026-09-30 G2 倒挂收口：预期中断判据已下沉 core 侧（core 层不得引 infra 层，判据零依赖故可共用）
@@ -114,7 +114,7 @@ export function readLastAbnormalExit(): AbnormalExitRecord | null {
 }
 
 function abnormalExitFile(): string {
-  return path.join(resolveDataDir(), 'last-abnormal.json');
+  return path.join(resolveDataSubDir(''), 'last-abnormal.json');
 }
 
 /** 记录异常退出痕迹（覆盖式，保留最近一次，同步写盘保证落盘；filePath 可注入便于测试） */
@@ -134,7 +134,7 @@ export function recordAbnormalExit(
 }
 
 function exitFile(): string {
-  return path.join(resolveDataDir(), 'last-exit.json');
+  return path.join(resolveDataSubDir(''), 'last-exit.json');
 }
 
 /** 记录当前进程退出信息（同步写盘，保证退出前完成） */

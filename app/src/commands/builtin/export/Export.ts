@@ -8,7 +8,7 @@
 
 import { join } from 'path';
 import { writeFileSync } from 'fs';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { resolveDataSubDir } from '@openliri/infra/environment';
 import type { CommandContext } from '@modules/commands';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -223,7 +223,7 @@ async function handleStatus(context: CommandContext) {
       '==============',
       '',
       `对话消息数: ${msgCount}`,
-      `导出目录: ${resolveDataDir()}`,
+      `导出目录: ${resolveDataSubDir('')}`,
       `默认编码: UTF-8`,
       `支持格式: 纯文本 (.txt), JSON (.json)`,
       '',
@@ -238,7 +238,7 @@ async function handleStatus(context: CommandContext) {
 async function handleJsonExport(context: CommandContext) {
   const timestamp = formatTimestamp(new Date());
   const filename = `conversation-${timestamp}.json`;
-  const filepath = join(resolveDataDir(), filename);
+  const filepath = join(resolveDataSubDir(''), filename);
 
   const messages = (context.messages || []) as MsgLike[];
 
@@ -283,7 +283,7 @@ async function handleExport(filenameArg: string, context: CommandContext) {
     const finalFilename = filenameArg.endsWith('.txt')
       ? filenameArg
       : filenameArg.replace(/\.[^.]+$/, '') + '.txt';
-    filepath = join(resolveDataDir(), finalFilename);
+    filepath = join(resolveDataSubDir(''), finalFilename);
   } else {
     const firstPrompt = extractFirstPrompt(context);
     const timestamp = formatTimestamp(new Date());
@@ -298,7 +298,7 @@ async function handleExport(filenameArg: string, context: CommandContext) {
       defaultFilename = `conversation-${timestamp}.txt`;
     }
 
-    filepath = join(resolveDataDir(), defaultFilename);
+    filepath = join(resolveDataSubDir(''), defaultFilename);
   }
 
   writeFileSync(filepath, content, { encoding: 'utf-8' });

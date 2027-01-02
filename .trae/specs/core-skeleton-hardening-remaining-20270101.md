@@ -238,3 +238,25 @@ DT-0 分类 + DT-1/2 只处理会话迭代当前要退役的旧存储；DT-4 加
    - 独立发现：feature flag 死配置 + error-handling baseline 治理。
 3. **后续 milestone**：全量日志审计迁移、文件型指标迁移、303 处直接路径拼接迁移、旧轨存量清理按 owner/基线分批燃烧。
 4. **验收**：每项以负向门禁（第二实现/绕过/fallback 必红）+ 测试/读数证明；不把“新模块上线”当作完成，必须以旧路径删除/基线下降为准；XLA Harness 作为只读验证，不并入运行时。
+
+---
+
+## 7. LOG-2/LOG-3 审计日志 sink 登记与门禁进展（2027-01-02，#2944）
+
+- 新增 `.trae/architecture/audit-log-sink-registry.json`：自动扫描生产源码的 `*AuditLogger.ts(x)`，当前登记 **5 个 AuditLogger 实现**：
+  - `app/src/commands/framework/CommandAuditLogger.ts`（内存 ring，maxEntries=10000，无直接文件写入）；
+  - `packages/infra/src/security/SecurityAuditLogger.ts`（`security-audit.log`，10MB × 10 份，阈值引用 `LOG_RETENTION_POLICY`）；
+  - `packages/office/src/office/doc/audit/OfficeAuditLogger.ts`（按日 JSONL，无自动时间清理，待 owner 接入 retention）；
+  - `packages/office-doc/src/office-doc/audit/OfficeAuditLogger.ts`（与 office 包同源重复，`duplicateOf` 已登记）；
+  - `packages/knowledge/src/knowledge/KnowledgeAuditLogger.ts`（`data/knowledge-audit.log`，`rotateJsonlFileIfNeeded` + retention/maxBytes）。
+  - 每个 sink 登记 `symbol` / `owner` / `purpose` / `format` / `storage` / `rotation` / `retention` / `redaction` / `query`，`duplicateOf` 必须指向已登记实现。
+- 新增负向门禁 `app/tests/gates/auditLogSinkRegistry.test.ts`：
+  - 扫描全部生产 `*AuditLogger.ts(x)`，**未登记即失败**；契约字段缺失、登记文件不存在、`duplicateOf` 悬空均失败；
+  - 核对 `.trae/architecture/direct-file-write-sinks-baseline.json` 每条 `file/owner/reason` 完整；
+  - 负向自证：新增 `packages/x/src/FooAuditLogger.ts` 未登记必报；
+  - 运行结果：**2 pass / 0 fail（129 expects）**。
+- 验证：`bun test tests/gates/auditLogSinkRegistry.test.ts` 通过；应用 ESLint 对测试 `--fix` 通过。
+- 边界（本 issue 保持开启）：
+  - 本轮完成 LOG-2/LOG-3 的分类登记与新增门禁；直接文件写入仍由 `direct-file-write-sinks-baseline.json` 冻结（只减不增）；
+  - LOG-1/LOG-2 的统一 sink/audit adapter 收敛、LOG-3 存量直接写入迁移，以及 LOG-4 其余 sink 的轮转/保留/查询收口仍待推进；
+  - 两份 `OfficeAuditLogger` 尚未合并，仅登记为 `duplicateOf` 关系。

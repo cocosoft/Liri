@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "owner": "core-skeleton-governance",
+  "reviewBy": "2027-06-30",
+  "reason": "2027-01-02 #2944 LOG-2/LOG-3：登记全部 AuditLogger 实现及格式/落盘/轮转/保留/脱敏/查询契约；新增未登记 AuditLogger 门禁阻断。直接文件写入 sink 另由 direct-file-write-sinks-baseline.json 冻结。",
+  "sinks": {
+    "app/src/commands/framework/CommandAuditLogger.ts": {
+      "symbol": "CommandAuditLogger / commandAuditLogger",
+      "owner": "commands",
+      "purpose": "命令执行审计（command.executed/completed/failed/cancelled/rejected、permission.denied、sensitive.access）",
+      "format": "structured AuditEntry in-memory ring (maxEntries=10000); export json/csv/text",
+      "storage": "process memory only (no direct file write)",
+      "rotation": "ring buffer maxEntries=10000",
+      "retention": "process lifetime (auto-evicted beyond maxEntries)",
+      "redaction": "caller supplies resultSummary/securityContext; no file persistence",
+      "query": "class methods filter/export/getStats",
+      "duplicateOf": null
+    },
+    "packages/infra/src/security/SecurityAuditLogger.ts": {
+      "symbol": "logSecurityAuditEvent / logSecurityBlock / queryAuditLogs / getAuditLogStats / clearAuditLogs",
+      "owner": "security",
+      "purpose": "命令级安全决策/拦截审计与查询（security-audit.log）",
+      "format": "JSON lines (SecurityAuditEvent)",
+      "storage": "security-logs/security-audit.log",
+      "rotation": "rotateLogIfNeeded，10MB × 10 份，阈值引用 LOG_RETENTION_POLICY",
+      "retention": "LOG_RETENTION_POLICY.maxRotatedFiles / maxFileSizeBytes",
+      "redaction": "truncateCommand 截断命令；敏感字段由事件构造方最小化",
+      "query": "queryAuditLogs / getAuditLogStats / clearAuditLogs",
+      "duplicateOf": null
+    },
+    "packages/office/src/office/doc/audit/OfficeAuditLogger.ts": {
+      "symbol": "OfficeAuditLogger.record",
+      "owner": "office",
+      "purpose": "办公文档审计（who/when/what/result；邮件不记正文）",
+      "format": "JSON lines (AuditEntry)",
+      "storage": "office/audit/YYYY-MM-DD.jsonl",
+      "rotation": "按日切文件；无自动时间清理（待按目录 owner 接入 retention）",
+      "retention": "按日文件保留，待 owner 决策/接入 ST-3",
+      "redaction": "邮件仅记录收件人数/主题哈希/发送结果，不记正文",
+      "query": "文件直读（office 文档 owner）",
+      "duplicateOf": "packages/office-doc/src/office-doc/audit/OfficeAuditLogger.ts"
+    },
+    "packages/office-doc/src/office-doc/audit/OfficeAuditLogger.ts": {
+      "symbol": "OfficeAuditLogger.record",
+      "owner": "office-doc",
+      "purpose": "办公文档审计（office-doc 包源，与 office 包同源重复）",
+      "format": "JSON lines (AuditEntry)",
+      "storage": "office/audit/YYYY-MM-DD.jsonl",
+      "rotation": "按日切文件；无自动时间清理（待按目录 owner 接入 retention）",
+      "retention": "按日文件保留，待 owner 决策/接入 ST-3",
+      "redaction": "邮件仅记录收件人数/主题哈希/发送结果，不记正文",
+      "query": "文件直读（office-doc 文档 owner）",
+      "duplicateOf": "packages/office/src/office/doc/audit/OfficeAuditLogger.ts"
+    },
+    "packages/knowledge/src/knowledge/KnowledgeAuditLogger.ts": {
+      "symbol": "writeAuditLog",
+      "owner": "knowledge",
+      "purpose": "知识库写操作审计（create/update/delete/export）",
+      "format": "JSON lines (AuditLogEntry)",
+      "storage": "data/knowledge-audit.log",
+      "rotation": "rotateJsonlFileIfNeeded：KNOWLEDGE_AUDIT_LOG_RETENTION_MS / KNOWLEDGE_AUDIT_LOG_MAX_BYTES",
+      "retention": "KNOWLEDGE_AUDIT_LOG_RETENTION_MS + maxBytes 轮转",
+      "redaction": "仅记录 title/filePath/domain/sessionId/toolCallId/reason/result，不写正文",
+      "query": "文件直读（knowledge owner）",
+      "duplicateOf": null
+    }
+  },
+  "directFileSinkBaseline": ".trae/architecture/direct-file-write-sinks-baseline.json"
+}

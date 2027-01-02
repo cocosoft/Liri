@@ -53,6 +53,8 @@ const MAX_SAMPLES_PER_FILE = 3;
  */
 const GENERATED_EXEMPT: readonly string[] = [
   '.trae/architecture/tool-governance-matrix.md',
+  // CFG-5：由 scripts/gen-env-naming-registry.ts 生成的 321 行宽表格（人工不编辑）
+  '.trae/architecture/env-naming-registry.md',
 ];
 
 /** 汇总观测面（相对仓库根的 `/` 分隔路径），仅保留真实存在的文件 */

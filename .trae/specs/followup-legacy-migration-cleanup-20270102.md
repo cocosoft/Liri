@@ -143,7 +143,7 @@
 - 测试：全量 `bun test`（app，工作树含外部并发暂存 43 项）：**21888 pass / 30 skip / 206 fail / 7 errors**，3787 文件，591.53s。失败分布 99 个文件（205 去重 `(file,test)` 对 + unnamed hook），集中在既有/外部范围（tools/AgentTool swarm、chat 编排循环、http/cost、auth/register、tool schema、MCP 子进程追踪、knowledge FAQ/SourceChunk 源码门禁、memoryDreamKnowledgeSync 等）；**本次清理直接覆盖的 tasks/db（goalMetrics/workItems/taskSchemaIndexes）、tests/channels、cache/config、settlement/eventLogStore/eventLogReadStore、memory 扁平文件、kernelFork 均无失败**。`tests/tasks/cron/CronParser` 全量中 2 例失败但孤立运行 14 pass / 0 fail（环境/外部噪声）。7 errors 为 waitFor 超时、Windows EBUSY 清理、CLI 缺参、evals 源资格线等，与清理无关。
 - 结论：#7 完成。除上述已记录的外部并发/既有失配外，类型检查与本次清理相关测试均通过；失败日志见 `.superpowers/sdd/config-env-hardening-20270102/full-test-cleanup7.log`、去重清单 `full-test-failures.txt`、根 typecheck 日志 `root-typecheck-cleanup7.log`（均 gitignored 台账目录）。
 
-### 8. 运行态验证（涉及后端运行时改动时）
+### 8. ✅ 已完成（2027-01-02）：运行态验证
 
 执行步骤：
 1. 读取 `C:\Users\csdnc\.pyapp\data\runtime-health.json` 获取当前 PID。
@@ -153,6 +153,13 @@
    - `GET http://127.0.0.1:18990/health` 返回 200
    - `GET http://127.0.0.1:18990/v1/sessions?lite=true&paginated=1&limit=2` 返回 200
 5. 如涉及前端构建产物，同步构建/刷新验证。
+
+**结果（2027-01-02）**：
+- 旧后端：读取 `C:\Users\csdnc\.pyapp\data\runtime-health.json` 得到 PID 8676（`bun app/src/main.ts daemon --http-port 18990`，buildCommit `52c9c9c3fb`）；确认命令行后停止该进程，18990 端口已释放（`/health` 不可达）。
+- 新后端：在 `app` 目录执行 `bun run src/main.ts daemon`，PID 21364（命令行 `bun run src/main.ts daemon`），约 1s 后 `/health` 200；启动日志“启动完成 (1219ms)”，无启动失败（仅有 OAuth 预连接 ENOTFOUND、SiliconFlow/智谱凭据未配置、Ollama 未连接、BASH_INTERPRETER_GUARD 默认关等既有环境告警）。强制停止旧进程使新进程记录了一次 stale lock / last-abnormal（预期）。
+- `runtime-health.json`：`pid=21364`、`buildCommit=60fa406745`（= 重启时 HEAD，`buildCommitSource=git`）、`startedAt=2027-01-02T05:12:22.089Z`、`appVersion=0.4.0`。
+- 端点：`GET http://127.0.0.1:18990/health` → **200**（`status:"ok", service:"LocalHTTPService"`）；`GET http://127.0.0.1:18990/v1/sessions?lite=true&paginated=1&limit=2` → **200**（`items[1]`, `total=1`, `limit=2`, `offset=0`）。
+- 说明：本次未改前端构建产物，无需前端构建；新 daemon 作为本会话托管后台任务继续运行。后续 #9 仅文档提交，daemon 的 buildCommit 保持 `60fa406745`。
 
 ### 9. 收尾
 

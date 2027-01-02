@@ -138,3 +138,17 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`cd app && bun run lint:env-access` → ✅；`bun test tests/gates/envAccessGate.test.ts tests/config/runtimeConfigRegistry.test.ts` → 20 pass；`bun test tests/ai` → 738 pass / 3 fail（`translateStreamSingleErrorFrame` 单跑通过=并行偶发；`balanceRecurringWarn` 的 `LIRI_HOME` 重定向断言与 `providerManagerOwnerScope` 的 SQL 数量断言未触及相关文件，属既有/并行失败）；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`lint:arch` 0 错；`lint:doc-code` ✅（45 断言）。
 
 **尚未实施（如实）**：CFG-2 存量仍 233 处 / 152 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中（新增 key 已阻断，存量逐批迁往 `getRuntimeConfig` 未做）；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 10. 实施记录（2027-01-02，第四批 · 默认 env 注入与快照）
+
+- **CFG-2 迁移（17 处 / 4 文件）**：
+  - `packages/infra/src/utils/envAccess.ts` 新增 `readUtilEnvSnapshot()`（与 `configManager.envSnapshot()` 等价、返回浅拷贝；等价性由 `app/tests/utils/envAccess.test.ts` 新增 1 例守护）。
+  - `packages/infra/src/utils/promptEvolution.ts`：11 处 `env = process.env` 默认参数 + 1 处 `options?.env ?? process.env` → `readUtilEnvSnapshot()`（12 处）。
+  - `app/src/ai/UsageTracker.ts`：2 处默认参数 → `configManager.envSnapshot()`。
+  - `app/src/ai/credentials/CredentialSource.ts`：`Object.entries(process.env)` → `Object.entries(configManager.envSnapshot())`。
+  - `app/src/ai/prompts/PlatformHints.ts`：`SHELL`/`ComSpec`、`USER`/`USERNAME` 读取 → `configManager.envSnapshot()`。
+- **CFG-6 基线下降**：非 allowlist 直接 `process.env` 冻结面 **233 处 / 152 文件 → 217 处 / 148 文件**（总扫描 383 处 / 184 文件；allowlist 36 文件；`configManager.env` 字面量 key 335 个；注册表 12 个 envVar）。
+
+**验证（实跑）**：`cd app && bun run lint:env-access` → ✅；定向测试 29 pass（`tests/utils/envAccess.test.ts`、`tests/utils/promptEvolution.test.ts`、`tests/ai/usagePersistenceGuard.test.ts`、`tests/environment/environmentProfile.test.ts`）；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`tests/tools/toolNameLists.test.ts` 28 pass / 1 fail（既有 `COMPACTABLE_TOOL_NAMES` 清单断言，与本批无关）。
+
+**尚未实施（如实）**：CFG-2 存量仍 217 处 / 148 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中；CFG-4 分层收口与 CFG-5 全量规范同步待续。

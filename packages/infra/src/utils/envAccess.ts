@@ -17,3 +17,18 @@
 export function readUtilEnv(name: string): string | undefined {
   return process.env[name];
 }
+
+/**
+ * 读取整份 env 的浅拷贝（与 `ConfigManager.envSnapshot()` 语义等价）。
+ *
+ * 供 utils 层的"默认 env 注入"使用（如 `promptEvolution` 的 `env = ...` 默认参数）：
+ * 调用方显式传入 env 时行为不变；未传时得到一份与 `process.env` 当前值一致、
+ * 但无法借以改写进程环境的快照。等价性由 `tests/utils/envAccess.test.ts` 守护。
+ */
+export function readUtilEnvSnapshot(): Record<string, string> {
+  const snapshot: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) snapshot[key] = value;
+  }
+  return snapshot;
+}

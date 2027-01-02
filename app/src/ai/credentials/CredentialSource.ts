@@ -4,6 +4,8 @@
  * 从多个来源发现和加载 API 凭证
  */
 
+import { configManager } from '@openliri/infra/config';
+
 /**
  * 凭证来源类型
  */
@@ -75,7 +77,7 @@ export class CredentialSource {
     const entries: CredentialSourceEntry[] = [];
     const now = Date.now();
 
-    for (const [key, value] of Object.entries(process.env)) {
+    for (const [key, value] of Object.entries(configManager.envSnapshot())) {
       if (!value || value.length < 10) continue;
 
       const isMatch = this.matchesEnvPattern(key);

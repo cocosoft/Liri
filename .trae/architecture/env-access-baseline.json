@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第三批：app/src/ai 域迁移 14 处（ModelManagementBootstrap 动态密钥→configManager.env；FAL/Replicate/Stability 凭据→注册表/configManager.env；detectUnifiedProviders 环境扫描→configManager.envSnapshot）；新增 ai.replicate.apiToken / ai.stability.apiKey 两个 secret key",
-  "generatedAt": "2027-01-02T00:08:08.995Z",
+  "reason": "CFG 第四批：promptEvolution 11 处默认 env 注入点 + options?.env ?? process.env 1 处 -> readUtilEnvSnapshot（utils/envAccess 新增快照适配器，与 configManager.envSnapshot 等价）；UsageTracker 2 处、CredentialSource 1 处、PlatformHints 2 处改 configManager.envSnapshot()",
+  "generatedAt": "2027-01-02T00:26:35.392Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -71,10 +71,7 @@
   ],
   "files": {
     "app/src/acp/client.ts": 2,
-    "app/src/ai/UsageTracker.ts": 2,
-    "app/src/ai/credentials/CredentialSource.ts": 1,
     "app/src/ai/models/ModelManager.ts": 2,
-    "app/src/ai/prompts/PlatformHints.ts": 2,
     "app/src/chat/ChatManager.ts": 1,
     "app/src/chat/ReActToolLoop.ts": 1,
     "app/src/chat/multiFilePatchWarden.ts": 2,
@@ -166,7 +163,6 @@
     "packages/infra/src/utils/caCerts.ts": 4,
     "packages/infra/src/utils/computerUse/LinuxAdapter.ts": 1,
     "packages/infra/src/utils/parentLiveness.ts": 1,
-    "packages/infra/src/utils/promptEvolution.ts": 11,
     "packages/infra/src/utils/toolContract/outputSchemaValidation.ts": 1,
     "packages/kernel/src/core/featureFlags.ts": 3,
     "packages/kernel/src/core/ports.ts": 3,
@@ -228,19 +224,7 @@
       "category": "business",
       "owner": "acp"
     },
-    "app/src/ai/UsageTracker.ts": {
-      "category": "business",
-      "owner": "ai"
-    },
-    "app/src/ai/credentials/CredentialSource.ts": {
-      "category": "credentials",
-      "owner": "ai"
-    },
     "app/src/ai/models/ModelManager.ts": {
-      "category": "business",
-      "owner": "ai"
-    },
-    "app/src/ai/prompts/PlatformHints.ts": {
       "category": "business",
       "owner": "ai"
     },
@@ -605,10 +589,6 @@
       "owner": "infra"
     },
     "packages/infra/src/utils/parentLiveness.ts": {
-      "category": "business",
-      "owner": "infra"
-    },
-    "packages/infra/src/utils/promptEvolution.ts": {
       "category": "business",
       "owner": "infra"
     },

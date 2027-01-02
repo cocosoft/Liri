@@ -60,6 +60,7 @@ export function probeExternalModule(request: string): boolean {
       require.resolve(request);
       return true;
     } catch {
+      // @ignore-catch — require.resolve 探测失败时按模块不可用返回 false
       return false;
     }
   }
@@ -92,6 +93,7 @@ export function loadSharp(): typeof import('sharp') {
     _sharp = require('sharp') as typeof import('sharp');
     return _sharp;
   } catch (err) {
+    // @ignore-catch — sharp 原生 require 失败时暂存错误继续其它解析路径
     _sharpError = err as Error;
   }
   if (!isCompiledBinary) {
@@ -101,6 +103,7 @@ export function loadSharp(): typeof import('sharp') {
       _sharpError = null;
       return _sharp;
     } catch (err) {
+      // @ignore-catch — 开发态 app 锚点 require 失败时暂存错误继续外部解析
       _sharpError = err as Error;
     }
   }
@@ -109,6 +112,7 @@ export function loadSharp(): typeof import('sharp') {
     _sharpError = null;
     return _sharp;
   } catch (err) {
+    // @ignore-catch — 外部 require 失败时暂存错误并由函数末尾统一抛出
     _sharpError = err as Error;
   }
   throw _sharpError;
@@ -139,6 +143,7 @@ export function loadExternal(name: string): unknown {
   try {
     return getExternalRequire()(name);
   } catch (err) {
+    // @ignore-catch — 外部 require 失败时回退 Node 兼容层 require
     // 尝试3：Node 兼容层 require（pyapp.ts 已注册 Module._resolveFilename hook，
     // 编译产物中会重定向到 exe 同级 node_modules）
     return require(name);
@@ -157,6 +162,7 @@ export function resolvePdfjsDistPath(): string {
     _pdfjsDist = dirname(require.resolve('pdfjs-dist/package.json'));
     return _pdfjsDist;
   } catch (err) {
+    // @ignore-catch — pdfjs 首次 resolve 失败时暂存错误继续外部解析
     _pdfjsError = err as Error;
   }
   try {
@@ -166,6 +172,7 @@ export function resolvePdfjsDistPath(): string {
     _pdfjsError = null;
     return _pdfjsDist;
   } catch (err) {
+    // @ignore-catch — pdfjs 外部 resolve 失败时暂存错误并由函数末尾统一抛出
     _pdfjsError = err as Error;
   }
   throw _pdfjsError;

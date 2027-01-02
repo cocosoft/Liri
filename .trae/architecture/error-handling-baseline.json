@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 490,
     "structured": 481,
-    "ignoreCatch": 1021,
-    "silent": 1530
+    "ignoreCatch": 1039,
+    "silent": 1512
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -647,7 +647,6 @@
     "packages/office-doc/src/office-doc/edit/OfficeEditTool.ts": 1,
     "packages/office-doc/src/office-doc/officeSentRecorder.ts": 2,
     "packages/office-mail/src/office-mail/doc/officeSentRecorder.ts": 2,
-    "packages/office-mail/src/office-mail/email/EmailReader.ts": 9,
     "packages/office-mail/src/office-mail/email/EmailTool.ts": 1,
     "packages/office-pdf/src/office-pdf/edit/PdfEditOperations.ts": 1,
     "packages/office/src/office/calendar/CalendarMerger.ts": 1,
@@ -655,7 +654,6 @@
     "packages/office/src/office/calendar/ScheduleHook.ts": 3,
     "packages/office/src/office/doc/detection/OfficeCLIDetector.ts": 4,
     "packages/office/src/office/doc/officeSentRecorder.ts": 2,
-    "packages/office/src/office/email/EmailReader.ts": 9,
     "packages/office/src/office/email/EmailTool.ts": 1,
     "packages/plugin-sdk/src/plugin-sdk/providers/AnthropicProvider.ts": 1,
     "packages/plugin-sdk/src/plugin-sdk/providers/OpenAIProvider.ts": 1,

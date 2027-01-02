@@ -325,7 +325,7 @@ export class EmailReader {
       try {
         client.close();
       } catch {
-        /* 忽略 */
+        // @ignore-catch — 关闭收件箱连接失败不影响读取结果
       }
     }
   }
@@ -445,7 +445,7 @@ export class EmailReader {
       try {
         client.close();
       } catch {
-        /* 忽略 */
+        // @ignore-catch — 关闭搜索连接失败不影响搜索结果
       }
     }
   }
@@ -477,12 +477,12 @@ export class EmailReader {
       try {
         await client.logout();
       } catch {
-        /* 忽略：连接失败/已断开时 logout 会抛错 */
+        // @ignore-catch — logout 失败忽略（连接可能已断开）
       }
       try {
         client.close();
       } catch {
-        /* 忽略 */
+        // @ignore-catch — 关闭连接失败不影响标记结果
       }
     }
   }
@@ -508,7 +508,7 @@ export class EmailReader {
       try {
         await client.logout();
       } catch {
-        /* 忽略：连接失败/已断开时 logout 会抛错 */
+        // @ignore-catch — logout 失败忽略（连接可能已断开）
       }
       try {
         client.close();
@@ -579,12 +579,12 @@ export class EmailReader {
       try {
         await client.logout();
       } catch {
-        /* ignore */
+        // @ignore-catch — logout 失败忽略（详情结果已确定）
       }
       try {
         client.close();
       } catch {
-        /* ignore */
+        // @ignore-catch — 关闭连接失败不影响详情读取
       }
     }
   }
@@ -653,12 +653,12 @@ export class EmailReader {
       try {
         await client.logout();
       } catch {
-        /* ignore */
+        // @ignore-catch — logout 失败忽略（附件结果已确定）
       }
       try {
         client.close();
       } catch {
-        /* ignore */
+        // @ignore-catch — 关闭连接失败不影响附件下载
       }
     }
   }

@@ -6,7 +6,7 @@
 - 事实源：`.trae/architecture/env-access-baseline.json`、`scripts/envAccessCore.ts`、`packages/infra/src/config/runtimeConfigRegistry.ts`
 - 前置约束：**无正式用户、无需向后兼容**（project_rules §1.3）；每批独立提交、路径限定 `git add <files>`；不开启并行会话。
 
-## 0. 当前快照（2027-01-02，Round 34 后）
+## 0. 当前快照（2027-01-02，Round 35 后）
 
 | 项 | 值 |
 |---|---|
@@ -99,7 +99,7 @@ infra:30, service:12, infrastructure:11, commands:8, tools:8, tool-runtime:8, ev
 1. `ConfigLayersService`（YAML profile/bundle/home patch）当前是 `UnifiedConfigManager.resolveLayersConfig` 的“合并解析器”，结果返回 CLI（`configHandler.ts` 调用），**尚未作为 ConfigManager 的输入层写回/统一**；需要定方案：合并源注入 ConfigManager，还是冻结为 CLI 诊断能力并明确边界。推荐：将 YAML layers 作为 ConfigManager 输入源之一（owner=infra/config-layers），避免两套运行时配置源。
 2. 决策 `UnifiedConfigManager` 与 `ConfigManager` 分工：若仅 `resolveLayersConfig` 一个方法仍被 CLI 消费，可考虑删除/降级为诊断入口，保留单一实现。
 3. 增加“业务模块不得绕过 accessor 直接读 YAML/配置文件”的门禁（可仿 `lint:env-access` 的扫描/棘轮思路；先盘点直接 `readFileSync` YAML 的调用面）。
-4. 快照 hash 与来源一致性：已有 `RuntimeConfigSnapshot` 的 fingerprint/sourceFingerprint 计算，建议补测试固定“同值同 hash、源变更 hash 变化、snapshot 元信息随 ConfigManager 写入更新”。
+4. ✅ 已完成（2027-01-02，Round 35）：新增 `app/tests/config/runtimeConfigSnapshot.test.ts`（4 例），固定“同值同 hash、源变更 sourceFingerprint 变化、运行时值变 fingerprint 变化、revision 递增、ConfigManager.saveGlobalConfig/mutateConfigFile 写入后快照元信息同步更新”。
 5. 诊断面接入：把 `getConfigOwnershipSnapshot()` / `getRuntimeConfigKeyOwner()` 接到诊断/健康接口（当前仅导出 API）。
 
 ## 4. CFG-5 环境变量命名与文档

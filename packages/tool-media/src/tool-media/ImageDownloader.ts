@@ -9,7 +9,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { configManager } from '@openliri/infra/config';
 import { buildUserAgent } from '@openliri/infra/constants';
 import { handleError } from '@openliri/infra/error/handleError';
-import { resolveCacheDir } from '@openliri/infra/environment';
+import { resolveCacheSubDir } from '@openliri/infra/environment';
 import {
   withRetry,
   DEFAULT_RETRY_CONFIG,
@@ -424,7 +424,7 @@ export class ImageDownloader {
    * 检查缓存
    */
   private checkCache(url: string, traceId: string): ImageDownloadResult | null {
-    const cacheDir = path.join(resolveCacheDir(), CACHE_SUBDIR);
+    const cacheDir = resolveCacheSubDir(CACHE_SUBDIR);
     const hash = createHash('sha256').update(url).digest('hex');
 
     // 查找匹配的缓存文件（不关心扩展名）
@@ -515,7 +515,7 @@ export class ImageDownloader {
    * 获取缓存文件路径
    */
   private getCachePath(url: string, mimeType: string): string {
-    const cacheDir = path.join(resolveCacheDir(), CACHE_SUBDIR);
+    const cacheDir = resolveCacheSubDir(CACHE_SUBDIR);
     const hash = createHash('sha256').update(url).digest('hex');
     // Issue #1320：扩展名仅保留安全字符，避免用户可控 MIME 引入分隔符/.. 逃出缓存目录
     const ext =

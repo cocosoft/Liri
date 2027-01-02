@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveUserCredentialsDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 // C1（2026-10-09）：audit id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
@@ -89,7 +89,7 @@ export class CredentialManager {
 
   constructor(storePath?: string) {
     this.storePath =
-      storePath || path.join(resolvePyappHome(), 'credentials', 'store.enc');
+      storePath || path.join(resolveUserCredentialsDir(), 'store.enc');
     this.encryptionKey = this.loadOrCreateKey();
     this.loadStore();
   }
@@ -264,7 +264,7 @@ export class CredentialManager {
    * 加载或创建加密密钥
    */
   private loadOrCreateKey(): Buffer {
-    const keyPath = path.join(resolvePyappHome(), 'credentials', '.key');
+    const keyPath = path.join(resolveUserCredentialsDir(), '.key');
 
     try {
       if (fs.existsSync(keyPath)) {

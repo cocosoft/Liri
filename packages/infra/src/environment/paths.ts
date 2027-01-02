@@ -439,6 +439,13 @@ export function resolveSessionsDir(
   return join(resolveDataDir(env), 'sessions', worktreeHash);
 }
 
+/** 会话活动 PID 目录（data/sessions/<worktree>/pid/） */
+export function resolveSessionsPidDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveSessionsDir(env), 'pid');
+}
+
 // ==========================================
 // 多租户 P1（2026-10-21）：按请求身份解析存储根
 //
@@ -562,6 +569,13 @@ export function resolveMemoryDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolveDataDir(env), 'memory');
 }
 
+/** 会话记忆目录（data/memory/sessions/） */
+export function resolveSessionMemoriesDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveMemoryDir(env), 'sessions');
+}
+
 /** 团队记忆 */
 export function resolveTeamMemoryDir(
   env: NodeJS.ProcessEnv = process.env
@@ -596,6 +610,14 @@ export function resolveSoulDir(env: NodeJS.ProcessEnv = process.env): string {
 /** 缓存 */
 export function resolveCacheDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolveDataDir(env), 'cache');
+}
+
+/** 缓存子目录（data/cache/<subDir>/） */
+export function resolveCacheSubDir(
+  subDir: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveCacheDir(env), subDir);
 }
 
 /** 安全数据 */
@@ -798,6 +820,13 @@ export function resolveUserExportsDir(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   return join(resolvePyappHome(env), 'exports');
+}
+
+/** 用户凭据目录（~/.pyapp/credentials/） */
+export function resolveUserCredentialsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'credentials');
 }
 
 /** 用户级 bundle 配置目录（~/.pyapp/bundles/） */
@@ -1114,6 +1143,20 @@ export function resolveOutputNotebooksDir(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   return join(resolveOutputDir(env), 'notebooks');
+}
+
+/** Trace 导出目录（~/.pyapp/output/traces/） */
+export function resolveOutputTracesDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveOutputDir(env), 'traces');
+}
+
+/** Trace Viewer 默认输出（~/.pyapp/output/trace-viewer.html） */
+export function resolveTraceViewerOutputPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveOutputDir(env), 'trace-viewer.html');
 }
 
 /** 诊断包输出目录（~/.pyapp/diagnostics/） */

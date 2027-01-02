@@ -43,8 +43,14 @@ import {
   resolveUserProfilesDir,
   resolveUserBundlesDir,
   resolveUserExportsDir,
+  resolveUserCredentialsDir,
   resolveBuiltinSkillsDir,
   resolvePdfPagesTempDir,
+  resolveSessionsPidDir,
+  resolveSessionMemoriesDir,
+  resolveCacheSubDir,
+  resolveOutputTracesDir,
+  resolveTraceViewerOutputPath,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -259,6 +265,7 @@ describe('user path resolvers', () => {
     expect(resolveUserProfilesDir(env)).toContain('profiles');
     expect(resolveUserBundlesDir(env)).toContain('bundles');
     expect(resolveUserExportsDir(env)).toContain('exports');
+    expect(resolveUserCredentialsDir(env)).toContain('credentials');
   });
 
   it('should resolve builtin skills and pdf temp dirs', () => {
@@ -268,6 +275,15 @@ describe('user path resolvers', () => {
     expect(
       resolvePdfPagesTempDir({ LIRI_HOME: '/home/user/.pyapp' })
     ).toContain('pdf-pages');
+    const dataEnv = { LIRI_DATA_DIR: '/data/path' };
+    expect(resolveSessionsPidDir(dataEnv)).toContain('pid');
+    expect(resolveSessionMemoriesDir(dataEnv)).toContain('sessions');
+    expect(resolveCacheSubDir('vision', dataEnv)).toContain('vision');
+    const homeEnv = { LIRI_HOME: '/home/user/.pyapp' };
+    expect(resolveOutputTracesDir(homeEnv)).toContain('traces');
+    expect(resolveTraceViewerOutputPath(homeEnv)).toContain(
+      'trace-viewer.html'
+    );
   });
 
   it('should resolve global memory dir', () => {

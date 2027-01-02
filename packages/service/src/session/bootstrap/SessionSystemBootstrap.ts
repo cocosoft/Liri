@@ -10,8 +10,8 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import {
-  resolveMemoryDir,
-  resolveSessionsDir,
+  resolveSessionMemoriesDir,
+  resolveSessionsPidDir,
 } from '@openliri/infra/environment';
 import { getRuntimeConfig } from '@openliri/infra/config';
 import { SessionMemoryManager } from '../memory/SessionMemoryManager';
@@ -24,7 +24,6 @@ import { getRuntimeCoreApi } from '@openliri/service/runtime/api/coreApiProvider
 import { SessionActivityTracker } from '../activity/SessionActivityTracker';
 import { SessionStateHydrator } from '../hydration/SessionStateHydrator';
 import type { ChatSession } from '@modules/session/types/session';
-import path, { join } from 'path';
 
 const logger = getLogger('session:bootstrap');
 
@@ -55,7 +54,7 @@ export function getSessionStateHydrator(): SessionStateHydrator {
 export function getSessionMemoryManager(): SessionMemoryManager {
   if (!memoryManager) {
     memoryManager = new SessionMemoryManager(
-      join(resolveMemoryDir(), 'sessions'),
+      resolveSessionMemoriesDir(),
       undefined,
       getRuntimeCoreApi()?.getGlobalEmbeddingManager?.()
     );
@@ -74,7 +73,7 @@ export function getSessionActivityTracker(): SessionActivityTracker {
       idleTimeoutMs: 5 * 60 * 1000,
       evictTimeoutMs: 30 * 60 * 1000,
       maxActiveSessions: MAX_ACTIVE_SESSIONS,
-      pidDir: path.join(resolveSessionsDir(), 'pid'),
+      pidDir: resolveSessionsPidDir(),
     });
     activityTracker.start();
     logger.info('SessionActivityTracker started');

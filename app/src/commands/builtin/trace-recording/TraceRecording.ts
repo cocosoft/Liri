@@ -11,7 +11,10 @@ import {
   mkdirSync,
 } from 'fs';
 import { join, resolve } from 'path';
-import { resolveOutputDir } from '@openliri/infra/environment';
+import {
+  resolveOutputTracesDir,
+  resolveTraceViewerOutputPath,
+} from '@openliri/infra/environment';
 import type { CommandContext, CommandResult } from '@modules/commands';
 
 import { handleError } from '@openliri/infra/error';
@@ -340,9 +343,7 @@ const traceRecordingCommand = {
     }
 
     const format = (args[0] || 'md').toLowerCase();
-    const outputDir = args[1]
-      ? resolve(args[1])
-      : join(resolveOutputDir(), 'traces');
+    const outputDir = args[1] ? resolve(args[1]) : resolveOutputTracesDir();
 
     if (!['md', 'json', 'html'].includes(format)) {
       return {
@@ -432,7 +433,7 @@ const traceRecordingCommand = {
 
       const outputFile = args[0]
         ? resolve(args[0])
-        : join(resolveOutputDir(), 'trace-viewer.html');
+        : resolveTraceViewerOutputPath();
 
       const {
         ViewerService,

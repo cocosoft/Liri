@@ -46,6 +46,7 @@ import {
   MOONSHOT_API_V1_BASE_URL,
   XAI_API_V1_BASE_URL,
 } from '@openliri/kernel';
+import { configManager } from '@openliri/infra/config';
 
 const logger = getLogger('ai:modelManagementBootstrap');
 
@@ -187,15 +188,16 @@ async function seedEnvProvidersToDB(dedupNames: Set<string>): Promise<number> {
     let seeded = 0;
 
     for (const preset of ENV_PRESETS) {
-      const apiKey = process.env[preset.key];
+      const apiKey = configManager.env(preset.key);
       if (!apiKey) continue;
 
       const dedupKey = `${preset.name}:${preset.providerType}`;
       if (dedupNames.has(dedupKey)) continue;
 
       const baseUrl =
-        (preset.baseUrlKey ? process.env[preset.baseUrlKey] : undefined) ||
-        preset.defaultBaseUrl;
+        (preset.baseUrlKey
+          ? configManager.env(preset.baseUrlKey)
+          : undefined) || preset.defaultBaseUrl;
 
       try {
         await providerManager.createProvider({
@@ -267,7 +269,7 @@ async function ensureReferencedProviders(
           providerType: preset.providerType as ProviderType,
           baseUrl: preset.baseUrl,
           apiKey: preset.envKey
-            ? process.env[preset.envKey] || undefined
+            ? configManager.env(preset.envKey) || undefined
             : undefined,
           requiresAuth: preset.requiresAuth,
         });

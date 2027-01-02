@@ -164,8 +164,6 @@ export const FEATURE_FLAGS = {
   KAIROS_GITHUB_WEBHOOKS: false,
   /** KAIROS 推送通知 */
   KAIROS_PUSH_NOTIFICATION: false,
-  /** 沙箱模式 */
-  SANDBOX: true,
   /** 离线/无人值守模式：所有交互降级为 Inbox 排队，计划自动审批 */
   UNATTENDED_MODE: false,
 
@@ -447,14 +445,6 @@ export const FEATURE_FLAGS = {
   OVERFLOW_TEST_TOOL: false,
 
   // ───── 安全 ─────
-  /**
-   * **legacy 别名：全仓无读取点**（2026-10-23 如实订正，台账 Q-23）。
-   *
-   * 权限校验常态执行（`PermissionManager` / `PermissionChecker`），**没有**"关掉全部
-   * 校验"的受支持模式 ⇒ 本项不参与任何判定，仅保留以兼容既有 `FEATURE_PERMISSION_CHECKS`
-   * 配置写法（与 `SANDBOX` 同类，见 `project_rules.md §1.4`）。
-   */
-  PERMISSION_CHECKS: true,
   /** 安全扫描 */
   SECURITY_SCAN: true,
   /** 安全审计 */
@@ -493,18 +483,8 @@ export const FEATURE_FLAGS = {
    */
   RESOURCE_GOVERNOR: false,
 
-  // ───── Bash 安全姿态（A2/A4/A5，2026-10-09）─────
-  // A2 = **安全基线**（默认开）；A4/A5 = 灰度（默认关，待启用条件满足）
-  /**
-   * A2：已批准命令**安全复检**（2026-10-09 起默认开 = 安全基线）。
-   *
-   * 开 ⇒ 批准只免"审批交互"（ask 不再重复弹卡），危险命令/AST/沙箱/白名单等硬拦截仍须过。
-   *
-   * **2026-11-06（P0-3）起为 legacy 别名（全仓无读取点）**：硬拦截层自 S1-2 恒执行；
-   * 「批准免交互」由 `BashTool` 按 `isApproved` 决定（旧式把默认值 true 读成"再弹一次 ask"
-   * ⇒ 批准后立刻重弹同一张卡）。保留本项仅为兼容既有配置写法与文档断言。
-   */
-  BASH_APPROVED_REVALIDATE: true,
+  // ───── Bash 安全姿态（A4/A5，2026-10-09）─────
+  // A4 = 灰度（默认关，待启用条件满足）；A5 = 安全基线（默认开）
   /**
    * A4：高能力解释器命令**人工确认**（默认关）。
    *

@@ -42,22 +42,19 @@ gci -Recurse -Include *.ts,*.tsx | % { if ($(gc $_.FullName -Raw) -notmatch "MIT
 > 改这一行的口径时，须同批更新该断言表。
 > 改默认值时必须**同批**更新本表 + 断言表，并在台账登记理由。
 >
-> 清单规模：**25 项**（24 项字面默认值断言 + 1 项自动默认 `LIRI_PLUGIN_REQUIRE_SIGNATURE`；2026-11-14 D2+ 新增 `GOAL_STARTUP_RESUME`（**2026-11-16 起默认开**，重启后目标续接）、D3 新增 `PLAN_STARTUP_RESUME`（**2026-11-16 起默认开**，重启后计划续跑）、`PLAN_SYSTEM_RESUME`（**2026-11-16 起默认开**，续跑走执行器采纳既有计划）；2026-10-26 起：A2/A4/A5 新增三个默认关的 Bash 安全姿态灰度开关；PR2 新增 `EXECUTION_TWO_PHASE_CANCEL`；**P0-3 新增 `CODE_RUN_DEEP_SCAN_STRICT`、P0-2 新增 `CLIENT_STREAM_EXECUTION`；§6-#11 新增 `REQUIRE_BEARER`；T25-07 新增 `CHANNEL_UNTRUSTED_TAINT`（**默认开**，渠道来源 Taint）；T25-08 新增 `PLUGIN_THIRD_PARTY_INPROCESS`（默认关，第三方插件准入闸）与 `PLUGIN_HOST_PROCESS`（**默认开**，第三方插件子进程宿主）；T25-08 P2 新增 `LIRI_PLUGIN_REQUIRE_SIGNATURE`（**信任锚存在即开**，第三方插件清单签名闸）**）。
+> 清单规模：**22 项**（21 项字面默认值断言 + 1 项自动默认 `LIRI_PLUGIN_REQUIRE_SIGNATURE`；2027-01-02 CFG-3 删除死别名 `PERMISSION_CHECKS` / `SANDBOX` / `BASH_APPROVED_REVALIDATE`；2026-11-14 D2+ 新增 `GOAL_STARTUP_RESUME`、D3 新增 `PLAN_STARTUP_RESUME`、`PLAN_SYSTEM_RESUME`；A4/A5 Bash 灰度；PR2 新增 `EXECUTION_TWO_PHASE_CANCEL`；**P0-3 新增 `CODE_RUN_DEEP_SCAN_STRICT`、P0-2 新增 `CLIENT_STREAM_EXECUTION`；§6-#11 新增 `REQUIRE_BEARER`；T25-07 新增 `CHANNEL_UNTRUSTED_TAINT`；T25-08 新增 `PLUGIN_THIRD_PARTY_INPROCESS` 与 `PLUGIN_HOST_PROCESS`；T25-08 P2 新增 `LIRI_PLUGIN_REQUIRE_SIGNATURE`（**信任锚存在即开**，第三方插件清单签名闸）**）。
 
 | 开关 | 默认 | 生效语义 | 回退方式 | 触发条件（何时重开） |
 |------|:----:|---------|---------|:----:|
 | `VERIFIER_FAIL_CLOSED` | `true` | 验证器失败即判失败（**不静默通过**） | `FEATURE_VERIFIER_FAIL_CLOSED=false`（灰度回退旧行为） | — |
-| `PERMISSION_CHECKS` | `true` | **legacy 别名：全仓无读取点**（2026-10-23 如实订正，见台账 Q-23）。权限校验自 PR-0 起由 `PermissionManager`/`PermissionChecker` 常态执行，**不存在**"关掉它"的受支持模式（fail-closed）；本项仅保留以兼容既有 `FEATURE_PERMISSION_CHECKS` 配置写法 | `FEATURE_PERMISSION_CHECKS=false` | — |
 | `SECURITY_SCAN` | `true` | 输入安全扫描 | `FEATURE_SECURITY_SCAN=false` | — |
 | `SECURITY_AUDIT` | `true` | 安全审计留痕 | `FEATURE_SECURITY_AUDIT=false` | — |
-| `SANDBOX` | `true` | **legacy 别名：全仓无读取点**（2026-10-09 如实订正，见台账 L-19）；bash / code_run 的实际沙箱开关为 `sandbox.landlock.{enabled,bashEnabled}`（默认 `true` / **`false`**，见 `.trae/specs/ast-family-phased-plan.md` §8 · R25） | `FEATURE_SANDBOX=false` | — |
 | `UNATTENDED_MODE` | `false` | 无人值守（**默认关**，须显式开启） | `FEATURE_UNATTENDED_MODE=true` | §2-#6 |
 | `OUTPUT_GUARD` | `false` | 输出侧护栏（PII 打码 / 注入回显观测） | `FEATURE_OUTPUT_GUARD=true`；**翻转前须满足 [guardrails-dual-side.md §9.2](../specs/guardrails-dual-side.md) 的 P1–P5 前置**（MIT 协议头邮箱与密钥字段 FP、静默改写、不可逆落盘） | §2-#1 |
 | `OUTPUT_GUARD_BLOCK` | `false` | 护栏改为**阻断**（仅 `OUTPUT_GUARD=true` 时生效） | `FEATURE_OUTPUT_GUARD_BLOCK=true` | §2-#2 |
 | `OUTPUT_GUARD_KEEP_ORIGINAL` | `false` | 护栏**改写审计**（`validation/output_guard_applied`）是否连**原文**一起落盘；**默认只记元数据**（动作/护栏名/原文长度/原文 SHA-256） | `FEATURE_OUTPUT_GUARD_KEEP_ORIGINAL=true`；**开 = 未打码内容落入本地事件日志**（P26-2 P4 隐私取舍） | §2-#3 |
 | `RESOURCE_GOVERNOR` | `false` | 跨会话准入 / 抢占 / 排队（P26-1） | `FEATURE_RESOURCE_GOVERNOR=true` | §2-#4 |
 | `PRO_SECURITY_SUITE` | `false` | 高级安全套件 | `FEATURE_PRO_SECURITY_SUITE=true` | §2-#5 |
-| `BASH_APPROVED_REVALIDATE` | `true` | **legacy 别名：全仓无读取点**（2026-11-06 P0-3 订正）。硬拦截层自 S1-2 起**恒定执行、开关关不掉**；「批准只免审批交互」由 `BashTool` 直接按 `isApproved` 决定（旧式把默认值 `true` 读成"再弹一次 ask"⇒ 批准后立刻重弹同一张卡，无限审批环，真机 `session_mw4sdx7ma4abe32ea4` 实证） | `FEATURE_BASH_APPROVED_REVALIDATE=false`（保留兼容，行为不再变化） | — |
 | `BASH_INTERPRETER_GUARD` | `false` | 高能力**解释器命令**人工确认（node/bun/npm/python/pwsh 等；A4） | `FEATURE_BASH_INTERPRETER_GUARD=true` | §2-#8 |
 | `BASH_APPROVAL_STRICT` | `true` | 批准**严格模式**（禁用命令名级放行，仅精确 hash；A5）—— 2026-10-31 翻为**安全基线**（B3 已把命令名级放行收窄为结构化签名；真实日志「命令名级放行命中」= 0 ⇒ 实用摩擦 ≈ 0） | `FEATURE_BASH_APPROVAL_STRICT=false`（灰度回退旧行为） | — |
 | `EXECUTION_TWO_PHASE_CANCEL` | `false` | 两段式取消（`CANCEL_REQUESTED`→`abort()`→grace→`CANCELLED`；**未确认则保留 lease**，后续消息排队；PR2） | `FEATURE_EXECUTION_TWO_PHASE_CANCEL=true` | §2-#10 |

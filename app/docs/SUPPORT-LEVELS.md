@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 84 | 73 | 11 | 0 |
+| 内建工具 | 85 | 74 | 11 | 0 |
 
 ## 消息通道
 
@@ -74,7 +74,7 @@
 | `agents_list` | core | `app/tests/tools/agentsListCapacityWeight.test.ts`（测试文件名） | read · pass |
 | `ask_user_question` | core | `app/tests/tools/ask-user-question.test.ts`（测试文件名） | discuss · pass |
 | `audio_play` | core | `app/tests/voice/audioPlayback.test.ts`（测试文件名） | read · pass |
-| `bash` | core | `app/tests/permission/bashPermissionInjection.test.ts`（测试文件名） | shell · pass |
+| `bash` | core | `app/tests/sandbox/bashMacOSSandboxGate.test.ts`（测试文件名） | shell · pass |
 | `brief` | core | `app/tests/commands/briefCommand.test.ts`（测试文件名） | write · pass |
 | `broadcast` | community | —（无专属测试） | external · pass |
 | `browser` | core | `app/tests/mcp/browserMcpBridge.test.ts`（测试文件名） | external · pass |
@@ -90,6 +90,7 @@
 | `context_compact` | core | `app/tests/chat/modelCompaction.test.ts`（实现类导入） | write · pass |
 | `create_project` | core | `app/tests/tools/createProjectIdentity.test.ts`（测试文件名） | write · pass |
 | `cron` | core | `app/tests/chronos/cron.test.ts`（测试文件名） | read · pass |
+| `distill_repro` | core | `app/tests/session/distillReproTool.test.ts`（测试文件名） | read · pass |
 | `doc_generate` | core | `app/tests/tools/docGenerateExportPdf.test.ts`（测试文件名） | write · pass |
 | `file_convert` | core | `app/tests/tools/FileConvertTool.test.ts`（测试文件名） | read · pass |
 | `file_delete` | core | `app/tests/tools/fileDeleteTool.test.ts`（测试文件名） | write · pass |

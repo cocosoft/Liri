@@ -309,10 +309,10 @@ describe('featureFlags：三级解析与注入时序', () => {
   });
 
   it('注入可重复覆盖；reset 后回到「未注入」', () => {
-    setBuildVariantFlags({ SANDBOX: false });
-    expect(getBuildVariantFlags()).toEqual({ SANDBOX: false });
-    setBuildVariantFlags({ SANDBOX: true });
-    expect(getBuildVariantFlags()).toEqual({ SANDBOX: true });
+    setBuildVariantFlags({ UNATTENDED_MODE: false });
+    expect(getBuildVariantFlags()).toEqual({ UNATTENDED_MODE: false });
+    setBuildVariantFlags({ UNATTENDED_MODE: true });
+    expect(getBuildVariantFlags()).toEqual({ UNATTENDED_MODE: true });
     resetBuildVariantFlags();
     expect(isBuildVariantFlagsInitialized()).toBe(false);
     expect(getBuildVariantFlags()).toBeNull();

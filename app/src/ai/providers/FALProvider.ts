@@ -43,6 +43,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { randomUUID } from 'crypto';
 import { normalizeByCaps } from '@openliri/infra/utils/normalizeByCaps';
+import { configManager } from '@openliri/infra/config';
 // P3-2（2026-11-15）：视频模型/能力解析外移（纯函数，含单测 `tests/ai/falVideoModelPlan.test.ts`）
 import { resolveFalVideoModelPlan } from './falVideoModelPlan.js';
 
@@ -642,7 +643,7 @@ export class FALProvider extends BaseAIProvider {
     if (this.apiKey) return this.apiKey;
 
     for (const envKey of ['FAL_API_KEY', 'FAL_KEY']) {
-      const val = process.env[envKey];
+      const val = configManager.env(envKey);
       if (val) return val;
     }
     return undefined;

@@ -151,10 +151,8 @@ const ASSERTIONS = [
  */
 const SAFETY_SWITCHES = [
     { name: 'VERIFIER_FAIL_CLOSED', def: true, why: '验证器失败必须判失败（不静默通过）' },
-    { name: 'PERMISSION_CHECKS', def: true, why: '工具执行前权限校验不得默认关闭' },
     { name: 'SECURITY_SCAN', def: true, why: '输入安全扫描不得默认关闭' },
     { name: 'SECURITY_AUDIT', def: true, why: '安全审计留痕不得默认关闭' },
-    { name: 'SANDBOX', def: true, why: '沙箱隔离不得默认关闭' },
     { name: 'UNATTENDED_MODE', def: false, why: '无人值守必须默认关（须显式开启）' },
     {
         name: 'OUTPUT_GUARD',
@@ -169,14 +167,7 @@ const SAFETY_SWITCHES = [
     },
     { name: 'RESOURCE_GOVERNOR', def: false, why: '跨会话抢占/排队须显式开启（默认关 = 零行为变更）' },
     { name: 'PRO_SECURITY_SUITE', def: false, why: '高级安全套件须显式开启' },
-    // A2/A4/A5（2026-10-09）：Bash 安全姿态开关。
-    // A2 于 2026-10-09 由用户裁定**翻转为安全基线**（默认 true；第九轮审查 §七）——
-    // **仍保留本断言**（`def: true`）：防止其被静默翻回默认关（R07-2 默认值固化）。
-    {
-        name: 'BASH_APPROVED_REVALIDATE',
-        def: true,
-        why: '已批准命令安全复检已是**安全基线**（第九轮审查 §七；关 = 已批准命令跳过整套硬拦截）—— 回退须显式改本断言 + project_rules',
-    },
+    // A4/A5（2026-10-09）：Bash 安全姿态开关（A2 死别名已于 2027-01-02 CFG-3 删除）。
     {
         name: 'BASH_INTERPRETER_GUARD',
         def: false,

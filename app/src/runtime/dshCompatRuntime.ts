@@ -11,7 +11,6 @@ import {
   DshBridgeClient,
   DshBridgeSession,
   DshCompatError,
-  DSH_DEFAULT_PROFILE_NAME,
   DshWebProxy,
   DSH_HARDENING_DISABLED_ROWS,
   DSH_STRICT_HARDENING_DISABLED_ROWS,
@@ -24,6 +23,7 @@ import {
   type DshRuntimePaths,
 } from '@openliri/dsh-compat';
 import { resolveDataDir } from '@openliri/infra/environment';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('runtime:dshCompat');
@@ -64,13 +64,18 @@ export interface DshCompatPanelStatus {
 export function isDshCompatEnabled(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
-  return env['LIRI_DSH_COMPAT_ENABLED']?.trim().toLowerCase() !== 'false';
+  return (
+    getRuntimeConfig<string>('runtime.dshCompat.enabled', { env }) !==
+    'disabled'
+  );
 }
 
 export function isDshCompatEager(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
-  return env['LIRI_DSH_COMPAT_ENABLED']?.trim().toLowerCase() === 'true';
+  return (
+    getRuntimeConfig<string>('runtime.dshCompat.enabled', { env }) === 'eager'
+  );
 }
 
 export function registerDshCompatLazyStarter(
@@ -137,8 +142,9 @@ export function requestDshCompatStart(
 export function resolveDshCompatPaths(
   env: NodeJS.ProcessEnv = process.env
 ): DshRuntimePaths {
-  const profileName =
-    env['LIRI_DSH_PROFILE']?.trim() || DSH_DEFAULT_PROFILE_NAME;
+  const profileName = getRuntimeConfig<string>('runtime.dshCompat.profile', {
+    env,
+  });
   return resolveDshRuntimePaths({
     dataRoot: resolveDataDir(env),
     profileName,
@@ -167,15 +173,16 @@ export async function ensureDshCompatBridge(
     const paths = resolveDshCompatPaths();
     const shouldAutoProvision =
       options.autoProvision ??
-      process.env['LIRI_DSH_COMPAT_AUTO_PROVISION'] === 'true';
+      getRuntimeConfig<boolean>('runtime.dshCompat.autoProvision');
     await ensureProvisionedRuntime(paths, {
       autoProvision: shouldAutoProvision,
     });
     await ensureBridgeBundle(paths);
-    const hardeningMode =
-      process.env['LIRI_DSH_COMPAT_HARDENING']?.trim().toLowerCase() ?? '';
+    const hardeningMode = getRuntimeConfig<string>(
+      'runtime.dshCompat.hardening'
+    );
     const patches: string[] = [];
-    if (hardeningMode !== 'false') {
+    if (hardeningMode !== 'disabled') {
       const rows =
         hardeningMode === 'strict'
           ? DSH_STRICT_HARDENING_DISABLED_ROWS
@@ -186,12 +193,14 @@ export async function ensureDshCompatBridge(
       patches.push(writeProviderPatchFile(paths, options.providerPatch));
     }
     patches.push(
-      ...resolveExtraPatchPaths(process.env['LIRI_DSH_COMPAT_EXTRA_PATCHES'])
+      ...resolveExtraPatchPaths(
+        getRuntimeConfig<string>('runtime.dshCompat.extraPatches') || undefined
+      )
     );
     const extraEnv = options.env ?? {};
     const sessionEnv =
       Object.keys(extraEnv).length > 0
-        ? { ...process.env, ...extraEnv }
+        ? { ...configManager.envSnapshot(), ...extraEnv }
         : undefined;
     const session = new DshBridgeSession({
       paths,

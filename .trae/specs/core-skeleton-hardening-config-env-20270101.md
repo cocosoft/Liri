@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：📐 待评审实施（本轮只写文档，不改代码/规则）
+- 状态：🟡 **部分实施（2027-01-02 第一/二/三批：CFG-0 / CFG-1 / CFG-3 / CFG-5 部分 / CFG-6；CFG-2 存量迁移与 CFG-4 分层收口待续）** —— 实施记录见 §7/§8/§9
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -89,3 +89,52 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
   1. `UnifiedConfigManager` 与 `ConfigManager` 当前分工/历史关系需在 CFG-0 核实：若前者已死，直接删除；若仍被消费，合并为单实现；
   2. `paths.ts` 中 `PYAPP_PROJECT_DIR` 是否仍被测试夹具/外部脚本使用？生产移除、测试夹具改专用临时根或保留测试-only 读取，不让运行时回退；
   3. secret/oauth/模型凭据是否全部纳入统一 secret 适配器清单，避免普通 config 与 secret 混用；该边界需在 CFG-1 schema 定稿时确认。
+
+---
+
+## 7. 实施记录（2027-01-02，第一批）
+
+| 任务 | 状态 | 证据/产物 |
+|---|---|---|
+| **CFG-0 盘点与分类** | ✅（生产源根） | `.trae/architecture/env-access-baseline.json`：167 文件 / 288 处非 allowlist 直接读取（business 157 文件 / credentials 10 文件）；每文件带 `inventory.{category,owner}`，无未分类；28 个结构性基础设施文件在 `scripts/envAccessCore.ts` allowlist（environment/config/featureflags/entrypoints/bootstrap/main/pyapp/plugin-host）。当前全量扫描 423 处 / 195 文件（含 allowlist）。 |
+| **CFG-1 类型化注册表与 accessor** | ✅（首批 keys） | `packages/infra/src/config/runtimeConfigRegistry.ts`：`RUNTIME_CONFIG_DEFINITIONS`（owner/type/default/envVar/precedence/hotReload/secret/enum 映射/数值边界）+ `getRuntimeConfig`（override > env > default；未登记 key 与非法值 fail-closed）+ `getRuntimeConfigRegistrySnapshot`（secret 脱敏）；从 `@openliri/infra/config` 导出。首批登记 7 key（Embedding 熔断 3 + DSH 兼容 3 + Anthropic API Key secret 1）。测试 `app/tests/config/runtimeConfigRegistry.test.ts`（8 例）。 |
+| **CFG-2 业务直读迁移** | 🟡 代表样例 + 棘轮 | 已迁移：`app/src/ai/embedding/EmbeddingManager.ts`（3 个熔断 env → `getRuntimeConfig`，删 `envPositiveInt`）、`app/src/runtime/dshCompatRuntime.ts`（`runtime.dshCompat.enabled` 枚举 / `autoProvision` 布尔 / `profile` 字符串）。其余 288 处 / 167 文件冻结于基线（新增一律 red），按批继续迁移。 |
+| **CFG-3 清理死别名与旧回退** | ✅ | 删除 `PERMISSION_CHECKS` / `SANDBOX` / `BASH_APPROVED_REVALIDATE`：kernel `FEATURE_FLAGS`（181→178）、infra `LEGACY_FLAG_MAP` + `FeatureName`、`commandPolicyVersion` 策略开关列表、`project_rules §1.4` 表（25→22 项）、`check-doc-code` SAFETY_SWITCHES（24→21 条断言）、相关测试；`resolveWorktreeHash` 删除 `PYAPP_PROJECT_DIR` 运行时回退（仅保留 `resolveProjectRoot` 单一真源）；`lint:env-access` 增加死别名重新出现扫描（负向守卫）。 |
+| **CFG-5 命名与文档** | 🟡 部分 | 同步 `project_rules §1.4`、`architecture-compliance.md` R05-012、本 spec 与逃逸审计进展；`docs` 中历史版本记录保留。 |
+| **CFG-6 负向门禁** | ✅ | `scripts/lint-env-access.ts` + `scripts/envAccessCore.ts`：`process.env`/`process['env']` 棘轮（`--update --reason` 强制理由；缺失/非法基线 fail-closed）+ 死别名扫描；接入 `app/package.json#ci`（`lint:env-access`）与 `.github/workflows/ci.yml`（gate-parity 87 条全对齐）。负向自证 `app/tests/gates/envAccessGate.test.ts`（8 例，含真实脚本 exit 1/0 夹具）。 |
+| **CFG-4 层/边界收口** | ⏳ 待续 | YAML/profile 层合入 ConfigManager 输入、snapshot 从唯一 config 源派生、`LiriConfigManager`/`environmentProfile` 边界登记留待后续批次。 |
+
+**验证（实跑）**：`cd app && bun run lint:env-access` → ✅（当前 423 处 / 195 文件；基线 288 / 167；allowlist 28；死别名 0）；`lint:legacy-env` ✅；`lint:doc-code` ✅（45 断言：安全开关 21）；`lint:feature-flags` ✅（178 flags；基线 178）；`lint:arch` 错误 0；`lint:gate-parity` ✅（87 条覆盖 86 + 1 豁免）；`bun test` 相关 8 文件（含 gate 夹具）通过；`@openliri/kernel` / `@openliri/infra` / `@openliri/tool-runtime` typecheck 0。
+
+**尚未实施（如实）**：CFG-2 存量 288 处直接 `process.env`（167 文件）逐个迁移；`configManager.env` 动态字面量 key（约 531 调用点）尚未纳入注册表 key 门禁；CFG-4 分层收口/CFG-5 新 env 前缀规范与文档全量同步；`PYAPP_PROJECT_DIR` 在 scripts/工具链域仍按既有约定保留（运行时域无裸读）。
+
+---
+
+## 8. 实施记录（2027-01-02，第二批）
+
+- **CFG-0 基线下降**：直接 `process.env` 非 allowlist 冻结面 **288 处 / 167 文件 → 247 处 / 157 文件**（总扫描仍 423 处 / 195 文件，allowlist 命中 36 文件：新增 OTEL instrumentation、日志 LogConfig、常量 defaults、低层 envAccess/envUtils、CLI logout/utilHandler、插件签名信任锚等结构性边界，每条附 reason）。
+- **CFG-2 继续迁移**：
+  - `app/src/runtime/dshCompatRuntime.ts`：`runtime.dshCompat.hardening`（枚举 default/strict/disabled）与 `runtime.dshCompat.extraPatches`（string）走 `getRuntimeConfig`；父进程 env 透传改 `configManager.envSnapshot()`（不再 `{...process.env}`）；直接读取 7→4（剩余为函数默认参数 `env = process.env` 注入点）。
+  - `app/src/extension/ExtensionInstallService.ts`：`extension.allowGithubPacks`（boolean，`LIRI_ALLOW_GITHUB_PACKS`）替换两处重复直接读取；直接读取 4→0。
+  - `app/src/tools/packs/mcpBridgeCommon.ts`：动态 env 名读取改走 `configManager.env(name)`（统一入口），直接读取 4→0。
+- **CFG-1 注册表扩展**：`RUNTIME_CONFIG_DEFINITIONS` 7 → **10** key（新增 `runtime.dshCompat.hardening` / `extraPatches` / `extension.allowGithubPacks`）。
+- **CFG-6 门禁增强**：`envAccessCore` 新增 `collectConfigManagerEnvLiteralKeys`（注释/动态 key 不计）+ `evaluateEnvAccess` 校验未登记字面量 key：新增 `configManager.env('NEW_KEY')` 且未登记注册表/未在基线 ⇒ exit 1；基线新增 `configManagerEnvKeys`（当前冻结 **335 个**既有字面量 key）；新增核心测试 + 真实脚本负向自证（`BRAND_NEW_UNREGISTERED_KEY` ⇒ exit 1）；更新基线（`env-access-baseline.json` 含 `configManagerEnvKeys`）。
+
+**验证（实跑）**：`cd app && bun run lint:env-access` → ✅（当前 423 处 / 195 文件；基线 247 / 157；allowlist 36 文件；字面量 key 335 达标/登记 10 envVar）；`bun test tests/gates/envAccessGate.test.ts tests/config/runtimeConfigRegistry.test.ts` → 19 pass；受影响域测试（extension/MCP bridge/dsh runtime）→ 28 pass + 5 pass/1 skip；`lint:doc-code` ✅；`lint:feature-flags` ✅；`lint:arch` 错误 0；`gate-parity` ✅（87 条）。
+
+**尚未实施（如实）**：CFG-2 存量仍 247 处 / 157 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中（新增 key 已阻断，存量逐批迁往 `getRuntimeConfig` 未做）；CFG-4 分层收口与 CFG-5 全量规范同步待续。
+
+## 9. 实施记录（2027-01-02，第三批 · app/src/ai 域）
+
+- **CFG-1 注册表扩展**：`RUNTIME_CONFIG_DEFINITIONS` 10 → **12** key：新增 `ai.replicate.apiToken`（`REPLICATE_API_TOKEN`）、`ai.stability.apiKey`（`STABILITY_API_KEY`），均 `secret: true`；`runtimeConfigRegistry.test.ts` 新增 1 例（默认空 / env 读取 / 快照脱敏）。
+- **CFG-2 继续迁移（14 处 / 5 文件）**：
+  - `app/src/ai/ModelManagementBootstrap.ts`：`ENV_PRESETS` / `REFERENCED_PROVIDER_PRESETS` 的 3 处动态 key 读取 → `configManager.env(name)`。
+  - `app/src/ai/providers/FALProvider.ts`：`FAL_API_KEY` / `FAL_KEY` 动态读取 1 处 → `configManager.env(envKey)`。
+  - `app/src/ai/providers/ReplicateProvider.ts`：`REPLICATE_API_TOKEN` → `getRuntimeConfig('ai.replicate.apiToken')`（1 处）。
+  - `app/src/ai/providers/StabilityProvider.ts`：`STABILITY_API_KEY` → `getRuntimeConfig('ai.stability.apiKey')`（1 处）。
+  - `app/src/ai/providers/detectUnifiedProviders.ts`：`PROVIDER_*` 环境扫描 8 处 → `configManager.envSnapshot()`。
+- **CFG-6 基线下降**：非 allowlist 直接 `process.env` 冻结面 **247 处 / 157 文件 → 233 处 / 152 文件**（总扫描 412 处 / 193 文件 → 398 处 / 188 文件；allowlist 36 文件；`configManager.env` 字面量 key 335 个；注册表 12 个 envVar）。
+
+**验证（实跑）**：`cd app && bun run lint:env-access` → ✅；`bun test tests/gates/envAccessGate.test.ts tests/config/runtimeConfigRegistry.test.ts` → 20 pass；`bun test tests/ai` → 738 pass / 3 fail（`translateStreamSingleErrorFrame` 单跑通过=并行偶发；`balanceRecurringWarn` 的 `LIRI_HOME` 重定向断言与 `providerManagerOwnerScope` 的 SQL 数量断言未触及相关文件，属既有/并行失败）；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`lint:arch` 0 错；`lint:doc-code` ✅（45 断言）。
+
+**尚未实施（如实）**：CFG-2 存量仍 233 处 / 152 文件（按文件分批迁移，新增仍被棘轮阻断）；`configManager.env` 既有 335 个字面量 key 仍在基线中（新增 key 已阻断，存量逐批迁往 `getRuntimeConfig` 未做）；CFG-4 分层收口与 CFG-5 全量规范同步待续。

@@ -305,7 +305,10 @@ Barrel 文件（仅做 re-export 的 `index.ts`）不利于 tree-shaking，且�
 
 ### R05-012 [SHOULD] Config/Env 门禁 — 禁止直接访问 process.env
 
-所有环境变量访问应通过 `ConfigManager` 统一管理，禁止直接使用 `process.env.X`。
+所有环境变量访问应通过 **类型化运行时配置注册表**（`@openliri/infra/config` 的 `getRuntimeConfig`，key 必须先登记 owner/type/default/envVar/secret）或既有 `ConfigManager` 统一管理，禁止在业务代码直接使用 `process.env.X`。
+
+- **硬门禁**：`bun run lint:env-access`（`scripts/lint-env-access.ts`）——直接 `process.env`/`process['env']` 读取按「文件→处数」棘轮冻结于 `.trae/architecture/env-access-baseline.json`（只减不增；`inventory` 为 CFG-0 分类盘点，无未分类；结构性基础设施在 `scripts/envAccessCore.ts` allowlist）；同时拦截 CFG-3 已删除死别名（`PERMISSION_CHECKS` / `BASH_APPROVED_REVALIDATE` / `FEATURE_SANDBOX` 等）重新出现；并冻结既有 `configManager.env('LITERAL_KEY')` 字面量 key（新增未登记 key 必须先登记 `packages/infra/src/config/runtimeConfigRegistry.ts` 的 `RUNTIME_CONFIG_DEFINITIONS[].envVar`）；CI 与 `app/package.json#ci` 均已接线。
+- 负向自证：`app/tests/gates/envAccessGate.test.ts`（未报备新增 ⇒ exit 1；基线已登记 ⇒ exit 0）与 `app/tests/config/runtimeConfigRegistry.test.ts`（未登记 key / 非法值 fail-closed、优先级、secret 脱敏）。
 
 **允许**（边界场景，已列入已知例外）：
 - 入口点文件（`main.ts`、`pyapp.ts`）—— 启动阶段 ConfigManager 未就绪，需自举（2026-10-02 D-229：原列的 `cli.tsx` 经取证为**死代码**，已删除）

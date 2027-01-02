@@ -40,6 +40,7 @@ import {
   GEMINI_API_BASE_URL,
   SILICONFLOW_API_V1_BASE_URL,
 } from '@openliri/kernel';
+import { configManager } from '@openliri/infra/config';
 
 /** 检测出的供应商配置 */
 export interface UnifiedProviderConfig {
@@ -124,12 +125,13 @@ const LEGACY_MODELS: Record<string, string> = {
  */
 function detectNewFormat(): UnifiedProviderConfig[] {
   const providers: UnifiedProviderConfig[] = [];
+  const env = configManager.envSnapshot();
 
-  for (const envKey of Object.keys(process.env)) {
+  for (const envKey of Object.keys(env)) {
     const match = envKey.match(KEY_PATTERN);
     if (!match) continue;
 
-    const rawValue = process.env[envKey];
+    const rawValue = env[envKey];
     if (!rawValue) continue;
 
     const rawName = match[1];
@@ -141,10 +143,10 @@ function detectNewFormat(): UnifiedProviderConfig[] {
 
     providers.push({
       name,
-      providerType: process.env[typeKey] || 'custom',
+      providerType: env[typeKey] || 'custom',
       apiKey: rawValue,
-      baseUrl: process.env[urlKey] || undefined,
-      model: process.env[modelKey] || undefined,
+      baseUrl: env[urlKey] || undefined,
+      model: env[modelKey] || undefined,
     });
   }
 
@@ -160,18 +162,19 @@ function detectLegacyFormat(
   newProviderNames: Set<string>
 ): UnifiedProviderConfig[] {
   const providers: UnifiedProviderConfig[] = [];
+  const env = configManager.envSnapshot();
 
   for (const [envKey, mapping] of Object.entries(LEGACY_KEYS)) {
     if (newProviderNames.has(mapping.name)) continue;
 
-    const apiKey = process.env[envKey];
+    const apiKey = env[envKey];
     if (!apiKey) continue;
 
     // 查找配套 URL
     let baseUrl = mapping.defaultUrl;
     for (const [urlEnv, keyEnv] of Object.entries(LEGACY_URLS)) {
       if (keyEnv === envKey) {
-        const urlValue = process.env[urlEnv];
+        const urlValue = env[urlEnv];
         if (urlValue) {
           baseUrl = urlValue;
           break;
@@ -183,7 +186,7 @@ function detectLegacyFormat(
     let model: string | undefined;
     for (const [modelEnv, keyEnv] of Object.entries(LEGACY_MODELS)) {
       if (keyEnv === envKey) {
-        const modelValue = process.env[modelEnv];
+        const modelValue = env[modelEnv];
         if (modelValue) {
           model = modelValue;
           break;

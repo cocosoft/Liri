@@ -17,6 +17,7 @@ import { readPackDirectory } from './PackDirectoryLoader';
 import { ExtensionStorage } from './ExtensionStorage';
 import { getOfficialPackCatalog } from './OfficialPackCatalog';
 import { WorkbenchExtensionHost } from './WorkbenchExtensionHost';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 export interface ExtensionInstallServiceOptions {
   extensionsRoot: string;
@@ -198,8 +199,7 @@ export class ExtensionInstallService {
       const parsed = parsePackSource(source);
       if (
         parsed.kind === 'github' &&
-        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== '1' &&
-        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== 'true'
+        !getRuntimeConfig<boolean>('extension.allowGithubPacks')
       ) {
         return {
           ok: false,
@@ -255,8 +255,7 @@ export class ExtensionInstallService {
       const parsed = parsePackSource(source);
       if (
         parsed.kind === 'github' &&
-        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== '1' &&
-        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== 'true'
+        !getRuntimeConfig<boolean>('extension.allowGithubPacks')
       ) {
         return {
           ok: false,

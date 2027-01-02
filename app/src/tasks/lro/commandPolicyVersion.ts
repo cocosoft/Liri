@@ -10,7 +10,7 @@
  * 参与摘要的因子（任一变化 ⇒ 新版本）：
  *   ① `APP_VERSION`（随包发版 ⇒ 内置危险词表/白名单/沙箱策略可能已变）；
  *   ② 权限模式 `permissionMode` 与默认信任级别 `defaultTrustLevel`（bash 姿态按信任级别分支）；
- *   ③ Bash 三个安全开关（`BASH_APPROVED_REVALIDATE` / `BASH_INTERPRETER_GUARD` / `BASH_APPROVAL_STRICT`）；
+ *   ③ Bash 两个安全开关（`BASH_INTERPRETER_GUARD` / `BASH_APPROVAL_STRICT`）；
  *   ④ 权限规则集合的签名（`RuleManager.loadRules()` 的 `source|behavior|tool|pattern|fingerprint` 排序拼接）。
  *
  * **边界（如实）**：同进程内修改规则后，本函数会重新计算（不缓存）⇒ 新版本生效；
@@ -25,7 +25,6 @@ import { RuleManager } from '@openliri/infra/permission';
 
 /** 参与版本摘要的 Bash 安全开关（与 `BashTool` 的灰度清单同源） */
 const BASH_POLICY_FLAGS = [
-  'BASH_APPROVED_REVALIDATE',
   'BASH_INTERPRETER_GUARD',
   'BASH_APPROVAL_STRICT',
 ] as const;

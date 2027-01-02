@@ -96,7 +96,7 @@ describe('租户建号凭据长度校验（issue #503）', () => {
     const longName = 'u'.repeat(101);
     const result = await createTenantUser({
       username: longName,
-      password: 'pw',
+      password: 'pw-123456',
       role: 'user',
     });
     expect(result.status).toBe(400);
@@ -125,7 +125,7 @@ describe('租户建号凭据长度校验（issue #503）', () => {
 
     const normal = await createTenantUser({
       username: 'normal-tenant-user',
-      password: 'pw',
+      password: 'pw-123456',
       role: 'admin',
     });
     expect(normal.status).toBe(201);

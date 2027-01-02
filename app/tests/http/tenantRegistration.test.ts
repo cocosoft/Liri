@@ -144,7 +144,7 @@ describe('注册/登录 → 请求身份（完整链路）', () => {
   it('默认（开关关）⇒ 注册声明 acme 被 400 拒绝，且不创建用户', async () => {
     const result = await register({
       username: 'alice',
-      password: 'pw',
+      password: 'pw-123456',
       tenantId: 'acme',
     });
 
@@ -153,7 +153,7 @@ describe('注册/登录 → 请求身份（完整链路）', () => {
   });
 
   it('默认（开关关）⇒ 不声明租户则落 local（桌面端不变）', async () => {
-    const reg = await register({ username: 'bob', password: 'pw' });
+    const reg = await register({ username: 'bob', password: 'pw-123456' });
     expect(reg.status).toBe(201);
     const token = String(reg.body.token);
     createdTokens.push(token);
@@ -168,7 +168,7 @@ describe('注册/登录 → 请求身份（完整链路）', () => {
 
     const reg = await register({
       username: 'carol',
-      password: 'pw',
+      password: 'pw-123456',
       tenantId: 'acme',
     });
     expect(reg.status).toBe(201);
@@ -176,13 +176,13 @@ describe('注册/登录 → 请求身份（完整链路）', () => {
     // 账号属性已持久化（不是只存在内存 token 里）
     expect(store.getUser('carol')?.tenantId).toBe('acme');
 
-    const logged = await login('carol', 'pw');
+    const logged = await login('carol', 'pw-123456');
     expect(logged.status).toBe(200);
     const token = String(logged.body.token);
     createdTokens.push(token);
 
     // 登录 body 自报别的租户 ⇒ 被忽略（租户只能来自账号绑定）
-    const smuggled = await login('carol', 'pw', { tenantId: 'other' });
+    const smuggled = await login('carol', 'pw-123456', { tenantId: 'other' });
     createdTokens.push(String(smuggled.body.token));
     expect(authTokens.get(String(smuggled.body.token))?.tenantId).toBe('acme');
 
@@ -201,7 +201,7 @@ describe('注册/登录 → 请求身份（完整链路）', () => {
 
     const result = await register({
       username: 'dave',
-      password: 'pw',
+      password: 'pw-123456',
       tenantId: 'acme:corp',
     });
 

@@ -30,7 +30,6 @@ export type FeatureName =
   | 'BRIDGE_MODE'
   | 'DAEMON'
   | 'VOICE_MODE'
-  | 'SANDBOX'
   | 'MCP_OAUTH'
   | 'COMMAND_PIPELINE';
 

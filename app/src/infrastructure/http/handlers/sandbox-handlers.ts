@@ -248,7 +248,7 @@ function readPermissionLevel(): SandboxPermissionLevel {
     : 'standard';
 }
 
-/** 读取当前沙箱启用配置（默认启用，与 SANDBOX feature 默认一致） */
+/** 读取当前沙箱启用配置（默认启用） */
 function readEnabled(): boolean {
   const configured = configManager.getValue<boolean>('sandbox.enabled');
   return configured ?? true;

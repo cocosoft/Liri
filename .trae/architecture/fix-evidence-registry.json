@@ -1372,7 +1372,7 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/infra/src/security/SecurityPermissionView.ts",
+        "packages/infra/src/security/SecurityIntegration.ts",
         "packages/infra/src/permission/PermissionManager.ts"
       ],
       "tests": [],
@@ -6260,7 +6260,6 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/knowledge/src/knowledge/KnowledgeSchemaMigration.ts",
         "app/src/context/persistence/ContextPersistence.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
@@ -12217,12 +12216,11 @@
       },
       "code": [
         "packages/plugins/src/plugins/core/PythonPluginAdapter.ts",
-        "packages/plugins/src/plugins/core/pythonPluginConfigMigration.ts",
         ".trae/specs/plugin-process-isolation.md",
         "app/docs/插件系统/manifest.md"
       ],
       "tests": [
-        "app/tests/plugins/pythonPluginConfig.test.ts"
+        "app/tests/plugins/pythonPluginConfigPathValidation.test.ts"
       ],
       "changelog": [
         "插件配置双轨收敛：Python 插件并入 PluginConfigManager（旧文件一次性迁移，不覆盖新值、不删数据）"
@@ -12304,12 +12302,11 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/plugins/src/plugins/core/pythonPluginConfigMigration.ts",
         "packages/plugins/src/plugins/core/PythonPluginAdapter.ts",
         ".trae/specs/plugin-process-isolation.md"
       ],
       "tests": [
-        "app/tests/plugins/pythonPluginConfig.test.ts"
+        "app/tests/plugins/pythonPluginConfigPathValidation.test.ts"
       ],
       "changelog": [
         "迁移状态改用 schema-rejected（避开状态词汇表 blocked）；全量 CI 8419 pass / 0 fail"
@@ -13105,7 +13102,7 @@
         "packages/service/src/runtime/InboxManager.ts"
       ],
       "tests": [
-        "app/tests/runtime/inboxLegacySchemaMigration.test.ts"
+        "app/tests/runtime/inboxApprovalUniqueIndex.test.ts"
       ],
       "changelog": [],
       "reopenWhen": "任一环境日志再现 Inbox unavailable（全文见 archive/evidence-detail.jsonl#INBOX-SCHEMA-MIGRATION-ORDER）",
@@ -16001,8 +15998,7 @@
       "code": [
         "packages/infra/src/common/permissionRule.ts",
         "packages/infra/src/common/permissionMode.ts",
-        "packages/infra/src/security/permissionRuleSource.ts",
-        "packages/infra/src/security/SecurityPermissionView.ts",
+        "packages/infra/src/security/SecurityIntegration.ts",
         "app/src/bootstrap/preflight.ts"
       ],
       "tests": [
@@ -16751,8 +16747,6 @@
         "packages/infra/package.json"
       ],
       "tests": [
-        "app/tests/system/state/migration/appMigrationStore.test.ts",
-        "app/tests/system/state/migration/migrationRegistry.test.ts",
         "app/tests/core/i18n.test.ts",
         "app/tests/prompt-locale/localeParity.test.ts",
         "app/tests/core/endpointsSingleSource.test.ts"
@@ -16876,10 +16870,8 @@
       ],
       "tests": [
         "app/tests/permission/PermissionDecision.test.ts",
-        "app/tests/permission/bashPermissionInjection.test.ts",
         "app/tests/permission/PermissionCheckerInbox.test.ts",
-        "app/tests/gates/approvalFourStageGate.test.ts",
-        "app/tests/security/securityPermissionViewLazySync.test.ts"
+        "app/tests/gates/approvalFourStageGate.test.ts"
       ],
       "changelog": [],
       "reopenWhen": "① 若 `security` / `config` / `monitoring` 也迁包 ⇒ permission 的边改写成 `@openliri/infra/*`（R7 边不变）；② 新增「源码落点」类台账（invariant-registry 式）⇒ 迁包时必须同步改名，否则 `lint:invariants`…（全文见 archive/evidence-detail.jsonl#INFRA-PACKAGE-P24-PERMISSION）",
@@ -16905,7 +16897,6 @@
         "packages/infra/src/security/index.ts",
         "packages/infra/src/security/bash/BashAST.ts",
         "packages/infra/src/security/BashSecurityAnalyzer.ts",
-        "packages/infra/src/security/permissionRuleSource.ts",
         "app/src/bootstrap/preflight.ts",
         "app/src/chat/orchestrator/streamMessageFlow.ts",
         "app/tsconfig.json",
@@ -16917,7 +16908,6 @@
         "app/tests/security/bashAstHardening.test.ts",
         "app/tests/security/crossLayerSecurityConsistency.test.ts",
         "app/tests/security/invisibleUnicode.test.ts",
-        "app/tests/security/securityPermissionViewLazySync.test.ts",
         "app/tests/tools/bashGateBlockLogging.test.ts"
       ],
       "changelog": [],

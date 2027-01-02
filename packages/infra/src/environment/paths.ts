@@ -51,7 +51,6 @@ import {
   DEFAULT_PRODUCT_IDENTITY,
   configureProductIdentity,
   getProductIdentity,
-  legacyProductEnvKey,
   productEnvKey,
   resetProductIdentity,
   type ProductIdentity,
@@ -67,13 +66,6 @@ export {
 
 /** 环境变量键名：`HOME` ⇒ `<envPrefix>HOME` */
 const envKey = productEnvKey;
-
-/**
- * **旧版**环境变量键名：`<APPNAME>_<suffix>`
- *
- * 历史遗留（`PYAPP_PROJECT_DIR`）：仅作 `resolveWorktreeHash` 的回退分支读取。
- */
-const legacyEnvKey = legacyProductEnvKey;
 
 // ─── 全局配置存储 ─────────────────────────────
 
@@ -521,8 +513,8 @@ export function resolveScopedWorkspaceRoot(
  * P1（2026-09-18）：单一真源 —— 直接复用 resolveProjectRoot()，修复"同文件内
  * 两套命名"根因（resolveProjectRoot 读新名 LIRI_PROJECT_DIR、旧实现读旧名
  * PYAPP_PROJECT_DIR → 分区键与项目根源脱钩，运行时 hash 恒 'default'，历史分区
- * 57971aa3 永不命中）。旧名 PYAPP_PROJECT_DIR 仅作回退分支（resolveProjectRoot
- * 退化为根路径时）；hash 源串归一化（resolve 绝对化 + 去 \\?\ 前缀 + 反斜杠归一
+ * 57971aa3 永不命中）。CFG-3（2027-01-02）：旧名回退分支已删除（仅保留单一真源）；
+ * hash 源串归一化（resolve 绝对化 + 去 \\?\ 前缀 + 反斜杠归一
  * + 去尾斜杠），消除 / 与 \、尾斜杠、UNC 前缀差异导致的 hash 漂移。
  */
 export function resolveWorktreeHash(
@@ -530,11 +522,8 @@ export function resolveWorktreeHash(
 ): string {
   // 1. 单一真源：项目根目录（同一真源，避免与 resolveProjectRoot 各读各的 env）
   const root = resolveProjectRoot(env);
-  const legacyOverride = env[legacyEnvKey('PROJECT_DIR')]?.trim();
-  const isRootPath =
-    root === '' || root === '/' || root === '\\' || /^[a-zA-Z]:\\$/.test(root);
-  // 2. 回退分支：resolveProjectRoot 退化为根路径时，用旧名显式指定值兜底
-  const source = isRootPath && legacyOverride ? resolve(legacyOverride) : root;
+  // 2. CFG-3：删除 PYAPP_PROJECT_DIR 历史回退（当前无正式用户，按 §1.3 无兼容策略）
+  const source = root;
   if (!source) return 'default';
 
   // 3. hash 源串归一化：去 \\?\ 前缀 → 反斜杠归一 → 去尾斜杠（保留盘符根 C:\）

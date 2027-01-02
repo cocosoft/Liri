@@ -19,6 +19,7 @@ import {
   type McpServerResolution,
 } from './mcpServerPath';
 import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 
 const logger = getLogger('tools:mcpBridge');
 
@@ -64,14 +65,14 @@ export function buildStdioMcpConfig(
 ): ScopedMcpServerConfig | null {
   const readEnv = (names: readonly string[]): string | undefined => {
     for (const name of names) {
-      const value = process.env[name]?.trim();
+      const value = configManager.env(name)?.trim();
       if (value) return value;
     }
     return undefined;
   };
   const envCommand = readEnv(spec.commandEnvNames);
   const autoStart = spec.autoStartEnvNames.some(
-    (name) => process.env[name] === 'true'
+    (name) => configManager.env(name) === 'true'
   );
   if (!envCommand && !autoStart) return null;
 
@@ -83,7 +84,7 @@ export function buildStdioMcpConfig(
   const command = envCommand || 'bun';
   const envArgs = splitMcpArgs(
     spec.argsEnvNames
-      .map((name) => process.env[name])
+      .map((name) => configManager.env(name))
       .find((value): value is string => Boolean(value?.trim()))
   );
   const args =
@@ -107,7 +108,7 @@ export function buildStdioMcpConfig(
 
   const env: Record<string, string> = { ...(spec.extraEnv?.() ?? {}) };
   for (const name of spec.forwardEnvNames ?? []) {
-    const value = process.env[name];
+    const value = configManager.env(name);
     if (value) env[name] = value;
   }
   const source = envCommand ? 'env-command' : resolution.source;

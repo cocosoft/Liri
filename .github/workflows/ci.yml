@@ -579,6 +579,7 @@ jobs:
         bun run scripts/lint-feature-flags.ts
         bun run scripts/lint-local-docs.ts
         bun run scripts/lint-legacy-env.ts
+        bun run scripts/lint-env-access.ts
         bun run scripts/lint-models.ts
         bun run scripts/lint-permission-single-source.ts
         # P4（2026-11-12）：命令语义覆盖率棘轮（未分类 spec 只减不增）

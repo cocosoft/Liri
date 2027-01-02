@@ -1,0 +1,1173 @@
+{
+  "version": 1,
+  "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
+  "reason": "CFG 第三批：app/src/ai 域迁移 14 处（ModelManagementBootstrap 动态密钥→configManager.env；FAL/Replicate/Stability 凭据→注册表/configManager.env；detectUnifiedProviders 环境扫描→configManager.envSnapshot）；新增 ai.replicate.apiToken / ai.stability.apiKey 两个 secret key",
+  "generatedAt": "2027-01-02T00:08:08.995Z",
+  "allowlist": [
+    {
+      "pathPrefix": "packages/infra/src/environment/",
+      "reason": "路径/环境解析唯一入口（resolveHome/ProjectRoot/DataDir 等）"
+    },
+    {
+      "pathPrefix": "packages/infra/src/config/",
+      "reason": "配置基础设施本体（ConfigManager / RuntimeConfigRegistry / EnvVarResolver）"
+    },
+    {
+      "pathPrefix": "packages/infra/src/featureflags/",
+      "reason": "功能开关 env 适配器（FEATURE_* 覆盖读取点）"
+    },
+    {
+      "pathPrefix": "app/src/entrypoints/",
+      "reason": "启动/入口参数与环境装配白名单"
+    },
+    {
+      "pathPrefix": "app/src/bootstrap/",
+      "reason": "启动引导参数与环境装配白名单"
+    },
+    {
+      "pathPrefix": "app/src/main.ts",
+      "reason": "进程入口（启动参数/环境最早期读取）"
+    },
+    {
+      "pathPrefix": "app/src/pyapp.ts",
+      "reason": "进程入口（启动参数/环境最早期读取）"
+    },
+    {
+      "pathPrefix": "packages/plugins/src/plugins/host/",
+      "reason": "插件宿主 env 隔离/子进程环境透传边界"
+    },
+    {
+      "pathPrefix": "packages/infra/src/monitoring/instrumentation.ts",
+      "reason": "OpenTelemetry 标准 OTEL_* 环境变量契约（R05-012 已登记例外）"
+    },
+    {
+      "pathPrefix": "packages/infra/src/monitoring/logs/config/LogConfig.ts",
+      "reason": "日志配置层（LOG_* / NODE_ENV 读取点）"
+    },
+    {
+      "pathPrefix": "packages/infra/src/constants/defaults.ts",
+      "reason": "常量默认值 env 读取适配器（无环低层默认表）"
+    },
+    {
+      "pathPrefix": "packages/infra/src/utils/envAccess.ts",
+      "reason": "infra 低层 env 读取适配器（与 configManager.env 等价，解环单点）"
+    },
+    {
+      "pathPrefix": "packages/infra/src/utils/envUtils.ts",
+      "reason": "infra env 解析工具（类型化解析辅助，属配置基础设施层）"
+    },
+    {
+      "pathPrefix": "app/src/commands/logout/logout.ts",
+      "reason": "CLI 登出清理认证令牌 env（R05-012 已登记 CLI 认证边界）"
+    },
+    {
+      "pathPrefix": "app/src/cli/handlers/utilHandler.ts",
+      "reason": "CLI 调试环境变量开关/子进程 env 展示边界"
+    },
+    {
+      "pathPrefix": "packages/plugins/src/plugins/utils/pluginSignature.ts",
+      "reason": "第三方插件签名信任锚/开关环境读取边界（T25-08 安全凭据适配器）"
+    }
+  ],
+  "files": {
+    "app/src/acp/client.ts": 2,
+    "app/src/ai/UsageTracker.ts": 2,
+    "app/src/ai/credentials/CredentialSource.ts": 1,
+    "app/src/ai/models/ModelManager.ts": 2,
+    "app/src/ai/prompts/PlatformHints.ts": 2,
+    "app/src/chat/ChatManager.ts": 1,
+    "app/src/chat/ReActToolLoop.ts": 1,
+    "app/src/chat/multiFilePatchWarden.ts": 2,
+    "app/src/chat/services/TurnLivenessWatchdog.ts": 3,
+    "app/src/chat/yield/SettlementOutbox.ts": 2,
+    "app/src/cli/autoUpdater.ts": 3,
+    "app/src/cli/handlers/diagnoseHandler.ts": 1,
+    "app/src/cli/updater/versionedUpdate.ts": 1,
+    "app/src/commands/builtin/onboard/onboardCatalog.ts": 1,
+    "app/src/commands/builtin/onboard/onboardHelpers.ts": 2,
+    "app/src/commands/builtin/parallel/Parallel.ts": 1,
+    "app/src/commands/builtin/version/Version.ts": 2,
+    "app/src/commands/login/login.ts": 2,
+    "app/src/infrastructure/http/a2a/DiscoverySidecarSupervisor.ts": 1,
+    "app/src/infrastructure/http/a2a/discoverySidecar.ts": 2,
+    "app/src/infrastructure/http/auth/AuthUserStore.ts": 1,
+    "app/src/infrastructure/http/auth/ExposurePolicy.ts": 1,
+    "app/src/infrastructure/http/handlers/auth-handlers.ts": 2,
+    "app/src/infrastructure/http/handlers/chat-handlers.ts": 2,
+    "app/src/infrastructure/http/handlers/config-directory-handlers.ts": 1,
+    "app/src/infrastructure/http/handlers/files-handlers.ts": 3,
+    "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": 1,
+    "app/src/ink/ink/components/Link.tsx": 1,
+    "app/src/ink/utils/env.ts": 1,
+    "app/src/mainLaunchFlow.ts": 3,
+    "app/src/mainLaunchModes.ts": 2,
+    "app/src/mainRepl.ts": 2,
+    "app/src/mainRuntimeGuard.ts": 1,
+    "app/src/modules/startupSurfaceProbe.ts": 2,
+    "app/src/promptSuggestion/PromptSuggestionConfig.ts": 3,
+    "app/src/runtime/dshCompatRuntime.ts": 4,
+    "app/src/tasks/LocalBashTask.ts": 1,
+    "app/src/tasks/dream/ForkedDreamExecutor.ts": 1,
+    "app/src/tasks/planDrivenLoopSupport.ts": 1,
+    "app/src/tools/packs/evalsMcpBridge.ts": 2,
+    "app/src/tools/packs/mailCalendarMcpBridge.ts": 2,
+    "app/src/tools/packs/mcpServerPath.ts": 2,
+    "app/src/tools/packs/notebookMcpBridge.ts": 2,
+    "app/src/workspace/projectWorkspaceRoot.ts": 1,
+    "packages/agent/src/agent/cli-runner/index.ts": 2,
+    "packages/channels/src/channels/RuntimeFooterFactory.ts": 1,
+    "packages/channels/src/channels/secrets/ChannelSecretStore.ts": 3,
+    "packages/channels/src/channels/secrets/SecretContract.ts": 2,
+    "packages/channels/src/channels/wechat/WechatChannel.ts": 1,
+    "packages/channels/src/channels/wechat/cli-manager.ts": 1,
+    "packages/dream/src/dream/UnifiedDreamCycle.ts": 1,
+    "packages/dsh-compat/src/dsh-compat/bridgeSession.ts": 1,
+    "packages/dsh-compat/src/dsh-compat/dshCli.ts": 2,
+    "packages/dsh-compat/src/dsh-compat/processRunner.ts": 1,
+    "packages/dsh-compat/src/dsh-compat/providerEnv.ts": 1,
+    "packages/dsh-compat/src/dsh-compat/runtimeInspector.ts": 1,
+    "packages/dsh-compat/src/dsh-compat/runtimeProvisioner.ts": 1,
+    "packages/evals/src/evals/benchmarks/domainToolServer.ts": 1,
+    "packages/evals/src/evals/cli.ts": 1,
+    "packages/evals/src/evals/externalExecutables.ts": 3,
+    "packages/evals/src/evals/sandbox.ts": 1,
+    "packages/evals/src/evals/sourceTask.ts": 1,
+    "packages/hooks/src/hooks/executors/CommandHookExecutor.ts": 1,
+    "packages/hooks/src/hooks/executors/ScriptHookExecutor.ts": 1,
+    "packages/hooks/src/hooks/managers/ToolHookManager.ts": 1,
+    "packages/hooks/src/hooks/utils/EnvironmentManager.ts": 1,
+    "packages/infra/src/chronos/autoDream/DreamAgentExecutor.ts": 1,
+    "packages/infra/src/constants/common.ts": 1,
+    "packages/infra/src/constants/taskLimits.ts": 1,
+    "packages/infra/src/cost/costPersistenceGuard.ts": 1,
+    "packages/infra/src/diagnostics/DiagnosticsService.ts": 4,
+    "packages/infra/src/diagnostics/loopProbe/loopProbeCore.ts": 1,
+    "packages/infra/src/media/doc/officeKitAdapter.ts": 1,
+    "packages/infra/src/media/doc/officeRenderAdapter.ts": 2,
+    "packages/infra/src/media/doc/officeWordComAdapter.ts": 2,
+    "packages/infra/src/media/toolResultImages.ts": 1,
+    "packages/infra/src/monitoring/BackgroundTaskEvent.ts": 1,
+    "packages/infra/src/monitoring/backup/BackupManager.ts": 1,
+    "packages/infra/src/monitoring/integration/SystemMonitor.ts": 1,
+    "packages/infra/src/performance/PerformanceConfig.ts": 1,
+    "packages/infra/src/permission/ApprovedCommandRegistry.ts": 1,
+    "packages/infra/src/permission/assertPermissionInjected.ts": 1,
+    "packages/infra/src/permission/demandAutoAllowQuota.ts": 1,
+    "packages/infra/src/runtimeHost/ExitRecorder.ts": 2,
+    "packages/infra/src/runtimeHost/buildIdentity.ts": 1,
+    "packages/infra/src/runtimeHost/health/DependencyHealthChecker.ts": 3,
+    "packages/infra/src/security/SecurityAuditLogger.ts": 1,
+    "packages/infra/src/security/audit/DeliveryAuditReport.ts": 1,
+    "packages/infra/src/security/files/WriteSafeRoot.ts": 1,
+    "packages/infra/src/security/pathShield.ts": 1,
+    "packages/infra/src/security/redact/RedactConfig.ts": 1,
+    "packages/infra/src/system/i18n/extended.ts": 3,
+    "packages/infra/src/utils/auth.ts": 1,
+    "packages/infra/src/utils/caCerts.ts": 4,
+    "packages/infra/src/utils/computerUse/LinuxAdapter.ts": 1,
+    "packages/infra/src/utils/parentLiveness.ts": 1,
+    "packages/infra/src/utils/promptEvolution.ts": 11,
+    "packages/infra/src/utils/toolContract/outputSchemaValidation.ts": 1,
+    "packages/kernel/src/core/featureFlags.ts": 3,
+    "packages/kernel/src/core/ports.ts": 3,
+    "packages/kernel/src/core/utils/Performance.ts": 1,
+    "packages/knowledge/src/knowledge/ingestion/rawQuota.ts": 1,
+    "packages/mcp/src/mcp/EnhancedMCPConfigManager.ts": 1,
+    "packages/mcp/src/mcp/MCPSecurityFilter.ts": 3,
+    "packages/office-mail/src/office-mail/email/crypto.ts": 1,
+    "packages/office/src/office/email/crypto.ts": 1,
+    "packages/plugins/src/plugins/install/PythonPluginInstaller.ts": 1,
+    "packages/plugins/src/plugins/utils/pluginCapabilityGrantsStore.ts": 1,
+    "packages/project/src/project/ProjectHistoryStore.ts": 2,
+    "packages/query/src/query/QueryLogStore.ts": 1,
+    "packages/query/src/query/featureGate.ts": 2,
+    "packages/query/src/query/loop-config.ts": 2,
+    "packages/query/src/query/queryProfiler.ts": 1,
+    "packages/sandbox/src/sandbox/PTYSandbox.ts": 1,
+    "packages/sandbox/src/sandbox/docker/DockerSandbox.ts": 1,
+    "packages/sandbox/src/sandbox/landlock/config.ts": 1,
+    "packages/sandbox/src/sandbox/landlock/helperPaths.ts": 1,
+    "packages/sandbox/src/sandbox/win/helperPaths.ts": 1,
+    "packages/service/src/bridge/utils/bridgeConfig.ts": 3,
+    "packages/service/src/runtime/NotificationPersistence.ts": 1,
+    "packages/service/src/runtime/api/sessionTitling.ts": 1,
+    "packages/service/src/runtime/notificationPersistenceGuard.ts": 1,
+    "packages/service/src/services/voice/services/environmentRuntimeDetector.ts": 1,
+    "packages/service/src/services/voice/services/localSTTProvider.ts": 1,
+    "packages/service/src/services/voice/services/senseVoiceSTTProvider.ts": 1,
+    "packages/service/src/services/voice/services/sttBootstrap.ts": 1,
+    "packages/service/src/services/voice/services/ttsPrivacy.ts": 1,
+    "packages/service/src/services/voice/voiceKeyterms.ts": 2,
+    "packages/service/src/voice/VoiceSession.ts": 2,
+    "packages/skills/src/skills/SkillConditionMatcher.ts": 1,
+    "packages/skills/src/skills/services/SkillUsageTracker.ts": 1,
+    "packages/subagent/src/subagent/types/ProcessSubAgent.ts": 1,
+    "packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts": 1,
+    "packages/tool-agent/src/tool-agent/SkillRunTool/SkillRunTool.ts": 1,
+    "packages/tool-base/src/tool-base/utils/ToolUtils.ts": 2,
+    "packages/tool-browser/src/tool-browser/PlaywrightDriver.ts": 1,
+    "packages/tool-code/src/tool-code/CodeRunner/WindowsSandboxRunner.ts": 1,
+    "packages/tool-code/src/tool-code/CodeRunner/bunRuntime.ts": 1,
+    "packages/tool-code/src/tool-code/CodeRunner/pythonRuntime.ts": 1,
+    "packages/tool-code/src/tool-code/lsp/LSPServer.ts": 1,
+    "packages/tool-code/src/tool-code/repl/REPLToolImpl.ts": 1,
+    "packages/tool-media/src/tool-media/ImageDownloader.ts": 2,
+    "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts": 2,
+    "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts": 1,
+    "packages/tool-runtime/src/tool-runtime/bash/bashWindowsInvocation.ts": 2,
+    "packages/tool-runtime/src/tool-runtime/shell/shellRouting.ts": 3,
+    "packages/tool-runtime/src/tool-runtime/shell/windowsShellSandbox.ts": 1,
+    "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts": 1,
+    "packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts": 1,
+    "packages/tool-web/src/tool-web/HttpProbeTool/HttpProbeTool.ts": 1,
+    "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts": 1,
+    "packages/workspaces/src/workspaces/WorktreeEnvironment.ts": 1
+  },
+  "inventory": {
+    "app/src/acp/client.ts": {
+      "category": "business",
+      "owner": "acp"
+    },
+    "app/src/ai/UsageTracker.ts": {
+      "category": "business",
+      "owner": "ai"
+    },
+    "app/src/ai/credentials/CredentialSource.ts": {
+      "category": "credentials",
+      "owner": "ai"
+    },
+    "app/src/ai/models/ModelManager.ts": {
+      "category": "business",
+      "owner": "ai"
+    },
+    "app/src/ai/prompts/PlatformHints.ts": {
+      "category": "business",
+      "owner": "ai"
+    },
+    "app/src/chat/ChatManager.ts": {
+      "category": "business",
+      "owner": "chat"
+    },
+    "app/src/chat/ReActToolLoop.ts": {
+      "category": "business",
+      "owner": "chat"
+    },
+    "app/src/chat/multiFilePatchWarden.ts": {
+      "category": "business",
+      "owner": "chat"
+    },
+    "app/src/chat/services/TurnLivenessWatchdog.ts": {
+      "category": "business",
+      "owner": "chat"
+    },
+    "app/src/chat/yield/SettlementOutbox.ts": {
+      "category": "business",
+      "owner": "chat"
+    },
+    "app/src/cli/autoUpdater.ts": {
+      "category": "business",
+      "owner": "cli"
+    },
+    "app/src/cli/handlers/diagnoseHandler.ts": {
+      "category": "business",
+      "owner": "cli"
+    },
+    "app/src/cli/updater/versionedUpdate.ts": {
+      "category": "business",
+      "owner": "cli"
+    },
+    "app/src/commands/builtin/onboard/onboardCatalog.ts": {
+      "category": "business",
+      "owner": "commands"
+    },
+    "app/src/commands/builtin/onboard/onboardHelpers.ts": {
+      "category": "business",
+      "owner": "commands"
+    },
+    "app/src/commands/builtin/parallel/Parallel.ts": {
+      "category": "business",
+      "owner": "commands"
+    },
+    "app/src/commands/builtin/version/Version.ts": {
+      "category": "business",
+      "owner": "commands"
+    },
+    "app/src/commands/login/login.ts": {
+      "category": "business",
+      "owner": "commands"
+    },
+    "app/src/infrastructure/http/a2a/DiscoverySidecarSupervisor.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/a2a/discoverySidecar.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/auth/AuthUserStore.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/auth/ExposurePolicy.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/handlers/auth-handlers.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/handlers/chat-handlers.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/handlers/config-directory-handlers.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/handlers/files-handlers.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": {
+      "category": "business",
+      "owner": "infrastructure"
+    },
+    "app/src/ink/ink/components/Link.tsx": {
+      "category": "business",
+      "owner": "ink"
+    },
+    "app/src/ink/utils/env.ts": {
+      "category": "business",
+      "owner": "ink"
+    },
+    "app/src/mainLaunchFlow.ts": {
+      "category": "business",
+      "owner": "app"
+    },
+    "app/src/mainLaunchModes.ts": {
+      "category": "business",
+      "owner": "app"
+    },
+    "app/src/mainRepl.ts": {
+      "category": "business",
+      "owner": "app"
+    },
+    "app/src/mainRuntimeGuard.ts": {
+      "category": "business",
+      "owner": "app"
+    },
+    "app/src/modules/startupSurfaceProbe.ts": {
+      "category": "business",
+      "owner": "modules"
+    },
+    "app/src/promptSuggestion/PromptSuggestionConfig.ts": {
+      "category": "business",
+      "owner": "promptSuggestion"
+    },
+    "app/src/runtime/dshCompatRuntime.ts": {
+      "category": "business",
+      "owner": "runtime"
+    },
+    "app/src/tasks/LocalBashTask.ts": {
+      "category": "business",
+      "owner": "tasks"
+    },
+    "app/src/tasks/dream/ForkedDreamExecutor.ts": {
+      "category": "business",
+      "owner": "tasks"
+    },
+    "app/src/tasks/planDrivenLoopSupport.ts": {
+      "category": "business",
+      "owner": "tasks"
+    },
+    "app/src/tools/packs/evalsMcpBridge.ts": {
+      "category": "business",
+      "owner": "tools"
+    },
+    "app/src/tools/packs/mailCalendarMcpBridge.ts": {
+      "category": "business",
+      "owner": "tools"
+    },
+    "app/src/tools/packs/mcpServerPath.ts": {
+      "category": "business",
+      "owner": "tools"
+    },
+    "app/src/tools/packs/notebookMcpBridge.ts": {
+      "category": "business",
+      "owner": "tools"
+    },
+    "app/src/workspace/projectWorkspaceRoot.ts": {
+      "category": "business",
+      "owner": "workspace"
+    },
+    "packages/agent/src/agent/cli-runner/index.ts": {
+      "category": "business",
+      "owner": "agent"
+    },
+    "packages/channels/src/channels/RuntimeFooterFactory.ts": {
+      "category": "business",
+      "owner": "channels"
+    },
+    "packages/channels/src/channels/secrets/ChannelSecretStore.ts": {
+      "category": "business",
+      "owner": "channels"
+    },
+    "packages/channels/src/channels/secrets/SecretContract.ts": {
+      "category": "business",
+      "owner": "channels"
+    },
+    "packages/channels/src/channels/wechat/WechatChannel.ts": {
+      "category": "business",
+      "owner": "channels"
+    },
+    "packages/channels/src/channels/wechat/cli-manager.ts": {
+      "category": "business",
+      "owner": "channels"
+    },
+    "packages/dream/src/dream/UnifiedDreamCycle.ts": {
+      "category": "business",
+      "owner": "dream"
+    },
+    "packages/dsh-compat/src/dsh-compat/bridgeSession.ts": {
+      "category": "business",
+      "owner": "dsh-compat"
+    },
+    "packages/dsh-compat/src/dsh-compat/dshCli.ts": {
+      "category": "business",
+      "owner": "dsh-compat"
+    },
+    "packages/dsh-compat/src/dsh-compat/processRunner.ts": {
+      "category": "business",
+      "owner": "dsh-compat"
+    },
+    "packages/dsh-compat/src/dsh-compat/providerEnv.ts": {
+      "category": "business",
+      "owner": "dsh-compat"
+    },
+    "packages/dsh-compat/src/dsh-compat/runtimeInspector.ts": {
+      "category": "business",
+      "owner": "dsh-compat"
+    },
+    "packages/dsh-compat/src/dsh-compat/runtimeProvisioner.ts": {
+      "category": "business",
+      "owner": "dsh-compat"
+    },
+    "packages/evals/src/evals/benchmarks/domainToolServer.ts": {
+      "category": "business",
+      "owner": "evals"
+    },
+    "packages/evals/src/evals/cli.ts": {
+      "category": "business",
+      "owner": "evals"
+    },
+    "packages/evals/src/evals/externalExecutables.ts": {
+      "category": "business",
+      "owner": "evals"
+    },
+    "packages/evals/src/evals/sandbox.ts": {
+      "category": "business",
+      "owner": "evals"
+    },
+    "packages/evals/src/evals/sourceTask.ts": {
+      "category": "business",
+      "owner": "evals"
+    },
+    "packages/hooks/src/hooks/executors/CommandHookExecutor.ts": {
+      "category": "business",
+      "owner": "hooks"
+    },
+    "packages/hooks/src/hooks/executors/ScriptHookExecutor.ts": {
+      "category": "business",
+      "owner": "hooks"
+    },
+    "packages/hooks/src/hooks/managers/ToolHookManager.ts": {
+      "category": "business",
+      "owner": "hooks"
+    },
+    "packages/hooks/src/hooks/utils/EnvironmentManager.ts": {
+      "category": "business",
+      "owner": "hooks"
+    },
+    "packages/infra/src/chronos/autoDream/DreamAgentExecutor.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/constants/common.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/constants/taskLimits.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/cost/costPersistenceGuard.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/diagnostics/DiagnosticsService.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/diagnostics/loopProbe/loopProbeCore.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/media/doc/officeKitAdapter.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/media/doc/officeRenderAdapter.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/media/doc/officeWordComAdapter.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/media/toolResultImages.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/monitoring/BackgroundTaskEvent.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/monitoring/backup/BackupManager.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/monitoring/integration/SystemMonitor.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/performance/PerformanceConfig.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/permission/ApprovedCommandRegistry.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/permission/assertPermissionInjected.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/permission/demandAutoAllowQuota.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/runtimeHost/ExitRecorder.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/runtimeHost/buildIdentity.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/runtimeHost/health/DependencyHealthChecker.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/security/SecurityAuditLogger.ts": {
+      "category": "credentials",
+      "owner": "infra"
+    },
+    "packages/infra/src/security/audit/DeliveryAuditReport.ts": {
+      "category": "credentials",
+      "owner": "infra"
+    },
+    "packages/infra/src/security/files/WriteSafeRoot.ts": {
+      "category": "credentials",
+      "owner": "infra"
+    },
+    "packages/infra/src/security/pathShield.ts": {
+      "category": "credentials",
+      "owner": "infra"
+    },
+    "packages/infra/src/security/redact/RedactConfig.ts": {
+      "category": "credentials",
+      "owner": "infra"
+    },
+    "packages/infra/src/system/i18n/extended.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/utils/auth.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/utils/caCerts.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/utils/computerUse/LinuxAdapter.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/utils/parentLiveness.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/utils/promptEvolution.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/infra/src/utils/toolContract/outputSchemaValidation.ts": {
+      "category": "business",
+      "owner": "infra"
+    },
+    "packages/kernel/src/core/featureFlags.ts": {
+      "category": "business",
+      "owner": "kernel"
+    },
+    "packages/kernel/src/core/ports.ts": {
+      "category": "business",
+      "owner": "kernel"
+    },
+    "packages/kernel/src/core/utils/Performance.ts": {
+      "category": "business",
+      "owner": "kernel"
+    },
+    "packages/knowledge/src/knowledge/ingestion/rawQuota.ts": {
+      "category": "business",
+      "owner": "knowledge"
+    },
+    "packages/mcp/src/mcp/EnhancedMCPConfigManager.ts": {
+      "category": "business",
+      "owner": "mcp"
+    },
+    "packages/mcp/src/mcp/MCPSecurityFilter.ts": {
+      "category": "business",
+      "owner": "mcp"
+    },
+    "packages/office-mail/src/office-mail/email/crypto.ts": {
+      "category": "business",
+      "owner": "office-mail"
+    },
+    "packages/office/src/office/email/crypto.ts": {
+      "category": "business",
+      "owner": "office"
+    },
+    "packages/plugins/src/plugins/install/PythonPluginInstaller.ts": {
+      "category": "business",
+      "owner": "plugins"
+    },
+    "packages/plugins/src/plugins/utils/pluginCapabilityGrantsStore.ts": {
+      "category": "business",
+      "owner": "plugins"
+    },
+    "packages/project/src/project/ProjectHistoryStore.ts": {
+      "category": "business",
+      "owner": "project"
+    },
+    "packages/query/src/query/QueryLogStore.ts": {
+      "category": "business",
+      "owner": "query"
+    },
+    "packages/query/src/query/featureGate.ts": {
+      "category": "business",
+      "owner": "query"
+    },
+    "packages/query/src/query/loop-config.ts": {
+      "category": "business",
+      "owner": "query"
+    },
+    "packages/query/src/query/queryProfiler.ts": {
+      "category": "business",
+      "owner": "query"
+    },
+    "packages/sandbox/src/sandbox/PTYSandbox.ts": {
+      "category": "business",
+      "owner": "sandbox"
+    },
+    "packages/sandbox/src/sandbox/docker/DockerSandbox.ts": {
+      "category": "business",
+      "owner": "sandbox"
+    },
+    "packages/sandbox/src/sandbox/landlock/config.ts": {
+      "category": "business",
+      "owner": "sandbox"
+    },
+    "packages/sandbox/src/sandbox/landlock/helperPaths.ts": {
+      "category": "business",
+      "owner": "sandbox"
+    },
+    "packages/sandbox/src/sandbox/win/helperPaths.ts": {
+      "category": "business",
+      "owner": "sandbox"
+    },
+    "packages/service/src/bridge/utils/bridgeConfig.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/runtime/NotificationPersistence.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/runtime/api/sessionTitling.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/runtime/notificationPersistenceGuard.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/services/voice/services/environmentRuntimeDetector.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/services/voice/services/localSTTProvider.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/services/voice/services/senseVoiceSTTProvider.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/services/voice/services/sttBootstrap.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/services/voice/services/ttsPrivacy.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/services/voice/voiceKeyterms.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/service/src/voice/VoiceSession.ts": {
+      "category": "business",
+      "owner": "service"
+    },
+    "packages/skills/src/skills/SkillConditionMatcher.ts": {
+      "category": "business",
+      "owner": "skills"
+    },
+    "packages/skills/src/skills/services/SkillUsageTracker.ts": {
+      "category": "business",
+      "owner": "skills"
+    },
+    "packages/subagent/src/subagent/types/ProcessSubAgent.ts": {
+      "category": "business",
+      "owner": "subagent"
+    },
+    "packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts": {
+      "category": "business",
+      "owner": "tool-agent"
+    },
+    "packages/tool-agent/src/tool-agent/SkillRunTool/SkillRunTool.ts": {
+      "category": "business",
+      "owner": "tool-agent"
+    },
+    "packages/tool-base/src/tool-base/utils/ToolUtils.ts": {
+      "category": "business",
+      "owner": "tool-base"
+    },
+    "packages/tool-browser/src/tool-browser/PlaywrightDriver.ts": {
+      "category": "business",
+      "owner": "tool-browser"
+    },
+    "packages/tool-code/src/tool-code/CodeRunner/WindowsSandboxRunner.ts": {
+      "category": "business",
+      "owner": "tool-code"
+    },
+    "packages/tool-code/src/tool-code/CodeRunner/bunRuntime.ts": {
+      "category": "business",
+      "owner": "tool-code"
+    },
+    "packages/tool-code/src/tool-code/CodeRunner/pythonRuntime.ts": {
+      "category": "business",
+      "owner": "tool-code"
+    },
+    "packages/tool-code/src/tool-code/lsp/LSPServer.ts": {
+      "category": "business",
+      "owner": "tool-code"
+    },
+    "packages/tool-code/src/tool-code/repl/REPLToolImpl.ts": {
+      "category": "business",
+      "owner": "tool-code"
+    },
+    "packages/tool-media/src/tool-media/ImageDownloader.ts": {
+      "category": "business",
+      "owner": "tool-media"
+    },
+    "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts": {
+      "category": "business",
+      "owner": "tool-runtime"
+    },
+    "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts": {
+      "category": "business",
+      "owner": "tool-runtime"
+    },
+    "packages/tool-runtime/src/tool-runtime/bash/bashWindowsInvocation.ts": {
+      "category": "business",
+      "owner": "tool-runtime"
+    },
+    "packages/tool-runtime/src/tool-runtime/shell/shellRouting.ts": {
+      "category": "business",
+      "owner": "tool-runtime"
+    },
+    "packages/tool-runtime/src/tool-runtime/shell/windowsShellSandbox.ts": {
+      "category": "business",
+      "owner": "tool-runtime"
+    },
+    "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts": {
+      "category": "business",
+      "owner": "tool-runtime"
+    },
+    "packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts": {
+      "category": "business",
+      "owner": "tool-runtime"
+    },
+    "packages/tool-web/src/tool-web/HttpProbeTool/HttpProbeTool.ts": {
+      "category": "business",
+      "owner": "tool-web"
+    },
+    "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts": {
+      "category": "business",
+      "owner": "tool-workspace"
+    },
+    "packages/workspaces/src/workspaces/WorktreeEnvironment.ts": {
+      "category": "business",
+      "owner": "workspaces"
+    }
+  },
+  "configManagerEnvKeys": {
+    "A2A_PUBLIC_URL": 1,
+    "ACP_REMOTE_AUTH_TOKEN": 1,
+    "ACP_REMOTE_HOST": 1,
+    "ACP_REMOTE_PATH": 1,
+    "ACP_REMOTE_PORT": 1,
+    "AGENT_SWARMS_ENABLED": 1,
+    "AI_MODEL": 1,
+    "AI_MODEL_TIMEOUT_MS": 3,
+    "AI_TRACE_DIR": 1,
+    "AI_TRACE_LIVE_VIEW_PORT": 1,
+    "AI_TRACE_MODE": 1,
+    "AI_TRACE_SLOW_THRESHOLD": 1,
+    "ANALYTICS_DISABLED": 1,
+    "ANALYTICS_LOG_PATH": 1,
+    "ANALYTICS_PERSISTENCE_ENABLED": 1,
+    "ANALYTICS_SINK_TYPE": 1,
+    "ANALYTICS_STORAGE_DIR": 1,
+    "ANTHROPIC_API_KEY": 8,
+    "ANT_OTEL_EXPORTER_OTLP_ENDPOINT": 1,
+    "ANT_OTEL_EXPORTER_OTLP_HEADERS": 1,
+    "ANT_OTEL_EXPORTER_OTLP_PROTOCOL": 1,
+    "ANT_OTEL_LOGS_EXPORTER": 1,
+    "ANT_OTEL_METRICS_EXPORTER": 1,
+    "ANT_OTEL_TRACES_EXPORTER": 1,
+    "API_BASE_URL": 2,
+    "API_KEY": 1,
+    "APPDATA": 3,
+    "APP_BUILD_COMMIT": 1,
+    "APP_VERSION": 1,
+    "AUTO_DREAM_ENABLED": 1,
+    "AUTO_DREAM_MIN_HOURS": 1,
+    "AUTO_DREAM_MIN_SESSIONS": 1,
+    "AUTO_MEM_PATH": 1,
+    "AWS_ACCESS_KEY_ID": 3,
+    "AWS_REGION": 2,
+    "AWS_SECRET_ACCESS_KEY": 3,
+    "AWS_SESSION_TOKEN": 2,
+    "AZURE_ACCESS_KEY": 1,
+    "AZURE_OPENAI_API_KEY": 2,
+    "AZURE_OPENAI_ENDPOINT": 2,
+    "AZURE_SECRET_KEY": 1,
+    "BASE_API_KEY": 1,
+    "BRIDGE_MODE": 1,
+    "BUDGET_RESUME_MAX_PER_WAKE": 1,
+    "BUILTIN_MODULE_PLUGIN_HOST_SWITCH": 1,
+    "BUILTIN_MODULE_SHADOW": 1,
+    "CHANNEL_MAX_COUNT": 1,
+    "CHANNEL_PRIORITY": 1,
+    "CHANNEL_RATE_LIMIT_CAPACITY": 1,
+    "CHANNEL_RATE_LIMIT_ENABLED": 1,
+    "CHANNEL_RATE_LIMIT_REFILL_MS": 1,
+    "CHANNEL_SECRET_KEY": 1,
+    "CHRONOS_REMOTE_TRIGGER_ENABLED": 1,
+    "CHRONOS_WEBHOOK_SECRET": 1,
+    "CHRONOS_WEBHOOK_URL": 1,
+    "CODE_MODE_MAX_RSS_MB": 1,
+    "CODE_MODE_TOOL_TIER": 1,
+    "CODE_MODE_TRAFFIC_PERCENT": 1,
+    "COMPUTERNAME": 1,
+    "CONTEXT_LAYERING": 1,
+    "CORE_API_KEY": 1,
+    "CRON_DATA_DIR": 1,
+    "CUSTOM_OAUTH_API_BASE_URL": 1,
+    "CUSTOM_OAUTH_CLIENT_ID": 1,
+    "CUSTOM_OAUTH_ENABLED": 1,
+    "CUSTOM_OAUTH_PROVIDER_NAME": 1,
+    "ComSpec": 2,
+    "ConEmuANSI": 1,
+    "ConEmuPID": 1,
+    "ConEmuTask": 1,
+    "DD_API_KEY": 2,
+    "DD_APP_KEY": 1,
+    "DD_BATCH_SIZE": 1,
+    "DD_ENABLED": 1,
+    "DD_ENV": 1,
+    "DD_FLUSH_INTERVAL": 1,
+    "DD_SERVICE": 1,
+    "DD_SITE": 1,
+    "DD_VERSION": 1,
+    "DEBUG_GROWTHBOOK": 1,
+    "DEBUG_PROMPT_SUGGESTION": 7,
+    "DEBUG_SPECULATION": 7,
+    "DEBUG_TOOL_SCRUBBER": 1,
+    "DEEPSEEK_API_KEY": 5,
+    "DEEPSEEK_MODEL": 1,
+    "DEFAULT_MODEL": 2,
+    "DELIVERY_ROUTER_OUTBOUND": 1,
+    "DESKTOP_ENV": 1,
+    "DEVICE_ID": 1,
+    "DISABLE_FORK_SUBAGENT": 1,
+    "DISABLE_LOGIN_COMMAND": 1,
+    "DISABLE_LOGOUT_COMMAND": 1,
+    "DISABLE_THINKING": 4,
+    "EDITOR": 1,
+    "ENABLE_AGENT_TELEMETRY": 1,
+    "ENABLE_CONTENT_REPLACEMENT": 1,
+    "ENABLE_DURABLE_RESUME": 1,
+    "ENABLE_ERROR_HANDLER": 1,
+    "ENABLE_SESSION_MEMORY_COMPACT": 1,
+    "ENABLE_TEAMMATE": 2,
+    "ENABLE_TOOL_SEARCH": 1,
+    "EVENT_SOURCE_COMPACT": 1,
+    "EXEC_HEARTBEAT_STALE_MS": 1,
+    "FIRST_PARTY_EVENT_ENDPOINT": 1,
+    "GCP_ACCESS_KEY": 1,
+    "GCP_SECRET_KEY": 1,
+    "GITHUB_TOKEN": 1,
+    "GIT_COMMIT": 1,
+    "GOOGLE_API_KEY": 1,
+    "GOOGLE_APPLICATION_CREDENTIALS": 2,
+    "GOOGLE_PROJECT_ID": 2,
+    "GOOGLE_REGION": 1,
+    "GROWTHBOOK_API_HOST": 1,
+    "GROWTHBOOK_CLIENT_KEY": 1,
+    "GROWTHBOOK_ENABLED": 1,
+    "HOME": 2,
+    "HONCHO_API_KEY": 1,
+    "HONCHO_BASE_URL": 1,
+    "HOSTNAME": 1,
+    "IMAGE_GEN_AUTO_TOPUP": 1,
+    "INBOX_CHANNEL_BRIDGE_ENABLED": 1,
+    "INBOX_CHANNEL_REPLY_ENABLED": 2,
+    "INGEST_FUNNEL": 1,
+    "INGEST_FUNNEL_SHADOW": 1,
+    "IS_TEAMMATE": 1,
+    "KITTY_WINDOW_ID": 1,
+    "KNOWLEDGE_LLM_DAILY_BUDGET": 1,
+    "KNOWLEDGE_LLM_HOURLY_BUDGET": 1,
+    "KNOWLEDGE_LLM_TIMEOUT_MS": 1,
+    "KNOWLEDGE_PDF_OCR": 1,
+    "LC_TERMINAL": 1,
+    "LIRI_AI_API_KEY": 1,
+    "LIRI_API_SECRET": 1,
+    "LIRI_DAILY_BUDGET_TOKENS": 1,
+    "LIRI_DAILY_BUDGET_USD": 1,
+    "LIRI_DATA_DIR": 1,
+    "LIRI_DM_POLICY_FALLBACK": 1,
+    "LIRI_DREAM_MAX_DURATION": 2,
+    "LIRI_DREAM_MEMORY_ROOT": 1,
+    "LIRI_DREAM_PROMPT": 2,
+    "LIRI_ENTERPRISE_API_KEY": 1,
+    "LIRI_ENTRYPOINT": 1,
+    "LIRI_EXEC_APPROVAL_ENABLED": 1,
+    "LIRI_HTTP_STARTED": 1,
+    "LIRI_OAUTH_PREFETCH_MAX_WAIT_MS": 1,
+    "LIRI_ORCH_EVENT_LOG": 1,
+    "LIRI_PLUGINS_DIR": 1,
+    "LIRI_PLUGIN_SEED_DIRS": 1,
+    "LIRI_PLUGIN_TRUSTED_IDS": 1,
+    "LIRI_PROFILE": 1,
+    "LIRI_PROJECT_DIR": 10,
+    "LIRI_PROVIDER_CONFIG": 1,
+    "LIRI_REMOTE": 1,
+    "LIRI_TELEMETRY_DISABLED": 1,
+    "LIRI_TRUSTED_WORKSPACE": 1,
+    "LIRI_UNIX_SOCKET": 1,
+    "LLAMA_CPP_MODEL": 1,
+    "LLAMA_CPP_PORT": 1,
+    "LOCALAPPDATA": 7,
+    "LOOP_OBSERVE_ONLY": 1,
+    "LOOP_PATH_DENY_LIST": 1,
+    "LOOP_SHADOW": 1,
+    "LOOP_SHADOW_FILE": 1,
+    "Liri_API_BASE_URL": 2,
+    "Liri_API_KEY": 3,
+    "Liri_AUTO_MEM_PATH": 2,
+    "Liri_DEBUG": 2,
+    "Liri_DISABLE_AUTO_MEMORY": 1,
+    "Liri_ENABLE_TELEMETRY": 2,
+    "Liri_ENTERPRISE_MCP_CONFIG": 1,
+    "Liri_LAZY_LOADING_ENABLED": 2,
+    "Liri_MEMORY_EXTRA_GUIDELINES": 1,
+    "Liri_MODEL": 1,
+    "Liri_NOTIFICATION_CHANNEL": 1,
+    "Liri_OAUTH_CLIENT_ID": 1,
+    "Liri_OTEL_FLUSH_TIMEOUT_MS": 1,
+    "Liri_OTEL_SAMPLING_RATE": 1,
+    "Liri_PLUGINS_DIR": 1,
+    "Liri_PROFILE_STARTUP": 3,
+    "Liri_REMOTE_MEMORY_DIR": 2,
+    "Liri_SLOW_OPERATION_THRESHOLD_MS": 1,
+    "Liri_TELEMETRY_DISABLED": 1,
+    "Liri_TRUSTED_DEVICE_TOKEN": 1,
+    "Liri_VERSION": 1,
+    "MAX_TAOR_TURNS": 3,
+    "MAX_THINKING_TOKENS": 2,
+    "MAX_TOOL_RESULTS_PER_MESSAGE_CHARS": 1,
+    "MAX_TOOL_TURNS": 1,
+    "MCP_AUTO_APPROVE": 1,
+    "MCP_CONFIG_PATH": 2,
+    "MCP_SERVERS": 1,
+    "MEM0_API_KEY": 1,
+    "MEM0_BASE_URL": 1,
+    "MEM_PRESSURE": 1,
+    "MEM_PRESSURE_COOLDOWN_MS": 1,
+    "MEM_PRESSURE_HARD_MB": 1,
+    "MEM_PRESSURE_LAG_MS": 1,
+    "MEM_PRESSURE_RECOVER_MB": 1,
+    "MEM_PRESSURE_RELAX": 1,
+    "MEM_PRESSURE_SOFT1_MB": 1,
+    "MEM_PRESSURE_SOFT2_MB": 1,
+    "MEM_PROFILE": 1,
+    "MINIMAX_GROUP_ID": 1,
+    "MOBILE_ENV": 1,
+    "MSYSTEM": 1,
+    "NODE_ENV": 13,
+    "OAUTH_ENCRYPTION_KEY": 3,
+    "OAUTH_TOKEN": 1,
+    "OFFICECLI_BIN": 2,
+    "OFFICECLI_INSTALL_SCRIPT_SHA256": 4,
+    "OLLAMA_BASE_URL": 1,
+    "OLLAMA_TIMEOUT": 1,
+    "OLLAMA_URL": 1,
+    "OPENAI_API_KEY": 11,
+    "OPENAI_BASE_URL": 1,
+    "OTEL_EXPORTER_OTLP_ENDPOINT": 1,
+    "OTEL_EXPORTER_OTLP_HEADERS": 1,
+    "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": 1,
+    "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": 1,
+    "OTEL_EXPORTER_OTLP_PROTOCOL": 2,
+    "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL": 1,
+    "OTEL_LOG_LEVEL": 1,
+    "OTEL_METRICS_EXPORTER": 1,
+    "OTEL_METRIC_EXPORT_INTERVAL": 1,
+    "OTEL_TRACES_EXPORTER": 1,
+    "OTEL_TRACES_EXPORT_INTERVAL": 1,
+    "PATH": 3,
+    "PATHEXT": 3,
+    "PDCA_AUTO_REPLAN": 1,
+    "PDCA_AUTO_RESUME": 1,
+    "PDCA_AUTO_RESUME_LIMIT": 1,
+    "PDCA_BUDGET_LIMIT_TOKENS": 1,
+    "PDCA_BUDGET_POLICY": 1,
+    "PDCA_DEFECT_REPEAT_LIMIT": 1,
+    "PDCA_GOAL_BLIND_REVIEW": 1,
+    "PDCA_GOAL_EVALUATE": 1,
+    "PDCA_GOAL_EVALUATE_TIMEOUT_MS": 1,
+    "PDCA_MAX_TURNS_EXTENSION_LIMIT": 1,
+    "PDCA_PENDING_ACCEPTANCE": 1,
+    "PDCA_REPLAN_MAX_RETRIES": 1,
+    "PDCA_REVIEW_GATE": 1,
+    "PDCA_REVIEW_MECHANICAL": 1,
+    "PDCA_REVIEW_PASS_THRESHOLD": 1,
+    "PDCA_REVIEW_VERIFIER": 1,
+    "PERMISSION_APPROVAL_BATCH": 1,
+    "PERMISSION_BYPASS_DISABLED": 1,
+    "PERMISSION_COMPOUND_READONLY_ALLOW": 1,
+    "PERMISSION_DEFAULT_BEHAVIOR": 1,
+    "PERMISSION_INBOX_APPROVAL_ENABLED": 1,
+    "PERMISSION_MODE": 1,
+    "PERMISSION_READ_VIA_SHELL_CORRECTION": 1,
+    "PERMISSION_RULE_HIT_STATS": 1,
+    "PERMISSION_SANDBOX_DEFAULT": 2,
+    "PERMISSION_SHADOW": 1,
+    "PERMISSION_UNKNOWN_COMMAND_LOG": 1,
+    "PERMISSION_UNKNOWN_COMMAND_LOG_MAX_BYTES": 1,
+    "PERMISSION_UNKNOWN_COMMAND_TIER": 1,
+    "PLUGIN_DIR": 1,
+    "POLICY_LIMITS_API_KEY": 1,
+    "POLICY_LIMITS_API_URL": 1,
+    "POLICY_LIMITS_ENABLED": 1,
+    "POLICY_LIMITS_POLL_INTERVAL": 1,
+    "PREFIX": 1,
+    "PROACTIVE_SHADOW": 1,
+    "PROGRAMDATA": 1,
+    "PROMPT_DYNAMIC_BUDGET_TOKENS": 1,
+    "PUSH_NOTIFICATION_ENABLED": 1,
+    "PYAPP_COMMIT_LOG": 1,
+    "PYAPP_DEBUG_REPAINTS": 1,
+    "PYAPP_ENABLE_PROMPT_SUGGESTION": 2,
+    "PYAPP_ENABLE_SPECULATION": 1,
+    "PYAPP_TMUX_TRUECOLOR": 1,
+    "PY_APP_ACCESSIBILITY": 2,
+    "ProgramData": 2,
+    "ProgramW6432": 4,
+    "RATE_LIMIT_STATUS": 1,
+    "REACT_LAYER_WINDOW_TOKENS": 2,
+    "READONLY_MODE": 1,
+    "REMOTE_SETTINGS_API_KEY": 1,
+    "REMOTE_SETTINGS_API_URL": 2,
+    "REMOTE_SETTINGS_ENABLED": 1,
+    "REMOTE_SETTINGS_POLL_INTERVAL": 1,
+    "REVIEW_GATE_STRICT_ISSUES": 1,
+    "SECURITY_ALLOWED_PROTOCOLS": 1,
+    "SECURITY_AUDIT_ENABLED": 1,
+    "SECURITY_AUDIT_LOG_FILE": 1,
+    "SECURITY_AUDIT_MAX_LOG_SIZE": 1,
+    "SECURITY_AUDIT_RETENTION_DAYS": 1,
+    "SECURITY_AUDIT_VERBOSE": 1,
+    "SECURITY_DANGEROUS_COMMAND_CHECK": 1,
+    "SECURITY_INPUT_VALIDATION_ENABLED": 1,
+    "SECURITY_LOG_LEVEL": 1,
+    "SECURITY_MAX_FILE_PATH_LENGTH": 1,
+    "SECURITY_MAX_INPUT_LENGTH": 1,
+    "SECURITY_OUTPUT_ENCODING_ENABLED": 1,
+    "SECURITY_PATH_TRAVERSAL_CHECK": 1,
+    "SECURITY_PERMISSION_ENFORCEMENT": 1,
+    "SECURITY_UNICODE_SANITIZATION_ENABLED": 1,
+    "SECURITY_XSS_PROTECTION_ENABLED": 1,
+    "SESSION_ADMISSION_WAIT_MS": 1,
+    "SESSION_MAX_ACTIVE": 1,
+    "SESSION_TOOL_QUOTA": 1,
+    "SHELL": 1,
+    "SSH_CONNECTION": 2,
+    "STREAM_IDLE_TIMEOUT_MS": 1,
+    "STY": 1,
+    "SYSTEMDRIVE": 1,
+    "SystemRoot": 4,
+    "TASK_CIRCUIT_BREAKER_THRESHOLD": 1,
+    "TASK_GOAL_GHOST_GRACE_MS": 1,
+    "TASK_GOAL_MAX_STEPS": 1,
+    "TASK_GOAL_MAX_TURNS": 1,
+    "TASK_GOAL_STALL_ROUNDS": 1,
+    "TEMP": 2,
+    "TERM": 1,
+    "TERM_PROGRAM": 10,
+    "TERM_PROGRAM_VERSION": 2,
+    "THINKING_EFFORT": 1,
+    "TITLE_STAGE": 2,
+    "TMP": 1,
+    "TMPDIR": 1,
+    "TMUX": 5,
+    "TOOL_EXEC_TIMEOUT_MS": 2,
+    "TOOL_SLOW_WARN_MS": 1,
+    "TTFB_MAX_WAIT_MS": 1,
+    "USERPROFILE": 4,
+    "USER_TYPE": 8,
+    "VCR_STORAGE_DIR": 1,
+    "VERBOSE": 1,
+    "VERTEX_AI_MODEL": 1,
+    "VERTEX_AI_TIMEOUT": 1,
+    "VISUAL": 1,
+    "VTE_VERSION": 1,
+    "WT_SESSION": 5,
+    "ZED_TERM": 1
+  }
+}

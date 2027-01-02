@@ -1,0 +1,395 @@
+/**
+ * 类型化运行时配置注册表 + 单一 accessor（CFG-1，2027-01-02）。
+ *
+ * 目标（`.trae/specs/core-skeleton-hardening-config-env-20270101.md` §3）：
+ * - 每个运行时配置 key 有 owner / 类型 / 默认值 / env 映射 / 优先级 / 是否热更新 / 敏感级别；
+ * - 业务读取统一走 `getRuntimeConfig`（未登记 key fail-closed；非法值 fail-closed）；
+ * - secret 不进普通 config snapshot / 日志（快照脱敏）。
+ *
+ * 边界（如实）：本切片先覆盖已迁移的运行时 key（Embedding 熔断 / DSH 兼容开关）；
+ * YAML layer/profile 合并仍由 `ConfigManager` 负责，后续按 CFG-2 分批迁移。
+ */
+
+import { AppError, ErrorCategory, ErrorSeverity } from '../error/types.js';
+
+export type RuntimeConfigValueType = 'string' | 'number' | 'boolean' | 'enum';
+
+export interface RuntimeConfigKeyDefinition {
+  /** 逻辑 key（唯一） */
+  key: string;
+  /** 责任域（模块名，不写个人） */
+  owner: string;
+  /** 类型 */
+  type: RuntimeConfigValueType;
+  /** 默认值（未配置时使用） */
+  defaultValue: string | number | boolean;
+  /** 对应环境变量名 */
+  envVar: string;
+  /** enum 合法取值（`type==='enum'` 时必填） */
+  enumValues?: readonly string[];
+  /** 原始 env 字符串 → enum 值的映射（用于 true/false 等历史语义归一） */
+  envValueMap?: Readonly<Record<string, string>>;
+  /** number 约束 */
+  integer?: boolean;
+  min?: number;
+  max?: number;
+  /** 是否支持热更新（当前仅声明元数据） */
+  hotReload: boolean;
+  /** 是否敏感（值为凭据；快照/日志脱敏） */
+  secret: boolean;
+  /** 读取优先级（固定顺序，供诊断展示） */
+  precedence: readonly ['override', 'env', 'default'];
+  /** 一句话说明 */
+  description: string;
+}
+
+const DEFAULT_PRECEDENCE: readonly ['override', 'env', 'default'] = [
+  'override',
+  'env',
+  'default',
+];
+
+/** 已登记运行时配置 key（唯一事实源） */
+export const RUNTIME_CONFIG_DEFINITIONS: readonly RuntimeConfigKeyDefinition[] =
+  [
+    {
+      key: 'ai.embedding.circuit.failureThreshold',
+      owner: 'ai',
+      type: 'number',
+      defaultValue: 2,
+      envVar: 'EMBEDDING_CIRCUIT_FAILURE_THRESHOLD',
+      integer: true,
+      min: 1,
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'Embedding 熔断失败阈值（连续失败达到即打开熔断）',
+    },
+    {
+      key: 'ai.embedding.circuit.cooldownMs',
+      owner: 'ai',
+      type: 'number',
+      defaultValue: 300_000,
+      envVar: 'EMBEDDING_CIRCUIT_COOLDOWN_MS',
+      integer: true,
+      min: 1,
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'Embedding 熔断基础冷却时间（毫秒，指数退避基数）',
+    },
+    {
+      key: 'ai.embedding.circuit.maxCooldownMs',
+      owner: 'ai',
+      type: 'number',
+      defaultValue: 1_800_000,
+      envVar: 'EMBEDDING_CIRCUIT_MAX_COOLDOWN_MS',
+      integer: true,
+      min: 1,
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'Embedding 熔断最大冷却时间上限（毫秒）',
+    },
+    {
+      key: 'runtime.dshCompat.enabled',
+      owner: 'runtime',
+      type: 'enum',
+      defaultValue: 'auto',
+      envVar: 'LIRI_DSH_COMPAT_ENABLED',
+      enumValues: ['auto', 'eager', 'disabled'],
+      envValueMap: {
+        '': 'auto',
+        auto: 'auto',
+        true: 'eager',
+        eager: 'eager',
+        false: 'disabled',
+        disabled: 'disabled',
+      },
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description:
+        'DSH 兼容运行时模式：auto（按需懒启动）/ eager（启动即装配）/ disabled（关闭）',
+    },
+    {
+      key: 'runtime.dshCompat.autoProvision',
+      owner: 'runtime',
+      type: 'boolean',
+      defaultValue: false,
+      envVar: 'LIRI_DSH_COMPAT_AUTO_PROVISION',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: '是否自动预置嵌入 DSH 运行时（默认仅显式开启）',
+    },
+    {
+      key: 'runtime.dshCompat.profile',
+      owner: 'runtime',
+      type: 'string',
+      defaultValue: 'liri',
+      envVar: 'LIRI_DSH_PROFILE',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'DSH 兼容运行时 profile 名（默认 liri）',
+    },
+    {
+      key: 'runtime.dshCompat.hardening',
+      owner: 'runtime',
+      type: 'enum',
+      defaultValue: 'default',
+      envVar: 'LIRI_DSH_COMPAT_HARDENING',
+      enumValues: ['default', 'strict', 'disabled'],
+      envValueMap: {
+        '': 'default',
+        default: 'default',
+        strict: 'strict',
+        false: 'disabled',
+        disabled: 'disabled',
+      },
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description:
+        'DSH 兼容硬化模式：default（默认硬化）/ strict（严格硬化）/ disabled（不打硬化补丁）',
+    },
+    {
+      key: 'runtime.dshCompat.extraPatches',
+      owner: 'runtime',
+      type: 'string',
+      defaultValue: '',
+      envVar: 'LIRI_DSH_COMPAT_EXTRA_PATCHES',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'DSH 兼容额外 --patch 覆盖层路径（路径分隔符分隔）',
+    },
+    {
+      key: 'extension.allowGithubPacks',
+      owner: 'extension',
+      type: 'boolean',
+      defaultValue: false,
+      envVar: 'LIRI_ALLOW_GITHUB_PACKS',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description: '是否允许从 GitHub 安装扩展包（开发/显式授权开关）',
+    },
+    {
+      key: 'ai.anthropic.apiKey',
+      owner: 'ai',
+      type: 'string',
+      defaultValue: '',
+      envVar: 'ANTHROPIC_API_KEY',
+      hotReload: false,
+      secret: true,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'Anthropic API Key（凭据，禁止写入普通配置快照/日志）',
+    },
+    {
+      key: 'ai.replicate.apiToken',
+      owner: 'ai',
+      type: 'string',
+      defaultValue: '',
+      envVar: 'REPLICATE_API_TOKEN',
+      hotReload: false,
+      secret: true,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'Replicate API Token（凭据，禁止写入普通配置快照/日志）',
+    },
+    {
+      key: 'ai.stability.apiKey',
+      owner: 'ai',
+      type: 'string',
+      defaultValue: '',
+      envVar: 'STABILITY_API_KEY',
+      hotReload: false,
+      secret: true,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'Stability AI API Key（凭据，禁止写入普通配置快照/日志）',
+    },
+  ];
+
+const DEFINITIONS_BY_KEY = new Map<string, RuntimeConfigKeyDefinition>(
+  RUNTIME_CONFIG_DEFINITIONS.map((def) => [def.key, def])
+);
+
+const RUNTIME_CONFIG_TRUTHY_VALUES = new Set(['true', '1', 'yes', 'on']);
+const RUNTIME_CONFIG_FALSY_VALUES = new Set(['false', '0', 'no', 'off']);
+
+function invalidConfig(
+  def: RuntimeConfigKeyDefinition,
+  raw: string,
+  detail: string
+): AppError {
+  return new AppError(
+    `运行时配置无效 [${def.key}]（env ${def.envVar}）：${detail}`,
+    ErrorCategory.VALIDATION,
+    ErrorSeverity.HIGH,
+    'CONFIG_INVALID',
+    { key: def.key, envVar: def.envVar, raw, detail }
+  );
+}
+
+function parseBoolean(def: RuntimeConfigKeyDefinition, raw: string): boolean {
+  const normalized = raw.trim().toLowerCase();
+  if (RUNTIME_CONFIG_TRUTHY_VALUES.has(normalized)) return true;
+  if (RUNTIME_CONFIG_FALSY_VALUES.has(normalized)) return false;
+  throw invalidConfig(def, raw, '布尔值仅接受 true/1/yes/on 或 false/0/no/off');
+}
+
+function parseNumber(def: RuntimeConfigKeyDefinition, raw: string): number {
+  const trimmed = raw.trim();
+  const parsed = Number(trimmed);
+  if (trimmed === '' || !Number.isFinite(parsed)) {
+    throw invalidConfig(def, raw, '不是合法数字');
+  }
+  if (def.integer && !Number.isInteger(parsed)) {
+    throw invalidConfig(def, raw, '必须为整数');
+  }
+  if (def.min !== undefined && parsed < def.min) {
+    throw invalidConfig(def, raw, `不得小于 ${def.min}`);
+  }
+  if (def.max !== undefined && parsed > def.max) {
+    throw invalidConfig(def, raw, `不得大于 ${def.max}`);
+  }
+  return parsed;
+}
+
+function parseEnum(def: RuntimeConfigKeyDefinition, raw: string): string {
+  const normalized = raw.trim();
+  const mapped = def.envValueMap?.[normalized.toLowerCase()] ?? normalized;
+  if (!def.enumValues || !def.enumValues.includes(mapped)) {
+    throw invalidConfig(
+      def,
+      raw,
+      `取值必须为 ${def.enumValues?.join(' | ') ?? '(未声明枚举)'} 之一`
+    );
+  }
+  return mapped;
+}
+
+function parseValue(
+  def: RuntimeConfigKeyDefinition,
+  raw: string
+): string | number | boolean {
+  switch (def.type) {
+    case 'string':
+      return def.secret ? raw : raw.trim();
+    case 'number':
+      return parseNumber(def, raw);
+    case 'boolean':
+      return parseBoolean(def, raw);
+    case 'enum':
+      return parseEnum(def, raw);
+  }
+}
+
+function resolveDefault(
+  def: RuntimeConfigKeyDefinition
+): string | number | boolean {
+  switch (def.type) {
+    case 'number':
+      return parseNumber(def, String(def.defaultValue));
+    case 'boolean':
+      return def.defaultValue === true;
+    case 'enum': {
+      const value = String(def.defaultValue);
+      if (!def.enumValues?.includes(value)) {
+        throw invalidConfig(def, value, '默认值不在枚举范围内');
+      }
+      return value;
+    }
+    case 'string':
+      return String(def.defaultValue);
+  }
+}
+
+export interface RuntimeConfigReadOptions {
+  /** 环境变量来源（默认 process.env） */
+  env?: NodeJS.ProcessEnv;
+  /** 显式运行时覆盖（最高优先级，通常仅测试/诊断注入） */
+  overrides?: Readonly<Record<string, string>>;
+}
+
+/** 获取已登记定义（未登记 ⇒ undefined） */
+export function getRuntimeConfigDefinition(
+  key: string
+): RuntimeConfigKeyDefinition | undefined {
+  return DEFINITIONS_BY_KEY.get(key);
+}
+
+/** 列出全部已登记定义 */
+export function listRuntimeConfigDefinitions(): readonly RuntimeConfigKeyDefinition[] {
+  return RUNTIME_CONFIG_DEFINITIONS;
+}
+
+/**
+ * 读取已登记运行时配置（唯一 accessor）。
+ *
+ * 优先级：`overrides > env > default`；未登记 key / 非法值一律抛错（fail-closed）。
+ */
+export function getRuntimeConfig<T = string | number | boolean>(
+  key: string,
+  options: RuntimeConfigReadOptions = {}
+): T {
+  const def = DEFINITIONS_BY_KEY.get(key);
+  if (!def) {
+    throw new AppError(
+      `未登记的运行时配置 key：${key}`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.HIGH,
+      'CONFIG_KEY_UNREGISTERED',
+      { key }
+    );
+  }
+
+  const overrides = options.overrides;
+  if (overrides && Object.prototype.hasOwnProperty.call(overrides, key)) {
+    const overrideRaw = overrides[key];
+    if (overrideRaw === undefined) {
+      return resolveDefault(def) as T;
+    }
+    return parseValue(def, String(overrideRaw)) as T;
+  }
+
+  const env = options.env ?? process.env;
+  const raw = env[def.envVar];
+  if (raw === undefined) {
+    return resolveDefault(def) as T;
+  }
+  // 空/纯空白 env 视为未设置（与既往 `configManager.env(key,'')` 回退默认语义一致）
+  if (raw.trim() === '') {
+    if (def.type === 'enum' && def.envValueMap && '' in def.envValueMap) {
+      return parseEnum(def, raw) as T;
+    }
+    return resolveDefault(def) as T;
+  }
+  return parseValue(def, raw) as T;
+}
+
+/** 运行时配置快照（诊断用；secret 值脱敏，不含原始凭据） */
+export function getRuntimeConfigRegistrySnapshot(
+  options: RuntimeConfigReadOptions = {}
+): {
+  generatedAt: number;
+  values: Record<string, string | number | boolean>;
+  definitions: readonly RuntimeConfigKeyDefinition[];
+} {
+  const values: Record<string, string | number | boolean> = {};
+  for (const def of RUNTIME_CONFIG_DEFINITIONS) {
+    const value = getRuntimeConfig(def.key, options);
+    values[def.key] = def.secret ? '***' : value;
+  }
+  return {
+    generatedAt: Date.now(),
+    values,
+    definitions: RUNTIME_CONFIG_DEFINITIONS,
+  };
+}
+
+/** 测试辅助：判断某个 env 名是否已登记（门禁/诊断复用） */
+export function isRegisteredRuntimeConfigEnvVar(envVar: string): boolean {
+  return RUNTIME_CONFIG_DEFINITIONS.some((def) => def.envVar === envVar);
+}

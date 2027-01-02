@@ -41,6 +41,7 @@ import type {
 } from './AIProvider';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('ai:replicate-provider');
 
@@ -113,7 +114,8 @@ export class ReplicateProvider extends BaseAIProvider {
       this.options.defaultModel ||
       'black-forest-labs/flux-schnell';
 
-    const apiKey = this.apiKey || process.env['REPLICATE_API_TOKEN'];
+    const apiKey =
+      this.apiKey || getRuntimeConfig<string>('ai.replicate.apiToken');
     if (!apiKey) {
       return {
         success: false,

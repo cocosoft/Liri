@@ -118,7 +118,7 @@ describe('POST /v1/tenants/:tenantId/users（建号并绑定）', () => {
   it('成功 ⇒ 201 且账号记录带该租户', async () => {
     const result = await call('POST', '/v1/tenants/acme/users', {
       username: 'alice',
-      password: 'pw',
+      password: 'pw-123456',
       role: 'admin',
     });
 
@@ -137,7 +137,7 @@ describe('POST /v1/tenants/:tenantId/users（建号并绑定）', () => {
 
     const result = await call('POST', '/v1/tenants/acme/users', {
       username: 'bob',
-      password: 'new-pw',
+      password: 'new-pw-123456',
     });
 
     expect(result.status).toBe(409);
@@ -149,7 +149,7 @@ describe('POST /v1/tenants/:tenantId/users（建号并绑定）', () => {
     for (const tenantId of ['local', 'acme:corp', '-bad']) {
       const result = await call('POST', `/v1/tenants/${tenantId}/users`, {
         username: 'carol',
-        password: 'pw',
+        password: 'pw-123456',
       });
       expect(result.status).toBe(400);
     }
@@ -165,7 +165,7 @@ describe('POST /v1/tenants/:tenantId/users（建号并绑定）', () => {
       (
         await call('POST', '/v1/tenants/acme/users', {
           username: 'dave',
-          password: 'pw',
+          password: 'pw-123456',
           role: 'root',
         })
       ).status
@@ -176,8 +176,8 @@ describe('POST /v1/tenants/:tenantId/users（建号并绑定）', () => {
 
 describe('PUT /v1/tenants/:tenantId/users/:username（迁移已有用户）', () => {
   it('成功 ⇒ 归属改写 + 该用户旧 token 全部撤销', async () => {
-    store.addUser('erin', 'pw');
-    const oldToken = await loginToken('erin', 'pw');
+    store.addUser('erin', 'pw-123456');
+    const oldToken = await loginToken('erin', 'pw-123456');
     expect(authTokens.has(oldToken)).toBe(true);
 
     const result = await call('PUT', '/v1/tenants/acme/users/erin');
@@ -191,10 +191,10 @@ describe('PUT /v1/tenants/:tenantId/users/:username（迁移已有用户）', ()
   });
 
   it('迁移后重新登录 ⇒ 身份解析出的是新租户', async () => {
-    store.addUser('frank', 'pw');
+    store.addUser('frank', 'pw-123456');
     await call('PUT', '/v1/tenants/acme/users/frank');
 
-    const token = await loginToken('frank', 'pw');
+    const token = await loginToken('frank', 'pw-123456');
     const principal = await resolveRequestPrincipal(makeReq('GET', {}, token));
 
     expect(principal.tenantId).toBe('acme');
@@ -202,8 +202,8 @@ describe('PUT /v1/tenants/:tenantId/users/:username（迁移已有用户）', ()
   });
 
   it('已在该租户 ⇒ 幂等（unchanged=true，不撤销 token）', async () => {
-    store.addUser('gina', 'pw', 'user', 'acme');
-    const token = await loginToken('gina', 'pw');
+    store.addUser('gina', 'pw-123456', 'user', 'acme');
+    const token = await loginToken('gina', 'pw-123456');
 
     const result = await call('PUT', '/v1/tenants/acme/users/gina');
 
@@ -221,7 +221,7 @@ describe('PUT /v1/tenants/:tenantId/users/:username（迁移已有用户）', ()
 
 describe('DELETE /v1/tenants/:tenantId/users/:username（解绑）', () => {
   it('不属于该租户 ⇒ 404 且绑定不变（fail-closed）', async () => {
-    store.addUser('helen', 'pw', 'user', 'other');
+    store.addUser('helen', 'pw-123456', 'user', 'other');
 
     const result = await call('DELETE', '/v1/tenants/acme/users/helen');
 
@@ -230,8 +230,8 @@ describe('DELETE /v1/tenants/:tenantId/users/:username（解绑）', () => {
   });
 
   it('成功 ⇒ 解绑回本地租户 + 撤销 token', async () => {
-    store.addUser('ivan', 'pw', 'user', 'acme');
-    const token = await loginToken('ivan', 'pw');
+    store.addUser('ivan', 'pw-123456', 'user', 'acme');
+    const token = await loginToken('ivan', 'pw-123456');
 
     const result = await call('DELETE', '/v1/tenants/acme/users/ivan');
 
@@ -257,7 +257,7 @@ describe('路由派发', () => {
   });
 
   it('URL 百分号编码的用户名被解码', async () => {
-    store.addUser('a b', 'pw');
+    store.addUser('a b', 'pw-123456');
 
     const result = await call('PUT', '/v1/tenants/acme/users/a%20b');
 

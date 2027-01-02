@@ -25,14 +25,14 @@
  */
 
 import type { Command } from '@modules/commands';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 
 /**
  * 检查是否有API Key认证
  */
 function hasApiKeyAuth(): boolean {
   return (
-    !!configManager.env('ANTHROPIC_API_KEY') ||
+    !!getRuntimeConfig<string>('ai.anthropic.apiKey') ||
     !!configManager.env('Liri_API_KEY')
   );
 }

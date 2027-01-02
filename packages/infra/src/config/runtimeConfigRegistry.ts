@@ -309,6 +309,28 @@ export const RUNTIME_CONFIG_DEFINITIONS: readonly RuntimeConfigKeyDefinition[] =
       precedence: DEFAULT_PRECEDENCE,
       description: 'PDCA run 级 token 总账上限（0 = 不启用；默认 0）',
     },
+    {
+      key: 'ai.openai.apiKey',
+      owner: 'ai',
+      type: 'string',
+      defaultValue: '',
+      envVar: 'OPENAI_API_KEY',
+      hotReload: false,
+      secret: true,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'OpenAI API Key（凭据，禁止写入普通配置快照/日志）',
+    },
+    {
+      key: 'ai.deepseek.apiKey',
+      owner: 'ai',
+      type: 'string',
+      defaultValue: '',
+      envVar: 'DEEPSEEK_API_KEY',
+      hotReload: false,
+      secret: true,
+      precedence: DEFAULT_PRECEDENCE,
+      description: 'DeepSeek API Key（凭据，禁止写入普通配置快照/日志）',
+    },
   ];
 
 const DEFINITIONS_BY_KEY = new Map<string, RuntimeConfigKeyDefinition>(

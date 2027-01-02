@@ -31,7 +31,7 @@ import {
   type ScrubberPipeline,
 } from '@openliri/service/streaming';
 import { trackUsage, extractModelFromResponse } from '../UsageTracker.js';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 
 const logger = getLogger('ai:service');
 
@@ -448,9 +448,9 @@ export function createAIService(
   const defaultConfig: AIServiceConfig = {
     defaultModel: '',
     apiKey:
-      configManager.env('ANTHROPIC_API_KEY') ||
-      configManager.env('OPENAI_API_KEY') ||
-      configManager.env('DEEPSEEK_API_KEY') ||
+      getRuntimeConfig<string>('ai.anthropic.apiKey') ||
+      getRuntimeConfig<string>('ai.openai.apiKey') ||
+      getRuntimeConfig<string>('ai.deepseek.apiKey') ||
       '',
     baseUrl: '',
     timeout: 60000,
@@ -482,9 +482,9 @@ export function createAIServiceWithScrubbing(
   const service = new AIServiceImpl({
     defaultModel: '',
     apiKey:
-      configManager.env('ANTHROPIC_API_KEY') ||
-      configManager.env('OPENAI_API_KEY') ||
-      configManager.env('DEEPSEEK_API_KEY') ||
+      getRuntimeConfig<string>('ai.anthropic.apiKey') ||
+      getRuntimeConfig<string>('ai.openai.apiKey') ||
+      getRuntimeConfig<string>('ai.deepseek.apiKey') ||
       '',
     baseUrl: '',
     timeout: 60000,

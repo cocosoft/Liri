@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第十三批（修正）：constants/taskLimits.ts 与 constants/common.ts 登记结构性 allowlist（constants 无依赖低层，避免 constants→utils→environment→constants 内环）；其余同批",
-  "generatedAt": "2027-01-02T01:46:46.157Z",
+  "reason": "CFG-1/6 第一批：AI 供应商凭据 key 迁移——OPENAI_API_KEY(11)/ANTHROPIC_API_KEY(8)/DEEPSEEK_API_KEY(5) 共 24 处 -> getRuntimeConfig；注册表新增 ai.openai.apiKey / ai.deepseek.apiKey（secret），anthropic 复用 ai.anthropic.apiKey；注册表 20 -> 22 envVar",
+  "generatedAt": "2027-01-02T01:49:34.337Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -121,7 +121,6 @@
     "ANALYTICS_PERSISTENCE_ENABLED": 1,
     "ANALYTICS_SINK_TYPE": 1,
     "ANALYTICS_STORAGE_DIR": 1,
-    "ANTHROPIC_API_KEY": 8,
     "ANT_OTEL_EXPORTER_OTLP_ENDPOINT": 1,
     "ANT_OTEL_EXPORTER_OTLP_HEADERS": 1,
     "ANT_OTEL_EXPORTER_OTLP_PROTOCOL": 1,
@@ -187,7 +186,6 @@
     "DEBUG_PROMPT_SUGGESTION": 8,
     "DEBUG_SPECULATION": 7,
     "DEBUG_TOOL_SCRUBBER": 1,
-    "DEEPSEEK_API_KEY": 5,
     "DEEPSEEK_MODEL": 1,
     "DEFAULT_MODEL": 2,
     "DELIVERY_ROUTER_OUTBOUND": 1,
@@ -317,7 +315,6 @@
     "OLLAMA_BASE_URL": 1,
     "OLLAMA_TIMEOUT": 1,
     "OLLAMA_URL": 1,
-    "OPENAI_API_KEY": 11,
     "OPENAI_BASE_URL": 1,
     "OTEL_EXPORTER_OTLP_ENDPOINT": 1,
     "OTEL_EXPORTER_OTLP_HEADERS": 1,

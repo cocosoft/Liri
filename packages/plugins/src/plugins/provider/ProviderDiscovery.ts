@@ -7,7 +7,7 @@ import {
   type ProviderMetadata,
   type ProviderType,
 } from './ProviderCatalog.js';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { handleError } from '@openliri/infra/error';
 import { existsSync, readFileSync } from 'fs';
 
@@ -221,7 +221,7 @@ export class ProviderDiscovery {
   private discoverFromEnvironment(): DiscoveryResult[] {
     const results: DiscoveryResult[] = [];
 
-    if (configManager.env('OPENAI_API_KEY')) {
+    if (getRuntimeConfig<string>('ai.openai.apiKey')) {
       results.push({
         provider: {
           id: 'openai-env',
@@ -248,7 +248,7 @@ export class ProviderDiscovery {
       });
     }
 
-    if (configManager.env('ANTHROPIC_API_KEY')) {
+    if (getRuntimeConfig<string>('ai.anthropic.apiKey')) {
       results.push({
         provider: {
           id: 'anthropic-env',

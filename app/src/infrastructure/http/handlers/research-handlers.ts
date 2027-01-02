@@ -30,6 +30,7 @@ import type {
   CompetitiveOrchestrationResultDto,
   ResearchCallModelDto,
 } from '@openliri/service/runtime/api/queryOpsPorts';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('infra:research-handlers');
 
@@ -205,7 +206,7 @@ async function runResearchTask(opts: {
     const aiOps = await getCoreAPI().getAiOpsPort();
     const service = await aiOps.createAiService({
       defaultModel: '',
-      apiKey: configManager.env('ANTHROPIC_API_KEY') || '',
+      apiKey: getRuntimeConfig<string>('ai.anthropic.apiKey') || '',
     });
     const makeCallModel = (modelId?: string): ResearchCallModelDto =>
       async function* (messages, callSignal) {

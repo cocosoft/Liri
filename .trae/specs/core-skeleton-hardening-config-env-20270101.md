@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；剩余 CFG-1/6 的 335 个 configManager.env 存量 key 与 CFG-4/5）** —— 实施记录见 §7–§20；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-2 / CFG-3 / CFG-6 完成；CFG-2 冻结基线 0/0，直接读取仅剩 44 个结构性 allowlist 文件；CFG-1/6 存量 configManager.env 字面量 key 335→332 迁移中；CFG-4/5 部分收口）** —— 实施记录见 §7–§21；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -291,3 +291,13 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 **验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate 24 pass；app 定向测试 106 pass / 11 文件；app `tsc` 0；infra / channels / dream / evals / office-mail / sandbox / service / tool-agent / tool-web / tool-workspace `tsc` 0（office / query / skills 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅。
 
 **尚未实施（如实）**：335 个 `configManager.env` 存量字面量 key 迁移；CFG-4 剩余（ConfigLayersService→ConfigManager 输入层、UnifiedConfigManager 去留、YAML 直读门禁、诊断接线）；CFG-5 剩余（env 命名登记表、legacy 前缀清理、部署文档同步、doc-code 断言扩展）；followup legacy cleanup 9 项未开始。
+
+## 21. 实施记录（2027-01-02，Round 15 / CFG-1/6 第一批 · AI 供应商凭据 key）
+
+- **CFG-1 注册表**：20 → **22** envVar：新增 `ai.openai.apiKey`（OPENAI_API_KEY）、`ai.deepseek.apiKey`（DEEPSEEK_API_KEY），均 `secret: true`；`ai.anthropic.apiKey` 复用既有定义。
+- **CFG-1/6 迁移（24 调用点 / 3 key）**：`OPENAI_API_KEY`（11）、`ANTHROPIC_API_KEY`（8）、`DEEPSEEK_API_KEY`（5）→ `getRuntimeConfig<string>(...)`（voice-handlers、aiService、OpenAIEmbeddingProvider、OpenAIProvider、Chat、AuthManager、ProviderDiscovery、sttBootstrap、AnthropicProvider、login、logout、research-handlers）。调用点均为真值判断或 `||` 回退，`''` 与 `undefined` 语义等价。
+- **CFG-6 基线**：`configManager.env` 字面量 key **335 → 332**；直接读取 183/44 allowlist、基线 0/0 不变。
+
+**验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate 24 pass；`bun test tests/ai tests/plugins` → 994 pass / 3 fail（均为既有失败：providerManagerOwnerScope SQL 条数、translateStream 并行偶发、balanceRecurringWarn 的 LIRI_HOME 断言）；app / infra / service `tsc` 0（plugins 独立 `tsc` 受既有 `ImportMeta.dir` 配置问题影响，app `tsc` 已覆盖）。
+
+**尚未实施（如实）**：`configManager.env` 存量 **332** key；CFG-4 剩余；CFG-5 剩余；followup legacy cleanup 9 项未开始。

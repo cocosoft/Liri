@@ -5,7 +5,7 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import {
   oauthService,
   TokenManager,
@@ -132,8 +132,8 @@ export class DefaultAuthManager implements AuthManager {
   private loadApiKeyFromEnv(): string {
     return (
       configManager.env('LIRI_AI_API_KEY') ||
-      configManager.env('DEEPSEEK_API_KEY') ||
-      configManager.env('OPENAI_API_KEY') ||
+      getRuntimeConfig<string>('ai.deepseek.apiKey') ||
+      getRuntimeConfig<string>('ai.openai.apiKey') ||
       ''
     );
   }

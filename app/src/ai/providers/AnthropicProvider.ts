@@ -26,7 +26,7 @@ import {
   markAsExpectedAbort,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { MessagesApiTransport } from '../transports/AnthropicMessagesTransport';
 import { TransportProviderAdapter } from '../transports/TransportProviderAdapter';
 import { ALL_MODEL_CONFIGS, getModelsByProvider } from '../models/ModelConfigs';
@@ -122,7 +122,7 @@ export class AnthropicProvider extends BaseAIProvider {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    if (!config.apiKey && !configManager.env('ANTHROPIC_API_KEY')) {
+    if (!config.apiKey && !getRuntimeConfig<string>('ai.anthropic.apiKey')) {
       errors.push('API key is required (config.apiKey or ANTHROPIC_API_KEY)');
     }
 

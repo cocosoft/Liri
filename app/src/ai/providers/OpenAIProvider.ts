@@ -52,7 +52,7 @@ import {
   markAsExpectedAbort,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig, configManager } from '@openliri/infra/config';
 import { ChatCompletionsTransport } from '../transports/ChatCompletionsTransport';
 import { TransportProviderAdapter } from '../transports/TransportProviderAdapter';
 import { ALL_MODEL_CONFIGS, getModelsByProvider } from '../models/ModelConfigs';
@@ -740,7 +740,7 @@ export class OpenAIProvider extends BaseAIProvider {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    if (!config.apiKey && !configManager.env('OPENAI_API_KEY')) {
+    if (!config.apiKey && !getRuntimeConfig<string>('ai.openai.apiKey')) {
       errors.push('API key is required (config.apiKey or OPENAI_API_KEY)');
     }
 

@@ -725,10 +725,11 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
   const build = async (): Promise<
     import('../runtime/api/coreApiAppDepsTypes').WorkbenchExtensionAdminPort
   > => {
-    const [{ resolvePyappHome }, { join, resolve }] = await Promise.all([
-      import('@openliri/infra/environment'),
-      import('node:path'),
-    ]);
+    const [{ resolvePluginDataDir, resolveExtensionFeedbackDir }, { resolve }] =
+      await Promise.all([
+        import('@openliri/infra/environment'),
+        import('node:path'),
+      ]);
     const [
       { workbenchExtensionHost },
       { ExtensionMarketplace },
@@ -755,7 +756,7 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
       marketplace,
       { extensionsRoot }
     );
-    const storageBaseDir = join(resolvePyappHome(), 'plugin-data');
+    const storageBaseDir = resolvePluginDataDir();
     return {
       listCatalog: () => service.listCatalog(),
       installOfficial: (id) => service.installOfficial(id),
@@ -809,26 +810,20 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
       listExtensionFeedback: async () => {
         const { ExtensionFeedbackInbox } =
           await import('../extension/ExtensionFeedbackInbox');
-        const inbox = new ExtensionFeedbackInbox(
-          join(resolvePyappHome(), 'extension-feedback')
-        );
+        const inbox = new ExtensionFeedbackInbox(resolveExtensionFeedbackDir());
         return inbox.list();
       },
       readExtensionFeedback: async (id) => {
         const { ExtensionFeedbackInbox } =
           await import('../extension/ExtensionFeedbackInbox');
-        const inbox = new ExtensionFeedbackInbox(
-          join(resolvePyappHome(), 'extension-feedback')
-        );
+        const inbox = new ExtensionFeedbackInbox(resolveExtensionFeedbackDir());
         const json = await inbox.read(id);
         return json === null ? null : { id, json };
       },
       deleteExtensionFeedback: async (id) => {
         const { ExtensionFeedbackInbox } =
           await import('../extension/ExtensionFeedbackInbox');
-        const inbox = new ExtensionFeedbackInbox(
-          join(resolvePyappHome(), 'extension-feedback')
-        );
+        const inbox = new ExtensionFeedbackInbox(resolveExtensionFeedbackDir());
         return inbox.delete(id);
       },
       createFeedbackCandidate: async (id) => {
@@ -841,9 +836,7 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
           import('../extension/ExtensionFeedbackBadcase'),
           import('../tasks/evolution/learningCandidates'),
         ]);
-        const inbox = new ExtensionFeedbackInbox(
-          join(resolvePyappHome(), 'extension-feedback')
-        );
+        const inbox = new ExtensionFeedbackInbox(resolveExtensionFeedbackDir());
         const raw = await inbox.read(id);
         if (raw === null) {
           return { ok: false, errors: [`feedback not found: ${id}`] };
@@ -868,9 +861,7 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
             ? { maxEvents: input.maxEvents }
             : {}),
         });
-        const inbox = new ExtensionFeedbackInbox(
-          join(resolvePyappHome(), 'extension-feedback')
-        );
+        const inbox = new ExtensionFeedbackInbox(resolveExtensionFeedbackDir());
         const saved = await inbox.save(bundle.json);
         return {
           ...saved,

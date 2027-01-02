@@ -32,7 +32,6 @@
     "app/src/context/promptSections/builtinSections.ts": 1,
     "app/src/context/promptSections/projectContextParts.ts": 1,
     "app/src/context/UserContextService.ts": 3,
-    "app/src/entrypoints/coreApiAppDepsFacades.ts": 6,
     "app/src/entrypoints/sandboxPostureSnapshot.ts": 1,
     "app/src/entrypoints/tenantPurge.ts": 2,
     "app/src/infrastructure/http/handlers/knowledge-handlers.ts": 1,

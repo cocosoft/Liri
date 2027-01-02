@@ -26,6 +26,8 @@ import {
   resolveMcpGlobalConfigPath,
   resolveMcpUserConfigPath,
   resolveMcpProjectConfigPath,
+  resolvePluginDataDir,
+  resolveExtensionFeedbackDir,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -181,6 +183,20 @@ describe('user path resolvers', () => {
       LIRI_PROJECT_DIR: '/test/project',
     });
     expect(result).toContain('.mcp.json');
+  });
+
+  it('should resolve plugin data dir', () => {
+    const result = resolvePluginDataDir({ LIRI_HOME: '/home/user/.pyapp' });
+    expect(result).toContain('pyapp');
+    expect(result).toContain('plugin-data');
+  });
+
+  it('should resolve extension feedback dir', () => {
+    const result = resolveExtensionFeedbackDir({
+      LIRI_HOME: '/home/user/.pyapp',
+    });
+    expect(result).toContain('pyapp');
+    expect(result).toContain('extension-feedback');
   });
 
   it('should resolve user config path', () => {

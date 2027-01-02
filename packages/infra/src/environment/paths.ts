@@ -950,6 +950,23 @@ export function resolvePluginsConfigDir(
   return join(resolvePluginsDir(env), 'config');
 }
 
+/**
+ * 扩展作用域数据目录（~/.pyapp/plugin-data/）。
+ * 每个扩展在 <extensionId>/ 下读写自有数据；卸载时宿主可选择保留或 purge。
+ */
+export function resolvePluginDataDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'plugin-data');
+}
+
+/** 扩展反馈收件箱目录（~/.pyapp/extension-feedback/）—— 用户手动保存/删除 */
+export function resolveExtensionFeedbackDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'extension-feedback');
+}
+
 /** 用户级权限（~/.pyapp/permissions/） */
 export function resolveUserPermissionsDir(
   env: NodeJS.ProcessEnv = process.env

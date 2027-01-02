@@ -1,9 +1,9 @@
 # StorageLayout 首版（PATH-0，2027-01-02）
 
-- 状态：PATH-5 direct join 棘轮已落地（基线 182 文件/233 处，`paths.ts` 排除）；PATH-2 前七批完成（86 resolver；direct join 当前 183 文件/292 处，skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0、agentMemory 4→0）；typed API/硬编码目录门禁/其余迁移待续
+- 状态：PATH-5 direct join 棘轮已落地（基线 181 文件/227 处，`paths.ts` 排除）；PATH-2 前八批完成（88 resolver；direct join 当前 182 文件/288 处，skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0、agentMemory 4→0、coreApiAppDepsFacades 6→0）；typed API/硬编码目录门禁/其余迁移待续
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`packages/infra/src/environment/paths.ts` 导出、`.trae/docs/路径使用规范.md`、ST-0 `data-retention-inventory-20270102.md`
-- 说明：以下按职责分组；每行列出该类 resolver（全部 86 个均在表内）。retention 细节与缺口见 ST-0/ST-1。
+- 说明：以下按职责分组；每行列出该类 resolver（全部 88 个均在表内）。retention 细节与缺口见 ST-0/ST-1。
 
 | 类别 | resolver（paths.ts） | 层级/scope | owner / retention |
 |---|---|---|---|
@@ -12,15 +12,15 @@
 | 会话与记忆 | `resolveSessionsDir` `resolveMemoryDir` `resolveTeamMemoryDir` `resolvePromptEvolutionDir` `resolveSoulDir` `resolveScopedLogsDir` | L2/tenant/session | service/session、infra/memory；SessionPruner/ArtifactRetention |
 | 日志/安全/治理/定时 | `resolveLogsDir` `resolveSecurityDir` `resolveOAuthDir` `resolvePermissionsDir` `resolveUserPermissionsDir` `resolveChronosDir` `resolveGovernanceDir` | L2/tenant/L3 | monitoring/security/permissions/chronos；LogRetentionPolicy/SecurityAuditLogger/ST-0 |
 | 缓存/临时/附件/输出 | `resolveCacheDir` `resolveTempDir` `resolveSessionTempDir` `resolveAttachmentsDir` `resolveAttachmentsDateDir` `resolvePairingsDir` `resolveMediaDir` `resolveDownloadsDir` `resolveOutputDir` `resolveTaskDeliveryPath` `resolveSnapshotsDir` `resolveArtifactsDir` | L2/tenant/session/L3 | infra/environment + owners；ArtifactRetention/ST-0 |
-| 知识/技能/插件/模型 | `resolveDocsDir` `resolveKnowledgeBaseDir` `resolveConfigDir` `resolveKnowledgeDir` `resolveKnowledgeRawDir` `resolveDomainsRoot` `resolveDomainDir` `resolveDomainSchemaDir` `resolveInboundBaseDir` `resolveInboundDir` `resolveUserSkillsDir` `resolveVendorSkillsDir` `resolveExecutableSkillsDir` `resolvePluginsDir` `resolvePluginsInstalledDir` `resolvePluginsCacheDir` `resolvePluginsConfigDir` `resolveModelsDir` `resolveLlamaDir` `resolveLlamaBinaryPath` `resolveLlamaModelsDir` `resolveDocTemplatesDir` | L1/L3/tenant | knowledge/skills/plugins/ai；用户手工/包管理；无常驻自动 aging（semantic-index 待补） |
+| 知识/技能/插件/模型 | `resolveDocsDir` `resolveKnowledgeBaseDir` `resolveConfigDir` `resolveKnowledgeDir` `resolveKnowledgeRawDir` `resolveDomainsRoot` `resolveDomainDir` `resolveDomainSchemaDir` `resolveInboundBaseDir` `resolveInboundDir` `resolveUserSkillsDir` `resolveVendorSkillsDir` `resolveExecutableSkillsDir` `resolvePluginsDir` `resolvePluginsInstalledDir` `resolvePluginsCacheDir` `resolvePluginsConfigDir` `resolvePluginDataDir` `resolveExtensionFeedbackDir` `resolveModelsDir` `resolveLlamaDir` `resolveLlamaBinaryPath` `resolveLlamaModelsDir` `resolveDocTemplatesDir` | L1/L3/tenant | knowledge/skills/plugins/ai；`plugin-data` 按扩展隔离、卸载时宿主可 purge；`extension-feedback` 无自动 aging（用户手动删除）；无常驻自动 aging（semantic-index 待补） |
 | 用户配置/身份文件 | `resolveUserConfigPath` `resolveUserSettingsPath` `resolveUserPromptsDir` `resolveProjectPromptsDir` `resolveMcpGlobalConfigPath` `resolveMcpUserConfigPath` `resolveMcpProjectConfigPath` `resolveUserEnvPath` `resolveBundledEnvPath` `resolveEnvExamplePath` `resolveBundledTrustedKeysDir` `resolveSoulPath` `resolveUserProfilePath` `resolveUserMemoryDir` `resolveOnboardedFlagPath` | L1/L3 | config/identity；用户维护，无自动删除 |
 | 路径校验/展示工具 | `resolveContainedRealPath` `validatePathSafe` `getDisplayPath` `validatePathConsistency` | 校验/展示（非目录） | infra/environment；PATH-5 门禁继续扩展 |
 
 ## direct join 扫描快照（2027-01-02，PATH-0 续）
 
 - 口径：生产源码（app/src + client/src + packages/*/src，排除测试/`__tests__`/d.ts）；匹配 `join(resolve<根/目录>(...))` 形式。
-- 最新结果（PATH-2 第七批后重扫）：**183 个文件 / 292 处**命中；其中 `paths.ts` 自身 59 处（内部实现），其余 **182 个文件 / 233 处**为 PATH-2 迁移候选（原 343/289）。
-- 当前 Top：coreApiAppDepsFacades.ts 6、DiagnosticsService.ts 5、ReadProtectionService.ts 5、notebook-store.ts 4、runtime/diagnostics.ts 4；skills-handlers.ts 2、PromptVersionManager 11→0、PersonalityReflector 6→0、EnhancedMCPConfigManager / mcp/config.ts / marketplace/ConfigWriter 13→0、agentMemory.ts 4→0。
+- 最新结果（PATH-2 第八批后重扫）：**182 个文件 / 288 处**命中；其中 `paths.ts` 自身 61 处（内部实现），其余 **181 个文件 / 227 处**为 PATH-2 迁移候选（原 343/289）。
+- 当前 Top：DiagnosticsService.ts 5、ReadProtectionService.ts 5、notebook-store.ts 4、runtime/diagnostics.ts 4；skills-handlers.ts 2、PromptVersionManager 11→0、PersonalityReflector 6→0、EnhancedMCPConfigManager / mcp/config.ts / marketplace/ConfigWriter 13→0、agentMemory.ts 4→0、coreApiAppDepsFacades.ts 6→0。
 - PATH-2 首批（2027-01-02）：`app/src/infrastructure/http/handlers/skills-handlers.ts` 的 12 处 `resolvePyappHome()` + `'skills'` 拼接改为既有 `resolveUserSkillsDir()`（含动态 import 同步），skills 相关路径语义不变。
 - PATH-2 第二批（2027-01-02）：`packages/infra/src/environment/paths.ts` 新增 `resolveUserPromptsDir()`（等价 `~/.pyapp/prompts`，resolver 81→82）；`packages/service/src/services/prompt/PromptVersionManager.ts` 6 处用户 prompts 根拼接改为该 resolver；paths resolver 单测补 `resolveUserPromptsDir`。
 - PATH-2 第三批（2027-01-02）：`packages/dream/src/dream/reflect/PersonalityReflector.ts` 6 处 `join(resolvePyappHome(),'knowledge','raw',...)` 改为既有 `resolveKnowledgeRawDir()`；文件内无 `resolvePyappHome` 残留。验证：dream 测试 50 pass / 0 fail（153 expect）；app/dream tsc 0；dream 定向 ESLint 0。
@@ -28,11 +28,12 @@
 - PATH-2 第五批（2027-01-02）：`paths.ts` 新增 `resolveProjectPromptsDir()`（`<project>/.liri/prompts/`，resolver 82→83），PromptVersionManager 剩余 5 处项目级 prompts 拼接改为该 resolver，文件 direct join 5→0；paths resolver 单测同步覆盖。
 - PATH-2 第六批（2027-01-02）：`paths.ts` 新增 3 个 MCP 配置 resolver（`resolveMcpGlobalConfigPath`/`resolveMcpUserConfigPath`/`resolveMcpProjectConfigPath`，resolver 83→86）；EnhancedMCPConfigManager、mcp/config.ts、marketplace/ConfigWriter 共 13 处 MCP 路径拼接改用 resolver，三文件 direct join 13→0；paths resolver 单测新增 3 个断言。
 - PATH-2 第七批（2027-01-02）：`packages/service/src/services/agent/agentMemory.ts` 4 处 `join(resolveDataDir(), 'agent-memory'/'agent-memory-local', ...)` 改为既有 `resolveDataSubDir()`（目录名/DirName/尾随分隔符语义不变），移除 `resolveDataDir` import；文件 direct join 4→0。
-- 验证汇总：pathsResolvers 38 pass / 0 fail（61 expect）、agent 测试 84 pass / 0 fail（306 expect）、MCP 测试 102 pass / 18 skip / 0 fail（461 expect）；app/service/infra tsc 0；service 定向 ESLint 0 errors（既有 warning 保留）；direct join 重扫 292 处。
+- PATH-2 第八批（2027-01-02）：`paths.ts` 新增 `resolvePluginDataDir()`（`~/.pyapp/plugin-data/`）与 `resolveExtensionFeedbackDir()`（`~/.pyapp/extension-feedback/`），resolver 86→88；`coreApiAppDepsFacades.ts` 6 处（plugin-data 1、extension-feedback 5）改用新 resolver，移除该门面 `join`/`resolvePyappHome` 使用，文件 direct join 6→0；paths resolver 单测新增 2 个断言。
+- 验证汇总：pathsResolvers 40 pass / 0 fail（65 expect）、extension 测试 60 pass / 0 fail（532 expect）、extensionRoutes 2 pass / 0 fail（58 expect）、agent 测试 84 pass / 0 fail（306 expect）、MCP 测试 102 pass / 18 skip / 0 fail（461 expect）；app/infra/service tsc 0；app/infra 定向 ESLint 0 errors；direct join 重扫 288 处。
 
 ## PATH-5 direct join 棘轮（2027-01-02）
 
-- 基线 `.trae/architecture/direct-join-baseline.json`：version 1、owner `core-skeleton-governance`、reviewBy `2027-06-30`；按文件冻结当前扫描口径下 PATH-2 尚未迁移的 **182 文件 / 233 处** `join(resolve<根/目录>(...))`（已随 agentMemory 迁移同步下调）。
+- 基线 `.trae/architecture/direct-join-baseline.json`：version 1、owner `core-skeleton-governance`、reviewBy `2027-06-30`；按文件冻结当前扫描口径下 PATH-2 尚未迁移的 **181 文件 / 227 处** `join(resolve<根/目录>(...))`（已随 agentMemory 与 coreApiAppDepsFacades 迁移同步下调）。
 - 门禁 `app/tests/gates/directJoinGate.test.ts`：
   - 真实仓库中出现基线外新文件，或既有文件计数增加 => 失败；
   - 计数下降允许，随 PATH-2 迁移同步下调基线；
@@ -40,7 +41,7 @@
   - 合成正向（同计数/下降）与负向（增密/新文件）自证。
 - 扫描范围：`app/src`、`client/src`、`packages/*/src`（主源码根复用 `resolveSourceRootPaths`），排除测试、`__tests__`、`.d.ts`、`node_modules`/`dist`/`vendor`/`third_party`；`packages/infra/src/environment/paths.ts` 自身实现不计入。
 - 边界：复用的普通 `join(resolve*())` 仍属规范用法（例如 `resolveUserSkillsDir()`/`resolveUserPromptsDir()` 下的子路径），因此门禁沿用 PATH-0 当前 legacy 根/目录 resolver 扫描名单，不等于禁止所有 `join(resolve*())`；新增 legacy 根 resolver 时需同步维护名单。硬编码 `.pyapp` 目录、typed API 门禁仍待续。
-- 验证：`bun test tests/gates/directJoinGate.test.ts` **2 pass / 0 fail**（558 expect）；app `tsc` 0；门禁测试定向 ESLint 0。
+- 验证：`bun test tests/gates/directJoinGate.test.ts` **2 pass / 0 fail**（555 expect）；app `tsc` 0；门禁测试定向 ESLint 0。
 
 ## 待续
 

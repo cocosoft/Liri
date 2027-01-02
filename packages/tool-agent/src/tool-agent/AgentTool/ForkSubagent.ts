@@ -13,7 +13,7 @@
 import { randomUUID } from 'crypto';
 import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import { getSubAgentEngine } from './SubAgentEngine';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import {
@@ -73,7 +73,7 @@ export interface ForkSubagentResult {
 }
 
 export function isForkSubagentEnabled(): boolean {
-  const disabled = configManager.env('DISABLE_FORK_SUBAGENT') === 'true';
+  const disabled = getRuntimeConfig<string>('tools.disableForkSubagent') === 'true';
   return !disabled;
 }
 

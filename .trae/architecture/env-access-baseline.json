@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG-1/6 第十九批：提供商/运维/策略 24 key / 25 调用点（GROWTHBOOK_*/HONCHO_*/CHRONOS_*/ACP_REMOTE_*/REMOTE_SETTINGS_*/POLICY_LIMITS_*/CUSTOM_OAUTH_*）-> getRuntimeConfig；新增 24 个 string key（REMOTE_SETTINGS_POLL_INTERVAL 默认 '300000'、POLICY_LIMITS_POLL_INTERVAL '60000'，凭据/密钥类 secret=true）；注册表 268 -> 292 envVar",
-  "generatedAt": "2027-01-02T03:49:55.981Z",
+  "reason": "CFG-1/6 第二十批（收尾）：剩余 26 key / 28 调用点（A2A/AGENT_SWARMS/APP_BUILD_COMMIT/GIT_COMMIT/AZURE_*/GCP_*/CRON_DATA_DIR/DESKTOP_ENV/MOBILE_ENV/DEVICE_ID/DISABLE_*/FIRST_PARTY_EVENT_ENDPOINT/OAUTH_TOKEN/PLUGIN_DIR/PREFIX/PY_APP_ACCESSIBILITY/PYAPP_*/VCR_STORAGE_DIR）-> getRuntimeConfig；新增 26 个 string key（均默认 ''；AZURE/GCP 凭据与 OAUTH_TOKEN secret）；注册表 292 -> 318 envVar；configManager.env 字面量 key 26 -> 0",
+  "generatedAt": "2027-01-02T03:53:14.317Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -103,32 +103,5 @@
   ],
   "files": {},
   "inventory": {},
-  "configManagerEnvKeys": {
-    "A2A_PUBLIC_URL": 1,
-    "AGENT_SWARMS_ENABLED": 1,
-    "APP_BUILD_COMMIT": 1,
-    "AZURE_ACCESS_KEY": 1,
-    "AZURE_SECRET_KEY": 1,
-    "CRON_DATA_DIR": 1,
-    "DESKTOP_ENV": 1,
-    "DEVICE_ID": 1,
-    "DISABLE_FORK_SUBAGENT": 1,
-    "DISABLE_LOGIN_COMMAND": 1,
-    "DISABLE_LOGOUT_COMMAND": 1,
-    "FIRST_PARTY_EVENT_ENDPOINT": 1,
-    "GCP_ACCESS_KEY": 1,
-    "GCP_SECRET_KEY": 1,
-    "GIT_COMMIT": 1,
-    "MOBILE_ENV": 1,
-    "OAUTH_TOKEN": 1,
-    "PLUGIN_DIR": 1,
-    "PREFIX": 1,
-    "PYAPP_COMMIT_LOG": 1,
-    "PYAPP_DEBUG_REPAINTS": 1,
-    "PYAPP_ENABLE_PROMPT_SUGGESTION": 2,
-    "PYAPP_ENABLE_SPECULATION": 1,
-    "PYAPP_TMUX_TRUECOLOR": 1,
-    "PY_APP_ACCESSIBILITY": 2,
-    "VCR_STORAGE_DIR": 1
-  }
+  "configManagerEnvKeys": {}
 }

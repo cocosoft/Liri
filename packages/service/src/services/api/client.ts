@@ -5,7 +5,7 @@
  * 提供统一的 HTTP 请求、重试、超时和错误处理能力。
  */
 import { ApiError, ApiConnectionError, ApiTimeoutError } from './errors';
-import { configManager, getRuntimeConfig } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { USER_AGENT } from '@openliri/infra/constants';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -33,7 +33,7 @@ export class ApiClient {
     this.config = {
       baseUrl: config.baseUrl || getRuntimeConfig<string>('api.baseUrl') || '',
       apiKey: config.apiKey || getRuntimeConfig<string>('api.key') || '',
-      oauthToken: config.oauthToken || configManager.env('OAUTH_TOKEN'),
+      oauthToken: config.oauthToken || getRuntimeConfig<string>('api.oauthToken'),
       maxRetries: config.maxRetries ?? 3,
       timeoutMs: config.timeoutMs ?? 600000,
       defaultHeaders: {

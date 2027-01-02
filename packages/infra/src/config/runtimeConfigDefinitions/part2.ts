@@ -1,5 +1,5 @@
 /**
- * 运行时配置注册表定义（分片 2/3）。
+ * 运行时配置注册表定义（分片 2/4）。
  *
  * 2027-01-02 从 runtimeConfigRegistry.ts 按原顺序拆分（R04-001 单文件 2000 行上限）；
  * 唯一事实源仍为 runtimeConfigDefinitions/index.ts 汇总的 RUNTIME_CONFIG_DEFINITIONS。

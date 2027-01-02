@@ -146,7 +146,7 @@ function getSwarmChecker(): SwarmChecker {
   if (!swarmChecker) {
     swarmChecker = {
       isAgentSwarmsEnabled: () => {
-        return configManager.env('AGENT_SWARMS_ENABLED') === 'true';
+        return getRuntimeConfig<string>('agents.swarmsEnabled') === 'true';
       },
       isTeammate: () => {
         return (
@@ -164,7 +164,8 @@ function getSwarmChecker(): SwarmChecker {
  */
 export function shouldEnablePromptSuggestion(): boolean {
   const log = getAnalytics().logEvent;
-  const envOverride = configManager.env('PYAPP_ENABLE_PROMPT_SUGGESTION');
+  const rawEnvOverride = getRuntimeConfig<string>('promptSuggestion.enabledLegacy');
+  const envOverride = rawEnvOverride === '' ? undefined : rawEnvOverride;
 
   if (envUtils.isEnvDefinedFalsy(envOverride)) {
     log('tengu_prompt_suggestion_init', {
@@ -310,7 +311,8 @@ export async function getPromptSuggestionConfig(): Promise<{
   enabled: boolean;
   source: string;
 }> {
-  const envOverride = configManager.env('PYAPP_ENABLE_PROMPT_SUGGESTION');
+  const rawEnvOverride = getRuntimeConfig<string>('promptSuggestion.enabledLegacy');
+  const envOverride = rawEnvOverride === '' ? undefined : rawEnvOverride;
 
   if (envUtils.isEnvDefinedFalsy(envOverride)) {
     return { enabled: false, source: 'env' };

@@ -3,7 +3,7 @@ import { mkdir, writeFile, readFile } from 'fs/promises';
 import { join, dirname } from 'path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('services:vcr:SessionRecorder');
@@ -206,7 +206,7 @@ export class SessionRecorder {
 
   static getStorageDir(): string {
     return (
-      configManager.env('VCR_STORAGE_DIR') ||
+      getRuntimeConfig<string>('service.vcrStorageDir') ||
       resolveDataSubDir('vcr_recordings')
     );
   }

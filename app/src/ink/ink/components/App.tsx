@@ -1,4 +1,4 @@
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { ErrorCodes } from '@openliri/infra/error';
 import React, { PureComponent, type ReactNode } from 'react';
@@ -236,7 +236,7 @@ export default class App extends PureComponent<Props, State> {
     // In accessibility mode, keep the native cursor visible for screen magnifiers and other tools
     if (
       this.props.stdout.isTTY &&
-      !isEnvTruthy(configManager.env('PY_APP_ACCESSIBILITY'))
+      !isEnvTruthy(getRuntimeConfig<string>('runtime.accessibility'))
     ) {
       this.props.stdout.write(HIDE_CURSOR);
     }
@@ -514,7 +514,7 @@ export default class App extends PureComponent<Props, State> {
 
       // Hide cursor (unless in accessibility mode) and re-enable focus reporting after resuming
       if (this.props.stdout.isTTY) {
-        if (!isEnvTruthy(configManager.env('PY_APP_ACCESSIBILITY'))) {
+        if (!isEnvTruthy(getRuntimeConfig<string>('runtime.accessibility'))) {
           this.props.stdout.write(HIDE_CURSOR);
         }
         // Re-enable focus reporting to restore terminal state

@@ -9,7 +9,7 @@ import { commandLoaderRegistry } from '@modules/commands';
 import { getCommandParser } from '@modules/commands';
 import { REMOTE_SAFE_COMMANDS, BRIDGE_SAFE_COMMANDS } from '@modules/commands';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager, getRuntimeConfig } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 // P3（2026-10-30）：分组改写（`/git commit` ⇒ `commit`）的唯一数据源
 import { resolveGroupDelegation } from '../groups/commandGroups.js';
 
@@ -355,7 +355,7 @@ export class CommandManager {
   private checkDesktopAvailability(): boolean {
     // 检查是否在桌面环境中运行
     return (
-      configManager.env('DESKTOP_ENV') === 'true' ||
+      getRuntimeConfig<string>('runtime.desktopEnv') === 'true' ||
       typeof window !== 'undefined'
     );
   }
@@ -366,7 +366,7 @@ export class CommandManager {
   private checkMobileAvailability(): boolean {
     // 检查是否在移动端环境中运行
     return (
-      configManager.env('MOBILE_ENV') === 'true' ||
+      getRuntimeConfig<string>('runtime.mobileEnv') === 'true' ||
       (typeof navigator !== 'undefined' && /mobile/i.test(navigator.userAgent))
     );
   }

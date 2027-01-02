@@ -4,7 +4,7 @@ import { ErrorCodes } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { appendFileSync } from 'fs';
 import createReconciler from 'react-reconciler';
-import { configManager } from '@openliri/infra/config';
+import { configManager, getRuntimeConfig } from '@openliri/infra/config';
 
 const logger = getLogger('ink:reconciler');
 // 替换缺失的 getYogaCounters 导入
@@ -199,7 +199,7 @@ export function getOwnerChain(fiber: unknown): string[] {
 let debugRepaints: boolean | undefined;
 export function isDebugRepaintsEnabled(): boolean {
   if (debugRepaints === undefined) {
-    debugRepaints = isEnvTruthy(configManager.env('PYAPP_DEBUG_REPAINTS'));
+    debugRepaints = isEnvTruthy(getRuntimeConfig<string>('runtime.debugRepaints'));
   }
   return debugRepaints;
 }
@@ -209,7 +209,7 @@ export const dispatcher = new Dispatcher();
 // --- COMMIT INSTRUMENTATION (temp debugging) ---
 // 惰性读取：避免模块加载时立即访问 configManager 触发 TDZ（循环导入）
 function getCommitLogPath(): string | undefined {
-  return configManager.env('PYAPP_COMMIT_LOG');
+  return getRuntimeConfig<string>('runtime.commitLogPath');
 }
 let _commits = 0;
 let _lastLog = 0;

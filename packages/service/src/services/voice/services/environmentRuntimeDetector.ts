@@ -7,7 +7,7 @@
 
 import { readFileSync, existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { readUtilEnv } from '@openliri/infra/utils/envAccess';
 
 const logger = getLogger('voice:envRuntimeDetector');
@@ -93,7 +93,7 @@ export function isWSL(): boolean {
 function isTermux(): boolean {
   return (
     isEnvVarTruthy('PREFIX') &&
-    (configManager.env('PREFIX') ?? '').includes('com.termux')
+    (getRuntimeConfig<string>('runtime.prefix') ?? '').includes('com.termux')
   );
 }
 

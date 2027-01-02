@@ -6,7 +6,7 @@
  */
 import type { CommandContext, CommandResult } from '@modules/commands';
 import { APP_VERSION } from '@openliri/infra/constants';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 const RELEASES_API =
   'https://api.github.com/repos/cocosoft/Liri/releases/latest';
@@ -167,8 +167,8 @@ export default {
     const versionInfo = {
       version: APP_VERSION,
       buildCommit:
-        configManager.env('APP_BUILD_COMMIT') ??
-        configManager.env('GIT_COMMIT') ??
+        getRuntimeConfig<string>('runtime.buildCommit') ||
+        getRuntimeConfig<string>('runtime.gitCommit') ||
         '',
       nodeVersion: process.versions.node ?? '',
       bunVersion: process.versions.bun ?? '',

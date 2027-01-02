@@ -25,7 +25,7 @@ import {
   analyticsService,
   PerformanceMonitorService,
 } from '@openliri/infra/analytics';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 // 3.4/P1-1：流式 STT WebSocket 端点（前端按住说话实时字幕 + 统一转录链路）
 import { upgradeSTTStreamConnection } from '@openliri/service/voice/STTStreamServer';
 import {
@@ -754,7 +754,7 @@ let supervisor: DiscoverySidecarSupervisor | null = null;
 
 /** 卡片对外基址：显式 `A2A_PUBLIC_URL` 优先，否则本机主服务地址（**不硬编码域名**） */
 function resolveCardBaseUrl(fallbackPort: number): string {
-  const explicit = configManager.env('A2A_PUBLIC_URL')?.trim();
+  const explicit = getRuntimeConfig<string>('a2a.publicUrl')?.trim();
   return explicit || `http://${LOCAL_HTTP_HOST}:${fallbackPort}`;
 }
 

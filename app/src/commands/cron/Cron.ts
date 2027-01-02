@@ -8,13 +8,13 @@ import type { CommandContext, CommandResult } from '@modules/commands';
 import { CronJobStore, CronService } from '@modules/tasks';
 import type { CronJob, CronSchedule, CronJobFilter } from '@modules/tasks';
 import { resolveDbPath } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { DEFAULT_LOCALE } from '@openliri/infra/constants';
 const logger = getLogger('commands:cron:Cron');
 
-const CRON_DATA_DIR = configManager.env('CRON_DATA_DIR') || '';
+const CRON_DATA_DIR = getRuntimeConfig<string>('cron.dataDir') || '';
 
 function getStorePath(): string {
   if (CRON_DATA_DIR) {

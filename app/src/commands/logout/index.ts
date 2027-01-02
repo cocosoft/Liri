@@ -25,7 +25,7 @@
  */
 
 import type { Command } from '@modules/commands';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 /**
  * 检查环境变量是否为真值
@@ -42,7 +42,7 @@ const logout: Command = {
   type: 'local',
   name: 'logout',
   description: '登出您的Liri账户',
-  isEnabled: () => !isEnvTruthy(configManager.env('DISABLE_LOGOUT_COMMAND')),
+  isEnabled: () => !isEnvTruthy(getRuntimeConfig<string>('commands.disableLogout')),
   load: async () => {
     const { executeLogout } = await import('./logout.js');
     return {

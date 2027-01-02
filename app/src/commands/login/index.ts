@@ -25,7 +25,7 @@
  */
 
 import type { Command } from '@modules/commands';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 
 /**
  * 检查是否有API Key认证
@@ -52,7 +52,7 @@ export default (): Command => ({
   type: 'local',
   name: 'login',
   description: hasApiKeyAuth() ? '切换Liri账户' : '登录您的Liri账户',
-  isEnabled: () => !isEnvTruthy(configManager.env('DISABLE_LOGIN_COMMAND')),
+  isEnabled: () => !isEnvTruthy(getRuntimeConfig<string>('commands.disableLogin')),
   load: async () => {
     const { executeLogin } = await import('./login.js');
     return {

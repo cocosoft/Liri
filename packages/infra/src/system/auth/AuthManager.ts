@@ -5,7 +5,7 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { getRuntimeConfig, configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   oauthService,
   TokenManager,
@@ -290,13 +290,13 @@ export class DefaultAuthManager implements AuthManager {
         };
       case 'gcp':
         return {
-          accessKey: configManager.env('GCP_ACCESS_KEY') || '',
-          secretKey: configManager.env('GCP_SECRET_KEY') || '',
+          accessKey: getRuntimeConfig<string>('auth.gcp.accessKey') || '',
+          secretKey: getRuntimeConfig<string>('auth.gcp.secretKey') || '',
         };
       case 'azure':
         return {
-          accessKey: configManager.env('AZURE_ACCESS_KEY') || '',
-          secretKey: configManager.env('AZURE_SECRET_KEY') || '',
+          accessKey: getRuntimeConfig<string>('auth.azure.accessKey') || '',
+          secretKey: getRuntimeConfig<string>('auth.azure.secretKey') || '',
         };
       default:
         return null;

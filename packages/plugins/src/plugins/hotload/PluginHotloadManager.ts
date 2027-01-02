@@ -15,7 +15,7 @@
  */
 
 import { resolvePluginsInstalledDir } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import {
   watch,
   FSWatcher,
@@ -433,7 +433,7 @@ export class PluginHotloadManager {
    * @returns 插件目录绝对路径
    */
   private getPluginDirectory(): string | null {
-    const envDir = configManager.env('PLUGIN_DIR');
+    const envDir = getRuntimeConfig<string>('plugins.hotloadDir');
     if (envDir) {
       return resolve(envDir);
     }

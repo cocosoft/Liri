@@ -22,7 +22,7 @@ export const ALLOWLIST_CATEGORIES = [
 
 export type AllowlistCategory = (typeof ALLOWLIST_CATEGORIES)[number];
 
-/** 豁免清单条目（既有 enum/const 条目可只有 file/exportName/reason） */
+/** 豁免清单条目（所有条目必须带 owner、reason 与复核到期日 expiresOn） */
 export interface StateMachineAllowlistEntry {
   file: string;
   exportName: string;
@@ -76,10 +76,11 @@ export function evaluateAllowlistRatchet(
     );
   }
 
-  for (const e of toMigrate) {
+  // SM-3（2027-01-02，#2953）：每条豁免必须有 owner 与复核到期日（到期未迁移/未续期即阻断）。
+  for (const e of entries) {
     const id = `${e.file}#${e.exportName}`;
-    if (e.priority !== 'P1' && e.priority !== 'P2') {
-      violations.push(`${id} 缺少合法优先级（P1/P2）`);
+    if (!e.owner || e.owner.trim().length === 0) {
+      violations.push(`${id} 缺少 owner`);
     }
     if (!e.expiresOn || !/^\d{4}-\d{2}-\d{2}$/.test(e.expiresOn)) {
       violations.push(`${id} 缺少合法到期日（YYYY-MM-DD）`);
@@ -87,8 +88,15 @@ export function evaluateAllowlistRatchet(
     }
     if (e.expiresOn < today) {
       violations.push(
-        `${id} 已到期（${e.expiresOn} < ${today}）：须迁移到 StateMachine 或重新立项并说明`
+        `${id} 已到期（${e.expiresOn} < ${today}）：须迁移到 StateMachine、删除或评审续期（更新 expiresOn 并留理由）`
       );
+    }
+  }
+
+  for (const e of toMigrate) {
+    const id = `${e.file}#${e.exportName}`;
+    if (e.priority !== 'P1' && e.priority !== 'P2') {
+      violations.push(`${id} 缺少合法优先级（P1/P2）`);
     }
   }
 

@@ -120,6 +120,22 @@ describe('R09-006 状态机豁免清单守卫（阶段 1.4）', () => {
     }
   });
 
+  it('SM-3 全部豁免均有 owner / reason / 复核到期日', () => {
+    expect(exemptions.length).toBeGreaterThan(0);
+    for (const e of exemptions) {
+      const id = `${e.file}#${e.exportName}`;
+      expect((e.owner ?? '').trim().length, `${id} 缺 owner`).toBeGreaterThan(
+        0
+      );
+      expect((e.reason ?? '').trim().length, `${id} 缺 reason`).toBeGreaterThan(
+        0
+      );
+      expect(e.expiresOn ?? '', `${id} 缺复核到期日`).toMatch(
+        /^\d{4}-\d{2}-\d{2}$/
+      );
+    }
+  });
+
   it('SM-3 豁免清单棘轮不超基线（只减不增；to-migrate 未过期）', () => {
     const baseline = JSON.parse(
       readFileSync(RATCHET_BASELINE, 'utf8')
@@ -172,5 +188,48 @@ describe('R09-006 状态机豁免清单守卫（阶段 1.4）', () => {
       '2027-07-01'
     );
     expect(expired.some((v) => v.includes('已到期'))).toBe(true);
+
+    const missingOwner = evaluateAllowlistRatchet(
+      [
+        {
+          file: 'c.ts',
+          exportName: 'CState',
+          kind: 'type-union',
+          category: 'domain-local',
+          expiresOn: '2027-06-30',
+          reason: 'r',
+        },
+      ],
+      {
+        ...baseline,
+        maxExemptions: 10,
+        maxTypeUnionExemptions: 10,
+        maxToMigrate: 0,
+      },
+      '2027-01-02'
+    );
+    expect(missingOwner.some((v) => v.includes('缺少 owner'))).toBe(true);
+
+    const nonMigrateExpired = evaluateAllowlistRatchet(
+      [
+        {
+          file: 'd.ts',
+          exportName: 'DState',
+          kind: 'type-union',
+          category: 'domain-local',
+          owner: 'x',
+          expiresOn: '2020-01-01',
+          reason: 'r',
+        },
+      ],
+      {
+        ...baseline,
+        maxExemptions: 10,
+        maxTypeUnionExemptions: 10,
+        maxToMigrate: 0,
+      },
+      '2027-01-02'
+    );
+    expect(nonMigrateExpired.some((v) => v.includes('已到期'))).toBe(true);
   });
 });

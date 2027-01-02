@@ -175,3 +175,12 @@
 - `state-governance-report --check` 增加指标「source-read 字面量核对：12 台，漂移 0 处」；出现漂移时 fail-closed 退出 1。
 - `app/tests/state/stateMachineCatalog.test.ts` 新增真实仓库机器核对用例 + 负向自证（篡改状态值、源文件缺失均失败）：**11 pass / 0 fail**（516 expects）。
 - 边界：machine check 覆盖「目录状态值 ↔ 源码字面量」漂移；转移逻辑/语义仍需人工复核，准入风险已显著低于仅“条目存在”断言。
+
+---
+
+## 12. 豁免清单 owner / 到期收口（2027-01-02，#2953）
+
+- `scripts/state-machine-allowlist.json` 全部 153 条豁免补齐 `owner`（按文件所属包/模块推导）与 `expiresOn=2027-06-30`（复核到期日）。
+- `scripts/state-machine-allowlist-core.ts` 的 `evaluateAllowlistRatchet` 要求每条豁免都有 owner 与合法 expiresOn，到期未续期/未迁移即阻断；新增缺 owner、非 to-migrate 到期负向测试。
+- 收口读数：豁免 188 → **181 → 174 → 153**，`to-migrate` 39 → **0**，type-union 137 → **109**；棘轮基线 153/109/0；状态字面量基线 92 值 / 3299 文件对 / 幽灵 0。
+- 验证：`app/tests/state/stateMachineRegistrationGate.test.ts` + `stateMachineCatalog.test.ts` 19 pass / 0 fail（1774 expects）；`state-governance-report --check` ✅；`typecheck:scripts` / `lint:scripts` ✅。

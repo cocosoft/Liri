@@ -6,222 +6,310 @@
     {
       "file": "packages/agent/src/agent/models/types.ts",
       "exportName": "AgentState",
-      "reason": "agent 域（子代理）本地运行态，属「领域内建」而非跨域编排状态机（对齐 R09-001 现有登记边界）"
+      "reason": "agent 域（子代理）本地运行态，属「领域内建」而非跨域编排状态机（对齐 R09-001 现有登记边界）",
+      "owner": "agent",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/bridge/sessions/MultiSessionManager.ts",
       "exportName": "SessionStatus",
-      "reason": "IDE 桥接层的多会话进程态，其生命周期由 bridge 自身管理，与 session 域 SessionState 非同一物（P34：bridge 已迁 packages/service）"
+      "reason": "IDE 桥接层的多会话进程态，其生命周期由 bridge 自身管理，与 session 域 SessionState 非同一物（P34：bridge 已迁 packages/service）",
+      "owner": "service",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/chat/models/types.ts",
       "exportName": "ChatSessionStatus",
-      "reason": "chat 域持久化会话态，事实源在 chat 域自身；已并入 state/session 的精简态（阶段 3）迁移范围，不另立目录条目"
+      "reason": "chat 域持久化会话态，事实源在 chat 域自身；已并入 state/session 的精简态（阶段 3）迁移范围，不另立目录条目",
+      "owner": "chat",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
       "exportName": "StreamState",
-      "reason": "流式处理器内部状态（局部实现细节，非对外可观测状态机）；阶段 2 的去裸字符串另行处理 chunk/SSE 层"
+      "reason": "流式处理器内部状态（局部实现细节，非对外可观测状态机）；阶段 2 的去裸字符串另行处理 chunk/SSE 层",
+      "owner": "chat",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/context/LifecycleManager.ts",
       "exportName": "LifecycleState",
-      "reason": "上下文对象的生命周期枚举，属资源管理而非任务/会话编排状态"
+      "reason": "上下文对象的生命周期枚举，属资源管理而非任务/会话编排状态",
+      "owner": "context",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/kernel/src/core/data-models.ts",
       "exportName": "DataSessionStatus",
-      "reason": "数据模型层的会话记录态（DB 契约枚举），与 state/session 的运行时会话状态机非同一物"
+      "reason": "数据模型层的会话记录态（DB 契约枚举），与 state/session 的运行时会话状态机非同一物",
+      "owner": "kernel",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/docs/src/docs/DocumentVersionService.ts",
       "exportName": "DocumentVersionStatus",
-      "reason": "文档版本服务本地域状态，无跨域编排语义"
+      "reason": "文档版本服务本地域状态，无跨域编排语义",
+      "owner": "docs",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/memory/services/TeamMemoryService.ts",
       "exportName": "TeamMemorySyncStatus",
-      "reason": "记忆同步子系统的本地同步态，域内自管"
+      "reason": "记忆同步子系统的本地同步态，域内自管",
+      "owner": "infra",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/memory/services/TeamMemorySyncService.ts",
       "exportName": "SyncStatus",
-      "reason": "与上一条同域（同步态）；同名不同文件，均属记忆域本地状态"
+      "reason": "与上一条同域（同步态）；同名不同文件，均属记忆域本地状态",
+      "owner": "infra",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office/src/office/calendar/types.ts",
       "exportName": "EventStatus",
-      "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机"
+      "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机",
+      "owner": "office",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office-calendar/src/office-calendar/types.ts",
       "exportName": "EventStatus",
-      "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机（#2665 子包副本）"
+      "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机（#2665 子包副本）",
+      "owner": "office-calendar",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office-calendar/src/office-calendar/types.ts",
       "exportName": "CalendarModuleStatus",
-      "reason": "功能模块自身的启停/健康态（模块本地生命周期，非 R09 编排状态机；#2665 子包副本）"
+      "reason": "功能模块自身的启停/健康态（模块本地生命周期，非 R09 编排状态机；#2665 子包副本）",
+      "owner": "office-calendar",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office-doc/src/office-doc/types.ts",
       "exportName": "DocModuleStatus",
-      "reason": "功能模块自身的启停/健康态（#2665 子包副本）"
+      "reason": "功能模块自身的启停/健康态（#2665 子包副本）",
+      "owner": "office-doc",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office-mail/src/office-mail/mail/types.ts",
       "exportName": "MailModuleStatus",
-      "reason": "功能模块自身的启停/健康态（#2665 子包副本）"
+      "reason": "功能模块自身的启停/健康态（#2665 子包副本）",
+      "owner": "office-mail",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office/src/office/calendar/types.ts",
       "exportName": "CalendarModuleStatus",
-      "reason": "功能模块自身的启停/健康态（模块本地生命周期，对齐 R10 模块管理，非 R09 编排状态机）"
+      "reason": "功能模块自身的启停/健康态（模块本地生命周期，对齐 R10 模块管理，非 R09 编排状态机）",
+      "owner": "office",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office/src/office/doc/types.ts",
       "exportName": "DocModuleStatus",
-      "reason": "同上：功能模块自身的启停/健康态"
+      "reason": "同上：功能模块自身的启停/健康态",
+      "owner": "office",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/office/src/office/mail/types.ts",
       "exportName": "MailModuleStatus",
-      "reason": "同上：功能模块自身的启停/健康态"
+      "reason": "同上：功能模块自身的启停/健康态",
+      "owner": "office",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/monitoring/HealthMonitor.ts",
       "exportName": "ChannelStatus",
-      "reason": "可观测性层对通道健康度的**观测结论**（探针输出），非通道自身状态机"
+      "reason": "可观测性层对通道健康度的**观测结论**（探针输出），非通道自身状态机",
+      "owner": "infra",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/permission/classifiers/AutoModeState.ts",
       "exportName": "AutoModeState",
-      "reason": "权限自动模式的分类器判定态，属安全策略域内状态（R09 治理范围为任务/连接/后台进程）"
+      "reason": "权限自动模式的分类器判定态，属安全策略域内状态（R09 治理范围为任务/连接/后台进程）",
+      "owner": "infra",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/permission/utils/BypassPermissionsKillswitch.ts",
       "exportName": "BypassState",
-      "reason": "权限旁路熔断开关态（安全兜底，CS03 语义），属安全域而非编排域"
+      "reason": "权限旁路熔断开关态（安全兜底，CS03 语义），属安全域而非编排域",
+      "owner": "infra",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/plugin-sdk/src/plugin-sdk/types.ts",
       "exportName": "PluginRuntimeStatus",
-      "reason": "插件 SDK 对外契约的运行态（第三方插件可见），属插件体系（R10）而非编排状态机"
+      "reason": "插件 SDK 对外契约的运行态（第三方插件可见），属插件体系（R10）而非编排状态机",
+      "owner": "plugin-sdk",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/plugins/src/plugins/hotload/PluginHotloadManager.ts",
       "exportName": "HotloadStatus",
-      "reason": "插件热加载过程态，域内自管"
+      "reason": "插件热加载过程态，域内自管",
+      "owner": "plugins",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/plugins/src/plugins/types/Plugin.ts",
       "exportName": "PluginStatus",
-      "reason": "插件生命周期态（与上条 PluginState 同域，两处均属插件体系治理）"
+      "reason": "插件生命周期态（与上条 PluginState 同域，两处均属插件体系治理）",
+      "owner": "plugins",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/plugins/src/plugins/types/PluginTypes.ts",
       "exportName": "PluginState",
-      "reason": "插件状态枚举（插件体系治理范围，非 R09 编排状态机）"
+      "reason": "插件状态枚举（插件体系治理范围，非 R09 编排状态机）",
+      "owner": "plugins",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/query/src/query/QueryEngine.ts",
       "exportName": "QueryState",
-      "reason": "单次查询引擎的瞬态执行态（每次查询重建）；R09-001 记录的 Task/Connection 域专项不在本方案范围"
+      "reason": "单次查询引擎的瞬态执行态（每次查询重建）；R09-001 记录的 Task/Connection 域专项不在本方案范围",
+      "owner": "query",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/query/src/query/TokenBudget.ts",
       "exportName": "TokenBudgetStatus",
-      "reason": "查询级 token 预算档位（与 daily-budget 的 BudgetMode 非同一物，后者已在目录登记）"
+      "reason": "查询级 token 预算档位（与 daily-budget 的 BudgetMode 非同一物，后者已在目录登记）",
+      "owner": "query",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/query/src/query/TrackedTool.ts",
       "exportName": "TrackedToolState",
-      "reason": "查询内的工具追踪瞬态（局部计数器态），非工具调用持久态（后者 = ToolCallStatus，已登记）"
+      "reason": "查询内的工具追踪瞬态（局部计数器态），非工具调用持久态（后者 = ToolCallStatus，已登记）",
+      "owner": "query",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/session/types/message/enums.ts",
       "exportName": "MessageStatus",
-      "reason": "消息投递/处理态（消息模型契约），属消息域；与工具调用态分属不同层"
+      "reason": "消息投递/处理态（消息模型契约），属消息域；与工具调用态分属不同层",
+      "owner": "service",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/session/types/UnifiedSession.ts",
       "exportName": "SessionStatus",
-      "reason": "统一会话**模型**（hydrated 持久化视图）的状态字段枚举，与 state/session 的运行时状态机非同一物"
+      "reason": "统一会话**模型**（hydrated 持久化视图）的状态字段枚举，与 state/session 的运行时状态机非同一物",
+      "owner": "service",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/subagent/src/subagent/types/SubAgent.ts",
       "exportName": "SubAgentStatus",
-      "reason": "子代理运行态，属 agent 域本地状态"
+      "reason": "子代理运行态，属 agent 域本地状态",
+      "owner": "subagent",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/tasks/pdcaBridgeSupport.ts",
       "exportName": "PDCA_TERMINAL_STATUSES",
-      "reason": "**派生筛选集**（从阶段/状态枚举中筛出的终态子集），非状态定义本身"
+      "reason": "**派生筛选集**（从阶段/状态枚举中筛出的终态子集），非状态定义本身",
+      "owner": "tasks",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/tasks/pdcaBridgeSupport.ts",
       "exportName": "PDCA_ACTIVE_STATUSES",
-      "reason": "**派生筛选集**（活跃态子集），非状态定义本身"
+      "reason": "**派生筛选集**（活跃态子集），非状态定义本身",
+      "owner": "tasks",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tasks/src/tasks/types.ts",
       "exportName": "TaskDeliveryStatus",
-      "reason": "任务结果的投递态（出站投递视角），与 TaskStatus（任务生命周期，已登记）分属不同轴"
+      "reason": "任务结果的投递态（出站投递视角），与 TaskStatus（任务生命周期，已登记）分属不同轴",
+      "owner": "tasks",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tasks/src/tasks/types.ts",
       "exportName": "TaskFlowStatus",
-      "reason": "任务流转态（任务域内子轴，`tasks/types.ts` 多家枚举并存，未纳入本方案 13 台清点）"
+      "reason": "任务流转态（任务域内子轴，`tasks/types.ts` 多家枚举并存，未纳入本方案 13 台清点）",
+      "owner": "tasks",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tokenBudget/src/tokenBudget/TokenBudgetController.ts",
       "exportName": "TokenBudgetStatus",
-      "reason": "token 预算控制器档位（与 daily-budget 的 BudgetMode 非同一物，后者已登记）"
+      "reason": "token 预算控制器档位（与 daily-budget 的 BudgetMode 非同一物，后者已登记）",
+      "owner": "tokenBudget",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/agent/src/agent/curator/SkillLifecycleManager.ts",
       "exportName": "SkillLifecycleState",
-      "reason": "工具内技能生命周期（工具局部实现），非跨域编排状态机"
+      "reason": "工具内技能生命周期（工具局部实现），非跨域编排状态机",
+      "owner": "agent",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tool-code/src/tool-code/lsp/types/index.ts",
       "exportName": "ServerStatus",
-      "reason": "LSP 服务端进程态（工具局部）"
+      "reason": "LSP 服务端进程态（工具局部）",
+      "owner": "tool-code",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tool-code/src/tool-code/lsp/types/LSPTypes.ts",
       "exportName": "ServerStatus",
-      "reason": "同上（LSP 类型契约中的同义枚举，两文件并存属工具局部实现）"
+      "reason": "同上（LSP 类型契约中的同义枚举，两文件并存属工具局部实现）",
+      "owner": "tool-code",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/tools/media/MediaModule.ts",
       "exportName": "MediaModuleStatus",
-      "reason": "媒体模块自身的启停态（工具局部）"
+      "reason": "媒体模块自身的启停态（工具局部）",
+      "owner": "tools",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/notebook/src/notebook/types/index.ts",
       "exportName": "CellExecutionState",
-      "reason": "Notebook 单元执行态（工具局部；T6 从 tool-office 迁入独立 notebook 模型包）"
+      "reason": "Notebook 单元执行态（工具局部；T6 从 tool-office 迁入独立 notebook 模型包）",
+      "owner": "notebook",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/notebook/src/notebook/types/NotebookTool.ts",
       "exportName": "CellExecutionState",
-      "reason": "同上（Notebook 契约中的同义枚举，工具局部实现）"
+      "reason": "同上（Notebook 契约中的同义枚举，工具局部实现）",
+      "owner": "notebook",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tool-code/src/tool-code/repl/types/REPLTool.ts",
       "exportName": "REPLSessionStatus",
-      "reason": "REPL 工具会话态（工具局部）"
+      "reason": "REPL 工具会话态（工具局部）",
+      "owner": "tool-code",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "shared/types/a2a.ts",
       "exportName": "A2A_TERMINAL_STATES",
-      "reason": "**派生筛选集**（A2ATaskState 的终态子集，供协议判定），非状态定义本身"
+      "reason": "**派生筛选集**（A2ATaskState 的终态子集，供协议判定），非状态定义本身",
+      "owner": "shared",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/system/loopRuns.ts",
       "exportName": "LOOP_RUN_STATUSES",
-      "reason": "append-only 运行台账的**行结论标签**（每行写入即终态：succeeded/failed/aborted），无状态迁移、无崩溃残留 ⇒ 不是需要启动对账的编排状态机（R09-009 的 reconcile 不适用）；登记进目录会迫使编造一个不存在的对账策略"
+      "reason": "append-only 运行台账的**行结论标签**（每行写入即终态：succeeded/failed/aborted），无状态迁移、无崩溃残留 ⇒ 不是需要启动对账的编排状态机（R09-009 的 reconcile 不适用）；登记进目录会迫使编造一个不存在的对账策略",
+      "owner": "infra",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/acp/policy.ts",
@@ -229,7 +317,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "acp",
-      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner acp）"
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner acp）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/components/ui/Steps.tsx",
@@ -237,7 +326,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "ui",
-      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/context/types/GitContext.ts",
@@ -245,7 +335,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "context",
-      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner context）"
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner context）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/entrypoints/fence/types.ts",
@@ -253,7 +344,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "entrypoints",
-      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner entrypoints）"
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner entrypoints）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/entrypoints/fence/types.ts",
@@ -261,7 +353,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "entrypoints",
-      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner entrypoints）"
+      "reason": "协议/上下文契约状态字段（DTO/快照，非运行态状态机；分类 protocol-contract，owner entrypoints）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/hooks/usePrStatus.ts",
@@ -269,7 +362,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "ui",
-      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/hooks/useReplBridge.ts",
@@ -277,7 +371,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "ui",
-      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/infrastructure/http/handlers/streamAttachHub.ts",
@@ -285,7 +380,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infrastructure",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner infrastructure）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner infrastructure）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/ink/ink/terminal-focus-state.ts",
@@ -293,7 +389,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "ink",
-      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ink）"
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ink）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/ink/repl/types.ts",
@@ -301,7 +398,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "ink",
-      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ink）"
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ink）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/runtime/dshCompatRuntime.ts",
@@ -309,7 +407,8 @@
       "kind": "type-union",
       "category": "derived-vocabulary",
       "owner": "runtime",
-      "reason": "派生投影词汇：DshCompatRuntimeState 由 getDshCompatPanelStatus 从模块句柄/环境开关实时派生（disabled/idle/starting/ready/error），无独立可变状态或转移函数（分类 derived-vocabulary，owner runtime）"
+      "reason": "派生投影词汇：DshCompatRuntimeState 由 getDshCompatPanelStatus 从模块句柄/环境开关实时派生（disabled/idle/starting/ready/error），无独立可变状态或转移函数（分类 derived-vocabulary，owner runtime）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/tasks/completionSummary.ts",
@@ -317,7 +416,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "tasks",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/tasks/lro/planLoopResult.ts",
@@ -325,7 +425,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "tasks",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/tasks/phases.ts",
@@ -333,7 +434,8 @@
       "kind": "type-union",
       "category": "derived-vocabulary",
       "owner": "tasks",
-      "reason": "派生映射词汇：WorkItemStatus 仅由 PDCA_TO_WORKITEM 从 PdcaPhase 派生（phase→status 只读映射），无独立状态机/转移/写点（分类 derived-vocabulary，owner tasks）"
+      "reason": "派生映射词汇：WorkItemStatus 仅由 PDCA_TO_WORKITEM 从 PdcaPhase 派生（phase→status 只读映射），无独立状态机/转移/写点（分类 derived-vocabulary，owner tasks）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/tasks/topoBatches.ts",
@@ -341,7 +443,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "tasks",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner tasks）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/ui/types/UITypes.ts",
@@ -349,7 +452,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "ui",
-      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）"
+      "reason": "UI 展示/派生状态（宿主界面本地态，无跨域编排语义；分类 ui-display，owner ui）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/workspace/ProjectWorktreeCleanupLog.ts",
@@ -357,7 +461,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "workspace",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner workspace）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排与转移表；分类 domain-local，owner workspace）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/workspace/types.ts",
@@ -365,7 +470,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "workspace",
-      "reason": "工作区数据模型实体状态字段（ProjectStore 持久化行，经通用 update 写入；无集中转移函数/状态机引擎；分类 protocol-contract，owner workspace）"
+      "reason": "工作区数据模型实体状态字段（ProjectStore 持久化行，经通用 update 写入；无集中转移函数/状态机引擎；分类 protocol-contract，owner workspace）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/workspace/types.ts",
@@ -373,7 +479,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "workspace",
-      "reason": "工作区数据模型实体状态字段（持久化任务行状态，经通用 CRUD 写入；无集中转移函数/状态机引擎；分类 protocol-contract，owner workspace）"
+      "reason": "工作区数据模型实体状态字段（持久化任务行状态，经通用 CRUD 写入；无集中转移函数/状态机引擎；分类 protocol-contract，owner workspace）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "app/src/workspace/types.ts",
@@ -381,7 +488,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "workspace",
-      "reason": "工作区数据模型实体状态字段（WorkItemStore 持久化行，无独立转移表/状态机；与 tasks/phases 派生词汇同值不同物；分类 protocol-contract，owner workspace）"
+      "reason": "工作区数据模型实体状态字段（WorkItemStore 持久化行，无独立转移表/状态机；与 tasks/phases 派生词汇同值不同物；分类 protocol-contract，owner workspace）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/api/types/agent.ts",
@@ -389,7 +497,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/api/types/task.ts",
@@ -397,7 +506,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/api/types/task.ts",
@@ -405,7 +515,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/components/ChatArea/MarkdownRenderer.tsx",
@@ -413,7 +524,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "client",
-      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/components/ChatArea/sessionOrganizationFormatters.ts",
@@ -421,7 +533,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "client",
-      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/components/views/media/useBatchAnalysis.ts",
@@ -429,7 +542,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "client",
-      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/services/llamaService.ts",
@@ -437,7 +551,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/services/memoryService.ts",
@@ -445,7 +560,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/services/planService.ts",
@@ -453,7 +569,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/services/skillService.ts",
@@ -461,7 +578,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/stores/knowledgeStore.ts",
@@ -469,7 +587,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "client",
-      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/stores/knowledgeStore.ts",
@@ -477,7 +596,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "client",
-      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/stores/knowledgeStore.ts",
@@ -485,7 +605,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "client",
-      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/stores/resourceGovernorStore.ts",
@@ -493,7 +614,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/stores/root-store/types.ts",
@@ -501,7 +623,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/stores/workStore.ts",
@@ -509,7 +632,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在对应后端域，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/channel.ts",
@@ -517,7 +641,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/channel.ts",
@@ -525,7 +650,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/channel.ts",
@@ -533,7 +659,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/channel.ts",
@@ -541,7 +668,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/message.ts",
@@ -549,7 +677,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/message.ts",
@@ -557,7 +686,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/message.ts",
@@ -565,7 +695,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/notification.ts",
@@ -573,7 +704,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/office.ts",
@@ -581,7 +713,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/office.ts",
@@ -589,7 +722,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/office.ts",
@@ -597,7 +731,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/session.ts",
@@ -605,7 +740,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/session.ts",
@@ -613,7 +749,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/session.ts",
@@ -621,7 +758,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/types/work.ts",
@@ -629,7 +767,8 @@
       "kind": "type-union",
       "category": "frontend-mirror",
       "owner": "client",
-      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）"
+      "reason": "前端契约镜像状态（事实源在同名后端/协议契约，前端仅投影；分类 frontend-mirror，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "client/src/utils/mcpServerStatus.ts",
@@ -637,7 +776,8 @@
       "kind": "type-union",
       "category": "ui-display",
       "owner": "client",
-      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）"
+      "reason": "UI 展示/派生状态（组件或前端本地展示态，无跨域编排语义；分类 ui-display，owner client）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/agent/src/agent/remote/types.ts",
@@ -645,7 +785,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "agent",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner agent）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner agent）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/claude/runtime.ts",
@@ -653,7 +794,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/dingtalk/runtime.ts",
@@ -661,7 +803,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/discord/runtime.ts",
@@ -669,7 +812,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/discord/streaming-message.ts",
@@ -677,7 +821,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/email/runtime.ts",
@@ -685,7 +830,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/facebookmessenger/runtime.ts",
@@ -693,7 +839,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/feishu/runtime.ts",
@@ -701,7 +848,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/feishu/streaming-card.ts",
@@ -709,7 +857,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/googlechat/runtime.ts",
@@ -717,7 +866,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/irc/runtime.ts",
@@ -725,7 +875,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/line/runtime.ts",
@@ -733,7 +884,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/matrix/runtime.ts",
@@ -741,7 +893,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/matrix/streaming-message.ts",
@@ -749,7 +902,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/monitoring/ChannelRealtimeMonitor.ts",
@@ -757,7 +911,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道实时监测本地观测态（域内自管；分类 domain-local，owner channels）"
+      "reason": "通道实时监测本地观测态（域内自管；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/monitoring/messageTraceTypes.ts",
@@ -765,7 +920,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "channels",
-      "reason": "出站投递追踪记录状态（单次投递落盘记录，非运行态状态机；分类 protocol-contract，owner channels）"
+      "reason": "出站投递追踪记录状态（单次投递落盘记录，非运行态状态机；分类 protocol-contract，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/monitoring/messageTraceTypes.ts",
@@ -773,7 +929,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "channels",
-      "reason": "出站投递追踪记录状态（单次投递落盘记录，非运行态状态机；分类 protocol-contract，owner channels）"
+      "reason": "出站投递追踪记录状态（单次投递落盘记录，非运行态状态机；分类 protocol-contract，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/msteams/runtime.ts",
@@ -781,7 +938,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/msteams/streaming-message.ts",
@@ -789,7 +947,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/nostr/runtime.ts",
@@ -797,7 +956,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/qq/runtime.ts",
@@ -805,7 +965,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/signal/runtime.ts",
@@ -813,7 +974,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/slack/runtime.ts",
@@ -821,7 +983,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/sms/runtime.ts",
@@ -829,7 +992,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/telegram/runtime.ts",
@@ -837,7 +1001,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/twitter/runtime.ts",
@@ -845,7 +1010,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/webhook/runtime.ts",
@@ -853,7 +1019,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/wechat/runtime.ts",
@@ -861,7 +1028,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/wecom/runtime.ts",
@@ -869,7 +1037,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/whatsapp/runtime.ts",
@@ -877,7 +1046,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/yuanbao/runtime.ts",
@@ -885,7 +1055,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/channels/src/channels/zalo/runtime.ts",
@@ -893,7 +1064,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "channels",
-      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）"
+      "reason": "通道运行时本地启停/流态（域内自管，无跨域编排状态机；分类 domain-local，owner channels）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/context-engine/src/context-engine/meter/turnMeter.ts",
@@ -901,7 +1073,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "context-engine",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner context-engine）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner context-engine）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/evals/src/evals/online/types.ts",
@@ -909,7 +1082,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "evals",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner evals）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner evals）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/governance/src/governance/RuleSuggestionEngine.ts",
@@ -917,7 +1091,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "governance",
-      "reason": "规则建议记录处理态（域内自管，无跨域编排状态机；分类 domain-local，owner governance）"
+      "reason": "规则建议记录处理态（域内自管，无跨域编排状态机；分类 domain-local，owner governance）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/chronos/types.ts",
@@ -925,7 +1100,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/cost/CostBudgetManager.ts",
@@ -933,7 +1109,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/diagnostics/DependenciesChecker.ts",
@@ -941,7 +1118,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/memory/MemorySyncService.ts",
@@ -949,7 +1127,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/memory/StreamingContextScrubber.ts",
@@ -957,7 +1136,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/security/decision.ts",
@@ -965,7 +1145,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/security/rollback/types.ts",
@@ -973,7 +1154,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/security/rollback/types.ts",
@@ -981,7 +1163,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "infra",
-      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）"
+      "reason": "基础设施域本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/kernel/src/core/health/types.ts",
@@ -989,7 +1172,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "kernel",
-      "reason": "内核 SPI/健康契约状态字段（协议 DTO，非运行态状态机；分类 protocol-contract，owner kernel）"
+      "reason": "内核 SPI/健康契约状态字段（协议 DTO，非运行态状态机；分类 protocol-contract，owner kernel）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/kernel/src/core/spi/TaskRegistryService.ts",
@@ -997,7 +1181,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "kernel",
-      "reason": "内核 SPI/健康契约状态字段（协议 DTO，非运行态状态机；分类 protocol-contract，owner kernel）"
+      "reason": "内核 SPI/健康契约状态字段（协议 DTO，非运行态状态机；分类 protocol-contract，owner kernel）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/plugins/src/plugins/core/PythonPluginAdapter.ts",
@@ -1005,7 +1190,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "plugins",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner plugins）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner plugins）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/proactive/src/proactive/ProactivePushQueue.ts",
@@ -1013,7 +1199,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "proactive",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner proactive）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner proactive）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/resourceGovernor/src/resourceGovernor/types.ts",
@@ -1021,7 +1208,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "resourceGovernor",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner resourceGovernor）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner resourceGovernor）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/bridge/types/index.ts",
@@ -1029,7 +1217,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "service",
-      "reason": "桥接/通知契约记录状态（记录态 DTO，非运行态状态机；分类 protocol-contract，owner service）"
+      "reason": "桥接/通知契约记录状态（记录态 DTO，非运行态状态机；分类 protocol-contract，owner service）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/runtime/acp/types.ts",
@@ -1037,7 +1226,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "service",
-      "reason": "ACP 会话记录状态（协议 DTO，非运行态状态机；分类 protocol-contract，owner service）"
+      "reason": "ACP 会话记录状态（协议 DTO，非运行态状态机；分类 protocol-contract，owner service）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/runtime/NotificationPersistence.ts",
@@ -1045,7 +1235,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "service",
-      "reason": "桥接/通知契约记录状态（记录态 DTO，非运行态状态机；分类 protocol-contract，owner service）"
+      "reason": "桥接/通知契约记录状态（记录态 DTO，非运行态状态机；分类 protocol-contract，owner service）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/session/kernel/SessionSelfCheckHarness.ts",
@@ -1053,7 +1244,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "service",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner service）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner service）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/service/src/streaming/backpressure.ts",
@@ -1061,7 +1253,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "service",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner service）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner service）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tasks/src/tasks/swarm/AgentSwarm.ts",
@@ -1069,7 +1262,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "tasks",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner tasks）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner tasks）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tasks/src/tasks/types.ts",
@@ -1077,7 +1271,8 @@
       "kind": "type-union",
       "category": "derived-vocabulary",
       "owner": "tasks",
-      "reason": "派生兼容展示词汇：任务系统真实运行态由 TaskStateMachine（TaskStatus/7 态）治理；BackgroundTaskStatus 是旧 BackgroundTaskManager 兼容视图（BackgroundAgentTask / mapTaskStatusToBg 单向映射），无独立转移表/持久化/注册（分类 derived-vocabulary，owner tasks）"
+      "reason": "派生兼容展示词汇：任务系统真实运行态由 TaskStateMachine（TaskStatus/7 态）治理；BackgroundTaskStatus 是旧 BackgroundTaskManager 兼容视图（BackgroundAgentTask / mapTaskStatusToBg 单向映射），无独立转移表/持久化/注册（分类 derived-vocabulary，owner tasks）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/infra/src/utils/toolContract/workspaceRoots.ts",
@@ -1085,7 +1280,8 @@
       "kind": "type-union",
       "category": "protocol-contract",
       "owner": "infra",
-      "reason": "工作区契约状态字段（与前端镜像的协议 DTO；分类 protocol-contract，owner infra）"
+      "reason": "工作区契约状态字段（与前端镜像的协议 DTO；分类 protocol-contract，owner infra）",
+      "expiresOn": "2027-06-30"
     },
     {
       "file": "packages/tool-code/src/tool-code/CodeRunner/types.ts",
@@ -1093,7 +1289,8 @@
       "kind": "type-union",
       "category": "domain-local",
       "owner": "tool-code",
-      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner tool-code）"
+      "reason": "模块本地状态/结果标记（域内自管，无跨域编排状态机；分类 domain-local，owner tool-code）",
+      "expiresOn": "2027-06-30"
     }
   ]
 }

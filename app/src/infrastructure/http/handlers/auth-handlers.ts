@@ -36,6 +36,7 @@ import {
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AUTH_TOKEN_TTL_MS } from '@openliri/infra/constants';
+import { getRuntimeConfig } from '@openliri/infra/config';
 import { isExposedDeployment } from '../auth/ExposurePolicy';
 import { loginAttemptLimiter } from '../auth/LoginAttemptLimiter';
 
@@ -198,7 +199,7 @@ export function listTenantUserIdentities(): Array<{
  * **登录 / 请求头都不允许切换租户** —— 租户是账号属性，授权面在注册或未来的管理员接口。
  */
 export function isTenantSelfRegistrationEnabled(): boolean {
-  return process.env['LIRI_TENANT_SELF_REGISTER'] === '1';
+  return getRuntimeConfig<boolean>('infrastructure.http.tenantSelfRegister');
 }
 
 /**
@@ -207,10 +208,7 @@ export function isTenantSelfRegistrationEnabled(): boolean {
  */
 export function isPublicRegistrationAllowed(): boolean {
   if (!isExposedDeployment()) return true;
-  const raw = (process.env['LIRI_ALLOW_PUBLIC_REGISTER'] ?? '')
-    .trim()
-    .toLowerCase();
-  return raw === '1' || raw === 'true';
+  return getRuntimeConfig<boolean>('infrastructure.http.allowPublicRegister');
 }
 
 /**

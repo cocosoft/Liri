@@ -221,6 +221,30 @@ export const RUNTIME_CONFIG_DEFINITIONS: readonly RuntimeConfigKeyDefinition[] =
       description:
         '是否非交互会话（非交互模式下关闭 Prompt Suggestion 自动启用；默认 false）',
     },
+    {
+      key: 'infrastructure.http.tenantSelfRegister',
+      owner: 'infrastructure',
+      type: 'boolean',
+      defaultValue: false,
+      envVar: 'LIRI_TENANT_SELF_REGISTER',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description:
+        '是否允许注册时自报租户（LIRI_TENANT_SELF_REGISTER=1 开启；默认关闭）',
+    },
+    {
+      key: 'infrastructure.http.allowPublicRegister',
+      owner: 'infrastructure',
+      type: 'boolean',
+      defaultValue: false,
+      envVar: 'LIRI_ALLOW_PUBLIC_REGISTER',
+      hotReload: false,
+      secret: false,
+      precedence: DEFAULT_PRECEDENCE,
+      description:
+        '暴露部署是否允许公开注册（LIRI_ALLOW_PUBLIC_REGISTER=1|true 开启；默认 fail-closed）',
+    },
   ];
 
 const DEFINITIONS_BY_KEY = new Map<string, RuntimeConfigKeyDefinition>(

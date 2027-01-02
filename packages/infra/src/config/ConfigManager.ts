@@ -1564,6 +1564,17 @@ export class ConfigManager {
   }
 
   /**
+   * 写入运行时 env 覆盖（统一写入口，CFG-2 迁移用）。
+   *
+   * 供既有"把派生配置回写 env"的调用点使用（登录 token、onboarding 供应商 Key、模型选择），
+   * 避免业务代码直接操作 `process.env`。属过渡性写入 API：新代码优先使用显式配置或
+   * runtimeConfigRegistry 的 override，而不是写 env。
+   */
+  setEnv(name: string, value: string): void {
+    process.env[name] = value;
+  }
+
+  /**
    * 清除配置缓存和运行时快照
    */
   clearCache(): void {

@@ -42,6 +42,7 @@ import http from 'node:http';
 import readline from 'node:readline';
 import { getLogger } from '@openliri/infra/monitoring';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
+import { configManager } from '@openliri/infra/config';
 import { A2A_TASKS_PATH } from '@modules/types/a2a';
 import { isA2AAuthorized } from '../handlers/routes/a2a-routes';
 import {
@@ -183,8 +184,8 @@ export function startDiscoveryServer(
     );
   });
 
-  const host = opts.host ?? process.env[ENV_HOST] ?? LOCAL_HTTP_HOST;
-  const port = opts.port ?? Number(process.env[ENV_PORT] ?? 0) ?? 0;
+  const host = opts.host ?? configManager.env(ENV_HOST) ?? LOCAL_HTTP_HOST;
+  const port = opts.port ?? Number(configManager.env(ENV_PORT) ?? 0) ?? 0;
   return new Promise<http.Server>((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => resolve(server));

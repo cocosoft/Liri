@@ -212,6 +212,11 @@ export const DEFAULT_ENV_ACCESS_ALLOWLIST: readonly EnvAccessAllowRule[] = [
     reason: 'CLI 调试环境变量开关/子进程 env 展示边界',
   },
   {
+    pathPrefix: 'app/src/acp/client.ts',
+    reason:
+      'ACP 客户端子进程 spawn 环境透传边界（spawn env 快照/剥离 keys；acp 为 core 层，不依赖 infra config）',
+  },
+  {
     pathPrefix: 'packages/plugins/src/plugins/utils/pluginSignature.ts',
     reason: '第三方插件签名信任锚/开关环境读取边界（T25-08 安全凭据适配器）',
   },

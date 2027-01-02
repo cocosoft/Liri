@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第七批：shellRouting(3)/ChannelSecretStore(3)/MCPSecurityFilter(3)/bridgeConfig(3) 直接 process.env -> configManager.envSnapshot()/configManager.env；kernel featureFlags.ts(3) 与 ports.ts(3) 登记结构性 allowlist（kernel 最底层不依赖 infra config）",
-  "generatedAt": "2027-01-02T00:47:18.573Z",
+  "reason": "CFG 第八批（修正）：app/src/acp/client.ts 为 core 层 spawn env 透传边界，登记结构性 allowlist（不引入 infra config 依赖）；其余同批迁移保持",
+  "generatedAt": "2027-01-02T01:05:49.889Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -77,30 +77,24 @@
       "reason": "CLI 调试环境变量开关/子进程 env 展示边界"
     },
     {
+      "pathPrefix": "app/src/acp/client.ts",
+      "reason": "ACP 客户端子进程 spawn 环境透传边界（spawn env 快照/剥离 keys；acp 为 core 层，不依赖 infra config）"
+    },
+    {
       "pathPrefix": "packages/plugins/src/plugins/utils/pluginSignature.ts",
       "reason": "第三方插件签名信任锚/开关环境读取边界（T25-08 安全凭据适配器）"
     }
   ],
   "files": {
-    "app/src/acp/client.ts": 2,
-    "app/src/ai/models/ModelManager.ts": 2,
     "app/src/chat/ChatManager.ts": 1,
     "app/src/chat/ReActToolLoop.ts": 1,
-    "app/src/chat/multiFilePatchWarden.ts": 2,
-    "app/src/chat/yield/SettlementOutbox.ts": 2,
     "app/src/cli/handlers/diagnoseHandler.ts": 1,
     "app/src/cli/updater/versionedUpdate.ts": 1,
     "app/src/commands/builtin/onboard/onboardCatalog.ts": 1,
-    "app/src/commands/builtin/onboard/onboardHelpers.ts": 2,
     "app/src/commands/builtin/parallel/Parallel.ts": 1,
-    "app/src/commands/builtin/version/Version.ts": 2,
-    "app/src/commands/login/login.ts": 2,
     "app/src/infrastructure/http/a2a/DiscoverySidecarSupervisor.ts": 1,
-    "app/src/infrastructure/http/a2a/discoverySidecar.ts": 2,
     "app/src/infrastructure/http/auth/AuthUserStore.ts": 1,
     "app/src/infrastructure/http/auth/ExposurePolicy.ts": 1,
-    "app/src/infrastructure/http/handlers/auth-handlers.ts": 2,
-    "app/src/infrastructure/http/handlers/chat-handlers.ts": 2,
     "app/src/infrastructure/http/handlers/config-directory-handlers.ts": 1,
     "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": 1,
     "app/src/ink/ink/components/Link.tsx": 1,
@@ -131,7 +125,6 @@
     "packages/dsh-compat/src/dsh-compat/runtimeProvisioner.ts": 1,
     "packages/evals/src/evals/benchmarks/domainToolServer.ts": 1,
     "packages/evals/src/evals/cli.ts": 1,
-    "packages/evals/src/evals/externalExecutables.ts": 3,
     "packages/evals/src/evals/sandbox.ts": 1,
     "packages/evals/src/evals/sourceTask.ts": 1,
     "packages/hooks/src/hooks/executors/CommandHookExecutor.ts": 1,
@@ -216,27 +209,11 @@
     "packages/workspaces/src/workspaces/WorktreeEnvironment.ts": 1
   },
   "inventory": {
-    "app/src/acp/client.ts": {
-      "category": "business",
-      "owner": "acp"
-    },
-    "app/src/ai/models/ModelManager.ts": {
-      "category": "business",
-      "owner": "ai"
-    },
     "app/src/chat/ChatManager.ts": {
       "category": "business",
       "owner": "chat"
     },
     "app/src/chat/ReActToolLoop.ts": {
-      "category": "business",
-      "owner": "chat"
-    },
-    "app/src/chat/multiFilePatchWarden.ts": {
-      "category": "business",
-      "owner": "chat"
-    },
-    "app/src/chat/yield/SettlementOutbox.ts": {
       "category": "business",
       "owner": "chat"
     },
@@ -252,27 +229,11 @@
       "category": "business",
       "owner": "commands"
     },
-    "app/src/commands/builtin/onboard/onboardHelpers.ts": {
-      "category": "business",
-      "owner": "commands"
-    },
     "app/src/commands/builtin/parallel/Parallel.ts": {
       "category": "business",
       "owner": "commands"
     },
-    "app/src/commands/builtin/version/Version.ts": {
-      "category": "business",
-      "owner": "commands"
-    },
-    "app/src/commands/login/login.ts": {
-      "category": "business",
-      "owner": "commands"
-    },
     "app/src/infrastructure/http/a2a/DiscoverySidecarSupervisor.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
-    "app/src/infrastructure/http/a2a/discoverySidecar.ts": {
       "category": "business",
       "owner": "infrastructure"
     },
@@ -281,14 +242,6 @@
       "owner": "infrastructure"
     },
     "app/src/infrastructure/http/auth/ExposurePolicy.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
-    "app/src/infrastructure/http/handlers/auth-handlers.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
-    "app/src/infrastructure/http/handlers/chat-handlers.ts": {
       "category": "business",
       "owner": "infrastructure"
     },
@@ -409,10 +362,6 @@
       "owner": "evals"
     },
     "packages/evals/src/evals/cli.ts": {
-      "category": "business",
-      "owner": "evals"
-    },
-    "packages/evals/src/evals/externalExecutables.ts": {
       "category": "business",
       "owner": "evals"
     },
@@ -774,7 +723,7 @@
     "API_KEY": 1,
     "APPDATA": 3,
     "APP_BUILD_COMMIT": 1,
-    "APP_VERSION": 1,
+    "APP_VERSION": 3,
     "AUTO_DREAM_ENABLED": 1,
     "AUTO_DREAM_MIN_HOURS": 1,
     "AUTO_DREAM_MIN_SESSIONS": 1,
@@ -881,7 +830,7 @@
     "LIRI_API_SECRET": 1,
     "LIRI_DAILY_BUDGET_TOKENS": 1,
     "LIRI_DAILY_BUDGET_USD": 1,
-    "LIRI_DATA_DIR": 1,
+    "LIRI_DATA_DIR": 2,
     "LIRI_DM_POLICY_FALLBACK": 1,
     "LIRI_DREAM_MAX_DURATION": 2,
     "LIRI_DREAM_MEMORY_ROOT": 1,
@@ -951,7 +900,7 @@
     "MINIMAX_GROUP_ID": 1,
     "MOBILE_ENV": 1,
     "MSYSTEM": 1,
-    "NODE_ENV": 13,
+    "NODE_ENV": 14,
     "OAUTH_ENCRYPTION_KEY": 3,
     "OAUTH_TOKEN": 1,
     "OFFICECLI_BIN": 2,

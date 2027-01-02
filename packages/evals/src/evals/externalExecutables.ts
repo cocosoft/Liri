@@ -17,6 +17,7 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /** 显式指定外部命令路径的环境变量名 */
 export const GIT_BIN_ENV = 'PYAPP_GIT_BIN';
@@ -136,7 +137,7 @@ function dockerKnownLocations(
  * @param platform 平台（测试可注入；缺省 `process.platform`）
  */
 export function resolveGitExecutable(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   platform: NodeJS.Platform = process.platform
 ): string {
   return resolveExecutable(
@@ -155,7 +156,7 @@ export function resolveGitExecutable(
  * @param platform 平台（测试可注入；缺省 `process.platform`）
  */
 export function resolveTarExecutable(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   platform: NodeJS.Platform = process.platform
 ): string {
   return resolveExecutable(
@@ -174,7 +175,7 @@ export function resolveTarExecutable(
  * 都找不到 ⇒ 返回 `docker`（由子进程报 ENOENT，调用方按环境问题如实报错）。
  */
 export function resolveDockerExecutable(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot(),
   platform: NodeJS.Platform = process.platform
 ): string {
   return resolveExecutable(

@@ -11,7 +11,11 @@ import {
   OPENAI_PLATFORM_URL,
   ANTHROPIC_CONSOLE_URL,
 } from '@openliri/kernel';
-import { setConfigValue, getConfig } from '@openliri/infra/config';
+import {
+  configManager,
+  getConfig,
+  setConfigValue,
+} from '@openliri/infra/config';
 import {
   writeSoulMd,
   readSoulMd,
@@ -78,7 +82,7 @@ export function writeKeyToEnv(envKey: string, apiKey: string): boolean {
 
     mkdirSync(dirname(envPath), { recursive: true });
     writeFileSync(envPath, newLines.join('\n'), 'utf-8');
-    process.env[envKey] = apiKey;
+    configManager.setEnv(envKey, apiKey);
     return true;
   } catch (e) {
     logger.warn('写入 .env 文件失败', { error: String(e) });
@@ -416,7 +420,7 @@ export async function runModelSection(
 
   writeKeyToEnv(envKey, apiKey);
 
-  process.env[envKey] = apiKey;
+  configManager.setEnv(envKey, apiKey);
   setConfigValue('ai.provider', selectedProvider);
   setConfigValue(`ai.${selectedProvider}.apiKey`, apiKey);
 

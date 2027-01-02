@@ -1,6 +1,6 @@
 # 核心骨架硬化 2/3：配置与环境变量单一入口（0.5.0 最小切片，2027-01-01）
 
-- 状态：🟡 **部分实施（2027-01-02 第一~八批：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中；CFG-4/5 部分收口）** —— 实施记录见 §7–§14；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
+- 状态：🟡 **部分实施（2027-01-02：CFG-0 / CFG-1 / CFG-3 / CFG-6 完成；CFG-2 存量迁移进行中（143 处 / 121 文件）；CFG-4/5 部分收口）** —— 实施记录见 §7–§15；后续计划见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)
 - 来源审计：[核心骨架逃逸清单 v0](core-skeleton-escape-audit-20270101.md) §2
 - 目标窗口：0.5.0 前完成 P0（运行时代码直读 env 收敛 + 死别名/旧回退清理 + 负向门禁）；工作区/全局配置分层统一可分批
 
@@ -209,3 +209,23 @@ Typed RuntimeConfig（唯一 schema/registry + 唯一运行时 accessor）
 - **后续计划文档**：新增 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)：CFG-2 剩余 166/132（Top 30 文件 + owner 分布 + 迁移策略 + Windows 大小写踩坑）、335 个 configManager literal key、CFG-4/5 待续项、`followup-legacy-migration-cleanup` 9 项现状排查（均尚未开始）与顺序执行建议、验收命令。
 
 **验证（实跑）**：`bun test tests/config/configOwnership.test.ts tests/config/runtimeConfigRegistry.test.ts tests/gates/envAccessGate.test.ts` → 24 pass；app `tsc --noEmit` → 0；`packages/infra` `tsc --noEmit` → 0；`lint:arch` 0 错 0 警告；`lint:doc-code` ✅；`lint:env-access` ✅（全量 340/171；基线 166/132；allowlist 39；注册表 13 envVar）。
+
+## 15. 实施记录（2027-01-02，Round 9 / CFG-2 第八批 · app 域 + 统一 env 写入口）
+
+- **CFG-1 注册表扩展**：13 → **15** key：新增 `infrastructure.http.tenantSelfRegister`（`LIRI_TENANT_SELF_REGISTER`，boolean，默认 false）与 `infrastructure.http.allowPublicRegister`（`LIRI_ALLOW_PUBLIC_REGISTER`，boolean，默认 false = fail-closed）。
+- **ConfigManager 统一写入口**：新增 `setEnv(name, value)`（Allowlisted 的配置基础设施本体），业务代码回写 env 改走 `configManager.setEnv`（过渡性 API；新代码优先显式配置 / registry override）。
+- **CFG-2 迁移（21 处 / 10 文件 + allowlist 1 文件 = 23 处 / 11 文件）**：
+  - `app/src/chat/multiFilePatchWarden.ts`：2 处 → `configManager.envSnapshot()`。
+  - `app/src/chat/yield/SettlementOutbox.ts`：2 处 → `configManager.env('NODE_ENV')` / `configManager.env('LIRI_DATA_DIR')`。
+  - `app/src/commands/builtin/version/Version.ts`：2 处 → `configManager.env('APP_VERSION')`。
+  - `app/src/infrastructure/http/handlers/auth-handlers.ts`：2 处 → 新注册 boolean key（`getRuntimeConfig`）。
+  - `app/src/infrastructure/http/a2a/discoverySidecar.ts`：2 处 → `configManager.env(ENV_HOST/ENV_PORT)`。
+  - `app/src/infrastructure/http/handlers/chat-handlers.ts`：2 处 → `readUtilEnv('LIRI_HOME'/'LIRI_DATA_DIR')`。
+  - `packages/evals/src/evals/externalExecutables.ts`：3 处默认注入 → `readUtilEnvSnapshot()`。
+  - `app/src/commands/login/login.ts`（2）、`app/src/commands/builtin/onboard/onboardHelpers.ts`（2）、`app/src/ai/models/ModelManager.ts`（2）的 env 写回 → `configManager.setEnv(...)`。
+  - `app/src/acp/client.ts`：acp 属 core 层不可依赖 infra/config ⇒ 保留原样并登记结构性 allowlist（ACP 子进程 spawn env 透传边界）。
+- **CFG-6 基线下降**：**166/132 → 143/121**（全量扫描 340/171 → 320/161；allowlist 命中 40 文件；`configManager.env` 字面量 key 335；注册表 15 envVar）。
+
+**验证（实跑）**：`lint:env-access` ✅；registry + configOwnership + envAccessGate → 24 pass；受影响域测试：9 文件 46 pass（acp / multiFilePatchWarden / loginOAuth / onboardWizard / discoverySidecar / chatStreamExecution / loginAsyncVerify / externalExecutables）；另一组 10 文件 55 pass / 3 fail（`publicRegistrationGate`×2、`registerAsyncAddUser`×1，均因测试口令 `pw` 低于最小长度 8 触发 400，属 #2440 既有基线漂移、与本批无关）；app `tsc` 0；`packages/infra` `tsc` 0；`lint:arch` 0 错 0 警告。
+
+**尚未实施（如实）**：CFG-2 存量仍 **143 处 / 121 文件**；`configManager.env` 335 个字面量 key 未迁移；CFG-4 层收口与 CFG-5 文档全量同步待续（见 [config-env-hardening-followup-20270102.md](config-env-hardening-followup-20270102.md)）。

@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 8291,
-    "reported": 4843,
+    "catchTotal": 8290,
+    "reported": 4842,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1219,
-    "silent": 1156
+    "ignoreCatch": 1223,
+    "silent": 1152
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -121,7 +121,6 @@
     "app/src/commands/builtin/lesson/Lesson.ts": 1,
     "app/src/commands/builtin/memory/Memory.ts": 3,
     "app/src/commands/builtin/onboard/Onboard.ts": 3,
-    "app/src/commands/builtin/onboard/onboardHelpers.ts": 4,
     "app/src/commands/builtin/onboard/OnboardHints.ts": 2,
     "app/src/commands/builtin/preferences/Preferences.ts": 3,
     "app/src/commands/builtin/resume/resume.ts": 2,

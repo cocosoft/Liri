@@ -152,6 +152,7 @@ export async function testApiConnection(
     }
     return true;
   } catch (err) {
+    // @ignore-catch — 连通性测试请求失败时返回 false
     return false;
   }
 }
@@ -206,6 +207,7 @@ export function detectExistingConfig(): {
       }
     }
   } catch (err) {
+    // @ignore-catch — 读取现有 AI 配置失败时忽略并回退环境变量检测
     // 忽略
   }
 
@@ -227,6 +229,7 @@ export function detectExistingConfig(): {
       soulCustomized = true;
     }
   } catch (err) {
+    // @ignore-catch — 读取 SOUL.md 失败时保持未定制状态
     // 忽略
   }
   try {
@@ -236,6 +239,7 @@ export function detectExistingConfig(): {
       userCustomized = true;
     }
   } catch (err) {
+    // @ignore-catch — 读取 USER.md 失败时保持未定制状态
     // 忽略
   }
 

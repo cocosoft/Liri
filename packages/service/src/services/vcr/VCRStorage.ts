@@ -1,4 +1,4 @@
-﻿import { mkdir, readdir, unlink, stat, readFile } from 'fs/promises';
+import { mkdir, readdir, unlink, stat, readFile } from 'fs/promises';
 import { join, extname } from 'path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import type { RecordedSession } from './SessionRecorder';
@@ -45,6 +45,7 @@ export class VCRStorage {
             createdAt: fileStat.birthtime,
           });
         } catch {
+          // @ignore-catch — 单个录制文件 stat 失败时跳过
           continue;
         }
       }
@@ -53,6 +54,7 @@ export class VCRStorage {
         (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
       );
     } catch {
+      // @ignore-catch — 录制目录不可读时按无录制返回 []
       return [];
     }
   }
@@ -63,6 +65,7 @@ export class VCRStorage {
       const content = await readFile(filepath, { encoding: 'utf-8' });
       return JSON.parse(content) as RecordedSession;
     } catch {
+      // @ignore-catch — 录制文件不存在/解析失败按无录制返回 null
       return null;
     }
   }
@@ -73,6 +76,7 @@ export class VCRStorage {
       await unlink(filepath);
       return true;
     } catch {
+      // @ignore-catch — 删除录制失败返回 false
       return false;
     }
   }
@@ -87,6 +91,7 @@ export class VCRStorage {
       const files = await readdir(this.baseDir);
       return files.filter((f) => extname(f) === '.json').length;
     } catch {
+      // @ignore-catch — 录制目录不可读时按 0 条返回
       return 0;
     }
   }

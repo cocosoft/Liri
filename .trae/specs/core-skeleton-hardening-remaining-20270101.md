@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮分类清单落地（3868 行/895 文件，锁定 legacyMessageImporter 与 replyShadow 两个真实运行时兼容/双写候选，两个 residual 桶待人工复核）；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 首版清单落地（81 resolver 分 8 类）+ direct join 快照（195 文件/343 次），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮分类清单落地（3868 行/895 文件，shadow 残留清零，锁定 legacyMessageImporter 与 replyShadow 两个真实运行时兼容/双写候选，legacy 486 行/199 文件与 normal-fallback 抽样待复核）；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -190,9 +190,9 @@ DT-0 分类 + DT-1/2 只处理会话迭代当前要退役的旧存储；DT-4 加
 
 ### 4.5 实施进展（2027-01-02）
 
-- **DT-0 首轮**：新增 `dual-track-legacy-classification-20270102.md`。TS/TSX 生产源码扫描命中 3868 行/895 文件，按规则分为 normal-fallback 2097、shadow 待复核 587、legacy 待复核 503、shadow-observe 172、UI 阴影 172、deprecation 168、权限安全/观察 101、canary 58、旧导入回退 10。
+- **DT-0 首轮**：新增 `dual-track-legacy-classification-20270102.md`。TS/TSX 生产源码扫描命中 3868 行/895 文件；经模块/路径/UI 规则归一化后 shadow 残留清零，分桶为 normal-fallback 2029、legacy 待复核 486、ui-visual 478、shadow-observe 338、deprecation 167、security 112、session-event-surface 69、tool-visibility 65、canary 57、migration-reply 34、security-os-path 19、legacy-importer 13、tool-loop 命名 1。
 - 关键结论：`legacyMessageImporter`（10 行/2 文件）是旧 messages 格式运行时回退；`replyShadow` + `EFFECT_REPLY_MIGRATION`（15 行/6 文件）是迁移期只写不派发影子双写；`loopShadow`/`ProactiveShadowLedger`/`permissionShadow`/`builtinModuleShadow` 为显式开关的灰度或只读诊断；`ShadowedRuleDetector`、`officeLegacy`、`sessionMessagesRead` 为安全检测/格式识别/命名误报。计划中的 `LegacyMigrationBatch`、`FileSystemUnifiedStorage`、`SessionShadowScanner` 当前生产 TS/TSX 引用为 0。
-- 待续：两个 residual 桶逐文件复核（shadow 587/218、legacy 503/208）及 normal-fallback 抽样；DT-1/2/3/4/5 尚未实施，本轮未删除代码/未关 flag/未新增门禁。
+- 待续：legacy 486/199 逐文件复核与 normal-fallback 2029/466 抽样；DT-1/2/3/4/5 尚未实施，本轮未删除代码/未关 flag/未新增门禁。
 
 ---
 

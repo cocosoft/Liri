@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1188,
-    "silent": 1187
+    "ignoreCatch": 1193,
+    "silent": 1182
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -646,7 +646,6 @@
     "packages/service/src/services/voice/services/recorder.ts": 1,
     "packages/service/src/services/voice/services/recordingDetector.ts": 1,
     "packages/service/src/services/voice/services/ttsProvider.ts": 1,
-    "packages/service/src/services/voice/services/voiceService.ts": 5,
     "packages/service/src/session/activity/SessionActivityTracker.ts": 1,
     "packages/service/src/session/archive/ArchiveStorage.ts": 1,
     "packages/service/src/session/compaction/ServiceAdapters.ts": 1,

@@ -113,6 +113,7 @@ function readWavDuration(filePath: string): number {
 
     return Math.round((dataChunkSize / bytesPerSecond) * 1000);
   } catch (err) {
+    // @ignore-catch — 音频时长解析失败时返回 0
     return 0;
   }
 }
@@ -638,6 +639,7 @@ export class VoiceService {
     try {
       await unlink(filePath);
     } catch (err) {
+      // @ignore-catch — 清理录音文件时文件不存在或删除失败忽略
       // 文件不存在时忽略
     }
   }
@@ -854,11 +856,13 @@ export class VoiceService {
           try {
             await unlink(tmpInput);
           } catch (err) {
+            // @ignore-catch — 临时输入文件清理失败时忽略
             /* ignore */
           }
           try {
             await unlink(tmpOutput);
           } catch (err) {
+            // @ignore-catch — 临时输出文件清理失败时忽略
             /* ignore */
           }
         }
@@ -1108,6 +1112,7 @@ export class VoiceService {
           return applyOverlay(fallbackProvider);
         }
       } catch (err) {
+        // @ignore-catch — 备用 Provider 选择失败由后续统一熔断错误返回
         // selectProviderWithFallback 已抛出明确错误
       }
       throw new Error(

@@ -13,8 +13,8 @@
     "reported": 4843,
     "rethrow": 486,
     "structured": 587,
-    "ignoreCatch": 1198,
-    "silent": 1177
+    "ignoreCatch": 1203,
+    "silent": 1172
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -747,7 +747,6 @@
     "packages/tool-web/src/tool-web/WebFetchTool/pdfText.ts": 1,
     "packages/tool-web/src/tool-web/WebFetchTool/preapproved.ts": 1,
     "packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts": 2,
-    "packages/tool-web/src/tool-web/WebSearchTool/citationRedirect.ts": 5,
     "packages/tool-web/src/tool-web/WebSearchTool/providers.ts": 1,
     "packages/tool-workspace/src/tool-workspace/CreateProjectTool/CreateProjectTool.ts": 1,
     "packages/tool-workspace/src/tool-workspace/FileReadTool/imageProcessor.ts": 1,

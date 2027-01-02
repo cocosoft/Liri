@@ -112,6 +112,7 @@ function extractDomain(url: string): string {
     const parsed = new URL(url);
     return parsed.hostname;
   } catch {
+    // @ignore-catch — URL 解析失败时返回原始字符串
     return url;
   }
 }
@@ -133,6 +134,7 @@ function tryDecodeBingRedirect(url: string): string | null {
     new URL(decoded);
     return decoded;
   } catch {
+    // @ignore-catch — Bing 跳转解码失败时返回 null
     return null;
   }
 }
@@ -148,6 +150,7 @@ function tryExtractRedirectUrl(url: string): string {
         new URL(decoded);
         return decoded;
       } catch {
+        // @ignore-catch — 跳转参数解码失败时尝试下一个模式
         continue;
       }
     }
@@ -174,6 +177,7 @@ function tryExtractRedirectUrl(url: string): string {
           new URL(decoded);
           return decoded;
         } catch {
+          // @ignore-catch — 重定向参数解码失败时尝试下一个参数
           continue;
         }
       }
@@ -203,6 +207,7 @@ function isLinkWrapper(url: string): boolean {
         parsed.hostname === domain || parsed.hostname.endsWith(`.${domain}`)
     );
   } catch {
+    // @ignore-catch — URL 解析失败时按非链接包装处理
     return false;
   }
 }

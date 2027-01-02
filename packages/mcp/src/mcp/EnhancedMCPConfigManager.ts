@@ -6,9 +6,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  resolvePyappHome,
-  resolveDataDir,
-  resolveProjectRoot,
+  resolveMcpGlobalConfigPath,
+  resolveMcpUserConfigPath,
+  resolveMcpProjectConfigPath,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -117,7 +117,7 @@ export class EnhancedMCPConfigManager {
    * 加载全局配置
    */
   private loadGlobalConfig(): Record<string, ScopedMcpServerConfig> {
-    const globalConfigPath = path.join(resolvePyappHome(), 'mcp.json');
+    const globalConfigPath = resolveMcpGlobalConfigPath();
     const configs = this.loadConfigFile(globalConfigPath, 'local');
     this.watchConfigFile(globalConfigPath, 'local');
     return configs;
@@ -127,7 +127,7 @@ export class EnhancedMCPConfigManager {
    * 加载用户配置
    */
   private loadUserConfig(): Record<string, ScopedMcpServerConfig> {
-    const userConfigPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+    const userConfigPath = resolveMcpUserConfigPath();
     const configs = this.loadConfigFile(userConfigPath, 'user');
     this.watchConfigFile(userConfigPath, 'user');
     return configs;
@@ -137,7 +137,7 @@ export class EnhancedMCPConfigManager {
    * 加载项目配置
    */
   private loadProjectConfig(): Record<string, ScopedMcpServerConfig> {
-    const projectConfigPath = path.join(resolveProjectRoot(), '.mcp.json');
+    const projectConfigPath = resolveMcpProjectConfigPath();
     const configs = this.loadConfigFile(projectConfigPath, 'project');
     this.watchConfigFile(projectConfigPath, 'project');
     return configs;
@@ -342,13 +342,13 @@ export class EnhancedMCPConfigManager {
 
       switch (scope) {
         case 'local':
-          configPath = path.join(resolvePyappHome(), 'mcp.json');
+          configPath = resolveMcpGlobalConfigPath();
           break;
         case 'user':
-          configPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+          configPath = resolveMcpUserConfigPath();
           break;
         case 'project':
-          configPath = path.join(resolveProjectRoot(), '.mcp.json');
+          configPath = resolveMcpProjectConfigPath();
           break;
         default:
           return false;

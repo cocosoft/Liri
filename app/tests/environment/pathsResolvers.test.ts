@@ -23,6 +23,9 @@ import {
   resolveDefaultProjectWorkspaceRoot,
   resolveUserPromptsDir,
   resolveProjectPromptsDir,
+  resolveMcpGlobalConfigPath,
+  resolveMcpUserConfigPath,
+  resolveMcpProjectConfigPath,
   getProjectWorkspaceEnvOverride,
   ensureDir,
   ensureDataDirectories,
@@ -159,6 +162,25 @@ describe('user path resolvers', () => {
     const result = resolveProjectPromptsDir({ LIRI_PROJECT_DIR: '/test/project' });
     expect(result).toContain('.liri');
     expect(result).toContain('prompts');
+  });
+
+  it('should resolve MCP global config path', () => {
+    const result = resolveMcpGlobalConfigPath({ LIRI_HOME: '/home/user/.pyapp' });
+    expect(result).toContain('pyapp');
+    expect(result).toContain('mcp.json');
+  });
+
+  it('should resolve MCP user config path', () => {
+    const result = resolveMcpUserConfigPath({ LIRI_HOME: '/home/user/.pyapp' });
+    expect(result).toContain('user');
+    expect(result).toContain('mcp.json');
+  });
+
+  it('should resolve MCP project config path', () => {
+    const result = resolveMcpProjectConfigPath({
+      LIRI_PROJECT_DIR: '/test/project',
+    });
+    expect(result).toContain('.mcp.json');
   });
 
   it('should resolve user config path', () => {

@@ -4,10 +4,10 @@
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
 import {
-  resolvePyappHome,
-  resolveProjectRoot,
+  resolveMcpGlobalConfigPath,
+  resolveMcpUserConfigPath,
+  resolveMcpProjectConfigPath,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -53,7 +53,7 @@ export class MCPConfigManager {
    * 加载全局配置
    */
   private loadGlobalConfig(): Record<string, ScopedMcpServerConfig> {
-    const globalConfigPath = path.join(resolvePyappHome(), 'mcp.json');
+    const globalConfigPath = resolveMcpGlobalConfigPath();
     return this.loadConfigFile(globalConfigPath, 'local');
   }
 
@@ -61,7 +61,7 @@ export class MCPConfigManager {
    * 加载用户配置
    */
   private loadUserConfig(): Record<string, ScopedMcpServerConfig> {
-    const userConfigPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+    const userConfigPath = resolveMcpUserConfigPath();
     return this.loadConfigFile(userConfigPath, 'user');
   }
 
@@ -69,7 +69,7 @@ export class MCPConfigManager {
    * 加载项目配置
    */
   private loadProjectConfig(): Record<string, ScopedMcpServerConfig> {
-    const projectConfigPath = path.join(resolveProjectRoot(), '.mcp.json');
+    const projectConfigPath = resolveMcpProjectConfigPath();
     return this.loadConfigFile(projectConfigPath, 'project');
   }
 

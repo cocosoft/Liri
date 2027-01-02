@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveMcpUserConfigPath } from '@openliri/infra/environment';
 import { enhancedMcpConfigManager } from '../EnhancedMCPConfigManager';
 import type { ScopedMcpServerConfig, MCPServerConfig } from '../types';
 import type { ServerInstallConfig } from './types';
@@ -37,7 +37,7 @@ export class ConfigWriter {
     try {
       this.backupConfig();
 
-      const userConfigPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+      const userConfigPath = resolveMcpUserConfigPath();
       const userDir = path.dirname(userConfigPath);
       if (!fs.existsSync(userDir)) {
         fs.mkdirSync(userDir, { recursive: true });
@@ -76,7 +76,7 @@ export class ConfigWriter {
     try {
       this.backupConfig();
 
-      const userConfigPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+      const userConfigPath = resolveMcpUserConfigPath();
       const servers = enhancedMcpConfigManager.readRawConfig(userConfigPath);
 
       delete servers[name];
@@ -99,7 +99,7 @@ export class ConfigWriter {
    * 启用/禁用 MCP 服务器
    */
   async toggle(name: string, enabled: boolean): Promise<void> {
-    const userConfigPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+    const userConfigPath = resolveMcpUserConfigPath();
     const servers = enhancedMcpConfigManager.readRawConfig(
       userConfigPath
     ) as Record<string, MCPServerConfig & { disabled?: boolean }>;
@@ -114,7 +114,7 @@ export class ConfigWriter {
    * 备份当前配置
    */
   private backupConfig(): void {
-    const configPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+    const configPath = resolveMcpUserConfigPath();
 
     if (fs.existsSync(configPath)) {
       const backupPath = configPath + '.bak';

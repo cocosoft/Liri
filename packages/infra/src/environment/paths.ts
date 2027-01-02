@@ -874,6 +874,27 @@ export function resolveProjectPromptsDir(
   return join(resolveProjectRoot(env), WORKSPACE_CONFIG_DIR_NAME, 'prompts');
 }
 
+/** MCP 全局配置（~/.pyapp/mcp.json） */
+export function resolveMcpGlobalConfigPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'mcp.json');
+}
+
+/** MCP 用户配置（~/.pyapp/user/mcp.json） */
+export function resolveMcpUserConfigPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'user', 'mcp.json');
+}
+
+/** MCP 项目配置（<project>/.mcp.json） */
+export function resolveMcpProjectConfigPath(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveProjectRoot(env), '.mcp.json');
+}
+
 /**
  * 第三方技能目录（~/.pyapp/skills/vendor/）
  * 2026-08-06：ClawHub 等市场安装的技能独立存放，与用户手工创建的技能物理隔离。

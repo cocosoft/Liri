@@ -500,7 +500,7 @@ export class TeamMemorySyncService {
         try {
           await this.applyTombstone(pendingId);
         } catch {
-          // 仍失败 ⇒ 保留标记，下一轮再试
+          // @ignore-catch — 墓碑归档仍失败时保留标记，下一轮重试
         }
       }
 
@@ -983,6 +983,7 @@ export class TeamMemorySyncService {
     try {
       entries = await fs.readdir(dir);
     } catch {
+      // @ignore-catch — 本地团队目录不存在/不可读时按无本地记忆返回
       return memories;
     }
 
@@ -1311,6 +1312,7 @@ export class TeamMemorySyncService {
       const content = normalizeMemoryContent(raw);
       return content ? content : null;
     } catch {
+      // @ignore-catch — 读取本地记忆失败按不存在返回
       return null;
     }
   }
@@ -1417,6 +1419,7 @@ export class TeamMemorySyncService {
       };
       return data?.current ?? null;
     } catch {
+      // @ignore-catch — 412/409 远端当前记录缺失或不可解析时按缺失返回
       return null;
     }
   }
@@ -1530,6 +1533,7 @@ export class TeamMemorySyncService {
     try {
       await fs.access(source);
     } catch {
+      // @ignore-catch — 本地记忆文件不存在时无需归档
       return false;
     }
 
@@ -1539,6 +1543,7 @@ export class TeamMemorySyncService {
     try {
       await fs.rename(source, target);
     } catch {
+      // @ignore-catch — 归档 rename 失败（跨盘/占用）时回退复制后删除
       // Windows：跨盘/占用（EPERM/EBUSY）⇒ 复制后删除（保留可还原副本）
       await fs.copyFile(source, target);
       await fs.unlink(source);
@@ -1560,6 +1565,7 @@ export class TeamMemorySyncService {
         .map((name) => name.slice(0, -'.deleted'.length))
         .filter((id) => isSafeMemorySyncId(id));
     } catch {
+      // @ignore-catch — 墓碑标记目录不存在/不可读时按空列表返回
       return [];
     }
   }
@@ -1570,7 +1576,7 @@ export class TeamMemorySyncService {
     try {
       await fs.unlink(this.tombstoneMarkerPath(memoryId));
     } catch {
-      /* 标记本就不存在 */
+      // @ignore-catch — 墓碑标记本就不存在，unlink 失败忽略
     }
     return archived;
   }

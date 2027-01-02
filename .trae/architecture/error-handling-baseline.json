@@ -13,8 +13,8 @@
     "reported": 4766,
     "rethrow": 490,
     "structured": 481,
-    "ignoreCatch": 1047,
-    "silent": 1504
+    "ignoreCatch": 1055,
+    "silent": 1496
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -498,7 +498,6 @@
     "packages/infra/src/memory/services/PYAppIntegrationService.ts": 1,
     "packages/infra/src/memory/services/TeamMemoryService.ts": 1,
     "packages/infra/src/memory/services/TeamMemorySharedDirSync.ts": 5,
-    "packages/infra/src/memory/services/TeamMemorySyncService.ts": 8,
     "packages/infra/src/memory/services/TeamMemorySyncStateStore.ts": 1,
     "packages/infra/src/memory/services/TeamSyncAuditReport.ts": 2,
     "packages/infra/src/memory/utils/MemoryRestore.ts": 1,

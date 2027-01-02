@@ -1,6 +1,6 @@
 # StorageLayout 首版（PATH-0，2027-01-02）
 
-- 状态：PATH-5 direct join 棘轮已落地（基线 165 文件/188 处，`paths.ts` 排除）；PATH-2 前十二批完成（100 resolver；direct join 当前 166 文件/261 处，skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0、agentMemory 4→0、coreApiAppDepsFacades 6→0、runtime/diagnostics 4→0、notebook/quick-notes 9→0、第十一批 7 文件 15→0、第十二批 4 文件 10→0）；typed API/硬编码目录门禁/其余迁移待续
+- 状态：PATH-5 direct join 棘轮已落地（基线 164 文件/187 处，`paths.ts` 排除）；PATH-2 前十二批完成（100 resolver；direct join 当前 165 文件/260 处，skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0、agentMemory 4→0、coreApiAppDepsFacades 6→0、runtime/diagnostics 4→0、notebook/quick-notes 9→0、第十一批 7 文件 15→0、第十二批 4 文件 10→0）；typed API/硬编码目录门禁/其余迁移待续
 - owner：core-skeleton-governance；复审：2027-06-30
 - 依据：`packages/infra/src/environment/paths.ts` 导出、`.trae/docs/路径使用规范.md`、ST-0 `data-retention-inventory-20270102.md`
 - 说明：以下按职责分组；每行列出该类 resolver（全部 94 个均在表内）。retention 细节与缺口见 ST-0/ST-1。
@@ -33,13 +33,14 @@
 - PATH-2 第十批（2027-01-02）：`paths.ts` 新增 `resolveQuickNotesDir()`（knowledge/quick-notes）与 `resolveOutputNotebooksDir()`（output/notebooks），resolver 92→94；notebook-store（4）、knowledge-handlers（1）、NoteCaptureHook（1）、NoteSearch（3）共 9 处改用新 resolver，4 文件 direct join 9→0；PATH-5 基线扣除 9 处。
 - PATH-2 第十一批（2027-01-02）：`StorageOptimizationService`（2）改用 `resolveDataSubDir('')` 保留 data 根下 chronos 文件位置；`Export`（3）改用 `resolveDataSubDir('')`；`tenantPurge`（2）的租户根/项目根改用 `resolveDataSubDir('')`/`resolveDataSubDir('projects')`；`reporting`（2）的 task-audits 改用 `resolveDataSubDir('task-audits')`；`ExitRecorder`（2）改用 `resolveDataSubDir('')`；`MemoryRetriever`（2）改用 `resolveUserSettingsPath()`/`resolveMemoryDir()`；`MemoryPromptBuilder`（2）改用 `resolveGlobalMemoryDir()`。7 文件 direct join 15→0；全仓 169 文件/265 处，候选 168 文件/198 处，PATH-5 基线同步下调为 168/198。
 - 第十一批验证：路径/direct-join 门禁与相关路径、内存、租户清理、退出记录、PDCA 报告回归共 **83 pass / 0 fail（745 expect）**；`directJoinGate` 单跑 **2 pass / 0 fail（516 expect）**；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra` 通过；改动文件 ESLint 0 error。
-- PATH-2 第十二批（2027-01-02）：`paths.ts` 新增 6 个用户/日志 resolver（`resolveProvidersConfigPath`/`resolveModelsConfigPath`/`resolvePricingConfigPath`/`resolveUserAgentsDir`/`resolveUserProfilesDir`/`resolveStartupErrorLogPath`，resolver 94→100）；`ConfigLoader`（3）、`ProfileManager`（3）、`mainLaunchFlow`（2）改用新 resolver/既有 `resolveDataSubDir`/`resolveConfigDir`，`Subagent` 用户 agents 目录（2）改用 `resolveUserAgentsDir()`；4 文件合计 direct join 11→1（移除 10 处，Subagent 3→1 保留项目 `.pyapp/agents` 只读兼容路径）；全仓 166 文件/261 处，候选 165 文件/188 处，PATH-5 基线同步下调为 165/188。
+- PATH-2 第十二批（2027-01-02）：`paths.ts` 新增 6 个用户/日志 resolver（`resolveProvidersConfigPath`/`resolveModelsConfigPath`/`resolvePricingConfigPath`/`resolveUserAgentsDir`/`resolveUserProfilesDir`/`resolveStartupErrorLogPath`，resolver 94→100）；`ConfigLoader`（3）、`ProfileManager`（3）、`mainLaunchFlow`（2）改用新 resolver/既有 `resolveDataSubDir`/`resolveConfigDir`，`Subagent` 用户 agents 目录（2）改用 `resolveUserAgentsDir()`；4 文件合计 direct join 11→1（移除 10 处，Subagent 3→1 保留项目 `.pyapp/agents` 只读兼容路径）；该批后候选 165 文件/188 处，随后随 LOG-3 联动再降 1 处。
 - 第十二批验证：resolver 单测、direct-join 门禁与 ConfigLoader/Profile 启动合并回归共 **64 pass / 0 fail（625 expect）**；`directJoinGate` 单跑 **2 pass / 0 fail（507 expect）**；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra`/`lint:consts` 通过；改动文件 ESLint 0 error。
+- LOG-3 联动（2027-01-02）：`SlowOperationDetector` 移除 `logFilePath` 后减少 1 处 direct join；当前全仓 165 文件/260 处，候选 **164 文件/187 处**，PATH-5 基线同步下调；directFileWriteSinks 门禁 2 pass / 0 fail（98 expect）。
 - 验证汇总：路径/笔记本/速记/noteCapture 定向 62 文件 177 pass / 0 fail（1073 expect，其中 pathsResolvers 46 pass / 77 expect）；app/infra/hooks/tool-code tsc 0；app/infra/hooks/tool-code 定向 ESLint 0 errors；direct join 重扫 280 处。
 
 ## PATH-5 direct join 棘轮（2027-01-02）
 
-- 基线 `.trae/architecture/direct-join-baseline.json`：version 1、owner `core-skeleton-governance`、reviewBy `2027-06-30`；按文件冻结当前扫描口径下 PATH-2 尚未迁移的 **165 文件 / 188 处** `join(resolve<根/目录>(...))`（已随 agentMemory、coreApiAppDepsFacades、runtime/diagnostics、notebook/quick-notes 与第十一/十二批迁移同步下调）。
+- 基线 `.trae/architecture/direct-join-baseline.json`：version 1、owner `core-skeleton-governance`、reviewBy `2027-06-30`；按文件冻结当前扫描口径下 PATH-2 尚未迁移的 **164 文件 / 187 处** `join(resolve<根/目录>(...))`（已随 agentMemory、coreApiAppDepsFacades、runtime/diagnostics、notebook/quick-notes、第十一/十二批迁移与 LOG-3 联动同步下调）。
 - 门禁 `app/tests/gates/directJoinGate.test.ts`：
   - 真实仓库中出现基线外新文件，或既有文件计数增加 => 失败；
   - 计数下降允许，随 PATH-2 迁移同步下调基线；
@@ -47,7 +48,7 @@
   - 合成正向（同计数/下降）与负向（增密/新文件）自证。
 - 扫描范围：`app/src`、`client/src`、`packages/*/src`（主源码根复用 `resolveSourceRootPaths`），排除测试、`__tests__`、`.d.ts`、`node_modules`/`dist`/`vendor`/`third_party`；`packages/infra/src/environment/paths.ts` 自身实现不计入。
 - 边界：复用的普通 `join(resolve*())` 仍属规范用法（例如 `resolveUserSkillsDir()`/`resolveUserPromptsDir()` 下的子路径），因此门禁沿用 PATH-0 当前 legacy 根/目录 resolver 扫描名单，不等于禁止所有 `join(resolve*())`；新增 legacy 根 resolver 时需同步维护名单。硬编码 `.pyapp` 目录、typed API 门禁仍待续。
-- 验证：`bun test tests/gates/directJoinGate.test.ts` **2 pass / 0 fail**（507 expect）；app `tsc` 0；门禁测试定向 ESLint 0。
+- 验证：`bun test tests/gates/directJoinGate.test.ts` **2 pass / 0 fail**（504 expect）；app `tsc` 0；门禁测试定向 ESLint 0。
 
 ## 待续
 

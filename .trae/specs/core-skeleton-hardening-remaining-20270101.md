@@ -1,6 +1,6 @@
 # 核心骨架补齐方案：日志 / 可观测 / 路径目录 / 双轨（2027-01-01）
 
-- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 直接文件写入棘轮门禁落地（14 log-audit-sink + 10 data-write），并扩展 console 棘轮（70 文件基线）；LOG-4 安全审计默认轮转参数引用 LOG_RETENTION_POLICY（10MB/10 份不变）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 当前 94 resolver 分 8 类 + direct join 快照（176 文件/280 次）；PATH-5 direct join 棘轮基线 175 文件/213 处（paths.ts 排除，新增/增密失败、下降允许，含负向自证）；PATH-2 skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0、agentMemory 4→0、coreApiAppDepsFacades 6→0、runtime/diagnostics 4→0、notebook/quick-notes 9→0），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮完成（3846 行/894 文件；shadow 与 legacy-other 残留 0，normal-fallback 抽样未见旧轨，非逐行审计）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；DT-4 运行时 legacy 符号棘轮首项落地（9 符号基线，新增/增密/已删除符号回潮即失败）；DT-3 清理 7 个零引用旧 feature 别名（LEGACY_FLAG_MAP 14→7）；FF-2 第三批删除 5 个零消费核心 flag（flags 147→142、deadFlags 38→45→40）；其余 LOG/OBS/PATH/DT 最小切片待续）
+- 状态：🚧 进行中（2027-01-02：LOG-0 首轮盘点完成 24 个直接写入文件，LOG-5 棘轮当前 23（13 log-audit-sink + 10 data-write），LOG-3 已移除 SlowOperationDetector 直接文件写入，并扩展 console 棘轮（70 文件基线）；LOG-4 安全审计默认轮转参数引用 LOG_RETENTION_POLICY（10MB/10 份不变）；OBS-0 首轮 metrics/health/阈值/文件型指标/前端指标源清单落地（19 个 getMetrics 文件、16 个 getMetricsService 文件、2 个文件型指标源），OBS-1 内存告警首档、事件循环滞后阈值与告警冷却窗口收敛到单一源并补回归测试；PATH-0 StorageLayout 当前 100 resolver 分 8 类 + direct join 快照（165 文件/260 次）；PATH-5 direct join 棘轮基线 164 文件/187 处（paths.ts 排除，新增/增密失败、下降允许，含负向自证）；PATH-2 skills-handlers 14→2、PromptVersionManager 11→0、PersonalityReflector 6→0、MCP 配置 13→0、agentMemory 4→0、coreApiAppDepsFacades 6→0、runtime/diagnostics 4→0、notebook/quick-notes 9→0、StorageOptimizationService/Export/tenantPurge/reporting/ExitRecorder/MemoryRetriever/MemoryPromptBuilder 15→0、ConfigLoader/ProfileManager/mainLaunchFlow/Subagent 10 处迁移），PATH-1 路径规范修正过时 resolver 引用，PATH-3 运行时旧 fallback 复核基本清零；DT-0 首轮完成（3846 行/894 文件；shadow 与 legacy-other 残留 0，normal-fallback 抽样未见旧轨，非逐行审计）；DT-2 删除无调用方 legacy ChannelBridgeAdapter.ts（235 行）；DT-4 运行时 legacy 符号棘轮首项落地（9 符号基线，新增/增密/已删除符号回潮即失败）；DT-3 清理 7 个零引用旧 feature 别名（LEGACY_FLAG_MAP 14→7）；FF-2 第三批删除 5 个零消费核心 flag（flags 147→142、deadFlags 38→45→40）；其余 LOG/OBS/PATH/DT 最小切片待续）
 - 来源：本轮自驱动只读审计（`core-skeleton-escape-audit-20270101.md` 的扩展）；用户指出日志/可观测/路径目录/双轨此前只有 Issue 没有完整方案
 - 关联 Issue：日志 `#2944`、可观测 `#2945`、路径/目录 `#2946`/`#2943`、双轨 `#2956`、治理 `#2939`；独立发现另见本轮新增 Issue
 - 坐标：与当前会话系统迭代并行时**只做审计/约定**；实施需在会话迭代收口/冻结后，按 `order-4/5/6` 与 `order-0` 推进
@@ -65,6 +65,7 @@
 - **LOG-5 门禁**：新增 `app/tests/gates/directFileWriteSinks.test.ts`：新增直接写入文件未登记即失败；`appendFileSync`/`createWriteStream` 调用被检测，注释/import 不误报（合成负向自证）；基线元数据校验。验证：测试 2 pass / 0 fail（102 expect）；app tsc 0。
 - **LOG-5 扩展（console 棘轮）**：生产源码 6092 文件中 70 个存在实际 `console.*(` 调用（排除注释/字符串/测试；此前 `git grep` 114 文件含注释/字符串命中）；基线 `.trae/architecture/console-usage-baseline.json`（70 files + owner/reviewBy/reason）；新增 `app/tests/gates/consoleUsageGate.test.ts`：新文件未登记即失败、注释/字符串不误报（合成自证）；预筛优化后扫描约 0.7s；测试 2 pass / 0 fail（78 expect）；app tsc 0。
 - **LOG-4 小批（ST-4 联动）**：`packages/infra/src/security/SecurityAuditLogger.ts` 默认轮转参数由独立 10MB/10 改引用 `LOG_RETENTION_POLICY.maxFileSizeBytes`/`maxRotatedFiles`（值不变）；新增默认阈值/保留数回归测试（10MB 文件触发、保留 10 份并删除最旧）；rotation 3 pass / 0 fail；app/infra tsc 0；定向 eslint 0 error。
+- **LOG-3 首批（2027-01-02）**：`packages/infra/src/performance/SlowOperationDetector.ts` 已通过统一 `Logger` 记录慢操作；移除额外 `appendFileSync`、`writeToLogFile` 与 `logFilePath` 配置，并把 `id`/`stack` 并入统一日志字段，避免信息丢失。直接文件写入基线 24→23（log-audit-sink 14→13、data-write 10）；`directFileWriteSinks` 门禁 2 pass / 0 fail（98 expect）；定向 ESLint 0 error。
 - **范围说明**：console 现有 70 个文件已纳入棘轮基线（CLI 输出等既存使用待迁移）；LOG-1/2 统一 sink/审计 adapter、LOG-3 直接写入迁移、LOG-4 其余轮转/保留/查询收口仍待推进。
 
 ---
@@ -150,10 +151,10 @@ OBS-0 盘点 + OBS-1 阈值/健康单一源 + 统一 registry 注册门禁 + 归
 |---|---|---|
 | PATH-0 目录/owner 表 | 出 StorageLayout 表：类别→resolver/scope/owner/retention/清理入口；盘点所有 `paths.ts` resolver 与直接 join 调用点 | 表覆盖所有目录；direct join 清单分类 |
 | PATH-1 typed resolver/API | 为目录类别提供 typed handle/唯一 accessor；统一 `resolveLogsDir`/`resolveSessionsDir`/`resolveOutputDir` 等边界与文档 | 业务模块可只依赖 typed API；类型/文档一致 |
-| PATH-2 迁移直接拼接 | 按 owner 迁移当前候选 165 文件/188 处（先 skills/MCP/prompt/entrypoints 等高命中）；保留合法测试/迁移白名单 | 业务代码 direct join 仅剩白名单；负向门禁 |
+| PATH-2 迁移直接拼接 | 按 owner 迁移当前候选 164 文件/187 处（先 skills/MCP/prompt/entrypoints 等高命中）；保留合法测试/迁移白名单 | 业务代码 direct join 仅剩白名单；负向门禁 |
 | PATH-3 legacy/env fallback 收口 | 与 #2943/CFG-3 协同：运行时删除 `PYAPP_PROJECT_DIR`、`SESSION_LEGACY_ROOTS` 等回退；迁移逻辑移独立模块（无兼容策略 §1.3） | 运行时无旧 env/目录 fallback；测试覆盖旧 env 不影响行为 |
 | PATH-4 清理/retention 接入 | 每个目录类别接入既有 Retention/清理 owner；校验孤儿/临时/备份策略；与 #2786/#2789/#2891 等不冲突 | 目录生命周期可审计；保留/清理测试通过 |
-| PATH-5 门禁 | 禁止业务代码直接数据根 join/硬编码 `.pyapp` 目录；`validatePathConsistency` 覆盖所有入口；负向自证（direct join 棘轮已落地：165 文件/188 处；硬编码目录/typed API 门禁待续） | 负向样例红；路径一致性测试通过 |
+| PATH-5 门禁 | 禁止业务代码直接数据根 join/硬编码 `.pyapp` 目录；`validatePathConsistency` 覆盖所有入口；负向自证（direct join 棘轮已落地：164 文件/187 处；硬编码目录/typed API 门禁待续） | 负向样例红；路径一致性测试通过 |
 
 ### 3.4 0.5.0 最小范围
 
@@ -176,7 +177,7 @@ PATH-0 表 + PATH-1 typed API 边界 + PATH-3 运行时旧 fallback 清理（与
 - **PATH-2 第十批（2027-01-02）**：`paths.ts` 新增 `resolveQuickNotesDir`/`resolveOutputNotebooksDir`（resolver 92→94）；notebook-store（4）、knowledge-handlers（1）、NoteCaptureHook（1）、NoteSearch（3）共 9 处迁移，4 文件 direct join 9→0；全仓 287→280 处（180→176 文件），paths.ts 67，候选 222→213（179→175 文件），PATH-5 基线同步下调为 175/213。验证：路径/笔记本/速记定向 62 文件 177 pass / 0 fail（1073 expect，其中 pathsResolvers 46 pass / 77 expect）；app/infra/hooks/tool-code tsc 0；app/infra/hooks/tool-code 定向 ESLint 0 errors；directJoinGate 2 pass（537 expect）。
 - **PATH-5 direct join 棘轮（2027-01-02）**：新增 `.trae/architecture/direct-join-baseline.json` 与 `app/tests/gates/directJoinGate.test.ts`，按文件冻结当前扫描口径下未迁移的 175 文件/213 处（paths.ts 排除；已随 agentMemory、coreApiAppDepsFacades、runtime/diagnostics 与 notebook/quick-notes 迁移下调）；新增文件/计数增加失败、下降允许、metadata 校验与正负合成自证；沿用 PATH-0 legacy 根/目录 resolver 名单，不覆盖规范目录内子路径。验证：门禁 2 pass / 0 fail（537 expect）、app tsc 0、定向 ESLint 0；硬编码 `.pyapp` 与 typed API 门禁仍待续。
 - **PATH-2 第十一批（2027-01-02）**：`StorageOptimizationService`（2）、`Export`（3）、`tenantPurge`（2）、`reporting`（2）、`ExitRecorder`（2）改用既有 `resolveDataSubDir`；`MemoryRetriever`（2）改用 `resolveUserSettingsPath()`/`resolveMemoryDir()`；`MemoryPromptBuilder`（2）改用 `resolveGlobalMemoryDir()`。7 文件 direct join 15→0；全仓 169 文件/265 处，候选 168 文件/198 处，PATH-5 基线同步下调为 168/198。验证：路径/direct-join 门禁与相关路径、内存、租户清理、退出记录、PDCA 报告回归 **83 pass / 0 fail（745 expect）**；`directJoinGate` 单跑 2 pass / 0 fail（516 expect）；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra` 通过；改动文件 ESLint 0 error。
-- **PATH-2 第十二批（2027-01-02）**：`paths.ts` 新增 6 个用户/日志 resolver（resolver 94→100）；`ConfigLoader`（3）、`ProfileManager`（3）、`mainLaunchFlow`（2）与 `Subagent` 用户 agents 目录（2）共迁移 10 处 direct join；4 文件合计 direct join 11→1（Subagent 3→1 保留项目 `.pyapp/agents` 只读兼容）；全仓 166 文件/261 处，候选 165 文件/188 处，PATH-5 基线同步下调为 165/188。验证：resolver/direct-join/ConfigLoader/Profile 回归 **64 pass / 0 fail（625 expect）**；`directJoinGate` 单跑 2 pass / 0 fail（507 expect）；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra`/`lint:consts` 通过；改动文件 ESLint 0 error。
+- **PATH-2 第十二批（2027-01-02）**：`paths.ts` 新增 6 个用户/日志 resolver（resolver 94→100）；`ConfigLoader`（3）、`ProfileManager`（3）、`mainLaunchFlow`（2）与 `Subagent` 用户 agents 目录（2）共迁移 10 处 direct join；4 文件合计 direct join 11→1（Subagent 3→1 保留项目 `.pyapp/agents` 只读兼容）；该批后候选 165 文件/188 处，随后随 LOG-3 联动再降 1 处，当前全仓 165 文件/260 处，候选 164 文件/187 处，PATH-5 基线同步下调为 164/187。验证：resolver/direct-join/ConfigLoader/Profile 回归 **64 pass / 0 fail（625 expect）**；`directJoinGate` 单跑 2 pass / 0 fail（507 expect，LOG-3 联动前）；app/infra tsc 0；`lint:arch` 0 error/0 warning、`lint:infra`/`lint:consts` 通过；改动文件 ESLint 0 error。
 
 ---
 
@@ -269,5 +270,6 @@ DT-0 分类 + DT-1/2 只处理会话迭代当前要退役的旧存储；DT-4 加
 - 验证：`bun test tests/gates/auditLogSinkRegistry.test.ts` 通过；应用 ESLint 对测试 `--fix` 通过。
 - 边界（本 issue 保持开启）：
   - 本轮完成 LOG-2/LOG-3 的分类登记与新增门禁；直接文件写入仍由 `direct-file-write-sinks-baseline.json` 冻结（只减不增）；
-  - LOG-1/LOG-2 的统一 sink/audit adapter 收敛、LOG-3 存量直接写入迁移，以及 LOG-4 其余 sink 的轮转/保留/查询收口仍待推进；
+  - LOG-1/LOG-2 的统一 sink/audit adapter 收敛、LOG-3 其余存量直接写入迁移，以及 LOG-4 其余 sink 的轮转/保留/查询收口仍待推进；
   - 两份 `OfficeAuditLogger` 尚未合并，仅登记为 `duplicateOf` 关系。
+- **LOG-3 首批（2027-01-02）**：`SlowOperationDetector` 不再直接写 `slow_operations.log`，统一走 Logger；直接文件写入基线降至 **23（13 log-audit-sink + 10 data-write）**；`directFileWriteSinks` 2 pass / 0 fail（98 expect）。

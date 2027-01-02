@@ -71,12 +71,6 @@
       "reason": "监控日志落盘（待统一 sink）"
     },
     {
-      "file": "packages/infra/src/performance/SlowOperationDetector.ts",
-      "category": "log-audit-sink",
-      "owner": "infra/performance",
-      "reason": "慢操作诊断日志（待统一 sink）"
-    },
-    {
       "file": "packages/infra/src/runtimeHost/RuntimeHealthProbe.ts",
       "category": "data-write",
       "owner": "infra/runtimeHost",

@@ -5,12 +5,9 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolveLogsDir } from '@openliri/infra/environment';
 // C1（2026-10-09）：慢操作 id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { getRuntimeConfig, configManager } from '@openliri/infra/config';
-import path from 'path';
-import fs from 'fs';
 
 const logger = getLogger('performance:slowOp');
 
@@ -22,7 +19,6 @@ export interface SlowOperationConfig {
   thresholdMs: number;
   logLevel: 'info' | 'warn' | 'error';
   maxSlowOperations: number;
-  logFilePath: string;
   includeStack: boolean;
   sampleRate: number; // 0-1
 }
@@ -67,11 +63,11 @@ export class SlowOperationDetector {
     this.config = {
       enabled: true,
       thresholdMs: parseInt(
-        getRuntimeConfig<string>('performance.slowOperationThresholdMs') || '100'
+        getRuntimeConfig<string>('performance.slowOperationThresholdMs') ||
+          '100'
       ),
       logLevel: 'warn',
       maxSlowOperations: 1000,
-      logFilePath: path.join(resolveLogsDir(), 'slow_operations.log'),
       includeStack: configManager.env('NODE_ENV') !== 'production',
       sampleRate: 1.0,
     };
@@ -185,58 +181,37 @@ export class SlowOperationDetector {
     switch (this.config.logLevel) {
       case 'error':
         logger.error(message, {
+          id: record.id,
           operation: record.operation,
           duration: record.duration,
           threshold: record.threshold,
           details: record.details,
+          stack: record.stack,
           context: record.context,
         });
         break;
       case 'warn':
         logger.warning(message, {
+          id: record.id,
           operation: record.operation,
           duration: record.duration,
           threshold: record.threshold,
           details: record.details,
+          stack: record.stack,
           context: record.context,
         });
         break;
       case 'info':
         logger.info(message, {
+          id: record.id,
           operation: record.operation,
           duration: record.duration,
           threshold: record.threshold,
           details: record.details,
+          stack: record.stack,
           context: record.context,
         });
         break;
-    }
-
-    this.writeToLogFile(record);
-  }
-
-  /**
-   * 写入日志文件
-   */
-  private writeToLogFile(record: SlowOperationRecord): void {
-    try {
-      const logDir = path.dirname(this.config.logFilePath);
-      if (!fs.existsSync(logDir)) {
-        fs.mkdirSync(logDir, { recursive: true });
-      }
-
-      const logEntry = {
-        ...record,
-        timestamp: new Date(record.timestamp).toISOString(),
-      };
-
-      fs.appendFileSync(
-        this.config.logFilePath,
-        JSON.stringify(logEntry) + '\n'
-      );
-    } catch (error) {
-      // 忽略错误
-      logger.error('写入慢操作日志失败', error);
     }
   }
 

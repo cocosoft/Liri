@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "直接 process.env 读取棘轮基线（CFG-6）：只减不增；新增读取必须走已登记 RuntimeConfig accessor，或显式评估后调整 allowlist（结构白名单）/基线（需 --reason）。inventory 为 CFG-0 分类盘点（无未分类）；configManagerEnvKeys 冻结既有字面量配置 key（新 key 必须登记注册表）。",
-  "reason": "CFG 第十批：SecretContract(2)/featureGate(2)/loop-config(2)/ToolUtils(2)/ImageDownloader(2) 动态 env -> configManager.env；officeRenderAdapter(2)/officeWordComAdapter(2)/PowerShellTool(2) 默认/子进程 env -> readUtilEnvSnapshot；ExitRecorder(2)/ProjectHistoryStore(2)/voiceKeyterms(2)/VoiceSession(2)/bashWindowsInvocation(2) -> readUtilEnv",
-  "generatedAt": "2027-01-02T01:19:43.227Z",
+  "reason": "CFG 第十一批：20 个文件的 bare process.env 整份透传/默认注入 -> app 用 configManager.envSnapshot()，packages 用 readUtilEnvSnapshot()（hooks/dsh-compat/evals/channels-wechat/versionedUpdate/DiscoverySidecarSupervisor/ExposurePolicy/LocalBashTask/ForkedDreamExecutor/projectWorkspaceRoot/Parallel）",
+  "generatedAt": "2027-01-02T01:26:14.608Z",
   "allowlist": [
     {
       "pathPrefix": "packages/infra/src/environment/",
@@ -89,38 +89,18 @@
     "app/src/chat/ChatManager.ts": 1,
     "app/src/chat/ReActToolLoop.ts": 1,
     "app/src/cli/handlers/diagnoseHandler.ts": 1,
-    "app/src/cli/updater/versionedUpdate.ts": 1,
     "app/src/commands/builtin/onboard/onboardCatalog.ts": 1,
-    "app/src/commands/builtin/parallel/Parallel.ts": 1,
-    "app/src/infrastructure/http/a2a/DiscoverySidecarSupervisor.ts": 1,
     "app/src/infrastructure/http/auth/AuthUserStore.ts": 1,
-    "app/src/infrastructure/http/auth/ExposurePolicy.ts": 1,
     "app/src/infrastructure/http/handlers/config-directory-handlers.ts": 1,
     "app/src/infrastructure/http/handlers/project-artifact-handlers.ts": 1,
     "app/src/ink/ink/components/Link.tsx": 1,
     "app/src/ink/utils/env.ts": 1,
     "app/src/mainRuntimeGuard.ts": 1,
-    "app/src/tasks/LocalBashTask.ts": 1,
-    "app/src/tasks/dream/ForkedDreamExecutor.ts": 1,
     "app/src/tasks/planDrivenLoopSupport.ts": 1,
-    "app/src/workspace/projectWorkspaceRoot.ts": 1,
     "packages/channels/src/channels/RuntimeFooterFactory.ts": 1,
     "packages/channels/src/channels/wechat/WechatChannel.ts": 1,
-    "packages/channels/src/channels/wechat/cli-manager.ts": 1,
     "packages/dream/src/dream/UnifiedDreamCycle.ts": 1,
-    "packages/dsh-compat/src/dsh-compat/bridgeSession.ts": 1,
-    "packages/dsh-compat/src/dsh-compat/processRunner.ts": 1,
-    "packages/dsh-compat/src/dsh-compat/providerEnv.ts": 1,
-    "packages/dsh-compat/src/dsh-compat/runtimeInspector.ts": 1,
-    "packages/dsh-compat/src/dsh-compat/runtimeProvisioner.ts": 1,
-    "packages/evals/src/evals/benchmarks/domainToolServer.ts": 1,
     "packages/evals/src/evals/cli.ts": 1,
-    "packages/evals/src/evals/sandbox.ts": 1,
-    "packages/evals/src/evals/sourceTask.ts": 1,
-    "packages/hooks/src/hooks/executors/CommandHookExecutor.ts": 1,
-    "packages/hooks/src/hooks/executors/ScriptHookExecutor.ts": 1,
-    "packages/hooks/src/hooks/managers/ToolHookManager.ts": 1,
-    "packages/hooks/src/hooks/utils/EnvironmentManager.ts": 1,
     "packages/infra/src/chronos/autoDream/DreamAgentExecutor.ts": 1,
     "packages/infra/src/constants/common.ts": 1,
     "packages/infra/src/constants/taskLimits.ts": 1,
@@ -199,27 +179,11 @@
       "category": "business",
       "owner": "cli"
     },
-    "app/src/cli/updater/versionedUpdate.ts": {
-      "category": "business",
-      "owner": "cli"
-    },
     "app/src/commands/builtin/onboard/onboardCatalog.ts": {
       "category": "business",
       "owner": "commands"
     },
-    "app/src/commands/builtin/parallel/Parallel.ts": {
-      "category": "business",
-      "owner": "commands"
-    },
-    "app/src/infrastructure/http/a2a/DiscoverySidecarSupervisor.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
     "app/src/infrastructure/http/auth/AuthUserStore.ts": {
-      "category": "business",
-      "owner": "infrastructure"
-    },
-    "app/src/infrastructure/http/auth/ExposurePolicy.ts": {
       "category": "business",
       "owner": "infrastructure"
     },
@@ -243,21 +207,9 @@
       "category": "business",
       "owner": "app"
     },
-    "app/src/tasks/LocalBashTask.ts": {
-      "category": "business",
-      "owner": "tasks"
-    },
-    "app/src/tasks/dream/ForkedDreamExecutor.ts": {
-      "category": "business",
-      "owner": "tasks"
-    },
     "app/src/tasks/planDrivenLoopSupport.ts": {
       "category": "business",
       "owner": "tasks"
-    },
-    "app/src/workspace/projectWorkspaceRoot.ts": {
-      "category": "business",
-      "owner": "workspace"
     },
     "packages/channels/src/channels/RuntimeFooterFactory.ts": {
       "category": "business",
@@ -267,65 +219,13 @@
       "category": "business",
       "owner": "channels"
     },
-    "packages/channels/src/channels/wechat/cli-manager.ts": {
-      "category": "business",
-      "owner": "channels"
-    },
     "packages/dream/src/dream/UnifiedDreamCycle.ts": {
       "category": "business",
       "owner": "dream"
     },
-    "packages/dsh-compat/src/dsh-compat/bridgeSession.ts": {
-      "category": "business",
-      "owner": "dsh-compat"
-    },
-    "packages/dsh-compat/src/dsh-compat/processRunner.ts": {
-      "category": "business",
-      "owner": "dsh-compat"
-    },
-    "packages/dsh-compat/src/dsh-compat/providerEnv.ts": {
-      "category": "business",
-      "owner": "dsh-compat"
-    },
-    "packages/dsh-compat/src/dsh-compat/runtimeInspector.ts": {
-      "category": "business",
-      "owner": "dsh-compat"
-    },
-    "packages/dsh-compat/src/dsh-compat/runtimeProvisioner.ts": {
-      "category": "business",
-      "owner": "dsh-compat"
-    },
-    "packages/evals/src/evals/benchmarks/domainToolServer.ts": {
-      "category": "business",
-      "owner": "evals"
-    },
     "packages/evals/src/evals/cli.ts": {
       "category": "business",
       "owner": "evals"
-    },
-    "packages/evals/src/evals/sandbox.ts": {
-      "category": "business",
-      "owner": "evals"
-    },
-    "packages/evals/src/evals/sourceTask.ts": {
-      "category": "business",
-      "owner": "evals"
-    },
-    "packages/hooks/src/hooks/executors/CommandHookExecutor.ts": {
-      "category": "business",
-      "owner": "hooks"
-    },
-    "packages/hooks/src/hooks/executors/ScriptHookExecutor.ts": {
-      "category": "business",
-      "owner": "hooks"
-    },
-    "packages/hooks/src/hooks/managers/ToolHookManager.ts": {
-      "category": "business",
-      "owner": "hooks"
-    },
-    "packages/hooks/src/hooks/utils/EnvironmentManager.ts": {
-      "category": "business",
-      "owner": "hooks"
     },
     "packages/infra/src/chronos/autoDream/DreamAgentExecutor.ts": {
       "category": "business",

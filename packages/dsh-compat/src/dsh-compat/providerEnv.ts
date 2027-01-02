@@ -1,3 +1,4 @@
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 /** 把 Liri 已配置的模型 Provider API Key 映射为 DSH 识别的环境变量（供嵌入 DSH 子进程使用）。 */
 
 export interface DshProviderConfigLike {
@@ -45,7 +46,7 @@ export function findDshProviderEnvName(providerId: string): string | undefined {
 
 export function collectDshProviderEnv(
   lookup: (providerId: string) => DshProviderConfigLike | undefined,
-  existingEnv: NodeJS.ProcessEnv = process.env
+  existingEnv: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): Record<string, string> {
   const injected: Record<string, string> = {};
   for (const mapping of DSH_PROVIDER_ENV_MAPPINGS) {

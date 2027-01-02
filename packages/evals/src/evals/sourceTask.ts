@@ -70,6 +70,7 @@ import type {
   SourceTaskMaterialization,
   SourceTaskSpec,
 } from '@modules/evals/types';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 const execFileAsync = promisify(execFile);
 
@@ -78,7 +79,7 @@ const execFileAsync = promisify(execFile);
  * 本文件位于 `<root>/app/src/evals/` ⇒ 上溯 3 层即仓库根。
  */
 export function resolveEvalRepoRoot(
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = readUtilEnvSnapshot()
 ): string {
   // 2026-09-26（CI 根因修复·第二版）：**模块相对优先**。
   //

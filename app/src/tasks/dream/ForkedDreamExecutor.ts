@@ -9,6 +9,7 @@ import { fork, ChildProcess } from 'child_process';
 import path from 'path';
 import { EventEmitter } from 'events';
 import { resolveProjectRoot } from '@openliri/infra/environment';
+import { configManager } from '@openliri/infra/config';
 
 export interface ForkedDreamConfig {
   thinkingPrompt: string;
@@ -56,7 +57,7 @@ export class ForkedDreamExecutor extends EventEmitter {
       const child = fork(workerPath, [], {
         stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
         env: {
-          ...process.env,
+          ...configManager.envSnapshot(),
           LIRI_DREAM_PROMPT: this.config.thinkingPrompt,
           LIRI_DREAM_MAX_DURATION: String(this.config.maxDurationMs),
         },

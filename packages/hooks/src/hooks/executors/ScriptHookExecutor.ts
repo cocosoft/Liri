@@ -22,6 +22,7 @@ import { handleError } from '@openliri/infra/error';
 import { isSensitiveEnvKey } from '@openliri/infra/security';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 const logger = getLogger('hooks:executors:ScriptHookExecutor');
 
 const execPromise = promisify(exec);
@@ -256,7 +257,7 @@ export class ScriptHookExecutor {
     context: HookExecutionContext
   ): Record<string, string | undefined> {
     const env: Record<string, string | undefined> = {
-      ...process.env,
+      ...readUtilEnvSnapshot(),
       SCRIPT_INTERPRETER: config.interpreter,
       HOOK_EVENT: context.event,
       HOOK_MATCHER: context.matcher || '',

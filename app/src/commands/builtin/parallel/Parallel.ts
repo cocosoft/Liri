@@ -5,6 +5,7 @@ import { getEmptyToolUseContext } from '@modules/tools/types/ToolUseContext.js';
 import type { ToolUseContext } from '@modules/tools/types/ToolUseContext.js';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 const logger = getLogger('commands:builtin:parallel:Parallel');
 
 // 惰性初始化：顶层 createToolManager() 会触发 StartupProfiler 的
@@ -113,7 +114,8 @@ const parallelCommand = {
         agentDefinitions: {},
         cwd: context.cwd || process.cwd(),
         environment:
-          context.environment || (process.env as Record<string, string>),
+          context.environment ||
+          (configManager.envSnapshot() as Record<string, string>),
       };
       toolContext.messages = [];
 

@@ -21,6 +21,7 @@ import {
   type DshRuntimeLogEntry,
   type DshRuntimeSupervisorOptions,
 } from './runtimeSupervisor';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export const DSH_BRIDGE_PACKAGE_NAME = '@openliri/dsh-bridge';
 
@@ -95,7 +96,7 @@ export class DshBridgeSession {
     mkdirSync(dirname(this.infoFile), { recursive: true });
     rmSync(this.infoFile, { force: true });
     const env: Record<string, string | undefined> = {
-      ...(this.options.env ?? process.env),
+      ...(this.options.env ?? readUtilEnvSnapshot()),
       LIRI_DSH_BRIDGE_TOKEN: this.token,
       LIRI_DSH_BRIDGE_INFO_FILE: this.infoFile,
     };

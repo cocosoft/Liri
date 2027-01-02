@@ -19,6 +19,7 @@ import { DshCompatError } from './errors';
 import { defaultProcessRunner, type ProcessRunner } from './processRunner';
 import { inspectRuntime, type RuntimeInspection } from './runtimeInspector';
 import type { DshRuntimePaths } from './runtimePaths';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 export interface ProvisionRuntimeOptions {
   runner?: ProcessRunner;
@@ -74,7 +75,7 @@ export async function provisionRuntime(
   options: ProvisionRuntimeOptions = {}
 ): Promise<ProvisionRuntimeResult> {
   const runner = options.runner ?? defaultProcessRunner;
-  const env = options.env ?? process.env;
+  const env = options.env ?? readUtilEnvSnapshot();
   const dshVersion = options.dshVersion ?? DSH_COMPAT_DSH_VERSION;
   const nodeVersion = options.nodeVersion ?? DSH_COMPAT_NODE_VERSION;
   const platform = options.platform ?? process.platform;

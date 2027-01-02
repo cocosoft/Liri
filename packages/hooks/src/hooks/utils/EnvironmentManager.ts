@@ -6,6 +6,7 @@
 
 import { platform } from 'os';
 import { resolveProjectRoot } from '@openliri/infra/environment';
+import { readUtilEnvSnapshot } from '@openliri/infra/utils/envAccess';
 
 /**
  * 环境变量选项
@@ -49,7 +50,7 @@ export class EnvironmentManager {
 
     // 基础环境变量
     const env: Record<string, string> = {
-      ...process.env,
+      ...readUtilEnvSnapshot(),
       Liri_HOME: this.getPyAppHome(),
       Liri_SESSION_ID: options.sessionId || '',
       Liri_PLATFORM: platform(),

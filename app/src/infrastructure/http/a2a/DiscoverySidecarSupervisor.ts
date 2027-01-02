@@ -117,7 +117,7 @@ export class DiscoverySidecarSupervisor {
     const spawnFn = this.deps.spawnFn ?? spawn;
     const child = spawnFn(runtime, [script], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env },
+      env: { ...configManager.envSnapshot() },
     });
     this.child = child;
 

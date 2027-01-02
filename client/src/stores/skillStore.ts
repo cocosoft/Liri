@@ -129,7 +129,7 @@ function loadVersionChecks(): Map<string, VersionCheckEntry> {
       return new Map(JSON.parse(raw));
     }
   } catch {
-    // 解析失败则重新开始
+    // @ignore-catch — 版本检查缓存解析失败时重新开始
   }
   return new Map();
 }
@@ -141,7 +141,7 @@ function saveVersionChecks(checks: Map<string, VersionCheckEntry>): void {
       JSON.stringify([...checks.entries()]),
     );
   } catch {
-    // localStorage 不可用时静默降级
+    // @ignore-catch — localStorage 不可用时静默降级
   }
 }
 
@@ -371,7 +371,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
       // 真实版本比对（P3-3）：24h 缓存内不重复请求远端
       void get().checkUpdates(false);
     } catch {
-      // 静默失败，保留上次数据
+      // @ignore-catch — 已安装技能列表加载失败时保留上次数据
     }
   },
 
@@ -380,7 +380,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
       const res = await skillService.getRecommended(6);
       set({ recommended: res.recommended });
     } catch {
-      // 静默失败
+      // @ignore-catch — 推荐技能加载失败时保持原列表
     }
   },
 
@@ -389,7 +389,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
       const res = await skillService.getMarketCategories();
       set({ marketCategories: res.categories });
     } catch {
-      // 静默失败
+      // @ignore-catch — 市场分类加载失败时保持原列表
     }
   },
 
@@ -398,7 +398,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
       const sources = await skillService.getSources();
       set({ availableSources: sources });
     } catch {
-      // 静默失败
+      // @ignore-catch — 来源列表加载失败时保持原列表
     }
   },
 
